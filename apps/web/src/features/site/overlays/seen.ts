@@ -5,17 +5,14 @@
  * this browser's storage, never in a cookie. The runtime reads it before an
  * automatic trigger and writes it as one shows; a top banner's room
  * (room.tsx) reads it as the page opens. Quiet time (PRD 88, part B) keeps
- * when an overlay last opened by itself, in which visit, and which one.
+ * when an overlay last opened by itself, in which visit, and which one
+ * (banners leave it be: PRD 106).
  * "This visit" is lib/visit.ts's: every tab shares it, and it ends after
  * half an hour without a page view. A teaser (PRD 88, part C) keeps the
  * visit it was closed in without being acted on, and the visit a visitor
  * hid its teaser in: it shows for the rest of that visit.
  */
-import type {
-  OverlayHistory,
-  OverlaySiteRules,
-  SiteOverlay,
-} from "@repo/contracts";
+import type { OverlayHistory, SiteOverlay } from "@repo/contracts";
 import { overlayDue } from "@repo/contracts";
 import { visitId } from "../../../lib/visit";
 
@@ -152,19 +149,8 @@ export function noteQuiet(overlayId: string) {
   }
 }
 
-/** Whether the site's quiet time lets an overlay open by itself now. */
-export function quietLets(
-  site: Pick<OverlaySiteRules, "quiet" | "minutes"> | undefined,
-  now = Date.now(),
-) {
-  if (!site || site.quiet === "off") return true;
-  const quiet = readQuiet();
-  if (site.quiet === "visit") return !quiet.thisVisit;
-  return quiet.lastAt === null || now - quiet.lastAt >= site.minutes * 60_000;
-}
-
 /** Whether how often it shows lets an automatic trigger show it now. */
-export function due(overlay: SiteOverlay) {
+export function due(overlay: Pick<SiteOverlay, "id" | "settings">) {
   const seen = readSeen(overlay.id);
   const { frequency } = overlay.settings;
   const now = Date.now();

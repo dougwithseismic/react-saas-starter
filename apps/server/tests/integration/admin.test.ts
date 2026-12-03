@@ -7,6 +7,7 @@ import {
   publishedCopy,
   sameTree,
   sampleComponentIds,
+  showcaseForms,
   siteTemplate,
   starterPageContent,
   templateComponents,
@@ -357,6 +358,15 @@ test("admins manage users and pages; everyone else is refused", {
       403,
     );
     const templateSlugs = siteTemplate.map((item) => item.slug);
+    const formsBefore = await db
+      .select({ id: schema.forms.id })
+      .from(schema.forms)
+      .where(
+        inArray(
+          schema.forms.id,
+          showcaseForms.map((form) => form.id),
+        ),
+      );
     const installed = await ok(
       await call("POST", "/api/admin/pages/template", admin.cookie),
     );
@@ -421,6 +431,23 @@ test("admins manage users and pages; everyone else is refused", {
         1,
         words,
       );
+    // The showcases' forms (PRD 106) are in the audit log as the admin.
+    const formsAdded = await db
+      .select({ targetId: schema.auditLog.targetId })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "form.created"),
+          eq(schema.auditLog.actorId, admin.id),
+        ),
+      );
+    assert.deepEqual(
+      formsAdded.map((row) => row.targetId).sort(),
+      showcaseForms
+        .filter((form) => !formsBefore.some((row) => row.id === form.id))
+        .map((form) => form.id)
+        .sort(),
+    );
     const again = await ok(
       await call("POST", "/api/admin/pages/template", admin.cookie),
     );

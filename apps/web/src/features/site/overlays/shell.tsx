@@ -148,6 +148,7 @@ export function OverlayShell({
           tabIndex={stage ? undefined : -1}
           className="site-overlay-box"
           style={{ color: frame.color ?? "#111111" }}
+          data-spot={stage ? undefined : "overlays"}
         >
           {settings.closeButton && !teaser && (
             <button

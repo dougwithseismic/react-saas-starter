@@ -418,6 +418,14 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
     });
     assert.equal(everywhere?.settings.triggers.scroll, 50);
     assert.equal(everywhere?.settings.frequency.days, 14);
+    // An overlay found by name is read again after a change in the admin
+    // (they're kept for a run of requests), not one written straight to
+    // the database as this one was.
+    await ok(
+      await call("PATCH", `/api/admin/pages/${other.id}`, admin.cookie, {
+        title: "Other",
+      }),
+    );
     assert.equal((await byName(legacy.name)).status, 200);
     assert.ok(
       (

@@ -51,6 +51,7 @@ import {
   type SiteVisitor,
   segmentValueLabel,
   siteLanguage,
+  slugFromPath,
   wrapChildrenInSplitTest,
 } from "@repo/contracts";
 import {
@@ -79,6 +80,7 @@ import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
 import { overlayCounts, weekCounts } from "./results.js";
 import {
+  inPlaceOverlays,
   overlayByName,
   overlayPages,
   overlaysInLanguage,
@@ -124,6 +126,9 @@ function summary(row: Row, extras: Extras = noExtras): OverlaySummary {
     ...extras,
   };
 }
+
+/** How long the published overlays read for visitors are kept. */
+const liveTtl = 10_000;
 
 const notFound = () =>
   new HTTPException(404, { message: "That overlay doesn't exist" });
@@ -287,10 +292,45 @@ export function createOverlays(
       return saved;
     });
     if (!row) throw notFound();
+    forget();
     return summaryOf(row);
   };
   const order = async () =>
     settings ? (await settings.current()).overlayRules.order : [];
+  /**
+   * The published overlays, in the page's language when it's translated
+   * (PRD 88, part C), and the saved order.
+   */
+  const readLive = async (language?: string) => {
+    const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
+    const translated = siteLanguage(language ?? "")
+      ? await overlaysInLanguage(db, rows, language)
+      : rows;
+    return [translated, saved] as const;
+  };
+  /**
+   * readLive, read at most once every `liveTtl` per language: each doc or
+   * answer a crawler fetches asks for its in-place overlays (PRD 106), and
+   * each would reload every overlay. Forgotten with the site's rendered
+   * pages after a change (forget), and by this service's own writes.
+   */
+  const cache = new Map<
+    string,
+    { at: number; read: ReturnType<typeof readLive> }
+  >();
+  const live = (language?: string) => {
+    const key = siteLanguage(language ?? "") ? (language ?? "") : "";
+    const now = Date.now();
+    const found = cache.get(key);
+    if (found && now - found.at <= liveTtl) return found.read;
+    const entry = { at: now, read: readLive(language) };
+    cache.set(key, entry);
+    entry.read.catch(() => {
+      if (cache.get(key) === entry) cache.delete(key);
+    });
+    return entry.read;
+  };
+  const forget = () => cache.clear();
   /**
    * The pages, parts and other overlays whose draft or live copy link to
    * it, by title. Inside a rename they're locked until it's done (with the
@@ -468,6 +508,8 @@ export function createOverlays(
     };
   };
   return {
+    /** Forgets the published overlays read for visitors (live). */
+    forget,
     /**
      * Every overlay in priority order (PRD 88, part B): Admin → Overlays'
      * order first, then the rest, oldest first.
@@ -739,6 +781,7 @@ export function createOverlays(
             });
           throw error;
         });
+      forget();
       return { overlay: await this.summary(id), ...result };
     },
 
@@ -863,7 +906,9 @@ export function createOverlays(
     ): Promise<OverlayRules> {
       if (!settings)
         throw new HTTPException(503, { message: "Site settings are off" });
-      return rulesOf(await settings.saveOverlayRules(actorId, input));
+      const saved = await settings.saveOverlayRules(actorId, input);
+      forget();
+      return rulesOf(saved);
     },
     /** A new priority order; ids that aren't overlays are refused. */
     async saveOrder(actorId: string, ids: string[]): Promise<OverlayRules> {
@@ -880,7 +925,9 @@ export function createOverlays(
           message:
             "That list has an overlay that doesn't exist any more. Reload and try again.",
         });
-      return rulesOf(await settings.saveOverlayOrder(actorId, ids));
+      const saved = await settings.saveOverlayOrder(actorId, ids);
+      forget();
+      return rulesOf(saved);
     },
 
     /**
@@ -891,12 +938,20 @@ export function createOverlays(
       name: string,
       language?: string,
     ): Promise<SiteOverlay | null> {
-      const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
-      // In the page's language when it's translated (PRD 88, part C).
-      const translated = siteLanguage(language ?? "")
-        ? await overlaysInLanguage(db, rows, language)
-        : rows;
-      return overlayByName(translated, name, saved);
+      const [rows, saved] = await live(language);
+      return overlayByName(rows, name, saved);
+    },
+
+    /**
+     * The in-place overlays (PRD 95) for an address the site's pages don't
+     * answer, like a doc or an answer (PRD 106): what its pages put there,
+     * highest priority first, in its language.
+     */
+    async inPlaceAt(path: string, language?: string): Promise<SiteOverlay[]> {
+      const [rows, saved] = await live(language);
+      // Only those that name it: a doc or an answer isn't one of the
+      // site's pages, so an overlay set for every page isn't drawn there.
+      return inPlaceOverlays(rows, slugFromPath(path), saved, { named: true });
     },
 
     /**

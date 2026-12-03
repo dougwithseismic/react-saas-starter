@@ -88,6 +88,7 @@ export function pageRoutes(
   redirects: (path: string) => Promise<string | null>,
   {
     onTemplateInstall,
+    heldTemplatePages,
     media,
     access,
     templates,
@@ -107,6 +108,9 @@ export function pageRoutes(
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
+    // Template pages to leave out (PRD 106): a showcase whose form can't
+    // be added, so its overlay would show an empty form.
+    heldTemplatePages?: () => Promise<{ slug: string }[]>;
     // The library assets a page shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
     // Who may see a password-protected page (PRD 80, part C). Without it,
@@ -477,9 +481,11 @@ export function pageRoutes(
           },
         }),
         async (c) => {
+          const held = (await heldTemplatePages?.()) ?? [];
           const { components, updated, used, ...installed } =
             await pages.installTemplate(actor(c), {
               actorEmail: c.get("session").user.email,
+              leave: held.map((page) => page.slug),
             });
           // Both skip addresses in use, so after a failure here a retry is safe.
           await onTemplateInstall?.(actor(c));

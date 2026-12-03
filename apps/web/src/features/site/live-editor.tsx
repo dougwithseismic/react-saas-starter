@@ -78,6 +78,7 @@ import { CanvasEditorsProvider } from "./kit/canvas-text";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
+import { footerSpotting, SpottingContext } from "./spotting/state";
 
 type RegionKey = "header" | "page" | "footer";
 type Region = { key: RegionKey; id: string; part: boolean };
@@ -128,19 +129,22 @@ export default function LiveSite({
   if (editing)
     return (
       <TooltipProvider delayDuration={400}>
-        <EditorMedia initial={data.media}>
-          <CanvasEditorsProvider>
-            <EditSession
-              fallback={visitorPage}
-              regions={regions}
-              nav={nav}
-              store={data.store}
-              course={data.course}
-              newsletter={data.newsletter}
-              onDone={() => onEditing(false)}
-            />
-          </CanvasEditorsProvider>
-        </EditorMedia>
+        {/* The Features menu shows spotting's switch as the site does. */}
+        <SpottingContext.Provider value={footerSpotting(data.footer?.content)}>
+          <EditorMedia initial={data.media}>
+            <CanvasEditorsProvider>
+              <EditSession
+                fallback={visitorPage}
+                regions={regions}
+                nav={nav}
+                store={data.store}
+                course={data.course}
+                newsletter={data.newsletter}
+                onDone={() => onEditing(false)}
+              />
+            </CanvasEditorsProvider>
+          </EditorMedia>
+        </SpottingContext.Provider>
       </TooltipProvider>
     );
   const unpublished = pages.data.pages.some(

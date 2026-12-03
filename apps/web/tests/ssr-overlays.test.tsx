@@ -196,8 +196,9 @@ describe("a top banner that makes room", () => {
       /data-overlay-room="banner-1"[\s\S]*?<script>([\s\S]*?)<\/script>/,
     );
     // Its key in this browser's storage, how often it shows, when it stops
-    // for good, its closes and wait after a close (none here), the site's
-    // quiet time, and the visit it reads "this visit" from.
+    // for good, its closes and wait after a close (none here), and the
+    // visit it reads "this visit" from. Not the site's quiet time, which
+    // leaves banners be (PRD 106).
     const args = script?.[1]?.match(/\)\((\{.*\})\)$/)?.[1];
     expect(JSON.parse(args ?? "{}")).toEqual({
       key: "site-overlay:banner-1",
@@ -206,9 +207,6 @@ describe("a top banner that makes room", () => {
       stop: "sent",
       closes: 0,
       wait: 0,
-      quiet: "off",
-      minutes: 0,
-      quietKey: "site-overlays:quiet",
       visitKey: "site-visit",
       timeout: 1_800_000,
     });

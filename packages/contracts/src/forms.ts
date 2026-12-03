@@ -47,6 +47,8 @@ export const formLimits = {
   defaultFileMb: 10,
   unclaimedHours: 24,
   fileLinkDays: 7,
+  // Pages a form sends visitors to by their answers (PRD 106).
+  routes: 10,
 } as const;
 
 export const formFieldTypes = [
@@ -404,6 +406,23 @@ export const formStepSchema = z.object({
 });
 export type FormStep = z.infer<typeof formStepSchema>;
 
+/**
+ * A page to send the visitor to when their answers pass a rule (PRD 106),
+ * like a "What are you building?" form sending shops to the store's page.
+ * The first route whose rule passes wins; when none does, the form does
+ * what it does after sending (`redirectUrl`, or the Thank you screen).
+ */
+export const formRouteSchema = z.object({
+  id,
+  when: formRuleSchema,
+  to: line(500)
+    .min(1, "Give the page's address")
+    .refine((value) => isSafeUrl(value), {
+      message: "Use a web address or a path on this site",
+    }),
+});
+export type FormRoute = z.infer<typeof formRouteSchema>;
+
 export const formSettingsSchema = z.object({
   submitLabel: line(60).min(1),
   nextLabel: line(60).min(1),
@@ -416,11 +435,29 @@ export const formSettingsSchema = z.object({
       message: "Use a web address or a path on this site",
     })
     .optional(),
+  // Pages to send visitors to by their answers, before the above.
+  routes: z.array(formRouteSchema).max(formLimits.routes).optional(),
   closedMessage: line(formLimits.help),
   dailyCap: z.number().int().min(1).max(formLimits.maxDailyCap),
   progress: z.enum(["bar", "steps", "none"]),
+  // A sandbox (PRD 106): a form for trying forms out, like the site's own
+  // "Try it here". Its answers stay in its own inbox: no destination,
+  // webhook or hook hears of them, none reaches the audience, and none
+  // counts as a conversion. It keeps only its answers (below). Ask no
+  // personal details in one; anyone who can read the inbox sees them.
+  sandbox: z.boolean().optional(),
+  // Keeps only the answers and the page they were sent from (PRD 106):
+  // nothing about who sent them (their account, where they came from,
+  // their device or country). A sandbox always does; a quiz never does,
+  // as it counts each person's tries.
+  answersOnly: z.boolean().optional(),
 });
 export type FormSettings = z.infer<typeof formSettingsSchema>;
+
+/** Whether a form keeps only its answers and the page they came from. */
+export const formKeepsAnswersOnly = (
+  settings: Pick<FormSettings, "answersOnly" | "sandbox">,
+) => settings.answersOnly === true || settings.sandbox === true;
 
 export const defaultFormSettings: FormSettings = {
   submitLabel: "Send",
@@ -571,6 +608,10 @@ export const formDefinitionSchema = z
         seen.add(field.id);
       });
     });
+    // A route may use any field: it's checked once every answer is in.
+    definition.settings.routes?.forEach((route, index) => {
+      checkRule(route.when, ["settings", "routes", index, "when"]);
+    });
   });
 export type FormDefinition = z.infer<typeof formDefinitionSchema>;
 
@@ -653,8 +694,9 @@ export function ruleHolds(
 }
 
 /**
- * Which steps and fields a visitor sees with these answers. A field hidden by
- * a rule counts as empty for the rules after it, so chains behave.
+ * Which steps and fields a visitor sees with these answers, and each field's
+ * answer as the rules read it. A field hidden by a rule counts as empty for
+ * the rules after it, so chains behave.
  */
 export function formVisibility(
   definition: FormDefinition,
@@ -673,7 +715,21 @@ export function formVisibility(
       shown.set(field.id, visible ? answers[field.key] : undefined);
     }
   }
-  return { steps, fields };
+  return { steps, fields, answerOf };
+}
+
+/**
+ * Where these answers send the visitor (PRD 106): the first route whose
+ * rule passes, reading only the answers they could see, or null.
+ */
+export function formRouteFor(
+  definition: FormDefinition,
+  answers: FormAnswers,
+): string | null {
+  const routes = definition.settings.routes ?? [];
+  if (!routes.length) return null;
+  const { answerOf } = formVisibility(definition, answers);
+  return routes.find((route) => ruleHolds(route.when, answerOf))?.to ?? null;
 }
 
 const requiredMessage = (field: FormField) => {

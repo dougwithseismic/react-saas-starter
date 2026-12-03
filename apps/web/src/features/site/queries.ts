@@ -195,7 +195,9 @@ export async function loadSite(
     for (const overlay of data?.overlays ?? [])
       for (const id of formIdsIn(overlay.content))
         void queryClient.prefetchQuery(publicFormOptions(id));
-  // The page's forms render with it; a missing one leaves its block empty.
+  // The page's forms render with it, as do those in its in-place overlays
+  // (PRD 95), drawn in the page's flow; a missing one leaves its block
+  // empty.
   // So does the changelog's feed, so crawlers and link previews read what
   // has shipped; if it fails, the browser asks again. And the products and
   // categories the store's blocks show (PRD 93), and a searched or filtered
@@ -206,9 +208,13 @@ export async function loadSite(
     ...prefetchNewsletter(content, data?.newsletter, search),
     // The member's own home (PRD 101), drawn for them.
     ...prefetchMembersHome(data?.page?.slug, content, preload),
-    ...formIdsIn(content).map((id) =>
-      queryClient.ensureQueryData(publicFormOptions(id)).catch(() => undefined),
-    ),
+    ...[content, ...(data?.inPlace ?? []).map((overlay) => overlay.content)]
+      .flatMap((part) => formIdsIn(part))
+      .map((id) =>
+        queryClient
+          .ensureQueryData(publicFormOptions(id))
+          .catch(() => undefined),
+      ),
     hasBlock(content, "ChangelogFeed")
       ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
       : undefined,

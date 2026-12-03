@@ -1,5 +1,6 @@
 import {
   demoAccountResponseSchema,
+  opensAdmin,
   signUpRefusedCode,
   ssoEmailOutsideDomainCode,
   ssoRequiredCode,
@@ -33,12 +34,18 @@ import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
+import { useUiStore } from "../../stores/ui-store";
 import { landingAfterSignIn, signInCallback } from "../members/landing";
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
 import { AuthLayout } from "./layout";
-import { authMethodsOptions, newUserCallback, safeRedirect } from "./queries";
+import {
+  authMethodsOptions,
+  newUserCallback,
+  safeRedirect,
+  sessionOptions,
+} from "./queries";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 type Provider = "google" | "github";
@@ -53,6 +60,8 @@ const minPassword = 12;
 function readSearch() {
   const search = new URLSearchParams(window.location.search);
   return {
+    // A feature page's Try it (PRD 106) opens the demo without a click.
+    demo: search.get("demo") === "1",
     redirect: search.get("redirect") ?? undefined,
     token: search.get("token") ?? "",
     error: search.get("error"),
@@ -92,8 +101,12 @@ function useSignedIn() {
         : await landingAfterSignIn(search.redirect),
       window.location.origin,
     );
+    // Someone who left the tour part-way picks it up at that step (PRD 106).
     if (options.demo && (search.tour || !search.redirect))
-      destination.searchParams.set("tour", search.tour ?? "welcome");
+      destination.searchParams.set(
+        "tour",
+        search.tour ?? useUiStore.getState().tourResume ?? "welcome",
+      );
     await navigate({
       to: destination.pathname,
       search: Object.fromEntries(destination.searchParams),
@@ -268,9 +281,12 @@ function CheckInbox({
 function DemoAccount({
   onUse,
   busy,
+  failed,
 }: {
   onUse: (account: { email: string; password: string }) => void;
   busy: boolean;
+  /** The last sign-in didn't work, so it isn't tried again by itself. */
+  failed: boolean;
 }) {
   const demo = useQuery({
     queryKey: ["demo-account"],
@@ -280,16 +296,72 @@ function DemoAccount({
     retry: false,
   });
   const account = demo.data?.account;
+  // A feature page's Try it (PRD 106) signs into the demo by itself, once,
+  // and only when nobody is signed in here: it never swaps someone's own
+  // session for the demo's. An admin or a viewer goes straight to the
+  // screen; anyone else signed in is asked first, as the screen isn't
+  // theirs to open.
+  const auto = readSearch().demo;
+  const session = useQuery({ ...sessionOptions, enabled: auto });
+  const navigate = useNavigate();
+  const reset = useResetAuthState();
+  const signOut = useMutation({
+    mutationFn: async () => unwrap(await authClient.signOut()),
+    // This address opens the demo by itself once nobody is signed in.
+    onSuccess: () => reset(),
+  });
+  const started = useRef(false);
+  const onUseRef = useRef(onUse);
+  onUseRef.current = onUse;
+  const signedInAs = auto ? session.data?.user : undefined;
+  useEffect(() => {
+    if (!auto || started.current || failed || !session.isSuccess) return;
+    if (session.data) {
+      if (!opensAdmin(session.data.user.role)) return;
+      started.current = true;
+      void navigate({ href: safeRedirect(readSearch().redirect) });
+    } else if (account) {
+      started.current = true;
+      onUseRef.current(account);
+    }
+  }, [auto, failed, session.isSuccess, session.data, account, navigate]);
   if (!account) return null;
+  if (signedInAs && !opensAdmin(signedInAs.role))
+    return (
+      <Alert
+        tone="promo"
+        title={`You're signed in as ${signedInAs.email}.`}
+        aria-label="Demo account"
+        action={
+          <Button
+            size="sm"
+            variant="tinted"
+            disabled={signOut.isPending}
+            onClick={() => signOut.mutate()}
+          >
+            Sign out and open the demo
+          </Button>
+        }
+      >
+        The demo signs in as its own account. Sign out to open it; you can sign
+        back in after.
+      </Alert>
+    );
   // A link from "Take the tour" on the site asks for the tour by name.
   const touring = !!readSearch().tour;
+  const opening = auto && busy;
   return (
     <Alert
       tone="promo"
       title={
-        touring ? "Take the two-minute tour." : "Just looking? Try the demo."
+        opening
+          ? "Opening the demo…"
+          : touring
+            ? "Take the two-minute tour."
+            : "Just looking? Try the demo."
       }
       aria-label="Demo account"
+      aria-busy={opening || undefined}
       action={
         <Button
           size="sm"
@@ -498,7 +570,8 @@ function SignIn() {
         ))}
       {!useSso && (
         <DemoAccount
-          busy={signIn.isPending}
+          busy={signIn.isPending || signIn.isSuccess}
+          failed={signIn.isError}
           onUse={(account) => {
             setEmail(account.email);
             setPassword(account.password);

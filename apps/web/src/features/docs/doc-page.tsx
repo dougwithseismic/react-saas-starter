@@ -6,6 +6,7 @@
  */
 import {
   answerOutline,
+  docPath,
   docsCopy,
   docsPath,
   localisedDocPath,
@@ -47,7 +48,11 @@ export default function DocPage() {
   // A translation's search would search the default language's docs.
   const search = !language;
   return (
-    <AnswersFrame language={language} alternates={alternates}>
+    <AnswersFrame
+      language={language}
+      alternates={alternates}
+      inPlace={docPath(slug)}
+    >
       <div className={cx(WRAP, TOP, BOTTOM)}>
         <div className="mx-auto grid max-w-[1240px] grid-cols-[208px_minmax(0,720px)_200px] justify-between gap-12 @max-[1280px]/page:grid-cols-[200px_minmax(0,1fr)] @max-[1280px]/page:gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-0">
           <aside className="@max-[810px]/page:hidden">

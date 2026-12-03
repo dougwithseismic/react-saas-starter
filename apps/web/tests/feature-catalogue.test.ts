@@ -28,15 +28,19 @@ import {
   featureIndex,
   featurePageSlug,
   featuresIn,
+  freeLessonPath,
   isLive,
   liveFeatures,
   liveGroups,
   montageClip,
+  productPath,
   relatedFeatures,
   reservedPaths,
+  showcaseOverlayNames,
   siteTemplate,
   summariesIn,
   templateContent,
+  templateStore,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { featureIcons } from "../src/features/site/kit/glyph";
@@ -71,6 +75,8 @@ const pagesSellingNone: Record<string, string> = {
   guides: "the list of guides",
   "use-cases": "the list of use cases",
   integrations: "the list of integrations",
+  // A clip would sit between what anyone reads and what members read.
+  "guides/know-your-numbers": "the members' guide: its paywall is the demo",
 };
 /** The template pages that sell features: one clip slot each at least. */
 const sellingKinds = [
@@ -219,10 +225,10 @@ describe("the feature catalogue", () => {
   it("tries each feature on this site, or in the demo account", () => {
     for (const feature of featureCatalogue) {
       for (const link of [feature.tryIt, feature.tryHere])
-        if (link) {
-          expect(link.href, feature.key).toMatch(/^\/[^/]/);
+        if (link)
           expect(link.label.length, feature.key).toBeLessThanOrEqual(40);
-        }
+      if (feature.tryIt)
+        expect(feature.tryIt.href, feature.key).toMatch(/^\/[^/]/);
       // The demo account is the app's: its screens are at the app's own
       // addresses, not the site's pages.
       if (feature.tryIt?.demo)
@@ -232,6 +238,28 @@ describe("the feature catalogue", () => {
           ),
           `${feature.key}: ${feature.tryIt.href}`,
         ).toBe(true);
+    }
+  });
+
+  // PRD 106: a page the template installs, the sample shop's product or
+  // course's free lesson, or an overlay only a link opens.
+  it("tries a feature here with something the template installs", () => {
+    const slugs = new Set(siteTemplate.map((page) => page.slug));
+    const products = templateStore.products.map((product) =>
+      productPath(product.input.slug),
+    );
+    const overlays: string[] = Object.values(showcaseOverlayNames);
+    const tried = featureCatalogue.filter((feature) => feature.tryHere);
+    expect(tried.length).toBeGreaterThan(0);
+    for (const { key, tryHere } of tried) {
+      const href = tryHere?.href ?? "";
+      const overlay = /^#overlay-(.+)$/.exec(href)?.[1];
+      if (overlay) expect(overlays, key).toContain(overlay);
+      else if (href.startsWith("/products/"))
+        expect(products, key).toContain(href);
+      else if (href.startsWith("/courses/"))
+        expect(href, key).toBe(freeLessonPath);
+      else expect(slugs.has(href.slice(1)), `${key}: ${href}`).toBe(true);
     }
   });
 

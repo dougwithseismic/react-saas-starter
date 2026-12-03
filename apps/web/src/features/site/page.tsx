@@ -6,6 +6,7 @@
 import { Editor, Frame } from "@craftjs/core";
 import {
   homeSlug,
+  isReadOnly,
   localisedPath,
   type NavMode,
   opensAdmin,
@@ -59,6 +60,7 @@ import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
+import { overlaysMayOpen } from "./overlays/facts";
 import { InPlaceContext } from "./overlays/in-place";
 import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
@@ -68,6 +70,8 @@ import { PaywallReturn, type SealedLock, sealedLocks } from "./paywall/return";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
 import { resolver } from "./resolver";
+import { footerSpotting, SpottingContext } from "./spotting/state";
+import { SpotHost } from "./spotting/switch";
 
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
@@ -169,6 +173,10 @@ export default function SiteView(): ReactNode {
   }, [pathname, assignedIds]);
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
+  // Only someone who can save edits gets the page's editing tools: a
+  // read-only account (the shared demo, PRD 106) sees the site as a
+  // visitor does.
+  const editor = admin && !isReadOnly(session.data?.user.role);
   // The address being edited in place, so leaving it ends the edit.
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const editing = editingPath === pathname;
@@ -210,17 +218,25 @@ export default function SiteView(): ReactNode {
     (new URLSearchParams(search).has(overlayAddressParam) ||
       hash.startsWith("overlay-"));
   // None on the coming soon or maintenance page (PRD 92).
+  const overlaysAllowed = !editing && !data?.locked && !data?.siteStatus;
+  // The page's own load the overlay code only while one can still open
+  // without a link (PRD 106): closed for good or shown enough, they don't.
+  const carried = data?.overlays;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: weighed again on each page, whose overlays may be the same list
+  const mayOpen = useMemo(
+    () => hydrated && !!carried?.length && overlaysMayOpen(carried),
+    [hydrated, carried, pathname],
+  );
   const overlaysOn =
-    !editing &&
-    !data?.locked &&
-    !data?.siteStatus &&
-    (overlays.length > 0 || !!previewOverlay || wanted || addressed);
+    overlaysAllowed && (mayOpen || !!previewOverlay || wanted || addressed);
   // Each page view counts towards overlay rules' visit facts.
   useEffect(() => {
     if (data && !data.missing) noteVisit(pathname);
   }, [data, pathname]);
   // A top banner that makes room keeps it from the server's first paint.
-  const room = overlaysOn && !previewOverlay ? overlayRoomOn(overlays) : null;
+  // As the server drew it: the room decides for itself whether it's due.
+  const room =
+    overlaysAllowed && !previewOverlay ? overlayRoomOn(overlays) : null;
   // What the page shows without a test, for the preview bar to compare with.
   const previewContents = useMemo(
     () =>
@@ -330,71 +346,78 @@ export default function SiteView(): ReactNode {
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
+  // Feature spotting (PRD 106): the footer's setting says whether the
+  // site has it, for the Features menu's switch and the outlines too.
+  const spotting = footerSpotting(data.footer?.content);
   // The glossary terms the page mentions (PRD 96); none on a translation.
   const site = (
-    <GlossaryTerms terms={data.terms}>
-      <PagePaywallsContext.Provider value={paywalls}>
-        <InPlaceContext.Provider value={inPlace ?? null}>
-          <MediaContext.Provider value={media}>
-            <ExperimentContext.Provider value={variants}>
-              <PreviewMarks.Provider value={admin ? previewMarks : null}>
-                {data.header && (
+    <SpottingContext.Provider value={spotting}>
+      <GlossaryTerms terms={data.terms}>
+        <PagePaywallsContext.Provider value={paywalls}>
+          <InPlaceContext.Provider value={inPlace ?? null}>
+            <MediaContext.Provider value={media}>
+              <ExperimentContext.Provider value={variants}>
+                <PreviewMarks.Provider value={admin ? previewMarks : null}>
+                  {data.header && (
+                    <SiteContext.Provider
+                      value={{ nav, part: true, languages, language }}
+                    >
+                      <Content
+                        key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
+                        content={data.header.content}
+                      />
+                    </SiteContext.Provider>
+                  )}
                   <SiteContext.Provider
-                    value={{ nav, part: true, languages, language }}
+                    value={{
+                      nav,
+                      part: false,
+                      languages,
+                      language,
+                      siteStatus: data.siteStatus,
+                      store: data.store,
+                      course: data.course,
+                      newsletter: data.newsletter,
+                    }}
                   >
-                    <Content
-                      key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
-                      content={data.header.content}
-                    />
+                    <main id="main-content">
+                      {data.locked ? (
+                        <PasswordGate path={pathname} page={data.page} />
+                      ) : (
+                        <InPlayer
+                          course={data.course}
+                          sealed={sealed.some((lock) => lock.page)}
+                        >
+                          <Content
+                            key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                            content={
+                              mainContent ??
+                              withoutSitePartBlocks(data.page.content)
+                            }
+                          />
+                        </InPlayer>
+                      )}
+                    </main>
                   </SiteContext.Provider>
-                )}
-                <SiteContext.Provider
-                  value={{
-                    nav,
-                    part: false,
-                    languages,
-                    language,
-                    siteStatus: data.siteStatus,
-                    store: data.store,
-                    course: data.course,
-                    newsletter: data.newsletter,
-                  }}
-                >
-                  <main id="main-content">
-                    {data.locked ? (
-                      <PasswordGate path={pathname} page={data.page} />
-                    ) : (
-                      <InPlayer
-                        course={data.course}
-                        sealed={sealed.some((lock) => lock.page)}
-                      >
-                        <Content
-                          key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                          content={
-                            mainContent ??
-                            withoutSitePartBlocks(data.page.content)
-                          }
-                        />
-                      </InPlayer>
-                    )}
-                  </main>
-                </SiteContext.Provider>
-                {data.footer && (
-                  <SiteContext.Provider
-                    value={{ nav, part: true, languages, language }}
-                  >
-                    <Content
-                      key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
-                      content={data.footer.content}
-                    />
-                  </SiteContext.Provider>
-                )}
-              </PreviewMarks.Provider>
-            </ExperimentContext.Provider>
-          </MediaContext.Provider>
-        </InPlaceContext.Provider>
-      </PagePaywallsContext.Provider>
-    </GlossaryTerms>
+                  {data.footer && (
+                    <SiteContext.Provider
+                      value={{ nav, part: true, languages, language }}
+                    >
+                      <Content
+                        key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
+                        content={data.footer.content}
+                      />
+                    </SiteContext.Provider>
+                  )}
+                </PreviewMarks.Provider>
+              </ExperimentContext.Provider>
+            </MediaContext.Provider>
+          </InPlaceContext.Provider>
+        </PagePaywallsContext.Provider>
+      </GlossaryTerms>
+      {/* Its outlines, once `?spot=1` is on. */}
+      <SpotHost editing={editing} />
+    </SpottingContext.Provider>
   );
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A
@@ -408,7 +431,7 @@ export default function SiteView(): ReactNode {
   // there would be markup the server never sent (React's #418).
   const tools =
     hydrated &&
-    admin &&
+    editor &&
     !previewFromSearch(search) &&
     !translated &&
     !data.locked &&
@@ -422,14 +445,7 @@ export default function SiteView(): ReactNode {
     // pickers. Always here, so the page's place in the tree never moves.
     <SiteStylesContext.Provider value={data.site?.styles ?? null}>
       <SiteStylesSheet styles={data.site?.styles} />
-      {room && (
-        <BannerRoom
-          key={pathname}
-          overlay={room}
-          nav={nav}
-          rules={data.overlayRules}
-        />
-      )}
+      {room && <BannerRoom key={pathname} overlay={room} nav={nav} />}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
       {hydrated &&

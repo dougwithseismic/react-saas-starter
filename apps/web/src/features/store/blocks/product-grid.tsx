@@ -40,6 +40,7 @@ import {
 } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
 import "../../answers/answers.css";
+import { NothingShown } from "../../site/blocks/built-with";
 import { cx, PAD_Y, Section, WRAP } from "../../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing, useSite } from "../../site/kit/editable";
 import { defineBlock } from "../../site/kit/ui";
@@ -478,9 +479,10 @@ function ProductGridView(props: ProductGridProps) {
   const onStorePage = !!store;
   const filtered = activeCount(filters) > 0;
   const showIntro = intro && (store?.kind === "category" || editing);
-  // Visitors see an empty grid only where it's the page's point.
+  // Visitors see an empty grid only where it's the page's point; anywhere
+  // else nothing, and the "Built with" band under it goes too.
   if (!editing && !pending && items.length === 0 && !filtered) {
-    if (!(onStorePage && store?.kind === "category")) return null;
+    if (!(onStorePage && store?.kind === "category")) return <NothingShown />;
   }
   const cardHeading = showIntro || heading ? "h3" : "h2";
   return (

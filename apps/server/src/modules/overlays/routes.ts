@@ -15,6 +15,7 @@ import {
   overlaySiteRulesInputSchema,
   overlaySummarySchema,
   overlayTestResultSchema,
+  siteInPlaceSchema,
   siteOverlaySchema,
   siteVisitorSchema,
   visitorCountrySchema,
@@ -598,6 +599,41 @@ export function overlayRoutes(
             components ? await expandLive(overlay, components) : overlay,
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/site/in-place",
+          tags,
+          request: {
+            query: z.object({
+              path: z
+                .string()
+                .min(1)
+                .max(300)
+                .regex(/^\//, "Give an address on this site, like /docs/forms")
+                .openapi({ example: "/docs/forms" }),
+              language: z
+                .string()
+                .max(10)
+                .optional()
+                .openapi({ example: "fr" }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "The in-place overlays (PRD 95) set for an address the site's own pages don't answer, like a doc or an answer (PRD 106), highest priority first. With `language`, their published translations. Public; cached for a minute.",
+              content: json(siteInPlaceSchema),
+            },
+          },
+        }),
+        async (c) => {
+          const { path, language } = c.req.valid("query");
+          const inPlace = await overlays.inPlaceAt(path, language);
+          c.header("Cache-Control", "public, max-age=60");
+          return c.json({ inPlace }, 200);
         },
       )
   );

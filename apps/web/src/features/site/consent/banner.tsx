@@ -86,7 +86,11 @@ export function ConsentCard({
 }) {
   const optIn = mode === "opt-in";
   return (
-    <section className="site-consent" aria-label="Cookies">
+    <section
+      className="site-consent"
+      aria-label="Cookies"
+      data-spot="cookie-banner"
+    >
       <p className="site-consent-text">
         {text || defaultConsentText[mode]}
         {policyUrl && (

@@ -9,6 +9,7 @@ import { notFound } from "@tanstack/react-router";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { preloadUncounted, uncountedAddress } from "../paywalls/preload";
+import { ensureInPlaceAt } from "../site/overlays/in-place-queries";
 import { ensureSiteChrome } from "../site/queries";
 
 export const answersKey = ["answers"] as const;
@@ -98,11 +99,14 @@ export async function loadAnswers<T>(
   page: Promise<T>,
   /** A translation's language: its chrome is the home page's in it. */
   language: string | null = null,
+  /** Its address, for the in-place overlays set for it (PRD 106). */
+  inPlace?: string,
 ): Promise<T> {
   const chrome = ensureSiteChrome(chromePath(language)).catch(() => null);
+  const placed = inPlace ? ensureInPlaceAt(inPlace, language) : null;
   try {
     const data = await page;
-    await chrome;
+    await Promise.all([chrome, placed]);
     return data;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) throw notFound();

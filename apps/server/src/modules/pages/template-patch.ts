@@ -45,6 +45,15 @@
  * writes holds instances only of the ones the site has; the rest are drawn
  * as the plain layers they'd make.
  *
+ * The showcases (PRD 106) are template pages with fixed `template_` ids
+ * (its overlays, which links and forms name). One a person moved to
+ * another address is found by its id and left there, and one the audit
+ * log shows a person deleted stays deleted, whatever the release. The
+ * forms they use come with them (installShowcaseForms), each in the audit
+ * log; a showcase whose form can't be added (a person deleted it or its
+ * download, or another form has its address) is left out
+ * (showcasePagesHeld) rather than added with an empty form.
+ *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
  * replacements (so the publish notification hears of them), page.updated
@@ -59,6 +68,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   glossaryPath,
+  type PageAccessSetting,
   type PageContent,
   pageContentInputSchema,
   pagePath,
@@ -176,6 +186,12 @@ export type StoredPage = {
   publishedByPerson?: boolean;
   /** The sections the patch has put on it or offered it before, by key. */
   offered?: string[];
+  /**
+   * A version of it was the template's page (one of its fingerprints is
+   * in the page's history). Read only where nothing else tells whose it
+   * is: a slug the site's template didn't have yet (templateHistory).
+   */
+  fromTemplate?: boolean;
 };
 
 export type TemplatePageRow = Snapshot & {
@@ -187,6 +203,10 @@ export type TemplatePageRow = Snapshot & {
    * matches one is as up to date as one matching `content`.
    */
   alike?: string[];
+  /** A template-owned page's fixed id (a showcase's, PRD 106). */
+  id?: string;
+  /** Who can read it, set as it's added (the members' guide). */
+  access?: PageAccessSetting;
 };
 
 export type PatchAction =
@@ -438,7 +458,29 @@ export type Gone = {
   reached?: number | null;
   /** Slugs whose page the audit log shows a person deleted. */
   deleted?: Iterable<string>;
+  /**
+   * Template-owned pages (fixed ids) at another address now, by slug: a
+   * person moved them, so they stay where they are.
+   */
+  moved?: Record<string, string>;
+  /**
+   * Slugs of template-owned pages the audit log shows a person deleted, by
+   * their id: deleted for good, whichever release this is.
+   */
+  removed?: Iterable<string>;
+  /**
+   * Why a page can't be added now, by slug: a showcase whose form can't
+   * be (PRD 106), so its overlay would show an empty form. An update to a
+   * template page that links to one the site doesn't have waits with it
+   * (the header's Get started), rather than publish a link to a missing
+   * page.
+   */
+  held?: Record<string, string>;
 };
+
+/** Whether a page's content links to `path`: a link's whole address. */
+const linksTo = (content: unknown, path: string) =>
+  JSON.stringify(content).includes(JSON.stringify(path));
 
 /** What the patch would do to each template page. */
 export function planSitePatch({
@@ -473,9 +515,35 @@ export function planSitePatch({
   const redirected = new Set(gone.redirected);
   const earlier = new Set(installed ? gone.earlier : []);
   const deleted = new Set(installed ? gone.deleted : []);
-  const { since = {}, reached = null } = gone;
+  const removed = new Set(gone.removed);
+  const { since = {}, reached = null, moved = {}, held = {} } = gone;
   const skipped = new Set(skip);
   const replacing = new Set(replace);
+  /**
+   * Whether a page at a template address is the template's: a showcase's
+   * by its fixed id; any other by its history, or, with none read, by the
+   * template having had the address when it came to this site.
+   */
+  const fromTemplate = (page: TemplatePageRow, row: StoredPage) =>
+    page.id
+      ? row.id === page.id
+      : (row.fromTemplate ?? (installed && !newSince(page.slug)));
+  /** A slug the site's template didn't have yet. */
+  const newSince = (slug: string) =>
+    reached !== null && (since[slug] ?? 0) > reached;
+  /** Why a page waits for a held one it links to, if it does. */
+  const waiting = (page: TemplatePageRow) => {
+    for (const [slug, reason] of Object.entries(held)) {
+      const path = pagePath(slug);
+      if (
+        slug !== page.slug &&
+        !bySlug.has(slug) &&
+        linksTo(page.content, path)
+      )
+        return `it links to ${path}, which can't be added yet, so it waits for it: ${reason}`;
+    }
+    return null;
+  };
   return template.map((page): PatchAction => {
     const leave = (reason: string): PatchAction => ({
       kind: "leave",
@@ -486,7 +554,17 @@ export function planSitePatch({
     const row = bySlug.get(page.slug);
     const forced = replacing.has(page.slug);
     if (!row) {
+      const hold = held[page.slug];
+      if (hold) return leave(`it can't be added: ${hold}`);
       if (forced) return { kind: "add", slug: page.slug };
+      if (moved[page.slug])
+        return leave(
+          `it's at ${moved[page.slug]} now: a person moved the template's page, so it stays there`,
+        );
+      if (removed.has(page.slug))
+        return leave(
+          "it's missing, and the audit log shows a person deleted the template's page",
+        );
       if (redirected.has(page.slug))
         return leave(
           "it's missing, and its address redirects to another page, so it was renamed",
@@ -527,12 +605,25 @@ export function planSitePatch({
     if (forced)
       return { kind: "replace", slug: page.slug, id: row.id, forced: true };
     if (!same(draft, row.published)) return leave("it has unpublished changes");
-    if ((known[page.slug] ?? []).includes(pageFingerprint(row.published)))
-      return row.publishedByPerson
-        ? leave(
-            "a person published this copy of the template's page (restoring a version, say), so it stays",
-          )
+    if ((known[page.slug] ?? []).includes(pageFingerprint(row.published))) {
+      if (row.publishedByPerson)
+        return leave(
+          "a person published this copy of the template's page (restoring a version, say), so it stays",
+        );
+      // An update waits for a held page it would link to. A page the site
+      // lacks is still added: a header with one dead link beats none.
+      const waits = waiting(page);
+      return waits
+        ? leave(waits)
         : { kind: "replace", slug: page.slug, id: row.id };
+    }
+    // Only into the template's own page: one at the address that never
+    // was (the site made it before the template had the address, or the
+    // template was never here) is the site's own.
+    if (!fromTemplate(page, row))
+      return leave(
+        "a page of the site's own is at this address, so the template's sections aren't drafted into it",
+      );
     const offered = row.offered ?? [];
     const next = withNewSections(
       row.content as PageContent,
@@ -579,6 +670,8 @@ export function templateRows(): TemplatePageRow[] {
       title: page.title,
       description: page.description,
       content,
+      ...(page.id ? { id: page.id } : {}),
+      ...(page.access ? { access: page.access } : {}),
     };
   });
 }
@@ -622,6 +715,30 @@ export async function templatePagesNow(
       owned.add(row.id);
   }
   return owned;
+}
+
+/**
+ * A template page as it's added, published at `at`: with a showcase's
+ * fixed id (PRD 106), which its forms and links name, or a new one, and
+ * who can read it (the members' guide). The site patch, Install site
+ * template, site:reset and the staged demos all add it so.
+ */
+export function publishedTemplateRow(page: TemplatePageRow, at: Date) {
+  const snapshot = {
+    title: page.title,
+    description: page.description,
+    content: page.content,
+  };
+  return {
+    id: page.id ?? randomUUID(),
+    slug: page.slug,
+    ...snapshot,
+    published: snapshot,
+    publishedAt: at,
+    createdAt: at,
+    updatedAt: at,
+    access: page.access ?? null,
+  };
 }
 
 /** Why each page mustn't change now, by page id. */
@@ -702,6 +819,41 @@ async function publishedByPeople(db: Database | Transaction, ids: string[]) {
     latest
       .filter((row) => row.number > 1 && row.publishedBy !== null)
       .map((row) => row.id),
+  );
+}
+
+/**
+ * The pages whose history has a copy of the template's page (a version
+ * with one of its fingerprints), so they're the template's, whatever's on
+ * them now.
+ */
+async function templateHistory(
+  db: Database | Transaction,
+  rows: { id: string; slug: string }[],
+  prints: Record<string, string[]>,
+) {
+  if (!rows.length) return new Set<string>();
+  const versions = await db
+    .select({
+      id: schema.pageVersions.pageId,
+      snapshot: schema.pageVersions.snapshot,
+    })
+    .from(schema.pageVersions)
+    .where(
+      inArray(
+        schema.pageVersions.pageId,
+        rows.map((row) => row.id),
+      ),
+    );
+  const slugOf = new Map(rows.map((row) => [row.id, row.slug]));
+  return new Set(
+    versions
+      .filter((version) =>
+        (prints[slugOf.get(version.id) ?? ""] ?? []).includes(
+          pageFingerprint(version.snapshot),
+        ),
+      )
+      .map((version) => version.id),
   );
 }
 
@@ -847,6 +999,40 @@ async function deletedSlugs(
   return rows.flatMap((row) => (row.path && byPath.get(row.path)) || []);
 }
 
+/**
+ * Missing template-owned pages (fixed ids) that are elsewhere now, by slug,
+ * with their address; and those the audit log shows a person deleted.
+ */
+async function ownedPages(
+  db: Database | Transaction,
+  missing: TemplatePageRow[],
+): Promise<{ moved: Record<string, string>; removed: string[] }> {
+  const slugOf = new Map(
+    missing.flatMap((page) => (page.id ? [[page.id, page.slug]] : [])),
+  );
+  const ids = [...slugOf.keys()];
+  if (!ids.length) return { moved: {}, removed: [] };
+  const elsewhere = await db
+    .select({ id: schema.pages.id, slug: schema.pages.slug })
+    .from(schema.pages)
+    .where(inArray(schema.pages.id, ids));
+  const gone = await db
+    .selectDistinct({ id: schema.auditLog.targetId })
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.action, "page.deleted"),
+        inArray(schema.auditLog.targetId, ids),
+      ),
+    );
+  return {
+    moved: Object.fromEntries(
+      elsewhere.map((row) => [slugOf.get(row.id), pagePath(row.slug)]),
+    ),
+    removed: gone.flatMap((row) => (row.id && slugOf.get(row.id)) || []),
+  };
+}
+
 /** The template slugs whose old address redirects to a page. */
 async function redirectedSlugs(
   db: Database | Transaction,
@@ -886,6 +1072,8 @@ export type SitePatch = {
   community?: string;
   /** Its line about the sample components (PRD 78, part A2), if it looked. */
   components?: string;
+  /** The showcases' forms it added (or would add), by name (PRD 106). */
+  forms?: string[];
 };
 
 /**
@@ -910,6 +1098,8 @@ export async function runSitePatch(
     courses,
     community,
     components,
+    forms,
+    held,
     onPublished,
     at = new Date(),
   }: {
@@ -985,6 +1175,29 @@ export async function runSitePatch(
       },
     ) => Promise<{ line?: string; ready: ReadonlySet<string> }>;
     /**
+     * Adds the forms the showcases use (PRD 106) beside their pages, live,
+     * unless a person deleted them; without `apply`, lists them. `adding`
+     * is the template pages this run adds. Like the store, only where the
+     * template is or is being added.
+     */
+    forms?: (
+      tx: Transaction,
+      options: {
+        apply: boolean;
+        at: Date;
+        adding: string[];
+        /** Who the audit log records as adding them, and with what. */
+        actor: typeof sitePatchActor;
+        details: Record<string, unknown>;
+      },
+    ) => Promise<{ id: string; name: string }[]>;
+    /**
+     * Template pages it can't add now, and why (showcasePagesHeld, PRD
+     * 106): a showcase whose form can't be added is left out, not added
+     * with an empty form. Read in the transaction.
+     */
+    held?: (tx: Transaction) => Promise<{ slug: string; reason: string }[]>;
+    /**
      * Hears each page it publishes (one it adds, one it replaces), in the
      * transaction: the command raises `page.published` (PRD 105), as a
      * publish in the admin does, so hooks and the publish notification
@@ -1022,11 +1235,11 @@ export async function runSitePatch(
     const people = await publishedByPeople(tx, ids);
     const offered = await offeredBefore(tx, ids);
     const present = new Set(rows.map((row) => row.slug));
-    const missing = template
-      .map((page) => page.slug)
-      .filter((slug) => !present.has(slug));
+    const absent = template.filter((page) => !present.has(page.slug));
+    const missing = absent.map((page) => page.slug);
     const redirected = await redirectedSlugs(tx, missing);
     const deleted = await deletedSlugs(tx, missing);
+    const { moved, removed } = await ownedPages(tx, absent);
     // Every fingerprint on record, and the template's as it is now.
     const prints: Record<string, string[]> = { ...known };
     const alike = new Map(
@@ -1053,12 +1266,35 @@ export async function runSitePatch(
       known: prints,
       points,
     });
+    // Whose page is at an address the site's template didn't have yet (or
+    // at all): the template's only if its history says so.
+    const unsure = rows.filter((row) => {
+      const page = template.find((item) => item.slug === row.slug);
+      return (
+        page &&
+        !page.id &&
+        (!installed || (reached !== null && (since[row.slug] ?? 0) > reached))
+      );
+    });
+    const history = await templateHistory(tx, unsure, prints);
+    const holding = Object.fromEntries(
+      ((await held?.(tx)) ?? []).map((page) => [page.slug, page.reason]),
+    );
     const plan = (pages: TemplatePageRow[]) =>
       planSitePatch({
         template: pages,
         known,
         installed,
-        gone: { redirected, earlier, since, reached, deleted },
+        gone: {
+          redirected,
+          earlier,
+          since,
+          reached,
+          deleted,
+          moved,
+          removed,
+          held: holding,
+        },
         skip,
         replace,
         stored: rows.map((row) => ({
@@ -1066,6 +1302,9 @@ export async function runSitePatch(
           busy: busy.get(row.id) ?? [],
           publishedByPerson: people.has(row.id),
           offered: offered.get(row.id) ?? [],
+          ...(unsure.includes(row)
+            ? { fromTemplate: history.has(row.id) }
+            : {}),
         })),
       });
     // The sample components go where the template is, or is about to be
@@ -1116,17 +1355,22 @@ export async function runSitePatch(
     )
       .map((row) => row.slug)
       .sort();
-    // The sample store goes where the template is, or is about to be.
-    const withStore =
-      store && (installed || actions.some((action) => action.kind === "add"))
-        ? store
-        : undefined;
-    // And so do the community's sample spaces.
-    const withCommunity =
-      community &&
-      (installed || actions.some((action) => action.kind === "add"))
-        ? community
-        : undefined;
+    // The sample store goes where the template is, or is about to be; so
+    // do the community's sample spaces and the showcases' forms.
+    const adding = actions.flatMap((action) =>
+      action.kind === "add" ? [action.slug] : [],
+    );
+    const reach = installed || adding.length > 0;
+    const withStore = reach ? store : undefined;
+    const withCommunity = reach ? community : undefined;
+    const withForms = reach ? forms : undefined;
+    const formOptions = {
+      apply,
+      at,
+      adding,
+      actor: sitePatchActor,
+      details: { sitePatch: true, templatePoint: point },
+    };
     if (!apply)
       return {
         actions,
@@ -1141,6 +1385,9 @@ export async function runSitePatch(
           ? { community: await withCommunity(tx, { apply, at }) }
           : {}),
         ...(samples?.line ? { components: samples.line } : {}),
+        forms: ((await withForms?.(tx, formOptions)) ?? []).map(
+          (form) => form.name,
+        ),
       };
 
     const bySlug = new Map(pages.map((page) => [page.slug, page]));
@@ -1167,28 +1414,15 @@ export async function runSitePatch(
 
     const adds = actions
       .filter((action) => action.kind === "add")
-      .map((action) => {
-        const page = bySlug.get(action.slug) as TemplatePageRow;
-        const snapshot = {
-          title: page.title,
-          description: page.description,
-          content: page.content,
-        };
-        return {
-          id: randomUUID(),
-          slug: page.slug,
-          ...snapshot,
-          published: snapshot,
-          publishedAt: at,
-          createdAt: at,
-          updatedAt: at,
-        };
-      });
+      .map((action) =>
+        publishedTemplateRow(bySlug.get(action.slug) as TemplatePageRow, at),
+      );
     if (adds.length) {
+      // A slug or a template-owned id taken meanwhile is left alone.
       const inserted = await tx
         .insert(schema.pages)
         .values(adds)
-        .onConflictDoNothing({ target: schema.pages.slug })
+        .onConflictDoNothing()
         .returning({
           id: schema.pages.id,
           slug: schema.pages.slug,
@@ -1277,6 +1511,8 @@ export async function runSitePatch(
     const talk = withCommunity
       ? await withCommunity(tx, { apply, at })
       : undefined;
+    // After the pages, whose Form blocks name them. It audits them.
+    const showcaseForms = (await withForms?.(tx, formOptions)) ?? [];
     if (course.length)
       await tx.insert(schema.auditLog).values(
         course.map((path) => ({
@@ -1301,6 +1537,7 @@ export async function runSitePatch(
       courses: course,
       ...(talk ? { community: talk } : {}),
       ...(samples?.line ? { components: samples.line } : {}),
+      forms: showcaseForms.map((form) => form.name),
     };
   });
 }
@@ -1319,6 +1556,7 @@ export function describeSitePatch(
     courses = [],
     community,
     components,
+    forms = [],
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1330,6 +1568,7 @@ export function describeSitePatch(
     courses?: string[];
     community?: string;
     components?: string;
+    forms?: string[];
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1407,6 +1646,11 @@ export function describeSitePatch(
   if (community) lines.push(community);
   // The sample components (PRD 78, part A2), in one line.
   if (components) lines.push(components);
+  // The showcases' forms (PRD 106).
+  if (forms.length)
+    lines.push(
+      `Forms: ${forms.length} the showcases use ${apply ? "added, live" : "to add"} (${forms.join("; ")}). Forms a person deleted, or whose address another form has, are left alone.`,
+    );
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

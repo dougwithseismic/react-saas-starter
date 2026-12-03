@@ -56,7 +56,7 @@ rules. Where a feature isn't live yet, its slot waits and fills when it ships, w
 | A/B and bandit tests | A real test on the home hero's headline, reported honestly. The demo account's read-only admin shows its results |
 | Audiences and personalisation | Returning visitors see "Continue the tour". Visitors from a campaign see a matching headline |
 | Members-only content | A members-only guide (e.g. a Fit for Business chapter) behind the paywall: Free with your email and, once PRD 94B ships, a monthly free-read meter |
-| Store | Shop in the main navigation. The home page's Sell band shows real product cards from the store, led by Fit for Business. The basket and inline checkout work, as a preview while Stripe isn't connected (PRD 104B) |
+| Store | Shop in the main navigation. The home page's Sell band shows real product cards from the store: its four newest. The basket and inline checkout work, as a preview while Stripe isn't connected (PRD 104B) |
 | Courses | Courses in the navigation. The sample course "Zero to One Growth for Challenger Brands" is on the home page, with a free preview lesson one click away |
 | Glossary, Answers, comparisons, free tools, affiliates | Linked where they help: term links in copy, Answers and Glossary in the footer and resources menu, the affiliate programme page |
 | Search, languages, cookie banner | Search in the header (⌘K). The language switcher wherever a page has a translation |
@@ -144,4 +144,150 @@ rate-limited.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A1 (branch `autopilot/106a-site-showcase`, 2026-12-02)
+
+Part A is split in two. A1 is all of Part A except the hero A/B test and the personalisation
+(returning visitors' and campaign visitors' headlines), which are **A2**: they need the
+experiment and its read-only results, and a decision on what a campaign visitor's headline says.
+
+**Shipping order.** The code deploys first and shows none of A1's new places that take a
+visitor's details (the launch checklist's and the members' guide's email, the showcases'
+answers): they're template content, and the one thing the code draws by itself, the docs' and
+answers' In place overlays, draws only overlays that name those addresses
+(`showcase-gate.test.ts`). The site patch at template point 47, which brings them, waits until
+PRD 114 part A stops the demo's viewers reading real visitors' details.
+
+**What shipped**
+
+- **Showcases are template content** (`packages/contracts/src/site-template/showcases.ts`),
+  brought by Install site template, `site:reset` and the site patch:
+  - six overlays under `overlays/` with fixed `template_overlay_` ids: What's new (a banner that
+    makes room and scrolls away, not on `/changelog`, gone once closed), the launch checklist (In
+    place after each guide's article, a content upgrade whose download step emails the
+    checklist), Was this helpful? (In place at the end of the docs and answers), Welcome back (the
+    one slide-in: returning, signed out, six seconds in, never on a phone, once a session, gone
+    once closed or followed; it opens the demo tour where the visitor left it), and two modals
+    only a link opens, for Try it here;
+  - Get started (`/get-started`, the header's button): a two-step "What are you building?" form
+    whose new answer routes (`settings.routes`, Forms → Settings → After sending → By their
+    answer) send each answer to the page that fits;
+  - the members' guide (`/guides/know-your-numbers`, Fit for Business chapter 2): an open
+    opening, then the rest free with an email or as a free read (`meter: true`), using an Article
+    with its title and lead off;
+  - the four forms they use, with fixed `template_form_` ids, installed live beside their pages
+    by `installShowcaseForms`, each form, step and download in the audit log by whoever
+    installed it (the admin, or the site patch with its point); the Try it
+    here form is a sandbox (`settings.sandbox`: answers stay in its inbox; no destination,
+    webhook or hook hears of them) that asks nothing personal.
+- **The site patch** adds a missing showcase overlay by its id: one a person moved stays where it
+  is, and one the audit log shows deleted stays deleted, whatever the site's template point. A
+  form a person deleted (`form.deleted`) or whose id or address is taken is left alone, and so is
+  the launch checklist download after `download.deleted`. A showcase whose form can't be added
+  for one of those reasons is left out too (`showcasePagesHeld`), by the patch, Install site
+  template and `site:reset`, rather than added with an empty form. A site's own page at a
+  showcase's address (their own `/get-started`, made before the template brought one) gets none
+  of the template's sections: the patch drafts only into the template's own pages.
+- **Home**: the shop's four newest products under Sell (the sample products, or a site's own;
+  with none, the grid and its "Built with" mark show nothing), and the sample course with
+  "Start the free lesson" under Teach (`homeShowcases`).
+- **Header**: Shop, Courses, and Community with `whenLive: "community"`, which stays hidden until
+  the feature index lists `community` as live; Get started goes to `/get-started`.
+- **Built with** (`BuiltWith` block): "Built with Overlays →", linking to the feature's page, on
+  every showcase; nothing for a feature that isn't live.
+- **Feature spotting** (`features/site/spotting/`): `?spot=1`, the footer's switch and the
+  Features menu's outline each live feature on the page with a linked name, over the page so
+  nothing moves; a bar counts and lists them; Escape and Turn off end it; phones get outlines and
+  a list sheet. It loads only once turned on.
+- **Try it here** (`tryHere` in the catalogue) for overlays, forms, the store, members-only
+  content and courses; **one-click demo**: an admin screen's Try it carries `demo=1`, and the
+  sign-in page signs into the read-only demo once, only when nobody is signed in. A demo write
+  shows the server's own "This is a read-only demo…" message.
+- **In place on the docs and answers**: `GET /api/site/in-place?path=` returns the In place
+  overlays for an address the site's pages don't answer, fetched with the page so they're in
+  the server's HTML. Only those that name it (a page list or page condition in /docs or
+  /answers): one set for every page stays on the site's pages, so the code alone shows no form
+  there that wasn't before.
+
+**Decisions**
+
+- Only the overlays have template-owned ids, since links and forms name them. Get started and
+  the members' guide are ordinary template pages, known by their slug like the rest.
+- The PRD's "at most one modal or slide-in" is held in a test (`tests/unit/showcases.test.ts`):
+  at most one showcase modal or slide-in opens by itself. What's new is a banner and the others
+  are In place, part of the page.
+- What's new scrolls away with the page, so on a phone it's only at the top (about 150px at
+  390px wide) and never over what's being read.
+- "Continue the tour" for returning visitors is the Welcome back slide-in, which opens the tour
+  at the step they reached (`tourResume`). A personalised headline is A2.
+- No proof is made up. The only number that changed is a real one: the this-site case study's
+  count of section blocks (85, with Built with).
+
+**Verified**
+
+- Unit: `showcases.test.ts` (template ids, overlay settings, the one-interruption limit, forms
+  valid and placed, moved and deleted showcases left alone); `forms.test.ts` (routes);
+  `feature-catalogue.test.ts` (each `tryHere` opens something the template installs).
+- Integration: `site-patch.test.ts` (the showcases and their forms on a new site, once, with
+  audit entries; a deleted form, a moved overlay and a deleted overlay stay as a person left
+  them); `form-sandbox.test.ts`.
+- e2e, desktop Chrome and mobile WebKit: `feature-spotting.spec.ts`, `demo-sign-in.spec.ts`, a
+  scroll-away top banner opening over its room at its size (`overlay-targeting.spec.ts`), and
+  the specs these changes touch.
+- The site patch on a local database seeded from main's template (89 pages) with an edited
+  published page and an unpublished draft: dry run and apply both "8 to add, 36 to replace, 0
+  with new sections in the draft, 51 up to date, 2 left alone", plus the 4 forms; the second run
+  "0 to add, 0 to replace, 0 with new sections in the draft, 95 up to date, 2 left alone". The 36
+  replacements are the header, footer, home, 32 feature pages (Try it opens the demo in one
+  click, or Try it here is new) and the this-site case study. The forms and the launch checklist
+  download were there once, with 4 `form.created` entries.
+
+**Speed**
+
+The home page, main (`df38b4f0`) against this branch: production builds on the local stack
+(`tests/demos/stack.ts`) with the front door speaking HTTP/2 and gzip as Caddy does, Lighthouse
+13.6 with its usual throttling, six phone runs and three desktop runs each, back to back at the
+same load. Medians:
+
+| | Main | This branch |
+| --- | --- | --- |
+| Phone: LCP | 1.35 s | 1.37 s |
+| Phone: TBT | 298 ms | 315 ms |
+| Phone: CLS | 0.015 | 0 |
+| Phone: score | 93.5 | 93 |
+| Desktop: LCP | 0.35 s | 0.32 s |
+| Desktop: TBT | 31 ms | 20 ms |
+| Desktop: CLS | 0.063 | 0 |
+| Desktop: score | 99 | 100 |
+
+- What the page carries now: its HTML is 36.7 KB gzipped, up from 30.4 KB (What's new, drawn
+  once in its room and once in the overlays the page is sent with; the shop, the course and the
+  Built with lines). The overlays runtime loads on it (12 KB more script on load, gzipped) with
+  one more stylesheet (1.7 KB).
+- Two things this part fixed to get there, both in PRD 88's banner code and now on the home page
+  for the first time. A top banner that scrolls away lost its room (the header jumped 154 px on
+  a phone as it opened; a test now holds it). And the header's offset below the banner, a
+  property on the page's root, was written three times as the page loaded, each time restyling
+  the whole page: phone TBT was 423 ms against main's 303 before `setBannerOffset`.
+- Main's CLS is its headline growing as its display font swaps in. On this branch it doesn't
+  shift, most likely because the room's measurement before the first paint asks for the fonts
+  sooner (requested at 73 ms rather than 126 ms on desktop), so they're in before the page shows.
+- Without HTTP/2 (the demo recorder's own front door), the extra stylesheet waits for one of
+  six connections, and desktop's first paint was 0.61 s against 0.53 s. Production is HTTP/2.
+
+**Open**
+
+- A2: the hero A/B test, with its results in the demo's read-only admin, and personalisation.
+- The read-only demo can read Audience and form inboxes, so emails left in the launch checklist
+  or the footer signup are visible to anyone in the public demo. This predates PRD 106; the Try
+  it here form is a sandbox and asks nothing personal.
+- The header, footer, home and feature pages reach a live site only where they're unedited:
+  the patch replaces an unedited page and leaves an edited one (none of these changes are new
+  sections it could draft).
+- The feature index has no `community` entry yet, so the header's Community link stays hidden.
+- The home page's first button is now "Start the free lesson", but the experiments' button
+  template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
+  "Let's talk".
+- Installing the showcase forms adds the launch checklist download to Audience → Downloads.
+- What's new is on every page but the changelog, so the overlays runtime loads on all of them
+  while it can still show; once it's closed (and nothing else can open by itself), a page loads
+  none of it, as before.

@@ -20,12 +20,13 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // Requests whose JSON answer a read-only account gets masked.
 const answered = new Set(["GET", "POST"]);
 
-// Writes a read-only account may still make. None changes stored data:
-// signing in and out, choosing the active organisation (session state),
-// experiment assignment and goals (viewers count as admins there, so nothing
-// is recorded), analytics events (not stored for them either) and the
-// conversion query, which only reads, a coded page's lock check (PRD 94),
-// which only reads, and agent tools, which refuse tools that write
+// Writes a read-only account may still make. None changes the account's
+// data: signing in and out, choosing the active organisation (session
+// state), experiment assignment and goals and analytics events (where a
+// viewer counts as the signed-out visitor it is on the public site, with
+// no account on what's stored: experiments/routes.ts, analytics/routes.ts),
+// the conversion query, which only reads, a coded page's lock check (PRD
+// 94), which only reads, and agent tools, which refuse tools that write
 // themselves.
 // Signing in covers every method: email, magic link and social (sign-in/*),
 // a provider's form-post callback, a passkey, and the second factor during
@@ -58,9 +59,36 @@ const formFile = /^\/api\/admin\/forms\/[^/]+\/files\/[^/]+$/;
 const refusedRead = (path: string) =>
   exportsPeople(path) || formFile.test(path);
 
+// What anyone signed out can do on the public site (PRD 106): send a
+// form, join the newsletter, give an email for a members' read or a
+// download, fill a basket and check out, unlock a page, answer the cookie
+// banner, and the site's own measuring. Someone who opened the read-only
+// demo from a feature page's Try it is still a visitor here, so a viewer
+// makes these as a signed-out visitor would: the request's session is
+// dropped, and nothing lands on the shared account (no account email on an
+// answer, no basket or unlock kept against it). None reaches admin data.
+// What only an account does (a course's progress, the community, a
+// paywall's checkout, the account's own email settings) stays refused.
+const visitorWrites = [
+  /^\/api\/forms\/[^/]+\/(submissions|files)$/,
+  /^\/api\/audience\/(subscribe|confirm|resubscribe|contact|unsubscribe|unsubscribe\/one-click|downloads\/(request|open)|tools\/email)$/,
+  /^\/api\/site\/(paywall-email|consent|personalise)$/,
+  /^\/api\/pages\/unlock$/,
+  /^\/api\/store\/cart\/(items|items\/[^/]+|note|fix|discount)$/,
+  /^\/api\/store\/checkout$/,
+  /^\/api\/store\/meta\/events$/,
+  /^\/api\/affiliates\/visits$/,
+  /^\/api\/vitals$/,
+];
+
+/** Whether a write is one anyone signed out can make on the public site. */
+export const isVisitorWrite = (path: string) =>
+  visitorWrites.some((pattern) => pattern.test(path));
+
 /**
  * Refuses every other write from a read-only account ("viewer"), and the
- * reads above.
+ * reads above, and makes a viewer's public visitor writes as a signed-out
+ * visitor.
  */
 export function readOnlyAccounts(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -71,6 +99,12 @@ export function readOnlyAccounts(auth: Auth) {
     } else if (allowed.some((pattern) => pattern.test(path))) return next();
     const session = await requestSession(c, auth);
     if (!isReadOnly(session?.user.role)) return next();
+    if (isVisitorWrite(path)) {
+      // Every later read of the session (the route's, the audit's) sees
+      // none.
+      c.set("requestSession", null);
+      return next();
+    }
     // Better Auth's client reads `message` from the top level.
     if (path.startsWith("/api/auth/"))
       return c.json({ code: "READ_ONLY", message: readOnlyMessage }, 403);

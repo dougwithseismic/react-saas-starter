@@ -214,6 +214,35 @@ test("admins pause, duplicate, rename, measure, test and translate overlays", {
       );
     assert.equal((await carried(`/${plain.slug}`))?.targeted, true);
 
+    // The overlays a link or an in-place spot asks for are read once for
+    // a run of requests (a crawl of the docs, PRD 106): a change made
+    // behind the admin's back shows after the next change in the admin.
+    const named = () => call("GET", `/api/site/overlays/${overlay.name}`);
+    assert.equal((await named()).status, 200);
+    const [live] = await db
+      .update(schema.pages)
+      .set({ publishedAt: null })
+      .where(eq(schema.pages.id, overlay.id))
+      .returning({ publishedAt: schema.pages.publishedAt });
+    assert.equal(live?.publishedAt, null);
+    assert.equal((await named()).status, 200, "read once");
+    await ok(
+      await call("PATCH", `/api/admin/pages/${plain.id}`, admin.cookie, {
+        title: "manage-plain",
+      }),
+    );
+    assert.equal((await named()).status, 404, "read again after a change");
+    await db
+      .update(schema.pages)
+      .set({ publishedAt: new Date() })
+      .where(eq(schema.pages.id, overlay.id));
+    await ok(
+      await call("PATCH", `/api/admin/pages/${plain.id}`, admin.cookie, {
+        title: "manage-plain",
+      }),
+    );
+    assert.equal((await named()).status, 200);
+
     // Viewers read, never write.
     for (const [method, path, body] of [
       ["POST", `/api/admin/overlays/${overlay.id}/pause`, {}],

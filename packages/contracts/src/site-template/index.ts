@@ -51,6 +51,15 @@ export {
   articleStarter,
 } from "./pages/articles.js";
 export { presets } from "./presets/index.js";
+export {
+  freeLessonPath,
+  type ShowcaseForm,
+  showcaseFormIds,
+  showcaseForms,
+  showcaseOverlayIds,
+  showcaseOverlayNames,
+  showcasePages,
+} from "./showcases.js";
 export { railwayTemplate, sitemap } from "./sitemap.js";
 export {
   fitForBusinessChapters,
@@ -72,5 +81,7 @@ export const siteTemplate: TemplatePage[] = withFeatureClips([
   ...innerPages,
 ]);
 export function templateContent(page: TemplatePage) {
-  return buildContent(page.sections, { nav: page.nav });
+  return page.content
+    ? structuredClone(page.content)
+    : buildContent(page.sections, { nav: page.nav });
 }

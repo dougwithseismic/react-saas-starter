@@ -9,11 +9,16 @@
 // through homeProps().
 import { affiliateTerms } from "../affiliates.js";
 import { featureByKey, liveFeatures } from "../feature-catalogue.js";
-import { featureHref, montageClip } from "../feature-index.js";
+import {
+  type FeatureGroup,
+  featureHref,
+  montageClip,
+} from "../feature-index.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
 import { featureBands } from "./features.js";
+import { homeShowcases } from "./showcases.js";
 import { sitemap } from "./sitemap.js";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
@@ -166,7 +171,11 @@ const sections: BlockSpec[] = [
       ],
     },
   },
-  ...featureBands(),
+  // Each group's band, then what it shows running here (PRD 106).
+  ...featureBands().flatMap((band) => [
+    band,
+    ...(homeShowcases[band.props?.anchor as FeatureGroup] ?? []),
+  ]),
   {
     block: "ProcessSteps",
     props: {

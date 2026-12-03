@@ -21,7 +21,7 @@ import {
   experimentUpdateSchema,
   experimentVariantContentSchema,
   growthOpportunitiesSchema,
-  opensAdmin,
+  isReadOnly,
   type PageContent,
   pageExperimentListSchema,
   type SitePaywall,
@@ -110,18 +110,24 @@ export function experimentRoutes(
 
   // The visitor's id from the exp_vid cookie, set when missing (not for
   // bots, which are never stored), and whether the request is from an admin
-  // or a bot.
+  // or a bot. A read-only account (the shared demo anyone opens from a
+  // feature page, PRD 106) is the signed-out visitor it is on the public
+  // site: assigned and counted, with no account linked. Only to preview a
+  // variant by key, as the admin panel's preview links do, does it look as
+  // an admin does, and then it isn't counted.
   async function visitor(c: Context<AppEnv>) {
     const headers = c.req.raw.headers;
     const { id, bot } = ensureVisitor(c, env.NODE_ENV === "production");
     const session = headers.get("cookie")
       ? await auth.api.getSession({ headers })
       : null;
+    const role = session?.user.role;
     return {
       id,
       bot,
-      admin: opensAdmin(session?.user.role),
-      userId: session?.user.id ?? null,
+      admin: role === "admin",
+      viewer: isReadOnly(role),
+      userId: isReadOnly(role) ? null : (session?.user.id ?? null),
     };
   }
 
@@ -140,7 +146,7 @@ export function experimentRoutes(
         responses: {
           200: {
             description:
-              "The visitor's variant of each running experiment, the same one every time. Sets the exp_vid cookie when missing. Bots and admins are never counted; admins may preview a variant by key. Public.",
+              "The visitor's variant of each running experiment, the same one every time. Sets the exp_vid cookie when missing. Bots and admins are never counted; admins may preview a variant by key. A read-only account is counted as a signed-out visitor, except while it previews. Public.",
             content: json(experimentAssignResponseSchema),
           },
           400: errorResponse("The request is not valid"),
@@ -156,7 +162,9 @@ export function experimentRoutes(
           visitorId: who.id ?? "",
           userId: who.userId,
           bot: who.bot || !who.id,
-          admin: who.admin,
+          admin:
+            who.admin ||
+            (who.viewer && Object.keys(body.preview ?? {}).length > 0),
           device: deviceClass(c.req.header("user-agent")),
           referrer: body.referrer,
           country: await visitorCountry(c.req.raw.headers, countryHeader),

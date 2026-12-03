@@ -106,6 +106,7 @@ export function MeterNote({
     <aside
       className="site-meter-note"
       data-metered=""
+      data-spot="paywalls"
       {...(block ? { "data-block": "locked" } : {})}
     >
       <p>

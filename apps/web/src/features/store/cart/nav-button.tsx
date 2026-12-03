@@ -24,6 +24,7 @@ export function NavCartButton() {
     <button
       type="button"
       className="nav-search nav-cart"
+      data-spot="store"
       aria-label={`Cart, ${count} ${count === 1 ? "item" : "items"}`}
       aria-haspopup="dialog"
       onClick={(event) => openCart({ from: event.currentTarget })}

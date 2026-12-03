@@ -25,6 +25,7 @@ import {
   type OverlaySettings,
   overlayCapLabels,
   overlayDue,
+  overlayInterrupts,
   overlayOrdinal,
   overlayUpgradeSettings,
 } from "./overlays.js";
@@ -718,6 +719,20 @@ function ago(ms: number) {
   return `${plural(Math.floor(hours / 24), "day")} ago`;
 }
 
+/** A banner beside the page's one overlay: quiet time leaves it be. */
+function bannerQuietReason(
+  site: OverlayVerdictContext["site"],
+): OverlayReason | null {
+  if (site.quiet === "off") return null;
+  return {
+    part: "quiet",
+    ok: true,
+    rule: "Quiet time",
+    why: "A banner sits at the page's edge, so it doesn't wait for quiet time or count towards it.",
+    depth: 0,
+  };
+}
+
 function quietReason(
   site: OverlayVerdictContext["site"],
   facts: OverlayFacts,
@@ -834,7 +849,9 @@ export function overlayVerdict(
     });
   if (!context.skipHistory) {
     reasons.push(...oftenReasons(settings, facts));
-    const quiet = quietReason(context.site, facts, context.overlayId);
+    const quiet = overlayInterrupts(settings.kind)
+      ? quietReason(context.site, facts, context.overlayId)
+      : bannerQuietReason(context.site);
     if (quiet) reasons.push(quiet);
   }
   const stops = reasons.filter(

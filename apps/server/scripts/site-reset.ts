@@ -4,13 +4,14 @@
  * addresses are left alone. The template's answers library (authors, topics and
  * answers) and glossary are added where their addresses and names are free,
  * its sample products to a store with nothing in it, the sample course on a
- * site with no courses, and the sample spaces and posts (by the first admin)
- * to a community with no spaces. The sample components the about page's
- * cards are made of (PRD 78, part A2) come first, as the site patch adds
- * them (modules/pages/template-reset.ts): one an admin deleted or changed
- * is left alone, and the pages hold instances only of the ones that are
- * still the template's, the rest drawn as plain layers. For development;
- * edits to template pages are lost.
+ * site with no courses, the sample spaces and posts (by the first admin) to
+ * a community with no spaces, and the forms the showcases use (PRD 106).
+ * The sample components the about page's cards are made of (PRD 78, part
+ * A2) come first, as the site patch adds them
+ * (modules/pages/template-reset.ts): one an admin deleted or changed is
+ * left alone, and the pages hold instances only of the ones that are still
+ * the template's, the rest drawn as plain layers. For development; edits to
+ * template pages are lost.
  *
  *   pnpm --filter @repo/server site:reset
  */
@@ -22,6 +23,10 @@ import {
 } from "../src/modules/community/samples.js";
 import { describeSampleComponents } from "../src/modules/components/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
+import {
+  installShowcaseForms,
+  showcasePagesHeld,
+} from "../src/modules/forms/showcases.js";
 import { createGlossary } from "../src/modules/glossary/service.js";
 import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
@@ -35,14 +40,20 @@ const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
 const { slugs, components, community } = await db.transaction(async (tx) => {
+  // A showcase whose form can't be added is left out (PRD 106).
+  const held = await showcasePagesHeld(tx);
+  for (const page of held)
+    console.log(`Left out ${page.slug}: ${page.reason}.`);
   const { slugs, components } = await resetTemplatePages(tx, {
     at,
     details: { siteReset: true },
+    leave: held.map((page) => page.slug),
   });
   const within = tx as unknown as Database;
   await createAnswers(within).installTemplate(null);
   await createGlossary(within).installTemplate(null);
   await installSampleCourse(tx, { actorId: null });
+  await installShowcaseForms(tx, { actor: sitePatchActor, at });
   return { slugs, components, community: await installCommunitySamples(tx) };
 });
 const samples = createStoreSamples(db);

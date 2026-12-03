@@ -233,6 +233,50 @@ test("analytics stores events first-party and measures sessions, bounces and con
       .from(schema.analyticsEvents)
       .where(eq(schema.analyticsEvents.path, path("member")));
     assert.equal(memberView?.userId, member.id);
+    // The read-only demo anyone opens from a feature page (PRD 106) is a
+    // signed-out visitor on the site: counted there with no account, and
+    // not on the admin screens it looks around.
+    const demo = await account("analytics-demo");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    const looked = await events(
+      {
+        events: [
+          {
+            name: "page_viewed",
+            sessionId: `s-d-${suffix}`,
+            path: path("demo"),
+          },
+          {
+            name: "page_viewed",
+            sessionId: `s-d-${suffix}`,
+            path: "/admin/pages",
+          },
+        ],
+      },
+      { cookie: demo.cookie },
+    );
+    assert.equal(looked.status, 204);
+    const demoViews = await db
+      .select({
+        path: schema.analyticsEvents.path,
+        userId: schema.analyticsEvents.userId,
+      })
+      .from(schema.analyticsEvents)
+      .where(eq(schema.analyticsEvents.sessionId, `s-d-${suffix}`));
+    assert.deepEqual(demoViews, [{ path: path("demo"), userId: null }]);
+    // Only admin screens: nothing.
+    assert.equal(
+      (
+        await events(
+          { events: [{ name: "page_viewed", path: "/admin/analytics" }] },
+          { cookie: demo.cookie },
+        )
+      ).status,
+      204,
+    );
 
     // Server events are stored with the user.
     const created = await db

@@ -82,6 +82,8 @@ export function robotsTxt(origin: string, identity: SiteIdentity) {
     "Allow: /",
     ...appPaths.map((path) => `Disallow: /${path}/`),
     ...appPaths.map((path) => `Disallow: /${path}$`),
+    // With a query too: a feature page's Try it is /sign-in?demo=1 (PRD 106).
+    ...appPaths.map((path) => `Disallow: /${path}?`),
   ];
   if (identity.robots?.trim()) lines.push("", identity.robots.trim());
   lines.push("", `Sitemap: ${absoluteUrl(origin, "/sitemap.xml")}`, "");

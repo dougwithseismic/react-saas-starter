@@ -84,6 +84,8 @@ test("robots.txt welcomes crawlers, keeps them out of the app and names the site
   assert.match(text, /^Disallow: \/dashboard\/$/m);
   assert.match(text, /^Disallow: \/organisation\/$/m);
   assert.match(text, /^Disallow: \/organisation\$$/m);
+  // A feature page's Try it signs in with a query (PRD 106).
+  assert.match(text, /^Disallow: \/sign-in\?$/m);
   // Reserved for a public section, not an app screen.
   assert.doesNotMatch(text, /Disallow: \/tools/);
   assert.match(text, /^User-agent: X$/m);

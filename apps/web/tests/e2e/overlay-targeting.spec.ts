@@ -465,6 +465,7 @@ test("quiet time keeps it to one a visit, and a link still opens the next", asyn
 const topBanner = (
   triggers: Partial<OverlaySettings["triggers"]>,
   priority = 1,
+  scroll: OverlaySettings["banner"]["scroll"] = "stays",
 ) =>
   overlay("top-bar", {
     id: "page_overlay_bar",
@@ -474,36 +475,178 @@ const topBanner = (
     change: (settings) => ({
       ...settings,
       position: "top",
-      banner: { scroll: "stays", push: true },
+      banner: { scroll, push: true },
       triggers: { ...noTriggers, ...triggers },
       frequency: always,
     }),
   });
 
-test("a top banner that makes room waits its turn by priority, and gives its room back when another opens first", async ({
+/** A corner card that opens after a second, like the return-visit nudge. */
+const nudge = overlay("newsletter", {
+  id: "page_overlay_nudge",
+  name: "welcome-back",
+  title: "Welcome back",
+  priority: 2,
+  change: (settings) => ({
+    ...settings,
+    kind: "corner",
+    position: "bottom-right",
+    triggers: { ...noTriggers, delay: 1 },
+    frequency: always,
+  }),
+});
+/** A modal that opens as the page does, once in this browser. */
+const firstOnce = overlay("launch", {
+  id: "page_overlay_first",
+  name: "first",
+  title: "First up",
+  priority: 0,
+  change: (settings) => ({
+    ...onLoad()(settings),
+    frequency: { ...always, cap: "once" },
+  }),
+});
+
+test("a banner opens beside the page's overlay: neither waits for the other, and quiet time leaves the banner be", async ({
   page,
   context,
 }) => {
-  const seen = await visit(context, [topBanner({ load: true }), first]);
+  // Quiet time allows one overlay a visit, and the modal outranks the
+  // banner.
+  const seen = await visit(
+    context,
+    [topBanner({ load: true }), nudge, firstOnce],
+    { rules: { quiet: "visit", minutes: 10, timeZone: "UTC" } },
+  );
   await page.goto("/offers");
+  // The banner opens over the room the page kept for it, and doesn't take
+  // the page's one place for an overlay: the modal opens with it.
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  await expect(page.locator("[data-overlay-room]:not([hidden])")).toHaveCount(
+    1,
+  );
   const modal = page.getByRole("dialog", { name: "First up" });
   await expect(modal).toBeVisible();
-  // The higher priority modal opened first: the banner's room went with
-  // it, and the banner waits.
-  await expect(page.locator("[data-overlay-room]")).toHaveCount(0);
-  const bar = page.getByRole("region", { name: "Launch bar" });
-  await expect(bar).toHaveCount(0);
-  // Once the modal closes, it opens, making its own room.
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
+  // The modal took this visit's turn: the corner card doesn't follow it.
+  await settle(page);
+  const corner = page.getByRole("region", { name: "Welcome back" });
+  await expect(corner).toHaveCount(0);
+  await expect(bar).toBeVisible();
+  // Both opened as the page did, in either order.
+  const shown = () =>
+    heard(seen, "overlay_shown")
+      .map((event) => `${event.overlay} ${event.trigger}`)
+      .sort();
+  await expect
+    .poll(shown)
+    .toEqual([`${firstOnce.id} load`, "page_overlay_bar load"].sort());
+  // The next visit: the banner as the page opens, and the corner card
+  // after its wait, beside it. The banner neither held the page's one
+  // place nor started quiet time.
+  await endVisit(page);
+  await page.reload();
+  await expect(bar).toBeVisible();
+  await expect(corner).toBeVisible({ timeout: 5_000 });
   await expect(bar).toBeVisible();
   await expect
-    .poll(() => heard(seen, "overlay_shown").map((event) => event.overlay))
-    .toEqual([first.id, "page_overlay_bar"]);
-  expect(heard(seen, "overlay_shown").map((event) => event.trigger)).toEqual([
-    "load",
-    "load",
-  ]);
+    .poll(shown)
+    .toEqual(
+      [
+        `${firstOnce.id} load`,
+        "page_overlay_bar load",
+        "page_overlay_bar load",
+        "page_overlay_nudge delay",
+      ].sort(),
+    );
+});
+
+test("a top banner that scrolls away opens over the room the page kept for it, at its size", async ({
+  page,
+  context,
+}) => {
+  await visit(context, [topBanner({ load: true }, 1, "away")]);
+  await page.goto("/offers");
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  // The room is as tall as the banner, and the header sits below it: the
+  // page doesn't move as it opens (a room of 0 let the header jump).
+  const height = (await bar.boundingBox())?.height ?? 0;
+  expect(height).toBeGreaterThan(0);
+  const room = await page.evaluate(() => {
+    const element = document.querySelector<HTMLElement>("[data-overlay-room]");
+    return {
+      height: element?.offsetHeight ?? 0,
+      offset: document.documentElement.style.getPropertyValue(
+        "--site-banner-offset",
+      ),
+    };
+  });
+  expect(Math.abs(room.height - height)).toBeLessThan(2);
+  expect(Math.abs(Number.parseFloat(room.offset) - height)).toBeLessThan(2);
+});
+
+test("a banner is drawn once over its room, and closed for good the next page loads no overlay code while a link still opens one", async ({
+  page,
+  context,
+}) => {
+  const closesOnce = overlay("top-bar", {
+    id: "page_overlay_bar",
+    name: "launch-bar",
+    title: "Launch bar",
+    priority: 1,
+    change: (settings) => ({
+      ...settings,
+      position: "top",
+      banner: { scroll: "stays", push: true },
+      triggers: { ...noTriggers, load: true },
+      frequency: { ...always, closes: 1 },
+    }),
+  });
+  const seen = await visit(context, [closesOnce, newsletter]);
+  const loads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/overlays/runtime")) loads.push(request.url());
+  });
+  await page.goto("/offers");
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  // Opened over the room the page kept, it's drawn there once: the room
+  // keeps its height and lets its copy go.
+  const room = page.locator("[data-overlay-room]");
+  await expect(room).toHaveCount(1);
+  await expect(room.locator(".site-overlay-box")).toHaveCount(0);
+  const height = (await bar.boundingBox())?.height ?? 0;
+  expect(
+    Math.abs(
+      (await room.evaluate((el) => (el as HTMLElement).offsetHeight)) - height,
+    ),
+  ).toBeLessThan(2);
+  expect(loads.length).toBeGreaterThan(0);
+  const shown = () =>
+    heard(seen, "overlay_shown").map((event) => event.trigger);
+  await expect.poll(shown).toEqual(["load"]);
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(bar).toBeHidden();
+
+  // Closed once is closed for good: the next page keeps no room for it,
+  // and nothing else can open by itself, so no overlay code loads.
+  loads.length = 0;
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Offers", level: 1 }),
+  ).toBeVisible();
+  await settle(page);
+  await expect(room).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  expect(loads).toEqual([]);
+  // A link to one still opens it, loading the code then.
+  await page.getByRole("link", { name: "Get the newsletter" }).click();
+  await expect(page.getByRole("dialog", { name: "Newsletter" })).toBeVisible();
+  expect(loads.length).toBeGreaterThan(0);
+  await expect.poll(shown).toEqual(["load", "click"]);
 });
 
 test("a top banner that waits for a delay keeps no room, and opens when it's up", async ({

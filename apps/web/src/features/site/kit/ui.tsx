@@ -7,6 +7,7 @@ import { type UserComponent, useNode } from "@craftjs/core";
 import { isLinkStyleId, linkStyleClass, type Styles } from "@repo/contracts";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { useStyleClass } from "../primitives/style";
+import { spotOf } from "../spotting/blocks";
 import { EText, useBlockRoot } from "./editable";
 import type { Field } from "./fields";
 
@@ -30,9 +31,10 @@ export function Block({
   children?: ReactNode;
 }) {
   const ref = useBlockRoot<HTMLElement>();
-  const { layout, linkStyle } = useNode((node) => ({
+  const { layout, linkStyle, name } = useNode((node) => ({
     layout: node.data.props.style as Styles | undefined,
     linkStyle: node.data.props.linkStyle as string | undefined,
+    name: node.data.name,
   }));
   const layoutClass = useStyleClass(layout);
   const classes = [
@@ -48,6 +50,8 @@ export function Block({
       id={id || undefined}
       className={classes || undefined}
       style={style}
+      // The feature it shows, for Feature spotting (PRD 106).
+      data-spot={spotOf(name)}
     >
       {children}
     </Tag>

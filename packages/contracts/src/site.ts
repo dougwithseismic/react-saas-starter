@@ -114,6 +114,8 @@ export const siteBlockNames = [
   "Community",
   // The UI kit, live (PRD 108, part C2)
   "UiKit",
+  // The site shows itself off (PRD 106): "Built with Overlays →"
+  "BuiltWith",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 

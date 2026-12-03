@@ -2,7 +2,7 @@
 title: Overlays
 summary: Start from over 40 ready-made overlays, from NPS to a content upgrade, or design modals, slide-ins, banners, full-screen takeovers, corner cards and boxes in the page yourself. Open them from any button or by themselves for the visitors you choose, collect answers with a form inside, and see the score that matters.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. An **In place** overlay sits inside the page instead, after an article say. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
@@ -62,6 +62,8 @@ On your site the teaser:
 ## Put it in the page
 
 An **In place** overlay is part of the page rather than over it: a content upgrade after an article, say. Under **Design**, choose where it **Sits**: **After the article** (after a blog post, case study or the page's Article block, or at the end of a page without one) or **At the end of the page**. Under **Who sees it**, choose its pages with page conditions, like "in /blog".
+
+It works on the docs and answers too, after their text: choose them with a condition like "in /docs". One set for every page stays on your pages, so it reaches the docs and answers only once a condition, or its page list, names them.
 
 It's in the page's HTML, so it shows at once and nothing on the page jumps. It has no trigger, close button or teaser, as it's there to read like the rest of the page. It counts as shown when it scrolls into view, and as acted on when its form is sent or a link in it is followed. A page shows up to three. **Preview on page** isn't offered for it: the editor shows it on the page behind, and it appears inside its pages once published.
 
@@ -167,7 +169,7 @@ Pausing, resuming, duplicating, renaming and making a test are all in the audit 
 
 ## Priority and quiet time
 
-In **Admin → Overlays**, overlays are listed highest priority first. Drag one by its handle to move it, or focus the handle and press Alt with the up or down arrow. When several overlays would open by themselves at the same moment, the highest one opens first, and the next waits until it closes.
+In **Admin → Overlays**, overlays are listed highest priority first. Drag one by its handle to move it, or focus the handle and press Alt with the up or down arrow. When several overlays would open by themselves at the same moment, the highest one opens first, and the next waits until it closes. A banner has its own place along the top or bottom, so it doesn't wait for a modal, slide-in or corner, nor they for it; only one banner shows at a time.
 
 **Quiet time**, above the list, stops visitors being shown one overlay after another:
 
@@ -175,7 +177,7 @@ In **Admin → Overlays**, overlays are listed highest priority first. Drag one 
 - **One per visit**: only one overlay opens by itself in a visit, across all their tabs.
 - **One every few minutes**: you choose the minutes.
 
-Only overlays that open by themselves count. Links, addresses and code always open theirs.
+Only overlays that open by themselves count, and banners don't: a banner neither waits for quiet time nor starts it, so a visitor who reads on past your banner still sees the slide-in you set up. Links, addresses and code always open theirs.
 
 ## Closing
 
@@ -201,7 +203,7 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 - Modals, slide-ins and full screen hold the page still behind them, keep the keyboard inside until they close, close with Escape when you allow it, and put the visitor back where they were.
 - Banners and corners leave the page scrolling and usable, and one that opens by itself doesn't take the keyboard away from what the visitor was doing.
 - Visitors who've asked their device for less motion see overlays appear without moving.
-- Overlays aren't part of your page's HTML (except In place ones, which are part of the page), so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room** and opens **As the page opens** with nothing else: a hidden copy keeps its room from the first paint, so the page never jumps. Visitors it won't show to (they've seen it, sent its form, or quiet time holds it back) get no room, and if a higher priority overlay opens first, the room goes until the banner's turn. Opened any other way, the page moves down as it arrives.
+- Overlays aren't part of your page's HTML (except In place ones, which are part of the page), so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room** and opens **As the page opens** with nothing else: a hidden copy keeps its room from the first paint, so the page never jumps. Visitors it won't show to (they've seen it as often as it shows, or sent its form) get no room, and if another banner opens first, the room goes until this one's turn. Opened any other way, the page moves down as it arrives.
 
 ## Measure and test
 

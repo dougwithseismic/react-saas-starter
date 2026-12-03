@@ -145,6 +145,68 @@ test("a missing page is added and a current one left as it is", () => {
   assert.equal(actions.get("home")?.kind, "current");
 });
 
+test("a page of the site's own at a template address gets none of the template's sections", () => {
+  // An edited copy the template's new sections would be drafted into, at
+  // an address the template came to (point 5) after this site's (3).
+  const old = withoutClips(row("integrations/stripe"));
+  const stored = storedFrom(old, {
+    title: "Our own Stripe page",
+    published: { ...old, title: "Our own Stripe page" },
+  });
+  const known = { "integrations/stripe": [pageFingerprint(old)] };
+  const since = { "integrations/stripe": 5 };
+  const planned = (
+    page: StoredPage,
+    {
+      installed = true,
+      reached = 3,
+    }: { installed?: boolean; reached?: number } = {},
+  ) =>
+    planSitePatch({
+      template: [row("integrations/stripe")],
+      stored: [page],
+      known,
+      installed,
+      gone: { since, reached },
+    })[0];
+  const own = /a page of the site's own is at this address/;
+  // The site made it before the template had the address: its own.
+  assert.match(
+    (planned({ ...stored, fromTemplate: false }) as { reason: string }).reason,
+    own,
+  );
+  // Its history has the template's copy: the template's, edited.
+  assert.equal(planned({ ...stored, fromTemplate: true })?.kind, "draft");
+  // A site the template was never installed on has only its own pages.
+  assert.match(
+    (
+      planned({ ...stored, fromTemplate: false }, { installed: false }) as {
+        reason: string;
+      }
+    ).reason,
+    own,
+  );
+  // An address the site's template already had: the template's, as before.
+  assert.equal(planned(stored, { reached: 5 })?.kind, "draft");
+
+  // A showcase is the template's by its fixed id: another page at its
+  // address is the site's own.
+  const showcase = rows.find((page) => page.id);
+  assert.ok(showcase);
+  const theirs = storedFrom(showcase, {
+    id: "their-own",
+    title: "Theirs",
+    published: { ...showcase, title: "Theirs" },
+  });
+  const [left] = planSitePatch({
+    template: [showcase],
+    stored: [theirs],
+    known: {},
+    installed: true,
+  });
+  assert.match((left as { reason: string }).reason, own);
+});
+
 test("a page as an older template left it is replaced", () => {
   const old = withoutClips(row("integrations/stripe"));
   const stored = storedFrom(old);
@@ -237,9 +299,16 @@ test("an edited home page gains a band per group, after the hero", () => {
   assert.equal(action.kind, "draft");
   assert.deepEqual(action.added, groupNames);
   // In the template's order (build, grow, sell, teach, run), between the
-  // hero and what followed it.
+  // hero and what followed it, around the shop and the course the home
+  // page shows under Sell and Teach (PRD 106).
   assert.deepEqual(sections(action.content), sections(home.content));
-  assert.deepEqual(sections(action.content).slice(0, liveGroups.length + 2), [
+  const bands = sections(action.content).filter(
+    (name) =>
+      name === "HomeHero" ||
+      name === "ProcessSteps" ||
+      name?.startsWith("FeatureBand:"),
+  );
+  assert.deepEqual(bands.slice(0, liveGroups.length + 2), [
     "HomeHero",
     ...liveGroups.map((group) => `FeatureBand:${group}`),
     "ProcessSteps",

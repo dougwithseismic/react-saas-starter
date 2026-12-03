@@ -61,13 +61,13 @@ type Props = Record<string, unknown>;
 type Link = { label?: string; href?: string };
 
 /** Visible node ids in reading order: children, then linked canvases. A
- * hidden node hides everything inside it. */
-function inOrder(content: PageContent) {
+ * hidden node hides everything inside it, as a skipped one does. */
+function inOrder(content: PageContent, skip?: Set<string>) {
   const ids: string[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
     const node = content[id];
-    if (!node || node.hidden || seen.has(id)) return;
+    if (!node || node.hidden || seen.has(id) || skip?.has(id)) return;
     seen.add(id);
     ids.push(id);
     for (const child of node.nodes) visit(child);
@@ -97,8 +97,9 @@ export type TemplateTarget = {
 function find(
   content: PageContent,
   match: (node: Node, props: Props) => Omit<TemplateTarget, "id"> | null,
+  skip?: Set<string>,
 ): TemplateTarget | null {
-  for (const id of inOrder(content)) {
+  for (const id of inOrder(content, skip)) {
     const node = content[id];
     if (!node) continue;
     const found = match(node, node.props as Props);
@@ -119,24 +120,47 @@ export function findHeadline(content: PageContent) {
   });
 }
 
-/** The page's main button: a block's primary link, a hero's cta, or a Button. */
+/**
+ * The sections a "Built with" band sits under (PRD 106): each shows one of
+ * the product's features working (the shop's grid, the course's call-out),
+ * so its button isn't the page's main one. A mark inside a section or an
+ * overlay only labels it.
+ */
+function showcaseSections(content: PageContent) {
+  const top = content.ROOT?.nodes ?? [];
+  return new Set(
+    top.filter(
+      (_, index) =>
+        content[top[index + 1] ?? ""]?.type.resolvedName === "BuiltWith",
+    ),
+  );
+}
+
+/**
+ * The page's main button: a block's primary link, a hero's cta, or a
+ * Button, the first in reading order outside a feature's showcase.
+ */
 export function findPrimaryCta(content: PageContent) {
-  return find(content, (node, props) => {
-    if (node.type.resolvedName === "Button") {
-      return typeof props.label === "string" &&
-        props.label &&
-        typeof props.href === "string" &&
-        props.href
-        ? { key: "", text: props.label, href: props.href }
-        : null;
-    }
-    for (const key of ["primary", "cta"]) {
-      const link = props[key];
-      if (isLink(link))
-        return { key, text: link.label ?? "", href: link.href ?? "" };
-    }
-    return null;
-  });
+  return find(
+    content,
+    (node, props) => {
+      if (node.type.resolvedName === "Button") {
+        return typeof props.label === "string" &&
+          props.label &&
+          typeof props.href === "string" &&
+          props.href
+          ? { key: "", text: props.label, href: props.href }
+          : null;
+      }
+      for (const key of ["primary", "cta"]) {
+        const link = props[key];
+        if (isLink(link))
+          return { key, text: link.label ?? "", href: link.href ?? "" };
+      }
+      return null;
+    },
+    showcaseSections(content),
+  );
 }
 
 /** The first pricing plans section. */

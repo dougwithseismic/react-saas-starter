@@ -6,6 +6,7 @@ import {
   findHeadline,
   findPricing,
   findPrimaryCta,
+  freeLessonPath,
   type PageContent,
   pageContentSchema,
   sampleSizePerVariant,
@@ -27,12 +28,21 @@ test("templates find their target on the template's pages", () => {
   assert.ok(headline);
   assert.match(home[headline.id]?.type.resolvedName ?? "", /Hero$/);
   assert.equal(headline.key, "title");
-  // The home hero is a search box with no button, so the page's first button
-  // is the "Let's talk" under the stack's logos.
+  // The home hero is a search box with no button, so the page's main button
+  // is the "Let's talk" under the stack's logos. The sample course's
+  // call-out comes first, but it shows the courses off under a "Built
+  // with" band (PRD 106): not the page's main button.
   const cta = findPrimaryCta(home);
   assert.ok(cta);
   assert.equal(cta.href, "/contact");
   assert.equal(home[cta.id]?.type.resolvedName, "LogoWall");
+  const lesson = Object.entries(home).find(
+    ([, node]) =>
+      (node.props as { href?: unknown }).href === freeLessonPath ||
+      (node.props as { cta?: { href?: unknown } }).cta?.href === freeLessonPath,
+  );
+  assert.ok(lesson, "the home page links the free lesson");
+  assert.notEqual(cta.id, lesson[0]);
 
   const pricing = page("pricing");
   // The pricing page leads with a plain h1, so that's its headline.
@@ -140,6 +150,35 @@ test("a Button or an h1 is found when there's no hero", () => {
   const cta = applyExperimentTemplate(content, { id: "cta", text: "Start" });
   assert.equal(cta?.target.href, "/go");
   assert.equal(props(cta?.content as PageContent, "btn").label, "Start");
+});
+
+test("a button in a section a Built with band sits under isn't the main one, and a mark inside a section only labels it", () => {
+  const node = (
+    resolvedName: string,
+    parent: string | null,
+    props: Record<string, unknown> = {},
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0,
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  });
+  const content = {
+    ROOT: node("Page", null, {}, ["shop", "shopMark", "talk"]),
+    shop: node("Section", "ROOT", {}, ["shopButton"]),
+    shopButton: node("Button", "shop", { label: "Buy", href: "/shop" }),
+    shopMark: node("BuiltWith", "ROOT", { feature: "store" }),
+    talk: node("Section", "ROOT", {}, ["talkButton", "talkMark"]),
+    talkButton: node("Button", "talk", { label: "Talk", href: "/contact" }),
+    talkMark: node("BuiltWith", "talk", { feature: "forms" }),
+  } as unknown as PageContent;
+  assert.equal(findPrimaryCta(content)?.id, "talkButton");
 });
 
 test("the create schema takes an optional template", () => {

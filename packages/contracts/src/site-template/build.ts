@@ -1,4 +1,5 @@
 import type { PageComponentName, PageContent } from "../pages.js";
+import type { PageAccessSetting } from "../paywalls.js";
 import { presets } from "./presets/index.js";
 
 /** A block in a template page: its name, props and (for containers) children. */
@@ -43,6 +44,16 @@ export type TemplatePage = {
   description: string;
   nav?: NavMode;
   sections: BlockSpec[];
+  /**
+   * A fixed id, for a page other rows point at (a showcase overlay a form
+   * or a link names): the template owns it, so the site patch knows the
+   * page wherever a person moved it.
+   */
+  id?: string;
+  /** Its content as it is, for a page that isn't sections (an overlay). */
+  content?: PageContent;
+  /** Who can read it (PRD 94): a members' page. */
+  access?: PageAccessSetting;
 };
 
 /** Turns a list of sections into the node tree Craft.js serializes. */

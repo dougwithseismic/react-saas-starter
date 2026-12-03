@@ -8,6 +8,7 @@ import {
   formDefinitionSchema,
   formFieldKey,
   formFields,
+  formRouteFor,
   formTemplate,
   formTemplates,
   formVisibility,
@@ -310,6 +311,92 @@ test("definitions refuse duplicate keys, rules on later fields and empty choices
   assert.ok(messages.includes("Add at least one option"));
   assert.equal(formFieldKey("Work email", ["work_email"]), "work_email_2");
   assert.equal(formFieldKey("123", []), "field");
+});
+
+test("routes send people to a page by their answers, the first that passes winning", () => {
+  const base = formTemplate("blank").definition();
+  const pick = (value: string) => ({
+    match: "all" as const,
+    conditions: [{ field: "what", op: "equals" as const, value }],
+  });
+  const definition: FormDefinition = {
+    steps: [
+      {
+        id: "s1",
+        fields: [
+          {
+            id: "what",
+            key: "what",
+            type: "radio",
+            label: "What are you building?",
+            options: [
+              { value: "shop", label: "A shop" },
+              { value: "course", label: "A course" },
+              { value: "other", label: "Something else" },
+            ],
+          },
+          {
+            id: "size",
+            key: "size",
+            type: "radio",
+            label: "How big?",
+            options: [{ value: "big", label: "Big" }],
+            // Hidden unless it's a shop: a hidden answer never routes.
+            showIf: pick("shop"),
+          },
+        ],
+      },
+    ],
+    settings: {
+      ...base.settings,
+      redirectUrl: "/thanks",
+      routes: [
+        {
+          id: "r1",
+          when: {
+            match: "all",
+            conditions: [{ field: "size", op: "equals", value: "big" }],
+          },
+          to: "/pricing",
+        },
+        { id: "r2", when: pick("shop"), to: "/features/store" },
+        { id: "r3", when: pick("course"), to: "/features/courses" },
+      ],
+    },
+  };
+  assert.ok(formDefinitionSchema.safeParse(definition).success);
+  assert.equal(formRouteFor(definition, { what: "shop" }), "/features/store");
+  assert.equal(
+    formRouteFor(definition, { what: "shop", size: "big" }),
+    "/pricing",
+  );
+  assert.equal(
+    formRouteFor(definition, { what: "course", size: "big" }),
+    "/features/courses",
+    "an answer to a hidden question doesn't count",
+  );
+  assert.equal(formRouteFor(definition, { what: "other" }), null);
+  // A route names a field that's there, and an address it may go to.
+  const broken = formDefinitionSchema.safeParse({
+    ...definition,
+    settings: {
+      ...definition.settings,
+      routes: [
+        { id: "r1", when: pick("shop"), to: "javascript:alert(1)" },
+        {
+          id: "r2",
+          when: {
+            match: "all",
+            conditions: [{ field: "gone", op: "filled" }],
+          },
+          to: "/x",
+        },
+      ],
+    },
+  });
+  const messages = broken.error?.issues.map((issue) => issue.message) ?? [];
+  assert.ok(messages.includes("Use a web address or a path on this site"));
+  assert.ok(messages.includes("A rule can only use a field above it"));
 });
 
 test("a submitted form can be an experiment goal", () => {

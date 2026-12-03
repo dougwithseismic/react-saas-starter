@@ -12,6 +12,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
   return (
     <nav
       aria-label="Language"
+      data-spot="languages"
       className={`flex items-center gap-3 ${className}`}
     >
       <svg

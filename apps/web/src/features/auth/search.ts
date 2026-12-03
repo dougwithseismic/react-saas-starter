@@ -14,6 +14,8 @@ export const authSearch = z.object({
   error: z.string().max(200).optional().catch(undefined),
   // "Sign in with SSO" (PRD 64), so a provider's error lands back on it.
   method: z.enum(["sso"]).optional().catch(undefined),
+  // A feature page's Try it (PRD 106): open the read-only demo by itself.
+  demo: z.literal(1).optional().catch(undefined),
 });
 
 export const redirectSearch = z.object({

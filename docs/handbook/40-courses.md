@@ -523,7 +523,9 @@ done.
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
 - `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places,
-  where to resume, their certificate and `everyLessonDone`;
+  where to resume, their certificate and `everyLessonDone`. A read-only account (the shared
+  demo, PRD 106) gets what someone signed out gets: it can't keep progress, so the player
+  offers no save the read-only rule would refuse;
 - `POST /api/courses/lessons/{lessonId}/open`: enrols someone who can take the course, once,
   and keeps the lesson as where they are;
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.
@@ -597,7 +599,10 @@ segment, for `/certificates/<id>`.
 the rest included with Pro. Its ids start with `sample_`. `installSampleCourse` adds it with
 the template, and the site patch and `site-reset` add it to a site with no courses; a second
 run adds nothing, and nor does a run after an admin deleted it. `removeSampleCourse` deletes it
-and its lesson pages. It gives certificates.
+and its lesson pages. It gives certificates. The template's home page shows it under the Teach
+band (PRD 106) with "Start the free lesson", the first lesson's address (`freeLessonPath`), and a
+"Built with" mark; the site header has a Courses link, and the courses' feature page has the
+same lesson as its Try it here.
 
 Each sample lesson opens with a Video block for its own clip (part B2), `course-<lesson>`
 (`sampleLessonClip`), with the lesson's poster, and every lesson has `narration`, three to five

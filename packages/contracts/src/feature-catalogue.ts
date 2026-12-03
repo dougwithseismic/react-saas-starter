@@ -18,6 +18,7 @@
 import { appEvents } from "./app-events.js";
 import type { FeatureGroup } from "./feature-index.js";
 import { type FeatureSummary, featureIndex, isLive } from "./feature-index.js";
+import { freeLessonPath, membersGuideSlug } from "./site-template/showcases.js";
 
 /** What a feature's page and its card on /features say about it. */
 export type FeatureCopy = {
@@ -112,6 +113,8 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/forms",
       demo: true,
     },
+    // A sandboxed form: its answers stay in its own inbox (PRD 106).
+    tryHere: { label: "Fill one in here", href: "#overlay-try-a-form" },
     related: ["overlays", "audience", "webhooks"],
   },
   components: {
@@ -174,6 +177,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/overlays",
       demo: true,
     },
+    tryHere: { label: "Open one here", href: "#overlay-try-it" },
     related: ["forms", "audience", "paywalls"],
   },
   media: {
@@ -889,6 +893,10 @@ const featureCopy: Record<string, FeatureCopy> = {
       label: "Browse the shop",
       href: "/shop",
     },
+    tryHere: {
+      label: "See Fit for Business",
+      href: "/products/fit-for-business",
+    },
     related: ["product-feeds", "paywalls", "billing"],
   },
   "product-feeds": {
@@ -951,6 +959,11 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/overlays",
       demo: true,
     },
+    // A chapter of Fit for Business, free with an email (PRD 106).
+    tryHere: {
+      label: "Read a members' guide",
+      href: `/${membersGuideSlug}`,
+    },
     related: ["billing", "courses", "overlays"],
   },
   // ---------------------------------------------------- Teach and community
@@ -981,6 +994,11 @@ const featureCopy: Record<string, FeatureCopy> = {
     tryIt: {
       label: "Open the sample course",
       href: "/courses/zero-to-one-growth",
+    },
+    // The first module is a free preview.
+    tryHere: {
+      label: "Start the free lesson",
+      href: freeLessonPath,
     },
     related: ["paywalls", "billing", "page-editor"],
   },
@@ -1423,13 +1441,14 @@ export const featuresIn = (group: FeatureGroup) =>
 
 /**
  * Where a feature's Try it link goes: the page itself, or for a screen in
- * the demo account, the sign-in page, which opens it after "Open the demo".
+ * the demo account, the sign-in page, which signs a visitor into the
+ * read-only demo by itself (`demo=1`, PRD 106) and opens that screen.
  */
 export const featureTryHref = (feature: CatalogueFeature) => {
   const tryIt = feature.tryIt;
   if (!tryIt) return undefined;
   return tryIt.demo
-    ? `/sign-in?redirect=${encodeURIComponent(tryIt.href)}`
+    ? `/sign-in?demo=1&redirect=${encodeURIComponent(tryIt.href)}`
     : tryIt.href;
 };
 

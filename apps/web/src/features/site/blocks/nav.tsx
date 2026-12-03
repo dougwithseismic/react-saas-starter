@@ -27,6 +27,7 @@ import {
   featureGroupInfo,
   featureHref,
   liveGroups,
+  liveSummary,
   sitemap,
   summariesIn,
 } from "@repo/contracts";
@@ -60,6 +61,7 @@ import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
 import { useScrollLock } from "../scroll-lock";
 import { NavSearchButton } from "../search/dialog";
+import { MenuSpotSwitch } from "../spotting/switch";
 import "./nav.css";
 
 type MenuItem = LinkValue & { text?: string; icon?: string };
@@ -73,6 +75,11 @@ type NavLink = LinkValue & {
   features?: boolean;
   /** The Features menu's link to every clip, beside "All features". */
   demos?: LinkValue;
+  /**
+   * A feature's key in the catalogue (PRD 106): the link waits, hidden,
+   * until that feature is live, and shows then with no edit.
+   */
+  whenLive?: string;
   feature?: {
     tag?: string;
     title?: string;
@@ -91,6 +98,10 @@ type NavProps = {
 
 const hasMenu = (link: NavLink) =>
   Boolean(link.features) || (link.items?.length ?? 0) > 0;
+
+/** A link waiting for a feature that isn't live yet. */
+const waiting = (link: NavLink) =>
+  Boolean(link.whenLive) && !liveSummary(link.whenLive);
 
 type MenuGroup = { key: string; name: string; features: FeatureSummary[] };
 
@@ -139,6 +150,9 @@ const isMenuActive = (pathname: string, link: NavLink) =>
 // Links to the changelog carry a "New" marker until it's been read.
 // In a menu the item carries it, not the menu's trigger.
 const isChangelog = (href = "") => href.split("#")[0] === sitemap.changelog;
+/** A menu with the changelog among its links. */
+const holdsChangelog = (link: NavLink) =>
+  (link.items ?? []).some((item) => isChangelog(item.href));
 
 const OPEN_DELAY = 70;
 const CLOSE_DELAY = 200;
@@ -162,13 +176,13 @@ function Brand() {
   );
 }
 
-function NewDot() {
+function NewDot({ label = "(new)" }: { label?: string }) {
   return (
     <span
       className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--lime)"
       style={{ boxShadow: "0 0 0 1.5px var(--ink-2)" }}
     >
-      <span className="sr-only">(new)</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -384,7 +398,6 @@ function FeaturesMenuContent({
           placeholder="A line about the features"
           className="t-sm nav-fm-intro"
         />
-        {/* PRD 106 adds its "What's built in?" switch to this row. */}
         <div className="nav-fm-links">
           {link.href && (
             <SiteLink href={link.href} className="nav-fm-link">
@@ -398,6 +411,8 @@ function FeaturesMenuContent({
               <EText path={`${base}.demos.label`} placeholder="Demos" />
             </SiteLink>
           )}
+          {/* Feature spotting: what's built in, on the page behind (PRD 106). */}
+          <MenuSpotSwitch className="nav-fm-link nav-fm-spot" />
         </div>
       </div>
     </div>
@@ -412,10 +427,13 @@ function FeaturesFold({
   link,
   id,
   pathname,
+  onSpot,
 }: {
   link: NavLink;
   id: string;
   pathname: string;
+  /** Feature spotting turned on or off from the drawer. */
+  onSpot: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -497,6 +515,11 @@ function FeaturesFold({
             {link.demos.label || "Watch the demos"}
           </SiteLink>
         )}
+        <MenuSpotSwitch
+          className="t-btn min-h-11 text-(--off-white)"
+          // The drawer would cover the outlines.
+          onToggle={onSpot}
+        />
       </div>
     </div>
   );
@@ -504,6 +527,8 @@ function FeaturesFold({
 
 function SiteNavView({ links = [], search = false }: NavProps) {
   const editing = useEditing();
+  // A link waiting for its feature is hidden, but the editor still shows it.
+  const offMenu = (link: NavLink) => !editing && waiting(link);
   const { nav, live } = useSite();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const news = useChangelogNews();
@@ -634,11 +659,14 @@ function SiteNavView({ links = [], search = false }: NavProps) {
     );
   }
 
-  // Escape closes the open menu or the drawer, wherever focus is.
+  // Escape closes the open menu or the drawer, wherever focus is, and
+  // only that: it's handled before the window's listeners (Feature
+  // spotting's Escape), which see it's taken.
   useEffect(() => {
     if (active === null && !open) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
       if (active !== null) {
         if (headerRef.current?.contains(document.activeElement))
           triggerRefs.current[active]?.focus();
@@ -650,8 +678,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
         setOpen(false);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [active, open]);
 
   function onBlur(event: FocusEvent<HTMLElement>) {
@@ -723,12 +751,22 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                   style={{ left: pill?.left ?? 0, width: pill?.width ?? 0 }}
                 />
                 {links.map((link, index) => {
+                  if (offMenu(link)) return null;
                   const current = isMenuActive(pathname, link);
-                  const dot = news && !hasMenu(link) && isChangelog(link.href);
+                  // Something shipped: on the changelog's link, or on the
+                  // menu it's in.
+                  const menu = hasMenu(link);
+                  const dot =
+                    news &&
+                    (menu ? holdsChangelog(link) : isChangelog(link.href));
                   const label = (
                     <span className="relative">
                       <EText path={`links.${index}.label`} />
-                      {dot && <NewDot />}
+                      {dot && (
+                        <NewDot
+                          label={menu ? "(something new in it)" : "(new)"}
+                        />
+                      )}
                     </span>
                   );
                   const itemClass = "nav-link";
@@ -821,7 +859,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
               }}
             >
               {links.map((link, index) =>
-                hasMenu(link) ? (
+                hasMenu(link) && !offMenu(link) ? (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                     key={index}
@@ -867,7 +905,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                         position: "absolute",
                         insetInline: 0,
                         top: "calc(100% + 8px)",
-                        maxHeight: "calc(100dvh - var(--nav-space) - 16px)",
+                        maxHeight: "var(--nav-menu-max)",
                         overflowY: "auto",
                         overscrollBehavior: "contain",
                       }
@@ -877,6 +915,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                 <div className="flex flex-col px-5 pt-1 pb-6">
                   <ul>
                     {links.map((link, index) => {
+                      if (offMenu(link)) return null;
                       const expanded = unfolded === index;
                       const row = "nav-drawer-row border-[#ffffff1a] border-b";
                       const style = { "--i": index } as never;
@@ -905,7 +944,14 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                             className="t-h4 flex w-full items-center gap-3 py-4 text-left"
                           >
                             {isMenuActive(pathname, link) && <CurrentMark />}
-                            <span className="flex-1">{link.label}</span>
+                            <span className="flex-1">
+                              {link.label}
+                              {news && holdsChangelog(link) && (
+                                <span className="relative ml-1 inline-block align-top">
+                                  <NewDot label="(something new in it)" />
+                                </span>
+                              )}
+                            </span>
                             <span
                               aria-hidden="true"
                               className="grid size-9 place-items-center rounded-full border border-[#ffffff26] transition-[transform,background-color,border-color] duration-[400ms] ease-(--ease-out-quad)"
@@ -938,6 +984,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                   link={link}
                                   id={id}
                                   pathname={pathname}
+                                  onSpot={() => setOpen(false)}
                                 />
                               </div>
                             ) : (

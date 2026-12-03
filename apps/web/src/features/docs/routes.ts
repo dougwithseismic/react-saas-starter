@@ -55,6 +55,7 @@ export const loadDoc = (slug: string, language: string | null = null) =>
   loadAnswers(
     queryClient.ensureQueryData(docOptions(slug, language)),
     language,
+    docPath(slug),
   );
 export function docHead(data?: Awaited<ReturnType<typeof loadDoc>>) {
   if (!data) return {};

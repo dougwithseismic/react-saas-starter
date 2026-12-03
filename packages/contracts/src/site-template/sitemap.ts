@@ -68,6 +68,11 @@ export const sitemap = {
   terms: "/legal/terms",
   privacy: "/legal/privacy",
   signUp: "/sign-up",
+  /** "What are you building?", then the right pages (PRD 106). */
+  getStarted: "/get-started",
+  shop: "/shop",
+  courses: "/courses",
+  community: "/community",
   signIn: "/sign-in",
 } as const;
 

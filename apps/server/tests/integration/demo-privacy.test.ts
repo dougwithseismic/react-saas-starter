@@ -21,13 +21,16 @@ import {
   appEventNames,
   csvExports,
   type FormDetail,
+  type FormSubmitResult,
   formFields,
   sampleMcpClient,
+  showcaseForms,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema } from "@repo/db";
 import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
 import { modernVersion } from "../../src/modules/agent-tools/mcp.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -250,6 +253,8 @@ test("the read-only demo login never shows a real person", {
     comment: `comment_${tag}`,
     viewerSession: `session_${tag}`,
   };
+  // The address they gave a showcase's launch checklist (PRD 106).
+  const checklistEmail = `margot.quillfeather.${tag}+checklist@fernmail.example`;
 
   try {
     const admin = await signup("sweep-admin");
@@ -652,6 +657,153 @@ test("the read-only demo login never shows a real person", {
       context: {},
       email: person.email,
     });
+
+    // The site template's showcase forms (PRD 106), as Install site template
+    // adds them but each under a name of its own, sent by the person through
+    // the public route: signed in, from their own address and browser, with
+    // their address and ad click in the page, referrer and campaign. Any
+    // typed answer is their words. The launch checklist keeps the address
+    // it asks for and emails its download, to a new subscriber made by the
+    // audience's own writer; the other three keep only their choices, and
+    // none keeps anything about who sent it.
+    const showcases: {
+      id: string;
+      slug: string;
+      asksEmail: boolean;
+      answer: string;
+    }[] = [];
+    for (const showcase of showcaseForms) {
+      const made = await ok<FormDetail>(
+        await call("POST", "/api/admin/forms", admin.cookie, {
+          name: `Sweep ${showcase.name} ${tag}`,
+        }),
+        201,
+      );
+      created.forms.push(made.id);
+      await wrote(
+        await call("PATCH", `/api/admin/forms/${made.id}`, admin.cookie, {
+          draft: showcase.definition,
+        }),
+      );
+      for (const config of showcase.destinations)
+        await ok(
+          await call(
+            "POST",
+            `/api/admin/forms/${made.id}/destinations`,
+            admin.cookie,
+            {
+              config:
+                config.kind === "download"
+                  ? { ...config, slug: `checklist-${tag}` }
+                  : config,
+            },
+          ),
+          201,
+        );
+      await wrote(
+        await call(
+          "POST",
+          `/api/admin/forms/${made.id}/publish`,
+          admin.cookie,
+          {},
+        ),
+      );
+      const fields = formFields(showcase.definition);
+      const shown: Record<string, unknown> = {};
+      for (const field of fields) {
+        const options = field.options ?? [];
+        shown[field.key] =
+          field.type === "email"
+            ? checklistEmail
+            : field.type === "select" || field.type === "radio"
+              ? options[0]?.value
+              : field.type === "checkboxes"
+                ? options.slice(0, 1).map((option) => option.value)
+                : field.type === "checkbox"
+                  ? true
+                  : field.type === "rating" || field.type === "number"
+                    ? (field.min ?? 1)
+                    : person.words;
+      }
+      const sent = await ok<FormSubmitResult>(
+        await call(
+          "POST",
+          `/api/forms/${made.slug}/submissions`,
+          real.cookie,
+          {
+            elapsedMs: 6000,
+            nickname: "",
+            page: `/features?from=${encodeURIComponent(person.email)}`,
+            title: "Features",
+            referrer: `https://mail.example/?to=${person.email}`,
+            utm: { source: "newsletter", campaign: person.email },
+            clickIds: { gclid: person.click },
+            locale: "en-GB",
+            answers: shown,
+          },
+          { [CLIENT_IP_HEADER]: person.ip, "user-agent": person.ua },
+        ),
+      );
+      assert.ok(sent.ok && sent.id, `${showcase.name} took the answer`);
+      showcases.push({
+        id: made.id,
+        slug: made.slug,
+        asksEmail: fields.some((field) => field.type === "email"),
+        answer: sent.id,
+      });
+    }
+    // What each kept: the page without its query, and nothing of who sent
+    // it, the address it asks for aside.
+    for (const showcase of showcases) {
+      const [kept] = await db
+        .select()
+        .from(schema.formSubmissions)
+        .where(eq(schema.formSubmissions.id, showcase.answer));
+      assert.ok(kept);
+      assert.equal(kept.userId, null);
+      assert.equal(kept.visitorId, null);
+      assert.equal(kept.email, showcase.asksEmail ? checklistEmail : null);
+      const context = kept.context as Record<string, unknown>;
+      assert.equal(context.page, "/features");
+      for (const key of [
+        "referrer",
+        "locale",
+        "device",
+        "country",
+        "userId",
+        "userEmail",
+        "firstTouch",
+      ])
+        assert.equal(context[key], null, `${showcase.slug} kept ${key}`);
+      assert.deepEqual(context.utm, {});
+      assert.deepEqual(context.clickIds, {});
+    }
+    // The launch checklist's download, sent by its own step.
+    const checklist = showcases.find((showcase) => showcase.asksEmail);
+    assert.ok(checklist, "a showcase asks for an address");
+    let checklistRequest:
+      | typeof schema.downloadRequests.$inferSelect
+      | undefined;
+    for (let tries = 0; !checklistRequest && tries < 200; tries++) {
+      [checklistRequest] = await db
+        .select()
+        .from(schema.downloadRequests)
+        .where(eq(schema.downloadRequests.downloadId, ids.download))
+        .then((rows) =>
+          rows.filter((row) => row.source === `form:${checklist.slug}`),
+        );
+      if (!checklistRequest)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(checklistRequest, "the launch checklist's step sent it");
+    const [checklistSubscriber] = await db
+      .select()
+      .from(schema.subscribers)
+      .where(eq(schema.subscribers.id, checklistRequest.subscriberId));
+    assert.equal(checklistSubscriber?.email, checklistEmail);
+    assert.equal(checklistSubscriber?.firstPage, "/features");
+    assert.equal(checklistSubscriber?.referrer, null);
+    assert.equal(checklistSubscriber?.utmCampaign, null);
 
     // An affiliate application, a commission on their workspace, a payout,
     // an invite and the alert it raised.
@@ -1670,14 +1822,37 @@ test("the read-only demo login never shows a real person", {
       ),
     );
     assert.ok(seededUsage.totals.calls > 0, "the seed's client filters");
-    // The feedback form's answers and scores.
+    // The feedback form's answers and scores, and each showcase form's
+    // (PRD 106): its inbox, an answer in it, its results and scores.
     for (const path of [
       `/api/admin/forms/${feedback.id}/submissions`,
       `/api/admin/forms/${feedback.id}/scores?days=7`,
       `/api/admin/forms/${feedback.id}/results`,
+      ...showcases.flatMap((showcase) => [
+        `/api/admin/forms/${showcase.id}/submissions`,
+        `/api/admin/forms/${showcase.id}/submissions?q=quillfeather`,
+        `/api/admin/forms/${showcase.id}/submissions/${showcase.answer}`,
+        `/api/admin/forms/${showcase.id}/scores?days=7`,
+        `/api/admin/forms/${showcase.id}/results`,
+      ]),
     ]) {
       const response = await call("GET", path, viewer.cookie);
       sweep(`GET ${path} (${response.status})`, await response.text());
+    }
+    // Each showcase's answer is really read, the address masked.
+    for (const showcase of showcases) {
+      const inbox = await ok<{ submissions: { id: string; email: string }[] }>(
+        await call(
+          "GET",
+          `/api/admin/forms/${showcase.id}/submissions`,
+          viewer.cookie,
+        ),
+      );
+      const listed = inbox.submissions.find(
+        (each) => each.id === showcase.answer,
+      );
+      assert.ok(listed, `the viewer reads ${showcase.slug}'s answer`);
+      if (showcase.asksEmail) assert.match(listed.email, /^m•••@f•••/);
     }
     // The shared demo login's signed-in devices: only the one in use.
     const devices = await ok<{ id: string }[]>(
@@ -2279,6 +2454,7 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/audience/enquiries",
       `/api/admin/forms/${form.id}/submissions`,
       `/api/admin/forms/${feedback.id}/scores?days=7`,
+      `/api/admin/forms/${checklist.id}/submissions`,
       "/api/admin/affiliates/applications",
       "/api/admin/affiliates/commissions",
       "/api/admin/affiliates/payouts",
@@ -2333,6 +2509,30 @@ test("the read-only demo login never shows a real person", {
       assert.equal(response.status, 200, `${path}: ${text}`);
       assert.ok(found(text).length > 0, `an admin sees the person at ${path}`);
     }
+    // The showcase forms keep only their answers (PRD 106), so an admin
+    // reads the address the launch checklist asks for, sent on to its
+    // download, and nothing else of the person in any of them.
+    for (const showcase of showcases) {
+      const path = `/api/admin/forms/${showcase.id}/submissions/${showcase.answer}`;
+      const response = await call("GET", path, admin.cookie);
+      const text = await response.text();
+      assert.equal(response.status, 200, `${path}: ${text}`);
+      assert.deepEqual(
+        found(text),
+        showcase.asksEmail ? ["first name", "surname"] : [],
+        `${path} keeps only its answers`,
+      );
+      if (showcase.asksEmail) assert.ok(text.includes(checklistEmail));
+    }
+    const checklistDownload = await call(
+      "GET",
+      `/api/admin/audience/downloads/${ids.download}`,
+      admin.cookie,
+    );
+    assert.ok(
+      (await checklistDownload.text()).includes(checklistEmail),
+      "an admin sees who the launch checklist was sent to",
+    );
     // Their own workspace, chosen by them, reads whole.
     const chosen = await call(
       "POST",
@@ -2529,10 +2729,13 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.subscribers)
       .where(
-        inArray(schema.subscribers.id, [
-          ids.subscriber,
-          `${ids.subscriber}_paywall`,
-        ]),
+        or(
+          inArray(schema.subscribers.id, [
+            ids.subscriber,
+            `${ids.subscriber}_paywall`,
+          ]),
+          eq(schema.subscribers.email, checklistEmail),
+        ),
       )
       .catch(() => {});
     await db

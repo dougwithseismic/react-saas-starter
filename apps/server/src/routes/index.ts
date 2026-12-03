@@ -122,6 +122,10 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
+import {
+  installShowcaseFormsFor,
+  showcasePagesHeld,
+} from "../modules/forms/showcases.js";
 import { glossaryEmbedRoutes } from "../modules/glossary/embed.js";
 import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
 import { createGlossaryImports } from "../modules/glossary/imports.js";
@@ -390,6 +394,7 @@ export function apiRoutes(
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
+    onSiteChange,
   }: {
     // Reusable components (PRD 78); `pages` expands their instances.
     components?: Components;
@@ -472,6 +477,9 @@ export function apiRoutes(
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
+    // Hears of caches in here to clear with the rendered pages after a
+    // change to the site (the overlays visitors are shown).
+    onSiteChange?: (clear: () => void) => void;
   } = {},
 ) {
   const gate =
@@ -550,6 +558,7 @@ export function apiRoutes(
     experiments,
     destinations,
   });
+  onSiteChange?.(overlays.forget);
   // What to test next (PRD 65): one service for the admin route and the
   // agent tool, so both return the same list.
   const opportunities = createOpportunities(db);
@@ -697,6 +706,9 @@ export function apiRoutes(
             await createAnswers(within).installTemplate(actorId);
             await createGlossary(within).installTemplate(actorId);
             await installSampleCourse(tx, { actorId });
+            // The forms the showcases use (PRD 106), beside their pages,
+            // in the audit log as the admin who installed them.
+            await installShowcaseFormsFor(tx, actorId);
           });
           glossary.forget();
           courses.lessons.forget();
@@ -707,6 +719,7 @@ export function apiRoutes(
             );
           });
         },
+        heldTemplatePages: () => showcasePagesHeld(db),
         media: (site) => media.siteManifest(site),
         access,
         templates: pageTemplates,

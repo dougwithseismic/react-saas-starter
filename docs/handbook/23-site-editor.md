@@ -790,8 +790,10 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
-`title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both
-on unless set to false). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
+`title` (the page's `h1`), `lead`, `markdown` and three switches, `hero`, `contents` and
+`readingTime` (all on unless set to false). With `hero` off there's no title or lead: the
+article carries on from the one above it, as the part of a guide behind a lock does (the
+template's members' guide, PRD 106). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
 is the formatted text editor (PRD 97; see [Admin panel](admin-panel)) in its own full-width
 section, with `outline="article"` so it offers `####` too. It is written as it will look and
 stored as Markdown; it commits a quarter of a second after each pause and on blur, so the canvas
@@ -863,8 +865,11 @@ the live features from the feature index as the page renders (PRD 104): each gro
 names and `short` lines, a group of more than eleven over two columns and the small groups
 sharing one (`featureColumns`), then a row with the `intro`, the entry's own link (`more`) and
 `demos` (the link to every clip, "Watch the demos"). It scrolls inside the panel on a short
-screen. PRD 106's "What's built in?" switch goes in that last row. So a feature that ships joins
-the menu with no edit to the stored header. Its 43 links are drawn when the menu first opens
+screen, and allows for a banner above the header (`--site-banner-offset`). The "What's built
+in?" switch (Feature spotting, below) is in that last row, and in the drawer's Features fold. So
+a feature that ships joins the menu with no edit to the stored header. A link with `whenLive`
+(a feature's key) waits, hidden, until the feature index lists that feature as live: the
+template's Community link does, so it shows the day the community ships. Its 43 links are drawn when the menu first opens
 (the drawer's, while it's open), not with every page: `/features` and the footer are the lists
 crawlers and visitors without scripts follow. The entry on the current feature's page has
 `aria-current="page"`. The Style panel shows the fields the entry's menu uses: `kicker`,
@@ -879,7 +884,8 @@ bar, opened by the orange menu button, where each menu folds open with its items
 44px See all link; the
 Features entry folds open into one fold per group (48px rows with the count, 44px links, two
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
-puts focus back on the menu button, as it does on a menu's trigger. Below 992px the button moves
+puts focus back on the menu button, as it does on a menu's trigger; it's handled on `document`
+and marked taken (`preventDefault`), so the same press doesn't also end Feature spotting. Below 992px the button moves
 into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
@@ -1099,8 +1105,8 @@ when there's none) or `end`. `inPlaceOverlays` in `modules/overlays/site.ts` pic
 `overlayInPlacePerPage` (3) for the page, published, not paused, shown on it by its rule's page
 conditions (`overlayShowsOn`) and not stopped by an ended countdown, and `pages.site` returns
 them as `inPlace`. `page.tsx` adds a node for each (`withInPlaceOverlays`, an `InPlaceOverlay`
-block) to whichever version of the page the visitor gets, so it's in the server's HTML and
-nothing jumps; it removes any `InPlaceOverlay` node saved in the page first, so only the server's
+block) to whichever version of the page the visitor gets, and `loadSite` fetches its forms with
+the page's own, so it's whole in the server's HTML and nothing jumps; it removes any `InPlaceOverlay` node saved in the page first, so only the server's
 choice shows; `features/site/overlays/in-place.tsx` draws it in the overlay's own box like
 PRD 94's paywall in place, and sends `overlay_shown` (trigger `place`) once it scrolls into view
 and `overlay_converted` when its form is sent or a link in it is followed. If its countdown stops
@@ -1108,6 +1114,25 @@ the overlay, it goes once the time passes while the page is open (`useCountdownE
 a preview. It has no triggers, frequency, teaser or close button; the editor's stage draws it
 over the page behind, and its "Preview on page" is greyed out with a tooltip saying it shows
 inside its pages once published.
+
+The docs and the answers aren't site pages, so they get theirs from `GET /api/site/in-place?path=`
+(and `language`; public, cached for a minute; `overlays.inPlaceAt`), the same choice for an
+address no page answers, less any overlay that doesn't name it: `inPlaceOverlays(..., { named:
+true })` keeps one only if `overlayNamesAddress` finds a page or folder in the address's own
+first folder in its page list (Only these pages) or in a page condition that isn't "is not"
+("/docs/*" or "in /docs" names /docs/forms). One set for every page stays on the site's
+pages, so deploying this drew none of a site's own overlays, or the forms in them, on its docs
+and answers; the template's Was this helpful?, which names both, comes with the site patch
+(`showcase-gate.test.ts`). Their routes' loaders fetch it and its forms with the page
+(`ensureInPlaceAt` in `features/site/overlays/in-place-queries.ts`) and `InPlaceAt`
+(`in-place-at.tsx`) draws them after the text, so they're whole in the server's HTML too (PRD
+106). `hydration.spec.ts` checks both: the guide's launch checklist and an answer's Was this
+helpful?. A crawl of the docs asks for one address after another, so the service reads the
+published overlays (`live`, which `GET /api/site/overlays/{name}` uses too) at most once every
+ten seconds per language, and forgets them after any change to the site: its own writes, and
+`clearSite` in `app.ts` (each admin or agent change, a scheduled publish), which `apiRoutes`
+hands `overlays.forget` through `onSiteChange`. An overlay written straight to the database (a
+script, the site patch from the command line) shows within the ten seconds.
 
 *Countdown (PRD 95).* The Countdown block (`site/blocks/countdown.tsx`, settings in
 `features/editor/countdown-block.tsx`, rules in `packages/contracts/src/countdown.ts`) counts to
@@ -1209,7 +1234,12 @@ audiences' content, or in an overlay already carried (so one overlay can open an
 `overlayRules` (quiet time and the time zone). Their images join the page's media manifest and
 their split tests its running experiments. With
 none, `page.tsx` loads nothing; with some, the lazy `features/site/overlays/runtime.tsx` mounts
-after hydration, so the server's HTML never holds an overlay, but for one room. A top banner
+after hydration, so the server's HTML never holds an overlay, but for one room. It loads only
+while one of them can still open without a link (`overlaysMayOpen` in `overlays/facts.ts`, PRD
+106): a click on its anchor layer, its teaser, or an automatic trigger on a page its rule allows,
+not paused, that how often it shows still lets through. A visitor who closed the site-wide
+banner for good loads none of it on the next page; a link to an overlay still loads it then
+(`useOverlaysWanted`). A top banner
 that makes room (`banner.push`) and opens as the page opens with no other trigger
 (`overlayOpensOnlyOnLoad` in contracts; `overlayRoomOn` in `overlays/room.tsx`; only one whose
 rule asks nothing but the page, since who the visitor is, where they're from and what they've
@@ -1217,9 +1247,14 @@ done are known only later) is drawn by the server in the page's flow above the h
 and out of reach (`BannerRoom`): its height is the room, so the page never jumps. A line of
 script after it (`roomScript`, running `holdRoom`, in `overlays/room-script.ts`) reads this browser's storage before the
 first paint by the runtime's rules: how often (`site-overlay:<id>`, "this visit" read from
-`site-visit` and its 30-minute timeout) and the site's quiet time (`site-overlays:quiet`). A
-banner that isn't due takes no room, and the fixed header moves below one that is
-(`--site-banner-offset`). The runtime arms that banner like any other, so priority applies:
+`site-visit` and its 30-minute timeout); quiet time leaves banners be (PRD 106). A paused banner
+keeps no room. A banner that isn't due takes no room, and the fixed header moves below one that is
+(`--site-banner-offset`). That offset is on the root, so every change restyles the whole page:
+the script, the room and the opened banner all measure it the same way
+(`getBoundingClientRect`) and write it through `setBannerOffset`, which writes only a new value,
+so hydrating and opening over the room cost nothing. Opened over its room, the banner is drawn
+once: the room lets its copy go and keeps its height, following the open banner's layout size
+(`adoptBannerRoom`), until it closes. The runtime arms that banner like any other, so priority applies:
 when another overlay opens first, or its verdict says no, the room goes (`releaseBannerRoom`),
 and it opens later, if it still may, making its own. A push banner with any other trigger keeps
 no room and moves the page down as it arrives; the Overlay tab says which.
@@ -1946,7 +1981,7 @@ layout, type scale, colours and motion; none of its photos, logos or copy) and l
 Site resets use `:where(.site)`, so any component class overrides them. The admin and editor
 chrome use separate tokens in `packages/ui/src/tokens.css`.
 
-**Template.** `packages/contracts/src/site-template/` holds the 26 template pages (the header and footer included) as data:
+**Template.** `packages/contracts/src/site-template/` holds the template pages (the header and footer included) as data:
 `global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
 list sections by name with their content. The home page follows the reference's seven bands
 (`HomeHero`, `ProcessSteps`, `TeamList`, `ValueMosaic`, `LogoWall`, `PostCards`,
@@ -1997,6 +2032,11 @@ template page against the stored one and, per page:
   leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
   A card a person edited (its name or words aren't the template's) stays, and the report says
   the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
+  Only the template's own page is drafted into (PRD 106): a showcase by its fixed id, any other
+  by the template having had its address when it came to this site. A page at an address the
+  site's template didn't have yet (their own `/get-started`, made before the template brought
+  one), or on a site the template was never installed on, is the site's own and left alone,
+  unless one of its `page_versions` has a template fingerprint (`templateHistory`).
 - **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
@@ -2033,7 +2073,10 @@ app event `page.published` in the same transaction (`onPublished`, by `site-patc
 buyer's hooks and the publish notification hear of it (see [Hooks](hooks)). It knows an older template's page by fingerprint (`pageFingerprint`,
 a hash of title, description and content with keys sorted): `template-versions.json` holds every
 version from git history. Refresh it with `pnpm --filter @repo/server site:versions` whenever
-template pages change, and commit it; the patch warns when it's behind. A dry run by default:
+template pages change, and commit it; the patch warns when it's behind. The script imports the
+contracts of every commit that touched them, so it runs with tsx's cache off
+(`TSX_DISABLE_CACHE=1`): the cache keeps a file open per module, and past about 140 commits that
+went over macOS's 10,240 open files and failed with `spawnSync git EBADF`. A dry run by default:
 
 ```bash
 pnpm --filter @repo/server site:patch                 # what it would do, page by page
@@ -2051,6 +2094,13 @@ with no spaces, once (see [Community](community)); `--skip community-samples` le
 Before the pages, it adds the sample components the about page's cards are made of, and never
 one an admin changed or deleted (see "Sample components" under Reusable components below);
 `--skip sample-components` leaves them out, and the about page's cards are then plain layers.
+With the showcases' pages it adds the forms they use (PRD 106, below), live, each with a
+`form.created` audit entry by the site patch: only those whose page the site has or the run adds,
+not one the audit log shows a person deleted (`form.deleted`), and not one whose id or address
+is taken. The first also brings the launch checklist's download, unless a person deleted it
+(`download.deleted`). A template page with a fixed id (the showcase overlays) that's missing at
+its address is looked for by id: one a person moved is left where it is, and one the audit log
+shows deleted (`page.deleted` with its id) stays deleted, whatever the site's template point.
 
 In production it runs in the server's container: see [Deployment](deployment).
 
@@ -2169,6 +2219,100 @@ hidden, for `FeatureClip`), and the commands, `pnpm demos:record <key>` then
 `FeatureClip` and `/demos` describe their published clips to search engines as `VideoObject`s
 (`pageVideos` in `seo.ts`); the home bands and `/features` cards don't, as there the clips sell
 the page rather than being what it's about.
+
+**The site shows itself off (PRD 106).** The template's own site runs its features, set up the
+way a good customer would, from `site-template/showcases.ts`. They're template content, so
+Install site template, `site:reset` and the site patch bring them, and a person's changes win.
+
+- **Overlays**, pages under `overlays/` with fixed `template_overlay_` ids (`showcaseOverlayIds`),
+  so links and forms can name them and the patch knows one a person moved or deleted. Not
+  `sample_`: the server keeps the demo seed's rows out of what changes the live site
+  (`isSampleData`), and these are live:
+  - *What's new*: a dark banner across the top as a page opens (not on `/changelog`), with a
+    link to the changelog. It makes room (`banner.push`) and scrolls away with the page
+    (`banner.scroll: "away"`), and once closed it's gone for good. Change its line as features
+    ship.
+  - *The launch checklist*: In place after the article on each guide (`/guides/*`, not the index
+    or the members' guide), a content upgrade whose form's download step emails the launch
+    checklist (see [Audience](audience)).
+  - *Was this helpful?*: In place at the end of the docs and the answers, through
+    `/api/site/in-place` (above).
+  - *Welcome back*: the site's one slide-in, a bottom-right corner for returning visitors who
+    aren't signed in, six seconds in, hidden on phones, at most once a session and gone once
+    closed or followed. Its Open the tour opens the demo tour at the step the visitor reached
+    (`tourResume`).
+  - *Try it*: two modals with no triggers, opened only by a link (`#overlay-try-it`, and
+    `#overlay-try-a-form` with the sandbox form), for the feature pages' Try it here. A sheet
+    on phones.
+
+  `tests/unit/showcases.test.ts` holds them to the hard limits: every overlay's settings save,
+  and at most one modal or slide-in opens by itself.
+- **Get started** (`/get-started`, the header's button): the two-step "What are you building?"
+  form, whose routes send each answer to the page that fits (see [Forms](forms)), with Create
+  your account beside it.
+- **The members' guide** (`/guides/know-your-numbers`, chapter 2 of Fit for Business): its
+  opening Article is open; the second, with `hero` off, is free with an email or as one of the
+  month's free reads (`access`: `{ email: true }`, `visible: 1`, `meter: true`).
+- **The forms** they use (`showcaseForms`, fixed `template_form_` ids), installed live beside
+  the page that shows each (`installShowcaseForms` in `modules/forms/showcases.ts`): the launch
+  checklist's email form, Was this helpful?, Get started's qualifier, and the Try it here form, a
+  sandbox that asks nothing personal. A page counts as there by its address or, moved, by its
+  fixed id. Install site template, `site:reset` and the site patch each install them (each
+  page added through one `publishedTemplateRow` in `template-patch.ts`, with a showcase's fixed
+  id and the members' guide's access, as the staged demos add them too), and each form, its steps and the launch checklist download are in the audit log (`form.created`,
+  `form.destination_added`, `download.created`) as whoever ran it: the admin, or "Site patch"
+  with the template's point. A form that can't be added holds its page back
+  (`showcasePagesHeld`): when a person deleted it (`form.deleted`), another form has its address,
+  or a person deleted the download it sends (`download.deleted`), the installs leave that page
+  out (the patch says why), so no overlay shows an empty form. An update to a template page
+  that links to a held page waits with it (`waiting` in `planSitePatch`): on a site whose
+  get-started page is held, the header stays as it was, Get started still going to sign-up,
+  rather than publish a link to a missing page, and both come once the page can. A template
+  page the site doesn't have is still added: a header with one dead link beats none.
+- **The home page**: under the Sell band a `ProductGrid` of the shop's four newest products
+  (`source: "all"`: the sample products on a site that took them, its own on one that has some),
+  and under Teach the sample course with its free lesson one click away
+  (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
+  "Start the free lesson" comes before the home page's "Let's talk", but the experiments' button
+  template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
+  "Let's talk".
+- **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
+  going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
+  Resources menu, the footer and the What's new bar.
+- **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and
+  `align`): a quiet "Built with Overlays →" that links to the feature's page, in the type and
+  colour around it. Between sections it sits in the page's column like a footnote; in an overlay
+  or a layout it's just the line. A feature that isn't live draws nothing (the editor says why).
+  Every showcase carries one. A section that shows visitors nothing (a shop's grid with no
+  products) draws `NothingShown`, a hidden marker, and a band right under it is hidden too, so
+  no mark (or Feature spotting outline) names a feature over empty space.
+- **Feature spotting** (`features/site/spotting/`). `?spot=1` turns it on (`useSpotting` in
+  `state.ts`; turning it on or off replaces the history entry and keeps the scroll and the other
+  params), as do the footer's "What's built in?" switch and the Features menu's (`SpotSwitch` in
+  `switch.tsx`; the drawer's closes the drawer). Whether the site has it at all is the footer's
+  `spotting` setting: `footerSpotting` reads it from the published footer, and the page provides
+  it (`SpottingContext`) to the Features menu's switches (`MenuSpotSwitch`) and to `SpotHost`, so
+  with it off there's no switch anywhere and `?spot=1` does nothing. `SpotHost` sits beside the
+  page's parts, outside their editors, and loads `layer.tsx` only once it's on (never while
+  editing); its links are `PageLink`, the editor-free `SiteLink`. The layer outlines each element with
+  `data-spot="<feature>"`: a block's section gets it from `spotOf` (`blocks.ts`, which block
+  shows which feature), and parts that aren't blocks carry it themselves (an overlay's box, the
+  search button, the cookie banner, the languages, the lock, the cart button, the course
+  player). Each outline's name links to the feature's page; a key that isn't live is ignored.
+  Outlines are drawn on layers over the page, a page layer and a screen layer for fixed parts,
+  so nothing moves; a fixed part out of sight still counts but isn't outlined, and with a dialog
+  open only what's in it is marked. The outlines are measured again on a scroll or a resize, a
+  size change (`ResizeObserver`), a change to the page's markup or a part's look
+  (`MutationObserver`, ignoring the layer's own) and the end of a transition, at most once a
+  frame, and re-render only when one moved. A bar at the foot (a region, "Feature spotting")
+  counts them, lists them under the page editor, with Show to scroll to each, and turns it off.
+  The count is a live region that's there, empty, before it speaks, so spotting starting is
+  heard; the list is in the page, hidden, while it's folded, so the button's `aria-controls`
+  names it. Escape closes the list, then turns spotting off; a menu's Escape goes first. Ending
+  it sends focus back to the switch that turned it on (`focusOpener`), or the footer's. On a
+  phone the names would cover what they mark, so the outlines show alone and the list is a sheet
+  that closes on Show; at 360px the bar is one row. The footer leaves room under itself for the
+  bar.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
@@ -2762,6 +2906,16 @@ then the new one, which looks the same.
 - `apps/web/src/features/site/template-props.ts`: `templateProps`, a block's content from its first use in the template, for Insert.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
+- The site's showcases (PRD 106): `packages/contracts/src/site-template/showcases.ts`
+  (`showcasePages`, `showcaseOverlayIds`, `showcaseOverlayNames`, `showcaseForms`,
+  `showcaseFormIds`, `homeShowcases`, `freeLessonPath` and `membersGuideSlug`, which the
+  catalogue's Try it here links use); `liveSummary` and the header's `whenLive` in
+  `feature-index.ts` and `blocks/nav.tsx`; `apps/server/src/modules/forms/showcases.ts`
+  (`installShowcaseForms`, `installShowcaseFormsFor`, `showcasePagesHeld`); `inPlaceAt` and `GET /api/site/in-place` in
+  `modules/overlays/`; `apps/web/src/features/site/overlays/in-place-at.tsx` and
+  `in-place-queries.ts`; `blocks/built-with.tsx` and `.css`; `spotting/` (`state.ts`,
+  `blocks.ts`, `switch.tsx`, `layer.tsx` and their CSS); `apps/server/tests/unit/showcases.test.ts`,
+  `apps/web/tests/e2e/feature-spotting.spec.ts`.
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.

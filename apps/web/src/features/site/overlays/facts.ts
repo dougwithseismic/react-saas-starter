@@ -12,15 +12,17 @@ import {
   type OverlayFacts,
   type OverlaySettings,
   overlayConditionsOf,
+  overlayHasAutoTrigger,
   overlaySourceOf,
   overlayUpgradeSettings,
+  type SiteOverlay,
   type SiteVisitor,
   siteVisitorSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
 import { visitFacts } from "../../../lib/visit";
-import { readQuiet, readSeen } from "./seen";
+import { due, readQuiet, readSeen, teaserDue } from "./seen";
 
 /** Asked only when a rule needs one of its facts. Never cached by the CDN. */
 export const visitorOptions = queryOptions({
@@ -33,6 +35,28 @@ export const visitorOptions = queryOptions({
 export const phoneQuery = `(max-width: ${breakpointMax.phone - 0.02}px)`;
 /** Whether the screen is phone-sized: the site's phone breakpoint. */
 export const isPhoneScreen = () => window.matchMedia(phoneQuery).matches;
+
+/**
+ * Whether anything but a link can still open one of the page's overlays
+ * (PRD 106), so the overlay code loads for it: a click on its anchor
+ * layer, an automatic trigger this page allows that how often it shows
+ * still lets through, or its teaser. One closed for good, shown enough,
+ * paused or not for this page needs none of it, and a link to one loads
+ * the code by itself (context.ts). The runtime still weighs the rest of
+ * the rule. In the browser only: it reads this browser's storage.
+ */
+export function overlaysMayOpen(overlays: SiteOverlay[]) {
+  const phone = isPhoneScreen();
+  return overlays.some(({ id, targeted, settings }) => {
+    const { paused, pausedLinks } = settings;
+    if (settings.triggers.click !== null && !(paused && pausedLinks === "off"))
+      return true;
+    if (!targeted || paused || (phone && settings.phone === "hidden"))
+      return false;
+    if (settings.teaser.on && teaserDue(id)) return true;
+    return overlayHasAutoTrigger(settings) && due({ id, settings });
+  });
+}
 
 /**
  * Phone by the site's breakpoint (as its layouts are), else by the browser.

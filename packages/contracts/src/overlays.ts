@@ -9,6 +9,7 @@ import {
   overlayAnchorSchema,
   overlayAudienceSchema,
   overlayConditionsOf,
+  overlayPageMatches,
   overlayPathCovers,
   overlayRuleLimits,
   overlayRuleOnPage,
@@ -160,16 +161,22 @@ export const overlayKindLabels: Record<OverlayKind, string> = {
  * triggers, targeting, a frequency and a close, and its results count
  * opens and closes; a paywall (PRD 94) shows where a lock asks for it and
  * stays until the visitor has access. `backdrop`: it can dim the page.
+ * `interrupts`: it takes the page's one place for an overlay, so one opens
+ * at a time and quiet time counts it; a banner sits at the page's edge
+ * beside it, and neither waits for quiet time nor starts it (PRD 106).
  */
 export const overlayKindTraits = {
-  modal: { popup: true, backdrop: true },
-  drawer: { popup: true, backdrop: true },
-  banner: { popup: true, backdrop: false },
-  fullscreen: { popup: true, backdrop: true },
-  corner: { popup: true, backdrop: false },
-  inline: { popup: false, backdrop: false },
-  paywall: { popup: false, backdrop: true },
-} as const satisfies Record<OverlayKind, { popup: boolean; backdrop: boolean }>;
+  modal: { popup: true, backdrop: true, interrupts: true },
+  drawer: { popup: true, backdrop: true, interrupts: true },
+  banner: { popup: true, backdrop: false, interrupts: false },
+  fullscreen: { popup: true, backdrop: true, interrupts: true },
+  corner: { popup: true, backdrop: false, interrupts: true },
+  inline: { popup: false, backdrop: false, interrupts: false },
+  paywall: { popup: false, backdrop: true, interrupts: false },
+} as const satisfies Record<
+  OverlayKind,
+  { popup: boolean; backdrop: boolean; interrupts: boolean }
+>;
 type PopupKind = {
   [K in OverlayKind]: (typeof overlayKindTraits)[K]["popup"] extends true
     ? K
@@ -181,6 +188,12 @@ export const isPopupKind = (
 ): kind is PopupKind => !!kind && overlayKindTraits[kind].popup;
 /** The kinds that open by themselves or from a link. */
 export const popupKinds = overlayKinds.filter(isPopupKind);
+/**
+ * Whether it takes the page's one place for an overlay and counts towards
+ * quiet time (every popup but the banner).
+ */
+export const overlayInterrupts = (kind: OverlayKind) =>
+  overlayKindTraits[kind].interrupts;
 
 /**
  * Where an in-place overlay sits on its pages: after the article (the
@@ -970,6 +983,38 @@ export function overlayTargets(settings: OverlaySettings) {
 /** Whether a page ("/pricing") or folder ("/blog/*") target covers a page's slug. */
 export function overlayTargetCovers(target: string, slug: string) {
   return overlayPathCovers(target, pagePath(slug));
+}
+
+/**
+ * Whether an overlay names an address the site's own pages don't answer,
+ * like a doc or an answer (PRD 106): a page or folder in that address's
+ * own first folder, in its page list or in a page condition of its rule
+ * (not an "is not"). "/docs/*" names /docs/forms; "/*" and every page
+ * don't. Only an overlay that names one is drawn there, so a site's own
+ * overlays, and the forms in them, reach its docs and answers only once
+ * someone sends them there.
+ */
+export function overlayNamesAddress(settings: OverlaySettings, slug: string) {
+  const path = pagePath(slug);
+  const folder = (value: string) =>
+    value.toLowerCase().replace(/^\/+/, "").split("/")[0] ?? "";
+  const own = folder(path);
+  const names = (value: string) => own !== "" && folder(value) === own;
+  const listed =
+    settings.pages.show === "only" &&
+    settings.pages.include.some(
+      (target) => names(target) && overlayTargetCovers(target, slug),
+    );
+  return (
+    listed ||
+    overlayConditionsOf(settings.audience).some(
+      (condition) =>
+        condition.type === "page" &&
+        !condition.not &&
+        condition.values.some(names) &&
+        overlayPageMatches(condition, path),
+    )
+  );
 }
 
 /**

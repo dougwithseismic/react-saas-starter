@@ -3,8 +3,12 @@ import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
   pagePath,
+  showcaseFormIds,
+  showcaseForms,
+  showcaseOverlayIds,
   storePageSlugs,
   templateAnswers,
+  templateDownload,
   templateGlossary,
   termKey,
 } from "@repo/contracts";
@@ -18,6 +22,10 @@ import {
 } from "@repo/db";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
+import {
+  installShowcaseForms,
+  showcasePagesHeld,
+} from "../../src/modules/forms/showcases.js";
 import { createGlossary } from "../../src/modules/glossary/service.js";
 import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
@@ -27,6 +35,7 @@ import {
   runSitePatch,
   sitePatchActor,
   type TemplatePageRow,
+  templatePoint,
   templateReach,
   templateRows,
 } from "../../src/modules/pages/template-patch.js";
@@ -976,6 +985,125 @@ test("a site installed from an older release gets the pages later releases added
   }
 });
 
+// A page a site made at an address before the template had it (its own
+// /get-started, say) is the site's: the template's new sections aren't
+// drafted into it. One whose history has the template's copy there is the
+// template's, edited, and gets them. A made-up history: point 1 had home;
+// point 2, this release, added the Stripe page.
+test("a page of the site's own at an address the template came to later gets none of its sections", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_own_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const pick = (slug: string) => {
+    const found = rows.find((page) => page.slug === slug);
+    if (!found) throw new Error(`No template page ${slug}`);
+    return found;
+  };
+  const slug = "integrations/stripe";
+  const points = {
+    home: { [pageFingerprint(pick("home"))]: 1 },
+    [slug]: { [pageFingerprint(pick(slug))]: 2 },
+  };
+  const history = {
+    template: [pick("home"), pick(slug)],
+    known: Object.fromEntries(
+      Object.entries(points).map(([page, at]) => [page, Object.keys(at)]),
+    ),
+    earlier: Object.keys(points),
+    since: { home: 1, [slug]: 2 },
+    points,
+    point: 2,
+  };
+  const snapshot = (page: TemplatePageRow) => ({
+    title: page.title,
+    description: page.description,
+    content: page.content,
+  });
+  // Theirs: the template's page without its feature sections, so the
+  // template has sections to draft into it, were it the template's.
+  type Node = { nodes: string[]; type: { resolvedName: string } };
+  const content = structuredClone(pick(slug).content) as Record<string, Node>;
+  const root = content.ROOT as Node;
+  root.nodes = root.nodes.filter((id) => {
+    if (!content[id]?.type.resolvedName.startsWith("Feature")) return true;
+    delete content[id];
+    return false;
+  });
+  const own = {
+    ...snapshot(pick(slug)),
+    title: "Taking payments, our way",
+    content: content as PageContent,
+  };
+  const ownId = `own_stripe_${suffix}`;
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.template_installed",
+      details: { templatePoint: 1 },
+    });
+    await db.insert(schema.pages).values([
+      {
+        id: `home_${suffix}`,
+        slug: "home",
+        ...snapshot(pick("home")),
+        published: snapshot(pick("home")),
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+      {
+        id: ownId,
+        slug,
+        ...own,
+        published: own,
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ]);
+    const stripe = async () => {
+      const patch = await runSitePatch(db, { apply: false, ...history });
+      assert.equal(patch.reached, 1);
+      return patch.actions.find((action) => action.slug === slug);
+    };
+    const left = await stripe();
+    assert.equal(left?.kind, "leave");
+    assert.match(
+      (left as { reason: string }).reason,
+      /a page of the site's own is at this address/,
+    );
+
+    // Its history: theirs first, then the template's copy (put there with
+    // --replace, say), then theirs again.
+    const changes = { added: 0, changed: 0, removed: 0, moved: 0, fields: [] };
+    await db.insert(schema.pageVersions).values(
+      [own, snapshot(pick(slug)), own].map((published, index) => ({
+        id: crypto.randomUUID(),
+        pageId: ownId,
+        number: index + 1,
+        slug,
+        snapshot: published,
+        changes: index ? changes : { ...changes, first: true as const },
+        createdAt: at,
+      })),
+    );
+    const drafted = await stripe();
+    assert.equal(drafted?.kind, "draft");
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
 // The store's two system pages (PRD 93, part A), which this release adds:
 // a site whose template is from the release before gets both, published,
 // though it deleted the pages it had; and once a later release lists them
@@ -1080,6 +1208,431 @@ test("the site patch adds the store's Product and Category pages to a site from 
       await next.pool.end();
     }
   } finally {
+    await made.drop();
+  }
+});
+
+// The showcases (PRD 106) through the patch, on a brand-new site: their
+// pages come with the forms they use and the launch checklist's download,
+// in the audit log as the site patch, and the second run finds nothing.
+// Then a person deletes a form, moves one overlay and deletes another: the
+// next run puts none of them back, and leaves the moved one where it is.
+test("the showcases come with their forms, once, and stay as a person left them", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_showcases_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const forms: Parameters<typeof runSitePatch>[1]["forms"] = (tx, options) =>
+    installShowcaseForms(tx, options);
+  const held = showcasePagesHeld;
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const dry = await runSitePatch(db, { apply: false, forms, held });
+    assert.deepEqual(
+      [...(dry.forms ?? [])].sort(),
+      showcaseForms.map((form) => form.name).sort(),
+    );
+    const report = describeSitePatch(dry.actions, {
+      apply: false,
+      installed: dry.installed,
+      forms: dry.forms,
+    });
+    assert.match(
+      report,
+      new RegExp(`Forms: ${showcaseForms.length} the showcases use to add`),
+    );
+
+    const applied = await runSitePatch(db, { apply: true, forms, held });
+    assert.equal(applied.forms?.length, showcaseForms.length);
+    const stored = await db
+      .select({
+        id: schema.forms.id,
+        status: schema.forms.status,
+        published: schema.forms.published,
+      })
+      .from(schema.forms);
+    assert.deepEqual(
+      stored.map((form) => form.id).sort(),
+      showcaseForms.map((form) => form.id).sort(),
+    );
+    for (const form of stored) {
+      assert.equal(form.status, "live", form.id);
+      assert.ok(form.published, form.id);
+    }
+    // The content upgrade's download step, and the download it hands out.
+    const steps = await db
+      .select({ formId: schema.formDestinations.formId })
+      .from(schema.formDestinations);
+    assert.deepEqual(
+      [...new Set(steps.map((step) => step.formId))].sort(),
+      showcaseForms
+        .filter((form) => form.destinations.length)
+        .map((form) => form.id)
+        .sort(),
+    );
+    const [download] = await db
+      .select({ slug: schema.downloads.slug })
+      .from(schema.downloads);
+    assert.equal(download?.slug, templateDownload.slug);
+    // The overlays have the template's own ids, which links name.
+    const overlays = await db
+      .select({ id: schema.pages.id })
+      .from(schema.pages)
+      .where(inArray(schema.pages.id, Object.values(showcaseOverlayIds)));
+    assert.equal(overlays.length, Object.values(showcaseOverlayIds).length);
+    // Each form, its steps and the download, in the audit log by the
+    // patch, with its point.
+    const audited = await db
+      .select({
+        action: schema.auditLog.action,
+        targetId: schema.auditLog.targetId,
+        details: schema.auditLog.details,
+      })
+      .from(schema.auditLog)
+      .where(
+        and(
+          inArray(schema.auditLog.action, [
+            "form.created",
+            "form.destination_added",
+            "download.created",
+          ]),
+          eq(schema.auditLog.actorId, sitePatchActor.actorId),
+        ),
+      );
+    const of = (action: string) =>
+      audited
+        .filter((row) => row.action === action)
+        .map((row) => row.targetId)
+        .sort();
+    assert.deepEqual(
+      of("form.created"),
+      showcaseForms.map((form) => form.id).sort(),
+    );
+    assert.deepEqual(
+      of("form.destination_added"),
+      showcaseForms
+        .flatMap((form) => form.destinations.map(() => form.id))
+        .sort(),
+    );
+    assert.deepEqual(of("download.created"), [
+      "template_download_launch_checklist",
+    ]);
+    for (const row of audited)
+      assert.equal(row.details.templatePoint, templatePoint, row.action);
+
+    // Again: nothing to add.
+    const again = await runSitePatch(db, { apply: false, forms, held });
+    assert.ok(!again.actions.some((action) => action.kind === "add"));
+    assert.deepEqual(again.forms, []);
+
+    // A person deletes a form, moves one overlay and deletes another, as
+    // the admin does: each in the audit log.
+    const [form] = showcaseForms;
+    assert.ok(form);
+    const at = new Date();
+    const person = { actorId: "owner", actorEmail: "owner@example.com" };
+    await db.delete(schema.forms).where(eq(schema.forms.id, form.id));
+    const movedId = showcaseOverlayIds.tryOverlay;
+    const removedId = showcaseOverlayIds.welcomeBack;
+    const [moved] = await db
+      .update(schema.pages)
+      .set({ slug: `overlays/our-own-${suffix}` })
+      .where(eq(schema.pages.id, movedId))
+      .returning({ slug: schema.pages.slug });
+    const [removed] = await db
+      .delete(schema.pages)
+      .where(eq(schema.pages.id, removedId))
+      .returning({ slug: schema.pages.slug });
+    assert.ok(moved && removed);
+    await db.insert(schema.auditLog).values([
+      {
+        id: crypto.randomUUID(),
+        createdAt: at,
+        ...person,
+        action: "form.deleted",
+        targetType: "form",
+        targetId: form.id,
+        targetLabel: form.name,
+      },
+      {
+        id: crypto.randomUUID(),
+        createdAt: at,
+        ...person,
+        action: "page.deleted",
+        targetType: "page",
+        targetId: removedId,
+        targetLabel: pagePath(removed.slug),
+      },
+    ]);
+    const after = await runSitePatch(db, { apply: true, forms, held });
+    assert.deepEqual(after.forms, []);
+    assert.ok(!after.actions.some((action) => action.kind === "add"));
+    const left = new Map(
+      after.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    const templateSlug = (id: string) =>
+      templateRows().find((row) => row.id === id)?.slug ?? "";
+    assert.match(left.get(templateSlug(movedId)) ?? "", /our-own/);
+    assert.match(
+      left.get(templateSlug(removedId)) ?? "",
+      /a person deleted the template's page/,
+    );
+    assert.equal(
+      (
+        await db
+          .select({ id: schema.forms.id })
+          .from(schema.forms)
+          .where(eq(schema.forms.id, form.id))
+      ).length,
+      0,
+    );
+    const [still] = await db
+      .select({ slug: schema.pages.slug })
+      .from(schema.pages)
+      .where(eq(schema.pages.id, movedId));
+    assert.equal(still?.slug, moved.slug);
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
+test("a showcase whose form can't be added is left out, and a moved one still gets its form", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_held_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date();
+    const person = { actorId: "owner", actorEmail: "owner@example.com" };
+    const checklist = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.launchChecklist,
+    );
+    const helpful = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.helpful,
+    );
+    const tryForm = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.tryForm,
+    );
+    assert.ok(checklist && helpful && tryForm);
+    // The site has a form of its own at Was this helpful?'s address, and a
+    // person deleted the template's download before.
+    await db.insert(schema.forms).values({
+      id: `own_${suffix}`,
+      name: "Our own",
+      slug: helpful.slug,
+      draft: helpful.definition,
+    });
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      ...person,
+      action: "download.deleted",
+      targetType: "download",
+      targetId: "template_download_launch_checklist",
+      targetLabel: templateDownload.title,
+    });
+    const options = {
+      forms: ((tx, options) =>
+        installShowcaseForms(tx, options)) satisfies Parameters<
+        typeof runSitePatch
+      >[1]["forms"],
+      held: showcasePagesHeld,
+    };
+    const dry = await runSitePatch(db, { apply: false, ...options });
+    const left = new Map(
+      dry.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    assert.match(
+      left.get(checklist.usedBy) ?? "",
+      /can't be added: a person deleted the download its form sends/,
+    );
+    assert.match(
+      left.get(helpful.usedBy) ?? "",
+      /can't be added: another form is at its form's address/,
+    );
+    assert.deepEqual(
+      [...(dry.forms ?? [])].sort(),
+      showcaseForms
+        .filter((form) => form !== checklist && form !== helpful)
+        .map((form) => form.name)
+        .sort(),
+    );
+
+    await runSitePatch(db, { apply: true, ...options });
+    const pages = await db
+      .select({ id: schema.pages.id })
+      .from(schema.pages)
+      .where(
+        inArray(schema.pages.id, [
+          showcaseOverlayIds.launchChecklist,
+          showcaseOverlayIds.helpful,
+        ]),
+      );
+    assert.deepEqual(pages, [], "no overlay with an empty form");
+    const stored = await db.select({ id: schema.forms.id }).from(schema.forms);
+    assert.deepEqual(
+      stored.map((form) => form.id).sort(),
+      [
+        `own_${suffix}`,
+        ...showcaseForms
+          .filter((form) => form !== checklist && form !== helpful)
+          .map((form) => form.id),
+      ].sort(),
+    );
+    assert.deepEqual(
+      await db.select({ id: schema.downloads.id }).from(schema.downloads),
+      [],
+    );
+
+    // A person moves the sandbox overlay, and its form goes (without a
+    // trace, as on a site that had it before forms came with it): found by
+    // its id, the overlay still gets its form, in the audit log as whoever
+    // installs it.
+    await db
+      .update(schema.pages)
+      .set({ slug: `overlays/ours-${suffix}` })
+      .where(eq(schema.pages.id, showcaseOverlayIds.tryForm));
+    await db.delete(schema.forms).where(eq(schema.forms.id, tryForm.id));
+    const added = await installShowcaseForms(db, { actor: person, at });
+    assert.deepEqual(added, [{ id: tryForm.id, name: tryForm.name }]);
+    const [entry] = await db
+      .select({
+        actorId: schema.auditLog.actorId,
+        details: schema.auditLog.details,
+      })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "form.created"),
+          eq(schema.auditLog.targetId, tryForm.id),
+          eq(schema.auditLog.actorId, person.actorId),
+        ),
+      );
+    assert.deepEqual(entry, {
+      actorId: person.actorId,
+      details: { showcase: true },
+    });
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
+// The header's Get started goes to a showcase page (PRD 106). On a site
+// that can't have that page yet (a form of its own is at its form's
+// address), the header's update waits with it rather than publish a link
+// to a missing page. Once the address is free, both come.
+test("the header's update waits for a Get started page that can't be added", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_waits_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const header = rows.find((page) => page.slug === "site-header");
+  const form = showcaseForms.find(
+    (item) => item.id === showcaseFormIds.getStarted,
+  );
+  const getStarted = rows.find((page) => page.slug === form?.usedBy);
+  assert.ok(header && form && getStarted);
+  const path = pagePath(getStarted.slug);
+  // The header as the release before had it: Get started went to sign-up.
+  const old = {
+    title: header.title,
+    description: header.description,
+    content: JSON.parse(
+      JSON.stringify(header.content).replaceAll(
+        JSON.stringify(path),
+        JSON.stringify("/sign-up"),
+      ),
+    ) as PageContent,
+  };
+  assert.notEqual(pageFingerprint(old), pageFingerprint(header));
+  const options = {
+    template: [header, getStarted],
+    known: {
+      [header.slug]: [pageFingerprint(old)],
+      [getStarted.slug]: [pageFingerprint(getStarted)],
+    },
+    forms: ((tx, options) =>
+      installShowcaseForms(tx, options)) satisfies Parameters<
+      typeof runSitePatch
+    >[1]["forms"],
+    held: showcasePagesHeld,
+  };
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2000-01-02T00:00:00Z");
+    const headerId = `header_${suffix}`;
+    await db.insert(schema.pages).values({
+      id: headerId,
+      slug: header.slug,
+      ...old,
+      published: old,
+      publishedAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(schema.forms).values({
+      id: `own_${suffix}`,
+      name: "Our own",
+      slug: form.slug,
+      draft: form.definition,
+    });
+    const published = async () => {
+      const [row] = await db
+        .select({ published: schema.pages.published })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, headerId));
+      return JSON.stringify(row?.published?.content);
+    };
+
+    const dry = await runSitePatch(db, { apply: false, ...options });
+    const left = new Map(
+      dry.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    assert.match(
+      left.get(getStarted.slug) ?? "",
+      /can't be added: another form is at its form's address/,
+    );
+    assert.match(
+      left.get(header.slug) ?? "",
+      new RegExp(
+        `^it links to ${path}, which can't be added yet, so it waits for it: another form is at its form's address`,
+      ),
+    );
+    await runSitePatch(db, { apply: true, ...options });
+    assert.ok(!(await published()).includes(JSON.stringify(path)));
+    assert.ok((await published()).includes(JSON.stringify("/sign-up")));
+
+    // The site's own form goes: Get started is added, and the header with
+    // it.
+    await db.delete(schema.forms).where(eq(schema.forms.id, `own_${suffix}`));
+    const next = await runSitePatch(db, { apply: false, ...options });
+    assert.deepEqual(
+      next.actions.map((action) => [action.slug, action.kind]),
+      [
+        [header.slug, "replace"],
+        [getStarted.slug, "add"],
+      ],
+    );
+    await runSitePatch(db, { apply: true, ...options });
+    assert.ok((await published()).includes(JSON.stringify(path)));
+  } finally {
+    await site.pool.end();
     await made.drop();
   }
 });

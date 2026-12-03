@@ -155,6 +155,21 @@ test("speed samples become p75 per page and per variant", {
       .from(schema.webVitals)
       .where(eq(schema.webVitals.path, "/admin/analytics"));
     assert.equal(before[0]?.n, 0);
+    // The read-only demo anyone opens from a feature page (PRD 106) is a
+    // signed-out visitor on the site: its samples count, as a visitor's.
+    const demo = await account("speed-demo");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    assert.equal(
+      await vitals(
+        { path: path("demo"), metrics: one },
+        { cookie: demo.cookie },
+      ),
+      204,
+    );
+    assert.equal((await stored("demo")).length, 1);
 
     // A query is dropped; the device comes from the user agent.
     assert.equal(

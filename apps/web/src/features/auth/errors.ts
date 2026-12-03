@@ -1,3 +1,4 @@
+import { readOnlyMessage } from "@repo/contracts";
 import { ApiError } from "../../lib/auth-client";
 
 // Better Auth's error codes, said the way a person would want to hear them:
@@ -48,7 +49,8 @@ const messages: Record<string, string> = {
     "The organisation needs an owner. Make someone else an owner first.",
   YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER:
     "Only owners can change an owner's role.",
-  READ_ONLY: "The demo account can look around but can't change anything.",
+  // The server's own words for the read-only demo (PRD 106).
+  READ_ONLY: `${readOnlyMessage}.`,
   PASSKEY_REQUIRED:
     "Admin changes need a passkey sign-in from the last 15 minutes.",
   PASSKEY_SETUP_REQUIRED:

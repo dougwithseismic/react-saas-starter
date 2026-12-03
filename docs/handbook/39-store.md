@@ -108,6 +108,10 @@ price, a sold-out combination (the tee in Bone, XXL), a sold-out product (the mu
 badge each untouched sample "Sample", with a note at the top; an admin's **Remove sample
 products** deletes them after a confirmation, and a viewer sees the note without the button.
 A sample an admin has changed loses its badge and stays when the samples are removed.
+The template's home page shows four of them under its Sell band (PRD 106), led by Fit for
+Business, in a `ProductGrid` of picked products with a "Built with" mark; the site header has a
+Shop link, and the store's feature page has "See Fit for Business" as its Try it here. A picked
+product that's gone or a draft just isn't shown.
 
 ## How it works
 

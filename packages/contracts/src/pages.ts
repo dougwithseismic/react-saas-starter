@@ -938,6 +938,13 @@ export const siteOverlaySchema = z.object({
 });
 export type SiteOverlay = z.infer<typeof siteOverlaySchema>;
 /**
+ * The in-place overlays for an address the site's own pages don't answer,
+ * like a doc or an answer (PRD 106): `GET /api/site/in-place`.
+ */
+export const siteInPlaceSchema = z.object({
+  inPlace: z.array(siteOverlaySchema),
+});
+/**
  * A paywall a page shows in place of what it locks (PRD 94): an overlay of
  * the paywall kind, with its settings and content.
  */

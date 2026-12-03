@@ -63,6 +63,10 @@
   .mk-section {
     padding-block: var(--section-gap);
   }
+  /* An Article without its hero carries on from the one above it. */
+  .mk-section-after {
+    padding-top: 0;
+  }
 
   /* ---------------------------------------------------------------- Hero */
 

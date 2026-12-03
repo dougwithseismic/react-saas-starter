@@ -13,6 +13,14 @@
 
 @layer components {
   .nav-header {
+    /* The most a menu or the drawer under the bar may take: the screen
+       below the header, which sits under a top banner when there is one. */
+    --nav-menu-max: calc(
+      100dvh -
+      var(--nav-space) -
+      var(--site-banner-offset, 0px) -
+      16px
+    );
     padding-block: var(--nav-pad);
     transition: transform 0.3s var(--ease-out-quad);
   }
@@ -171,10 +179,10 @@
 
   /* The Features menu (PRD 104): the groups as columns, a group of more
      than eleven over two, then a row with the intro and the links. It
-     scrolls inside the panel on a short screen. */
+     scrolls inside the panel on a short screen, or under a banner. */
   .nav-fm {
     display: flex;
-    max-height: calc(100dvh - var(--nav-space) - 16px);
+    max-height: var(--nav-menu-max);
     flex-direction: column;
   }
   .nav-fm-cols {
@@ -290,6 +298,11 @@
   }
   .nav-fm-link:hover {
     text-decoration-color: currentColor;
+  }
+  .nav-fm-link.nav-fm-spot {
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
   }
 
   .nav-drawer {

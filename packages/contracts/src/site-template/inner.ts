@@ -2,8 +2,8 @@
 // feature and the demos (PRD 104), pricing, guides, the blog, comparisons,
 // use cases and integrations, the changelog, the UI kit (PRD 108), contact,
 // legal, the not-found page, the coming soon and maintenance pages shown
-// while the site isn't live (PRD 92), and the store's, courses' and
-// newsletter's system pages.
+// while the site isn't live (PRD 92), the store's, courses' and
+// newsletter's system pages, and the showcases (PRD 106).
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
@@ -39,6 +39,7 @@ import {
 } from "./pages/solutions.js";
 import { categoryPage, productPage } from "./pages/store.js";
 import { uiKitPage } from "./pages/ui-kit.js";
+import { showcasePages } from "./showcases.js";
 
 export const innerPages: TemplatePage[] = [
   aboutPage,
@@ -81,4 +82,7 @@ export const innerPages: TemplatePage[] = [
   memberProfilePage,
   // The community system page (PRD 102, part A1).
   communityPage,
+  // The site showing itself off (PRD 106): its overlays, Get started and
+  // the members' guide.
+  ...showcasePages,
 ];

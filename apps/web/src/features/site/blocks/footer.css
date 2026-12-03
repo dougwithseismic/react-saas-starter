@@ -109,8 +109,12 @@
     border-radius: 4px;
     background: var(--light-text);
   }
-  .site-footer-languages {
+  .site-footer-languages,
+  .site-footer-spot {
     margin-left: 24px;
+  }
+  .site-footer-spot {
+    font-size: 16px;
   }
 
   @container page (min-width: 1440px) {
@@ -164,8 +168,15 @@
     .site-footer-legal {
       font-size: 16px;
     }
-    .site-footer-languages {
-      flex-basis: 100%;
+    /* A line each, so a wrapped line never starts with the dot. */
+    .site-footer-legal {
+      flex-direction: column;
+    }
+    .site-footer-dot {
+      display: none;
+    }
+    .site-footer-languages,
+    .site-footer-spot {
       justify-content: center;
       margin-left: 0;
     }

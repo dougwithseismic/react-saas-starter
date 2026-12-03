@@ -1,0 +1,39 @@
+/*
+ * "Built with …" (PRD 106): a footnote in the site's type, in the colour
+ * around it at a lower weight, so it reads on a dark bar and a white page.
+ */
+.site-built-with {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  text-align: start;
+}
+.site-built-with[data-align="center"] {
+  text-align: center;
+}
+.site-built-with[data-align="end"] {
+  text-align: end;
+}
+.site-built-with a {
+  color: inherit;
+  opacity: 0.68;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  transition: opacity 0.15s ease;
+}
+.site-built-with a:hover,
+.site-built-with a:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+/* Between sections: tucked under the one it marks. */
+.site-built-with-band {
+  padding-top: 0;
+  padding-bottom: 24px;
+  margin-top: calc(var(--section-gap) * -0.5);
+}
+/* Under a section that shows nothing (NothingShown): gone with it. */
+[data-nothing-shown] + .site-built-with-band {
+  display: none;
+}
