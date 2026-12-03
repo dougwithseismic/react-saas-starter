@@ -466,6 +466,52 @@ export const auditRules: AuditRule[] = [
     action: "annotation.reopened",
     target: { type: "annotation", param: "noteId" },
   },
+  // Ship (PRD 112): review boards and Publish. Each records what the route
+  // says (versions, changes), never a brief or a comment. A publish also
+  // records each part's own entry (component.published, page.published,
+  // site.styles_published), as its Publish would have.
+  {
+    method: "POST",
+    path: "/api/admin/design/boards",
+    action: "review_board.created",
+    target: { type: "review_board", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/design/boards/{boardId}",
+    action: "review_board.updated",
+    target: { type: "review_board", param: "boardId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/boards/{boardId}/changes/{index}/shots",
+    action: "review_board.screenshots_added",
+    target: { type: "review_board", param: "boardId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/boards/{boardId}/approve",
+    action: "review_board.approved",
+    target: { type: "review_board", param: "boardId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/boards/{boardId}/request-changes",
+    action: "review_board.changes_requested",
+    target: { type: "review_board", param: "boardId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/ship/publish",
+    action: "review_board.published",
+    target: { type: "review_board", response: "board.id" },
+    routeDetails: true,
+  },
   // Preview links and scheduling (PRD 81, part B). The token is never
   // recorded; a scheduled publish is recorded as it runs.
   {

@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { InboxButton } from "./annotate/inbox";
 import type { DesignView } from "./search";
+import { ShipMenu } from "./ship/ship-menu";
 
 export function Problem({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-180 px-5 pt-10">{children}</div>;
@@ -88,10 +89,15 @@ export function Shell({
           <SegmentedItem value="explore" className="px-2.5">
             Explore
           </SegmentedItem>
+          <SegmentedItem value="reviews" className="px-2.5">
+            Reviews
+          </SegmentedItem>
         </Segmented>
         <div className="flex-1 max-sm:hidden" />
         {/* What's waiting on an agent, and on you (PRD 111). */}
         <InboxButton detailed />
+        {/* Review and publish what's changed (PRD 112), top right. */}
+        <ShipMenu />
         {controls}
       </div>
       {children}

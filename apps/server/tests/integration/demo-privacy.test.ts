@@ -12,6 +12,7 @@
  * reading the same routes sees the person, so the seed is really read.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -157,6 +158,7 @@ test("the read-only demo login never shows a real person", {
     media: [] as string[],
     components: [] as string[],
     proposals: [] as string[],
+    boards: [] as string[],
   };
   // The note tools' settings before the sweep sets them to approval.
   const noteWriters = ["reply_to_annotation", "mark_annotation_fixed"];
@@ -1411,6 +1413,29 @@ test("the read-only demo login never shows a real person", {
       .update(schema.designTasks)
       .set({ createdBy: real.id })
       .where(eq(schema.designTasks.target, designTarget));
+    // A review board (PRD 112) they submitted with the note and the task,
+    // and asked for changes on in their words. Its title and brief are the
+    // design work and read whole.
+    const boardId = randomUUID().replaceAll("-", "");
+    created.boards.push(boardId);
+    await db.insert(schema.reviewBoards).values({
+      id: boardId,
+      title: "Calmer cards",
+      brief: "Calmer spacing on the card",
+      changes: [],
+      code: [designTask.id],
+      notes: [note.id],
+      createdBy: real.id,
+      updatedBy: real.id,
+    });
+    await db.insert(schema.reviewBoardDecisions).values({
+      id: randomUUID().replaceAll("-", ""),
+      boardId,
+      version: 1,
+      decision: "changes_requested",
+      comment: `${person.words}, says ${person.name}`,
+      userId: real.id,
+    });
 
     // A community post.
     const space = await ok<{ id: string }>(
@@ -1638,6 +1663,8 @@ test("the read-only demo login never shows a real person", {
         // The task they asked for; its files are images, none here.
         taskId: designTask.id,
         file: "image.webp",
+        // The board they submitted and decided on.
+        boardId,
         // A page's draft beside its live copy: the site's own words.
         side: "draft",
         eventId: ids.appEvent,
@@ -2481,6 +2508,8 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/design/annotations?component=${encodeURIComponent(designTarget)}`,
       `/api/admin/design/tasks?target=${encodeURIComponent(designTarget)}`,
       `/api/admin/design/tasks/${designTask.id}`,
+      "/api/admin/design/boards",
+      `/api/admin/design/boards/${boardId}`,
       "/api/admin/audit?action=page.comment_added",
       "/api/admin/audit?action=annotation.added",
       `/api/community/posts/${post.id}`,
@@ -2554,6 +2583,11 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    if (created.boards.length)
+      await db
+        .delete(schema.reviewBoards)
+        .where(inArray(schema.reviewBoards.id, created.boards))
+        .catch(() => {});
     if (created.proposals.length)
       await db
         .delete(schema.agentToolProposals)

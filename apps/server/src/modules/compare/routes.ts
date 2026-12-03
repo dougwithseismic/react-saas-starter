@@ -113,10 +113,12 @@ export function compareRoutes(
         responses: {
           200: {
             description:
-              "One side of a reusable component for the compare view (PRD 111, part A): its main as the draft has it (`main`) or one of its variants on that main (`c.<variantId>`), as a page whose content is the component, in the draft styles. Admins and the read-only account only; no share link names one. Never cached.",
+              "One side of a reusable component for the compare view (PRD 111, part A): its main as the draft has it (`main`) or one of its variants on that main (`c.<variantId>`), as a page whose content is the component, in the draft styles; or (`live`, for Ship's review boards, PRD 112) its published main in the published styles, as visitors see it. Admins and the read-only account only; no share link names one. Never cached.",
             content: json(comparePageSideDataSchema),
           },
-          404: errorResponse("No such component, or no such variant on it"),
+          404: errorResponse(
+            "No such component, no such variant on it, or (`live`) it was never published",
+          ),
           ...adminErrors,
         },
       }),

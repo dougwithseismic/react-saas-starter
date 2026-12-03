@@ -3,7 +3,14 @@ import { z } from "zod";
 import { pagesFolder, pagesLayout } from "../admin/search";
 
 // Explore (PRD 109): the design tasks asked of agents, and a new one.
-export const designViews = ["components", "pages", "map", "explore"] as const;
+// Reviews (PRD 112): the review boards Ship made.
+export const designViews = [
+  "components",
+  "pages",
+  "map",
+  "explore",
+  "reviews",
+] as const;
 export type DesignView = (typeof designViews)[number];
 
 /** What the Map draws (PRD 107, part C): everything, the site's or the app's. */

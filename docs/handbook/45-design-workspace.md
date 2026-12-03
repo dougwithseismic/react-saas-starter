@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
 area: Platform
 order: 45
 ---
@@ -271,6 +271,45 @@ agent.
   and at most four digits. Anything else is refused with 400.
 
 Part B adds pins on app pages and the Map, Clear resolved, and email digests.
+
+**Ship** (PRD 112, part A) sends what's changed to a reviewer, or live.
+
+- The **Ship** button at the top right of Admin → Design counts what's changed since the last
+  ship: the site's styles, reusable components and pages whose drafts differ from what's live.
+  Its menu has **Submit for review…**, **Publish…**, **Open a pull request** (shown as "Not
+  yet": part B) and a link to the review boards.
+- **Submit for review** lists the changes by kind, all ticked (a board holds up to 8), and draws
+  the one picked live, before and after. Give it a title and a brief, and it makes a **review
+  board** and opens it.
+- A board shows each change's before (what's live, or "Nothing of it is live yet" for something
+  new) and after (the draft), side by side or as a slider, at 390, 768 or 1280 px. The width and
+  the mode are in the address (`?width=390&mode=slider`). Each side opens the change's compare, or
+  its editor when there's nothing live to compare. Below the changes are the brief, the code an
+  agent attached to design tasks since the last ship (it lives in the agent's branch, and Publish
+  doesn't send it), the notes resolved since (PRD 111), and every decision with its version.
+- As a new board or version opens, it takes its **screenshots**: each side at the three widths,
+  drawn in a small box in the corner, then kept with that version. They draw the page settled,
+  as reduced motion shows it: every reveal shown, nothing half way through an animation. Until a
+  side has one, it's drawn live. **Retake screenshots** takes them again.
+- **Approve** covers the version on screen only. When a draft on the board moves, the board reads
+  **Changed since approval**, that change reads **Changed since this version**, and Approve is
+  off until **Update board** makes a new version with the drafts as they are now. Every version
+  needs its own approval, and a new title or brief is a new version too. **Request changes**
+  needs a comment.
+- **Publish**, on a board or from Ship's menu, sends each change through its own publish
+  (components first, then the site's styles, then pages), with the versions, schedules and audit
+  entries those already make. It warns when the board isn't approved, when a draft moved since
+  the version (the draft as it is now goes live) and when it replaces a scheduled publish. If one
+  change is refused, the rest still go live, and the board says which one didn't. A publish
+  without a review is kept as a board too.
+- **Reviews**, in the view switch, lists the boards, newest first, each shown by its first
+  screenshot.
+- The read-only demo account can open every board. Names show as initials and comments and note
+  text are hidden. It can't submit, approve, ask for changes, take screenshots or publish.
+
+Part B adds Open a pull request through your agent, `write_review_brief` and
+`get_review_bundle`, the pull request's link on the board, signed preview links for reviewers,
+and a setting that makes Publish wait for an approval.
 
 ## How it works
 
@@ -1111,6 +1150,115 @@ so what's drawn never comes from the URL.
   every 30 seconds) and the inbox (every 60).
 - `LiveFrame` and compare's `SideFrame` take an `overlay`; the inspector has a `notes` tab.
 
+### Ship
+
+**The change set** (`changeSet` in `apps/server/src/modules/ship/service.ts`) is worked out
+from what's stored, each time it's asked for. Nothing records it.
+
+- Content, in the order it publishes: each reusable component with unpublished changes, the
+  site's styles when their draft differs, and each page with unpublished changes (the header and
+  footer read "On every page").
+- Code: design tasks (PRD 109) with files attached since the last ship.
+- Notes: component notes (PRD 111) resolved since the last ship.
+
+The last ship is the newest `published_at` of any board.
+
+**A board** is a row in `review_boards`, with its decisions in `review_board_decisions` (migration
+`0100_review-boards`). It keeps:
+
+- each change as it was when the version was made: `ref` (`styles`, `component:<id>` or
+  `page:<id>`), label, detail, whether anything of it was live, and a **fingerprint**, a hash of
+  what publishing the draft would put live;
+- the screenshots (`shots`), each with its change's fingerprint and its storage key;
+- the code tasks' and notes' ids, so the board shows them as they are;
+- after a publish, what went live and what was refused (`published`).
+
+A change's status is worked out against its draft today (`statusOf`): `same`, `changed` (the
+fingerprint differs), `published` (by another route since) or `gone` (deleted). The board's state
+(`reviewBoardState` in `packages/contracts/src/ship.ts`) follows from its version, its decisions
+and its changes:
+
+- `published`;
+- `approved` while the decision on this version is an approval and nothing moved, and `changed`
+  once something does;
+- `changes_requested`;
+- `changed` on a later version of a board approved before;
+- otherwise `in_review`.
+
+An approval is refused (409) while any change has moved, and every decision names the version
+it was made on, so an approval never covers a draft nobody saw.
+
+**The routes** (`apps/server/src/modules/ship/routes.ts`) sit behind `requireAdmin` and answer
+`private, no-store`:
+
+- `GET /api/admin/design/ship/changes`;
+- `GET` and `POST /api/admin/design/boards`;
+- `GET` and `PATCH /api/admin/design/boards/{boardId}` (a new version: other changes, a new
+  title or brief, or with nothing, the drafts as they are now; without `changes`, a change
+  deleted or published elsewhere since drops off);
+- `POST /{boardId}/approve` and `/request-changes`, which take the version and a comment (the
+  comment is required to request changes);
+- `POST /{boardId}/changes/{index}/shots?version=` (multipart: `shots`, a JSON list of side and
+  width, and a `shot` file each);
+- `GET /{boardId}/shots/{file}` (`0-after-1280.webp`);
+- `POST /api/admin/design/ship/publish`, with a board and the version the publisher looked at,
+  or changes and a title.
+
+The read-only middleware refuses the demo account's writes. A write to a published board, or one
+naming a version the board isn't at, is refused with 409.
+
+**Screenshots.** The board's view draws each side in compare's frame
+(`/admin/design/compare/frame?…&still=true`) in a small box. It changes the frame's width from
+1280 to 768 to 390, and asks the frame for an image at each with a `capture` message. The frame
+answers `captured` with a WebP of what it draws, cut to 6000 px tall (`design/screenshot.ts`,
+shared with Explore's frame; `modern-screenshot` loads only then). `still` calls the site kit's
+`holdMotion()` before anything draws, so `prefersReducedMotion()` says yes whatever the browser
+says, and stops CSS animations and transitions: reveals, counters, videos and filled headings show
+settled. The upload is checked on the server:
+
+- each image is sniffed, only raster, at most 4 MB;
+- each is re-encoded as WebP (`design-tasks/images.ts`) and kept privately under
+  `design/<board>/`;
+- a before for something never live, a version the board isn't at, and a draft that moved since
+  the version are refused.
+
+Taking a side and width again replaces the old screenshot, at a new address (`?v=`). A new
+version keeps the screenshots of changes whose fingerprint is the same and drops the rest.
+
+**Publish** calls each part's own publish: `components.publish`, the site styles' `publish` and
+`pages.publish` (which replaces a scheduled publish, as the editor's does). It publishes
+components first, so the pages showing them go live with their new look. A component goes live
+with the draft variants the pages publishing with it show (`partsShownOn`), as the editor's
+Publish sends them with a page. A change with nothing left to publish is skipped, and one that's
+refused is listed while the rest go live. A draft that moved after the board's version goes live
+as it is now, and the audit entry lists it as `moved`. A publish without a board is kept as a
+board with `review` false.
+
+One Ship publish runs at a time, across servers (an advisory lock, with the board's row locked),
+so a double click or two admins never publish the same board twice: the second finds it
+published.
+
+The demo viewer reads Ship through PRD 114's `maskedJson` in `routes.ts`, as notes and design
+tasks are read: who submitted, decided and published by their initials, and a decision's comment
+and a note's words as "Hidden in the demo", except the sample data's and the viewer's own. The
+title, brief, changes and screenshots are design content and read whole; a code change made from
+a note (`fix`) hides its files' notes, which can quote it. The service itself never masks.
+
+Audit records `review_board.created`, `updated`, `screenshots_added`, `approved`,
+`changes_requested` and `published`, never a brief or a comment. Publishing also records each
+part's own `component.published`, `site.styles_published` or `page.published`, with the board's
+id.
+
+**The web** (`apps/web/src/features/design/ship/`):
+
+- `ship-menu.tsx`: the button, its menu and the Submit and Publish dialog;
+- `board-page.tsx`: the board, at `/admin/design/boards/$boardId` (`search.ts`: `width`, `mode`
+  and `shoot`, which asks the board to take the screenshots it lacks);
+- `sides.tsx`: a change's before and after, from screenshots or live;
+- `capture.ts` and `shot-taker.tsx`: taking the screenshots;
+- `reviews-view.tsx`: Design → Reviews;
+- `queries.ts`.
+
 ## Where it lives
 
 - `packages/contracts/src/design.ts`: the kinds and their labels, the record, manifest and page
@@ -1229,8 +1377,20 @@ so what's drawn never comes from the URL.
   - `apps/web/src/features/design/annotate/`: `use-notes.tsx`, `layer.tsx`, `snap.ts`,
     `panel.tsx`, `inbox.tsx` and `queries.ts`; `compare/view.tsx`'s `VariantCompare`; the inbox
     in `admin/shell.tsx` and `design/shell.tsx`.
-- `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`,
-  `designCompare`, `designCompareFrame`, `sharedCompare`, `sharedCompareFrame`) and
+- Ship (PRD 112, part A):
+  - `packages/contracts/src/ship.ts`: the change, the board, its states (`reviewBoardState`),
+    limits, the shot file names, the frames a change draws (`shipFrames`) and the request bodies;
+  - `packages/db/src/schema/review-boards.ts`: `review_boards` and `review_board_decisions`
+    (migration `0100_review-boards`);
+  - `apps/server/src/modules/ship/`: `service.ts` (the change set, fingerprints, boards,
+    screenshots, decisions and Publish) and `routes.ts`, mounted in
+    `apps/server/src/routes/index.ts`;
+  - `apps/server/src/modules/audit/actions.ts`: the board's audit actions;
+  - `apps/web/src/features/design/ship/` (see How it works), `compare/frame.tsx`'s `still` mode
+    (`holdMotion` in `site/kit/motion.tsx`) and its answer to `capture` (`design/screenshot.ts`),
+    the Ship button in `design/shell.tsx`, and the Reviews view in `page.tsx`.
+- `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `adminDesignBoard`,
+  `designFrame`, `designCompare`, `designCompareFrame`, `sharedCompare`, `sharedCompareFrame`) and
   `apps/web/src/features/admin/nav.ts` (Design, under Site).
 
 ## Change it
@@ -1362,6 +1522,19 @@ The paths already come checked from `save_component_variants`.
 A frame whose markup differs needs `snap.ts`'s `stateRoot` to find its root, or paths won't
 match between views.
 
+### Ship another kind of change
+
+Ship takes what has its own publish: components, the site's styles and pages. To add another
+(a translation, say):
+
+1. Give it a `ref` in `ship.ts` (`<kind>:<id>`), and the frames its before and after draw in
+   `shipFrames`, from compare's frame or one like it that answers `capture`.
+2. List it in `contentChanges` (`service.ts`) when its draft differs from what's live, with a
+   fingerprint of what publishing it would put live, and read its status in `statusOf`.
+3. Publish it in `publish` through its module's own publish, in the order that keeps the site
+   whole, and pass the board's id to that publish's audit entry.
+4. Add it to `tests/integration/ship.test.ts`: on a board, moved after an approval, and published.
+
 ### Add a page to the router
 
 Nothing to do: the next build (or the dev server's next check) adds the route's record. If the
@@ -1464,6 +1637,25 @@ mistakes there.
 - **Compare's component sides are read on the server.** The address names a component and a
   variant; what's drawn comes from the admin route, never from the URL, and there's no share
   link for them.
+- **An approval covers its version only.** The server works out every change's fingerprint
+  again on each read, refuses an approval while any has moved, and stores the version with each
+  decision. Never let a client say a board is approved, and never carry an approval to a new
+  version.
+- **Ship publishes only through each part's own publish.** It writes no page, component or
+  styles row itself, so versions, schedules, permissions and audit stay as they are. Code on a
+  board stays in the agent's branch: Ship never merges or pushes it.
+- **A board's screenshots are private.** They get the same checks and WebP as Explore's images,
+  are kept under `design/`, and are served only through the admin route, with `no-store`. Add no
+  public path for them.
+- **Ship is authorized on the server.** Every route sits behind `requireAdmin`, and the read-only
+  middleware refuses the demo account's writes. Every write is audited, without the brief or a
+  comment.
+- **The demo viewer sees no one.** People on a board show as initials, and comments and note
+  text as hidden (the sample data's aside). A new field that names or quotes a person goes
+  through `boardShown` or `workShown` in `routes.ts` (PRD 114's `privacy.person` and
+  `privacy.text`); the demo-privacy sweep reads every board route as the viewer.
+- **Ship holds no GitHub token.** Opening a pull request (part B) goes through the admin's own
+  agent, like Explore.
 
 ## Check it
 
@@ -1476,9 +1668,11 @@ TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integrati
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/annotations.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/annotations.test.ts
 pnpm --filter @repo/web exec vitest run tests/annotate.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/ship.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/ship.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/design-tasks.test.ts tests/unit/components.test.ts tests/unit/agent-tools.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts tests/e2e/design-explore.spec.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts tests/e2e/design-explore.spec.ts tests/e2e/design-annotate.spec.ts tests/e2e/design-ship.spec.ts
 pnpm design:main          # builds main for Compare with main; then open a component's view
 pnpm test:visual          # every workshop state against its baseline (macOS Chromium)
 pnpm test:visual --update # write the baselines that changed; -g ui:Button for one entry
@@ -1688,4 +1882,34 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
   card's button at 390 px, listed under Button, On screen as it scrolls, and opened again at its
   width and state; three notes sent with Fix all and one resolved; a ready note's inbox item and
   its compare of the variant against Current; and a note pinned in compare (desktop).
+- Ship (PRD 112, part A):
+  - `tests/integration/ship.test.ts`, against a database:
+    - signed out (401) and a member (403) on every route, and the demo account reading boards,
+      with names as initials and words hidden, but refused every write;
+    - the change set: a published component's new draft before a page's, a never-published
+      page, a resolved note riding along, and a change with nothing to publish refused;
+    - screenshots kept privately as WebP and served only by the admin route, the same side and
+      width replaced at a new address, and a stale version or a before for something never live
+      refused;
+    - approving version 1, then a draft moving: Changed since approval, Approve refused, version 2
+      keeping the unchanged change's screenshots and needing its own approval, a new brief
+      needing one too, and Request changes;
+    - Publish through each part's own publish, replacing a scheduled one, with each part's audit
+      entry; another version's publish and a published board refused; a publish without a
+      review kept as a board, skipping what's already live; and nothing left to publish refused;
+    - Update board letting go of a change published elsewhere and keeping the rest, two publishes
+      at once going live once, and a component going live with the draft variant its page shows.
+  - `tests/unit/ship.test.ts`: board states per version, refs, the frames a change draws, shot
+    file names and the request bodies.
+  - `tests/integration/demo-privacy.test.ts` (PRD 114) seeds a board a real person submitted and
+    decided on, and sweeps the board list, the board and the change set as the viewer.
+  - `tests/e2e/design-ship.spec.ts`, on desktop and on a phone, with the API stubbed:
+    - Ship's count and menu, Open a pull request as "Not yet", the dialog's live preview and a
+      new page's before, the board it opens taking its screenshots and drawing them, and the
+      board in Reviews;
+    - the width and slider in the address, Approve, Changed since approval turning Approve off,
+      Update board, and Request changes needing a comment;
+    - Publish from a board, and from Ship with nothing left;
+    - the demo account reading a board with no actions and sending nothing;
+    - no sideways scroll at 390 px.
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.

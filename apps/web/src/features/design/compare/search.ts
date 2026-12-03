@@ -103,6 +103,10 @@ export const compareFrameSearch = z.object({
   state: z.enum(compareStates).catch("light"),
   component: compareComponentIdSchema.optional().catch(undefined),
   variant: componentVariant,
+  // The component's published main: a review board's before (PRD 112).
+  live: z.boolean().optional().catch(undefined),
+  // Drawn settled, without motion, for a review board (frame.tsx).
+  still: z.boolean().optional().catch(undefined),
 });
 type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
 
@@ -170,6 +174,23 @@ export type CompareViewMessage = {
   source: "compare";
   type: "view";
   state: CompareState;
+};
+
+/**
+ * A review board's screenshots (PRD 112): the board asks a frame for an
+ * image of what it draws, and the frame answers for that `id`, with null
+ * when it couldn't.
+ */
+export type CompareCaptureMessage = {
+  source: "compare";
+  type: "capture";
+  id: string;
+};
+export type CompareCapturedMessage = {
+  source: "compare";
+  type: "captured";
+  id: string;
+  image: Blob | null;
 };
 
 export function isCompareMessage<T extends { source: "compare" }>(

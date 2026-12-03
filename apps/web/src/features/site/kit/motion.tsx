@@ -24,9 +24,20 @@ export function useEditing() {
   return useEditor((state) => ({ enabled: state.options.enabled })).enabled;
 }
 
+let motionHeld = false;
+/**
+ * From now on everything draws as reduced motion does, whatever the
+ * browser says: a review board's still frame (PRD 112), so its screenshots
+ * show every reveal shown and every count finished.
+ */
+export function holdMotion() {
+  motionHeld = true;
+}
+
 export const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  motionHeld ||
+  (typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 const Still = createContext(false);
 

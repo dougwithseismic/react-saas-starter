@@ -98,13 +98,15 @@ test("a ready note reviews a reusable component's newest variant against what it
   );
 });
 
-test("compare names a component's main or one of its variants, and nothing else", () => {
+test("compare names a component's main, one of its variants or its live copy, and nothing else", () => {
   assert.equal(componentVariantSide("v1"), "c.v1");
   assert.equal(componentVariantOf("c.v1"), "v1");
   assert.equal(componentVariantOf("main"), null);
-  for (const side of ["main", "c.v1", "c.a_b-C"])
+  assert.equal(componentVariantOf("live"), null);
+  // `live` is its published main, a review board's before (PRD 112).
+  for (const side of ["main", "live", "c.v1", "c.a_b-C"])
     assert.ok(compareComponentSideSchema.safeParse(side).success, side);
-  for (const side of ["live", "draft", "c.", "c.<b>", "v.1", "c.a/b"])
+  for (const side of ["draft", "c.", "c.<b>", "v.1", "c.a/b"])
     assert.equal(
       compareComponentSideSchema.safeParse(side).success,
       false,

@@ -57,6 +57,7 @@ import {
 } from "./screens";
 import type { DesignSearch } from "./search";
 import { Problem, Shell, useSearchBox } from "./shell";
+import { ReviewsView } from "./ship/reviews-view";
 
 const kindTitles: Record<DesignKind, string> = {
   route: "App routes",
@@ -73,7 +74,8 @@ export default function AdminDesignPage(): ReactNode {
   const search = useSearch({ from: "/admin/design" });
   const view = search.view ?? "components";
   // Explore (PRD 109) reads neither: it draws reusable components and tasks.
-  const explore = view === "explore";
+  // Nor does Reviews (PRD 112): it lists the review boards.
+  const explore = view === "explore" || view === "reviews";
   const manifest = useQuery({ ...designManifestOptions, enabled: !explore });
   const pages = useQuery({ ...designPagesOptions, enabled: !explore });
   // Pages and the Map draw the site's pages; Components only counts uses.
@@ -82,7 +84,7 @@ export default function AdminDesignPage(): ReactNode {
   if (explore)
     return (
       <Shell view={view}>
-        <ExploreView />
+        {view === "reviews" ? <ReviewsView /> : <ExploreView />}
       </Shell>
     );
   if (manifest.isPending || (needsPages && pages.isPending))

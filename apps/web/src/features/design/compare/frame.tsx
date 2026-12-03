@@ -22,6 +22,7 @@ import {
   componentVariantSide,
   type NavMode,
   pagePath,
+  shipLimits,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { Button, EmptyState } from "@repo/ui";
@@ -34,6 +35,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Loading } from "../../../components/query-state";
@@ -41,15 +43,19 @@ import { ExperimentContext } from "../../experiments/split-test";
 import { GlossaryTerms } from "../../glossary/links";
 import { SiteContext } from "../../site/kit/editable";
 import { MediaContext } from "../../site/kit/media";
+import { holdMotion } from "../../site/kit/motion";
 import { Content } from "../../site/page";
 import { PagePaywallsContext } from "../../site/paywall/context";
 import { SiteStylesContext, SiteStylesSheet } from "../../site-styles/sheet";
+import { screenshot } from "../screenshot";
 import {
   compareComponentSideOptions,
   compareShareSideOptions,
   compareSideOptions,
 } from "./queries";
 import {
+  type CompareCapturedMessage,
+  type CompareCaptureMessage,
   type CompareFrameMessage,
   type CompareState,
   type CompareViewMessage,
@@ -61,6 +67,23 @@ import {
 const framed = typeof window !== "undefined" && window.parent !== window;
 // Split tests show their first variant unless a side picks an arm.
 const noTests = {};
+
+/*
+ * A review board's frame (PRD 112) draws the page settled, as reduced
+ * motion shows it: every reveal shown, every heading filled, nothing half
+ * way through an animation, so a screenshot shows all of it. Set before
+ * anything draws; nothing else in the frame reads the address yet.
+ */
+if (
+  framed &&
+  new URLSearchParams(window.location.search).get("still") === "true"
+) {
+  holdMotion();
+  const style = document.createElement("style");
+  style.textContent =
+    "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}";
+  document.head.append(style);
+}
 
 // A signup or any other form sends nothing: its own submit handler never
 // runs. The Form block runs its preview, which sends nothing either.
@@ -78,6 +101,27 @@ function tell(type: CompareFrameMessage["type"]) {
     );
 }
 
+/**
+ * A screenshot of the side as drawn, for a review board (PRD 112), cut to
+ * the board's height. One that fails is null.
+ */
+async function capture(element: HTMLElement | null, id: string) {
+  const image = await screenshot(element, {
+    quality: 0.85,
+    maxHeight: shipLimits.shotHeight,
+  });
+  if (framed)
+    window.parent.postMessage(
+      {
+        source: "compare",
+        type: "captured",
+        id,
+        image,
+      } satisfies CompareCapturedMessage,
+      window.location.origin,
+    );
+}
+
 /** One side, drawn from its query, in the state the view sends. */
 function SideDrawing({
   side,
@@ -91,6 +135,7 @@ function SideDrawing({
 }): ReactNode {
   const data = side.data;
   const [state, setState] = useState<CompareState>(initial);
+  const drawing = useRef<HTMLDivElement>(null);
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
   const arms = data?.arms ?? noTests;
   // A locked page's paywalls (PRD 94), each drawn in place.
@@ -109,12 +154,22 @@ function SideDrawing({
   );
 
   // The view sends the state as it changes, so switching it keeps the
-  // frame where it's scrolled to.
+  // frame where it's scrolled to. A review board asks for screenshots.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== window.parent) return;
-      if (!isCompareMessage<CompareViewMessage>(event.data)) return;
+      if (
+        !isCompareMessage<CompareViewMessage | CompareCaptureMessage>(
+          event.data,
+        )
+      )
+        return;
+      if (event.data.type === "capture") {
+        if (typeof event.data.id === "string")
+          void capture(drawing.current, event.data.id.slice(0, 40));
+        return;
+      }
       if (event.data.type !== "view") return;
       if (event.data.state !== "light" && event.data.state !== "dark") return;
       setState(event.data.state);
@@ -188,6 +243,7 @@ function SideDrawing({
             <GlossaryTerms terms={data.terms}>
               {/* Light, or the site's dark mode where it has one (PRD 77). */}
               <div
+                ref={drawing}
                 data-scheme={state}
                 data-compare-side={data.kind}
                 onSubmitCapture={holdSubmit}
@@ -248,7 +304,11 @@ export default function CompareFramePage(): ReactNode {
   const componentSide = useQuery({
     ...compareComponentSideOptions(
       component ?? "",
-      search.variant ? componentVariantSide(search.variant) : "main",
+      search.live
+        ? "live"
+        : search.variant
+          ? componentVariantSide(search.variant)
+          : "main",
     ),
     enabled: Boolean(component),
   });

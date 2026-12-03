@@ -603,7 +603,8 @@ test("annotations: pinned on components, sent to the agent, reviewed in compare 
     assert.equal(variant.page.title, `${card.name}: Contrast`);
     for (const [side, status] of [
       ["c.nope", 404],
-      ["live", 400],
+      // Its published main (PRD 112): never published, so nothing is live.
+      ["live", 404],
       ["c.<script>", 400],
     ] as const)
       assert.equal(

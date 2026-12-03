@@ -237,6 +237,8 @@ import {
 } from "../modules/seo/sources.js";
 import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
+import { shipRoutes } from "../modules/ship/routes.js";
+import { createShip, type Ship } from "../modules/ship/service.js";
 import { type SiteGate, siteGate } from "../modules/site-status/gate.js";
 import { siteStatusRoutes } from "../modules/site-status/routes.js";
 import {
@@ -387,6 +389,12 @@ export function apiRoutes(
       design,
     }),
     annotations = createAnnotations(db, { comments, tasks: designTasks }),
+    ship = createShip(db, {
+      ...storageFromEnv(env),
+      pages,
+      components,
+      styles: siteStyles,
+    }),
     // Member profiles (PRD 101, part A2), which the community shows.
     profiles = createProfiles(db, { media, logger: createLogger(env) }),
     community = createCommunity(db, { profiles }),
@@ -473,6 +481,8 @@ export function apiRoutes(
     // Notes on components (PRD 111), sent to the agent as design tasks.
     annotations?: Annotations;
     profiles?: Profiles;
+    // Ship's change sets, review boards and Publish (PRD 112).
+    ship?: Ship;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
@@ -939,6 +949,7 @@ export function apiRoutes(
     .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
     .route("/api", designTaskRoutes(auth, designTasks))
     .route("/api", annotationRoutes(auth, annotations))
+    .route("/api", shipRoutes(auth, ship))
     .route(
       "/api",
       agentToolRoutes(

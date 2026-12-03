@@ -91,9 +91,74 @@ export function createCompare(
     // version with what's published. The site renderer draws no instance.
     expand?: <T>(value: T, drafts: boolean) => Promise<T>;
     // Reusable components (PRD 78), for a component's sides.
-    components?: Pick<Components, "get">;
+    components?: Pick<Components, "get" | "live">;
   },
 ) {
+  /**
+   * A reusable component's published main in the published styles, as
+   * visitors see it (Ship's review boards, PRD 112). One that was never
+   * published is 404.
+   */
+  async function liveComponent(
+    componentId: string,
+  ): Promise<ComparePageSideData> {
+    if (!components) throw notFound("Components aren't available here");
+    const [component, live, state] = await Promise.all([
+      components.get(componentId),
+      components.live(),
+      styles.state(),
+    ]);
+    const copy = live.get(componentId);
+    if (!copy)
+      throw notFound(
+        "This component isn't published, so nothing of it is live yet",
+      );
+    return drawComponent("live", {
+      title: component.name,
+      content: variantTree(copy, null) as PageContent,
+      publishedAt: copy.publishedAt.toISOString(),
+      styles: state.published,
+    });
+  }
+
+  /**
+   * A component's tree drawn as a page of its own, with any instance of
+   * another component in it as the side has it (published for `live`,
+   * drafts otherwise).
+   */
+  async function drawComponent(
+    kind: "live" | "draft" | "variant",
+    {
+      title,
+      content,
+      publishedAt,
+      styles: drawnStyles,
+    }: Pick<PublicPage, "title" | "content" | "publishedAt"> & {
+      styles: ComparePageSideData["styles"];
+    },
+  ): Promise<ComparePageSideData> {
+    const drawn = {
+      page: {
+        slug: "",
+        title,
+        description: "",
+        content,
+        publishedAt,
+        noindex: true,
+      },
+      header: null,
+      footer: null,
+    };
+    const site = expand ? await expand(drawn, kind !== "live") : drawn;
+    const assets = media ? await media(site) : {};
+    return {
+      kind,
+      ...site,
+      styles: drawnStyles,
+      ...(Object.keys(assets).length ? { media: assets } : {}),
+    };
+  }
+
   /** An agent's edit of this page, while it's waiting for a decision. */
   async function waitingEdit(pageId: string, editId: string) {
     const [edit] = await db
@@ -293,12 +358,14 @@ export function createCompare(
      * draft has it, or one of its variants on that main (PRD 109), drawn
      * as a page whose content is the component, in the draft styles. A
      * component that doesn't exist, or a variant it doesn't have, is 404.
+     * `live` is its published main (liveComponent).
      */
     async componentSide(
       componentId: string,
       side: CompareComponentSide,
     ): Promise<ComparePageSideData> {
       if (!components) throw notFound("Components aren't available here");
+      if (side === "live") return liveComponent(componentId);
       const [component, state] = await Promise.all([
         components.get(componentId),
         styles.state(),
@@ -309,29 +376,12 @@ export function createCompare(
         : null;
       if (variantId && !variant)
         throw notFound("That variant isn't on this component any more");
-      const drawn = {
-        page: {
-          slug: "",
-          title: variant
-            ? `${component.name}: ${variant.name}`
-            : component.name,
-          description: "",
-          content: variantTree(component, variant ?? null) as PageContent,
-          publishedAt: component.updatedAt,
-          noindex: true,
-        },
-        header: null,
-        footer: null,
-      };
-      // Any instance of another component in it, as its draft.
-      const site = expand ? await expand(drawn, true) : drawn;
-      const assets = media ? await media(site) : {};
-      return {
-        kind: variant ? "variant" : "draft",
-        ...site,
+      return drawComponent(variant ? "variant" : "draft", {
+        title: variant ? `${component.name}: ${variant.name}` : component.name,
+        content: variantTree(component, variant ?? null) as PageContent,
+        publishedAt: component.updatedAt,
         styles: state.draft,
-        ...(Object.keys(assets).length ? { media: assets } : {}),
-      };
+      });
     },
 
     /**

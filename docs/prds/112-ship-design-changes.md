@@ -96,4 +96,71 @@ Part A needs PRD 110 part A and PRD 111 part A.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-03)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/ship.ts` (the change, the board, `reviewBoardState`,
+  limits, shot file names, `shipFrames`, the request bodies); `compare.ts` adds a component's
+  `live` side (its published main), which compare's service reads; `audit.ts` the actions.
+- **Database**: `review_boards` and `review_board_decisions`. Migration `0100_review-boards`
+  (generated with drizzle-kit; new tables only).
+- **Server**: `modules/ship/` (`service.ts`, `routes.ts`), mounted in `routes/index.ts`, with the
+  shot upload's own body limit in `app.ts`. Publish calls `components.publish`, the site styles'
+  `publish` and `pages.publish`.
+- **Web**: `apps/web/src/features/design/ship/` (`ship-menu.tsx`, `board-page.tsx`,
+  `sides.tsx`, `capture.ts`, `shot-taker.tsx`, `reviews-view.tsx`, `queries.ts`, `search.ts`,
+  `state.ts`); the Ship button in `design/shell.tsx`; Design → Reviews; the board at
+  `/admin/design/boards/$boardId`; `compare/frame.tsx`'s `still` mode and `capture` answer.
+
+Decisions:
+
+- The change set is worked out from the data on every read: components and pages with
+  unpublished changes, the site's styles when their draft differs, design tasks with files and
+  notes resolved since the last ship. The last ship is the newest published board, so nothing
+  else stores "shipped".
+- Each change on a board keeps a fingerprint, a hash of what publishing its draft would put live.
+  The server compares it with the draft today on every read, so "Changed since approval" and
+  "Changed since this version" are never stored, and an approval is refused while anything has
+  moved. Every decision names its version, and a new version (other changes, a new title or
+  brief, or the drafts as they are now) needs its own approval.
+- Screenshots are taken in the admin's browser, in compare's frame, at 1280, 768 and 390 px, then
+  checked, re-encoded as WebP and kept privately under `design/` by the same code as Explore's
+  images. The frame's `still` mode reports reduced motion and stops animations, so reveals and
+  counters show settled instead of half way through. A new version keeps the screenshots of
+  changes whose fingerprint didn't change. Until a side has a screenshot, it's drawn live.
+- Publish is a list of each part's own publish, components first so the pages that show them go
+  live with their new look. A component goes live with the draft variants the pages publishing
+  with it show, as the editor's Publish sends them with a page. A change already live is
+  skipped, and one that fails is listed while the rest go live. A publish without a review is
+  kept as a board (`review` false), so the last ship moves on and history shows it.
+- A board's publish names the version the publisher looked at, and one Ship publish runs at a
+  time (an advisory lock), so a board is never published twice. Update board drops a change
+  deleted or published elsewhere instead of refusing the whole board.
+- The board reuses compare's frame for both sides, and each side opens that change's compare,
+  or its editor when nothing of it is live yet.
+- Reviewers are admins. The demo viewer reads Ship through PRD 114's `maskedJson` in
+  `routes.ts`, as notes and design tasks are read: the board's and the list's `createdBy`, each
+  decision's `by` and `comment`, `published.by`, each note's `text` (on a board and in the change
+  set), and the files' notes of a code change made from a note (`fix`). The title and brief show
+  as written: they're design content, not a person's details. The demo-privacy sweep seeds a
+  board a real person submitted and decided on.
+- Code changes are listed (the task, its files and branch) but Publish never sends them. They
+  stay in the agent's branch for part B's pull request.
+
+Open items:
+
+- Part B: Open a pull request through the agent (shown as "Not yet" in the menu),
+  `write_review_brief`, `get_review_bundle`, `update_design_task`'s `pr_url` and the PR link on the
+  board, and the "require approval to publish" setting. Until then a board can be published
+  without an approval; the dialog warns.
+- Reviewers through a signed preview link (PRD 81), and an editor role, aren't in yet: reviewers
+  are admins only. Pinned comments on a board's compares aren't either; notes stay on components
+  (PRD 111).
+- Translations and app tokens aren't in the change set. The site's styles have no page of their
+  own, so they're drawn on the home page, or on another published page whose draft hasn't
+  changed, so only the styles differ.
+- Publishing a board whose draft moved after its version sends the draft as it is now. The
+  dialog warns, the published result lists what went live, and the audit entry names what moved.
+- Draft forms on a page aren't in the change set or sent with it. As with the editor's Publish
+  when none are ticked, they need their own publish.

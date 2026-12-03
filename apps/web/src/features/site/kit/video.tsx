@@ -19,6 +19,7 @@
 import { isSafeUrl, type MediaManifestEntry, mediaIdOf } from "@repo/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
 import { MediaContext, useMediaImage } from "./media";
+import { prefersReducedMotion } from "./motion";
 import "../primitives/interactive.css";
 
 /** A library video's entry and its poster's, asking the editor for them. */
@@ -45,7 +46,7 @@ function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     const query = window.matchMedia(reducedMotion);
-    const update = () => setReduced(query.matches);
+    const update = () => setReduced(prefersReducedMotion());
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);

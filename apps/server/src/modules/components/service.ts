@@ -179,7 +179,8 @@ function checked(data: unknown, refused: string): ComponentData {
   return parsed.data as ComponentData;
 }
 
-function changed(row: Row) {
+/** Whether the draft differs from what live pages render (Ship reads it too). */
+export function changed(row: Pick<Row, "draft" | "published">) {
   if (!row.published) return true;
   return !sameTree(
     publishedCopy(row.draft as ComponentData),
