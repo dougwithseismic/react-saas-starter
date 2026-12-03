@@ -206,7 +206,7 @@ The shapes above hold, with these refinements, sent to the lead:
 - Restoring a version keeps the draft variants made since, as drafts, so none is lost.
 - An instance's props panel shows the component's own value until the instance sets one; a blue
   dot resets it.
-- The migration is `0091_components` (`site_components`, `site_component_versions`,
+- The migration is `0092_components` (`site_components`, `site_component_versions`,
   `site_component_presence`, `page_schedules.components`). Template point 41 adds the
   `features/components` page.
 
@@ -298,8 +298,9 @@ pre-existing ones too:
   never existed (an agent's mistyped id), rather than that it went since the tab opened.
 - A translation's editor notes a draft it loads as it is, even an older one (after a restore,
   or a clock that went back), so its saves aren't all refused.
-- `0091` was rewritten in place before it merged: a database that ran the earlier one needs
-  dropping and migrating again.
+- The migration was rewritten before it merged, and is now `0092_components` (the store's
+  bundle plans took 0091): a database that ran an earlier copy from this branch needs dropping
+  and migrating again.
 
 **Known limits, left for later.**
 

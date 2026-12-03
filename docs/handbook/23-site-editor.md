@@ -2632,7 +2632,7 @@ Copying layers that hold instances also writes a `plain` copy, expanded with the
   `component-instance.ts` (`componentInstanceBlock`, `componentLimits`, the instance's props and
   overrides);
   `packages/db/src/schema/components.ts` (`site_components`, `site_component_versions`,
-  `site_component_presence`, `page_schedules.components`, migration `0091_components`);
+  `site_component_presence`, `page_schedules.components`, migration `0092_components`);
   `apps/server/src/modules/components/` (`service.ts`: `createComponents`; `live.ts`:
   `withLiveComponents`, `expandTrees`, `expandLive`, `expandDrafts`, `componentIdsInTrees`;
   `settle.ts`: `settleDeleted`; `links.ts`: `refuseUnsafeInstanceLinks`; `presence.ts`;
