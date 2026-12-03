@@ -28,6 +28,7 @@ import {
   courseStudentsSchema,
   coursesPath,
   inLanguage,
+  isReadOnly,
   type Learner,
   lessonAddress,
   lessonCreateSchema,
@@ -359,11 +360,16 @@ export function courseRoutes(
           c.header("Cache-Control", "private, no-store");
           const session = await requestSession(c, auth);
           const viewer = await viewers.of(c);
+          // A read-only account (the shared demo, PRD 106) can't keep
+          // progress, so it learns as a signed-out visitor: the player
+          // plays the lessons open to it and saves nothing.
+          const learning =
+            session && !isReadOnly(session.user.role) ? session.user : null;
           return c.json(
             await courses.progress(
               c.req.valid("param").slug,
               viewer,
-              session ? learnerOf(session.user) : null,
+              learning ? learnerOf(learning) : null,
             ),
             200,
           );

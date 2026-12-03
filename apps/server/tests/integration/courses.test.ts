@@ -556,6 +556,18 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       await call("GET", `/api/courses/${slug}/progress`),
     );
     assert.equal(signedOut.state, "sign-in");
+    // The read-only demo anyone opens from a feature page (PRD 106) can't
+    // keep progress, so it learns as a signed-out visitor: nothing for the
+    // player to save, and so no save to refuse.
+    const demo = await signup("course-demo");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    assert.deepEqual(
+      await ok(await call("GET", `/api/courses/${slug}/progress`, demo.cookie)),
+      signedOut,
+    );
     // Reading a preview saves their place but doesn't enrol them.
     const previewed = await ok(
       await call(

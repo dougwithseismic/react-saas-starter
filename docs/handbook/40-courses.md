@@ -523,7 +523,9 @@ done.
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
 - `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places,
-  where to resume, their certificate and `everyLessonDone`;
+  where to resume, their certificate and `everyLessonDone`. A read-only account (the shared
+  demo, PRD 106) gets what someone signed out gets: it can't keep progress, so the player
+  offers no save the read-only rule would refuse;
 - `POST /api/courses/lessons/{lessonId}/open`: enrols someone who can take the course, once,
   and keeps the lesson as where they are;
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.

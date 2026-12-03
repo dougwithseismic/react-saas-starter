@@ -130,7 +130,9 @@ admin data. What only an account does stays refused: a course's progress, the co
 account's own email settings, a paywall's checkout. Reads follow suit: free reads count on the
 browser's own reader and never link a browser to the account (`account` in
 `paywalls/readers.ts`), so one visitor's reads don't use up another's and signing out leaves
-nothing behind.
+nothing behind; a course's progress answers as for someone signed out, so the player offers no
+save to refuse; and the live site shows a viewer no editing tools (`editor` in
+`features/site/page.tsx`), though it keeps the preview marks and test bar, which change nothing.
 This was chosen over opening the demo without signing in, which can't work: the admin screens need a session, and a sign-in is the browser's.
 Tested in `apps/server/tests/integration/read-only.test.ts`. A demo account for a public site:
 

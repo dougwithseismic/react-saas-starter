@@ -6,6 +6,7 @@
 import { Editor, Frame } from "@craftjs/core";
 import {
   homeSlug,
+  isReadOnly,
   localisedPath,
   type NavMode,
   opensAdmin,
@@ -172,6 +173,10 @@ export default function SiteView(): ReactNode {
   }, [pathname, assignedIds]);
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
+  // Only someone who can save edits gets the page's editing tools: a
+  // read-only account (the shared demo, PRD 106) sees the site as a
+  // visitor does.
+  const editor = admin && !isReadOnly(session.data?.user.role);
   // The address being edited in place, so leaving it ends the edit.
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const editing = editingPath === pathname;
@@ -426,7 +431,7 @@ export default function SiteView(): ReactNode {
   // there would be markup the server never sent (React's #418).
   const tools =
     hydrated &&
-    admin &&
+    editor &&
     !previewFromSearch(search) &&
     !translated &&
     !data.locked &&
