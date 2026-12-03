@@ -1,9 +1,16 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import {
   type CommunityAuthor,
+  type CommunityMute,
+  type CommunityMuteInput,
   type CommunityNotification,
   type CommunityOverview,
   type CommunityPost,
+  type CommunityPreferences,
+  type CommunityPreferencesInput,
+  type CommunityQueue,
+  type CommunityReportReason,
+  type CommunityResolution,
   type CommunityThread,
   communityAddress,
   communityExcerpt,
@@ -19,12 +26,15 @@ import {
 import { expectControlsApart } from "./layout";
 import { stubShell } from "./shell";
 
-// The community (PRD 102, part A1), against a stubbed API that keeps what
-// members write. A member posts; another replies and mentions them, and
-// the first one's bell says so and leads to the reply. A moderator hides a
-// post, and members stop seeing it anywhere. A locked space says what
-// opens it, and its posts are never asked for. Who may read what, every
-// count and the audit are tested against a database in apps/server.
+// The community (PRD 102, parts A1 and A2), against a stubbed API that
+// keeps what members write. A member posts; another replies and mentions
+// them, and the first one's bell says so and leads to the reply. A
+// moderator hides a post, and members stop seeing it anywhere. A locked
+// space says what opens it, and its posts are never asked for. A member
+// reports a post and hears what the moderator did, never who reported it;
+// notification settings save as they change; an email's link turns that
+// email off. Who may read what, every count, the emails and the audit are
+// tested against a database in apps/server.
 const now = "2026-12-02T09:00:00.000Z";
 const base = "/community";
 
@@ -56,6 +66,13 @@ type Post = {
   replies: Reply[];
 };
 type Note = CommunityNotification & { userId: string };
+type Report = {
+  postId: string;
+  reporterId: string;
+  reason: CommunityReportReason;
+  note: string;
+  at: string;
+};
 
 const general = {
   id: "space_general",
@@ -79,6 +96,20 @@ class FakeCommunity {
   notes: Note[] = [];
   feedsAsked: string[] = [];
   hides: string[] = [];
+  /** Open reports; settled ones are dropped, as the queue shows them. */
+  reports: Report[] = [];
+  resolutions: { postId: string; action: CommunityResolution }[] = [];
+  mutes: CommunityMute[] = [];
+  muteInputs: CommunityMuteInput[] = [];
+  preferences: CommunityPreferences = {
+    path: base,
+    readOnly: false,
+    email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+    spaces: [{ ...general, app: "mentions", email: "mentions" }],
+    sending: false,
+    suppressed: false,
+  };
+  preferenceSaves: CommunityPreferencesInput[] = [];
 
   author(id: string): CommunityAuthor {
     const person = people.find((each) => each.id === id);
@@ -105,8 +136,10 @@ class FakeCommunity {
         open: true,
         lock: null,
         canPost: true,
+        postNote: null,
         moderator: this.who.moderator,
         unread: 0,
+        slowModeSeconds: 0,
       },
       {
         ...pro,
@@ -116,8 +149,10 @@ class FakeCommunity {
         open: false,
         lock: proLock,
         canPost: false,
+        postNote: null,
         moderator: false,
         unread: 0,
+        slowModeSeconds: 0,
       },
     ];
   }
@@ -130,7 +165,56 @@ class FakeCommunity {
       groups: [],
       spaces: this.spaces(),
       freshCount: 0,
+      queue: this.who.moderator ? this.queue().items.length : null,
       lastVisitAt: null,
+    };
+  }
+
+  /** The moderator's queue: open reports grouped per post, never by whom. */
+  queue(): CommunityQueue {
+    const reported = [...new Set(this.reports.map((each) => each.postId))];
+    const items = reported.flatMap((postId) => {
+      const post = this.posts.find((each) => each.id === postId);
+      if (!post) return [];
+      const reports = this.reports.filter((each) => each.postId === postId);
+      const reasons = [...new Set(reports.map((each) => each.reason))];
+      const author = this.author(post.authorId);
+      return [
+        {
+          kind: "report" as const,
+          post: {
+            id: post.id,
+            threadId: post.id,
+            reply: false,
+            href: communityHref.post(base, general.slug, post.id),
+            space: general,
+            title: post.title,
+            body: post.body,
+            author: { id: author.id, name: author.name, role: author.role },
+            createdAt: post.at,
+            removed: post.hidden
+              ? { kind: "hidden" as const, at: now, restoreUntil: null }
+              : null,
+          },
+          reports: {
+            count: reports.length,
+            reasons: reasons.map((reason) => ({
+              reason,
+              count: reports.filter((each) => each.reason === reason).length,
+            })),
+            notes: reports.map((each) => each.note).filter(Boolean),
+            firstAt: reports[0]?.at ?? now,
+            escalated: false,
+          },
+        },
+      ];
+    });
+    return {
+      items,
+      mutes: this.mutes,
+      spaces: [general],
+      everywhere: false,
+      admin: false,
     };
   }
 
@@ -250,11 +334,85 @@ class FakeCommunity {
           .map(({ userId: _, ...note }) => note)
           .reverse(),
         unread: this.mine().filter((note) => !note.read).length,
+        settings: communityHref.settings(base),
       });
     if (method === "POST" && path === "/notifications/read") {
       const { ids } = request.postDataJSON() as { ids?: string[] };
       for (const note of this.mine())
         if (!ids || ids.includes(note.id)) note.read = true;
+      return ok();
+    }
+    if (path === "/preferences") {
+      if (method === "PUT") {
+        const input = request.postDataJSON() as CommunityPreferencesInput;
+        this.preferenceSaves.push(input);
+        const changes = new Map(
+          (input.spaces ?? []).map((each) => [each.id, each]),
+        );
+        this.preferences = {
+          ...this.preferences,
+          email: { ...this.preferences.email, ...input.email },
+          spaces: this.preferences.spaces.map((space) => ({
+            ...space,
+            ...changes.get(space.id),
+          })),
+        };
+      }
+      return json(this.preferences);
+    }
+    if (path === "/moderation" || path.startsWith("/moderation/")) {
+      if (!this.who.moderator)
+        return refuse(403, "Only this space's moderators can do that");
+      if (method === "GET") return json(this.queue());
+      const postId = path.slice("/moderation/".length);
+      const { action } = request.postDataJSON() as {
+        action: CommunityResolution;
+      };
+      this.resolutions.push({ postId, action });
+      const post = this.posts.find((each) => each.id === postId);
+      if (post && action !== "dismiss") post.hidden = true;
+      // Each reporter hears what was done, never by whom.
+      for (const report of this.reports.filter(
+        (each) => each.postId === postId,
+      ))
+        this.notes.push({
+          userId: report.reporterId,
+          id: crypto.randomUUID(),
+          kind: "outcome",
+          detail: action === "dismiss" ? "report_dismissed" : "report_acted",
+          space: general.name,
+          actors: [],
+          count: 1,
+          title: post?.title ?? "",
+          excerpt: "",
+          href: communityHref.post(base, general.slug, postId),
+          read: false,
+          at: new Date().toISOString(),
+        });
+      this.reports = this.reports.filter((each) => each.postId !== postId);
+      return ok();
+    }
+    if (method === "POST" && path === "/mutes") {
+      const input = request.postDataJSON() as CommunityMuteInput;
+      this.muteInputs.push(input);
+      const days = input.days ?? null;
+      const mute: CommunityMute = {
+        id: crypto.randomUUID(),
+        userId: input.userId,
+        name: this.author(input.userId).name,
+        space: input.spaceId ? general : null,
+        until: days
+          ? new Date(Date.parse(now) + days * 86_400_000).toISOString()
+          : null,
+        reason: input.reason ?? "",
+        createdAt: now,
+      };
+      this.mutes.push(mute);
+      return json({ id: mute.id, userId: mute.userId });
+    }
+    const unmuted = /^\/mutes\/([^/]+)$/.exec(path);
+    if (method === "DELETE" && unmuted) {
+      this.mutes = this.mutes.filter((each) => each.id !== unmuted[1]);
       return ok();
     }
     const made = /^\/spaces\/([^/]+)\/posts$/.exec(path);
@@ -272,7 +430,7 @@ class FakeCommunity {
         replies: [],
       };
       this.posts.push(post);
-      return json({ id: post.id, space: general.slug });
+      return json({ id: post.id, space: general.slug, held: false });
     }
     const one = /^\/posts\/([^/]+)(\/[a-z]+)?$/.exec(path);
     if (!one?.[1]) return refuse(404, "Not found");
@@ -308,6 +466,8 @@ class FakeCommunity {
           userId,
           id: crypto.randomUUID(),
           kind,
+          detail: null,
+          space: general.name,
           actors: [this.who.name],
           count: 1,
           title: post.title || communityExcerpt(post.body, 80),
@@ -316,7 +476,25 @@ class FakeCommunity {
           read: false,
           at: reply.at,
         });
-      return json({ id: reply.id, postId: post.id });
+      return json({ id: reply.id, postId: post.id, held: false });
+    }
+    if (method === "POST" && tail === "/report") {
+      const input = request.postDataJSON() as {
+        reason: CommunityReportReason;
+        note: string;
+      };
+      const already = this.reports.some(
+        (each) => each.postId === post.id && each.reporterId === this.who.id,
+      );
+      if (!already)
+        this.reports.push({
+          postId: post.id,
+          reporterId: this.who.id,
+          reason: input.reason,
+          note: input.note,
+          at: new Date().toISOString(),
+        });
+      return json({ already });
     }
     if (method === "POST" && tail === "/hide") {
       if (!this.who.moderator)
@@ -652,5 +830,219 @@ test("a locked space says what opens it, and its posts are never asked for", asy
   await expect(page.getByRole("dialog", { name: "Spaces" })).toBeHidden();
   await expect(page.getByRole("button", { name: "New post" })).toHaveCount(0);
   expect(fake.feedsAsked).not.toContain(pro.slug);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a member reports a post, a moderator leaves it up and mutes its author, and the reporter hears so without being named", async ({
+  page,
+}) => {
+  const fake = await community(page);
+  const laptop: Post = {
+    id: crypto.randomUUID(),
+    authorId: bo.id,
+    title: "Selling my old laptop",
+    body: "Message me for a price.",
+    at: "2026-12-01T10:00:00.000Z",
+    hidden: false,
+    replies: [],
+  };
+  fake.posts.push(laptop);
+
+  // Ana reports it, with a reason and a note.
+  await page.goto(communityHref.post(base, general.slug, laptop.id));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Selling my old laptop" }),
+  ).toBeVisible();
+  await expect(page.locator('a[href="/community/moderation"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Report", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Report to the moderators" });
+  await form.getByRole("radio", { name: "Off topic for this space" }).check();
+  await form
+    .getByLabel("A note for the moderators")
+    .fill("Selling isn't what this space is for");
+  expect(await overflowsSideways(page)).toBe(false);
+  await form.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(form.getByText("Thanks for telling us")).toBeVisible();
+  expect(
+    fake.reports.map(({ postId, reporterId, reason, note }) => ({
+      postId,
+      reporterId,
+      reason,
+      note,
+    })),
+  ).toEqual([
+    {
+      postId: laptop.id,
+      reporterId: ana.id,
+      reason: "off_topic",
+      note: "Selling isn't what this space is for",
+    },
+  ]);
+  const box = await form.boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+
+  // The space's moderator finds it in the queue, grouped, never with who.
+  fake.who = mo;
+  await page.goto(base);
+  const toQueue = page.locator('a[href="/community/moderation"]');
+  await expect(toQueue).toContainText("1 waiting");
+  await toQueue.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Moderation" }),
+  ).toBeVisible();
+  const card = page.locator(".cm-queue-card");
+  await expect(card).toContainText("1 report");
+  await expect(card).toContainText("A post by Bo Lind in");
+  await expect(card).toContainText("Off topic for this space");
+  await expect(card).toContainText("“Selling isn't what this space is for”");
+  await expect(page.getByText(ana.name)).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Mutes Bo in the space for a week.
+  await card.getByRole("button", { name: "Mute", exact: true }).click();
+  const mute = page.getByRole("dialog", { name: "Mute Bo Lind" });
+  await mute.getByLabel("For").selectOption("7");
+  await mute.getByLabel("Reason (moderators only)").fill("Cooling off");
+  expect(await overflowsSideways(page)).toBe(false);
+  await mute.getByRole("button", { name: "Mute", exact: true }).click();
+  await expect
+    .poll(() => fake.muteInputs)
+    .toEqual([
+      { userId: bo.id, spaceId: general.id, days: 7, reason: "Cooling off" },
+    ]);
+  const muted = page.getByRole("region", { name: "Muted" });
+  await expect(muted).toContainText("Bo Lind");
+  await expect(muted).toContainText("in General until");
+  await expect(muted).toContainText("Cooling off");
+
+  // Leaves the post up: the queue empties, the mute stays until lifted.
+  await card.getByRole("button", { name: "Leave it up" }).click();
+  await expect(
+    page.getByText("Nothing waiting. Reports and held posts show up here."),
+  ).toBeVisible();
+  expect(fake.resolutions).toEqual([{ postId: laptop.id, action: "dismiss" }]);
+  expect(laptop.hidden).toBe(false);
+  await muted.getByRole("button", { name: "Unmute" }).click();
+  await expect(muted).toHaveCount(0);
+  expect(fake.mutes).toEqual([]);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Ana hears what was done, and not by whom.
+  fake.who = ana;
+  await page.goto(base);
+  await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+  await bell(page).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(
+    panel.getByRole("link", {
+      name: /A moderator checked your report and left the post up/,
+    }),
+  ).toBeVisible();
+  await expect(panel.getByText(mo.name)).toHaveCount(0);
+  await expect(
+    panel.getByRole("link", { name: "Notification settings" }),
+  ).toHaveAttribute("href", "/community/settings");
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a member's notification settings save as they change them", async ({
+  page,
+}) => {
+  const fake = await community(page);
+  await page.goto(base);
+  await page.getByRole("link", { name: "Notification settings" }).click();
+  await expect(page).toHaveURL(/\/community\/settings$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Notifications" }),
+  ).toBeVisible();
+  // Until the site sends email, the choices are kept for later.
+  await expect(
+    page.getByText("This site isn't sending email yet."),
+  ).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Every week" })).toBeChecked();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Clicked, not checked: each box follows the saved settings a moment
+  // after the click.
+  await page.getByRole("radio", { name: "Every day" }).click();
+  await expect(page.getByRole("radio", { name: "Every day" })).toBeChecked();
+  await expect.poll(() => fake.preferenceSaves.length).toBe(1);
+  await page
+    .getByRole("checkbox", { name: "When someone mentions you" })
+    .click();
+  await expect.poll(() => fake.preferenceSaves.length).toBe(2);
+  await page.getByLabel("By email, General").selectOption("none");
+  await expect.poll(() => fake.preferenceSaves.length).toBe(3);
+  expect(fake.preferenceSaves).toEqual([
+    { email: { digest: "daily" } },
+    { email: { mentionEmails: false } },
+    { spaces: [{ id: general.id, email: "none" }] },
+  ]);
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  // Kept: they read the same after a reload.
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Every day" })).toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "When someone mentions you" }),
+  ).not.toBeChecked();
+  await expect(page.getByLabel("By email, General")).toHaveValue("none");
+  await expect(page.getByLabel("In the app, General")).toHaveValue("mentions");
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a community email's link turns that email off with no sign-in, and a broken one says so", async ({
+  page,
+}) => {
+  const token = "community_token_0123456789abcdef";
+  const asked: unknown[] = [];
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route("**/api/community/email/unsubscribe", (route) => {
+    const body = route.request().postDataJSON() as { token: string };
+    asked.push(body);
+    return body.token === token
+      ? route.fulfill({
+          json: {
+            turnedOff: "the community digest",
+            settings: "/community/settings",
+          },
+        })
+      : route.fulfill({
+          status: 404,
+          json: { error: { message: "This link doesn't work" } },
+        });
+  });
+
+  // Cut short when copied: not even sent.
+  await page.goto("/email/community?token=short");
+  await expect(
+    page.getByRole("heading", { name: "This link doesn't work" }),
+  ).toBeVisible();
+  expect(asked).toEqual([]);
+
+  // One the server doesn't know.
+  await page.goto("/email/community?token=old_token_0000000000000000");
+  await expect(
+    page.getByRole("heading", { name: "This link doesn't work" }),
+  ).toBeVisible();
+
+  await page.goto(`/email/community?token=${token}`);
+  await expect(page.getByRole("heading", { name: "Turned off" })).toBeVisible();
+  await expect(
+    page.getByText("We won't send you the community digest any more."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Notification settings" }),
+  ).toHaveAttribute("href", "/community/settings");
+  // Turned off once, on arrival.
+  expect(
+    asked.filter((each) => (each as { token: string }).token === token),
+  ).toHaveLength(1);
   expect(await overflowsSideways(page)).toBe(false);
 });

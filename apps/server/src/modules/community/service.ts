@@ -1,7 +1,9 @@
 /*
  * The community (PRD 102, part A1): spaces and who can read them, posts and
  * their replies, reactions, mentions, unread markers, the bell and the
- * moderators. Every read starts from a `Scope`: the spaces this person can
+ * moderators. Part A2 adds each member's notification settings, bans,
+ * mutes, slow mode and new members' held first posts here; reports, the
+ * queue and drafts are in moderation.ts, email in mail.ts. Every read starts from a `Scope`: the spaces this person can
  * read (PRD 94's rules, a course's enrolment, or being its moderator), so a
  * locked space's posts never reach the feed, a thread, search or the bell.
  * Nothing is ever deleted here: posts and replies are soft-deleted and a
@@ -12,36 +14,50 @@ import {
   type AdminCommunity,
   type AdminSpace,
   type CommunityAuthor,
+  type CommunityEmailTopic,
   type CommunityFeed,
   type CommunityHistory,
   type CommunityLayout,
   type CommunityLink,
   type CommunityModerator,
+  type CommunityNoticeLevel,
   type CommunityNotification,
   type CommunityNotifications,
+  type CommunityOutcome,
   type CommunityOverview,
   type CommunityPost,
   type CommunityPostEdit,
   type CommunityPostInput,
+  type CommunityPreferences,
+  type CommunityPreferencesInput,
+  type CommunityQueue,
+  type CommunityQueueItem,
   type CommunityReactors,
   type CommunityReply,
   type CommunityReplyInput,
+  type CommunityReportReason,
   type CommunitySearch,
   type CommunitySettings,
+  type CommunitySettingsInput,
   type CommunityThread,
   type CommunityView,
+  type CommunityWeek,
   communityAddress,
   communityEditWindowMs,
+  communityEmailTopicSentence,
   communityExcerpt,
   communityHref,
   communityLimits,
   communityMentions,
   communityMentionWindowMs,
+  communityMuteNote,
   communityNoticeGapMs,
   communityPageSlug,
+  communityReportLimits,
   communityRestoreDays,
   communitySettingsSchema,
   communityVisitGapMs,
+  defaultCommunityEmailSettings,
   defaultCommunitySettings,
   everyoneViewer,
   isReadOnly,
@@ -54,6 +70,7 @@ import {
   type SpaceAccess,
   type SpaceCourse,
   type SpaceInput,
+  slowModeLabel,
   spaceAccessSentence,
   spaceInputSchema,
   spaceLockText,
@@ -84,6 +101,7 @@ import { HTTPException } from "hono/http-exception";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
+import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
 
 const {
@@ -98,6 +116,12 @@ const {
   communityReads,
   communityVisits,
   communityNotifications,
+  communityMemberSettings,
+  communitySpaceSettings,
+  communityMutes,
+  communityBans,
+  communityReports,
+  communityDrafts,
   courses,
   pages,
   user: users,
@@ -125,6 +149,8 @@ type SpaceState = {
   open: boolean;
   moderator: boolean;
   canPost: boolean;
+  /** Why they can't post, reply or react here: a mute (part A2). */
+  muted: string | null;
 };
 
 type CourseRow = { id: string; title: string; access: unknown };
@@ -140,7 +166,13 @@ export type CommunityScope = {
   openIds: string[];
   moderators: ModeratorRow[];
   courses: Map<string, CourseRow>;
+  /** Banned from the community (part A2): every space is closed to them. */
+  banned: boolean;
 };
+
+/** What a banned member reads on every space. */
+export const bannedText =
+  "You can't take part in this community. Ask the site's owner if you think that's a mistake.";
 
 /**
  * A moderation action someone may not take here: the routes record it in
@@ -151,7 +183,13 @@ export type CommunityScope = {
 export class CommunityRefusal extends Error {
   constructor(
     message: string,
-    readonly details: { postId: string; spaceId: string; action: string },
+    /** A post's, or (a mute) a member's and the space's, or null for every space. */
+    readonly details: {
+      postId?: string;
+      userId?: string;
+      spaceId: string | null;
+      action: string;
+    },
     readonly status: 403 | 404 = 403,
   ) {
     super(message);
@@ -171,10 +209,37 @@ const settingsTtl = 10_000;
 const firstImage = (markdown: string) =>
   /!\[[^\]]*\]\(\s*<?([^)\s>]+)/.exec(markdown)?.[1] ?? null;
 const removedNow = (post: PostRow) => !!post.hiddenAt || !!post.deletedAt;
+/** Live for everyone: not hidden, deleted or held for a moderator. */
+export const isLive = (post: PostRow) => !removedNow(post) && !post.heldAt;
+/** A thread's name in a notification or an email: its title, or how it starts. */
+export const titleOf = (thread: Pick<PostRow, "title" | "body">) =>
+  thread.title || communityExcerpt(thread.body, 80);
+/** A space as a post, a note or a mute names it; blank once it's gone. */
+const spaceRef = (id: string, space: Pick<SpaceState, "row"> | undefined) => ({
+  id,
+  slug: space?.row.slug ?? "",
+  name: space?.row.name ?? "",
+  emoji: space?.row.emoji ?? "",
+});
+/** Live for everyone: not hidden, deleted or held for a moderator. */
 const visibleSql = and(
   isNull(communityPosts.hiddenAt),
   isNull(communityPosts.deletedAt),
+  isNull(communityPosts.heldAt),
 ) as SQL;
+/** Held for a moderator, and not theirs: only moderators see it. */
+const heldFrom = (post: PostRow, userId: string | undefined) =>
+  !!post.heldAt && post.authorId !== userId;
+/** One's own posts waiting for a moderator, which they see marked. */
+const ownHeldSql = (userId: string | undefined) =>
+  userId
+    ? (and(
+        isNotNull(communityPosts.heldAt),
+        eq(communityPosts.authorId, userId),
+        isNull(communityPosts.hiddenAt),
+        isNull(communityPosts.deletedAt),
+      ) as SQL)
+    : undefined;
 
 export type CommunityModerationAction =
   | "hide"
@@ -197,13 +262,22 @@ export function createCommunity(
     preview = createLinkPreviewer(),
     now = () => new Date(),
     profiles,
+    mailReady: givenMailReady,
+    membersHomePath,
   }: {
     preview?: LinkPreviewer;
     now?: () => Date;
     // Member profiles (PRD 101, part A2): how each author shows.
     profiles?: Pick<Profiles, "cards">;
+    /** Whether the site can send email now (PRD 100's provider, unblocked). */
+    mailReady?: () => Promise<boolean>;
+    /** Members' home's address, which the community's can't sit above. */
+    membersHomePath?: () => Promise<string>;
   } = {},
 ) {
+  // The newsletter is made after the community: it says later (`connect`).
+  let mailReady = givenMailReady ?? (async () => false);
+
   /* Settings ------------------------------------------------------------ */
 
   let settingsCache: { at: number; read: Promise<CommunitySettings> } | null =
@@ -214,7 +288,11 @@ export function createCommunity(
     const entry = {
       at: Date.now(),
       read: db
-        .select({ path: communitySettings.path })
+        .select({
+          path: communitySettings.path,
+          escalateHours: communitySettings.escalateHours,
+          holdFirstPosts: communitySettings.holdFirstPosts,
+        })
         .from(communitySettings)
         .where(eq(communitySettings.id, settingsId))
         .then(
@@ -264,19 +342,46 @@ export function createCommunity(
   async function scopeFor(
     person: CommunityPerson | null,
   ): Promise<CommunityScope> {
-    const [found, spaceRows, moderators, groups] = await Promise.all([
-      person ? viewerOf(db, person.id) : null,
-      db
-        .select()
-        .from(communitySpaces)
-        .orderBy(asc(communitySpaces.position), asc(communitySpaces.name)),
-      db.select().from(communityModerators),
-      db
-        .select({ id: communityGroups.id, position: communityGroups.position })
-        .from(communityGroups),
-    ]);
+    const [found, spaceRows, moderators, groups, bans, mutes] =
+      await Promise.all([
+        person ? viewerOf(db, person.id) : null,
+        db
+          .select()
+          .from(communitySpaces)
+          .orderBy(asc(communitySpaces.position), asc(communitySpaces.name)),
+        db.select().from(communityModerators),
+        db
+          .select({
+            id: communityGroups.id,
+            position: communityGroups.position,
+          })
+          .from(communityGroups),
+        person
+          ? db
+              .select({ userId: communityBans.userId })
+              .from(communityBans)
+              .where(eq(communityBans.userId, person.id))
+          : [],
+        person
+          ? db
+              .select()
+              .from(communityMutes)
+              .where(
+                and(
+                  eq(communityMutes.userId, person.id),
+                  or(
+                    isNull(communityMutes.until),
+                    gt(communityMutes.until, now()),
+                  ),
+                ),
+              )
+          : [],
+      ]);
     const viewer = found?.viewer ?? everyoneViewer;
     const readOnly = isReadOnly(person?.role);
+    // Staff can't be banned or muted; a row left from before they were
+    // made an admin counts for nothing.
+    const banned = !viewer.staff && bans.length > 0;
     const courseIds = [
       ...new Set(
         spaceRows.flatMap((row) => {
@@ -310,7 +415,10 @@ export function createCommunity(
         !!person &&
         (viewer.staff || moderatesIn(moderators, person.id, row.id));
       const course = courseFor(access, viewer, known);
-      const open = spaceOpens(access, viewer, { moderator, course });
+      const open = !banned && spaceOpens(access, viewer, { moderator, course });
+      const mute = moderator
+        ? undefined
+        : mutes.find((each) => !each.spaceId || each.spaceId === row.id);
       return {
         row,
         access,
@@ -324,7 +432,11 @@ export function createCommunity(
           open &&
           !!person &&
           !readOnly &&
+          !mute &&
           (row.type !== "announcements" || moderator),
+        muted: mute
+          ? communityMuteNote(mute.spaceId ? row.name : null, iso(mute.until))
+          : null,
       };
     });
     return {
@@ -339,17 +451,34 @@ export function createCommunity(
         .map((space) => space.row.id),
       moderators,
       courses: known,
+      banned,
     };
+  }
+
+  /** What a locked space says to this person. */
+  function lockOf(scope: CommunityScope, space: SpaceState) {
+    return scope.banned
+      ? bannedText
+      : spaceLockText(space.access, {
+          signedIn: !!scope.person,
+          courseTitle: space.courseTitle,
+        });
   }
 
   /** Whether someone else can read a space now: for whom to notify. */
   async function readsSpace(
-    scope: CommunityScope,
+    scope: Pick<CommunityScope, "moderators" | "courses">,
     userId: string,
     space: SpaceState,
   ) {
-    const found = await viewerOf(db, userId);
-    if (!found) return false;
+    const [found, [ban]] = await Promise.all([
+      viewerOf(db, userId),
+      db
+        .select({ userId: communityBans.userId })
+        .from(communityBans)
+        .where(eq(communityBans.userId, userId)),
+    ]);
+    if (!found || (ban && !found.viewer.staff)) return false;
     const moderator =
       found.viewer.staff || moderatesIn(scope.moderators, userId, space.row.id);
     return spaceOpens(space.access, found.viewer, {
@@ -367,14 +496,7 @@ export function createCommunity(
   function openSpace(scope: CommunityScope, slug: string): SpaceState {
     const space = scope.bySlug.get(slug);
     if (!space) throw fail(404, "There's no space at that address");
-    if (!space.open)
-      throw fail(
-        scope.person ? 403 : 401,
-        spaceLockText(space.access, {
-          signedIn: !!scope.person,
-          courseTitle: space.courseTitle,
-        }),
-      );
+    if (!space.open) throw fail(scope.person ? 403 : 401, lockOf(scope, space));
     return space;
   }
 
@@ -413,7 +535,14 @@ export function createCommunity(
     const space = scope.byId.get(thread.spaceId);
     if (!space?.open || goneForGood(post) || goneForGood(thread))
       throw notFound();
-    if ((removedNow(post) || removedNow(thread)) && !space.moderator)
+    const me = scope.person?.id;
+    if (
+      (removedNow(post) ||
+        removedNow(thread) ||
+        heldFrom(post, me) ||
+        heldFrom(thread, me)) &&
+      !space.moderator
+    )
       throw notFound();
     return { post, thread, space };
   }
@@ -506,6 +635,7 @@ export function createCommunity(
     };
   }
 
+  /** How a post shows as taken out: deleted, hidden, or held. */
   function removedOf(post: PostRow) {
     if (post.deletedAt)
       return {
@@ -521,7 +651,25 @@ export function createCommunity(
         at: post.hiddenAt.toISOString(),
         restoreUntil: null,
       };
+    if (post.heldAt)
+      return {
+        kind: "held" as const,
+        at: post.heldAt.toISOString(),
+        restoreUntil: null,
+      };
     return null;
+  }
+
+  /** What the viewer sees marked: everything for a moderator, their own held post otherwise. */
+  function removedFor(
+    scope: CommunityScope,
+    post: PostRow,
+    moderator: boolean,
+  ) {
+    if (moderator) return removedOf(post);
+    return post.heldAt && post.authorId === scope.person?.id
+      ? removedOf(post)
+      : null;
   }
 
   async function reactionsOf(scope: CommunityScope, ids: string[]) {
@@ -604,12 +752,7 @@ export function createCommunity(
       const readAt = reads.get(row.id) ?? baseline;
       return {
         id: row.id,
-        space: {
-          id: row.spaceId,
-          slug: space?.row.slug ?? "",
-          name: space?.row.name ?? "",
-          emoji: space?.row.emoji ?? "",
-        },
+        space: spaceRef(row.spaceId, space),
         author: authorOf(
           scope,
           row.authorId ? people.get(row.authorId) : undefined,
@@ -634,7 +777,11 @@ export function createCommunity(
           !!visit?.previousAt &&
           row.authorId !== me &&
           row.createdAt > visit.previousAt,
-        removed: scope.byId.get(row.spaceId)?.moderator ? removedOf(row) : null,
+        removed: removedFor(
+          scope,
+          row,
+          !!scope.byId.get(row.spaceId)?.moderator,
+        ),
       };
     });
   }
@@ -679,11 +826,37 @@ export function createCommunity(
   /* Notifications -------------------------------------------------------- */
 
   /**
-   * Replies and mentions for the bell. Someone a member told about a reply
-   * or mention in the last minute isn't told again by them: the post is
-   * there, unread, and A2's emails send these same rows.
+   * Each person's setting for one space, in the app and by email; unset is
+   * "mentions" for both.
+   */
+  async function spaceLevels(spaceId: string, userIds: string[]) {
+    const rows = userIds.length
+      ? await db
+          .select()
+          .from(communitySpaceSettings)
+          .where(
+            and(
+              eq(communitySpaceSettings.spaceId, spaceId),
+              inArray(communitySpaceSettings.userId, userIds),
+            ),
+          )
+      : [];
+    const levels = new Map(rows.map((row) => [row.userId, row]));
+    return (userId: string) => ({
+      app: levels.get(userId)?.app ?? "mentions",
+      email: levels.get(userId)?.email ?? "mentions",
+    });
+  }
+
+  /**
+   * Replies and mentions for the bell, and the instant emails that send the
+   * same rows (mail.ts). Someone a member told about a reply or mention in
+   * the last minute isn't told again by them: the post is there, unread.
+   * Nobody who hears nothing from the space, in the app or by email, gets
+   * a row at all.
    */
   async function notify(
+    spaceId: string,
     entries: {
       userId: string;
       kind: "reply" | "mention";
@@ -692,6 +865,14 @@ export function createCommunity(
       actorId: string;
     }[],
   ) {
+    if (!entries.length) return;
+    const level = await spaceLevels(spaceId, [
+      ...new Set(entries.map((entry) => entry.userId)),
+    ]);
+    entries = entries.filter((entry) => {
+      const { app, email } = level(entry.userId);
+      return app !== "none" || email !== "none";
+    });
     if (!entries.length) return;
     const at = now();
     const recent = await db
@@ -749,9 +930,15 @@ export function createCommunity(
     {
       postId = null,
       budget = true,
-    }: { postId?: string | null; budget?: boolean } = {},
+      actorId,
+    }: {
+      postId?: string | null;
+      budget?: boolean;
+      /** Whose post it is, when not the asker's (a moderator approving it). */
+      actorId?: string;
+    } = {},
   ) {
-    const actor = signedIn(scope);
+    const actor = { id: actorId ?? signedIn(scope).id };
     const wanted = communityMentions(body);
     if (!wanted.length) return [];
     const people = await peopleById(wanted);
@@ -801,12 +988,12 @@ export function createCommunity(
    * can read the space, notified now or before.
    */
   async function recordMentions(
-    scope: CommunityScope,
+    actorId: string,
     post: PostRow,
     threadId: string,
     readers: string[],
   ) {
-    const actor = signedIn(scope);
+    const actor = { id: actorId };
     if (!readers.length) return new Set<string>();
     const added = await db
       .insert(mentionsTable)
@@ -820,6 +1007,7 @@ export function createCommunity(
       .onConflictDoNothing()
       .returning({ userId: mentionsTable.userId });
     await notify(
+      post.spaceId,
       added
         .filter(({ userId }) => userId !== actor.id)
         .map(({ userId }) => ({
@@ -844,14 +1032,441 @@ export function createCommunity(
       });
   }
 
-  /** A thread's name in a notification: its title, or how it starts. */
-  function titleOf(thread: PostRow) {
-    return thread.title || communityExcerpt(thread.body, 80);
+  /**
+   * What this person's bell shows: rows in a space they can still read,
+   * about a post that's live (an outcome says what became of one that
+   * isn't), and as their setting for the space allows: nothing from one
+   * set to "none" but moderation outcomes, and new posts only from one set
+   * to "all". Joined by `notifications` and `unreadCount`.
+   */
+  function bellRows(scope: CommunityScope, userId: string) {
+    const n = communityNotifications;
+    const thread = alias(communityPosts, "thread");
+    const setting = alias(communitySpaceSettings, "space_setting");
+    const where = and(
+      eq(n.userId, userId),
+      scope.openIds.length
+        ? inArray(thread.spaceId, scope.openIds)
+        : sql`false`,
+      or(
+        eq(n.kind, "outcome"),
+        and(
+          isNull(communityPosts.hiddenAt),
+          isNull(communityPosts.deletedAt),
+          isNull(communityPosts.heldAt),
+          isNull(thread.hiddenAt),
+          isNull(thread.deletedAt),
+          isNull(thread.heldAt),
+          sql`coalesce(${setting.app}, 'mentions') <> 'none'`,
+          or(ne(n.kind, "post"), eq(setting.app, "all")),
+        ),
+      ),
+    ) as SQL;
+    return { thread, setting, where };
+  }
+
+  /* Part A2: who may write, and telling people ------------------------- */
+
+  /** Refuses a muted member: they read, but don't write here. */
+  function assertUnmuted(space: SpaceState) {
+    if (space.muted) throw fail(403, space.muted);
+  }
+
+  /**
+   * Slow mode: a member (not a moderator) waits the space's seconds after
+   * their last post or reply in it. Replies count where their thread is.
+   */
+  async function assertNotSlowed(me: CommunityPerson, space: SpaceState) {
+    const seconds = space.row.slowModeSeconds;
+    if (!seconds || space.moderator) return;
+    const since = new Date(now().getTime() - seconds * 1000);
+    const [last] = await db
+      .select({ createdAt: communityPosts.createdAt })
+      .from(communityPosts)
+      .where(
+        and(
+          eq(communityPosts.authorId, me.id),
+          eq(communityPosts.spaceId, space.row.id),
+          gt(communityPosts.createdAt, since),
+        ),
+      )
+      .orderBy(desc(communityPosts.createdAt))
+      .limit(1);
+    if (!last) return;
+    const wait = Math.max(
+      1,
+      Math.ceil(
+        (last.createdAt.getTime() + seconds * 1000 - now().getTime()) / 1000,
+      ),
+    );
+    throw fail(
+      429,
+      `Slow mode is on here: one post or reply every ${slowModeLabel(seconds)}. Try again in ${wait} ${wait === 1 ? "second" : "seconds"}.`,
+    );
+  }
+
+  /**
+   * Whether this post or reply waits for a moderator: "new members' first
+   * post held" is on, and they've never had one go live. Moderators and
+   * admins never wait.
+   */
+  async function holds(me: CommunityPerson, space: SpaceState) {
+    if (space.moderator) return false;
+    const { holdFirstPosts } = await settings();
+    if (!holdFirstPosts) return false;
+    const [live] = await db
+      .select({ id: communityPosts.id })
+      .from(communityPosts)
+      .where(
+        and(eq(communityPosts.authorId, me.id), isNull(communityPosts.heldAt)),
+      )
+      .limit(1);
+    return !live;
+  }
+
+  /**
+   * Tells people about a post or reply once it's live (at once, or when a
+   * moderator approves it): those it mentions, the post's author and the
+   * author of a quoted reply, and, for a new post, everyone who follows
+   * the space ("all", in the app or by email). Followers who can no longer
+   * read the space get a row that's never shown or sent: the bell and the
+   * emails check who can read each time.
+   */
+  async function announce(
+    scope: CommunityScope,
+    space: SpaceState,
+    post: PostRow,
+    thread: PostRow,
+    readers: string[],
+  ) {
+    const actorId = post.authorId;
+    if (!actorId) return;
+    const mentioned = await recordMentions(actorId, post, thread.id, readers);
+    if (post.parentId) {
+      const quoted = post.quoteId ? await findPost(post.quoteId) : null;
+      // Once each, and not when the reply mentions them (that's its own).
+      const told = new Set<string>([actorId, ...mentioned]);
+      const replies: Parameters<typeof notify>[1] = [];
+      for (const userId of [thread.authorId, quoted?.authorId]) {
+        if (!userId || told.has(userId)) continue;
+        told.add(userId);
+        if (await readsSpace(scope, userId, space))
+          replies.push({
+            userId,
+            kind: "reply",
+            postId: post.id,
+            threadId: thread.id,
+            actorId,
+          });
+      }
+      await notify(space.row.id, replies);
+      return;
+    }
+    const at = now();
+    const ss = communitySpaceSettings;
+    await db.execute(sql`
+      insert into ${communityNotifications}
+        (id, user_id, kind, post_id, thread_id, actor_id, actors, created_at, updated_at)
+      select gen_random_uuid()::text, ${ss.userId}, 'post', ${post.id}, ${post.id}, ${actorId}, jsonb_build_array(${actorId}::text), ${at}, ${at}
+      from ${ss}
+      where ${ss.spaceId} = ${space.row.id}
+        and ${ss.userId} <> ${actorId}
+        and (${ss.app} = 'all' or ${ss.email} = 'all')
+        and ${ss.userId} not in (select ${mentionsTable.userId} from ${mentionsTable} where ${mentionsTable.postId} = ${post.id})`);
+  }
+
+  /**
+   * Closes a post's open reports with what was done, and tells each person
+   * who reported it that a moderator acted, or left it up.
+   */
+  async function settleReports(
+    post: PostRow,
+    thread: PostRow,
+    outcome: "hidden" | "deleted" | "dismissed",
+    byId: string,
+  ) {
+    const settled = await db
+      .update(communityReports)
+      .set({
+        status: outcome === "dismissed" ? "dismissed" : "resolved",
+        outcome,
+        resolvedBy: byId,
+        resolvedAt: now(),
+      })
+      .where(
+        and(
+          eq(communityReports.postId, post.id),
+          eq(communityReports.status, "open"),
+        ),
+      )
+      .returning({ reporterId: communityReports.reporterId });
+    await tellOutcome(
+      settled.map((row) => row.reporterId),
+      post,
+      thread,
+      outcome === "dismissed" ? "report_dismissed" : "report_acted",
+      byId,
+    );
+    return settled.length;
+  }
+
+  /** What a moderator did, told to the post's author or its reporters. */
+  async function tellOutcome(
+    userIds: string | null | (string | null)[],
+    post: PostRow,
+    thread: PostRow,
+    detail: CommunityOutcome,
+    actorId: string,
+  ) {
+    const told = new Set(
+      [userIds].flat().filter((id): id is string => !!id && id !== actorId),
+    );
+    if (!told.size) return;
+    const at = now();
+    await db.insert(communityNotifications).values(
+      [...told].map((userId) => ({
+        id: crypto.randomUUID(),
+        userId,
+        kind: "outcome",
+        postId: post.id,
+        threadId: thread.id,
+        // Not named: a member hears that a moderator acted, not which one.
+        actorId: null,
+        actors: [],
+        detail,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
+  }
+
+  /** A member's own settings for every space they've set one for. */
+  async function spaceLevelsOf(userId: string) {
+    const rows = await db
+      .select()
+      .from(communitySpaceSettings)
+      .where(eq(communitySpaceSettings.userId, userId));
+    return new Map(
+      rows.map((row) => [
+        row.spaceId,
+        {
+          app: row.app as CommunityNoticeLevel,
+          email: row.email as CommunityNoticeLevel,
+        },
+      ]),
+    );
+  }
+
+  /**
+   * A post a moderator of its space is about to act on from the queue:
+   * unseen unless they can read the space, refused unless they moderate it.
+   */
+  async function moderatedPost(
+    scope: CommunityScope,
+    postId: string,
+    action: string,
+    refusal: string,
+  ) {
+    const me = signedIn(scope);
+    const found = await located(postId);
+    if (!found) throw notFound();
+    const { post, thread } = found;
+    const details = { postId, spaceId: thread.spaceId, action };
+    const space = scope.byId.get(thread.spaceId);
+    if (!space?.open) throw unseen(scope, details);
+    if (!space.moderator) throw new CommunityRefusal(refusal, details);
+    return { me, post, thread, space };
+  }
+
+  /* Part A2: the moderation queue -------------------------------------- */
+
+  /** The spaces this person moderates and can read. */
+  const moderatedIds = (scope: CommunityScope) =>
+    scope.spaces
+      .filter((space) => space.moderator && space.open)
+      .map((space) => space.row.id);
+
+  /** Whether they moderate every space at once: an admin, or a moderator of all. */
+  const moderatesAll = (scope: CommunityScope) =>
+    !!scope.person &&
+    (scope.viewer.staff ||
+      scope.moderators.some(
+        (row) => row.userId === scope.person?.id && row.spaceId === null,
+      ));
+
+  /** Posts with open reports, and held posts, in these spaces. */
+  async function waiting(spaceIds: string[]) {
+    if (!spaceIds.length) return { reports: [], held: [] };
+    const thread = alias(communityPosts, "thread");
+    const [reports, held] = await Promise.all([
+      db
+        .select({ report: communityReports, post: communityPosts, thread })
+        .from(communityReports)
+        .innerJoin(
+          communityPosts,
+          eq(communityPosts.id, communityReports.postId),
+        )
+        .leftJoin(thread, eq(thread.id, communityPosts.parentId))
+        .where(
+          and(
+            eq(communityReports.status, "open"),
+            inArray(
+              sql`coalesce(${thread.spaceId}, ${communityPosts.spaceId})`,
+              spaceIds,
+            ),
+          ),
+        )
+        .orderBy(asc(communityReports.createdAt))
+        .limit(500),
+      db
+        .select()
+        .from(communityPosts)
+        .where(
+          and(
+            isNotNull(communityPosts.heldAt),
+            isNull(communityPosts.deletedAt),
+            inArray(communityPosts.spaceId, spaceIds),
+          ),
+        )
+        .orderBy(asc(communityPosts.heldAt))
+        .limit(100),
+    ]);
+    return { reports, held };
+  }
+
+  /** How many items wait in their queue: reported posts and held posts. */
+  async function queueCount(scope: CommunityScope) {
+    const spaceIds = moderatedIds(scope);
+    if (!spaceIds.length) return 0;
+    const thread = alias(communityPosts, "thread");
+    const [[reported], [held]] = await Promise.all([
+      db
+        .select({
+          count: sql<number>`count(distinct ${communityReports.postId})::int`,
+        })
+        .from(communityReports)
+        .innerJoin(
+          communityPosts,
+          eq(communityPosts.id, communityReports.postId),
+        )
+        .leftJoin(thread, eq(thread.id, communityPosts.parentId))
+        .where(
+          and(
+            eq(communityReports.status, "open"),
+            inArray(
+              sql`coalesce(${thread.spaceId}, ${communityPosts.spaceId})`,
+              spaceIds,
+            ),
+          ),
+        ),
+      db
+        .select({ count: count() })
+        .from(communityPosts)
+        .where(
+          and(
+            isNotNull(communityPosts.heldAt),
+            isNull(communityPosts.deletedAt),
+            inArray(communityPosts.spaceId, spaceIds),
+          ),
+        ),
+    ]);
+    return Number(reported?.count ?? 0) + Number(held?.count ?? 0);
+  }
+
+  /**
+   * The posts with the most real activity since `since`: replies count
+   * twice, reactions once, and a post made in the window once more.
+   */
+  async function topPosts(
+    spaceIds: string[],
+    since: Date,
+    { exclude, limit = 5 }: { exclude?: string; limit?: number } = {},
+  ) {
+    if (!spaceIds.length) return [];
+    // Spelled out with table names: drizzle leaves columns unqualified in a
+    // single-table select list, which would point these at the inner table.
+    const at = since.toISOString();
+    const replies = sql<number>`(select count(*)::int from community_posts reply where reply.parent_id = community_posts.id and reply.created_at > ${at} and reply.hidden_at is null and reply.deleted_at is null and reply.held_at is null)`;
+    const reactions = sql<number>`(select count(*)::int from community_reactions reaction where reaction.post_id = community_posts.id and reaction.created_at > ${at})`;
+    const rows = await db
+      .select({ post: communityPosts, replies, reactions })
+      .from(communityPosts)
+      .where(
+        and(
+          isNull(communityPosts.parentId),
+          inArray(communityPosts.spaceId, spaceIds),
+          visibleSql,
+          gt(communityPosts.activityAt, since),
+          exclude
+            ? or(
+                isNull(communityPosts.authorId),
+                ne(communityPosts.authorId, exclude),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(
+        desc(
+          sql`${replies} * 2 + ${reactions} + case when ${communityPosts.createdAt} > ${at} then 1 else 0 end`,
+        ),
+        desc(communityPosts.activityAt),
+      )
+      .limit(limit);
+    return rows.map((row) => ({
+      ...row,
+      replies: Number(row.replies),
+      reactions: Number(row.reactions),
+    }));
+  }
+
+  /** Top posts as a digest or summary lists them, with addresses. */
+  async function digestList(
+    rows: Awaited<ReturnType<typeof topPosts>>,
+    slugOf: (spaceId: string) => { slug: string; name: string } | undefined,
+  ) {
+    const [{ path }, people] = await Promise.all([
+      settings(),
+      peopleById(rows.map((row) => row.post.authorId)),
+    ]);
+    return rows.map(({ post, replies, reactions }) => {
+      const space = slugOf(post.spaceId);
+      return {
+        id: post.id,
+        space: space?.name ?? "",
+        title: titleOf(post),
+        excerpt: communityExcerpt(post.body, 200),
+        author:
+          (post.authorId ? people.get(post.authorId)?.name : undefined) ??
+          "Former member",
+        replies,
+        reactions,
+        href: communityHref.post(path, space?.slug ?? "", post.id),
+      };
+    });
+  }
+
+  /** A draft as publishing needs it: its space's address and its words. */
+  async function readDraft(id: string) {
+    const [row] = await db
+      .select({ draft: communityDrafts, slug: communitySpaces.slug })
+      .from(communityDrafts)
+      .innerJoin(
+        communitySpaces,
+        eq(communitySpaces.id, communityDrafts.spaceId),
+      )
+      .where(eq(communityDrafts.id, id));
+    if (!row) throw fail(404, "That draft isn't here any more");
+    return { ...row.draft, slug: row.slug };
   }
 
   return {
     settings,
     scopeFor,
+
+    /** Whether the site can send email, once the newsletter is made. */
+    connect(more: { mailReady: () => Promise<boolean> }) {
+      mailReady = more.mailReady;
+    },
 
     /** What a community address shows, for the site's pages API. */
     async pageAt(path: string): Promise<{
@@ -874,13 +1489,14 @@ export function createCommunity(
 
     async overview(scope: CommunityScope): Promise<CommunityOverview> {
       const me = scope.person?.id;
-      const [{ path }, groups, visit] = await Promise.all([
+      const [{ path }, groups, visit, queue] = await Promise.all([
         settings(),
         db
           .select({ id: communityGroups.id, name: communityGroups.name })
           .from(communityGroups)
           .orderBy(asc(communityGroups.position), asc(communityGroups.name)),
         visitOf(me),
+        moderatesSomewhere(scope) ? queueCount(scope) : null,
       ]);
       const unread = new Map<string, number>();
       let freshCount = 0;
@@ -938,18 +1554,16 @@ export function createCommunity(
           type: space.row.type as AdminSpace["type"],
           groupId: space.row.groupId,
           open: space.open,
-          lock: space.open
-            ? null
-            : spaceLockText(space.access, {
-                signedIn: !!scope.person,
-                courseTitle: space.courseTitle,
-              }),
+          lock: space.open ? null : lockOf(scope, space),
           canPost: space.canPost,
+          postNote: space.open ? space.muted : null,
           moderator: space.moderator,
           unread: unread.get(space.row.id) ?? 0,
+          slowModeSeconds: space.row.slowModeSeconds,
         })),
         freshCount,
         lastVisitAt: iso(visit?.previousAt),
+        queue,
       };
     },
 
@@ -961,7 +1575,9 @@ export function createCommunity(
       const ids = space ? [space.row.id] : scope.openIds;
       if (!ids.length) return { posts: [], pinned: [], next: null };
       const at = now();
-      const shows = space?.moderator ? moderatorSees(at) : visibleSql;
+      const shows = space?.moderator
+        ? moderatorSees(at)
+        : or(visibleSql, ownHeldSql(scope.person?.id));
       const base = and(
         isNull(communityPosts.parentId),
         inArray(communityPosts.spaceId, ids),
@@ -1016,7 +1632,9 @@ export function createCommunity(
         .where(
           and(
             eq(communityPosts.parentId, post.id),
-            space.moderator ? moderatorSees(at) : visibleSql,
+            space.moderator
+              ? moderatorSees(at)
+              : or(visibleSql, ownHeldSql(me?.id)),
           ),
         )
         .orderBy(asc(communityPosts.createdAt), asc(communityPosts.id))
@@ -1039,7 +1657,13 @@ export function createCommunity(
       const writable = !!me && !scope.readOnly;
       const mine = (row: PostRow) => !!me && row.authorId === me.id;
       const closed = !!post.closedAt;
-      const canReply = writable && space.open && (!closed || space.moderator);
+      const held = !!post.heldAt;
+      const canReply =
+        writable &&
+        space.open &&
+        !space.muted &&
+        !held &&
+        (!closed || space.moderator);
       const byId = new Map(replyRows.map((row) => [row.id, row]));
       const replies = replyRows.map((row): CommunityReply => {
         const quoted = row.quoteId ? byId.get(row.quoteId) : undefined;
@@ -1082,7 +1706,7 @@ export function createCommunity(
               writable && (mine(row) || space.moderator) && !row.deletedAt,
             moderate: writable && space.moderator,
           },
-          removed: space.moderator ? removedOf(row) : null,
+          removed: removedFor(scope, row, space.moderator),
         };
       });
       return {
@@ -1110,9 +1734,13 @@ export function createCommunity(
             ? "Sign in to reply."
             : scope.readOnly
               ? "This account can read the community but not post in it."
-              : closed
-                ? "This post is closed to new replies."
-                : "You can't reply here.",
+              : space.muted
+                ? space.muted
+                : held
+                  ? "This post is waiting for a moderator. Replies open once it's approved."
+                  : closed
+                    ? "This post is closed to new replies."
+                    : "You can't reply here.",
       };
     },
 
@@ -1180,12 +1808,7 @@ export function createCommunity(
           return {
             postId: post.parentId ?? post.id,
             replyId: post.parentId ? post.id : null,
-            space: {
-              id: spaceId,
-              slug: space?.row.slug ?? "",
-              name: space?.row.name ?? "",
-              emoji: space?.row.emoji ?? "",
-            },
+            space: spaceRef(spaceId, space),
             title: post.parentId
               ? threadTitle || communityExcerpt(threadBody ?? "", 80)
               : post.title || communityExcerpt(post.body, 80),
@@ -1298,6 +1921,7 @@ export function createCommunity(
     ) {
       const me = signedIn(scope);
       const space = openSpace(scope, slug);
+      if (!scope.readOnly) assertUnmuted(space);
       if (!space.canPost)
         throw fail(
           403,
@@ -1307,7 +1931,11 @@ export function createCommunity(
         );
       if (space.row.type !== "discussion" && !input.title)
         throw fail(400, "Give the post a title");
-      const readers = await mentionPlan(scope, space, input.body);
+      await assertNotSlowed(me, space);
+      const held = await holds(me, space);
+      const readers = await mentionPlan(scope, space, input.body, {
+        budget: !held,
+      });
       const link = input.link ? await preview(input.link) : null;
       const at = now();
       const [post] = await db
@@ -1320,6 +1948,7 @@ export function createCommunity(
           body: input.body,
           link,
           question: space.row.type !== "announcements" && input.question,
+          heldAt: held ? at : null,
           activityAt: at,
           createdAt: at,
           updatedAt: at,
@@ -1327,8 +1956,9 @@ export function createCommunity(
         .returning();
       if (!post) throw new Error("The new post wasn't returned");
       await markRead(me.id, post.id);
-      await recordMentions(scope, post, post.id, readers);
-      return { id: post.id, space: space.row.slug };
+      // A held post tells no one until a moderator approves it.
+      if (!held) await announce(scope, space, post, post, readers);
+      return { id: post.id, space: space.row.slug, held };
     },
 
     async edit(
@@ -1405,7 +2035,9 @@ export function createCommunity(
           .returning();
       });
       if (!updated) throw notFound();
-      await recordMentions(scope, updated, thread.id, readers);
+      // A held post's mentions are told when a moderator approves it.
+      if (!updated.heldAt && !thread.heldAt)
+        await recordMentions(me.id, updated, thread.id, readers);
       return { id: post.id, editedAt: iso(updated.editedAt) };
     },
 
@@ -1418,15 +2050,22 @@ export function createCommunity(
       const { post, space } = await seenPost(scope, postId);
       if (post.parentId) throw fail(400, "Reply to the post, not to a reply");
       if (removedNow(post)) throw fail(409, "This post was removed");
+      if (post.heldAt)
+        throw fail(409, "This post is waiting for a moderator to approve it");
+      if (!scope.readOnly) assertUnmuted(space);
       if (post.closedAt && !space.moderator)
         throw fail(409, "This post is closed to new replies");
+      await assertNotSlowed(me, space);
+      const held = await holds(me, space);
       let quoted: PostRow | null = null;
       if (input.quoteId) {
         quoted = await findPost(input.quoteId);
         if (!quoted || quoted.parentId !== post.id || removedNow(quoted))
           throw fail(400, "The reply you quoted isn't in this thread any more");
       }
-      let readers = await mentionPlan(scope, space, input.body);
+      let readers = await mentionPlan(scope, space, input.body, {
+        budget: !held,
+      });
       const at = now();
       const [reply] = await db.transaction(async (tx) => {
         // The post as it is now, locked, so a move can't happen between
@@ -1452,15 +2091,18 @@ export function createCommunity(
             quoteId: quoted?.id ?? null,
             authorId: me.id,
             body: input.body,
+            heldAt: held ? at : null,
             activityAt: at,
             createdAt: at,
             updatedAt: at,
           })
           .returning();
-        await tx
-          .update(communityPosts)
-          .set({ activityAt: at })
-          .where(eq(communityPosts.id, parent.id));
+        // A held reply moves the thread on when it's approved.
+        if (!held)
+          await tx
+            .update(communityPosts)
+            .set({ activityAt: at })
+            .where(eq(communityPosts.id, parent.id));
         return made;
       });
       if (!reply) throw new Error("The new reply wasn't returned");
@@ -1469,25 +2111,8 @@ export function createCommunity(
       if (into !== space)
         readers = await mentionPlan(scope, into, input.body, { budget: false });
       await markRead(me.id, post.id);
-      const mentioned = await recordMentions(scope, reply, post.id, readers);
-      // The post's author, and the author of the reply quoted: once each,
-      // and not when the reply mentions them (that's its own notification).
-      const told = new Set<string>([me.id, ...mentioned]);
-      const replies: Parameters<typeof notify>[0] = [];
-      for (const userId of [post.authorId, quoted?.authorId]) {
-        if (!userId || told.has(userId)) continue;
-        told.add(userId);
-        if (await readsSpace(scope, userId, into))
-          replies.push({
-            userId,
-            kind: "reply",
-            postId: reply.id,
-            threadId: post.id,
-            actorId: me.id,
-          });
-      }
-      await notify(replies);
-      return { id: reply.id, postId: post.id };
+      if (!held) await announce(scope, into, reply, post, readers);
+      return { id: reply.id, postId: post.id, held };
     },
 
     async react(
@@ -1500,6 +2125,9 @@ export function createCommunity(
       const { post, thread, space } = await seenPost(scope, postId);
       if (removedNow(post) || removedNow(thread))
         throw fail(409, "This was removed");
+      if (post.heldAt || thread.heldAt)
+        throw fail(409, "This is waiting for a moderator to approve it");
+      assertUnmuted(space);
       if (!on) {
         await db
           .delete(communityReactions)
@@ -1526,6 +2154,8 @@ export function createCommunity(
           added.length &&
           post.authorId &&
           post.authorId !== me.id &&
+          (await spaceLevels(space.row.id, [post.authorId]))(post.authorId)
+            .app !== "none" &&
           (await readsSpace(scope, post.authorId, space))
         ) {
           const at = now();
@@ -1683,9 +2313,15 @@ export function createCommunity(
         .update(communityPosts)
         .set({ ...set, updatedAt: at })
         .where(eq(communityPosts.id, post.id));
-      return {
-        asModerator: space.moderator && !(action === "delete" && author),
-      };
+      const asModerator = space.moderator && !(action === "delete" && author);
+      // A moderator taking someone's post down settles its reports, and
+      // tells its author and the people who reported it.
+      if (asModerator && (action === "hide" || action === "delete")) {
+        const outcome = action === "hide" ? "hidden" : "deleted";
+        await settleReports(post, thread, outcome, me.id);
+        await tellOutcome(post.authorId, post, thread, outcome, me.id);
+      }
+      return { asModerator };
     },
 
     /**
@@ -1731,48 +2367,795 @@ export function createCommunity(
 
     moderatesAnywhere: moderatesSomewhere,
 
+    /* Part A2: held posts ------------------------------------------------- */
+
+    /**
+     * Approves a held post or reply: it goes live, the thread moves on, and
+     * the people it's about are told, as if it had just been written.
+     */
+    async approve(scope: CommunityScope, postId: string) {
+      const { me, post, thread, space } = await moderatedPost(
+        scope,
+        postId,
+        "approve",
+        "Only this space's moderators can approve posts",
+      );
+      if (removedNow(post)) throw fail(409, "This was removed");
+      if (!post.heldAt) return { asModerator: true };
+      if (post.parentId && thread.heldAt)
+        throw fail(409, "Approve the post this reply is on first");
+      const at = now();
+      const [live] = await db
+        .update(communityPosts)
+        .set({ heldAt: null, activityAt: at, updatedAt: at })
+        .where(
+          and(eq(communityPosts.id, post.id), isNotNull(communityPosts.heldAt)),
+        )
+        .returning();
+      if (!live) return { asModerator: true };
+      if (post.parentId)
+        await db
+          .update(communityPosts)
+          .set({ activityAt: at })
+          .where(eq(communityPosts.id, thread.id));
+      const readers = live.authorId
+        ? await mentionPlan(scope, space, live.body, {
+            budget: false,
+            actorId: live.authorId,
+          })
+        : [];
+      await announce(
+        scope,
+        space,
+        live,
+        post.parentId ? thread : live,
+        readers,
+      );
+      await tellOutcome(live.authorId, live, thread, "approved", me.id);
+      return { asModerator: true };
+    },
+
+    /** Declines a held post or reply: deleted (restorable for 30 days), its author told. */
+    async decline(scope: CommunityScope, postId: string) {
+      const { me, post, thread } = await moderatedPost(
+        scope,
+        postId,
+        "decline",
+        "Only this space's moderators can decline posts",
+      );
+      if (!post.heldAt || post.deletedAt) return { asModerator: true };
+      const at = now();
+      await db
+        .update(communityPosts)
+        .set({ deletedAt: at, deletedBy: me.id, updatedAt: at })
+        .where(eq(communityPosts.id, post.id));
+      await settleReports(post, thread, "deleted", me.id);
+      await tellOutcome(post.authorId, post, thread, "declined", me.id);
+      return { asModerator: true };
+    },
+
+    /* Part A2: a member's settings ---------------------------------------- */
+
+    async preferences(scope: CommunityScope): Promise<CommunityPreferences> {
+      const me = signedIn(scope);
+      const open = scope.spaces.filter((space) => space.open);
+      const [{ path }, [saved], levels, ready, [suppressed]] =
+        await Promise.all([
+          settings(),
+          db
+            .select()
+            .from(communityMemberSettings)
+            .where(eq(communityMemberSettings.userId, me.id)),
+          spaceLevelsOf(me.id),
+          mailReady(),
+          db
+            .select({ email: schema.newsletterSuppressions.email })
+            .from(schema.newsletterSuppressions)
+            .where(
+              eq(schema.newsletterSuppressions.email, me.email.toLowerCase()),
+            )
+            .limit(1),
+        ]);
+      return {
+        path,
+        readOnly: scope.readOnly,
+        email: saved
+          ? {
+              digest: saved.digest as CommunityPreferences["email"]["digest"],
+              mentionEmails: saved.mentionEmails,
+              replyEmails: saved.replyEmails,
+            }
+          : defaultCommunityEmailSettings,
+        spaces: open.map((space) => ({
+          ...spaceRef(space.row.id, space),
+          app: levels.get(space.row.id)?.app ?? "mentions",
+          email: levels.get(space.row.id)?.email ?? "mentions",
+        })),
+        sending: ready,
+        suppressed: !!suppressed,
+      };
+    },
+
+    async savePreferences(
+      scope: CommunityScope,
+      input: CommunityPreferencesInput,
+    ) {
+      const me = signedIn(scope);
+      const at = now();
+      if (input.email) {
+        const [saved] = await db
+          .select()
+          .from(communityMemberSettings)
+          .where(eq(communityMemberSettings.userId, me.id));
+        const next = {
+          ...(saved
+            ? {
+                digest: saved.digest,
+                mentionEmails: saved.mentionEmails,
+                replyEmails: saved.replyEmails,
+              }
+            : defaultCommunityEmailSettings),
+          ...input.email,
+        };
+        await db
+          .insert(communityMemberSettings)
+          .values({ userId: me.id, ...next, updatedAt: at })
+          .onConflictDoUpdate({
+            target: communityMemberSettings.userId,
+            set: { ...next, updatedAt: at },
+          });
+      }
+      if (input.spaces?.length) {
+        const levels = await spaceLevelsOf(me.id);
+        for (const change of input.spaces) {
+          const space = scope.byId.get(change.id);
+          if (!space?.open)
+            throw fail(400, "That space isn't one you can read");
+          const next = {
+            app: change.app ?? levels.get(change.id)?.app ?? "mentions",
+            email: change.email ?? levels.get(change.id)?.email ?? "mentions",
+          };
+          await db
+            .insert(communitySpaceSettings)
+            .values({
+              userId: me.id,
+              spaceId: change.id,
+              ...next,
+              updatedAt: at,
+            })
+            .onConflictDoUpdate({
+              target: [
+                communitySpaceSettings.userId,
+                communitySpaceSettings.spaceId,
+              ],
+              set: { ...next, updatedAt: at },
+            });
+        }
+      }
+    },
+
+    /**
+     * Turns one kind of community email off for a member, from an email's
+     * one-click link: the digest, mention or reply emails, or one space's
+     * new posts (back to replies and mentions). Returns what it turned off.
+     */
+    async turnOff(userId: string, topic: CommunityEmailTopic) {
+      const at = now();
+      if (topic.startsWith("space:")) {
+        const spaceId = topic.slice("space:".length);
+        const [space] = await db
+          .select({ name: communitySpaces.name })
+          .from(communitySpaces)
+          .where(eq(communitySpaces.id, spaceId));
+        if (space)
+          await db
+            .insert(communitySpaceSettings)
+            .values({
+              userId,
+              spaceId,
+              app: "mentions",
+              email: "mentions",
+              updatedAt: at,
+            })
+            .onConflictDoUpdate({
+              target: [
+                communitySpaceSettings.userId,
+                communitySpaceSettings.spaceId,
+              ],
+              set: {
+                email: sql`case when ${communitySpaceSettings.email} = 'all' then 'mentions' else ${communitySpaceSettings.email} end`,
+                updatedAt: at,
+              },
+            });
+        return communityEmailTopicSentence(topic, space?.name);
+      }
+      const change =
+        topic === "digest"
+          ? { digest: "off" }
+          : topic === "mention"
+            ? { mentionEmails: false }
+            : { replyEmails: false };
+      await db
+        .insert(communityMemberSettings)
+        .values({
+          userId,
+          ...defaultCommunityEmailSettings,
+          ...change,
+          updatedAt: at,
+        })
+        .onConflictDoUpdate({
+          target: communityMemberSettings.userId,
+          set: { ...change, updatedAt: at },
+        });
+      return communityEmailTopicSentence(topic);
+    },
+
+    /* Part A2: reports ---------------------------------------------------- */
+
+    /**
+     * Reports a post or reply to its space's moderators, once per person
+     * while it's open. A space with no moderator of its own sends it
+     * straight to admins.
+     */
+    async report(
+      scope: CommunityScope,
+      postId: string,
+      input: { reason: CommunityReportReason; note: string },
+    ) {
+      const me = signedIn(scope);
+      if (scope.readOnly)
+        throw fail(
+          403,
+          "This account can read the community but not report posts",
+        );
+      const { post, thread } = await seenPost(scope, postId);
+      if (post.authorId === me.id)
+        throw fail(
+          400,
+          "You can't report your own post. Edit or delete it instead.",
+        );
+      if (removedNow(post))
+        throw fail(409, "A moderator already took this down");
+      const [recent] = await db
+        .select({ count: count() })
+        .from(communityReports)
+        .where(
+          and(
+            eq(communityReports.reporterId, me.id),
+            gt(
+              communityReports.createdAt,
+              new Date(now().getTime() - 60 * 60_000),
+            ),
+          ),
+        );
+      if (Number(recent?.count ?? 0) >= communityReportLimits.perHour)
+        throw fail(
+          429,
+          "You've reported a lot in the last hour. Try again later.",
+        );
+      const ownModerator = scope.moderators.some(
+        (row) => row.spaceId === thread.spaceId || row.spaceId === null,
+      );
+      const at = now();
+      const made = await db
+        .insert(communityReports)
+        .values({
+          id: crypto.randomUUID(),
+          postId: post.id,
+          reporterId: me.id,
+          reason: input.reason,
+          note: input.note,
+          escalatedAt: ownModerator ? null : at,
+          createdAt: at,
+        })
+        .onConflictDoNothing()
+        .returning({ id: communityReports.id });
+      return { already: !made.length };
+    },
+
+    /** Leaves a reported post up: its reports close as dismissed, reporters told. */
+    async dismissReports(scope: CommunityScope, postId: string) {
+      const { me, post, thread } = await moderatedPost(
+        scope,
+        postId,
+        "dismiss",
+        "Only this space's moderators can work its reports",
+      );
+      const settled = await settleReports(post, thread, "dismissed", me.id);
+      if (!settled) throw fail(409, "Those reports were already handled");
+      return { asModerator: true };
+    },
+
+    /**
+     * The queue for the spaces this person moderates: reported posts, one
+     * item per post with its reasons and notes, and held posts; escalated
+     * ones first, then the oldest. With the mutes they can lift.
+     */
+    async queue(scope: CommunityScope): Promise<CommunityQueue> {
+      const me = signedIn(scope);
+      const spaceIds = moderatedIds(scope);
+      if (!spaceIds.length)
+        throw fail(403, "Only moderators and admins have a moderation queue");
+      const everywhere = moderatesAll(scope);
+      const [{ reports, held }, { path, escalateHours }, mutes] =
+        await Promise.all([
+          waiting(spaceIds),
+          settings(),
+          db
+            .select({ mute: communityMutes, name: users.name })
+            .from(communityMutes)
+            .innerJoin(users, eq(users.id, communityMutes.userId))
+            .where(
+              and(
+                or(
+                  isNull(communityMutes.until),
+                  gt(communityMutes.until, now()),
+                ),
+                everywhere
+                  ? undefined
+                  : inArray(communityMutes.spaceId, spaceIds),
+              ),
+            )
+            .orderBy(desc(communityMutes.createdAt))
+            .limit(200),
+        ]);
+      const byPost = new Map<string, typeof reports>();
+      for (const row of reports) {
+        const list = byPost.get(row.post.id) ?? [];
+        list.push(row);
+        byPost.set(row.post.id, list);
+      }
+      const threadIds = [
+        ...new Set(
+          [...reports.map((row) => row.post), ...held]
+            .map((post) => post.parentId)
+            .filter((id): id is string => !!id),
+        ),
+      ];
+      const [threads, people] = await Promise.all([
+        threadIds.length
+          ? db
+              .select()
+              .from(communityPosts)
+              .where(inArray(communityPosts.id, threadIds))
+          : [],
+        peopleById([
+          ...reports.map((row) => row.post.authorId),
+          ...held.map((p) => p.authorId),
+        ]),
+      ]);
+      const threadOf = new Map(threads.map((row) => [row.id, row]));
+      const cutoff = now().getTime() - escalateHours * 60 * 60_000;
+      const itemOf = (post: PostRow) => {
+        const top = post.parentId ? threadOf.get(post.parentId) : post;
+        const space = scope.byId.get(top?.spaceId ?? post.spaceId);
+        const author = post.authorId ? people.get(post.authorId) : undefined;
+        return {
+          id: post.id,
+          threadId: top?.id ?? post.id,
+          reply: !!post.parentId,
+          href: communityHref.post(
+            path,
+            space?.row.slug ?? "",
+            top?.id ?? post.id,
+            post.parentId ? post.id : undefined,
+          ),
+          space: spaceRef(space?.row.id ?? post.spaceId, space),
+          title: top ? titleOf(top) : "",
+          body: post.body,
+          author: (({ id, name, role }) => ({ id, name, role }))(
+            authorOf(scope, author, space?.row.id ?? post.spaceId),
+          ),
+          createdAt: post.createdAt.toISOString(),
+          removed: removedOf(post),
+        };
+      };
+      const items: (CommunityQueueItem & { since: number })[] = [];
+      for (const rows of byPost.values()) {
+        const first = rows[0];
+        if (!first) continue;
+        const reasons = new Map<CommunityReportReason, number>();
+        for (const { report } of rows)
+          reasons.set(
+            report.reason as CommunityReportReason,
+            (reasons.get(report.reason as CommunityReportReason) ?? 0) + 1,
+          );
+        const firstAt = first.report.createdAt;
+        items.push({
+          kind: "report",
+          post: itemOf(first.post),
+          reports: {
+            count: rows.length,
+            reasons: [...reasons].map(([reason, n]) => ({ reason, count: n })),
+            notes: rows
+              .map(({ report }) => report.note)
+              .filter(Boolean)
+              .slice(0, 5),
+            firstAt: firstAt.toISOString(),
+            escalated:
+              rows.some(({ report }) => !!report.escalatedAt) ||
+              firstAt.getTime() < cutoff,
+          },
+          since: firstAt.getTime(),
+        });
+      }
+      for (const post of held)
+        items.push({
+          kind: "held",
+          post: itemOf(post),
+          reports: null,
+          since: post.heldAt?.getTime() ?? post.createdAt.getTime(),
+        });
+      items.sort(
+        (a, b) =>
+          Number(!!b.reports?.escalated) - Number(!!a.reports?.escalated) ||
+          a.since - b.since,
+      );
+      return {
+        items: items.slice(0, 100).map(({ since: _since, ...item }) => item),
+        mutes: mutes.map(({ mute, name }) => {
+          const space = mute.spaceId ? scope.byId.get(mute.spaceId) : null;
+          return {
+            id: mute.id,
+            userId: mute.userId,
+            name,
+            space: space ? spaceRef(space.row.id, space) : null,
+            until: iso(mute.until),
+            reason: mute.reason,
+            createdAt: mute.createdAt.toISOString(),
+          };
+        }),
+        spaces: scope.spaces
+          .filter((space) => spaceIds.includes(space.row.id))
+          .map((space) => spaceRef(space.row.id, space)),
+        everywhere,
+        admin: me.role === "admin",
+      };
+    },
+
+    /* Part A2: mutes and bans --------------------------------------------- */
+
+    /**
+     * Mutes a member in one space (its moderators) or every space (a
+     * moderator of all, or an admin), for some days or until unmuted. They
+     * still read. A new mute replaces one already there.
+     */
+    async mute(
+      scope: CommunityScope,
+      input: {
+        userId: string;
+        spaceId: string | null;
+        days: number | null;
+        reason: string;
+      },
+    ) {
+      const me = signedIn(scope);
+      const details = {
+        userId: input.userId,
+        spaceId: input.spaceId,
+        action: "mute",
+      };
+      if (input.spaceId) {
+        const space = scope.byId.get(input.spaceId);
+        if (!space?.moderator)
+          throw new CommunityRefusal(
+            "Only this space's moderators can mute people in it",
+            details,
+          );
+      } else if (!moderatesAll(scope))
+        throw new CommunityRefusal(
+          "Only admins and moderators of every space can mute someone everywhere",
+          details,
+        );
+      if (input.userId === me.id) throw fail(400, "You can't mute yourself");
+      const [target] = await db
+        .select({ id: users.id, role: users.role })
+        .from(users)
+        .where(eq(users.id, input.userId));
+      if (!target) throw fail(404, "That account isn't here any more");
+      if (target.role === "admin") throw fail(409, "Admins can't be muted");
+      if (
+        scope.moderators.some(
+          (row) =>
+            row.userId === target.id &&
+            (row.spaceId === null || row.spaceId === input.spaceId),
+        )
+      )
+        throw fail(
+          409,
+          "They moderate there. An admin can change that in Admin → Community.",
+        );
+      const at = now();
+      const until = input.days
+        ? new Date(at.getTime() + input.days * 24 * 60 * 60_000)
+        : null;
+      const id = crypto.randomUUID();
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(communityMutes)
+          .where(
+            and(
+              eq(communityMutes.userId, target.id),
+              input.spaceId
+                ? eq(communityMutes.spaceId, input.spaceId)
+                : isNull(communityMutes.spaceId),
+            ),
+          );
+        await tx.insert(communityMutes).values({
+          id,
+          userId: target.id,
+          spaceId: input.spaceId,
+          until,
+          reason: input.reason,
+          byId: me.id,
+          createdAt: at,
+        });
+      });
+      return { id, until: iso(until) };
+    },
+
+    async unmute(scope: CommunityScope, muteId: string) {
+      signedIn(scope);
+      const [mute] = await db
+        .select()
+        .from(communityMutes)
+        .where(eq(communityMutes.id, muteId));
+      if (!mute) throw fail(404, "That mute isn't here any more");
+      const details = {
+        userId: mute.userId,
+        spaceId: mute.spaceId,
+        action: "unmute",
+      };
+      const allowed = mute.spaceId
+        ? !!scope.byId.get(mute.spaceId)?.moderator
+        : moderatesAll(scope);
+      if (!allowed)
+        throw new CommunityRefusal(
+          "Only the moderators who could mute them can unmute them",
+          details,
+        );
+      await db.delete(communityMutes).where(eq(communityMutes.id, muteId));
+      return { userId: mute.userId, spaceId: mute.spaceId };
+    },
+
+    /**
+     * Bans an account from the community (admins only): every space closes
+     * to it, and it stops moderating. Its plan, orders and courses are
+     * untouched; that's the owner's call, made elsewhere.
+     */
+    async ban(
+      actorId: string,
+      input: { userId?: string; email?: string; reason: string },
+    ) {
+      const [target] = await db
+        .select({ id: users.id, role: users.role })
+        .from(users)
+        .where(
+          input.userId
+            ? eq(users.id, input.userId)
+            : eq(users.email, input.email ?? ""),
+        );
+      if (!target) throw fail(404, "No account has that email");
+      if (target.id === actorId) throw fail(400, "You can't ban yourself");
+      if (target.role === "admin")
+        throw fail(409, "Admins can't be banned. Change their role first.");
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(communityBans)
+          .values({
+            userId: target.id,
+            reason: input.reason,
+            byId: actorId,
+            createdAt: now(),
+          })
+          .onConflictDoNothing();
+        await tx
+          .delete(communityModerators)
+          .where(eq(communityModerators.userId, target.id));
+      });
+      return { userId: target.id };
+    },
+
+    async unban(userId: string) {
+      const [row] = await db
+        .delete(communityBans)
+        .where(eq(communityBans.userId, userId))
+        .returning({ userId: communityBans.userId });
+      if (!row) throw fail(404, "They aren't banned");
+    },
+
+    /* Part A2: agents' drafts --------------------------------------------- */
+
+    /** Keeps a post an agent drafted, for an admin to publish as their own. */
+    async createDraft(
+      actorId: string,
+      input: { space: string; title: string; body: string; question: boolean },
+    ) {
+      const [space] = await db
+        .select()
+        .from(communitySpaces)
+        .where(eq(communitySpaces.slug, input.space));
+      if (!space) throw fail(404, "There's no space at that address");
+      if (space.type !== "discussion" && !input.title)
+        throw fail(400, "Give the post a title: this space's posts need one");
+      const [{ count: drafts = 0 } = {}] = await db
+        .select({ count: count() })
+        .from(communityDrafts);
+      if (Number(drafts) >= 50)
+        throw fail(
+          409,
+          "There are 50 drafts waiting. Publish or discard some in Admin → Community first.",
+        );
+      const at = now();
+      const [row] = await db
+        .insert(communityDrafts)
+        .values({
+          id: crypto.randomUUID(),
+          spaceId: space.id,
+          title: input.title,
+          body: input.body,
+          question: space.type !== "announcements" && input.question,
+          createdBy: actorId,
+          createdAt: at,
+          updatedAt: at,
+        })
+        .returning({ id: communityDrafts.id });
+      if (!row) throw new Error("The new draft wasn't returned");
+      return { id: row.id, space: space.slug, spaceName: space.name };
+    },
+
+    async discardDraft(id: string) {
+      const [row] = await db
+        .delete(communityDrafts)
+        .where(eq(communityDrafts.id, id))
+        .returning({ id: communityDrafts.id });
+      if (!row) throw fail(404, "That draft isn't here any more");
+    },
+
+    /**
+     * Takes a draft to publish: it's gone once taken, so two admins
+     * publishing at once make one post. `putBack` returns it if the post
+     * couldn't be made.
+     */
+    async takeDraft(id: string) {
+      const draft = await readDraft(id);
+      const [taken] = await db
+        .delete(communityDrafts)
+        .where(eq(communityDrafts.id, id))
+        .returning();
+      if (!taken) throw fail(404, "That draft isn't here any more");
+      return {
+        ...draft,
+        putBack: () =>
+          db.insert(communityDrafts).values(taken).onConflictDoNothing(),
+      };
+    },
+
+    /** Whether a post has reports still waiting for a moderator. */
+    async hasOpenReports(postId: string) {
+      const [row] = await db
+        .select({ id: communityReports.id })
+        .from(communityReports)
+        .where(
+          and(
+            eq(communityReports.postId, postId),
+            eq(communityReports.status, "open"),
+          ),
+        )
+        .limit(1);
+      return !!row;
+    },
+
+    /* Part A2: the week and the digest ------------------------------------ */
+
+    /**
+     * What happened in the community in the last seven days, across every
+     * space (for admins' agents): real counts and the most active posts.
+     */
+    async week(): Promise<CommunityWeek> {
+      const to = now();
+      const from = new Date(to.getTime() - 7 * 24 * 60 * 60_000);
+      const spaces = await db.select().from(communitySpaces);
+      const ids = spaces.map((space) => space.id);
+      const bySpace = new Map(spaces.map((space) => [space.id, space]));
+      const p = communityPosts;
+      const [[made], [active], [voices], top, waitingNow] = await Promise.all([
+        db
+          .select({
+            posts: sql<number>`count(*) filter (where ${p.parentId} is null)::int`,
+            replies: sql<number>`count(*) filter (where ${p.parentId} is not null)::int`,
+          })
+          .from(p)
+          .where(and(gt(p.createdAt, from), visibleSql)),
+        db
+          .execute<{ count: number }>(sql`
+          select count(distinct user_id)::int as count from (
+            select ${p.authorId} as user_id from ${p} where ${p.createdAt} > ${from} and ${p.authorId} is not null and ${p.heldAt} is null
+            union
+            select ${communityReactions.userId} from ${communityReactions} where ${communityReactions.createdAt} > ${from}
+          ) as active`)
+          .then((result) => result.rows),
+        db
+          .execute<{ count: number }>(sql`
+          select count(*)::int as count from (
+            select ${p.authorId} from ${p} where ${p.authorId} is not null and ${p.heldAt} is null
+            group by ${p.authorId} having min(${p.createdAt}) > ${from}
+          ) as voices`)
+          .then((result) => result.rows),
+        topPosts(ids, from),
+        waiting(ids),
+      ]);
+      return {
+        from: from.toISOString(),
+        to: to.toISOString(),
+        posts: Number(made?.posts ?? 0),
+        replies: Number(made?.replies ?? 0),
+        active: Number(active?.count ?? 0),
+        newVoices: Number(voices?.count ?? 0),
+        top: await digestList(top, (id) => bySpace.get(id)),
+        open: {
+          reports: new Set(waitingNow.reports.map((row) => row.post.id)).size,
+          held: waitingNow.held.length,
+        },
+      };
+    },
+
+    /** Community numbers for Analytics (part A2). */
+    analytics: () => communityAnalytics(db, now()),
+
+    /**
+     * A member's digest since `since`: the most active posts in the spaces
+     * they can read, not their own. Empty when there's nothing to show.
+     */
+    async digestFor(scope: CommunityScope, since: Date) {
+      const rows = await topPosts(scope.openIds, since, {
+        exclude: scope.person?.id,
+      });
+      return digestList(rows, (id) => {
+        const space = scope.byId.get(id);
+        return space
+          ? { slug: space.row.slug, name: space.row.name }
+          : undefined;
+      });
+    },
+
     /* The bell ------------------------------------------------------------ */
 
     async notifications(
       scope: CommunityScope,
     ): Promise<CommunityNotifications> {
       const me = signedIn(scope);
-      const thread = alias(communityPosts, "thread");
-      const shown = and(
-        eq(communityNotifications.userId, me.id),
-        isNull(communityPosts.hiddenAt),
-        isNull(communityPosts.deletedAt),
-        isNull(thread.hiddenAt),
-        isNull(thread.deletedAt),
-        scope.openIds.length
-          ? inArray(thread.spaceId, scope.openIds)
-          : sql`false`,
-      );
+      const n = communityNotifications;
+      const { thread, setting, where } = bellRows(scope, me.id);
       const [rows, [unread], { path }] = await Promise.all([
         db
-          .select({
-            note: communityNotifications,
-            post: communityPosts,
-            thread,
-          })
-          .from(communityNotifications)
-          .innerJoin(
-            communityPosts,
-            eq(communityPosts.id, communityNotifications.postId),
+          .select({ note: n, post: communityPosts, thread })
+          .from(n)
+          .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
+          .innerJoin(thread, eq(thread.id, n.threadId))
+          .leftJoin(
+            setting,
+            and(
+              eq(setting.userId, n.userId),
+              eq(setting.spaceId, thread.spaceId),
+            ),
           )
-          .innerJoin(thread, eq(thread.id, communityNotifications.threadId))
-          .where(shown)
-          .orderBy(desc(communityNotifications.updatedAt))
+          .where(where)
+          .orderBy(desc(n.updatedAt))
           .limit(communityLimits.notifications),
         db
           .select({ count: count() })
-          .from(communityNotifications)
-          .innerJoin(
-            communityPosts,
-            eq(communityPosts.id, communityNotifications.postId),
+          .from(n)
+          .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
+          .innerJoin(thread, eq(thread.id, n.threadId))
+          .leftJoin(
+            setting,
+            and(
+              eq(setting.userId, n.userId),
+              eq(setting.spaceId, thread.spaceId),
+            ),
           )
-          .innerJoin(thread, eq(thread.id, communityNotifications.threadId))
-          .where(and(shown, isNull(communityNotifications.readAt))),
+          .where(and(where, isNull(n.readAt))),
         settings(),
       ]);
       const people = await peopleById(
@@ -1782,26 +3165,40 @@ export function createCommunity(
       return {
         notifications: rows.map(({ note, post, thread: top }) => {
           const space = scope.byId.get(top.spaceId);
+          const detail = (note.detail ?? null) as CommunityOutcome | null;
+          // Where a post that's no longer up was: its space.
+          const gone =
+            note.kind === "outcome" &&
+            detail !== "approved" &&
+            detail !== "report_dismissed";
           return {
             id: note.id,
             kind: note.kind as CommunityNotification["kind"],
+            detail: note.kind === "outcome" ? detail : null,
+            space: space?.row.name ?? "",
             actors: note.actors
               .slice(0, 3)
               .map((id) => people.get(id)?.name ?? "Former member"),
             count: Math.max(1, note.actors.length),
             title: titleOf(top),
-            excerpt: communityExcerpt(post.body, 140),
-            href: communityHref.post(
-              path,
-              space?.row.slug ?? "",
-              top.id,
-              post.id === top.id ? undefined : post.id,
-            ),
+            // A report's outcome doesn't repeat someone else's words.
+            excerpt: detail?.startsWith("report_")
+              ? ""
+              : communityExcerpt(post.body, 140),
+            href: gone
+              ? communityHref.space(path, space?.row.slug ?? "")
+              : communityHref.post(
+                  path,
+                  space?.row.slug ?? "",
+                  top.id,
+                  post.id === top.id ? undefined : post.id,
+                ),
             read: !!note.readAt,
             at: note.updatedAt.toISOString(),
           };
         }),
         unread: Number(unread?.count ?? 0),
+        settings: communityHref.settings(path),
       };
     },
 
@@ -1809,26 +3206,21 @@ export function createCommunity(
     async unreadCount(scope: CommunityScope) {
       const me = signedIn(scope);
       if (!scope.openIds.length) return { unread: 0, active: false };
-      const thread = alias(communityPosts, "thread");
+      const n = communityNotifications;
+      const { thread, setting, where } = bellRows(scope, me.id);
       const [row] = await db
         .select({ count: count() })
-        .from(communityNotifications)
-        .innerJoin(
-          communityPosts,
-          eq(communityPosts.id, communityNotifications.postId),
-        )
-        .innerJoin(thread, eq(thread.id, communityNotifications.threadId))
-        .where(
+        .from(n)
+        .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
+        .innerJoin(thread, eq(thread.id, n.threadId))
+        .leftJoin(
+          setting,
           and(
-            eq(communityNotifications.userId, me.id),
-            isNull(communityNotifications.readAt),
-            isNull(communityPosts.hiddenAt),
-            isNull(communityPosts.deletedAt),
-            isNull(thread.hiddenAt),
-            isNull(thread.deletedAt),
-            inArray(thread.spaceId, scope.openIds),
+            eq(setting.userId, n.userId),
+            eq(setting.spaceId, thread.spaceId),
           ),
-        );
+        )
+        .where(and(where, isNull(n.readAt)));
       return { unread: Number(row?.count ?? 0), active: true };
     },
 
@@ -1857,6 +3249,8 @@ export function createCommunity(
         moderatorRows,
         courseRows,
         page,
+        banRows,
+        draftRows,
       ] = await Promise.all([
         settings({ fresh: true }),
         db
@@ -1892,8 +3286,38 @@ export function createCommunity(
           .select({ publishedAt: pages.publishedAt })
           .from(pages)
           .where(eq(pages.slug, communityPageSlug)),
+        db
+          .select({
+            ban: communityBans,
+            name: users.name,
+            email: users.email,
+          })
+          .from(communityBans)
+          .innerJoin(users, eq(users.id, communityBans.userId))
+          .orderBy(desc(communityBans.createdAt)),
+        db
+          .select({ draft: communityDrafts, author: users.name })
+          .from(communityDrafts)
+          .leftJoin(users, eq(users.id, communityDrafts.createdBy))
+          .orderBy(desc(communityDrafts.createdAt)),
       ]);
       const titles = new Map(courseRows.map((row) => [row.id, row.title]));
+      const { reports, held } = await waiting(spaceRows.map((row) => row.id));
+      const cutoff = now().getTime() - saved.escalateHours * 60 * 60_000;
+      const reported = new Map<string, boolean>();
+      for (const { report, post } of reports)
+        reported.set(
+          post.id,
+          (reported.get(post.id) ?? false) ||
+            !!report.escalatedAt ||
+            report.createdAt.getTime() < cutoff,
+        );
+      const spaceRef = new Map(
+        spaceRows.map((row) => [
+          row.id,
+          { id: row.id, slug: row.slug, name: row.name, emoji: row.emoji },
+        ]),
+      );
       return {
         settings: saved,
         groups,
@@ -1916,6 +3340,7 @@ export function createCommunity(
             posts: Number(
               counts.find((each) => each.spaceId === row.id)?.count ?? 0,
             ),
+            slowModeSeconds: row.slowModeSeconds,
           };
         }),
         moderators: moderatorRows.map(
@@ -1930,6 +3355,34 @@ export function createCommunity(
           : page[0].publishedAt
             ? "published"
             : "draft",
+        bans: banRows.map(({ ban, name, email }) => ({
+          userId: ban.userId,
+          name,
+          email,
+          reason: ban.reason,
+          createdAt: ban.createdAt.toISOString(),
+        })),
+        drafts: draftRows.flatMap(({ draft, author }) => {
+          const space = spaceRef.get(draft.spaceId);
+          return space
+            ? [
+                {
+                  id: draft.id,
+                  space,
+                  title: draft.title,
+                  body: draft.body,
+                  question: draft.question,
+                  author,
+                  createdAt: draft.createdAt.toISOString(),
+                },
+              ]
+            : [];
+        }),
+        reports: {
+          open: reported.size,
+          escalated: [...reported.values()].filter(Boolean).length,
+          held: held.length,
+        },
       };
     },
 
@@ -2135,29 +3588,48 @@ export function createCommunity(
       if (!row) throw fail(404, "That moderator isn't here any more");
     },
 
-    async saveSettings(input: CommunitySettings) {
-      // Every address under the community shows its page, so it can't move
-      // onto a page's address: that page would disappear behind it.
-      const base = input.path.slice(1);
-      const near = await db
-        .select({ slug: pages.slug })
-        .from(pages)
-        .where(or(eq(pages.slug, base), like(pages.slug, `${base}/%`)))
-        .orderBy(asc(pages.slug))
-        .limit(50);
-      const taken = near.find((page) => pageHasAddress(page.slug));
-      if (taken)
-        throw fail(
-          409,
-          `The page at /${taken.slug} has that address. Move the page, or choose another address.`,
-        );
+    /**
+     * Saves any of the address, the hours before reports go to admins, and
+     * whether new members' first posts wait; the rest stay as they were.
+     */
+    async saveSettings(input: CommunitySettingsInput) {
+      if (input.path) {
+        // Every address under the community shows its page, so it can't
+        // move onto a page's address: that page would disappear behind it.
+        const base = input.path.slice(1);
+        const near = await db
+          .select({ slug: pages.slug })
+          .from(pages)
+          .where(or(eq(pages.slug, base), like(pages.slug, `${base}/%`)))
+          .orderBy(asc(pages.slug))
+          .limit(50);
+        const taken = near.find((page) => pageHasAddress(page.slug));
+        if (taken)
+          throw fail(
+            409,
+            `The page at /${taken.slug} has that address. Move the page, or choose another address.`,
+          );
+        // Nor above members' home, which would then win at its address.
+        const home = await membersHomePath?.();
+        if (home && (home === input.path || home.startsWith(`${input.path}/`)))
+          throw fail(
+            409,
+            `Members' home is at ${home}. Move members' home in Site settings, or choose another address.`,
+          );
+      }
+      const saved = await settings({ fresh: true });
+      const next = {
+        path: input.path ?? saved.path,
+        escalateHours: input.escalateHours ?? saved.escalateHours,
+        holdFirstPosts: input.holdFirstPosts ?? saved.holdFirstPosts,
+      };
       const at = now();
       await db
         .insert(communitySettings)
-        .values({ id: settingsId, path: input.path, updatedAt: at })
+        .values({ id: settingsId, ...next, updatedAt: at })
         .onConflictDoUpdate({
           target: communitySettings.id,
-          set: { path: input.path, updatedAt: at },
+          set: { ...next, updatedAt: at },
         });
       settingsCache = null;
       return settings({ fresh: true });

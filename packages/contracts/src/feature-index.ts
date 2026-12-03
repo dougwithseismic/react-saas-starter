@@ -32,7 +32,7 @@ export const featureGroupInfo: Record<
   teach: {
     name: "Teach and community",
     title: "Teach what\nyou know",
-    text: "Courses of lessons made in the page editor, and a newsletter that posts on your site and sends by email.",
+    text: "Courses of lessons made in the page editor, a newsletter that posts on your site and sends by email, and a community for your members.",
   },
   run: {
     name: "Run",
@@ -363,6 +363,15 @@ export const featureIndex: FeatureSummary[] = [
     lead: true,
     docs: "the-newsletter",
     clip: "newsletter",
+  },
+  {
+    key: "community",
+    name: "Community",
+    short: "Spaces, threads and a digest by email",
+    group: "teach",
+    icon: "community",
+    docs: "the-community",
+    clip: "community",
   },
   // ------------------------------------------------------------------ Run
   {

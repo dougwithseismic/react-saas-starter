@@ -332,3 +332,62 @@ starter threads, once, to a community with no spaces. They never come back after
   now has 36px left padding, a 1px border and its 40px height.
 - Open: a space holding a post still can't be deleted, so an owner can only move, edit or lock
   the samples; Admin → Pages → Install site template doesn't add them.
+
+### Part A2 (the community runs itself: emails, the digest and moderation)
+
+Built 2026-12-03 on `autopilot/102a2-community-run`. Migration `0105_community-run` (renumber
+it if another 0105 merges first): `community_member_settings`, `community_space_settings`,
+`community_reports`, `community_mutes`, `community_bans`, `community_drafts`,
+`community_emails`; `held_at` on posts, `slow_mode_seconds` on spaces, `escalate_hours` and
+`hold_first_posts` on the settings, `detail` on notifications; indexes for unmailed
+notifications and for mutes by member. Template point 49: the community's feature page at
+`features/community`, plus the home hero's badges, the features index, pricing and demos, which
+list the catalogue.
+
+- **Notifications** at the community's `/settings`: the digest (daily, weekly by default, or
+  never), mention and reply emails, and per space an app and an email level (all, replies and
+  mentions by default, or nothing). The bell links there, and members' home has the digest choice.
+- **Emails** (`mail.ts`, ticked each minute): instant mention, reply and new-post emails, the
+  digest after 08:00 UTC (weekly on Mondays) with the five most active posts, skipped after a
+  visit or with nothing to show, and report alerts to admins. All through PRD 100's sending: its
+  provider, its block and its `newsletter_suppressions` (the only suppression list it reads).
+  Nothing is claimed while sending is blocked, and an instant email over two days old is let go,
+  so production (no provider yet) builds up no backlog. Each email is claimed on a unique
+  `(user, key)` first, so two servers never send one twice. `List-Unsubscribe` one-click POST
+  and `/email/community?token=…`, an HMAC of member and topic with `BETTER_AUTH_SECRET`.
+- **Reports**: a reason and a note, one open report per member per post; grouped per post in the queue,
+  never with who reported. Leave it up, hide or delete settles every open report on the post and
+  tells each reporter in the bell, never by whom. A report waits `escalateHours` (24, from 1 to
+  168) before it goes to admins by email; a space with no moderator of its own sends it at once.
+- **Holds, slow mode, mutes, bans**: a new member's first post or reply waits for approval when
+  the setting is on (no notification until approved); slow mode per space, 10 seconds to an hour
+  (429 with the time left); mutes per space or everywhere for 1, 3, 7 or 30 days or until lifted
+  (admins and the space's moderators can't be muted); bans close every space and remove moderator
+  roles (admins can't be banned).
+- **Agents**: `community_digest`, `draft_community_post` (a draft an admin publishes as their
+  own from Admin → Community; agents never post), `community_moderation_queue` and
+  `community_moderate`. The last is admin-only: agent writes act as an admin, so a moderator's
+  agent can read the queue but not act on it.
+- **Analytics → Community**: weekly active members, posts and replies for 12 weeks, first-week
+  participation, and 90-day retention and revenue of paying organisations whose members took part
+  beside quiet ones. Counted, never estimated.
+- **Live updates**: a thread polls every 15 seconds; the feed checks every 30 seconds and offers
+  New activity instead of moving the list.
+- **The catalogue**: the community's index entry and copy, `docs/public/25-the-community.md`
+  with its clip line, and the recipe in `tests/demos/recipes/teach.ts`. The template's Community
+  header link, which waits for the feature, now shows.
+- **The address check both ways**: members' home refuses an address at or under the community's
+  base, and the community refuses a base at or above members' home.
+- **The demo account** reads the queue and its own settings masked like the rest of the
+  community; every A2 write is refused by the read-only middleware.
+- **UX pass**: the queue offered Mute and Ban on an admin's own post (the server refused both),
+  so it now gets the author's role and offers neither; a report sent to admins at once read
+  "Waiting longer than the limit", now "Sent to admins"; the report and mute popovers ran 3px
+  past a phone's edge; the toolbar's settings link used a bell beside the header's bell, now a
+  gear; Analytics' retention tiles read "— cancelled; paid —" with no customers.
+- **Tests**: `apps/server/tests/integration/community-run.test.ts`, and stubbed Playwright cases
+  in `apps/web/tests/e2e/community.spec.ts` (desktop and mobile).
+- **Left open**: mention, reply and digest emails need PRD 100's provider keys in production; a
+  moderator's agent can't moderate (see Agents); "Earlier versions" shows on a fresh post (A1);
+  an "Every space" mute on a member who moderates one space applies everywhere but there; the
+  digest goes only to members who have opened the community at least once.

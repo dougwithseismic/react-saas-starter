@@ -124,4 +124,13 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+  .site .cm-bell-settings {
+    display: block;
+    padding: 10px 16px;
+    border-top: 1px solid var(--stroke, #e5e5e5);
+    color: var(--neutral, #111);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }

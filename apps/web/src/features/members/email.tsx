@@ -3,19 +3,28 @@
  * account's address: every issue or only some topics, and unsubscribe from
  * everything. Only a verified address reads or changes it. Subscribing
  * sends a confirmation email first, like any signup form, with the
- * newsletter's consent line stored as proof.
+ * newsletter's consent line stored as proof. Once the member can read a
+ * community space, the community's digest is chosen here too (PRD 102,
+ * part A2), with a link to the rest of its notification settings.
  */
 import {
+  type CommunityDigest,
+  communityDigestChoices,
+  communityDigestLabels,
+  communityHref,
   type MemberEmail,
   memberEmailSchema,
   type SubscriberStatus,
 } from "@repo/contracts";
-import { useMutation } from "@tanstack/react-query";
-import { Check, Mail } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Mail, MessagesSquare } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
+import { useHydrated } from "../../lib/ssr";
+import { preferencesOptions, savePreferences } from "../community/queries";
 import { newsletterConsent } from "../newsletter/blocks/shared";
+import { SiteLink } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { setMemberEmail } from "./queries";
 import { MembersSection, useMembersHome } from "./shared";
@@ -205,6 +214,79 @@ function Subscribe({
   );
 }
 
+/**
+ * The community's digest, for a member who can read one of its spaces:
+ * each day, each week or never. Asked in the browser, like the community.
+ */
+function CommunityDigestCard() {
+  const id = useId();
+  const client = useQueryClient();
+  const hydrated = useHydrated();
+  const preferences = useQuery({ ...preferencesOptions, enabled: hydrated });
+  const save = useMutation({
+    mutationFn: (digest: CommunityDigest) =>
+      savePreferences({ email: { digest } }),
+    onSuccess: (saved) =>
+      client.setQueryData(preferencesOptions.queryKey, saved),
+  });
+  // Only for a member who can read one of its spaces.
+  if (!preferences.data?.spaces.length) return null;
+  const chosen = save.isPending
+    ? save.variables
+    : preferences.data.email.digest;
+  const { readOnly, path } = preferences.data;
+  return (
+    <div className="mh-card">
+      <div className="mh-membership-head">
+        <span className="mh-row-icon" aria-hidden="true">
+          <MessagesSquare size={20} />
+        </span>
+        <div className="mh-row-main">
+          <p className="mh-row-title">The community digest</p>
+          <p className="t-sm co-muted">
+            The most active posts from your spaces, skipped when you've been
+            there since the last one.
+          </p>
+        </div>
+      </div>
+      <div className="mh-topics">
+        <fieldset className="mh-fieldset">
+          <legend className="t-sm co-muted">How often</legend>
+          {communityDigestChoices.map((choice) => (
+            <label key={choice} className="mh-choice">
+              <input
+                type="radio"
+                name={`${id}-digest`}
+                checked={chosen === choice}
+                disabled={readOnly || save.isPending}
+                onChange={() => save.mutate(choice)}
+              />
+              {communityDigestLabels[choice]}
+            </label>
+          ))}
+        </fieldset>
+        {save.isError && (
+          <p className="mh-alert" role="alert">
+            {problem(save.error)}
+          </p>
+        )}
+        <div className="mh-actions">
+          <SiteLink href={communityHref.settings(path)} className="mh-text-btn">
+            Mentions, replies and each space
+          </SiteLink>
+          <span role="status" className="t-sm mh-saved">
+            {save.isSuccess && (
+              <>
+                <Check size={16} aria-hidden="true" /> Saved
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MembersEmailView(_: { heading?: string }) {
   const { home, editing } = useMembersHome();
   if (!home) return null;
@@ -247,6 +329,7 @@ function MembersEmailView(_: { heading?: string }) {
           <Subscribe status={email.status} sample={editing} />
         )}
       </div>
+      {!editing && <CommunityDigestCard />}
     </MembersSection>
   );
 }

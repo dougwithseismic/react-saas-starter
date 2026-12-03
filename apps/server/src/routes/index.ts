@@ -398,7 +398,11 @@ export function apiRoutes(
     }),
     // Member profiles (PRD 101, part A2), which the community shows.
     profiles = createProfiles(db, { media, logger: createLogger(env) }),
-    community = createCommunity(db, { profiles }),
+    community = createCommunity(db, {
+      profiles,
+      membersHomePath: () =>
+        siteSettings.current().then((saved) => saved.membersHome.path),
+    }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -512,6 +516,11 @@ export function apiRoutes(
       audience,
       audit,
     });
+  // Community email (PRD 102, part A2) goes by the newsletter's sending.
+  community.connect({
+    mailReady: async () =>
+      !!newsletter.provider.transport && !(await newsletter.sending.block()),
+  });
   // Every published address, read fresh for each agent draft (PRD 59).
   const addressSources = [
     pagesSource(publishedPages(pages, 0)),
@@ -653,6 +662,7 @@ export function apiRoutes(
     paywalls,
     origin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
+    communityPath: () => community.settings().then((saved) => saved.path),
   });
   // Term of the day and the embed card (PRD 96, part B) read the site's
   // name, time zone and language.
@@ -814,7 +824,15 @@ export function apiRoutes(
       }),
     )
     .route("/api", newsletterRoutes(auth, newsletter, { pages, audience, env }))
-    .route("/api", communityRoutes(auth, community, { audit, media, pages }))
+    .route(
+      "/api",
+      communityRoutes(auth, community, {
+        audit,
+        media,
+        pages,
+        secret: env.BETTER_AUTH_SECRET,
+      }),
+    )
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {
@@ -994,6 +1012,7 @@ export function apiRoutes(
             courseTranslations,
             courseImports,
             newsletter,
+            community,
             appEvents,
             feeds,
             meta,

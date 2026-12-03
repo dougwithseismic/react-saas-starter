@@ -16,6 +16,7 @@ import { useRouter } from "@tanstack/react-router";
 import { CheckCircle2, Quote } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
+import { sessionOptions } from "../auth/queries";
 import { SiteLink, useEditing } from "../site/kit/editable";
 import { signInHref } from "../site/paywall/actions";
 import {
@@ -23,12 +24,14 @@ import {
   AuthorName,
   Avatar,
   CommunityMarkdown,
+  ConfirmButton,
   Popover,
   Reactions,
   When,
 } from "./body";
 import { EditComposer, ReplyComposer } from "./composer";
 import { PostFlags } from "./feed";
+import { ApprovalButtons, MuteButton, ReportButton } from "./moderation";
 import {
   communityKey,
   historyOptions,
@@ -52,56 +55,6 @@ const actionLabels: Record<ModerationAction, string> = {
   close: "Close",
   reopen: "Reopen",
 };
-
-/** A button that asks once more before it does something hard to undo. */
-function ConfirmButton({
-  label,
-  question,
-  onConfirm,
-  disabled,
-}: {
-  label: string;
-  question: string;
-  onConfirm: () => void;
-  disabled?: boolean;
-}) {
-  const [asking, setAsking] = useState(false);
-  if (!asking)
-    return (
-      <button
-        type="button"
-        className="cm-action"
-        disabled={disabled}
-        onClick={() => setAsking(true)}
-      >
-        {label}
-      </button>
-    );
-  return (
-    <fieldset className="cm-confirm" aria-label={question}>
-      <span>{question}</span>
-      <button
-        type="button"
-        className="cm-action"
-        data-tone="danger"
-        disabled={disabled}
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-      >
-        {label}
-      </button>
-      <button
-        type="button"
-        className="cm-action"
-        onClick={() => setAsking(false)}
-      >
-        Keep it
-      </button>
-    </fieldset>
-  );
-}
 
 /** Earlier versions of a post or reply, for its author and moderators. */
 function History({
@@ -164,11 +117,13 @@ function Removed({
 }) {
   return (
     <p className="cm-removed">
-      {removed.kind === "hidden"
-        ? "Hidden by a moderator: members don't see it."
-        : removed.restoreUntil
-          ? `Deleted: members don't see it. A moderator can restore it until ${new Date(removed.restoreUntil).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.`
-          : "Deleted: members don't see it."}
+      {removed.kind === "held"
+        ? "Waiting for a moderator's approval: until then only its author and the moderators see it."
+        : removed.kind === "hidden"
+          ? "Hidden by a moderator: members don't see it."
+          : removed.restoreUntil
+            ? `Deleted: members don't see it. A moderator can restore it until ${new Date(removed.restoreUntil).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.`
+            : "Deleted: members don't see it."}
     </p>
   );
 }
@@ -199,16 +154,69 @@ function Edited({ at }: { at: string | null }) {
   );
 }
 
+/** Who's reading, for "not your own post" (reports). */
+function useViewerId() {
+  const session = useQuery(sessionOptions);
+  return session.data?.user?.id ?? null;
+}
+
+/** The spaces the viewer moderates, to mute someone in. */
+function moderatedSpaces(overview: CommunityOverview) {
+  return overview.spaces
+    .filter((space) => space.moderator)
+    .map((space) => ({ id: space.id, name: space.name }));
+}
+
+/** Report (a member, not their own) and mute (a moderator, a member's). */
+function MemberActions({
+  postId,
+  author,
+  removed,
+  overview,
+  spaceId,
+  moderator,
+}: {
+  postId: string;
+  author: CommunityReply["author"];
+  removed: boolean;
+  overview: CommunityOverview;
+  spaceId: string;
+  moderator: boolean;
+}) {
+  const me = useViewerId();
+  const writable = overview.signedIn && !overview.readOnly;
+  const own = !!me && author.id === me;
+  return (
+    <>
+      {/* A moderator acts on it rather than reporting it. */}
+      {writable && !own && !removed && !moderator && (
+        <ReportButton postId={postId} />
+      )}
+      {moderator && !own && author.id && author.role === "member" && (
+        <MuteButton
+          userId={author.id}
+          name={author.name}
+          spaces={moderatedSpaces(overview)}
+          everywhere={false}
+          space={spaceId}
+        />
+      )}
+    </>
+  );
+}
+
 function ReplyItem({
   reply,
   thread,
   space,
+  overview,
   canReact,
   onQuote,
 }: {
   reply: CommunityReply;
   thread: CommunityThread;
   space: string;
+  overview: CommunityOverview;
   canReact: boolean;
   onQuote: (quote: { id: string; author: string }) => void;
 }) {
@@ -309,6 +317,9 @@ function ReplyItem({
               Edit
             </button>
           )}
+          {can.moderate && reply.removed?.kind === "held" && (
+            <ApprovalButtons postId={reply.id} />
+          )}
           {can.moderate && reply.removed?.kind === "hidden" && (
             <button
               type="button"
@@ -347,6 +358,14 @@ function ReplyItem({
               onConfirm={() => act.mutate("delete")}
             />
           )}
+          <MemberActions
+            postId={reply.id}
+            author={reply.author}
+            removed={!!reply.removed}
+            overview={overview}
+            spaceId={thread.post.space.id}
+            moderator={can.moderate}
+          />
           {(can.edit || can.moderate) && (
             <History postId={reply.id} names={thread.names} />
           )}
@@ -620,7 +639,9 @@ export function Thread({
                 >
                   {post.closed ? actionLabels.reopen : actionLabels.close}
                 </button>
-                {post.removed?.kind === "deleted" ? (
+                {post.removed?.kind === "held" ? (
+                  <ApprovalButtons postId={post.id} />
+                ) : post.removed?.kind === "deleted" ? (
                   <button
                     type="button"
                     className="cm-action"
@@ -656,6 +677,14 @@ export function Thread({
                 onConfirm={() => act.mutate("delete")}
               />
             )}
+            <MemberActions
+              postId={post.id}
+              author={post.author}
+              removed={!!post.removed}
+              overview={overview}
+              spaceId={post.space.id}
+              moderator={post.can.moderate}
+            />
             {(post.can.edit || post.can.moderate) && (
               <History postId={post.id} names={thread.data.names} />
             )}
@@ -686,6 +715,7 @@ export function Thread({
                   reply={reply}
                   thread={thread.data}
                   space={post.space.slug}
+                  overview={overview}
                   canReact={writable}
                   onQuote={quoteReply}
                 />
@@ -697,6 +727,9 @@ export function Thread({
           <ReplyComposer
             thread={thread.data}
             space={post.space.slug}
+            slowMode={
+              spaceCard && !spaceCard.moderator ? spaceCard.slowModeSeconds : 0
+            }
             quote={quote}
             onClearQuote={() => setQuote(null)}
           />

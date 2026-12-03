@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   type AuthMethods,
   type CommunityOverview,
+  type CommunityPreferences,
   type MembersHome,
   type MembersHomeSettings,
   type MembersHomeSite,
@@ -256,11 +257,14 @@ const community: CommunityOverview = {
       open: true,
       lock: null,
       canPost: true,
+      postNote: null,
       moderator: false,
       unread: 0,
+      slowModeSeconds: 0,
     },
   ],
   freshCount: 0,
+  queue: null,
   lastVisitAt: null,
 };
 
@@ -334,6 +338,21 @@ async function site(
       });
     },
   );
+  // No community spaces to read unless a test says otherwise.
+  await page.route(
+    (url) => url.pathname === "/api/community/preferences",
+    (route) =>
+      route.fulfill({
+        json: {
+          path: "/talk",
+          readOnly: false,
+          email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+          spaces: [],
+          sending: true,
+          suppressed: false,
+        } satisfies CommunityPreferences,
+      }),
+  );
   await page.route("**/api/members/home", (route) =>
     member
       ? route.fulfill({ json: home })
@@ -366,6 +385,40 @@ test("a member who signs in from the site lands on their home, Continue first", 
   await page.route(
     (url) => url.pathname === "/api/community",
     (route) => route.fulfill({ json: community }),
+  );
+  // The community's digest (PRD 102, part A2), chosen here too.
+  let preferences: CommunityPreferences = {
+    path: "/talk",
+    readOnly: false,
+    email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+    spaces: community.spaces.map(({ id, slug, name, emoji }) => ({
+      id,
+      slug,
+      name,
+      emoji,
+      app: "mentions",
+      email: "mentions",
+    })),
+    sending: true,
+    suppressed: false,
+  };
+  const digestSaves: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/community/preferences",
+    (route) => {
+      const request = route.request();
+      if (request.method() === "PUT") {
+        const input = request.postDataJSON() as {
+          email: Partial<CommunityPreferences["email"]>;
+        };
+        digestSaves.push(input);
+        preferences = {
+          ...preferences,
+          email: { ...preferences.email, ...input.email },
+        };
+      }
+      return route.fulfill({ json: preferences });
+    },
   );
   await signInFromFooter(page);
   await expect(page).toHaveURL(/\/home$/);
@@ -429,6 +482,17 @@ test("a member who signs in from the site lands on their home, Continue first", 
   await expect(page.getByRole("heading", { name: "Start here" })).toHaveCount(
     0,
   );
+  // The community digest, with a way to the rest of its settings.
+  await expect(page.getByText("The community digest")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Every week" })).toBeChecked();
+  await page.getByRole("radio", { name: "Every day" }).click();
+  await expect
+    .poll(() => digestSaves)
+    .toEqual([{ email: { digest: "daily" } }]);
+  await expect(page.getByRole("radio", { name: "Every day" })).toBeChecked();
+  await expect(
+    page.getByRole("link", { name: "Mentions, replies and each space" }),
+  ).toHaveAttribute("href", "/talk/settings");
 
   // On a phone it reads like an app: the Continue card, full width, first.
   const card = await resume.boundingBox();

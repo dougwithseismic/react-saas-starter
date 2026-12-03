@@ -1,7 +1,8 @@
 /*
  * Admin → Community (PRD 102, part A1): the spaces members read and post
  * in, the groups that order them, and the moderators of one space or of
- * every space. Who can read a space uses the paywall's rules (any account,
+ * every space. Part A2 adds slow mode per space, how moderation runs,
+ * agents' drafts and bans (./moderation). Who can read a space uses the paywall's rules (any account,
  * any paid plan, chosen plans, a feature) or a course's enrolments. The
  * community's address lives in Site settings → Community.
  */
@@ -15,6 +16,8 @@ import {
   communityLimits,
   type SpaceAccess,
   type SpaceType,
+  slowModeChoices,
+  slowModeLabel,
   spaceTypeLabels,
   spaceTypes,
 } from "@repo/contracts";
@@ -45,6 +48,7 @@ import { slugify } from "../../admin/pages";
 import { RuleFields } from "../../paywalls/access";
 import { useReadOnly } from "../../store/admin/shared";
 import { adminCommunity, adminCommunityOptions } from "../queries";
+import { BansCard, DraftsCard, ModerationCard } from "./moderation";
 
 const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
@@ -91,6 +95,7 @@ function SpaceDialog({
     access: useId(),
     course: useId(),
     group: useId(),
+    slow: useId(),
   };
   const [name, setName] = useState(space?.name ?? "");
   const [slug, setSlug] = useState(space?.slug ?? "");
@@ -110,6 +115,7 @@ function SpaceDialog({
       : (data.courses[0]?.id ?? ""),
   );
   const [groupId, setGroupId] = useState<string | null>(space?.groupId ?? null);
+  const [slowMode, setSlowMode] = useState(space?.slowModeSeconds ?? 0);
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () =>
@@ -121,6 +127,7 @@ function SpaceDialog({
         type,
         access: type === "course" ? { course } : rule,
         groupId,
+        slowModeSeconds: slowMode,
       }),
     onSuccess: () => {
       void refresh();
@@ -288,6 +295,24 @@ function SpaceDialog({
               {data.groups.map((group) => (
                 <option key={group.id} value={group.id}>
                   {group.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Slow mode"
+            htmlFor={ids.slow}
+            hint="How long a member waits between posts and replies here. Moderators and admins aren't slowed."
+          >
+            <select
+              id={ids.slow}
+              className={selectClass}
+              value={slowMode}
+              onChange={(event) => setSlowMode(Number(event.target.value))}
+            >
+              {slowModeChoices.map((seconds) => (
+                <option key={seconds} value={seconds}>
+                  {slowModeLabel(seconds)}
                 </option>
               ))}
             </select>
@@ -573,6 +598,12 @@ function SpacesCard({
                             <Badge variant="neutral">
                               {spaceTypeLabels[space.type]}
                             </Badge>
+                            {space.slowModeSeconds > 0 && (
+                              <Badge variant="neutral">
+                                Slow mode:{" "}
+                                {slowModeLabel(space.slowModeSeconds)}
+                              </Badge>
+                            )}
                           </span>
                           <span className="text-(--fr-text-muted)">
                             {data.settings.path}/{space.slug} ·{" "}
@@ -715,7 +746,7 @@ function ModeratorsCard({
   return (
     <SettingsCard
       title="Moderators"
-      description="Moderators can hide, delete, restore, pin, close and move posts in their spaces; everything they do is in the audit log. Admins can always moderate."
+      description="Moderators can hide, delete, restore, pin, close and move posts in their spaces, work the reports queue and mute members there; everything they do is in the audit log. Admins can always moderate."
     >
       {data.moderators.length === 0 ? (
         <p className="text-muted-foreground">No moderators yet.</p>
@@ -894,6 +925,9 @@ export default function AdminCommunityPage() {
             )}
             <SpacesCard data={data} readOnly={readOnly} />
             <ModeratorsCard data={data} readOnly={readOnly} />
+            <ModerationCard data={data} readOnly={readOnly} />
+            <DraftsCard data={data} readOnly={readOnly} />
+            <BansCard data={data} readOnly={readOnly} />
           </>
         )}
       </SettingsPage>

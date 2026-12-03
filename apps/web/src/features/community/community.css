@@ -899,6 +899,123 @@
   }
 
   /* --- Phones and narrow pages ----------------------------------------- */
+  /* --- Part A2: settings, reports, moderation, live updates ------------ */
+  .cm-tools-end {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .site .cm-tool[aria-current="page"] {
+    border-color: var(--neutral);
+  }
+  .cm-settings-section {
+    gap: 14px;
+  }
+  .site .cm-choices {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .site .cm-choices legend {
+    margin-bottom: 4px;
+    padding: 0;
+  }
+  .cm-settings-spaces {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cm-settings-spaces li {
+    display: grid;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--stroke);
+  }
+  .cm-settings-spaces li:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .cm-settings-levels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .site .cm-textarea {
+    height: auto;
+    padding: 10px 12px;
+    resize: vertical;
+  }
+  .cm-queue-card[data-escalated] {
+    box-shadow: inset 3px 0 0 #b42318;
+  }
+  .site .cm-queue-excerpt {
+    margin: 0;
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+  }
+  .cm-queue-reports {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--page);
+  }
+  .cm-queue-reports ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .cm-queue-notes {
+    display: grid;
+    gap: 4px;
+    color: var(--dark-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .cm-mute {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .site .cm-mute p {
+    margin: 0;
+    grid-column: 1;
+  }
+  .cm-mute .cm-action {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .cm-mute-form,
+  .cm-report-form {
+    display: grid;
+    gap: 12px;
+    /* The popover is at most 320px with its padding and border. */
+    width: 298px;
+    max-width: 100%;
+  }
+  .site .cm-report-form p,
+  .site .cm-mute-form p {
+    margin: 0;
+  }
+  .site .cm-new-activity {
+    justify-self: center;
+    position: sticky;
+    top: 12px;
+    z-index: 2;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  }
+  .cm-flag[data-tone="held"] {
+    background: #fef0c7;
+    color: #93370d;
+  }
   @container page (max-width: 809.98px) {
     .cm-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -931,6 +1048,17 @@
     }
     .site .cm-tool {
       padding: 0 12px;
+    }
+    .cm-settings-levels {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cm-tool-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
   }
 }

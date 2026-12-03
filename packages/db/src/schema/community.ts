@@ -23,6 +23,10 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 export const communitySettings = pgTable("community_settings", {
   id: text("id").primaryKey(),
   path: text("path").notNull(),
+  // Part A2: hours a report waits for the space's moderators before it
+  // goes to admins, and whether a new member's first post waits for one.
+  escalateHours: integer("escalate_hours").notNull().default(24),
+  holdFirstPosts: boolean("hold_first_posts").notNull().default(false),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -50,6 +54,9 @@ export const communitySpaces = pgTable(
       onDelete: "set null",
     }),
     position: integer("position").notNull().default(0),
+    // Slow mode (part A2): seconds a member waits between posts and
+    // replies here; 0 is off. Moderators aren't slowed.
+    slowModeSeconds: integer("slow_mode_seconds").notNull().default(0),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -98,6 +105,9 @@ export const communityPosts = pgTable(
     hiddenBy: text("hidden_by"),
     deletedAt: at("deleted_at"),
     deletedBy: text("deleted_by"),
+    // A new member's first post or reply waiting for a moderator (part A2):
+    // only its author and the space's moderators see it until approved.
+    heldAt: at("held_at"),
     // Set by an edit after the first 15 minutes: the "edited" mark.
     editedAt: at("edited_at"),
     // The last reply, or the post itself: the feed's order.
@@ -111,6 +121,9 @@ export const communityPosts = pgTable(
       .where(sql`${t.parentId} is null`),
     index("community_posts_thread_idx").on(t.parentId, t.createdAt),
     index("community_posts_author_idx").on(t.authorId),
+    index("community_posts_held_idx")
+      .on(t.heldAt)
+      .where(sql`${t.heldAt} is not null`),
     index("community_posts_search_idx").using(
       "gin",
       sql`to_tsvector('simple', ${t.title} || ' ' || ${t.body})`,
@@ -248,6 +261,9 @@ export const communityNotifications = pgTable(
     }),
     actors: jsonb("actors").$type<string[]>().notNull().default([]),
     groupKey: text("group_key"),
+    // An outcome's (part A2): hidden, deleted, approved, declined,
+    // report_acted or report_dismissed; null for the other kinds.
+    detail: text("detail"),
     readAt: at("read_at"),
     emailedAt: at("emailed_at"),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -261,5 +277,168 @@ export const communityNotifications = pgTable(
     uniqueIndex("community_notifications_group_idx")
       .on(t.userId, t.groupKey)
       .where(sql`${t.readAt} is null`),
+    // The email tick's once-a-minute look for what hasn't been emailed.
+    index("community_notifications_unmailed_idx")
+      .on(t.createdAt)
+      .where(sql`${t.emailedAt} is null`),
   ],
+);
+
+/* Part A2: email, settings per space, reports, mutes, bans and drafts. ---- */
+
+// A member's community email: the digest (daily, weekly or off) and the
+// instant emails about them. Absent: the defaults (a weekly digest, mention
+// and reply emails on).
+export const communityMemberSettings = pgTable("community_member_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  digest: text("digest").notNull().default("weekly"),
+  mentionEmails: boolean("mention_emails").notNull().default(true),
+  replyEmails: boolean("reply_emails").notNull().default(true),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// What a member hears from one space, in the app and by email: all (new
+// posts too), mentions (what's about them) or none. Absent: mentions.
+export const communitySpaceSettings = pgTable(
+  "community_space_settings",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    app: text("app").notNull(),
+    email: text("email").notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.spaceId] }),
+    // New posts reach those who follow a space: read by space.
+    index("community_space_settings_space_idx").on(t.spaceId),
+  ],
+);
+
+// Each email the community sends, claimed before it's sent on a unique
+// (user, key), so a second server or a retried run sends none twice: an
+// instant email's key is its notification's, a digest's its period's.
+export const communityEmails = pgTable(
+  "community_emails",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    // sending (claimed), sent, failed or skipped (nothing to say, or they
+    // were active).
+    status: text("status").notNull(),
+    error: text("error"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    sentAt: at("sent_at"),
+  },
+  (t) => [
+    uniqueIndex("community_emails_key_idx").on(t.userId, t.key),
+    index("community_emails_created_idx").on(t.createdAt),
+  ],
+);
+
+// A member's report of a post or reply. It goes to the moderators of its
+// thread's space, then to admins once `escalated_at` is set.
+export const communityReports = pgTable(
+  "community_reports",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    note: text("note").notNull().default(""),
+    // open, resolved (acted on) or dismissed.
+    status: text("status").notNull().default("open"),
+    // What was done: hidden, deleted, muted, banned or dismissed.
+    outcome: text("outcome"),
+    escalatedAt: at("escalated_at"),
+    resolvedBy: text("resolved_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    resolvedAt: at("resolved_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("community_reports_open_idx")
+      .on(t.postId, t.reporterId)
+      .where(sql`${t.status} = 'open'`),
+    index("community_reports_status_idx").on(t.status, t.createdAt),
+    index("community_reports_reporter_idx").on(t.reporterId, t.createdAt),
+  ],
+);
+
+// A member muted in one space, or every space when `space_id` is null,
+// until a time (null: until unmuted). They read, but don't post, reply or
+// react there.
+export const communityMutes = pgTable(
+  "community_mutes",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    spaceId: text("space_id").references(() => communitySpaces.id, {
+      onDelete: "cascade",
+    }),
+    until: at("until"),
+    reason: text("reason").notNull().default(""),
+    byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("community_mutes_space_idx")
+      .on(t.userId, t.spaceId)
+      .where(sql`${t.spaceId} is not null`),
+    uniqueIndex("community_mutes_all_idx")
+      .on(t.userId)
+      .where(sql`${t.spaceId} is null`),
+    // Every community request reads a member's mutes.
+    index("community_mutes_user_idx").on(t.userId),
+  ],
+);
+
+// Someone an admin banned from the community. Their plan, orders and
+// courses are untouched: that's the owner's call, made elsewhere.
+export const communityBans = pgTable("community_bans", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull().default(""),
+  byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
+
+// A post an agent drafted for a space (`draft_community_post`). An admin
+// publishes it as their own post or discards it: agents never post.
+export const communityDrafts = pgTable(
+  "community_drafts",
+  {
+    id: text("id").primaryKey(),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull(),
+    question: boolean("question").notNull().default(false),
+    // The account whose agent drafted it.
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("community_drafts_created_idx").on(t.createdAt)],
 );

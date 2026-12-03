@@ -1032,6 +1032,36 @@ const featureCopy: Record<string, FeatureCopy> = {
     },
     related: ["courses", "paywalls", "audience"],
   },
+  community: {
+    pitch:
+      "A community on your own site, with spaces by plan, threads, a digest by email and calm moderation.",
+    pages: [],
+    points: [
+      "Spaces for announcements, discussion and questions, each open to everyone signed in or the plans you pick.",
+      "Replies, reactions, mentions and answers marked on questions, with a bell for what's new.",
+      "Mention and reply emails and a daily or weekly digest, each turned off in one click.",
+      "Reports, slow mode, first posts held for approval, mutes and bans, all in the audit log.",
+    ],
+    steps: [
+      {
+        title: "Open spaces",
+        text: "Add spaces in Admin → Community and choose who reads each: everyone signed in, a paid plan or a feature.",
+      },
+      {
+        title: "Choose moderators",
+        text: "Give moderators one space or all of them. Members report posts, and a report nobody acts on goes to the admins.",
+      },
+      {
+        title: "Let members talk",
+        text: "Members post, reply and react at /community, see what's new in the bell and choose what they get by email.",
+      },
+    ],
+    tryIt: {
+      label: "Open the community",
+      href: "/community",
+    },
+    related: ["courses", "newsletter", "paywalls"],
+  },
   // ------------------------------------------------------------------ Run
   "sign-in": {
     pitch:

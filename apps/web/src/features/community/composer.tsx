@@ -11,6 +11,7 @@ import {
   communityLimits,
   mentionMarkdown,
   type SpaceCard,
+  slowModeLabel,
 } from "@repo/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AtSign, X } from "lucide-react";
@@ -323,6 +324,9 @@ export function PostComposer({
           Add a link preview
         </button>
       )}
+      {space && !space.moderator && (
+        <SlowModeNote seconds={space.slowModeSeconds} />
+      )}
       {space?.type !== "announcements" && (
         <label className="cm-check">
           <input
@@ -362,15 +366,28 @@ export function PostComposer({
   );
 }
 
+/** "Slow mode: one post or reply every 30 seconds here." */
+function SlowModeNote({ seconds }: { seconds: number }) {
+  if (seconds <= 0) return null;
+  return (
+    <p className="cm-muted cm-small">
+      Slow mode: one post or reply every {slowModeLabel(seconds)} here.
+    </p>
+  );
+}
+
 /** A reply to a post, quoting one of its replies or not. */
 export function ReplyComposer({
   thread,
   space,
+  slowMode = 0,
   quote,
   onClearQuote,
 }: {
   thread: CommunityThread;
   space: string;
+  /** Seconds between replies here, for a member; 0 when off. */
+  slowMode?: number;
   quote: { id: string; author: string } | null;
   onClearQuote: () => void;
 }) {
@@ -378,11 +395,13 @@ export function ReplyComposer({
   const id = useId();
   const [body, setBody] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const send = useMutation({
     mutationFn: () =>
       replyTo(thread.post.id, { body, quoteId: quote?.id ?? null }),
-    onSuccess: () => {
+    onSuccess: (made) => {
       setBody("");
+      setHeld(made.held);
       onClearQuote();
       void client.invalidateQueries({ queryKey: communityKey });
     },
@@ -423,6 +442,13 @@ export function ReplyComposer({
         minHeight={100}
         label="Reply"
       />
+      <SlowModeNote seconds={slowMode} />
+      {held && (
+        <p className="cm-note" role="status">
+          Your reply is waiting for a moderator's approval. Until then only you
+          and the moderators see it.
+        </p>
+      )}
       {problem && (
         <p role="alert" className="cm-problem">
           {problem}

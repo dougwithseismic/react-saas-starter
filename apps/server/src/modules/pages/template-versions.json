@@ -1,6 +1,6 @@
 {
-  "commits": 169,
-  "point": 48,
+  "commits": 174,
+  "point": 49,
   "earlier": [
     "about",
     "account/member-profile",
@@ -12,7 +12,18 @@
     "blog/pages-without-a-deploy",
     "changelog",
     "community/home",
+    "compare",
     "compare/starter-vs-building-it-yourself",
+    "compare/starter-vs-circle",
+    "compare/starter-vs-framer",
+    "compare/starter-vs-ghost",
+    "compare/starter-vs-kajabi",
+    "compare/starter-vs-lovable",
+    "compare/starter-vs-shopify",
+    "compare/starter-vs-skool",
+    "compare/starter-vs-substack",
+    "compare/starter-vs-webflow",
+    "compare/starter-vs-wordpress",
     "contact",
     "courses/course",
     "courses/list",
@@ -144,6 +155,7 @@
     "features/automations": 38,
     "features/billing": 1,
     "features/comments": 38,
+    "features/community": 49,
     "features/comparisons": 38,
     "features/components": 41,
     "features/cookie-banner": 38,
@@ -264,7 +276,7 @@
     ],
     "changelog": ["164dabfa67362e18", "9e2dfaa497596f3b"],
     "community/home": ["53cdeb36c65b48b4"],
-    "compare": ["0801037b7bda4955", "563fae5eb58c1b7d"],
+    "compare": ["563fae5eb58c1b7d"],
     "compare/starter-vs-building-it-yourself": [
       "2a8d1ee5972c1256",
       "a23f6756aeb3a6ce",
@@ -273,7 +285,7 @@
     "compare/starter-vs-circle": ["83c7ca452d7d0239"],
     "compare/starter-vs-framer": ["66af1f4b3667b735"],
     "compare/starter-vs-ghost": ["ff6d81149547d06e"],
-    "compare/starter-vs-kajabi": ["9ed4c45a9b8b09b5", "f23b94b932ae5609"],
+    "compare/starter-vs-kajabi": ["f23b94b932ae5609"],
     "compare/starter-vs-lovable": ["4befdd74aab70687"],
     "compare/starter-vs-shopify": ["cfb0b751c3769e17"],
     "compare/starter-vs-skool": ["647f4d491d1a184d"],
@@ -315,7 +327,12 @@
       "a9a153f4aa8935f7",
       "d9ee3899eea0f013"
     ],
-    "demos": ["0a8a865ccb67ad35", "85912e571c32d431", "c77263a1e0f0a281"],
+    "demos": [
+      "0a8a865ccb67ad35",
+      "3460b71eaa8ab580",
+      "85912e571c32d431",
+      "c77263a1e0f0a281"
+    ],
     "features": [
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
@@ -331,6 +348,7 @@
       "a952e205b7f420a2",
       "bbe4b6dae445cc28",
       "c760ac116be05763",
+      "cfa4d1e6342f8816",
       "d27efbbe55e87086",
       "d655aa28c5d86e5d",
       "d92085377c03c1e9",
@@ -377,6 +395,7 @@
       "f5edbabdf439f131"
     ],
     "features/comments": ["4f6a523ae58bf6a4", "7378734ee9b02960"],
+    "features/community": ["fc89eb377aad03c8"],
     "features/comparisons": ["9aa884a176e10f6c"],
     "features/components": ["55941f47f3521d42", "ccd2ab19fabaa5e8"],
     "features/cookie-banner": ["a8858a12f871a6a9", "baaafea880a1d919"],
@@ -500,7 +519,6 @@
       "6c81d4ab0737ad4f",
       "6f42372c55233309",
       "70038c40856a0b88",
-      "86da6415462dc9ce",
       "898dc27c4f38a863",
       "8f972054b0279a23",
       "9b1d2547de15b27d",
@@ -518,6 +536,7 @@
       "dbc80d7d45dd8559",
       "e49978ec91242063",
       "eb10793607df792b",
+      "f4a575b4382e511c",
       "f5293c1c8b8301fd",
       "fba5e2fa614e138d"
     ],
@@ -589,6 +608,7 @@
       "5d5525dfeec85c07",
       "67991399ac798dc3",
       "6f46f2e8781850eb",
+      "7ea4cc8fb7a1e111",
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
@@ -600,7 +620,6 @@
       "093da748d54e9049",
       "13c6eaa5448d7e8f",
       "2ce422c8c981e230",
-      "71f324a9af21e249",
       "72ceed4ae61b3ff0",
       "7a06dd930f33f92f",
       "806591037e997473",
@@ -710,7 +729,6 @@
       "53cdeb36c65b48b4": 40
     },
     "compare": {
-      "0801037b7bda4955": 48,
       "563fae5eb58c1b7d": 48
     },
     "compare/starter-vs-building-it-yourself": {
@@ -728,7 +746,6 @@
       "ff6d81149547d06e": 48
     },
     "compare/starter-vs-kajabi": {
-      "9ed4c45a9b8b09b5": 48,
       "f23b94b932ae5609": 48
     },
     "compare/starter-vs-lovable": {
@@ -790,6 +807,7 @@
     },
     "demos": {
       "0a8a865ccb67ad35": 38,
+      "3460b71eaa8ab580": 49,
       "85912e571c32d431": 41,
       "c77263a1e0f0a281": 42
     },
@@ -808,6 +826,7 @@
       "a952e205b7f420a2": 44,
       "bbe4b6dae445cc28": 16,
       "c760ac116be05763": 32,
+      "cfa4d1e6342f8816": 49,
       "d27efbbe55e87086": 23,
       "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
@@ -873,6 +892,9 @@
     "features/comments": {
       "4f6a523ae58bf6a4": 38,
       "7378734ee9b02960": 47
+    },
+    "features/community": {
+      "fc89eb377aad03c8": 49
     },
     "features/comparisons": {
       "9aa884a176e10f6c": 38
@@ -1084,7 +1106,6 @@
       "6c81d4ab0737ad4f": 21,
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
-      "86da6415462dc9ce": 48,
       "898dc27c4f38a863": 18,
       "8f972054b0279a23": 30,
       "9b1d2547de15b27d": 48,
@@ -1102,6 +1123,7 @@
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
+      "f4a575b4382e511c": 49,
       "f5293c1c8b8301fd": 24,
       "fba5e2fa614e138d": 19
     },
@@ -1193,6 +1215,7 @@
       "5d5525dfeec85c07": 5,
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,
+      "7ea4cc8fb7a1e111": 49,
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
@@ -1204,7 +1227,6 @@
       "093da748d54e9049": 13,
       "13c6eaa5448d7e8f": 19,
       "2ce422c8c981e230": 4,
-      "71f324a9af21e249": 48,
       "72ceed4ae61b3ff0": 9,
       "7a06dd930f33f92f": 47,
       "806591037e997473": 48,
@@ -1288,6 +1310,7 @@
       "5d1fdda83f4a0518",
       "65513587acfec514",
       "66f77c29e1bd866b",
+      "6ae83bfd202709dc",
       "73f999d761aa6707",
       "74a55b01fd94b0ed",
       "76412e48b00d6b23",
@@ -1299,7 +1322,6 @@
       "ad1be41e12b07c3e",
       "bbd53d4e6d5818fe",
       "c2f72f62fe2950a4",
-      "cd23905f74bd410b",
       "dd7130b56d384fdb",
       "e06e8f07a8bf147c",
       "eec7f9407cf089b8",

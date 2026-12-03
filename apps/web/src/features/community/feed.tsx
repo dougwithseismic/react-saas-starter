@@ -4,6 +4,7 @@
  * count and name is the server's; an empty list says so plainly.
  */
 import {
+  type CommunityFeed,
   type CommunityPost,
   type CommunitySearchHit,
   communityHref,
@@ -12,7 +13,12 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Lock, MessageSquare, Pin } from "lucide-react";
 import { SiteLink } from "../site/kit/editable";
 import { AuthorBadge, AuthorName, Avatar, Reactions, When } from "./body";
-import { feedOptions, problemOf, searchOptions } from "./queries";
+import {
+  feedHeadOptions,
+  feedOptions,
+  problemOf,
+  searchOptions,
+} from "./queries";
 
 /** The small labels on a post: pinned, question, closed, new, removed. */
 export function PostFlags({
@@ -51,8 +57,15 @@ export function PostFlags({
         </span>
       )}
       {post.removed && (
-        <span className="cm-flag" data-tone="removed">
-          {post.removed.kind === "hidden" ? "Hidden" : "Deleted"}
+        <span
+          className="cm-flag"
+          data-tone={post.removed.kind === "held" ? "held" : "removed"}
+        >
+          {post.removed.kind === "held"
+            ? "Waiting for approval"
+            : post.removed.kind === "hidden"
+              ? "Hidden"
+              : "Deleted"}
         </span>
       )}
     </span>
@@ -138,6 +151,15 @@ export function PostCard({
   );
 }
 
+/** The newest activity a page of the feed shows. */
+function latestOf(page: CommunityFeed | undefined) {
+  if (!page) return "";
+  return [...page.pinned, ...page.posts].reduce(
+    (latest, post) => (post.activityAt > latest ? post.activityAt : latest),
+    "",
+  );
+}
+
 /** A feed: every readable space's posts (space null), or one space's. */
 export function Feed({
   base,
@@ -152,6 +174,11 @@ export function Feed({
   empty: string;
 }) {
   const feed = useInfiniteQuery(feedOptions(space));
+  // Polled on its own, so new posts and replies are offered rather than
+  // moving what the member is reading.
+  const head = useQuery({ ...feedHeadOptions(space), enabled: feed.isSuccess });
+  const shown = latestOf(feed.data?.pages[0]);
+  const newer = !!shown && latestOf(head.data) > shown;
   if (feed.isPending)
     return (
       <div className="cm-list" aria-busy="true">
@@ -185,6 +212,17 @@ export function Feed({
     );
   return (
     <>
+      {newer && (
+        <button
+          type="button"
+          className="site-btn cm-new-activity"
+          data-variant="dark"
+          disabled={feed.isRefetching}
+          onClick={() => void feed.refetch()}
+        >
+          {feed.isRefetching ? "Loading…" : "New activity"}
+        </button>
+      )}
       <ul className="cm-list">
         {[...pinned, ...posts].map((post) => (
           <li key={post.id}>

@@ -1626,6 +1626,18 @@ const emailCourseReminders = createRoute({
   ),
   component: lazyRouteComponent(() => import("../features/courses/reminders")),
 });
+// The "turn these off" link in a community email (PRD 102, part A2).
+const emailCommunity = createRoute({
+  getParentRoute: () => root,
+  path: "/email/community",
+  head: emailHead(
+    "Community emails",
+    "Turn off the community digest or a kind of community email.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/community/email-link"),
+  ),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -1843,6 +1855,7 @@ const routeTree = root.addChildren([
   checkoutCompleteRoute,
   emailPreferences,
   emailCourseReminders,
+  emailCommunity,
   emailReferrals,
   legacyOrganisations,
   legacyOrganisation,

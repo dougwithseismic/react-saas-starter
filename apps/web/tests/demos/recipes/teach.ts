@@ -107,4 +107,56 @@ export const teachRecipes: Recipe[] = [
       await d.hold(2000);
     },
   },
+  {
+    feature: "community",
+    title: "Community",
+    alt: "The community's feed and spaces, a question thread with its reply box, a member's notification settings with the digest, and the moderation queue.",
+    docs: "the-community",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      const thread = page.getByRole("link", {
+        name: "How to ask a question that gets answered",
+      });
+      await d.open("/community", thread.first());
+      await revealed(d);
+      d.caption(
+        "A community on your own site, for the members you already have.",
+      );
+      await d.point(
+        page.getByRole("navigation", { name: "Spaces" }).getByText("Questions"),
+      );
+      await d.hold(2200);
+      d.caption("Threads with replies, reactions, mentions and answers.");
+      await d.click(thread.first());
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: "How to ask a question that gets answered",
+        }),
+      );
+      await revealed(d, 600);
+      await d.scrollTo(page.getByRole("button", { name: "Reply" }).first());
+      await d.hold(2000);
+      d.caption(
+        "Each member chooses what they hear, in the bell and by email.",
+      );
+      const settings = page.getByRole("link", {
+        name: "Notification settings",
+      });
+      await d.scrollTo(settings.first(), "start");
+      await d.click(settings.first());
+      const digest = page.getByText("The digest", { exact: true });
+      await d.waitFor(digest);
+      await d.point(digest);
+      d.poster();
+      await d.hold(2600);
+      d.caption("Reports and held posts wait for a moderator in the queue.");
+      await d.click(page.getByRole("link", { name: /^Moderation/ }).first());
+      await d.waitFor(
+        page.getByRole("heading", { level: 1, name: "Moderation" }),
+      );
+      await d.hold(2200);
+    },
+  },
 ];

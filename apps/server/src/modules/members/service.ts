@@ -82,6 +82,8 @@ export type MembersHomeDeps = {
   paywalls: Pick<Paywalls, "payer">;
   origin: string;
   secret: string;
+  /** The community's address (PRD 102), which members' home can't sit under. */
+  communityPath?: () => Promise<string>;
   now?: () => Date;
 };
 
@@ -518,6 +520,15 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
       if ((saved.languages as readonly string[]).includes(first))
         throw new HTTPException(409, {
           message: `${input.path} is where the site's ${first} pages start. Pick another address.`,
+        });
+      // Every address under the community shows the community.
+      const community = await deps.communityPath?.();
+      if (
+        community &&
+        (input.path === community || input.path.startsWith(`${community}/`))
+      )
+        throw new HTTPException(409, {
+          message: `The community is at ${community}. Pick another address, or move the community in Site settings → Community.`,
         });
       if (slug !== homeSlug) {
         const [taken] = await db

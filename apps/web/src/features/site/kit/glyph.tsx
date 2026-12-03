@@ -29,6 +29,7 @@ import {
   type LucideIcon,
   Mail,
   MessageSquare,
+  MessagesSquare,
   MousePointerClick,
   Newspaper,
   PenTool,
@@ -137,6 +138,8 @@ export const featureIcons = {
   component: Component,
   // MCP analytics (PRD 113)
   activity: Activity,
+  // The community (PRD 102)
+  community: MessagesSquare,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

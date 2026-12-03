@@ -2,6 +2,32 @@
 
 ## 2026-12-03
 
+### The community emails, reports and moderation queue (PRD 102, part A2) · New
+- **Notifications** in the community (the gear by the search, or the link under the bell) lets
+  each member choose a digest of the most active posts, every day, every week or never; emails
+  for mentions and replies; and, for each space, whether they hear about new posts, only
+  replies and mentions, or nothing, in the bell and by email apart. Members' home has the
+  digest choice too.
+- Every community email has a link that turns that kind of email off in one click, with no
+  sign-in. Emails go out through the newsletter's sending, so nothing is sent until it's set up,
+  and an address that bounced or was marked as spam gets none.
+- Members can **Report** a post or reply, with a reason and a note. Moderators see reports in a
+  **Moderation** queue, grouped per post, never with who reported it, and can leave the post
+  up, hide it or delete it. The people who reported it hear what happened in the bell. A report
+  nobody acts on goes to every admin, by email too, after 24 hours (you choose how long), and at
+  once in a space with no moderator.
+- In Admin → Community: **slow mode** per space, **Hold new members' first post** for a
+  moderator to approve, **mutes** for 1 to 30 days or until lifted, and **bans** from the whole
+  community, all in the audit log. Agents can draft posts for an admin to publish as their own.
+- **Admin → Analytics → Community** shows active members, posts and replies each week, how many
+  new members join in during their first week, and whether customers whose members take part
+  stay and pay more.
+- A thread shows new replies while you read it, and the feed tells you when there's new
+  activity.
+- The community now has its own feature page, docs page and place in the Features menu.
+- Try it: open the community, choose the gear, then report a post as one member and open
+  Moderation as an admin.
+
 ### Pin notes on app screens and on the Map, clear resolved ones, and get a daily notes email (PRD 111, part B) · New
 - An app screen's map in **Admin → Design** now has **Screen and notes**: the screen as you see
   it, at a phone's, a tablet's or a desktop's width, with its notes beside it. On your own

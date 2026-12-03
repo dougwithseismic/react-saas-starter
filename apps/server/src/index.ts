@@ -35,6 +35,8 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createCommunityMail } from "./modules/community/mail.js";
+import { createCommunity } from "./modules/community/service.js";
 import { createComponents } from "./modules/components/service.js";
 import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
@@ -714,6 +716,39 @@ async function tickCourseMail() {
 }
 const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
 courseMailTicks.unref();
+// Community email (PRD 102, part A2), every minute: mentions, replies and
+// followed spaces' new posts, the daily and weekly digests, and reports
+// that waited too long, by the newsletter's sending. Each is claimed on a
+// unique row first; while sending is blocked (no provider) none is.
+const communityMail = createCommunityMail(db, {
+  community: createCommunity(db),
+  transport: () => newsletter.provider.transport,
+  block: () => newsletter.sending.block(),
+  origin: env.APP_ORIGIN,
+  siteName: env.APP_NAME,
+  secret: env.BETTER_AUTH_SECRET,
+  membersHome: () =>
+    siteStatusSettings.current().then((saved) => saved.membersHome.path),
+  logger,
+});
+let communityMailTicking = false;
+async function tickCommunityMail() {
+  if (communityMailTicking) return;
+  communityMailTicking = true;
+  try {
+    const done = await communityMail.tick();
+    if (done.sent || done.failed) logger.info(done, "Community emails ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Community emails failed; the next run retries",
+    );
+  } finally {
+    communityMailTicking = false;
+  }
+}
+const communityMailTicks = setInterval(tickCommunityMail, 60 * 1000);
+communityMailTicks.unref();
 // Student imports (PRD 99, part C2) too large for their request, and any a
 // restart cut short, every minute. Each is held by one worker at a time.
 const courseImports = createCourseImports(db, {
@@ -814,6 +849,7 @@ async function shutdown() {
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);
+  clearInterval(communityMailTicks);
   clearInterval(courseImportTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);

@@ -36,7 +36,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
-`reply_to_annotation`, `mark_annotation_fixed`) are off until an admin
+`reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`)
+are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -498,6 +499,22 @@ from part B also a subject test's two subjects and winner, and the revenue the p
 brought, first and last touch), and `newsletter_health` reads the sender: provider, the domain's records and what to add, why
 sending is blocked, the warm-up's cap, the 30-day complaint rate and suppressions by reason. See
 [Newsletter](newsletter).
+
+The community tools (PRD 102, part A2, `community-tools.ts`) read the community and draft for
+it; agents never post as anyone. `community_digest` (admins, reads) is the last seven days
+across every space: posts, replies, active members, new voices, the five most active posts with
+their addresses, and how many reports and held posts wait. `draft_community_post` (admins,
+writes, off until turned on) keeps a draft in a space by its address (`space`, `title`, Markdown
+`body`, `question`; a title is needed outside discussion spaces, and at most 50 drafts wait), and
+answers with `review: "/admin/community#drafts"`, where an admin publishes it as their own post.
+`community_moderation_queue` (any signed-in user, reads) is the queue for the spaces the caller
+moderates: reports grouped per post with reasons and notes, never who reported, whether each was
+sent to admins, held posts and mutes; someone who moderates nowhere is refused.
+`community_moderate` (admins, writes, off until turned on) hides, unhides, deletes, restores,
+approves, declines or dismisses a post's reports, with the same checks and outcomes in the bell as
+the queue. It's for admins only, since an agent's writes act as an admin. The read-only demo
+account gets the digest and queue masked like the community (`communityView`). See
+[Community](community).
 
 ## How it works
 

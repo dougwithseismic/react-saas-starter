@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates.
 area: Product
 order: 45
 ---
@@ -8,9 +8,9 @@ order: 45
 ## What it does
 
 The community is where members talk to each other and to the team, on the site's own domain,
-with the site's members, plans and courses. Part A1 of PRD 102 is the talking. Emails, the
-digest, reports, muting and bans come in part A2. Events come in part B, levels and the member
-directory in part C, and the installable app in part D.
+with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
+emails, the digest, reports, muting, slow mode, holds and bans. Events come in part B, levels and
+the member directory in part C, and the installable app in part D.
 
 Members get, at `/community`:
 
@@ -39,8 +39,22 @@ Members get, at `/community`:
 - **edits**: free for 15 minutes, then the post or reply says "edited". Every earlier version is
   kept, and the author and moderators can read them under Earlier versions;
 - **the bell** in the site header: replies to them, mentions, and reactions to their posts
-  (grouped: "Ana and 4 others reacted to your post"). It's read every minute and whenever the
-  tab comes back. Opening one marks it read.
+  (grouped: "Ana and 4 others reacted to your post"), new posts in spaces they follow, and what
+  a moderator did with a post they reported or wrote ("A moderator checked your report and left
+  the post up"). It's read every minute and whenever the tab comes back. Opening one marks it
+  read. Its foot links to Notifications;
+- **live updates** (part A2): an open thread is read again every 15 seconds, so new replies
+  appear, and the feed checks every 30 seconds (and when the tab comes back) and shows a
+  **New activity** button rather than moving what's being read;
+- **Notifications** at `/community/settings` (the gear in the toolbar, part A2): the digest
+  (every day, every week or never), mention emails, reply emails, and for each space they can
+  read what they hear in the bell and by email, apart: new posts, replies and mentions; only
+  replies and mentions (the default); or nothing. "Nothing" in a space also stops its mention
+  and reply emails. Each change saves at once. Members' home's Email section has the digest
+  choice too, with a link here;
+- **Report** on someone else's post or reply (part A2), with a reason (spam or a scam,
+  harassment or hate, off topic, something else) and an optional note. A second report of the
+  same post by the same member is taken as already done. Moderators don't get the button.
 
 Nobody signed out reads anything: the community asks them to sign in or create an account. The
 read-only demo account can read but can't post, reply, react or mark anything read. It reads
@@ -56,7 +70,34 @@ another is refused, and the refusal is in the audit log. In a space they can't r
 told the post isn't there, as anyone is, and that's in the audit log too.
 
 Members' home (PRD 101) links to the community, at its current address, once the member can
-read one of its spaces.
+read one of its spaces. The two can't overlap: members' home refuses an address at or under the
+community's base, and the community refuses a base at or above members' home.
+
+**Moderation, part A2.** Moderators and admins get a **Moderation** link in the toolbar, with
+how many items wait, opening `/community/moderation`:
+
+- **reports**, grouped per post: how many, the reasons with counts, up to five notes and when
+  the first came, never who reported it. **Leave it up** dismisses them, **Hide** or **Delete**
+  acts on the post; either way every open report on it closes, and each reporter hears the
+  outcome in the bell, never from whom. A report nobody acts on is **Sent to admins** after the
+  community's limit (`escalateHours`, 24 to start with, 1 to 168), by email too; in a space with
+  no moderator of its own it goes to admins at once;
+- **held posts**: with **Hold new members' first post** on, a member's first post or reply
+  waits (`held_at`) until a moderator approves or declines it. Only its author (marked "Waiting
+  for approval") and the moderators see it, and nobody is notified until it's approved.
+  Moderators and admins are never held;
+- **Mute**: a moderator mutes a member in a space they moderate, or everywhere if they moderate
+  every space, for 1, 3, 7 or 30 days or until unmuted, with a reason only moderators see. A
+  muted member still reads, but can't post, reply or react there, and the composer says until
+  when. Admins and the space's moderators can't be muted. The queue lists the mutes, each with
+  Unmute;
+- **Ban** (admins only, from the queue or Admin → Community → Banned by email): every space
+  closes to them and they read "You can't take part in this community". It removes their
+  moderator roles. Their account, plan and courses stay. Admins can't be banned.
+
+**Slow mode** is per space (Off, 10 or 30 seconds, 1, 5 or 15 minutes, or an hour): a member
+waits that long between posts and replies there, and a refusal (429) says how long is left.
+Moderators and admins aren't slowed. The composer says when it's on.
 
 **Admins**, in Admin → Community (`/admin/community`):
 
@@ -68,7 +109,19 @@ read one of its spaces.
     here is signed in;
 - put spaces in **groups**, and order both;
 - add and remove **moderators** by email, for a space or all spaces;
+- set each space's **slow mode** (part A2);
+- in **Moderation** (part A2): what's waiting, a link to the queue, how many hours before a
+  report goes to admins, and Hold new members' first post;
+- publish or discard **Drafts from agents** (part A2): posts an agent drafted with
+  `draft_community_post`, published as the admin's own post (`#drafts` on the page);
+- **Banned** (part A2): who's banned, Unban, and ban by email with a reason;
 - add the community's page from the template if it's missing.
+
+**Analytics → Community** (`/admin/analytics?view=community`, part A2): active members
+(posted, replied or reacted), posts and replies this week and for each of the last 12 weeks, how
+many members who joined one to eight weeks ago took part in their first week, and, over the last
+90 days, paying organisations whose members took part beside quiet ones: how many, how many
+cancelled and what they paid. Hidden, deleted and held posts don't count.
 
 Admin → Site settings → Community (`/admin/site/community`) changes the address, to one or
 two parts the app doesn't use (`/club` or `/talk/members`). It's refused while a page has that
@@ -177,9 +230,43 @@ is unread when its last activity is later (or, never opened, later than their fi
 `community_visits` holds each member's visit: one starts after 30 minutes away, and "new since
 your last visit" counts posts by others since the visit before.
 
-**Notifications** (`community_notifications`) have `kind` (reply, mention, reaction),
-`actors`, a `group_key` for grouping, `read_at` and `emailed_at`. Part A2 sends the same rows by
-email and in the digest, so it needs no change to the table.
+**Notifications** (`community_notifications`) have `kind` (reply, mention, reaction, and in
+part A2 post and outcome), `actors`, a `group_key` for grouping, `detail` (an outcome's:
+approved, declined, hidden, deleted, report acted or dismissed), `read_at` and `emailed_at`. A
+new post notifies everyone whose level for its space is "all" in the app or by email; the bell
+shows only what their app level for the space lets through (`bellRows`: nothing but outcomes
+from a space set to "none", new posts only from one set to "all"), so a member who wants new
+posts by email only gets the email and no bell row. An outcome never names the moderator.
+
+**Emails** (part A2, `mail.ts`). The server's ticker runs `createCommunityMail(...).run()` every
+minute. Everything goes through the newsletter's sending (PRD 100): its transport, its block (no
+provider, records not passing, sending paused) and its suppression list
+(`newsletter_suppressions`; that's the only list it reads). While sending is blocked nothing is
+claimed, and an instant email older than two days is let go, so a site without a provider builds
+up no backlog. Each run:
+
+1. **instant emails**: unread mention, reply and new-post notifications not yet looked at
+   (`emailed_at` null), for people whose settings ask for one and who can still read the space.
+   Each is claimed in `community_emails` on a unique `(user_id, key)` before it's sent, and
+   `emailed_at` is set, so two servers never send one twice; a send the provider was too busy
+   for gives its claim back and the next tick tries again with the same idempotency key;
+2. **digests** after 08:00 UTC, daily each day and weekly on Mondays, within a day of when they
+   were due: up to 200 a run. The digest is the five most active posts since the period began
+   in spaces the member can read, not their own (`topPosts`: replies and reactions since then,
+   then newness). It goes to members who have opened the community at least once (they have a
+   `community_visits` row). It's skipped, and the period settled, when they've visited since it
+   began or when there's nothing to show;
+3. **report alerts**: open reports past the limit get `escalated_at`, and each such post emails
+   every admin once per round of reports (`report-post:<post>:<the round's first report>`), so a
+   post reported again after its reports were settled alerts again; an admin whose send is
+   retried still gets it. With a link to the queue.
+
+Every email carries `List-Unsubscribe` with a one-click POST
+(`/api/community/email/unsubscribe/one-click`) and a "turn these off" link to
+`/email/community?token=…`, a page in the site's look that turns that topic off on arrival with
+no sign-in and links to Notifications. The token is an HMAC of the member and the topic (the
+digest, mention emails, reply emails, or one space's new posts) with `BETTER_AUTH_SECRET`.
+Claims older than 180 days are pruned once a day.
 
 **Moderation** routes (`/api/community/posts/{id}/hide`, `pin`, `close`, `move`, `restore`, and
 `DELETE` on the post) check the member moderates the post's space (and, for a move, the space it
@@ -205,7 +292,21 @@ spaces added, because …"). `--skip community-samples` leaves them out.
 **Limits.** Each member's writes are rate limited per server: 20 posts, 60 replies, 300
 reactions, 30 images and 200 moderation actions per 10 minutes. The Mention box's lookups
 (`GET /api/community/members`) are limited to 60 a minute. The read-only middleware refuses
-every write from the demo account.
+every write from the demo account, and the queue, reports and mutes it reads are masked like
+everything else it reads (`communityView(...).queue`).
+
+**Part A2's tables** (migration `0105_community-run`): `community_member_settings` (digest,
+mention and reply emails), `community_space_settings` (each member's app and email level per
+space), `community_reports`, `community_mutes`, `community_bans`, `community_drafts` and
+`community_emails`; with `held_at` on posts, `slow_mode_seconds` on spaces, `escalate_hours`
+and `hold_first_posts` on the settings, and `detail` on notifications. Report outcomes,
+approvals and declines, mutes, bans, the settings and drafts published or discarded are audited
+(`audit/actions.ts`); a member's report itself isn't, so the log never shows who reported.
+
+**Agent tools** (part A2, `agent-tools/community-tools.ts`): `community_digest` (the last
+seven days, admins), `draft_community_post` (admins; a draft for an admin to publish, never a
+post), `community_moderation_queue` (moderators and admins) and `community_moderate` (admins
+only, since every agent write here is an admin's). See [Agent tools](agent-tools).
 
 ## Where it lives
 
@@ -222,6 +323,10 @@ every write from the demo account.
 - `apps/server/src/modules/community/routes.ts`: `/api/community/...` for members and
   `/api/admin/community/...` for admins, the rate limits and the audited refusals.
 - `apps/server/src/modules/community/link-preview.ts`: link previews.
+- `apps/server/src/modules/community/mail.ts`: instant emails, digests, report alerts and the
+  one-click tokens; `analytics.ts`: Analytics → Community; ticked from `src/index.ts`.
+- `apps/server/src/modules/agent-tools/community-tools.ts`: the four agent tools.
+- `packages/db/drizzle/0105_community-run.sql`: part A2's tables and columns.
 - `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
   site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
   `scripts/demos-stage.ts` call it.
@@ -231,7 +336,11 @@ every write from the demo account.
 - `apps/web/src/features/community/`: the Community block (`block.tsx`), feeds (`feed.tsx`),
   the thread (`thread.tsx`), the composer (`composer.tsx`), bodies, avatars and reactions
   (`body.tsx`), the bell (`bell.tsx`, in `site/blocks/nav.tsx`), queries, and `admin/` for Admin
-  → Community and the address card in Site settings.
+  → Community and the address card in Site settings. Part A2: Notifications (`settings.tsx`),
+  Report, Mute, approvals and the queue (`moderation.tsx`), the email link's page
+  (`email-link.tsx`), and `admin/moderation.tsx` for the Moderation, Drafts and Banned cards.
+- `apps/web/src/features/admin/community-report.tsx`: Analytics → Community.
+- `apps/web/src/features/members/email.tsx`: the digest card on members' home, shown when `GET /api/community/preferences` lists a space they can read.
 - `apps/web/src/features/members/blocks.tsx`: the Community link in members' home's welcome.
 - `apps/server/src/modules/members/profiles.ts`: `cards`, the profiles laid over authors
   (`createCommunity(db, { profiles })`); `AuthorName` in `body.tsx` links to the page.
@@ -275,8 +384,12 @@ every write from the demo account.
 - Never invent activity: counts are counted, empty states say so, and the editor shows no sample
   posts. The sample spaces' posts are the first admin's, with nothing around them.
 - Don't hand-edit the migration journal. Generate migrations with `pnpm db:generate`.
-- Part A2 adds email to `community_notifications` rows (`emailed_at`); don't send mail from
-  part A1's code.
+- Send community mail only from `mail.ts`, through the newsletter's sending and its
+  suppressions, and claim each email in `community_emails` before it goes.
+- Never tell a member who reported a post or which moderator acted.
+- A held post is no one's but its author's and the moderators' until it's approved: keep
+  `held_at` out of every other read, count and notification (`visibleSql`).
+- Agents draft; they never post as anyone.
 
 ## Check it
 
@@ -292,6 +405,13 @@ every write from the demo account.
   another, and audited), a reply sent mid-move, a reply judged by its thread's space, soft
   delete and restore (gone for moderators too after 30 days), the members lookup limit, and the
   demo account.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-run.test.ts` (part A2): settings and levels, instant emails once
+  each, nothing claimed while sending is blocked, the digest (skipped after a visit, for another
+  choice or with nothing to show), the one-click link (the demo account too), reports (never who
+  reported, outcomes in the bell, admins at once with no space moderator), a moderator refused
+  in another space, escalation and the admins' email, mutes, slow mode, holds, bans, drafts,
+  analytics and the agent tools.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test
   tests/integration/community-samples.test.ts`: the sample spaces, on a database of their own:
   kept out by spaces already there or added or deleted before, the spaces without posts when

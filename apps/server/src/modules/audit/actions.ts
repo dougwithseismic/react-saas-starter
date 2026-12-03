@@ -2037,6 +2037,64 @@ export const auditRules: AuditRule[] = [
     target: { type: "community_post", param: "postId" },
     everyone: true,
   },
+  // Part A2: held first posts, reports, mutes, bans and agents' drafts.
+  {
+    method: "POST",
+    path: "/api/community/posts/{postId}/approve",
+    action: "community.post_approved",
+    target: { type: "community_post", param: "postId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/community/posts/{postId}/decline",
+    action: "community.post_declined",
+    target: { type: "community_post", param: "postId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/community/moderation/{postId}",
+    action: "community.report_resolved",
+    target: { type: "community_post", param: "postId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/community/mutes",
+    action: "community.member_muted",
+    target: { type: "user", response: "userId" },
+    everyone: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/community/mutes/{muteId}",
+    action: "community.member_unmuted",
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/bans",
+    action: "community.member_banned",
+    target: { type: "user", response: "userId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/bans/{userId}",
+    action: "community.member_unbanned",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/drafts/{draftId}/publish",
+    action: "community.draft_published",
+    target: { type: "community_post", response: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/drafts/{draftId}",
+    action: "community.draft_discarded",
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:
