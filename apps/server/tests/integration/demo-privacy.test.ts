@@ -118,6 +118,7 @@ test("the read-only demo login never shows a real person", {
     pages: [] as string[],
     spaces: [] as string[],
     media: [] as string[],
+    components: [] as string[],
   };
 
   // JSON, or a file's bytes with its own headers.
@@ -924,6 +925,76 @@ test("the read-only demo login never shows a real person", {
       body: `${person.words} <@${real.id}>`,
     });
 
+    // A reusable component (PRD 78) they last edited and published, open in
+    // their editor. Components are admin-only, so the admin makes it and
+    // the person's name goes on it as if they had.
+    const layer = (
+      resolvedName: string,
+      props: Record<string, unknown>,
+      parent: string | null,
+      nodes: string[] = [],
+    ) => ({
+      type: { resolvedName },
+      isCanvas: nodes.length > 0 || resolvedName === "Page",
+      props,
+      displayName: resolvedName,
+      custom: {},
+      hidden: false,
+      nodes,
+      linkedNodes: {},
+      parent,
+    });
+    const component = await ok<{ id: string }>(
+      await call("POST", "/api/admin/components", admin.cookie, {
+        name: `Sweep ${tag}`,
+        tree: {
+          ROOT: layer("Page", {}, null, ["card"]),
+          card: layer("Stack", {}, "ROOT", ["title"]),
+          title: layer("Text", { text: "Sweep", tag: "h3" }, "card"),
+        },
+      }),
+      201,
+    );
+    created.components.push(component.id);
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/components/${component.id}/publish`,
+        admin.cookie,
+      ),
+    );
+    await db
+      .update(schema.siteComponents)
+      .set({ createdBy: real.id, updatedBy: real.id, publishedBy: real.id })
+      .where(eq(schema.siteComponents.id, component.id));
+    await db
+      .update(schema.siteComponentVersions)
+      .set({ publishedBy: real.id })
+      .where(eq(schema.siteComponentVersions.componentId, component.id));
+    const [componentVersion] = await db
+      .select({ id: schema.siteComponentVersions.id })
+      .from(schema.siteComponentVersions)
+      .where(eq(schema.siteComponentVersions.componentId, component.id));
+    assert.ok(componentVersion);
+    // Presence is a minute's heartbeat: dated ahead, so it's still fresh
+    // when the reads below get to it.
+    const beat = new Date(Date.now() + 10 * 60_000);
+    await db.insert(schema.siteComponentPresence).values({
+      componentId: component.id,
+      userId: real.id,
+      tab: "sweep",
+      seenAt: beat,
+      editingAt: beat,
+    });
+    // And the page, open in their editor too.
+    await db.insert(schema.pagePresence).values({
+      pageId: page.id,
+      userId: real.id,
+      tab: "sweep",
+      seenAt: beat,
+      editingAt: beat,
+    });
+
     // A community post.
     const space = await ok<{ id: string }>(
       await call("POST", "/api/admin/community/spaces", admin.cookie, {
@@ -1000,6 +1071,9 @@ test("the read-only demo login never shows a real person", {
     // new route is seeded before it's swept.
     const param = (path: string, name: string): string | undefined => {
       if (name === "pageId") return page.id;
+      if (name === "componentId") return component.id;
+      if (name === "versionId" && path.startsWith("/api/admin/components/"))
+        return componentVersion.id;
       if (name === "id" && path.startsWith("/api/admin/media/")) return upload;
       if (name === "postId")
         return path.startsWith("/api/community") ? post.id : "missing";
@@ -1194,6 +1268,7 @@ test("the read-only demo login never shows a real person", {
         courseId: ids.course,
         runId: ids.hookRun,
         proposalId: ids.proposal,
+        componentId: component.id,
         q: "quillfeather",
         query: "quillfeather",
         slug,
@@ -1460,6 +1535,12 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/developers/hooks",
       "/api/admin/newsletter/suppressions",
       `/api/admin/pages/${page.id}/comments`,
+      "/api/admin/components",
+      `/api/admin/components/${component.id}`,
+      `/api/admin/components/${component.id}/versions`,
+      `/api/admin/components/${component.id}/versions/${componentVersion.id}`,
+      `/api/admin/components/${component.id}/presence`,
+      "/api/admin/page-presence",
       `/api/community/posts/${post.id}`,
       `/api/organizations/${ids.sharedOrg}/audit`,
       "/api/admin/media?folder=Community",
@@ -1519,6 +1600,11 @@ test("the read-only demo login never shows a real person", {
         .where(inArray(schema.communitySpaces.id, created.spaces))
         .catch(() => {});
     }
+    if (created.components.length)
+      await db
+        .delete(schema.siteComponents)
+        .where(inArray(schema.siteComponents.id, created.components))
+        .catch(() => {});
     if (created.media.length)
       await db
         .delete(schema.mediaAssets)

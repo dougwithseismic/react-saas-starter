@@ -162,7 +162,7 @@ its siblings too. What a viewer sees:
 | Course imports (`courses/imports.ts`) | the dry run is refused, and `studentLabel` masks its addresses regardless; reports show a student by their line |
 | Community (`community/privacy.ts`) | members to initials and without avatars, what they wrote hidden with its picture and link preview; the template's posts read in full, but a real reply on one doesn't. Search matches a reply by its own id and author |
 | Page comments (`pages/comment-routes.ts`) | authors, mentions and resolvers to initials, comments hidden |
-| Pages, versions, edit requests, schedules, previews, media, site status | who edited, published, asked or uploaded, to initials; the content reads in full |
+| Pages, versions, edit requests, schedules, previews, page presence, components (`components/routes.ts`, with their versions and presence), media, site status | who edited, published, asked, uploaded or has it open, to initials, without their avatar; the content reads in full |
 | Media library and `list_media` (`media/service.ts`) | only the site's files: an admin's or the seed's uploads. Members' uploads (a community post's picture) are left out of the list and its counts, and their detail answers 404 |
 | Webhook deliveries (`webhooks/service.ts`) | event, status, timing and response codes stay; payload, response and error read "Hidden in the demo" |
 | Automation runs, hook runs and guard runs | emails and names in outputs and messages masked |

@@ -2450,6 +2450,9 @@ publish with it), versions and restore (the newest 100, in `site_component_versi
 presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`; 404
 once the component is deleted), and delete. Names are unique among components not deleted
 (a partial unique index on `lower(name)`; two creates racing for one name get 201 and 409).
+A read-only account (PRD 114) reads every one of these with who edited, published or has it open
+to initials (`maskedJson` with `privacy.who`), and `list_components` and `get_component` are
+`demo: "content"` tools for the same reason.
 
 - **Draft saves keep what an undo needs.** A patch never drops props or variant overrides
   whose layer is gone from the main: an undo, or a cut and paste on the main's own canvas (which
