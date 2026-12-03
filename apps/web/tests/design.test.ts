@@ -12,7 +12,11 @@ import {
   type PageContent,
 } from "@repo/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { instanceContent } from "../src/features/design/instance";
+import {
+  instanceContent,
+  pageTop,
+  rootBlocks,
+} from "../src/features/design/instance";
 import {
   blockUses,
   componentColumns,
@@ -518,6 +522,29 @@ describe("an instance", () => {
     });
     expect(out["arm-a"]?.nodes).toEqual(["q3"]);
     expect(out.q3?.hidden).toBe(true);
+  });
+
+  it("takes the top of a page: its first blocks, all that's inside them, and nothing below", () => {
+    expect(rootBlocks(content)).toBe(2);
+    const first = pageTop(content, 1);
+    expect(first.ROOT?.nodes).toEqual(["hero"]);
+    expect(first.ROOT?.props).toEqual({ background: "#000000" });
+    expect(Object.keys(first).sort()).toEqual(
+      ["ROOT", "hero", "stack", "title"].sort(),
+    );
+    // As the page has it: hidden stays hidden here.
+    expect(first.hero?.hidden).toBe(true);
+    const both = pageTop(content, 5);
+    expect(both.ROOT?.nodes).toEqual(["hero", "faq"]);
+    // Linked canvases come along, a split test's arms too.
+    for (const id of ["col-a", "col-b", "q1", "q2", "arm-a", "q3"])
+      expect(both[id]).toBe(content[id]);
+    // A block the root names but the page has lost isn't drawn.
+    const lost = {
+      ...content,
+      ROOT: { ...content.ROOT, nodes: ["gone", "faq"] },
+    } as unknown as PageContent;
+    expect(pageTop(lost, 1).ROOT?.nodes).toEqual(["faq"]);
   });
 
   it("sits on the page itself when its parents don't reach the root", () => {

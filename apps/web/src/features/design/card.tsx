@@ -4,7 +4,8 @@
  * one card however often it's drawn, keyed by its id (`ui:Button`). A click
  * opens its component view at /admin/design/c/<id> (PRD 108), or draws an
  * app route in Pages. Zoomed in, a UI kit component, feature component or
- * site block draws live on its card through the workshop.
+ * site block draws on its card through the workshop: a snapshot of its
+ * default state (snapshots.ts), or its live frame where one can't be taken.
  */
 import {
   type DesignKind,
@@ -25,6 +26,8 @@ import {
 } from "react";
 import { entryFor } from "./entry";
 import { LiveFrame, useAppTheme } from "./live-frame";
+import { SnapshotImage, useSnapshot } from "./snapshot";
+import { captureScale } from "./snapshots";
 import type { WorkshopEntry } from "./workshop";
 
 /** Each kind's badge, wherever a record's kind is shown. */
@@ -94,19 +97,58 @@ function Thumbnail({
     room / width,
     entry.minHeight ? thumbnailHeight / entry.minHeight : 1,
   );
+  const minHeight = entry.minHeight ?? 0;
+  const maxHeight = Math.max(minHeight, thumbnailHeight / scale);
+  // Drawn from a snapshot (snapshots.ts), live when one can't be taken.
+  const box = useRef<HTMLDivElement>(null);
+  const job = useMemo(
+    () => ({
+      id: entry.id,
+      state: "default",
+      theme,
+      width,
+      height: minHeight || 400,
+      // In steps, so cards a little wider or narrower share a snapshot.
+      crop: Math.ceil(maxHeight / 100) * 100,
+      scale: captureScale(scale),
+    }),
+    [entry.id, theme, width, minHeight, maxHeight, scale],
+  );
+  const { snapshot } = useSnapshot(job, box);
+  if (snapshot === null)
+    return (
+      <LiveFrame
+        id={entry.id}
+        state="default"
+        width={width}
+        scale={scale}
+        theme={theme}
+        minHeight={entry.minHeight}
+        maxHeight={maxHeight}
+        title={title}
+        interactive={false}
+        keepLoaded={false}
+      />
+    );
+  const height = Math.min(
+    maxHeight,
+    Math.max(minHeight, snapshot?.height ?? 160),
+  );
   return (
-    <LiveFrame
-      id={entry.id}
-      state="default"
-      width={width}
-      scale={scale}
-      theme={theme}
-      minHeight={entry.minHeight}
-      maxHeight={Math.max(entry.minHeight ?? 0, thumbnailHeight / scale)}
-      title={title}
-      interactive={false}
-      keepLoaded={false}
-    />
+    <div
+      ref={box}
+      className="relative overflow-hidden"
+      style={{ width: width * scale, height: height * scale }}
+    >
+      {snapshot && (
+        <SnapshotImage
+          snapshot={snapshot}
+          title={title}
+          width={width}
+          scale={scale}
+        />
+      )}
+    </div>
   );
 }
 

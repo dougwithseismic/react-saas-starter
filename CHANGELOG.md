@@ -2,6 +2,21 @@
 
 ## 2026-12-03
 
+### Admin → Design draws much faster and pans smoothly · Improved
+- Components fills its canvas about three times as fast the first time, and in about a second
+  after that: each card shows a picture of the component's live default state, taken once and
+  kept in your browser until the next update to the app or a change to your site's styles.
+- The Map draws its pages in about a fifth of the time, and panning it no longer stutters: site
+  pages and their blocks draw in the page itself, and nothing new starts drawing until you stop
+  panning or zooming.
+- Pages' list and grid, and a page's map, draw their page previews the same way, and use far
+  less memory.
+- Clicking a card or a preview still opens it for editing. A component that can't be pictured
+  draws live, as before.
+- Double-clicking a Map card right after changing the search opens it, rather than taking you
+  back to Design.
+- Try it: open Admin → Design, then switch between Components, Pages and Map, and pan the Map.
+
 ### The cookie banner no longer draws a white strip across the page · Fixed
 - On a laptop or desktop, a first visit showed a white band along the bottom of the window,
   over the page, beside the cookie card. Now only the card shows, and the page around it stays

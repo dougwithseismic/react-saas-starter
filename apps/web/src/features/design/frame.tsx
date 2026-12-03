@@ -46,6 +46,8 @@ const BlockStates = lazy(() => import("./block-frame"));
 const DraftFrame = lazy(() => import("./draft-frame"));
 // A reusable component's main or variant, for Explore (PRD 109).
 const ComponentFrame = lazy(() => import("./explore/component-frame"));
+// The snapshot renderer (snapshots.ts): one hidden frame draws card after card.
+const SnapshotRenderer = lazy(() => import("./snapshot-renderer"));
 // Feature components' workshops (PRD 108, part C1) load only in a frame
 // that draws one: a UI kit frame or a page preview never pays for them.
 let featureEntries: Promise<typeof import("./entry")> | undefined;
@@ -120,14 +122,24 @@ class StateBoundary extends Component<
 // The return type is written out: inferring it reads the router's types,
 // which include this page.
 export default function WorkshopFramePage(): ReactNode {
-  return <WorkshopFrame search={useSearch({ from: workshopFramePath })} />;
+  const search = useSearch({ from: workshopFramePath });
+  if (search.render)
+    return (
+      <Suspense fallback={null}>
+        <SnapshotRenderer />
+      </Suspense>
+    );
+  return <WorkshopFrame search={search} />;
 }
 
 /** The frame, for the workshop's route or the UI kit's public one (kit-frame.tsx). */
 export function WorkshopFrame({
   search,
+  onDrawn,
 }: {
   search: WorkshopFrameSearch;
+  /** Hears the frame's `<main>` once it's drawn: the snapshot renderer's cue. */
+  onDrawn?: (main: HTMLElement) => void;
 }): ReactNode {
   const features = search.id.startsWith("feature:")
     ? use(loadFeatureEntries())
@@ -239,6 +251,12 @@ export function WorkshopFrame({
       document.removeEventListener("drop", onDrop, true);
     };
   }, []);
+
+  const drawnHeard = useRef(onDrawn);
+  drawnHeard.current = onDrawn;
+  useEffect(() => {
+    if (drawn && root.current) drawnHeard.current?.(root.current);
+  }, [drawn]);
 
   // The view sizes the iframe to what's drawn.
   useLayoutEffect(() => {

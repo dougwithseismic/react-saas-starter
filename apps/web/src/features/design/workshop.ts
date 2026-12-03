@@ -117,6 +117,35 @@ export type FrameMessage =
   // Explore (PRD 109): the screenshot asked for, or null when it failed.
   | { source: "workshop"; type: "captured"; id: string; image: Blob | null };
 
+/**
+ * A snapshot to take (snapshots.ts): the state, as a frame `width` by
+ * `height` draws it, captured at `scale` down to `crop` px.
+ */
+export type SnapshotJob = {
+  id: string;
+  state: string;
+  theme: "light" | "dark";
+  width: number;
+  height: number;
+  crop: number;
+  scale: number;
+};
+
+/** What the snapshot renderer and the view say to each other. */
+export type RendererMessage =
+  | { source: "workshop"; type: "renderer-ready" }
+  | { source: "workshop"; type: "render"; key: string; job: SnapshotJob }
+  | {
+      source: "workshop";
+      type: "rendered";
+      key: string;
+      /** Null when it couldn't be drawn or captured. */
+      image: Blob | null;
+      /** The height drawn, as a frame would report it, and the height captured. */
+      height: number;
+      captured: number;
+    };
+
 /** Explore asks a frame for a screenshot of what it draws (PRD 109). */
 export type CaptureMessage = {
   source: "workshop";

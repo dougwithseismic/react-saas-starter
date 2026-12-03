@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { DesignManifest, DesignRecord } from "@repo/contracts";
 
 // Feature components in the workshop (PRD 108, part C1): the app's own
@@ -168,10 +168,26 @@ async function signedIn(page: Page) {
   );
 }
 
+/**
+ * A card's or preview's snapshot (snapshots.ts) once it has loaded: the
+ * workshop state as its frame draws it, a picture of some size.
+ */
+async function drawnSnapshot(within: Locator, title: string) {
+  const image = within.locator(`img[alt="${title}"][data-snapshot-ready]`);
+  await expect(image).toBeVisible({ timeout: 30_000 });
+  const size = await image.evaluate((each: HTMLImageElement) => ({
+    width: each.naturalWidth,
+    height: each.naturalHeight,
+  }));
+  expect(size.width).toBeGreaterThan(100);
+  expect(size.height).toBeGreaterThan(20);
+  await expect(within.locator("iframe")).toHaveCount(0);
+}
+
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
-test("Components lists feature components under their own kind, drawn live, and opens one", async ({
+test("Components lists feature components under their own kind, drawn from their live state, and opens one", async ({
   page,
 }) => {
   await signedIn(page);
@@ -186,17 +202,11 @@ test("Components lists feature components under their own kind, drawn live, and 
 
   const toolbar = page.locator('[data-record="feature:ListToolbar"]');
   await expect(toolbar).toContainText("In 25 files");
-  await expect(
-    toolbar.locator('iframe[title="ListToolbar, live"][data-ready]'),
-  ).toBeAttached({ timeout: 30_000 });
-  await expect(
-    toolbar.frameLocator("iframe").getByRole("heading", { name: "Users" }),
-  ).toBeVisible();
+  // A snapshot of its default state, drawn by the workshop's frame.
+  await drawnSnapshot(toolbar, "ListToolbar, live");
   // A name two files export is told apart by its folder, and still draws.
   const tile = page.locator('[data-record="feature:admin.Tile"]');
-  await expect(
-    tile.locator('iframe[title="Tile, live"][data-ready]'),
-  ).toBeAttached({ timeout: 30_000 });
+  await drawnSnapshot(tile, "Tile, live");
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   await toolbar.getByRole("link", { name: "Open ListToolbar" }).click();
@@ -288,11 +298,7 @@ test("a screen's map draws the feature components it uses from their workshop fi
     "ready",
     { timeout: 60_000 },
   );
-  await expect(
-    page
-      .frameLocator('[data-map-card="feature:ListToolbar"] iframe')
-      .getByRole("heading", { name: "Users" }),
-  ).toBeVisible({ timeout: 30_000 });
+  await drawnSnapshot(toolbar.locator("[data-preview]"), "ListToolbar");
   await expect(
     map.locator('[data-map-card="feature:Pager"] [data-preview]'),
   ).toHaveCount(1);

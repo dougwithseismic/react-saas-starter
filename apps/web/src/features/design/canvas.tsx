@@ -38,7 +38,7 @@ import {
   zoomShortcuts,
 } from "../editor/shortcuts";
 import { LiveCards } from "./card";
-import { FrameRoot } from "./frames";
+import { FrameRoot, markMoving } from "./frames";
 
 export type View = { x: number; y: number; zoom: number };
 type Point = { x: number; y: number };
@@ -263,6 +263,7 @@ export function DesignCanvas({
     if (!box) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      markMoving();
       const scale =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
       const rect = box.getBoundingClientRect();
@@ -378,6 +379,7 @@ export function DesignCanvas({
           pointers.current.set(event.pointerId, point);
           const now = gesture.current;
           if (!now) return;
+          if (now.kind !== "pending") markMoving();
           if (now.kind === "pinch") {
             const [a, b] = [...pointers.current.values()];
             if (!a || !b) return;
@@ -399,6 +401,7 @@ export function DesignCanvas({
             if (distance(point, now.start) < 4) return;
             gesture.current = { ...now, kind: "pan" };
             panned.current = true;
+            markMoving();
             viewport.current?.setPointerCapture(event.pointerId);
             setPan("drag");
           }

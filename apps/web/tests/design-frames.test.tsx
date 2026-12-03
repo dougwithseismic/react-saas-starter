@@ -1,12 +1,33 @@
 /*
  * Admin → Design's frames (PRD 107, part B): the turns four of them load
  * in, the places they draw in (every frame that can be seen, frames only
- * near the screen while there's room), no frames inside a frame, and the
- * session a frame borrows from the page around it.
+ * near the screen while there's room), none starting while a canvas
+ * moves, no frames inside a frame, and the session a frame borrows from
+ * the page around it.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isTopWindow, places, turns } from "../src/features/design/frames";
+import type { ReactNode } from "react";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  isMoving,
+  isTopWindow,
+  markMoving,
+  onStill,
+  places,
+  settleAfter,
+  turns,
+  whenStill,
+} from "../src/features/design/frames";
 import { PagePreview } from "../src/features/design/preview";
 
 describe("turns", () => {
@@ -53,6 +74,72 @@ describe("turns", () => {
     stopB();
     giveA();
     expect(started).toEqual(["a", "c"]);
+  });
+});
+
+describe("while a canvas moves", () => {
+  // One clock for them all: the canvas's motion is the module's.
+  beforeAll(() =>
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance", "Date"],
+    }),
+  );
+  afterAll(() => vi.useRealTimers());
+
+  it("is moving until it has been still a moment, and says when it comes to rest", () => {
+    const rested = vi.fn();
+    const stop = onStill(rested);
+    markMoving();
+    expect(isMoving()).toBe(true);
+    vi.advanceTimersByTime(settleAfter - 20);
+    // Moved again before it settled: it waits from the last move.
+    markMoving();
+    vi.advanceTimersByTime(settleAfter - 20);
+    expect(isMoving()).toBe(true);
+    expect(rested).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(40);
+    expect(isMoving()).toBe(false);
+    expect(rested).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("does what waits for rest now when still, then, or not at all once cancelled", () => {
+    const now = vi.fn();
+    whenStill(now);
+    expect(now).toHaveBeenCalledTimes(1);
+
+    markMoving();
+    const later = vi.fn();
+    const dropped = vi.fn();
+    whenStill(later);
+    const cancel = whenStill(dropped);
+    cancel();
+    expect(later).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(settleAfter);
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(dropped).not.toHaveBeenCalled();
+    // Once, not every time it rests.
+    markMoving();
+    vi.advanceTimersByTime(settleAfter);
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no turn while it moves, and the waiting ones once it rests", () => {
+    const take = turns(2, { paused: isMoving, resume: onStill });
+    const started: string[] = [];
+    markMoving();
+    const giveA = take(() => started.push("a"));
+    take(() => started.push("b"));
+    take(() => started.push("c"));
+    expect(started).toEqual([]);
+    vi.advanceTimersByTime(settleAfter);
+    expect(started).toEqual(["a", "b"]);
+    // One given back mid-pan waits for rest too.
+    markMoving();
+    giveA();
+    expect(started).toEqual(["a", "b"]);
+    vi.advanceTimersByTime(settleAfter);
+    expect(started).toEqual(["a", "b", "c"]);
   });
 });
 
@@ -151,13 +238,28 @@ describe("frames only in the top window", () => {
     expect(isTopWindow(elsewhere)).toBe(false);
   });
 
-  it("draws a page's preview in the top window, and only its placeholder in a frame", async () => {
+  // The draft's queries never answer here: what's asserted is where it draws.
+  const queries = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, queryFn: () => new Promise(() => {}) },
+    },
+  });
+  const withQueries = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queries}>{children}</QueryClientProvider>
+  );
+
+  it("draws a page's preview in the top window, in the page itself, and only its placeholder in a frame", async () => {
     const top = render(
       <PagePreview pageId="page_pricing" title="Pricing" width={64} />,
+      { wrapper: withQueries },
     );
     await waitFor(() =>
-      expect(top.container.querySelector("iframe")).not.toBeNull(),
+      expect(
+        top.container.querySelector("[data-draft-preview]"),
+      ).not.toBeNull(),
     );
+    // No frame boots the app for it.
+    expect(top.container.querySelector("iframe")).toBeNull();
     top.unmount();
 
     // The same preview in a screen that's itself drawn in a frame.
@@ -169,14 +271,14 @@ describe("frames only in the top window", () => {
     inside.body.append(container);
     const framed = render(
       <PagePreview pageId="page_pricing" title="Pricing" width={64} />,
-      { container },
+      { container, wrapper: withQueries },
     );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     const preview = container.querySelector("[data-preview]");
     expect(preview?.getAttribute("data-preview-state")).toBe("idle");
-    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector("iframe, [data-draft-preview]")).toBeNull();
     framed.unmount();
     host.remove();
   });

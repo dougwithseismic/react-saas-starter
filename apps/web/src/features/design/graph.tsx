@@ -67,6 +67,7 @@ import {
 import { kindBadge } from "./card";
 import { type DevExtras, useDevExtras } from "./dev-extras";
 import { entryFor } from "./entry";
+import { isMoving, onStill } from "./frames";
 import {
   buildGraph,
   edgeShown,
@@ -233,9 +234,12 @@ export function MapGraph({
   const keep = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(keep.current), []);
   // The canvas reads both through refs, so neither needs to be stable.
+  // While the canvas moves the live set holds; it's worked out again once
+  // the canvas comes to rest (frames.ts).
+  useEffect(() => onStill(() => relive(boxesNow.current)), [relive]);
   const onView = (view: View, size: CanvasSize) => {
     seen.current = { view, size };
-    relive(boxesNow.current);
+    if (!isMoving()) relive(boxesNow.current);
     clearTimeout(keep.current);
     keep.current = setTimeout(() => look(key, view), 400);
   };

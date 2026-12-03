@@ -8,6 +8,7 @@ import {
   type PageContent,
   pageComponentNames,
 } from "@repo/contracts";
+import { stubRenderer } from "./shell";
 
 // Admin → Design's Map (PRD 107, part C). The API is stubbed with a
 // manifest the size of the starter's; the route and page links it draws
@@ -309,7 +310,7 @@ async function stubFrames(page: Page) {
     )
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><title>Frame</title><script>setTimeout(() => parent.postMessage({ source: "workshop", type: "size", height: 800 }, location.origin), 30);</script>`,
+        body: `<!doctype html><title>Frame</title><script>setTimeout(() => parent.postMessage({ source: "workshop", type: "size", height: 800 }, location.origin), 30);</script>${stubRenderer}`,
       });
     return route.fallback();
   });
@@ -359,8 +360,8 @@ test("the Map draws every page, block, route and component, joined by what rende
     card(page, "site:home").locator("[data-preview]"),
   ).toHaveAttribute("data-preview-state", "ready", live);
   await expect(
-    page
-      .frameLocator('[data-map-card="site:pricing"] iframe')
+    card(page, "site:pricing")
+      .locator("[data-draft-preview]")
       .getByText("Pricing: FaqList"),
   ).toBeVisible(live);
   const previews = await page.locator("[data-preview]").count();
