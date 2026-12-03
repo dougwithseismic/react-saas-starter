@@ -364,21 +364,44 @@ components").
   the page draws exactly what the plain preset did; a test compares the two trees. The one
   difference is the Feature card's fill, which matches the dark grid behind it: it keeps the
   card's light words readable on its own canvas and in Insert's white thumbnail.
-- **Delivery.** The site patch adds them before the pages (template point 42 on this branch,
-  renumbered at merge), audited as `component.created` by the site patch. Install site
-  template, `site:reset` and the demo stage add them too. A missing one is added only if
-  the audit log has never seen its id, so one an admin deleted or purged stays gone. One a
-  person changed (any audit entry by someone else) is left alone, as an edited page is. An
-  untouched older copy is brought up to the template, with a version. A page is written with
-  instances only of the samples the site has; a deleted one's become plain layers, so nothing
-  depends on a missing component.
+- **Delivery.** The site patch adds them before the pages (template point 45 on this branch,
+  after 96B's 44; renumbered at merge), audited as `component.created` by the site patch in
+  its transaction. Install site template (as the admin), `site:reset` and the demo stage add
+  them too, and `--skip sample-components` leaves them out. A missing one is added only if the
+  audit log has never seen its id, so one an admin deleted or purged stays gone. Only a copy
+  whose fingerprints are on record as an older template's (`components` in
+  `template-versions.json`) is brought up to the template, with a version; anything else was
+  changed by a person or an agent, saved or not, and is left alone, whatever the audit log
+  says. A template page holds instances only of the samples whose published copy is the
+  template's: a missing, deleted, left-out or changed one's cards are written as the template's
+  plain layers, so the page never draws an admin's changed component in their place. Each of
+  those versions of the about page is on record, so none is taken for an edit later.
+- **Review fixes** (2026-12-03): the gate's review found two medium and seven low issues, all
+  fixed. An unsaved draft with no audit entry was overwritten as "untouched" (now decided by
+  fingerprints, not the audit log). A published change still counted as ready, so a new about
+  could show one title on all eight cards (now only the template's copy is ready). The about
+  page's versions without instances weren't recorded. There was no skip. A server that cached
+  the components before the patch could draw the new about without its cards for up to ten
+  seconds (it now reads them again when a page holds one it doesn't have). Install's updates
+  were unattributed. Some tests couldn't fail. The demo clip's recipe made a second "Stat card".
+  A name taken mid-run failed the whole patch (now that sample is left out with a reason).
 - **In production**, the point-41 patch reported nothing about `/about`, so it's still the
   template's copy, and the next site patch should replace it with the instances (its dry run
   says so). The demo viewer then finds both components in Insert → Components ("On 1 page"),
   each with a thumbnail. Clicking a card on the about page and then Edit component opens it on
   its own canvas.
 - **Tests.**
-  - `apps/server/tests/unit/sample-components.test.ts`.
-  - The last test in `tests/integration/site-patch.test.ts`: adds, a no-op second run, an older copy brought up to date, and an edited, deleted and purged sample each left alone.
-  - The install assertions in `tests/integration/admin.test.ts`.
-  - `apps/web/tests/e2e/sample-components.spec.ts`: the demo viewer finds both in Insert and opens one, and nothing is written.
+  - `apps/server/tests/unit/sample-components.test.ts`, and the about page's sets of samples in
+    `tests/unit/site-patch.test.ts`.
+  - `tests/integration/sample-components.test.ts`, on new databases through the real writes
+    (the component service and routes, the purge, Install, and the `site-patch`, `site:reset`
+    and `demos:stage` scripts): adds, a no-op second run, an unaudited draft and an agent's
+    variant kept, a published change kept with the next about drawn as layers, a delete and a
+    purge staying gone, Install as the admin, the viewer's reads, an older copy on record
+    brought up, no room, a name taken mid-run, the skip, and a server's cached components.
+    Each was checked by breaking the behaviour it covers and watching it fail.
+  - The install assertions in `tests/integration/admin.test.ts`, now unconditional.
+  - `apps/web/tests/e2e/sample-components.spec.ts`: the demo viewer finds both in Insert and
+    opens one, and nothing is written.
+  - The `components` demo clip now opens the about page's Stat card, shows its variants, adds
+    one and finds it in Insert; recorded locally, not published.

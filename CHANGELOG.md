@@ -10,7 +10,8 @@
   one in the page editor and choose Edit component to see its variants and props on its own
   canvas. The read-only demo shows them too.
 - They come once, with the next site update. One you've edited stays as you left it, and one you
-  delete doesn't come back.
+  delete doesn't come back. If you've changed one, a later update to the about page draws its
+  cards as the template has them, not from your version.
 
 ### The demo login no longer shows real people's details (PRD 114, part A) · Improved
 - Anyone can use the demo login on the sign-in page, so it now shows your real people masked
