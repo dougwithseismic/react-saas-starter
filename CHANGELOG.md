@@ -2,6 +2,11 @@
 
 ## 2026-12-03
 
+### The cookie banner no longer draws a white strip across the page · Fixed
+- On a laptop or desktop, a first visit showed a white band along the bottom of the window,
+  over the page, beside the cookie card. Now only the card shows, and the page around it stays
+  in view. Pop-ups, search and the basket's drawer are kept clear of the same thing.
+
 ### The site's own features sit where they should (PRD 106) · Fixed
 - A **Built with** mark inside a card, like the one under a guide's launch checklist, no longer
   rides up over the button above it. Only a mark between sections gets a band of its own.

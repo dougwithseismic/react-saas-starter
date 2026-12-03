@@ -79,7 +79,10 @@ them to Tailwind colours. Primitives in `packages/ui/src/components/` read only 
 `apps/web/src/app/styles.css` imports Tailwind and `@repo/ui/styles.css`. Feature code uses
 primitives and Tailwind utilities on semantic names (`text-foreground`, `border-border`), not raw
 colours. The public site's look is separate: scoped variables on `.site` in
-`apps/web/src/features/site/kit/site.css`.
+`apps/web/src/features/site/kit/site.css`. `.site` also paints the page's colour, so a layer
+that floats over the page (the cookie banner, overlays, search, the cart, Feature spotting) sets
+its own background with both classes (`.site.site-consent-root`): with one class, the two rules
+weigh the same and whichever stylesheet a production build loads last would win.
 
 `/design-system` (public, `apps/web/src/features/design-system/`) shows every token and
 primitive live, in both themes, with do and don't guidance for each group: foundations

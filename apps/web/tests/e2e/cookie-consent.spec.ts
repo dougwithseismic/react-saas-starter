@@ -143,6 +143,30 @@ test("asking first: nothing is tracked and no code runs until the visitor accept
   expect(errors).toEqual([]);
 });
 
+test("the banner's wrapper lets the page show through, whichever stylesheet loads last", async ({
+  page,
+}) => {
+  await site(page, {
+    mode: "opt-in",
+    regional: false,
+    text: "",
+    policyUrl: "",
+  });
+  await page.goto("/pricing");
+  await expect(page.getByRole("region", { name: "Cookies" })).toBeVisible();
+  // A production build can load the site's own sheet after the banner's,
+  // and .site paints the page's colour in the same layer: the wrapper
+  // across the foot of the window must still be see-through.
+  await page.addStyleTag({
+    content: "@layer components { .site { background: rgb(255, 255, 255); } }",
+  });
+  const behind = await page.evaluate(() => {
+    const root = document.querySelector(".site-consent-root");
+    return root ? getComputedStyle(root).backgroundColor : null;
+  });
+  expect(behind).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("declining is one click, is remembered, and a Cookie settings link asks again", async ({
   page,
 }) => {

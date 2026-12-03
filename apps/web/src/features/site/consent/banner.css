@@ -10,6 +10,11 @@
     display: flex;
     justify-content: flex-start;
     pointer-events: none;
+  }
+  /* .site paints the page's colour, and both rules sit in this layer with
+     the same weight, so whichever stylesheet loads last would win: two
+     classes keep this root see-through either way. */
+  .site.site-consent-root {
     background: transparent;
   }
   .site-consent {

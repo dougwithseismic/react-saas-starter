@@ -12,8 +12,11 @@
     justify-content: center;
     align-items: flex-start;
     padding: 12vh 16px 16px;
-    background: transparent;
     font-family: var(--font-body);
+  }
+  /* Over .site's white, whichever stylesheet loads last. */
+  .site.site-search-root {
+    background: transparent;
   }
   .site-search-backdrop {
     position: absolute;
