@@ -16,20 +16,32 @@ import {
 } from "../admin/queries";
 
 // The draft this tab's canvas came from, per translation: the one it
-// loaded, or the newest its own checked writes made.
+// loaded last, or a newer one its own checked writes made since.
 const known = new Map<string, number>();
 // Each translation's writes, one at a time, so each is checked against
 // the draft the one before it made.
 const turns = new Map<string, Promise<unknown>>();
 const id = (pageId: string, language: string) => `${pageId}:${language}`;
 
-/** Notes a draft version this tab has on its canvas. */
+/**
+ * Notes the draft a save of this tab's made, which the server checked
+ * against the one before: only ever newer than the one noted.
+ */
 export function knowDraft(pageId: string, language: string, updatedAt: string) {
   const at = new Date(updatedAt).getTime();
   known.set(
     id(pageId, language),
     Math.max(at, known.get(id(pageId, language)) ?? 0),
   );
+}
+
+/**
+ * Notes the server's draft this tab's canvas loaded (first, or on a reload),
+ * as it is: an older one than noted (a restore, or a clock that went back)
+ * is what the canvas holds now, so the next save is checked against it.
+ */
+export function loadDraft(pageId: string, language: string, updatedAt: string) {
+  known.set(id(pageId, language), new Date(updatedAt).getTime());
 }
 
 /**

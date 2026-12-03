@@ -217,7 +217,7 @@ import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
 import {
   isNewerDraft,
-  knowDraft,
+  loadDraft,
   useTranslationSave,
 } from "./translation-save";
 import { ViewingAsCanvas, ViewingAsSwitch } from "./viewing-as";
@@ -2305,7 +2305,7 @@ function TranslationEditor({
   const [loaded, setLoaded] = useState<string | null>(null);
   const latest = translation.data?.updatedAt ?? null;
   if (latest && loaded === null) {
-    knowDraft(page.id, language, latest);
+    loadDraft(page.id, language, latest);
     setLoaded(latest);
   }
   const newer =
@@ -2315,7 +2315,7 @@ function TranslationEditor({
     isNewerDraft(page.id, language, latest);
   const reload = useCallback(() => {
     if (!latest) return;
-    knowDraft(page.id, language, latest);
+    loadDraft(page.id, language, latest);
     setLoaded(latest);
   }, [page.id, language, latest]);
   const queryClient = useQueryClient();
@@ -2324,7 +2324,7 @@ function TranslationEditor({
       ...translationOptions(page.id, language),
       staleTime: 0,
     });
-    knowDraft(page.id, language, fresh.updatedAt);
+    loadDraft(page.id, language, fresh.updatedAt);
     return {
       content: fresh.content as PageContent,
       updatedAt: fresh.updatedAt,
