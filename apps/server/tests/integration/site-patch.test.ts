@@ -1527,3 +1527,112 @@ test("a showcase whose form can't be added is left out, and a moved one still ge
     await made.drop();
   }
 });
+
+// The header's Get started goes to a showcase page (PRD 106). On a site
+// that can't have that page yet (a form of its own is at its form's
+// address), the header's update waits with it rather than publish a link
+// to a missing page. Once the address is free, both come.
+test("the header's update waits for a Get started page that can't be added", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_waits_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const header = rows.find((page) => page.slug === "site-header");
+  const form = showcaseForms.find(
+    (item) => item.id === showcaseFormIds.getStarted,
+  );
+  const getStarted = rows.find((page) => page.slug === form?.usedBy);
+  assert.ok(header && form && getStarted);
+  const path = pagePath(getStarted.slug);
+  // The header as the release before had it: Get started went to sign-up.
+  const old = {
+    title: header.title,
+    description: header.description,
+    content: JSON.parse(
+      JSON.stringify(header.content).replaceAll(
+        JSON.stringify(path),
+        JSON.stringify("/sign-up"),
+      ),
+    ) as PageContent,
+  };
+  assert.notEqual(pageFingerprint(old), pageFingerprint(header));
+  const options = {
+    template: [header, getStarted],
+    known: {
+      [header.slug]: [pageFingerprint(old)],
+      [getStarted.slug]: [pageFingerprint(getStarted)],
+    },
+    forms: ((tx, options) =>
+      installShowcaseForms(tx, options)) satisfies Parameters<
+      typeof runSitePatch
+    >[1]["forms"],
+    held: showcasePagesHeld,
+  };
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2000-01-02T00:00:00Z");
+    const headerId = `header_${suffix}`;
+    await db.insert(schema.pages).values({
+      id: headerId,
+      slug: header.slug,
+      ...old,
+      published: old,
+      publishedAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(schema.forms).values({
+      id: `own_${suffix}`,
+      name: "Our own",
+      slug: form.slug,
+      draft: form.definition,
+    });
+    const published = async () => {
+      const [row] = await db
+        .select({ published: schema.pages.published })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, headerId));
+      return JSON.stringify(row?.published?.content);
+    };
+
+    const dry = await runSitePatch(db, { apply: false, ...options });
+    const left = new Map(
+      dry.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    assert.match(
+      left.get(getStarted.slug) ?? "",
+      /can't be added: another form is at its form's address/,
+    );
+    assert.match(
+      left.get(header.slug) ?? "",
+      new RegExp(
+        `^it links to ${path}, which can't be added yet, so it waits for it: another form is at its form's address`,
+      ),
+    );
+    await runSitePatch(db, { apply: true, ...options });
+    assert.ok(!(await published()).includes(JSON.stringify(path)));
+    assert.ok((await published()).includes(JSON.stringify("/sign-up")));
+
+    // The site's own form goes: Get started is added, and the header with
+    // it.
+    await db.delete(schema.forms).where(eq(schema.forms.id, `own_${suffix}`));
+    const next = await runSitePatch(db, { apply: false, ...options });
+    assert.deepEqual(
+      next.actions.map((action) => [action.slug, action.kind]),
+      [
+        [header.slug, "replace"],
+        [getStarted.slug, "add"],
+      ],
+    );
+    await runSitePatch(db, { apply: true, ...options });
+    assert.ok((await published()).includes(JSON.stringify(path)));
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});

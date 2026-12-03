@@ -2259,7 +2259,11 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   with the template's point. A form that can't be added holds its page back
   (`showcasePagesHeld`): when a person deleted it (`form.deleted`), another form has its address,
   or a person deleted the download it sends (`download.deleted`), the installs leave that page
-  out (the patch says why), so no overlay shows an empty form.
+  out (the patch says why), so no overlay shows an empty form. An update to a template page
+  that links to a held page waits with it (`waiting` in `planSitePatch`): on a site whose
+  get-started page is held, the header stays as it was, Get started still going to sign-up,
+  rather than publish a link to a missing page, and both come once the page can. A template
+  page the site doesn't have is still added: a header with one dead link beats none.
 - **The home page**: under the Sell band a `ProductGrid` of the shop's four newest products
   (`source: "all"`: the sample products on a site that took them, its own on one that has some),
   and under Teach the sample course with its free lesson one click away

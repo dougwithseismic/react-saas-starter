@@ -470,10 +470,17 @@ export type Gone = {
   removed?: Iterable<string>;
   /**
    * Why a page can't be added now, by slug: a showcase whose form can't
-   * be (PRD 106), so its overlay would show an empty form.
+   * be (PRD 106), so its overlay would show an empty form. An update to a
+   * template page that links to one the site doesn't have waits with it
+   * (the header's Get started), rather than publish a link to a missing
+   * page.
    */
   held?: Record<string, string>;
 };
+
+/** Whether a page's content links to `path`: a link's whole address. */
+const linksTo = (content: unknown, path: string) =>
+  JSON.stringify(content).includes(JSON.stringify(path));
 
 /** What the patch would do to each template page. */
 export function planSitePatch({
@@ -524,6 +531,19 @@ export function planSitePatch({
   /** A slug the site's template didn't have yet. */
   const newSince = (slug: string) =>
     reached !== null && (since[slug] ?? 0) > reached;
+  /** Why a page waits for a held one it links to, if it does. */
+  const waiting = (page: TemplatePageRow) => {
+    for (const [slug, reason] of Object.entries(held)) {
+      const path = pagePath(slug);
+      if (
+        slug !== page.slug &&
+        !bySlug.has(slug) &&
+        linksTo(page.content, path)
+      )
+        return `it links to ${path}, which can't be added yet, so it waits for it: ${reason}`;
+    }
+    return null;
+  };
   return template.map((page): PatchAction => {
     const leave = (reason: string): PatchAction => ({
       kind: "leave",
@@ -585,12 +605,18 @@ export function planSitePatch({
     if (forced)
       return { kind: "replace", slug: page.slug, id: row.id, forced: true };
     if (!same(draft, row.published)) return leave("it has unpublished changes");
-    if ((known[page.slug] ?? []).includes(pageFingerprint(row.published)))
-      return row.publishedByPerson
-        ? leave(
-            "a person published this copy of the template's page (restoring a version, say), so it stays",
-          )
+    if ((known[page.slug] ?? []).includes(pageFingerprint(row.published))) {
+      if (row.publishedByPerson)
+        return leave(
+          "a person published this copy of the template's page (restoring a version, say), so it stays",
+        );
+      // An update waits for a held page it would link to. A page the site
+      // lacks is still added: a header with one dead link beats none.
+      const waits = waiting(page);
+      return waits
+        ? leave(waits)
         : { kind: "replace", slug: page.slug, id: row.id };
+    }
     // Only into the template's own page: one at the address that never
     // was (the site made it before the template had the address, or the
     // template was never here) is the site's own.
