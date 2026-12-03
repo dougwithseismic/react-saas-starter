@@ -253,6 +253,17 @@ The lead's calls are marked "lead's call, user may override", dated 2026-12-02.
   - the plan's price must be in the store's currency, or a 409 naming both;
   - one subscription per checkout, at quantity 1;
   - revoking N months ends it now.
+- **Money review (2026-12-03), decided by the lead:**
+  - Seats: "at quantity 1" above means one plan item per bundle, not one seat. A subscription
+    the bundle starts is charged as billing's own checkout charges it (`startingSeats`): one
+    seat for a flat plan, the workspace's member count for a per-seat plan such as Team.
+  - No paying twice: while a prepaid term runs, a subscription to its plan or any plan before
+    it is refused with 409 `PREPAID` ("Pro is prepaid until …"), from billing's checkout and
+    from a bundle that starts one. A higher plan is allowed. Members' home hides covered plans.
+  - Plans must be ordered in `planIds` so each includes everything before it; `higherPlan` and
+    the prepaid check rank by that order.
+  - The commission rule stays as built: items inside a bundle earn nothing (D1), the plan's
+    share earns the subscription rate.
 
 ## Implementation Notes
 
@@ -549,17 +560,24 @@ the fair upgrade price) is next.
 - **Plan items.** One per bundle, quantity 1: `{ plan, months }` (1 to 36) or `{ plan }` (starts
   the subscription, nothing to post). The cart's plan is checked by `cartPlan` and again in the
   pricing transaction: signed out 401; no workspace 409 `NO_WORKSPACE`; an open subscription
-  409 `ALREADY_SUBSCRIBED` (for months too); two plans or two of one 409; things to post with a
-  subscription 409; another currency 409 naming both (`priceCurrency` asks Stripe).
+  409 `ALREADY_SUBSCRIBED` (for months too); a subscription to a plan a running term gives 409
+  `PREPAID` (billing's `startCheckout` refuses it too); two plans or two of one 409; things to
+  post with a subscription 409; another currency 409 naming both (`priceCurrency` asks Stripe).
 - **Months** are granted in the paid webhook's transaction by `grantPlan`, from now or from the
   end of the workspace's running term of that plan, ending on the same day N months on (or the
-  month's last day). Billing's `organizationSubscriptions` lifts the workspace to the best
+  month's last day). Grants and revokes take a transaction-scoped advisory lock per workspace
+  and plan first (`lockChain`), so two paid webhooks at once queue instead of overlapping, and
+  `plan_grants` has a CHECK that a term ends after it starts. Billing's
+  `organizationSubscriptions` lifts the workspace to the best
   running term's plan, so entitlements and seats follow it, and `plansOf` (page locks, plan
   courses) and the newsletter's `viewersByEmail` raise each workspace's plan by its running term
   the same way (`withGrant`).
 - **Starts the subscription.** Checkout opens Stripe's subscription mode: billing's
-  `storeSubscription` gives the customer and the plan's price at one seat; the bundle's lines are
-  one-time items on the first invoice; no trial, no coupon (a code in the cart is left out). The
+  `storeSubscription` gives the customer and the plan's price at `startingSeats` (one, or the
+  member count for a per-seat plan); the bundle's lines are one-time items on the first invoice;
+  no trial, no coupon (a code in the cart is left out). With Stripe Tax on, the session sets
+  `customer_update: { address: "auto" }` for the existing customer. (Billing's own plan checkout
+  doesn't turn Stripe Tax on, so it has nothing to match.) The
   subscription's metadata names the workspace, plan, order and `storeOneTime`. The session has no
   payment intent, so the webhook looks up the first invoice's payment (`findPaymentForInvoice`)
   before its transaction and marks the order paid with it, its subscription and its invoice;
@@ -569,11 +587,18 @@ the fair upgrade price) is next.
   picking the plan run `revokeGrants`, which ends a running term (`revoked_at`) and returns a
   subscription the order started; after commit, `endSubscription` asks Stripe to cancel it at
   once with the key `store-subscription-cancel-<id>`, logging and noting the order on failure.
+  Terms queued behind a revoked one move up (`rechain`): each that hadn't started begins at the
+  later of now and the previous term's end, and lasts its months again. A refund of the first
+  invoice's charge that arrives before `checkout.session.completed` is kept by its payment
+  intent, as for one-time orders, so the late paid event revokes everything and cancels the
+  subscription. `async_payment_failed` on a subscription order cancels the subscription too.
 - **Fair upgrade price.** `fairUpgradePrice(price, paid, floor)` = the price less what the
-  signed-in buyer paid for the downloads and courses they own (`paidForOwned`), never below the
-  floor nor above the price; one at a time only; shown on the page and the cart line, charged at
-  checkout, and not treated as a price change ("was" stays off). Off while `upgrade_floor` is
-  null.
+  signed-in buyer paid for the downloads and courses they own (`paidForOwned`: each unit's price
+  less its share of the order's discount and of what's been refunded or disputed since), never
+  below the floor nor above the price; each owned item credited once per cart, to the first
+  bundle holding it (`creditOf`); one at a time only; shown on the page and the cart line,
+  charged at checkout, and not treated as a price change ("was" stays off). Off while
+  `upgrade_floor` is null.
 - **Feeds** carry bundles at their own price, in stock while every item is, digital when nothing
   ships; a bundle that starts a subscription stays out. Meta's events now name the bundle's own
   line at its price, not its items.
@@ -587,17 +612,19 @@ the fair upgrade price) is next.
 - **Agent tools.** `create_bundle` takes a plan item and `upgradeFloor`; `bundle_results` returns
   each bundle's plan and floor. Neither grants or revokes.
 - **Commission, as built.** The subscription's first invoice earns on `amountPaid − tax −
-  storeOneTime` at the subscription rate. A course sold alone in the same cart earns PRD 99 C1's
+  storeOneTime` at the subscription rate. `storeOneTimeOf` splits the invoice by its own lines
+  (the subscription item's against the one-time ones, each net of its discounts and of tax
+  inside its price), falling back to the subtotal's share when the lines didn't all come. A course sold alone in the same cart earns PRD 99 C1's
   course commission, keyed by the invoice's payment. A course or download inside the bundle
   earns nothing, as D1 decided. The lead's brief for the test named the bundled course earning
   C1's rate; that would contradict D1 ("a bundle earns nothing, even one holding courses"), so
-  it's built per D1 and flagged for the user to decide. Partial refunds claw back both
-  commissions in proportion, the course's part last.
+  it's built per D1, and the lead confirmed it. Partial refunds claw back both commissions in
+  proportion, the course's part last.
 - **Known gaps.**
-  - A refund of the first invoice that Stripe delivers before `checkout.session.completed` finds
-    no paid order and is skipped by the store's writer (billing's listeners still run).
-  - A term queued after one that's later revoked keeps its dates, so the workspace can have a gap
-    between terms.
+  - `planTermEnd` clamps to the month's last day, and a term queued after another starts at that
+    clamped end, so chained terms can lose days: one month from 31 Jan ends 28 Feb, and the next
+    month from there ends 28 Mar, not 31 Mar. Fixing it would mean anchoring each term to the
+    first term's start day; left as is.
   - `planChanged` (and its hook events) isn't raised when a prepaid term starts or ends.
   - The experiments list for the store's Product page shows every product's tests together.
   - The feeds' catalogue stamp doesn't change when a bundled course is published or unpublished,

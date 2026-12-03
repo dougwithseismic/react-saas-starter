@@ -1,5 +1,5 @@
 {
-  "id": "b792e15f-6d5b-4374-8f64-94da401b42a8",
+  "id": "f32cbdd4-45a7-4c5c-a21d-94d8c3941286",
   "prevId": "c635a90c-197c-4a70-89d3-4c81a9db843c",
   "version": "7",
   "dialect": "postgresql",
@@ -5875,7 +5875,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "plan_grants_ends_after_start": {
+          "name": "plan_grants_ends_after_start",
+          "value": "\"plan_grants\".\"ends_at\" > \"plan_grants\".\"starts_at\""
+        }
+      },
       "isRLSEnabled": false
     },
     "public.seat_changes": {

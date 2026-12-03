@@ -842,18 +842,26 @@ the same two on `store_order_items` (the plan's line under its bundle); `store_o
 - **N months of the plan** (`{ plan, months }`, 1 to 36, "3 months of Pro"): a prepaid term. It
   ships with anything else: the checkout is an ordinary payment.
 - **Starts the subscription** (`{ plan }` with no months, "Pro membership"): checkout opens in
-  Stripe's subscription mode. The plan's recurring price at one seat comes first, and the
+  Stripe's subscription mode. The plan's recurring price comes first, at one seat for a flat
+  plan and at the workspace's member count for a per-seat one such as Team (`startingSeats`,
+  as billing's own checkout charges), and the
   bundle's lines go on the first invoice only, so the buyer pays the bundle plus the plan's
   first period at once. There's no trial (and the workspace's once-only trial isn't used up)
   and no discount code: a code in the cart is left out with "Your plan's subscription starts
   here". It can't hold anything to post: the editor refuses it (400), and so does checkout
-  (409) for a bundle saved before.
+  (409) for a bundle saved before. With Stripe Tax on, the session sets
+  `customer_update: { address: "auto" }`: the workspace's customer may have no address, and
+  Stripe won't work out tax for an existing customer unless Checkout may save the one the
+  buyer types.
 
 **Who can buy.** A plan goes to the workspace billing's paywall checkout would bill
 (`payingWorkspace`: the active one if they manage it, else the first they manage without an
 open subscription). Checkout answers 401 for a signed-out buyer, and 409 with `NO_WORKSPACE`
 when there's none, or `ALREADY_SUBSCRIBED` when it has an open subscription (months too: a
-term can't run beside a subscription). It also answers 409 for two plans in one cart, or one
+term can't run beside a subscription). A bundle that starts a subscription to a plan a running
+prepaid term already gives (the term's plan or one before it) answers 409 `PREPAID`, "Pro is
+prepaid until 2 Mar 2027. Subscribe to Pro once it ends, or choose a higher plan.", as
+billing's own checkout does; a higher plan is allowed. It also answers 409 for two plans in one cart, or one
 plan twice ("One plan per checkout"), and for a subscription priced in another currency than
 the shop's, naming both (`priceCurrency` asks Stripe for the price's currency). The cart's
 plan is checked again in the transaction that prices the order.
@@ -863,7 +871,9 @@ plan is checked again in the transaction that prices the order.
 - months: `grantPlan` writes a `plan_grants` row (one per order line, unique, so a redelivery
   grants nothing more) from now, or from when the workspace's last running term of that plan
   ends, so terms bought back to back add up. `planTermEnd` gives the same day N months on, or
-  the month's last day. While a term runs, billing's `organizationSubscriptions` gives the
+  the month's last day. Two paid webhooks granting the same workspace's plan at once take
+  turns (`lockChain`, a transaction-scoped advisory lock), so the second queues after the
+  first. While a term runs, billing's `organizationSubscriptions` gives the
   workspace at least that plan (`runningGrants`, `withGrant`), so its entitlements, paywalls and
   seats follow.
 - starts the subscription: `checkout.session.completed` in subscription mode has no payment
@@ -881,20 +891,29 @@ period") above its subtotal.
 
 **Taking back.** A full refund (also of the first invoice's charge), a lost chargeback for the
 whole payment, an admin's cancel (an unfulfilled order) and a partial refund with the plan
-picked in the dialog revoke it: `revokeGrants` ends a running term now (`revoked_at`), and a
+picked in the dialog revoke it: `revokeGrants` ends a running term now (`revoked_at`), the
+terms queued behind it move up (each starts when the one before it ends, or now, and lasts its
+months again), and a
 subscription the order started is cancelled at Stripe at once (not at period end, as the
 period was refunded) after the webhook's commit, with the idempotency key
 `store-subscription-cancel-<subscription id>`. Stripe's `customer.subscription.deleted`
 updates the subscription as it always does. If Stripe refuses, the server logs it and the
 order's timeline says to cancel it in Stripe. A partial refund that doesn't pick the plan
-leaves it.
+leaves it. A refund of the first invoice's charge that arrives before the paid event is kept
+by its payment intent, like a one-time order's, so the late paid event opens nothing and ends
+the subscription with the same key. A delayed first payment that fails
+(`checkout.session.async_payment_failed`) fails the order and ends the subscription too, so
+Stripe's retries can't charge for a bundle that never opened.
 
 **The fair upgrade price.** Off by default. In the product editor a bundle's **Fair upgrade
 price** card turns it on with a floor. A signed-in buyer who owns some of its downloads or
-courses (`paidForOwned`: the most they paid for each, bought on its own in this currency, on
-an order that stands, with the line not taken back; free, plan or bundle access counts 0) pays
-`fairUpgradePrice(price, paid, floor)`: the price less what they paid, never below the floor
-nor above the price. It applies to one at a time (two are both at the full price), shows on the
+courses (`paidForOwned`: the most one unit really cost them, bought on its own in this
+currency, on an order that stands, with the line not taken back: its price less its share of
+the order's discount code and of what's been refunded or lost to a chargeback since; free,
+plan or bundle access counts 0) pays `fairUpgradePrice(price, paid, floor)`: the price less
+what they paid, never below the floor nor above the price. An owned item comes off once per
+cart: with two bundles holding it, the first gets the credit (`creditOf`). It applies to one
+at a time (two are both at the full price), shows on the
 bundle's page ("Your price is £31.00: its £40.00 less what you paid for them") and the cart line,
 and is what checkout charges. It isn't a price change, so the line shows no "was" price.
 

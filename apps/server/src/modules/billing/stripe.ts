@@ -439,6 +439,12 @@ export function createStripeStoreCheckout(
             ? {
                 mode: "subscription" as const,
                 customer: subscription.customerId,
+                // Stripe's tax needs the customer's address, and refuses an
+                // existing customer without one unless Checkout may save
+                // what the buyer types.
+                ...(input.automaticTax
+                  ? { customer_update: { address: "auto" as const } }
+                  : {}),
                 metadata: subscriptionMetadata,
                 subscription_data: {
                   metadata: subscriptionMetadata,

@@ -1213,6 +1213,19 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
               .where(eq(orders.id, order.id));
           // Its items left the cart when it started settling: back they go.
           if (status === "processing") await putBack(tx, order);
+          // A bundle that started a subscription (part D2): the
+          // subscription goes too, so Stripe's retries can't charge for a
+          // bundle that never opened. The key makes a replay a no-op.
+          const subscription = idOf(session.subscription);
+          if (subscription && (status === "pending" || status === "processing"))
+            context.afterCommit(
+              () =>
+                void endSubscription(
+                  { cancel: deps.cancelSubscription, db: deps.db, logger },
+                  order.id,
+                  subscription,
+                ),
+            );
           return;
         }
         // Expired: its stock is free again.
@@ -1238,16 +1251,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             : undefined,
         );
         // An invoice's payment is a store order's only when a bundle
-        // started its subscription (part D2), and that order is paid
-        // before anyone can refund it: any other is billing's alone.
-        if (event.invoiceId) {
-          const [mine] = await tx
-            .select({ id: orders.id })
-            .from(orders)
-            .where(paidBy)
-            .limit(1);
-          if (!mine) return;
-        }
+        // started its subscription (part D2). That order may not be paid
+        // yet (Stripe can send the refund before the session completes),
+        // so this is kept by payment intent like any other: paying finds
+        // it, opens nothing and ends the subscription. For an invoice
+        // that's billing's alone, no order ever claims the payment.
         const refund = event.reason === "refund";
         const [ledger] = await tx
           .insert(refunds)

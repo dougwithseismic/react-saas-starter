@@ -8,7 +8,8 @@ CREATE TABLE "plan_grants" (
 	"order_item_id" text NOT NULL,
 	"revoked_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "plan_grants_order_item_id_unique" UNIQUE("order_item_id")
+	CONSTRAINT "plan_grants_order_item_id_unique" UNIQUE("order_item_id"),
+	CONSTRAINT "plan_grants_ends_after_start" CHECK ("plan_grants"."ends_at" > "plan_grants"."starts_at")
 );
 --> statement-breakpoint
 DROP INDEX "experiments_live_page_unique";--> statement-breakpoint

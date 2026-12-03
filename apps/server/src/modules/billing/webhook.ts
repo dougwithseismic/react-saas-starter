@@ -381,9 +381,25 @@ export function invoiceTax(invoice: Stripe.Invoice) {
   return Math.round((taxes * paid) / invoice.total);
 }
 
+// A line's own amount net of its discounts and of tax included in it.
+function lineNet(line: Stripe.InvoiceLineItem) {
+  const discounts = (line.discount_amounts ?? []).reduce(
+    (sum, each) => sum + each.amount,
+    0,
+  );
+  const included = (line.taxes ?? []).reduce(
+    (sum, tax) => sum + (tax.tax_behavior === "inclusive" ? tax.amount : 0),
+    0,
+  );
+  return Math.max(0, line.amount - discounts - included);
+}
+
 // The part of a subscription's first invoice, net of tax, that a store
-// bundle's one-time price paid (PRD 93, part D2): the bundle's share of
-// the invoice's subtotal, which its subscription's metadata names.
+// bundle's one-time price paid (PRD 93, part D2). Split by the invoice's
+// own lines: the plan's (a subscription item's) against the one-time ones,
+// each net of its discounts and included tax, so prices with and without
+// tax in them split fairly. When the lines aren't all there, the bundle's
+// share of the subtotal its subscription's metadata names.
 export function storeOneTimeOf(invoice: Stripe.Invoice, net: number) {
   const metadata = invoice.parent?.subscription_details?.metadata;
   const oneTime = Number(metadata?.storeOneTime ?? 0);
@@ -391,10 +407,21 @@ export function storeOneTimeOf(invoice: Stripe.Invoice, net: number) {
     !metadata?.storeOrderId ||
     invoice.billing_reason !== "subscription_create" ||
     !(oneTime > 0) ||
-    invoice.subtotal <= 0 ||
     net <= 0
   )
     return 0;
+  const lines = invoice.lines?.data ?? [];
+  if (lines.length && !invoice.lines.has_more) {
+    let plan = 0;
+    let once = 0;
+    for (const line of lines)
+      if (line.parent?.type === "subscription_item_details")
+        plan += lineNet(line);
+      else once += lineNet(line);
+    if (plan + once <= 0) return 0;
+    return Math.min(net, Math.round((net * once) / (plan + once)));
+  }
+  if (invoice.subtotal <= 0) return 0;
   const share = Math.min(oneTime, invoice.subtotal) / invoice.subtotal;
   return Math.min(net, Math.round(net * share));
 }

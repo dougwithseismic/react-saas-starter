@@ -130,7 +130,9 @@ It only reads them; the newsletter choices go through the audience's own functio
   open subscription, their active one first), so Upgrade bills the workspace the card names.
   Failing that, their first. On Free with nothing to buy, the section is hidden. `manage` needs billing
   switched on, owner or admin, and a Stripe customer; `cancel` also needs an open subscription
-  that isn't already ending. Upgrades show only with nothing open.
+  that isn't already ending. Upgrades show only with nothing open, and leave out any plan a
+  running prepaid term already gives (its plan and those before it: `prepaidCovers`), since
+  billing would refuse it.
 - Orders from the store's buyer orders, the newest ten.
 - Email from the audience's subscriber row for their address, only once it's verified, and the
   newsletter's topics.

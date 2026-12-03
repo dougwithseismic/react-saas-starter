@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -121,5 +122,8 @@ export const planGrants = pgTable(
     revokedAt: at("revoked_at"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
-  (t) => [index("plan_grants_org_idx").on(t.organizationId, t.endsAt)],
+  (t) => [
+    index("plan_grants_org_idx").on(t.organizationId, t.endsAt),
+    check("plan_grants_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
 );

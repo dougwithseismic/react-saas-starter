@@ -31,6 +31,7 @@ import {
   type PaidPlanId,
   type PublicCourse,
   paidPlanIds,
+  prepaidCovers,
   productPath,
 } from "@repo/contracts";
 import { and, asc, type Database, desc, eq, isNotNull, schema } from "@repo/db";
@@ -309,8 +310,15 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
     const endsAt = open ? subscription.cancelAt : null;
     const manage =
       summary.enabled && summary.canManage && summary.hasBillingAccount;
+    // Not a plan a prepaid term already gives (PRD 93, part D2): only a
+    // higher one, which checkout allows.
+    const prepaid = summary.prepaid ?? null;
     const upgrades: PaidPlanId[] =
-      summary.enabled && summary.canManage && !open ? summary.purchasable : [];
+      summary.enabled && summary.canManage && !open
+        ? summary.purchasable.filter(
+            (id) => !prepaid || !prepaidCovers(prepaid.plan, id),
+          )
+        : [];
     const plan = summary.plan;
     // On Free with nothing to buy, there's nothing to show.
     if (plan === "free" && !subscription && !upgrades.length) return null;
@@ -338,7 +346,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
       manage,
       cancel: manage && open && !endsAt,
       upgrades: paidPlanIds.filter((id) => upgrades.includes(id)),
-      prepaid: summary.prepaid ?? null,
+      prepaid,
     };
   }
 

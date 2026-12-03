@@ -987,9 +987,11 @@ export async function endSubscription(
 /**
  * What a buyer paid for the bundle's items they already have (part D2's
  * fair upgrade price): for each course or download they bought on its own,
- * in an order of theirs that stands, in this currency, the most they paid
- * for it. One they got free, in a plan or in another bundle, paid nothing.
- * Returns the sum, and the titles of the items it counted.
+ * in an order of theirs that stands, in this currency, the most one unit
+ * really cost them: its price less its share of the order's discount and of
+ * what's come back since. One they got free, in a plan or in another
+ * bundle, paid nothing. Returns the sum, the titles of the items it
+ * counted, and each item's part (for crediting it once per cart).
  */
 export async function paidForOwned(
   executor: Executor,
@@ -1006,13 +1008,22 @@ export async function paidForOwned(
   const productIds = owned.flatMap((loaded) =>
     loaded.product?.kind === "digital" ? [loaded.product.id] : [],
   );
-  if (!courseIds.length && !productIds.length) return { paid: 0, owned: [] };
+  if (!courseIds.length && !productIds.length) return creditOf([]);
   const rows = await executor
     .select({
       courseId: orderItems.courseId,
       productId: orderItems.productId,
       kind: orderItems.kind,
-      paid: sql<number>`max(${orderItems.unitPrice})`.mapWith(Number),
+      // What one unit really cost: its price less its share of the order's
+      // discount code, and less its share of what's been refunded or lost
+      // in a chargeback since.
+      paid: sql<number>`coalesce(max(round(
+        ${orderItems.unitPrice}::numeric
+        * greatest(${orders.subtotal} - ${orders.discount}, 0)
+        / nullif(${orders.subtotal}, 0)
+        * greatest(${orders.total} - ${orders.amountRefunded} - ${orders.amountDisputed}, 0)
+        / nullif(${orders.total}, 0)
+      )), 0)`.mapWith(Number),
     })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
@@ -1041,8 +1052,7 @@ export async function paidForOwned(
       ),
     )
     .groupBy(orderItems.courseId, orderItems.productId, orderItems.kind);
-  let paid = 0;
-  const titles: string[] = [];
+  const parts: OwnedPart[] = [];
   for (const loaded of owned) {
     const row = rows.find((each) =>
       loaded.item.courseId
@@ -1050,10 +1060,31 @@ export async function paidForOwned(
         : each.kind === "digital" && each.productId === loaded.product?.id,
     );
     if (!row || row.paid <= 0) continue;
-    paid += row.paid;
-    titles.push(loaded.course?.title ?? loaded.product?.title ?? "");
+    parts.push({
+      key: loaded.item.courseId
+        ? `course:${loaded.item.courseId}`
+        : `digital:${loaded.product?.id}`,
+      paid: row.paid,
+      title: loaded.course?.title ?? loaded.product?.title ?? "",
+    });
   }
-  return { paid, owned: titles };
+  return creditOf(parts);
+}
+
+/** An owned item a bundle's fair upgrade price takes off: which, and how much. */
+export type OwnedPart = { key: string; paid: number; title: string };
+
+/**
+ * What these owned items take off, leaving out any already credited to an
+ * earlier bundle in the same cart: each counts once per cart.
+ */
+export function creditOf(parts: OwnedPart[], credited?: Set<string>) {
+  const counted = parts.filter((part) => !credited?.has(part.key));
+  return {
+    paid: counted.reduce((sum, part) => sum + part.paid, 0),
+    owned: counted.map((part) => part.title),
+    parts: counted,
+  };
 }
 
 /**

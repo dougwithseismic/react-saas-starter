@@ -8,6 +8,8 @@ import {
   paidPlanIdSchema,
   planIds,
   plans,
+  prepaidCovers,
+  prepaidMessage,
 } from "@repo/contracts";
 import { Button, Feedback, Panel, Progress } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -244,9 +246,16 @@ export function BillingDetails({
             {planIds.map((id) => {
               const item = plans[id];
               const paid = paidPlanIdSchema.safeParse(id).data;
+              // A plan a prepaid term from the store gives (PRD 93, part
+              // D2) isn't sold again until it ends.
+              const prepaid = summary.prepaid;
               const action =
                 canManage && enabled && !open && paid && id !== plan ? (
-                  summary.purchasable.includes(paid) ? (
+                  prepaid && prepaidCovers(prepaid.plan, paid) ? (
+                    <p className="helper">
+                      {prepaidMessage(prepaid.plan, prepaid.endsAt)}
+                    </p>
+                  ) : summary.purchasable.includes(paid) ? (
                     <Button disabled={busy} onClick={() => onCheckout(paid)}>
                       {summary.trialAvailable && item.trialDays > 0
                         ? `Try ${item.name} free for ${item.trialDays} days`

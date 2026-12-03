@@ -111,7 +111,8 @@ export function billingRoutes(auth: Auth, billing: Billing) {
           },
           ...errors,
           409: {
-            description: "The organisation already has a subscription",
+            description:
+              "The organisation already has a subscription, or a prepaid term already gives the plan",
             content: json(errorResponseSchema),
           },
         },

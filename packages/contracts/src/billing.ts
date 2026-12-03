@@ -123,8 +123,26 @@ export function resolvePlan(
   return parsed.success ? parsed.data : "free";
 }
 // The larger of two plans, by their place in planIds (Free, Pro, Team).
+// planIds must be ordered so each plan includes everything the ones before
+// it give: a prepaid term and a subscription are combined this way.
 export function higherPlan(a: PlanId, b: PlanId): PlanId {
   return planIds.indexOf(b) > planIds.indexOf(a) ? b : a;
+}
+// Whether a running prepaid term of `prepaid` already gives `plan` (PRD 93,
+// part D2): the same plan or one before it. A subscription to it would
+// charge for what's paid for.
+export function prepaidCovers(prepaid: PlanId, plan: PlanId) {
+  return higherPlan(prepaid, plan) === prepaid;
+}
+// "Pro is prepaid until 2 Mar 2027." The day is UTC's, as on the server.
+export function prepaidMessage(plan: PaidPlanId, endsAt: Date | string) {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(endsAt));
+  return `${plans[plan].name} is prepaid until ${day}.`;
 }
 
 // A plan in a store bundle (PRD 93, part D2): "3 months of Pro", prepaid

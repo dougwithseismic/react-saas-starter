@@ -17,6 +17,7 @@ import {
   type MembersHome,
   type ProductResponse,
   planTermEnd,
+  prepaidMessage,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -24,6 +25,7 @@ import { readEnvironment } from "../../src/config/env.js";
 import { createAffiliates } from "../../src/modules/affiliates/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { combineHooks } from "../../src/modules/billing/hooks.js";
+import { grantPlan } from "../../src/modules/billing/plan-grants.js";
 import { createBilling } from "../../src/modules/billing/service.js";
 import type {
   BillingGateway,
@@ -110,6 +112,7 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
   const cancels: { subscriptionId: string; idempotencyKey: string }[] = [];
   const invoiceOfPayment = new Map<string, string>();
   const paymentOfInvoice = new Map<string, string>();
+  let teamCurrency = "usd";
   const storeGateway: StoreCheckoutGateway = {
     async createSession(input) {
       sessions.push(input);
@@ -133,9 +136,10 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
     async cancelSubscription(input) {
       cancels.push(input);
     },
-    // Team's price is in dollars, the shop sells in pounds.
+    // Team's price is in dollars, the shop sells in pounds (until the
+    // per-seat test prices it in pounds).
     async priceCurrency(priceId) {
-      return priceId === "price_team_test" ? "usd" : "gbp";
+      return priceId === "price_team_test" ? teamCurrency : "gbp";
     },
   };
   const gateway: BillingGateway = {
@@ -194,7 +198,11 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
   const orgA = `org-plans-a-${suffix}`;
   const orgB = `org-plans-b-${suffix}`;
   const orgC = `org-plans-c-${suffix}`;
-  const orgs = [orgA, orgB, orgC];
+  const orgD = `org-plans-d-${suffix}`;
+  const orgE = `org-plans-e-${suffix}`;
+  const orgF = `org-plans-f-${suffix}`;
+  const orgG = `org-plans-g-${suffix}`;
+  const orgs = [orgA, orgB, orgC, orgD, orgE, orgF, orgG];
   const [settingsBefore] = await db.select().from(schema.storeSettings);
 
   async function call(
@@ -365,7 +373,12 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
   async function pay(
     orderId: string,
     id: string,
-    amounts: { subtotal: number; total: number; shipping?: number },
+    amounts: {
+      subtotal: number;
+      total: number;
+      shipping?: number;
+      discount?: number;
+    },
   ) {
     const order = await orderRow(orderId);
     const shipping = amounts.shipping ?? 0;
@@ -376,7 +389,7 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
         amount_total: amounts.total,
         payment_intent: `pi_${id}_${suffix}`,
         total_details: {
-          amount_discount: 0,
+          amount_discount: amounts.discount ?? 0,
           amount_shipping: shipping,
           amount_tax: 0,
         },
@@ -429,14 +442,26 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
     });
     admin = await signup("plans-admin", "admin");
     // A: buys months. B: starts a subscription, referred by an affiliate.
-    // C: owns the ebook already. Nobody: has no workspace.
+    // C: owns the ebook already. Nobody: has no workspace. D: bought the
+    // ebook with a code, then starts a subscription that's refunded before
+    // it's paid. E: starts one whose first payment fails. F: a team of
+    // three buying Team. G: a workspace two grants race for.
     const buyerA = await signup("plans-buyer-a");
     const buyerB = await signup("plans-buyer-b");
     const buyerC = await signup("plans-buyer-c");
+    const buyerD = await signup("plans-buyer-d");
+    const buyerE = await signup("plans-buyer-e");
+    const buyerF = await signup("plans-buyer-f");
     const nobody = await signup("plans-nobody");
     await workspace(orgA, buyerA.id);
     await workspace(orgB, buyerB.id);
     await workspace(orgC, buyerC.id);
+    await workspace(orgD, buyerD.id);
+    await workspace(orgE, buyerE.id);
+    await workspace(orgF, buyerF.id);
+    await db
+      .insert(schema.organization)
+      .values({ id: orgG, name: orgG, slug: orgG });
 
     const ebook = await product("pebook", { kind: "digital", price: 900 });
     const tee = await product("ptee", { price: 1500 });
@@ -643,6 +668,45 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
     assert.equal(p1Plan?.endsAt, g1.endsAt.toISOString());
     assert.equal(p1Shown.firstPeriod, undefined);
 
+    // --- Months: never paid for twice -------------------------------------------
+    // While the term runs, no subscription to its plan (or one below it),
+    // from billing or from a bundle that starts one. A higher plan is fine.
+    const twice = await refused(
+      await call(
+        "POST",
+        `/api/organizations/${orgA}/billing/checkout`,
+        buyerA.cookie,
+        { plan: "pro" },
+      ),
+      409,
+    );
+    assert.equal(twice.code, "PREPAID");
+    assert.ok(
+      twice.message.startsWith(prepaidMessage("pro", g1.endsAt)),
+      twice.message,
+    );
+    assert.match(twice.message, /^Pro is prepaid until /);
+    assert.ok(
+      (
+        await ok<{ url: string }>(
+          await call(
+            "POST",
+            `/api/organizations/${orgA}/billing/checkout`,
+            buyerA.cookie,
+            { plan: "team" },
+          ),
+        )
+      ).url,
+      "Team is more than the term gives",
+    );
+    // Members' home offers only the plan the term doesn't give.
+    assert.deepEqual(home.membership?.upgrades, ["team"]);
+    await add(buyerA.cookie, await member.variant());
+    const twiceInStore = await refused(await checkout(buyerA.cookie), 409);
+    assert.equal(twiceInStore.code, "PREPAID");
+    assert.match(twiceInStore.message, /^Pro is prepaid until /);
+    await emptyCart(buyerA.cookie);
+
     // A second term starts when the first ends.
     await add(buyerA.cookie, prepaidVariant);
     const p2 = await ok<CheckoutSession>(await checkout(buyerA.cookie));
@@ -663,7 +727,8 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
       "the first term still runs",
     );
 
-    // --- Months: an admin's cancel ends the term ------------------------------
+    // --- Months: queued terms, and what ends them -----------------------------
+    // One month queued after the first term, and three more after that.
     await add(buyerA.cookie, await shipped.variant());
     const p3 = await ok<CheckoutSession>(await checkout(buyerA.cookie));
     await pay(p3.orderId, "p3", { subtotal: 2500, total: 2950, shipping: 450 });
@@ -677,18 +742,16 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
       p3Admin.items[0]?.grants?.find((grant) => grant.kind === "plan")?.endsAt,
       g3?.endsAt.toISOString(),
     );
-    await ok(
-      await call(
-        "POST",
-        `/api/admin/store/orders/${p3.orderId}/cancel`,
-        admin.cookie,
-        {},
-      ),
-    );
-    assert.ok((await grantsOf(p3.orderId))[0]?.revokedAt, "cancel ended it");
-    assert.equal(cancels.length, 0, "months have no subscription to end");
+    await add(buyerA.cookie, prepaidVariant);
+    const p4 = await ok<CheckoutSession>(await checkout(buyerA.cookie));
+    await pay(p4.orderId, "p4", { subtotal: 4000, total: 4000 });
+    const [g4] = await grantsOf(p4.orderId);
+    assert.equal(g4?.startsAt.toISOString(), g3?.endsAt.toISOString());
 
     // --- Months: a lost chargeback for the whole payment ends the term --------
+    // The terms queued behind it move up: the next starts now, the one
+    // after when that ends, each its full length. No gap, no months lost.
+    const lostAt = Date.now();
     await deliver(
       stripeEvent("charge.dispute.closed", `evt_p1_lost_${suffix}`, {
         id: `dp_p1_${suffix}`,
@@ -703,6 +766,56 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
       (await grantsOf(p1.orderId))[0]?.revokedAt,
       "chargeback ended it",
     );
+    const [moved3] = await grantsOf(p3.orderId);
+    const [moved4] = await grantsOf(p4.orderId);
+    assert.ok(moved3 && moved4);
+    assert.ok(
+      Math.abs(moved3.startsAt.getTime() - lostAt) < 5000,
+      "the next term starts now",
+    );
+    assert.equal(
+      moved3.endsAt.toISOString(),
+      planTermEnd(moved3.startsAt, 1).toISOString(),
+    );
+    assert.equal(moved4.startsAt.toISOString(), moved3.endsAt.toISOString());
+    assert.equal(
+      moved4.endsAt.toISOString(),
+      planTermEnd(moved4.startsAt, 3).toISOString(),
+    );
+    const stillPro = (
+      await ok<MembersHome>(
+        await call("GET", "/api/members/home", buyerA.cookie),
+      )
+    ).membership;
+    assert.equal(stillPro?.plan, "pro", "still Pro, with no gap");
+    assert.equal(stillPro?.prepaid?.endsAt, moved4.endsAt.toISOString());
+
+    // --- Months: an admin's cancel ends the term ------------------------------
+    // The running month now; the three months behind it start in its place.
+    const cancelledAt = Date.now();
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/store/orders/${p3.orderId}/cancel`,
+        admin.cookie,
+        {},
+      ),
+    );
+    assert.ok((await grantsOf(p3.orderId))[0]?.revokedAt, "cancel ended it");
+    assert.equal(cancels.length, 0, "months have no subscription to end");
+    const [movedAgain] = await grantsOf(p4.orderId);
+    assert.ok(movedAgain);
+    assert.ok(
+      Math.abs(movedAgain.startsAt.getTime() - cancelledAt) < 5000,
+      "the last term starts now",
+    );
+    assert.equal(
+      movedAgain.endsAt.toISOString(),
+      planTermEnd(movedAgain.startsAt, 3).toISOString(),
+    );
+    // And its refund ends the last of them: back on Free.
+    await deliver(refundEvent("p4_full", `pi_p4_${suffix}`, 4000, true));
+    assert.ok((await grantsOf(p4.orderId))[0]?.revokedAt, "refund ended it");
     const homeAfterLost = await ok<MembersHome>(
       await call("GET", "/api/members/home", buyerA.cookie),
     );
@@ -1025,6 +1138,240 @@ test("store bundle plans: months, subscriptions, commissions and the fair upgrad
       (await ok<BundleOwned>(await call("GET", ownedPath, buyerC.cookie)))
         .upgrade,
       undefined,
+    );
+
+    // --- The fair upgrade price: what the item really cost, once per cart -----
+    await ok(await deal.save({ upgradeFloor: 0 }));
+    // D bought the ebook alone with 3.00 off: it cost them 6.00.
+    await add(buyerD.cookie, `${ebook}-v0`);
+    const dSolo = await ok<CheckoutSession>(await checkout(buyerD.cookie));
+    await pay(dSolo.orderId, "dsolo", {
+      subtotal: 900,
+      total: 600,
+      discount: 300,
+    });
+    assert.deepEqual(
+      (await ok<BundleOwned>(await call("GET", ownedPath, buyerD.cookie)))
+        .upgrade,
+      { price: 3400, was: 4000 },
+      "the code's share doesn't count as paid",
+    );
+    // 2.00 of it came back: it cost them 4.00.
+    await deliver(refundEvent("dsolo_part", `pi_dsolo_${suffix}`, 200, false));
+    assert.deepEqual(
+      (await ok<BundleOwned>(await call("GET", ownedPath, buyerD.cookie)))
+        .upgrade,
+      { price: 3600, was: 4000 },
+      "nor does what was refunded",
+    );
+    // Two bundles holding the ebook in one cart: it comes off one of them.
+    const deal2 = await bundle(
+      "deal2",
+      3000,
+      [{ productId: ebook }, { courseId: c1 }],
+      0,
+    );
+    await ok(await deal2.save());
+    await add(buyerD.cookie, await deal.variant());
+    const both = await add(buyerD.cookie, await deal2.variant());
+    assert.equal(both.cart.lines.length, 2);
+    assert.equal(
+      both.cart.lines.filter((line) => line.upgrade).length,
+      1,
+      "the ebook comes off once",
+    );
+    assert.equal(
+      both.cart.lines.reduce((sum, line) => sum + line.unitPrice, 0),
+      4000 + 3000 - 400,
+    );
+    await emptyCart(buyerD.cookie);
+    await ok(await deal.save({ upgradeFloor: null }));
+
+    // --- Starts the subscription: refunded before Stripe said it was paid -----
+    // Stripe can send the refund before the payment, and won't send it
+    // again: it's kept by the first invoice's payment, so the late payment
+    // opens nothing and ends the subscription it started.
+    await add(buyerD.cookie, memberVariant);
+    const early = await ok<CheckoutSession>(await checkout(buyerD.cookie));
+    const earlyOrder = await orderRow(early.orderId);
+    const earlySub = `sub_early_${suffix}`;
+    const earlyInvoice = `in_early_${suffix}`;
+    const earlyPi = `pi_early_${suffix}`;
+    invoiceOfPayment.set(earlyPi, earlyInvoice);
+    paymentOfInvoice.set(earlyInvoice, earlyPi);
+    const cancelsBeforeEarly = cancels.length;
+    await deliver(refundEvent("early_full", earlyPi, 4900, true));
+    assert.equal((await orderRow(early.orderId)).status, "pending");
+    await deliver(
+      stripeEvent(
+        "checkout.session.completed.store",
+        `evt_early_paid_${suffix}`,
+        {
+          id: earlyOrder.stripeSessionId,
+          mode: "subscription",
+          customer: sessions.at(-1)?.subscription?.customerId,
+          subscription: earlySub,
+          invoice: earlyInvoice,
+          payment_intent: null,
+          amount_subtotal: 4900,
+          amount_total: 4900,
+          total_details: {
+            amount_discount: 0,
+            amount_shipping: 0,
+            amount_tax: 0,
+          },
+          shipping_cost: null,
+          collected_information: null,
+          metadata: {
+            organizationId: orgD,
+            userId: buyerD.id,
+            plan: "pro",
+            storeOneTime: "3000",
+            storeOrderId: early.orderId,
+            storeOrderNumber: String(earlyOrder.number),
+          },
+        },
+      ),
+    );
+    assert.equal((await orderRow(early.orderId)).status, "refunded");
+    assert.ok(!(await opens(buyerD)).includes(c1), "nothing opened");
+    assert.deepEqual(cancels.slice(cancelsBeforeEarly), [
+      {
+        subscriptionId: earlySub,
+        idempotencyKey: `store-subscription-cancel-${earlySub}`,
+      },
+    ]);
+
+    // --- Starts the subscription: its first payment fails later ---------------
+    // A delayed payment (a bank debit, say) that fails: the order fails, and
+    // the subscription goes too, so Stripe's retries can't charge for a
+    // bundle that never opened.
+    await add(buyerE.cookie, memberVariant);
+    const failing = await ok<CheckoutSession>(await checkout(buyerE.cookie));
+    const failingOrder = await orderRow(failing.orderId);
+    const failingSub = `sub_failing_${suffix}`;
+    const failed = JSON.parse(
+      stripeEvent("checkout.session.completed.store", `evt_failed_${suffix}`, {
+        id: failingOrder.stripeSessionId,
+        mode: "subscription",
+        subscription: failingSub,
+        invoice: `in_failing_${suffix}`,
+        payment_intent: null,
+        payment_status: "unpaid",
+        metadata: { storeOrderId: failing.orderId },
+      }),
+    );
+    failed.type = "checkout.session.async_payment_failed";
+    const cancelsBeforeFail = cancels.length;
+    await deliver(JSON.stringify(failed));
+    assert.equal((await orderRow(failing.orderId)).status, "failed");
+    assert.deepEqual(cancels.slice(cancelsBeforeFail), [
+      {
+        subscriptionId: failingSub,
+        idempotencyKey: `store-subscription-cancel-${failingSub}`,
+      },
+    ]);
+    assert.equal(
+      (await deliver(JSON.stringify(failed))).duplicate,
+      true,
+      "a replay asks nothing more",
+    );
+    assert.equal(cancels.length, cancelsBeforeFail + 1);
+
+    // --- A per-seat plan starts with a seat for each member -------------------
+    // Team charges per seat, so its subscription starts at the workspace's
+    // member count, as billing's own checkout does. (Its price in pounds
+    // here, so the shop can sell it.)
+    teamCurrency = "gbp";
+    await db.insert(schema.member).values([
+      {
+        id: `member-${orgF}-a`,
+        organizationId: orgF,
+        userId: buyerA.id,
+        role: "member",
+      },
+      {
+        id: `member-${orgF}-c`,
+        organizationId: orgF,
+        userId: buyerC.id,
+        role: "member",
+      },
+    ]);
+    await add(buyerF.cookie, await teamSub.variant());
+    await ok<CheckoutSession>(await checkout(buyerF.cookie));
+    assert.equal(sessions.at(-1)?.subscription?.priceId, "price_team_test");
+    assert.equal(
+      sessions.at(-1)?.subscription?.quantity,
+      3,
+      "a seat for each of its three members",
+    );
+    teamCurrency = "usd";
+
+    // --- Two grants at once take turns ----------------------------------------
+    // The first holds its transaction open after granting; the second, for
+    // the same workspace and plan, waits for it and queues after its term
+    // instead of starting at the same moment.
+    const raceAt = new Date();
+    let granted!: () => void;
+    let release!: () => void;
+    const firstGranted = new Promise<void>((resolve) => {
+      granted = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = db.transaction(async (tx) => {
+      await grantPlan(tx, {
+        organizationId: orgG,
+        plan: "pro",
+        months: 1,
+        orderId: `race-1-${suffix}`,
+        orderItemId: `race-1-${suffix}`,
+        at: raceAt,
+      });
+      granted();
+      await held;
+    });
+    await firstGranted;
+    const second = db.transaction((tx) =>
+      grantPlan(tx, {
+        organizationId: orgG,
+        plan: "pro",
+        months: 2,
+        orderId: `race-2-${suffix}`,
+        orderItemId: `race-2-${suffix}`,
+        at: raceAt,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    release();
+    await Promise.all([first, second]);
+    const race = await db
+      .select()
+      .from(schema.planGrants)
+      .where(eq(schema.planGrants.organizationId, orgG))
+      .orderBy(schema.planGrants.startsAt);
+    assert.equal(race.length, 2);
+    assert.equal(race[0]?.orderItemId, `race-1-${suffix}`);
+    assert.equal(race[0]?.startsAt.toISOString(), raceAt.toISOString());
+    assert.equal(
+      race[1]?.startsAt.toISOString(),
+      race[0]?.endsAt.toISOString(),
+      "the second queued after the first",
+    );
+    // A term always ends after it starts.
+    await assert.rejects(
+      db.insert(schema.planGrants).values({
+        id: `bad-${suffix}`,
+        organizationId: orgG,
+        plan: "pro",
+        startsAt: raceAt,
+        endsAt: raceAt,
+        orderId: `bad-${suffix}`,
+        orderItemId: `bad-${suffix}`,
+      }),
+      (error: { cause?: { constraint?: string } }) =>
+        error.cause?.constraint === "plan_grants_ends_after_start",
     );
   } finally {
     const items = await db

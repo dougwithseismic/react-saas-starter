@@ -49,8 +49,10 @@ import {
   bundleUnits,
   type Component,
   cleanChoices,
+  creditOf,
   type LoadedItem,
   loadBundles,
+  type OwnedPart,
   paidForOwned,
   perBundle,
   planOf,
@@ -279,7 +281,7 @@ export async function priceRows(
     used.set(id, (used.get(id) ?? 0) + quantity);
   // What the buyer paid for each bundle's items they have, for its fair
   // upgrade price (part D2): only a bundle with one on, bought one at once.
-  const upgrades = new Map<string, { paid: number; owned: string[] }>();
+  const upgrades = new Map<string, OwnedPart[]>();
   if (buyer?.userId)
     for (const { item, product } of rows)
       if (
@@ -290,13 +292,18 @@ export async function priceRows(
       )
         upgrades.set(
           product.id,
-          await paidForOwned(
-            executor,
-            buyer.userId,
-            bundles.get(product.id) ?? [],
-            buyer.currency,
-          ),
+          (
+            await paidForOwned(
+              executor,
+              buyer.userId,
+              bundles.get(product.id) ?? [],
+              buyer.currency,
+            )
+          ).parts,
         );
+  // An owned item takes its price off once per cart: the first bundle in
+  // the cart that holds it gets the credit, not every one.
+  const credited = new Set<string>();
   const lines = rows.map((row): PricedRow => {
     const { item, variant, product } = row;
     if (product?.kind !== "bundle") {
@@ -341,11 +348,14 @@ export async function priceRows(
     const buyable =
       issue === null ? item.quantity : issue === "short" ? (units ?? 0) : 0;
     for (const [id, need] of perBundle(components)) take(id, need * buyable);
-    const paid = item.quantity === 1 ? upgrades.get(product.id) : undefined;
+    const parts = item.quantity === 1 ? upgrades.get(product.id) : undefined;
+    const paid = parts ? creditOf(parts, credited) : undefined;
     const fair =
       paid && product.upgradeFloor !== null
         ? fairUpgradePrice(own.price, paid.paid, product.upgradeFloor)
         : own.price;
+    if (paid && fair < own.price)
+      for (const part of paid.parts) credited.add(part.key);
     return {
       row,
       priced: {

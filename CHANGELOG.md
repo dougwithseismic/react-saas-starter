@@ -14,13 +14,21 @@
   too: months end at once, and a subscription the bundle started is cancelled at Stripe straight
   away. If Stripe can't be reached, the order says to cancel it in Stripe.
 - Turn on **Fair upgrade price** on a bundle and a signed-in buyer who already owns some of its
-  downloads or courses pays the bundle's price less what they paid for them, never below the
-  floor you set. The bundle's page and cart show their price and why.
+  downloads or courses pays the bundle's price less what they paid for them (after any discount
+  code or refund), never below the floor you set. The bundle's page and cart show their price
+  and why. Two bundles in one cart holding the same item take it off once.
 - Bundles now go in your product feeds at their own price (not one that starts a subscription,
   since feeds take one-time prices only).
 - **A/B test its page** on a bundle's editor starts a page test for that bundle's page only.
 - Agents can add a plan and a fair upgrade price with `create_bundle`, and see them in
   `bundle_results`.
+- Months that end early (a refund, a cancel or a lost chargeback) move any months bought after
+  them up, so the workspace has no gap.
+- Nobody pays twice: while prepaid months of a plan run, the workspace can't subscribe to that
+  plan or a lower one ("Pro is prepaid until 2 Mar 2027"), from the billing page or a bundle.
+  A higher plan is still on offer.
+- A bundle that starts Team (or another per-seat plan) charges a seat per member, as the
+  billing page does.
 - A bundle with a plan needs the buyer signed in with a workspace they manage, and a plan's
   months can't go to a workspace that already has a subscription. A bundle that starts a
   subscription can't hold anything to post.

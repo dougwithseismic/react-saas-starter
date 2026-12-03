@@ -11,6 +11,8 @@ import {
   paidPlanIds,
   paywallReturnParam,
   plans,
+  prepaidCovers,
+  prepaidMessage,
   seatCheckoutMessage,
   stripeLocale,
 } from "@repo/contracts";
@@ -22,6 +24,7 @@ import type { Logger } from "../../lib/logger.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { missingBillingSettings, planPrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
+import type { PlanGrant } from "./plan-grants.js";
 import {
   hadSubscription,
   organizationEntitlements,
@@ -279,6 +282,17 @@ export function createBilling(
       .onConflictDoNothing();
     return (await customerId(organizationId)) ?? created;
   }
+  // A subscription to a plan a running prepaid term already gives (PRD 93,
+  // part D2) would bill for what's paid for: refused until the term ends.
+  // A higher plan is fine.
+  function refusePrepaid(grant: PlanGrant | null, plan: PaidPlanId) {
+    if (grant && prepaidCovers(grant.plan, plan))
+      throw new HTTPException(409, {
+        message: `${prepaidMessage(grant.plan, grant.endsAt)} Subscribe to ${plans[plan].name} once it ends, or choose a higher plan.`,
+        cause: { code: "PREPAID" },
+      });
+  }
+
   // A per-seat plan starts with a seat for each member, up to its cap.
   async function startingSeats(organizationId: string, plan: PaidPlanId) {
     const quantity = isPerSeat(plan)
@@ -352,12 +366,16 @@ export function createBilling(
         throw new HTTPException(400, {
           message: "That plan is not available",
         });
-      const { open } = await organizationSubscriptions(db, organizationId);
+      const { open, grant } = await organizationSubscriptions(
+        db,
+        organizationId,
+      );
       if (open)
         throw new HTTPException(409, {
           message:
             "This organisation already has a subscription. Change plans in the billing portal.",
         });
+      refusePrepaid(grant, plan);
       const quantity = await startingSeats(organizationId, plan);
       // A trial once: not for an organisation that has had a subscription,
       // nor for a buyer whose other workspace has.
@@ -415,12 +433,16 @@ export function createBilling(
         throw new HTTPException(409, {
           message: `${plans[plan].name} can't be bought right now: its price isn't set up.`,
         });
-      const { open } = await organizationSubscriptions(db, organizationId);
+      const { open, grant } = await organizationSubscriptions(
+        db,
+        organizationId,
+      );
       if (open)
         throw new HTTPException(409, {
           message: `${member.name} already has a subscription.`,
           cause: { code: "ALREADY_SUBSCRIBED" },
         });
+      refusePrepaid(grant, plan);
       const quantity = await startingSeats(organizationId, plan);
       const customer = await ensureCustomer(
         stripeGateway,

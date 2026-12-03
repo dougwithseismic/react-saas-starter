@@ -7,6 +7,7 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  asc,
   type Database,
   desc,
   eq,
@@ -14,6 +15,7 @@ import {
   inArray,
   isNull,
   schema,
+  sql,
 } from "@repo/db";
 import type { BillingTransaction } from "./hooks.js";
 
@@ -28,6 +30,23 @@ import type { BillingTransaction } from "./hooks.js";
 type Executor = Database | BillingTransaction;
 
 export type PlanGrant = { plan: PaidPlanId; endsAt: Date };
+
+/**
+ * Holds a workspace's chain of terms of one plan to the end of the
+ * transaction. Two paid webhooks granting at once (or a grant and a
+ * revoke) take turns, so the second sees the first's term and queues
+ * after it instead of overlapping it. A row lock can't do this: the
+ * first grant's row isn't there yet for the second to wait on.
+ */
+async function lockChain(
+  tx: BillingTransaction,
+  organizationId: string,
+  plan: string,
+) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(932, hashtext(${`${organizationId}:${plan}`}))`,
+  );
+}
 
 /**
  * Grants a term of `months` of `plan` to the organisation for an order
@@ -46,6 +65,7 @@ export async function grantPlan(
     at: Date;
   },
 ) {
+  await lockChain(tx, input.organizationId, input.plan);
   const [last] = await tx
     .select({ endsAt: schema.planGrants.endsAt })
     .from(schema.planGrants)
@@ -58,8 +78,7 @@ export async function grantPlan(
       ),
     )
     .orderBy(desc(schema.planGrants.endsAt))
-    .limit(1)
-    .for("update");
+    .limit(1);
   const startsAt = last ? last.endsAt : input.at;
   const endsAt = planTermEnd(startsAt, input.months);
   await tx
@@ -78,8 +97,9 @@ export async function grantPlan(
 
 /**
  * Ends the terms these order lines granted, now. A term that hadn't
- * started yet (queued behind another) ends too; the terms after it in the
- * queue keep their dates.
+ * started yet (queued behind another) ends too. The terms queued after
+ * one move up (see rechain), so the workspace has no gap and a term
+ * bought next queues after the last of them.
  */
 export async function revokePlanGrants(
   tx: BillingTransaction,
@@ -87,15 +107,81 @@ export async function revokePlanGrants(
   at: Date,
 ) {
   if (orderItemIds.length === 0) return;
-  await tx
-    .update(schema.planGrants)
-    .set({ revokedAt: at })
+  const open = and(
+    inArray(schema.planGrants.orderItemId, orderItemIds),
+    isNull(schema.planGrants.revokedAt),
+  );
+  const chains = await tx
+    .selectDistinct({
+      organizationId: schema.planGrants.organizationId,
+      plan: schema.planGrants.plan,
+    })
+    .from(schema.planGrants)
+    .where(open);
+  // Locked in one order, so two revokes can't wait on each other.
+  chains.sort((a, b) =>
+    `${a.organizationId}:${a.plan}`.localeCompare(
+      `${b.organizationId}:${b.plan}`,
+    ),
+  );
+  for (const chain of chains)
+    await lockChain(tx, chain.organizationId, chain.plan);
+  await tx.update(schema.planGrants).set({ revokedAt: at }).where(open);
+  for (const chain of chains)
+    await rechain(tx, chain.organizationId, chain.plan, at);
+}
+
+/**
+ * Moves a workspace's queued terms of a plan up after one is revoked:
+ * each that hasn't started begins when the one before it ends, or now,
+ * and lasts its months again. Running terms keep their dates. A term
+ * whose months aren't known (its order line is gone) keeps its dates too.
+ */
+async function rechain(
+  tx: BillingTransaction,
+  organizationId: string,
+  plan: string,
+  at: Date,
+) {
+  const rows = await tx
+    .select({
+      id: schema.planGrants.id,
+      startsAt: schema.planGrants.startsAt,
+      endsAt: schema.planGrants.endsAt,
+      months: schema.storeOrderItems.months,
+    })
+    .from(schema.planGrants)
+    .leftJoin(
+      schema.storeOrderItems,
+      eq(schema.storeOrderItems.id, schema.planGrants.orderItemId),
+    )
     .where(
       and(
-        inArray(schema.planGrants.orderItemId, orderItemIds),
+        eq(schema.planGrants.organizationId, organizationId),
+        eq(schema.planGrants.plan, plan),
         isNull(schema.planGrants.revokedAt),
+        gt(schema.planGrants.endsAt, at),
       ),
-    );
+    )
+    .orderBy(asc(schema.planGrants.startsAt), asc(schema.planGrants.createdAt));
+  let previous: Date | null = null;
+  for (const row of rows) {
+    if (row.startsAt <= at || !row.months) {
+      if (!previous || row.endsAt > previous) previous = row.endsAt;
+      continue;
+    }
+    const startsAt = previous && previous > at ? previous : at;
+    const endsAt = planTermEnd(startsAt, row.months);
+    if (
+      startsAt.getTime() !== row.startsAt.getTime() ||
+      endsAt.getTime() !== row.endsAt.getTime()
+    )
+      await tx
+        .update(schema.planGrants)
+        .set({ startsAt, endsAt })
+        .where(eq(schema.planGrants.id, row.id));
+    previous = endsAt;
+  }
 }
 
 /**
