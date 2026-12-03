@@ -332,32 +332,32 @@
   "components": {
     "site": "starter.withseismic.com",
     "title": "Reusable components",
-    "alt": "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
+    "alt": "A stat card on the about page, a copy of the Stat card component, opened on its own canvas: its Default, Mint, Rose, Lemon and Dark variants, and a Sky variant added. Then the Stat card waits in the Insert panel, beside the Feature card, for any page.",
     "docs": "reusable-components",
-    "duration": 20.994,
+    "duration": 16.998,
     "files": {
       "video": {
         "id": "f8c64f0f78839f80eccc338297a68b83",
-        "revision": "c7dd3f7c",
-        "bytes": 1932681
+        "revision": "4d3a4a13",
+        "bytes": 1392225
       },
       "webm": {
         "id": "fd671e46aa83d51a70314bdf1e8043b4",
-        "revision": "8701a907",
-        "bytes": 1349215
+        "revision": "0c6bdf5c",
+        "bytes": 1018436
       },
       "poster": {
         "id": "e3d546b5f8007e4002dcbea42eac5f63",
-        "revision": "b492c7e4",
-        "bytes": 79360
+        "revision": "57d4e9da",
+        "bytes": 70672
       },
       "captions": {
         "id": "9a133a35b38ac359edf8310b1940d02d",
-        "revision": "7da56d8c",
-        "bytes": 292
+        "revision": "6edc3608",
+        "bytes": 290
       }
     },
-    "publishedAt": "2026-12-03T00:54:39.372Z"
+    "publishedAt": "2026-12-03T08:29:20.596Z"
   },
   "cookie-banner": {
     "site": "starter.withseismic.com",
