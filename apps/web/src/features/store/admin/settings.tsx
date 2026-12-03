@@ -5,6 +5,8 @@
  */
 import {
   formatPrice,
+  planCurrency,
+  plans,
   type StoreOverview,
   type StoreSettings,
   storeCurrencies,
@@ -112,6 +114,13 @@ function SettingsForm({
           </SelectContent>
         </Select>
       </Field>
+      {draft.currency !== planCurrency && (
+        <p className="text-muted-foreground" data-testid="plan-currency">
+          Plans are billed in {planCurrency} ({plans.pro.name} is{" "}
+          {plans.pro.price}), as their Stripe prices are, so the site shows two
+          currencies. Choose {planCurrency} to show one.
+        </p>
+      )}
       <div className="flex items-start justify-between gap-3">
         <label htmlFor={ids.tax} className="grid gap-0.5">
           <span className="text-foreground">Prices include tax</span>

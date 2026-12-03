@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  currencySymbol,
   livePlanProps,
   pageText,
+  planCurrency,
+  planIds,
   planLines,
   plans,
   pricingBindings,
@@ -148,4 +151,14 @@ test("template text names plan facts as tokens, filled in for readers", () => {
       field.text.includes("{plan.team.price}"),
     ),
   );
+});
+
+test("every plan's price is written in the plans' currency", () => {
+  // Admin → Store's settings compare the shop's currency with this one, so
+  // a label in another currency would say the site shows one when it doesn't.
+  for (const id of planIds)
+    assert.ok(
+      plans[id].price.startsWith(currencySymbol(planCurrency)),
+      `${id}: ${plans[id].price} isn't in ${planCurrency}`,
+    );
 });

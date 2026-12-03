@@ -146,7 +146,10 @@ check it", from `moneyProblem`). The same mark twice, or spaces, group thousands
 "1 250"). A minus of any kind (the hyphen, "−" and the other dashes) or brackets are refused
 before any symbol is stripped, as is anything else that isn't an amount ("1,2,3"); the price
 filter shows the same message and filters nothing. Changing the currency relabels the amounts
-and converts nothing, and Settings says so before saving.
+and converts nothing, and Settings says so before saving. When the store's currency isn't
+billing's `planCurrency`, Settings says plans are billed in that one, so the site shows two
+currencies. The cart and checkout's order summary say which currency is charged by its code
+(`currencyWords`: "Charged in GBP (£)."), since "$" alone could be any dollar.
 
 **Variants.** `variantCombinations(options)` lists every combination in order. A product has
 at most three options of at most 30 values each, and at most 100 combinations

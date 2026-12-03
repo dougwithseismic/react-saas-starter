@@ -297,6 +297,17 @@ export function currencySymbol(currency: string): string {
   }
 }
 
+/**
+ * A currency by its code, with its symbol when it has its own: "GBP (£)",
+ * "USD ($)", "CHF". Checkout says it this way because "$" alone is the
+ * US, Canadian and Australian dollar alike.
+ */
+export function currencyWords(currency: string): string {
+  const code = currency.toUpperCase();
+  const symbol = currencySymbol(code);
+  return symbol === code ? code : `${code} (${symbol})`;
+}
+
 /** An amount in minor units as an admin types it: 1250 is "12.50". */
 export function moneyInput(amount: number | null, currency: string): string {
   if (amount === null) return "";

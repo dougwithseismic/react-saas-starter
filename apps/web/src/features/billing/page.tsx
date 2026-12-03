@@ -1,11 +1,13 @@
 import {
   type BillingSummary,
   billingRedirectSchema,
+  currencyWords,
   entitlementsFor,
   type Invoice,
   isOpen,
   type PaidPlanId,
   paidPlanIdSchema,
+  planCurrency,
   planIds,
   plans,
   prepaidCovers,
@@ -291,6 +293,12 @@ export function BillingDetails({
               );
             })}
           </div>
+          {enabled && (
+            <p className="helper">
+              Prices are in {currencyWords(planCurrency)}, as checkout charges
+              them.
+            </p>
+          )}
         </Panel>
       </section>
     </div>

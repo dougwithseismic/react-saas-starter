@@ -12,6 +12,7 @@ import {
   type CartLine,
   cartLimits,
   cartReady,
+  currencyWords,
   formatPrice,
   isAccountKind,
   productPath,
@@ -492,6 +493,14 @@ export function DiscountRows({ cart }: { cart: Cart }) {
   );
 }
 
+/**
+ * The currency an order is charged in, by its code: "$" alone could be any
+ * dollar.
+ */
+export function ChargedIn({ currency }: { currency: string }) {
+  return <p className="ct-fine">Charged in {currencyWords(currency)}.</p>;
+}
+
 /** The subtotal, and what checkout adds to it. */
 export function CartTotals({ cart }: { cart: Cart }) {
   return (
@@ -507,6 +516,7 @@ export function CartTotals({ cart }: { cart: Cart }) {
           : "Tax is added at checkout. "}
         {cart.shipping ? "Shipping is worked out at checkout." : ""}
       </p>
+      <ChargedIn currency={cart.currency} />
     </div>
   );
 }

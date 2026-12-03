@@ -6,6 +6,7 @@ import {
   anyPageSlugSchema,
   combinationCount,
   currencySymbol,
+  currencyWords,
   formatPrice,
   isStorePageSlug,
   mergeVariants,
@@ -462,6 +463,12 @@ test("money is shown in the currency's own decimals, in one locale on the server
   assert.equal(currencySymbol("USD"), "$");
   assert.equal(currencySymbol("EUR"), "€");
   assert.equal(currencySymbol("SEK"), "kr");
+  // Checkout names the currency it charges by its code: "$" alone could be
+  // any dollar.
+  assert.equal(currencyWords("GBP"), "GBP (£)");
+  assert.equal(currencyWords("usd"), "USD ($)");
+  assert.equal(currencyWords("SEK"), "SEK (kr)");
+  assert.equal(currencyWords("AED"), "AED");
   assert.equal(moneyInput(1250, "GBP"), "12.50");
   assert.equal(moneyInput(1250, "JPY"), "1250");
   assert.equal(moneyInput(null, "GBP"), "");
