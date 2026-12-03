@@ -41,6 +41,7 @@ import {
 import { siteStylesOptions } from "../site-styles/queries";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
+import { componentPrefix, VariantsView } from "./explore/variants-view";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
@@ -67,6 +68,10 @@ export default function WorkshopComponentPage(): ReactNode {
   const manifest = useQuery(designManifestOptions);
   const entry = useMemo(() => entryFor(id), [id]);
 
+  // A reusable component (PRD 78): its main and variants side by side, for
+  // Explore (PRD 109).
+  if (id.startsWith(componentPrefix))
+    return <VariantsView id={id.slice(componentPrefix.length)} />;
   if (!entry)
     return (
       <Missing>
@@ -135,8 +140,6 @@ function ComponentView({
     search.state && entry.states.includes(search.state)
       ? search.state
       : undefined;
-  // Part B: props and tokens edited live, the inspector and the code dock.
-  const live = useLiveView({ entry, record, search, set, state, theme, bg });
   // A component drawn outside the flow (a dialog, a menu) gets a frame of
   // its own per state, and each frame runs the app: it opens at one width.
   const opensAt = entry.minHeight ? (entry.widths[0] ?? null) : null;
@@ -173,6 +176,19 @@ function ComponentView({
   // Side by side at one scale that fits them all, or stacked, each as large
   // as fits, when that scale gets too small to read.
   const widths = width === null ? entry.widths : [width];
+  // Part B: props and tokens edited live, the inspector and the code dock;
+  // and Explore (PRD 109), which sends what's in view to the admin's agent.
+  const live = useLiveView({
+    entry,
+    record,
+    search,
+    set,
+    state,
+    theme,
+    bg,
+    widths,
+    stage,
+  });
   const total = widths.reduce((sum, value) => sum + value, 0);
   const besides = width === null ? gap * (widths.length - 1) : handle;
   const shared =

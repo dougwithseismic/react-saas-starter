@@ -128,4 +128,100 @@ Part A needs PRD 108 part A. Block variants are full PRD 78 variants once PRD 78
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-03)
+
+Where things live:
+
+- **Contracts**:
+  - `packages/contracts/src/design-tasks.ts`: presets, statuses, limits, targets, the task, the
+    create and update bodies, the two writers' inputs, `designTaskPrompt` and the code variants
+    folder (`codeVariantsFolder`, `codeVariantPathIssue`);
+  - `components.ts` gains `applyVariant` and `componentApplySchema`; `audit.ts` gains the four
+    actions and the `design_task` target.
+- **Database**: `packages/db/src/schema/design-tasks.ts`, migration `0094_design-tasks`
+  (generated with drizzle-kit; renumbered at merge).
+- **Server**:
+  - `apps/server/src/modules/design-tasks/` (`service.ts`, `images.ts`, `routes.ts`);
+  - the Apply route and `applyVariant` in `modules/components/`;
+  - `modules/agent-tools/design-task-tools.ts` (the four tools) and `tool-images.ts`, with
+    `mcp.ts`'s `callResult` adding image content;
+  - `media/storage.ts`'s key check takes `design/`;
+  - `app.ts` spares the task upload the 1 MB body limit.
+- **Web**:
+  - `apps/web/src/features/design/explore/`: `explore-panel.tsx`, `variants-view.tsx`,
+    `explore-view.tsx`, `component-frame.tsx`, `capture.ts` and `queries.ts`;
+  - `inspector.tsx` takes its tabs as a map; `live-view.tsx` adds the Explore tab; the tokens
+    panel's Ask your agent; Design → Explore in `shell.tsx` and `page.tsx`; Open in Explore in
+    `page-map.tsx`;
+  - `frame.tsx` draws a reusable component and takes screenshots; `api.ts` gains `postForm`.
+- **New dependency**: `modern-screenshot` (web), loaded only when a screenshot is taken.
+- **Tests**:
+  - `apps/server/tests/integration/design-tasks.test.ts`;
+  - `tests/unit/design-tasks.test.ts`, plus cases in `components.test.ts` and
+    `agent-tools.test.ts`;
+  - `apps/web/tests/e2e/design-explore.spec.ts`, desktop and mobile.
+- **Docs**: handbook pages 45, 32, 22 and 00, and the PRD 108 note on Ask your agent.
+
+Decisions made while building:
+
+- **Screenshots come from the browser.** The server has no browser to draw with, so Explore asks
+  each frame in view to draw itself (`modern-screenshot`, as WebP at the frame's width) and sends
+  the images with the task. A frame that fails or doesn't answer within 12 seconds is left out,
+  and the task goes without it. The admin can untick screenshots.
+- **One multipart request per task.** The task's JSON, the reference and the screenshots go
+  together, so a task is never kept half made. Images are sniffed, only raster images are taken
+  (never an SVG), and each is re-encoded as WebP up to 1600 px wide with no metadata before
+  anything is kept. A refusal removes what was already kept.
+- **Images stay private.** They're stored under `design/` in media storage, which no public route
+  serves. They're read at `/api/admin/design/tasks/{id}/files/…` with `no-store`, `nosniff` and a
+  sandboxing CSP. Over MCP, `get_component_context` sends them inline as image content blocks (up
+  to 4 MB), so the agent sees them without fetching.
+- **Variants go through the components module.** `save_component_variants` checks each override
+  with `applyOverrides` first, which gives a clear per-variant message. It then saves through
+  `components.update`, so `componentDataSchema` and `unsafeComponentLink` run as for any save.
+  The variants are drafts with the rationale in `note`, which PRD 78 already had.
+- **Apply is a route of its own.** `POST /api/admin/components/{id}/variants/{variantId}/apply`
+  writes the variant into the draft main with the contracts' `applyVariant`. A draft variant
+  leaves the list; a published one stays, since live pages may show it. It takes `baseUpdatedAt`
+  (409 when stale). Versions keep the main it had, so Restore brings it back.
+- **The variants row wraps.** The cards are laid out in as many columns as fit, rather than in a
+  row that scrolls sideways. A frame only loads near the screen, and one clipped inside a
+  scrolling row never came near enough to draw.
+- **Publish from the row publishes the main only.** Draft variants and draft forms stay drafts;
+  the editor's Publish takes those live. The dialog names the live pages it updates.
+- **Discard has Undo**, which puts the variant back where it was.
+- **Edit opens the component editor over a page that uses the component**, or over any page when
+  none does yet.
+- **Design → Explore** draws every reusable component live, each opening its row, beside every
+  task and the ask for a new component. A UI kit, block or feature component is asked about from
+  its own view's Explore tab.
+- **Code components' slot for part B.** A task for a UI kit, block or feature component is kept,
+  and `save_component_variants` takes `files`. These are `<slug>.tsx` paths inside
+  `<name>.variants/`, which get attached to the task and listed on it. Drawing them is part B.
+- **Tasks poll.** A list with an open task, and a component with one, ask again every 4 seconds,
+  so the agent's variants and notes show without a reload.
+
+Acceptance criteria:
+
+- Asking for three alternatives reaches the agent through `list_design_tasks`, and
+  `get_component_context` returns the schema, states, tokens, usages and images: integration
+  test.
+- Three saved variants show as Current, 1, 2 and 3 side by side with their rationale, and no page
+  changes until one is applied and published: integration test and e2e.
+- With no agent connected, Explore shows the prompt and the connect command, and the task stays
+  open: e2e.
+- Members, viewers and signed-out callers are refused by every tool, and
+  `save_component_variants` answers the tool-off error when off: integration test.
+- An applied variant, once published, shows on every page that uses the component, and restoring
+  the previous version brings the old main back: integration test.
+- The code variant hot-reload criterion is part B's.
+
+Open items:
+
+- The cap of 50 open tasks is read, then written, without a lock. Two requests at the same
+  moment can pass it by one.
+- PRD 111's Inbox count isn't wired in yet; Explore lists the tasks.
+- Opening a variant in Compare (PRD 110) waits for Compare to take a component pair; the row
+  draws them side by side and one large.
+- Part B: code variants drawn with hot reload, Apply as a follow-up task for code, and Try a new
+  feature making a component with its workshop file.

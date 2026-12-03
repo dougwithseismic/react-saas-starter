@@ -8,8 +8,8 @@
  * Site colours save through the site styles' own flow (the draft the
  * editor's Styles tab publishes), and only for an account that may: the
  * demo account tries them and can't save. App tokens are never saved from
- * here, only copied as CSS, the changed lines alone: the browser never
- * writes files.
+ * here, only copied as CSS, the changed lines alone, or sent to the admin's
+ * agent in a design task (Explore, PRD 109): the browser never writes files.
  */
 import {
   hexColorPattern,
@@ -61,6 +61,7 @@ export function TokensPanel({
   edits,
   onEdits,
   tooLarge,
+  onAsk,
 }: {
   /** A site block: its site colours come first. */
   block: boolean;
@@ -69,6 +70,8 @@ export function TokensPanel({
   onEdits: (edits: TokenEdits) => void;
   /** The edits are longer than the address keeps. */
   tooLarge: boolean;
+  /** Ask your agent to make the changed app tokens code (PRD 109). */
+  onAsk?: () => void;
 }) {
   const count = editCount(edits);
   return (
@@ -95,7 +98,7 @@ export function TokensPanel({
         </p>
       )}
       {block && <SiteColours theme={theme} edits={edits} onEdits={onEdits} />}
-      <AppTokens theme={theme} edits={edits} onEdits={onEdits} />
+      <AppTokens theme={theme} edits={edits} onEdits={onEdits} onAsk={onAsk} />
     </div>
   );
 }
@@ -220,10 +223,12 @@ function AppTokens({
   theme,
   edits,
   onEdits,
+  onAsk,
 }: {
   theme: "light" | "dark";
   edits: TokenEdits;
   onEdits: (edits: TokenEdits) => void;
+  onAsk?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -267,19 +272,26 @@ function AppTokens({
     <PanelSection
       title="App tokens"
       action={
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!css}
-          onClick={() => void copy()}
-        >
-          Copy as CSS
-        </Button>
+        <span className="flex gap-1.5">
+          {onAsk && (
+            <Button size="sm" variant="ghost" disabled={!css} onClick={onAsk}>
+              Ask your agent
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!css}
+            onClick={() => void copy()}
+          >
+            Copy as CSS
+          </Button>
+        </span>
       }
     >
       <p className="px-1.25 pb-2 text-[11px] text-(--fr-text-muted)">
         From the UI kit's tokens.css. They aren't saved here: copy the changed
-        lines into it.
+        lines into it, or ask your agent to.
       </p>
       {css && (
         <section aria-label="Changed lines" className="px-1.25 pb-2.5">

@@ -113,7 +113,16 @@ export function draftFrameSrc(page: string, node?: string) {
 export type FrameMessage =
   | { source: "workshop"; type: "size"; height: number }
   | { source: "workshop"; type: "focus"; state: string }
-  | { source: "workshop"; type: "error"; message: string };
+  | { source: "workshop"; type: "error"; message: string }
+  // Explore (PRD 109): the screenshot asked for, or null when it failed.
+  | { source: "workshop"; type: "captured"; id: string; image: Blob | null };
+
+/** Explore asks a frame for a screenshot of what it draws (PRD 109). */
+export type CaptureMessage = {
+  source: "workshop";
+  type: "capture";
+  id: string;
+};
 
 /** What the view tells its frames: the theme and a site block's page background. */
 export type ViewMessage = {

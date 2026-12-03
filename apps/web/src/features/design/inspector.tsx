@@ -1,9 +1,9 @@
 /*
- * The workshop's inspector (PRD 108, part B): the props and tokens panels
- * beside the frames, as the page editor's settings panel sits beside its
- * canvas. On a phone or a narrow window it's a sheet over the bottom of
- * the view instead, opened from the toolbar, and the page never scrolls
- * sideways.
+ * The workshop's inspector (PRD 108, part B): the props and tokens panels,
+ * and Explore (PRD 109), beside the frames, as the page editor's settings
+ * panel sits beside its canvas. On a phone or a narrow window it's a sheet
+ * over the bottom of the view instead, opened from the toolbar, and the
+ * page never scrolls sideways.
  */
 import {
   Button,
@@ -16,7 +16,7 @@ import {
 } from "@repo/ui";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import type { WorkshopPanel } from "./search";
+import { type WorkshopPanel, workshopPanels } from "./search";
 
 const wideQuery = "(min-width: 1024px)";
 
@@ -38,25 +38,31 @@ export function useWide() {
 export const panelLabels: Record<WorkshopPanel, string> = {
   props: "Props",
   tokens: "Tokens",
+  explore: "Explore",
 };
+
+/** The inspector's tabs: a view shows the ones it has. */
+export type InspectorTabs = Partial<Record<WorkshopPanel, ReactNode>>;
+
+const tabNames = (tabs: InspectorTabs) =>
+  workshopPanels.filter((name) => tabs[name] !== undefined);
 
 function PanelTabs({
   panel,
   onPanel,
-  props,
-  tokens,
+  tabs,
   end,
   surface,
 }: {
   panel: WorkshopPanel;
   onPanel: (panel: WorkshopPanel) => void;
-  props: ReactNode;
-  tokens: ReactNode;
+  tabs: InspectorTabs;
   /** Beside the tabs: the sheet's close button. */
   end?: ReactNode;
   /** The panel's background, behind the tabs as they stay at the top. */
   surface: string;
 }) {
+  const names = tabNames(tabs);
   return (
     <Tabs
       value={panel}
@@ -70,17 +76,19 @@ function PanelTabs({
         )}
       >
         <TabsList aria-label="Inspector">
-          <TabsTrigger value="props">{panelLabels.props}</TabsTrigger>
-          <TabsTrigger value="tokens">{panelLabels.tokens}</TabsTrigger>
+          {names.map((name) => (
+            <TabsTrigger key={name} value={name}>
+              {panelLabels[name]}
+            </TabsTrigger>
+          ))}
         </TabsList>
         {end}
       </div>
-      <TabsContent value="props" className="min-h-0">
-        {props}
-      </TabsContent>
-      <TabsContent value="tokens" className="min-h-0">
-        {tokens}
-      </TabsContent>
+      {names.map((name) => (
+        <TabsContent key={name} value={name} className="min-h-0">
+          {tabs[name]}
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }
@@ -90,8 +98,7 @@ export function Inspector({
   panel,
   onPanel,
   onClose,
-  props,
-  tokens,
+  tabs,
   className,
 }: {
   /** Where the side panel sits in the view's grid. */
@@ -101,26 +108,26 @@ export function Inspector({
   panel: WorkshopPanel | undefined;
   onPanel: (panel: WorkshopPanel) => void;
   onClose: () => void;
-  props: ReactNode;
-  tokens: ReactNode;
+  tabs: InspectorTabs;
 }) {
+  const names = tabNames(tabs);
+  const shown = panel && names.includes(panel) ? panel : undefined;
   if (wide)
     return (
       <SidePanel side="right" aria-label="Inspector" className={className}>
         <PanelTabs
-          panel={panel ?? "props"}
+          panel={shown ?? names[0] ?? "props"}
           onPanel={onPanel}
-          props={props}
-          tokens={tokens}
+          tabs={tabs}
           surface="bg-panel"
         />
       </SidePanel>
     );
-  if (!panel) return null;
+  if (!shown) return null;
   return (
     <section
       role="dialog"
-      aria-label={panelLabels[panel]}
+      aria-label={panelLabels[shown]}
       className="fixed inset-x-0 bottom-0 z-40 flex max-h-[62dvh] animate-in-rise flex-col overflow-hidden rounded-t-2xl bg-panel shadow-popover"
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
@@ -128,10 +135,9 @@ export function Inspector({
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
         <PanelTabs
-          panel={panel}
+          panel={shown}
           onPanel={onPanel}
-          props={props}
-          tokens={tokens}
+          tabs={tabs}
           surface="bg-panel"
           end={
             <Button

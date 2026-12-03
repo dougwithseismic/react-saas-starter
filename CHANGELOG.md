@@ -2,6 +2,30 @@
 
 ## 2026-12-03
 
+### Ask your agent for variants of any component (PRD 109, part A) · New
+- Every component's view in Admin → Design has an **Explore** tab. Ask your own coding agent,
+  such as Claude Code, to generate alternatives (3 by default, up to 6), polish it, match a
+  screenshot or a Figma frame, show all its states, or try a new feature. Add your own words and
+  an image to any of them. Screenshots of what's in view go with it.
+- Your agent does the work, not our server: it picks the request up over MCP, reads the
+  component, its states, your tokens and styles, where it's used and the images in one go, and
+  saves what it makes. The panel shows each request as it goes, from waiting to in progress to
+  done, with any question it has for you.
+- No agent connected yet? Explore shows the prompt to paste and the command that connects Claude
+  Code, and the request waits for it.
+- A reusable component's view now shows Current and each variant live, side by side, each with
+  the agent's one-line reason for it. Click one to see it large. **Apply** makes it the main,
+  **Edit** opens it in the component editor, and **Discard** drops it (with Undo).
+- Nothing on your site changes until you publish. **Publish** names the live pages it updates,
+  and **Versions** brings an earlier one back.
+- **Design → Explore** shows every reusable component live, every request, and a form to ask
+  for a new component. The tokens panel's **Ask your agent** opens Explore with your token
+  changes ready to send, and a component on a page map has **Open in Explore**.
+- Images you add are checked, kept privately and never published, and what an agent saves goes
+  through the same checks as your own edits.
+- Try it: open a component in Admin → Design, choose Explore, pick Generate alternatives and
+  press Ask your agent.
+
 ### See the UI kit live on your site (PRD 108, part C2) · New
 - A new **UI kit** page at /ui-kit shows every component the app is built from, drawn live by
   the app itself: buttons, forms, menus, dialogs, tables, charts, the app's chrome and the rest,

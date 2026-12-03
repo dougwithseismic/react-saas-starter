@@ -77,6 +77,14 @@ export function upload<T extends z.ZodType>(
     body,
   });
 }
+// A form with files (a design task's images): the browser sets the boundary.
+export function postForm<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  body: FormData,
+): Promise<z.infer<T>> {
+  return request(path, schema, { method: "POST", body });
+}
 // DELETE answers 204 with no body, or with what it changed when a schema
 // is given (such as the list that's left).
 export function remove(path: string): Promise<null>;

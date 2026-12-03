@@ -84,6 +84,9 @@ export function Shell({
           <SegmentedItem value="map" className="px-2.5">
             Map
           </SegmentedItem>
+          <SegmentedItem value="explore" className="px-2.5">
+            Explore
+          </SegmentedItem>
         </Segmented>
         <div className="flex-1 max-sm:hidden" />
         {controls}

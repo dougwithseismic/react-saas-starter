@@ -368,6 +368,18 @@ Compare's share links (PRD 110, part B) add `page.compare_link_created` (target 
 link's id, expiry and its `before` and `after` sides, never its token). One is revoked through the
 page's preview links, so revoking it is `page.preview_link_revoked`.
 
+Explore (PRD 109, part A) adds these actions:
+
+- `design_task.created`: the task as target, with its `target`, `preset`, `count` and whether it
+  carried an image and how many screenshots;
+- `design_task.updated`: Mark done, Cancel or Ask again, and an agent's `update_design_task`
+  with the `status`, or the `files` it attached;
+- `component.variant_applied`: Apply, with the `variant`;
+- `component.variants_saved`: an agent's draft variants, with the `task` and the `variants`' ids.
+
+An agent's writes are recorded beside its `agent_tool.called`. The task routes are
+`/api/admin/design/tasks…`, behind `requireAdmin` (see [Design workspace](design-workspace)).
+
 Admin → Audit (`features/admin/audit.tsx`) lists entries newest first. Search matches the
 admin's email, the target and the action; the action menu, target and admin filters live in the
 URL (`auditSearch`). The inspector shows the details and request, with links to everything done

@@ -2,7 +2,8 @@ import { designKinds } from "@repo/contracts";
 import { z } from "zod";
 import { pagesFolder, pagesLayout } from "../admin/search";
 
-export const designViews = ["components", "pages", "map"] as const;
+// Explore (PRD 109): the design tasks asked of agents, and a new one.
+export const designViews = ["components", "pages", "map", "explore"] as const;
 export type DesignView = (typeof designViews)[number];
 
 /** What the Map draws (PRD 107, part C): everything, the site's or the app's. */
@@ -67,8 +68,8 @@ const workshopBackground = z
   .optional()
   .catch(undefined);
 
-/** The inspector's tabs (PRD 108, part B). */
-export const workshopPanels = ["props", "tokens"] as const;
+/** The inspector's tabs (PRD 108, part B; Explore, PRD 109). */
+export const workshopPanels = ["props", "tokens", "explore"] as const;
 export type WorkshopPanel = (typeof workshopPanels)[number];
 
 /**
@@ -102,6 +103,13 @@ export const workshopSearch = z.object({
   code: z.boolean().optional().catch(undefined),
   props: workshopEdits,
   tokens: workshopEdits,
+  // PRD 109: a reusable component's view (`component:<id>`) selects one of
+  // its variants in the row.
+  variant: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,40}$/)
+    .optional()
+    .catch(undefined),
 });
 export type WorkshopSearch = z.infer<typeof workshopSearch>;
 
