@@ -1387,6 +1387,20 @@ export function createCommunity(
     });
   }
 
+  /** A draft as publishing needs it: its space's address and its words. */
+  async function readDraft(id: string) {
+    const [row] = await db
+      .select({ draft: communityDrafts, slug: communitySpaces.slug })
+      .from(communityDrafts)
+      .innerJoin(
+        communitySpaces,
+        eq(communitySpaces.id, communityDrafts.spaceId),
+      )
+      .where(eq(communityDrafts.id, id));
+    if (!row) throw fail(404, "That draft isn't here any more");
+    return { ...row.draft, slug: row.slug };
+  }
+
   return {
     settings,
     scopeFor,
@@ -2970,26 +2984,46 @@ export function createCommunity(
       return { id: row.id, space: space.slug, spaceName: space.name };
     },
 
-    /** A draft as publishing needs it: its space's address and its words. */
-    async draft(id: string) {
-      const [row] = await db
-        .select({ draft: communityDrafts, slug: communitySpaces.slug })
-        .from(communityDrafts)
-        .innerJoin(
-          communitySpaces,
-          eq(communitySpaces.id, communityDrafts.spaceId),
-        )
-        .where(eq(communityDrafts.id, id));
-      if (!row) throw fail(404, "That draft isn't here any more");
-      return { ...row.draft, slug: row.slug };
-    },
-
     async discardDraft(id: string) {
       const [row] = await db
         .delete(communityDrafts)
         .where(eq(communityDrafts.id, id))
         .returning({ id: communityDrafts.id });
       if (!row) throw fail(404, "That draft isn't here any more");
+    },
+
+    /**
+     * Takes a draft to publish: it's gone once taken, so two admins
+     * publishing at once make one post. `putBack` returns it if the post
+     * couldn't be made.
+     */
+    async takeDraft(id: string) {
+      const draft = await readDraft(id);
+      const [taken] = await db
+        .delete(communityDrafts)
+        .where(eq(communityDrafts.id, id))
+        .returning();
+      if (!taken) throw fail(404, "That draft isn't here any more");
+      return {
+        ...draft,
+        putBack: () =>
+          db.insert(communityDrafts).values(taken).onConflictDoNothing(),
+      };
+    },
+
+    /** Whether a post has reports still waiting for a moderator. */
+    async hasOpenReports(postId: string) {
+      const [row] = await db
+        .select({ id: communityReports.id })
+        .from(communityReports)
+        .where(
+          and(
+            eq(communityReports.postId, postId),
+            eq(communityReports.status, "open"),
+          ),
+        )
+        .limit(1);
+      return !!row;
     },
 
     /* Part A2: the week and the digest ------------------------------------ */

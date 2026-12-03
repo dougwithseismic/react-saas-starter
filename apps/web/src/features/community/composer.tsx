@@ -366,7 +366,6 @@ export function PostComposer({
   );
 }
 
-/** A reply to a post, quoting one of its replies or not. */
 /** "Slow mode: one post or reply every 30 seconds here." */
 function SlowModeNote({ seconds }: { seconds: number }) {
   if (seconds <= 0) return null;
@@ -377,6 +376,7 @@ function SlowModeNote({ seconds }: { seconds: number }) {
   );
 }
 
+/** A reply to a post, quoting one of its replies or not. */
 export function ReplyComposer({
   thread,
   space,

@@ -617,21 +617,25 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
   ) {
     const { path, escalateHours } = await community.settings();
     const r = communityReports;
+    // One alert per round of reports: keyed on the round's first report,
+    // so a post reported again after its reports were settled alerts
+    // again. A post stays due while an admin who could get it hasn't.
+    const key = sql<string>`'report-post:' || ${r.postId} || ':' || (array_agg(${r.id} order by ${r.createdAt}, ${r.id}))[1]`;
     const posts = await db
       .select({
         postId: r.postId,
+        key,
         reports: sql<number>`count(*)::int`,
         since: sql<Date>`min(${r.createdAt})`,
       })
       .from(r)
-      .where(
-        and(
-          eq(r.status, "open"),
-          isNotNull(r.escalatedAt),
-          sql`not exists (select 1 from ${communityEmails} where ${communityEmails.key} = 'report-post:' || ${r.postId})`,
-        ),
-      )
+      .where(and(eq(r.status, "open"), isNotNull(r.escalatedAt)))
       .groupBy(r.postId)
+      .having(
+        sql`exists (select 1 from "user" a where a.role = 'admin' and a.banned = false
+          and not exists (select 1 from ${newsletterSuppressions} s where s.email = lower(a.email))
+          and not exists (select 1 from ${communityEmails} e where e.user_id = a.id and e.key = ${key}))`,
+      )
       .orderBy(sql`min(${r.createdAt})`)
       .limit(communityMailTimes.alerts);
     if (!posts.length) return;
@@ -660,7 +664,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         )
         .where(eq(communityPosts.id, waiting.postId));
       if (!post) continue;
-      const key = `report-post:${waiting.postId}`;
+      const key = waiting.key;
       const count = Number(waiting.reports);
       for (const admin of admins) {
         const claimId = await claim(admin.id, "report", key);

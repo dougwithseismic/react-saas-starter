@@ -1196,6 +1196,11 @@ export function communityRoutes(
           const postId = c.req.valid("param").postId;
           const { action } = c.req.valid("json");
           c.set("auditDetails", { action });
+          // From a queue another moderator already cleared: nothing to act on.
+          if (action !== "dismiss" && !(await community.hasOpenReports(postId)))
+            throw new HTTPException(409, {
+              message: "Those reports were already handled",
+            });
           await moderated(c, (scope) =>
             action === "dismiss"
               ? community.dismissReports(scope, postId)
@@ -1602,17 +1607,20 @@ export function communityRoutes(
           },
         }),
         async (c) => {
-          const draftId = c.req.valid("param").draftId;
-          const draft = await community.draft(draftId);
           const scope = await scopeOf(c);
-          const made = await community.createPost(scope, draft.slug, {
-            title: draft.title,
-            body: draft.body,
-            question: draft.question,
-            link: null,
-          });
-          await community.discardDraft(draftId);
-          return c.json(made, 201);
+          const draft = await community.takeDraft(c.req.valid("param").draftId);
+          try {
+            const made = await community.createPost(scope, draft.slug, {
+              title: draft.title,
+              body: draft.body,
+              question: draft.question,
+              link: null,
+            });
+            return c.json(made, 201);
+          } catch (error) {
+            await draft.putBack();
+            throw error;
+          }
         },
       )
       .openapi(

@@ -556,6 +556,36 @@ test("the community's part A2: email, the digest, reports and moderation", {
         (row) => row.detail === "report_dismissed",
       ),
     );
+    // Hiding reports another moderator already settled is refused.
+    await refused(
+      await call("POST", `/api/community/moderation/${late.id}`, mod.cookie, {
+        action: "hide",
+      }),
+      409,
+    );
+    // Reported again after that, the post alerts admins again.
+    const waiting = () =>
+      to(admin.email).filter((message) => /is waiting$/.test(message.subject))
+        .length;
+    const alertsBefore = waiting();
+    await ok(
+      await call("POST", `/api/community/posts/${late.id}/report`, dee.cookie, {
+        reason: "spam",
+      }),
+      201,
+    );
+    await db
+      .update(schema.communityReports)
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * minute) })
+      .where(
+        and(
+          eq(schema.communityReports.postId, late.id),
+          eq(schema.communityReports.status, "open"),
+        ),
+      );
+    await mail.tick();
+    await mail.tick();
+    assert.equal(waiting(), alertsBefore + 1);
 
     /* Mutes and slow mode ------------------------------------------------- */
 

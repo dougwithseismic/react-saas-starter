@@ -253,10 +253,13 @@ up no backlog. Each run:
 2. **digests** after 08:00 UTC, daily each day and weekly on Mondays, within a day of when they
    were due: up to 200 a run. The digest is the five most active posts since the period began
    in spaces the member can read, not their own (`topPosts`: replies and reactions since then,
-   then newness). It's skipped, and the period settled, when they've visited since it began or
-   when there's nothing to show;
+   then newness). It goes to members who have opened the community at least once (they have a
+   `community_visits` row). It's skipped, and the period settled, when they've visited since it
+   began or when there's nothing to show;
 3. **report alerts**: open reports past the limit get `escalated_at`, and each such post emails
-   every admin once (`report-post:<post>`), with a link to the queue.
+   every admin once per round of reports (`report-post:<post>:<the round's first report>`), so a
+   post reported again after its reports were settled alerts again; an admin whose send is
+   retried still gets it. With a link to the queue.
 
 Every email carries `List-Unsubscribe` with a one-click POST
 (`/api/community/email/unsubscribe/one-click`) and a "turn these off" link to

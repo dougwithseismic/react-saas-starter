@@ -386,5 +386,5 @@ on notifications. Template point 48: the community's feature page at `features/c
   in `apps/web/tests/e2e/community.spec.ts` (desktop and mobile).
 - **Left open**: mention, reply and digest emails need PRD 100's provider keys in production; a
   moderator's agent can't moderate (see Agents); "Earlier versions" shows on a fresh post (A1);
-  the queue offers "Every space" mute for a member who moderates another space, which the server
-  refuses.
+  an "Every space" mute on a member who moderates one space applies everywhere but there; the
+  digest goes only to members who have opened the community at least once.

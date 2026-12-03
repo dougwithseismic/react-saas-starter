@@ -34,7 +34,7 @@ A new site starts with three spaces, Announcements, Introductions and Questions,
 
 Each member chooses what they hear at **Notifications** (the link under the bell, or `/community/settings`):
 
-- **the digest**: the most active posts from their spaces, every day, every week (the default, on Mondays) or never. It goes after 08:00 UTC, and is skipped when they've been in the community since the last one or when there's nothing to show;
+- **the digest**: the most active posts from their spaces, every day, every week (the default, on Mondays) or never. It goes after 08:00 UTC to members who have opened the community at least once, and is skipped when they've been in the community since the last one or when there's nothing to show;
 - **mention and reply emails**, sent as they happen, each with its own on or off;
 - **each space**: new posts, replies and mentions, or only replies and mentions, or nothing, set apart for the bell and for email.
 
