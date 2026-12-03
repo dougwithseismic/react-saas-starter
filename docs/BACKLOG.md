@@ -11,8 +11,11 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` and, after adding the endpoint `/api/billing/webhook`
   in Stripe, `STRIPE_WEBHOOK_SECRET` on Railway's server service. For the store (PRD 93 part B),
   also send that endpoint `checkout.session.expired`, `checkout.session.async_payment_succeeded`,
-  `checkout.session.async_payment_failed` and `charge.refunded`. Switch to live keys when you're
-  ready to take real money.
+  `checkout.session.async_payment_failed` and `charge.refunded`. Create the two plan prices in
+  GBP, as the site sells and bills in pounds: Pro £15 a month, and Team £8 a seat a month
+  (recurring monthly, per unit, so the quantity is the seat count). A price in another currency
+  makes checkout refuse plans in the cart and Billing's "Prices are in GBP (£)" wrong. Switch to
+  live keys when you're ready to take real money.
 - **Email (Loops)**: production has no Loops settings yet, so no email goes out. Set
   `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
   `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
