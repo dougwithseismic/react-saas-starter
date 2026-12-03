@@ -26,13 +26,24 @@ export type MediaStorage = {
   remove(keys: string[]): Promise<void>;
   /** Every file in one asset's folder (`logos/<asset>/`), all revisions. */
   list(folder: string): Promise<string[]>;
+  /**
+   * Every library file (at the root, not under forms/, logos/ or design/),
+   * with when it was written, for the sweep of replaced revisions.
+   */
+  listLibrary(): Promise<StoredFile[]>;
 };
+
+export type StoredFile = { key: string; modified: Date };
 
 // Library files at the root, form uploads under forms/, organisation logos
 // (PRD 90) under logos/, and Explore's design task images (PRD 109) under
 // design/. Only library files are ever public.
 const keyPattern =
   /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+const libraryKeyPattern =
+  /^[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+const byKey = (a: StoredFile, b: StoredFile) =>
+  a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 
 const folderPattern = /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/$/;
 
@@ -103,6 +114,26 @@ export function diskStorage(dir: string): MediaStorage {
       }
       return keys.sort();
     },
+    async listLibrary() {
+      const files: StoredFile[] = [];
+      const dirs = async (path: string) =>
+        (await readdir(path, { withFileTypes: true }).catch(() => []))
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name);
+      for (const id of await dirs(root)) {
+        if (!/^[0-9a-f]{32}$/.test(id)) continue;
+        for (const revision of await dirs(join(root, id))) {
+          const names = await readdir(join(root, id, revision)).catch(() => []);
+          for (const name of names) {
+            const key = `${id}/${revision}/${name}`;
+            if (!libraryKeyPattern.test(key)) continue;
+            const found = await stat(join(root, key)).catch(() => null);
+            if (found?.isFile()) files.push({ key, modified: found.mtime });
+          }
+        }
+      }
+      return files.sort(byKey);
+    },
   };
 }
 
@@ -150,6 +181,35 @@ export function s3Storage(
       `The bucket refused to ${what} (${response.status}${code ? ` ${code}` : ""})`,
     );
   };
+  /** ListObjectsV2, a page at a time: each object's key and LastModified. */
+  const listObjects = async (prefix: string) => {
+    const objects: { key: string; modified: string }[] = [];
+    let token: string | undefined;
+    do {
+      const url = new URL(`${base}/`);
+      url.searchParams.set("list-type", "2");
+      if (prefix) url.searchParams.set("prefix", prefix);
+      if (token) url.searchParams.set("continuation-token", token);
+      const response = await fetchImpl(
+        await client.sign(url.toString(), { method: "GET" }),
+      );
+      if (!response.ok) throw await failed(response, "list files");
+      const xml = await response.text();
+      for (const [, entry = ""] of xml.matchAll(
+        /<Contents>([\s\S]*?)<\/Contents>/g,
+      )) {
+        const key = /<Key>([^<]+)<\/Key>/.exec(entry)?.[1];
+        const modified = /<LastModified>([^<]+)<\/LastModified>/.exec(entry);
+        if (key) objects.push({ key, modified: modified?.[1] ?? "" });
+      }
+      token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+        ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(
+            xml,
+          )?.[1]
+        : undefined;
+    } while (token);
+    return objects;
+  };
   return {
     kind: "s3",
     async put(key, body, contentType) {
@@ -194,30 +254,24 @@ export function s3Storage(
         }),
       );
     },
-    // ListObjectsV2, a page at a time.
     async list(folder) {
-      checkFolder(folder);
-      const keys: string[] = [];
-      let token: string | undefined;
-      do {
-        const url = new URL(`${base}/`);
-        url.searchParams.set("list-type", "2");
-        url.searchParams.set("prefix", folder);
-        if (token) url.searchParams.set("continuation-token", token);
-        const response = await fetchImpl(
-          await client.sign(url.toString(), { method: "GET" }),
-        );
-        if (!response.ok) throw await failed(response, "list files");
-        const xml = await response.text();
-        for (const [, key] of xml.matchAll(/<Key>([^<]+)<\/Key>/g))
-          if (key && keyPattern.test(key)) keys.push(key);
-        token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
-          ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(
-              xml,
-            )?.[1]
-          : undefined;
-      } while (token);
-      return keys.sort();
+      const objects = await listObjects(checkFolder(folder));
+      return objects
+        .map(({ key }) => key)
+        .filter((key) => keyPattern.test(key))
+        .sort();
+    },
+    // The whole bucket, since library keys share no prefix; the other
+    // folders' keys are left out. An object without a readable date is
+    // left out too, so the sweep never takes it for an old one.
+    async listLibrary() {
+      const files: StoredFile[] = [];
+      for (const { key, modified } of await listObjects("")) {
+        const date = new Date(modified);
+        if (libraryKeyPattern.test(key) && !Number.isNaN(date.getTime()))
+          files.push({ key, modified: date });
+      }
+      return files.sort(byKey);
     },
   };
 }

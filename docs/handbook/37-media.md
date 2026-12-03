@@ -45,7 +45,8 @@ Admins upload their own files and use them on the site without a deploy:
   97) puts in images from the same picker with the asset's alt text, stored as
   `![alt](<asset url>)`. Image files pasted or dropped into the text upload through
   `uploadMedia` in place, with progress and a cancel button, and then ask for alt text. Usage
-  finds them through the fields it already searches.
+  finds them through the fields it already searches. On the site those images get their sizes
+  like any other (see Pages).
 - Admin → Site settings' share image has "Choose from library".
 - Visitors get `srcset` and `sizes`, `width` and `height` (so the box is kept before the file
   arrives), a blurred placeholder, and the focal point as `object-position`, in the server
@@ -97,10 +98,21 @@ can report progress (`features/media/upload.ts`). Three files go at a time
    removes what was written.
 
 **Metadata.** Every WebP the library makes, animated ones too, carries no metadata (camera,
-location). Files served as they were uploaded keep theirs: SVG (comments, `<metadata>`), PDF (the
-author and the document info) and MP4 or WebM (tags, which a phone video may use for its
-location). Strip it before uploading when that matters. Raster originals, which keep everything,
-are never public.
+location). Files served as they were uploaded lose what can come off without changing how they
+show (`modules/media/metadata.ts`, from `prepareMediaFile`, so uploads, Replace and the demo
+publisher alike):
+
+- an SVG loses its comments (an editor's name, a path on someone's computer) and its
+  `<metadata>` elements (Inkscape's and Illustrator's author and licence), CDATA left as it is,
+  and the SVG check then reads what's kept, so taking a comment out can't join `<scr` and
+  `ipt>` into a script (`stripSvgMetadata`);
+- an MP4's `udta` and `meta` boxes (in the file, the movie and each track) and its XMP `uuid` box
+  become `free` boxes of the same size full of zeros (`blankMp4Metadata`). That takes off a phone
+  video's location, device and tags without moving a byte, so the frames' offsets stay right. A
+  box whose size doesn't add up stops the walk and leaves the rest as it is.
+
+PDFs (the author and the document info) and WebM files (tags) keep theirs: strip them before
+uploading when that matters. Raster originals, which keep everything, are never public.
 
 **Storage** (`modules/media/storage.ts`). With `S3_BUCKET` set, files go to that S3-compatible
 bucket, signed with `aws4fetch` (Railway Buckets, S3, R2, MinIO), at
@@ -111,6 +123,8 @@ key can't reach outside its asset's folder. Library files sit at the root, form 
 `forms/` and organisation logos under `logos/` (see [Auth and organisations](auth-and-organisations)).
 `list(folder)` returns the keys in one asset's folder (`logos/<asset>/`; ListObjectsV2 on a
 bucket, following continuation tokens), which the logo service uses to delete replaced files.
+`listLibrary()` returns every library file (root keys only, never `forms/`, `logos/` or
+`design/`) with when it was written, for the sweep (see Replace).
 Tests use the disk store in a temporary folder.
 
 `mediaStorageStatus()` says whether uploads can be kept. In production (`NODE_ENV=production`)
@@ -161,8 +175,8 @@ the body without closing it, so the handlers check `c.req.method`). Responses ca
 `/media/*` to the API, as Vite does in development.
 
 **Pages.** Content keeps only the canonical `url`. `GET /api/pages` adds `media`: by asset id,
-each library asset the page, header and footer point at, the variants of its running tests
-and its audiences' content (which replace it in the browser), its overlays, and the published
+each library asset the page, header and footer point at, the variants of its running and
+paused tests and its audiences' content (which replace it in the browser), its overlays, and the published
 screens of the forms it shows (a form's Thank you, Error and Closed screens), with `width`, `height`, `alt`,
 `focus`, `placeholder`, `color`, `src` and `srcset` (`media.siteManifest()` finds ids with
 `mediaIdsIn`). The page, its parts and overlays come with reusable components' instances expanded
@@ -174,8 +188,21 @@ it shows with `srcset` like any image. Only public companions are included. The 
 `useMediaImage` turns an address into the `<img>` attributes. The Image layer, section images
 (`EImage`), backgrounds (`BoxImage`) and the navigation's feature card use it. Addresses from
 anywhere else render unchanged. `sizes` is `100vw` unless the caller passes its own: lazy
-backgrounds use `auto, 100vw` and the navigation card `72px`. `sizes="auto"` also gives an image
+backgrounds use `auto, 100vw`, the navigation card `72px` and images in formatted text
+`(min-width: 800px) 760px, 100vw`. `sizes="auto"` also gives an image
 a 300 × 150 size until it loads, so it's only safe where the box doesn't depend on the image.
+
+Images in formatted text (`![alt](/media/<id>/…)` in an Article, an answer, a product's or a
+category's description) go through `useMediaImage` too (`MarkdownImage` in
+`features/answers/markdown.tsx`), lazy, with the library's alt text when the Markdown has none.
+They find their entries in whatever `MediaContext` is around them: the page's manifest for an
+Article, the store's for products and categories, and, for answers, `GET /api/answers/{slug}`'s
+`media`, which lists the body's library images (`mediaIdsIn`) beside its videos.
+
+A draft test isn't in the page's manifest. When an admin previews one of its variants on the
+live site (`?experiment=…&variant=…`), the site page asks for the images that variant shows
+through the editor's manifest route (`useFetchedMedia`, the hook `EditorMedia` uses), so the
+preview shows them as visitors will. Visitors never make that request.
 
 In the editor, `EditorMedia` (`features/media/editor-media.tsx`) collects the ids images ask for
 (`want`) and fetches them in one request (`GET /api/admin/media/manifest?ids=a,b`), so a picked or
@@ -206,7 +233,13 @@ there.
 shows the new file at the same address. The old revision's files go 10 minutes later
 (`retireAfterMs`), so pages cached with direct bucket links keep working meanwhile; deleting the
 asset removes them at once. The timer lives in the server process, so a restart in between leaves
-those files in storage, unused and unreachable through `/media`. A video can't become the same
+those files in storage, unused and unreachable through `/media`. In production `media.sweep()`
+(started from `index.ts` when the server starts, then every 6 hours) removes them: files of a
+revision other than the asset's current one, written more than a day ago (`sweepAfterMs`), for an
+asset that hasn't changed for longer than `retireAfterMs`. It only looks at assets this
+database has a row for, so a file with no row (a deleted asset whose removal failed, or another
+database's) is left alone, and a revision still being written isn't a day old. It doesn't run in
+development, where one `MEDIA_DIR` can serve several databases. A video can't become the same
 type as its other format (an MP4 whose other format is an MP4): replace refuses with 409
 `MEDIA_KIND_MISMATCH`, naming the other file and what to do.
 
@@ -218,7 +251,9 @@ it. With `apply: false` it only says which, and which files are missing; with `a
 missing file refuses with 409 `MEDIA_FILES_MISSING` (even for a row it would keep), and a row
 that changed meanwhile with 409 `CONFLICT`. It never deletes the old revision's files: the
 publisher removes them on a publish at least 10 minutes later, like Replace. Only
-`applyDemoPlan` (`modules/demo/publish.ts`) calls it.
+`applyDemoPlan` (`modules/demo/publish.ts`) calls it. Files uploaded but not adopted for over a
+day may be swept (see Replace); the apply then refuses with `MEDIA_FILES_MISSING`, and
+publishing again uploads them again.
 
 **Clips by key** (PRD 91). Site blocks and docs name a demo clip by its feature's key
 (`demo: "forms"`, `::video{demo="forms"}`), never by upload. Because a clip's ids are fixed,
@@ -256,9 +291,10 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/sniff.ts`: type detection (fonts too) and the SVG check.
 - `apps/server/src/modules/media/images.ts`: `sharp`: renditions, placeholder, colour.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
-  `remove`, `list`) and the key and folder patterns.
+  `remove`, `list`, `listLibrary`) and the key and folder patterns.
+- `apps/server/src/modules/media/metadata.ts`: `stripSvgMetadata` and `blankMp4Metadata`.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
-  manifests, signed links for private files (`dailyImagePaths`: one that stays the same for a
+  manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
   day, for profile photos; a browser keeps a private file opened by a signed link while the
   link works, a day at most), reading a file for serving, and `adopt` for the
   demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
@@ -272,7 +308,9 @@ Used on, so it can't be deleted.
 - `apps/web/src/features/media/`: the library page (`library.tsx`), details (`details.tsx`), a
   video's Plays with rows (`video-details.tsx`), the poster captured in the browser (`poster.ts`),
   tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
-  (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries and `EditorMedia`.
+  (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries, and `EditorMedia` with
+  `useFetchedMedia` (`editor-media.tsx`).
+- `apps/web/src/features/answers/markdown.tsx`: `MarkdownImage`, a library image in formatted text.
 - `apps/web/src/features/site/kit/media.tsx`: `MediaContext`, `useMediaImage`, `MediaImg`.
 - `apps/web/src/features/site/kit/fields.tsx`: the image field's Upload and Library;
   `kit/video-field.tsx`, the Video block's Source (link or library); `kit/video.tsx`,
@@ -328,6 +366,8 @@ change.
   `original.webm`): asset ids and revisions are public, so anything else it serves can be found.
   Captions always go through `/media`, like SVGs.
 - Refuse uploads you can't keep: in production, never fall back to the server's own disk.
+- In production, give each database its own bucket or `MEDIA_DIR`. The sweep only touches files
+  of assets its own database knows, but two databases sharing one id would share files.
 - Pages store the canonical `url`, never `src` or a bucket address, so replacing a file and
   moving storage don't touch page content.
 - Don't add `sizes="auto"` to an image whose box depends on the image.
@@ -341,9 +381,9 @@ change.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/video-companions.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/media-metadata.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/video-companions.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx tests/ssr-video.test.tsx
-pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
+pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts tests/e2e/experiment-preview.spec.ts
 ```
 
 - `apps/server/tests/unit/media.test.ts`: type sniffing for every accepted and named type (a
@@ -353,13 +393,19 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   chosen from the environment (production without a bucket or `MEDIA_DIR` refuses with 503;
   Railway's virtual-hosted and path-style addresses), uploads refused by size before the rest is
   read, `HEAD` opening no file, image work two at a time, and addresses found in page content.
+- `apps/server/tests/unit/media-metadata.test.ts`: an SVG's comments and `<metadata>` taken out
+  (CDATA kept, byte for byte otherwise) and a script joined by a removed comment refused; an
+  MP4's tags blanked in place (sizes kept, other `uuid` boxes kept, a broken box left alone, 64-bit
+  sizes); `listLibrary` on disk and on a bucket (every page, library keys only).
 - `apps/server/tests/integration/media.test.ts`: against a database and a temporary folder: 401
   and 403, upload with renditions and placeholder, the public file's headers, fallbacks and
   `HEAD`, the original kept private and admin-only (viewers 403), refusals (415, 413, 422), list
   filters, counts and storage status, alt text and focus, the manifest route, every kind of
   reference blocking delete (pages, downloads, forms, authors, answer translations, pending agent
   edits and calls, a store product's images, share image and variant image, a category's
-  image), replace keeping the address and removing the old files after the delay, and
+  image), an answer's `media` listing its body's images, replace keeping the address and removing
+  the old files after the delay, the sweep removing only a replaced revision old enough (not the
+  current one, a recent replacement, a revision being written or a file with no row), and
   the audit entries. `tests/integration/site-styles.test.ts` covers a Google font landing in
   the Fonts folder and the site's styles keeping it. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
@@ -370,7 +416,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   publishing again changing nothing, a lost file found and refused, and a re-recording replacing
   in place with the old files kept. `tests/unit/media.test.ts` covers `head` on both stores.
 - `apps/web/tests/ssr-media.test.tsx`: the server render's `srcset`, `width`, `height`, alt text,
-  focal point and placeholder.
+  focal point and placeholder, and the same for library images in formatted text.
+- `apps/web/tests/e2e/experiment-preview.spec.ts`: an admin previewing a draft test's variant
+  gets its library image's sizes from the manifest route; a visitor makes no such request.
 - `apps/web/tests/e2e/media.spec.ts`: with the API stubbed, uploading with progress and a refused
   file, alt text saving, Used on blocking delete; the page without storage set up; picking a
   library image in the editor; playing a library video in a Video block and giving it captions

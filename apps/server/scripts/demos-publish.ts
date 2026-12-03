@@ -187,6 +187,8 @@ async function prepareClip(clip: Clip): Promise<PreparedFile[]> {
   return Promise.all(
     demoRoles.map(async (role) => {
       const { bytes } = clip.files[role];
+      // From the file as recorded: preparing blanks an MP4's tags in place.
+      const revision = demoRevision(bytes);
       const prepared = await prepareMediaFile(bytes).catch((error) => {
         throw error instanceof HTTPException
           ? new DemoPublishError(
@@ -195,7 +197,6 @@ async function prepareClip(clip: Clip): Promise<PreparedFile[]> {
           : error;
       });
       const id = demoMediaId(manifest.feature, role);
-      const revision = demoRevision(bytes);
       return {
         role,
         id,

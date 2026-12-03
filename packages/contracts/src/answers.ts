@@ -272,7 +272,8 @@ export const answerPageSchema = z.object({
   meter: pageMeterSchema.optional(),
   // With paywalled: the site's time zone, for those dates.
   timeZone: z.string().optional(),
-  // The library videos its body plays (PRD 97 part B), by id.
+  // The library videos its body plays (PRD 97 part B) and the images it
+  // shows (PRD 75), by id.
   media: mediaManifestSchema.optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;

@@ -51,6 +51,7 @@ import {
 } from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
+import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
@@ -490,6 +491,33 @@ const formFiles = createFormFiles(db, {
 });
 const formFileSweep = setInterval(() => void formFiles.sweep(), 60 * 60 * 1000);
 formFileSweep.unref();
+// Replaced library files a restart kept from going (PRD 75): at start and
+// every six hours, in production only, where the bucket or MEDIA_DIR
+// belongs to this database alone (a development folder can be shared by
+// several).
+const mediaFiles = createMedia(db, {
+  ...storageFromEnv(env),
+  secret: env.BETTER_AUTH_SECRET,
+  logger,
+});
+async function sweepMedia() {
+  try {
+    await mediaFiles.sweep();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Sweeping replaced media files failed; the next run retries",
+    );
+  }
+}
+const mediaSweep =
+  env.NODE_ENV === "production"
+    ? setInterval(() => void sweepMedia(), 6 * 60 * 60 * 1000)
+    : undefined;
+if (mediaSweep) {
+  void sweepMedia();
+  mediaSweep.unref();
+}
 async function pruneWebhooks() {
   try {
     await webhooks.prune();
@@ -761,6 +789,7 @@ async function shutdown() {
   clearInterval(hookPruning);
   clearInterval(formDelivery);
   clearInterval(automationTicks);
+  clearInterval(mediaSweep);
   clearInterval(webhookPruning);
   clearInterval(agentToolPruning);
   clearInterval(pageVersionPruning);

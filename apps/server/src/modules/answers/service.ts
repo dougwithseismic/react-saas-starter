@@ -33,6 +33,7 @@ import {
   localisedAnswerPath,
   type MediaManifest,
   markdownText,
+  mediaIdsIn,
   type PageAlternate,
   type PageMeter,
   passes,
@@ -216,24 +217,32 @@ export function createAnswers(
     /** The site's languages (PRD 60), from Site settings. */
     // The languages (PRD 60), and the site's time zone (PRD 94, part B).
     languages?: () => Promise<SiteLanguagesInput & { timeZone?: string }>;
-    /** The library's entries for the videos a body plays (PRD 97 part B). */
+    /**
+     * The library's entries for the videos a body plays (PRD 97 part B)
+     * and the images it shows (PRD 75).
+     */
     media?: { manifestOf: (ids: string[]) => Promise<MediaManifest> };
   } = {},
 ) {
   const published = eq(answers.status, "published");
   /**
    * The library entries for the videos a body plays (`::video` lines,
-   * PRD 97 part B), or nothing. A video that isn't in the library, or a
-   * library that can't be read, leaves the line out of the page.
+   * PRD 97 part B) and the images it shows, so they get srcset, their
+   * size and placeholder (PRD 75), or nothing. A video that isn't in the
+   * library, or a library that can't be read, leaves the line out of the
+   * page; an image then shows as written.
    */
-  async function videosOf(body: string) {
-    if (!media || !body.includes("::video")) return undefined;
+  async function mediaOf(body: string) {
+    if (!media) return undefined;
     const ids = [
-      ...new Set(
-        docVideosIn(body).videos.flatMap((video) =>
-          video.id ? [video.id] : [],
-        ),
-      ),
+      ...new Set([
+        ...mediaIdsIn(body),
+        ...(body.includes("::video")
+          ? docVideosIn(body).videos.flatMap((video) =>
+              video.id ? [video.id] : [],
+            )
+          : []),
+      ]),
     ];
     if (!ids.length) return undefined;
     return media.manifestOf(ids).catch(() => undefined);
@@ -702,9 +711,9 @@ export function createAnswers(
       const paywall = sealed
         ? ((await reader?.paywall(sealed.paywall, sealed.rule)) ?? null)
         : null;
-      // A sealed answer's explanation isn't sent, nor its videos.
+      // A sealed answer's explanation isn't sent, nor its videos and images.
       const body = sealed ? "" : (words?.body ?? row.body);
-      const videos = await videosOf(body);
+      const library = await mediaOf(body);
       return {
         ...(lock
           ? {
@@ -743,7 +752,7 @@ export function createAnswers(
         language: language ?? site.defaultLanguage,
         path: localisedAnswerPath(language, slug),
         ...(alternates.length > 1 ? { alternates } : {}),
-        ...(videos ? { media: videos } : {}),
+        ...(library ? { media: library } : {}),
       };
     },
 

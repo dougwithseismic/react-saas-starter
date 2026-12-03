@@ -28,6 +28,7 @@ import {
   MarkdownTermLink,
   type MarkdownTermLinks,
 } from "../glossary/links";
+import { useMediaImage } from "../site/kit/media";
 
 type HastNode = {
   type: string;
@@ -58,6 +59,20 @@ function rehypeAnswerHeadings(options?: { seen?: Map<string, number> }) {
     };
     walk(tree);
   };
+}
+
+// A text column is about 760px at most, wherever the body shows.
+const imageSizes = "(min-width: 800px) 760px, 100vw";
+
+/**
+ * A library image with its sizes as `srcset`, width and height, blurred
+ * placeholder and alt text when the page carries its entry (PRD 75: the
+ * site page's media, an answer's, the store's, or the editor's); any other
+ * address as written.
+ */
+function MarkdownImage({ src, alt }: { src: string; alt: string }) {
+  const image = useMediaImage(src, alt, { sizes: imageSizes });
+  return <img {...image} src={image.src || undefined} alt={image.alt} />;
 }
 
 const heading =
@@ -91,11 +106,7 @@ const components: Components = {
       </a>
     ),
   img: ({ src, alt }) => (
-    <img
-      src={typeof src === "string" ? src : undefined}
-      alt={alt ?? ""}
-      loading="lazy"
-    />
+    <MarkdownImage src={typeof src === "string" ? src : ""} alt={alt ?? ""} />
   ),
   table: ({ children }) => (
     <div className="answer-table">

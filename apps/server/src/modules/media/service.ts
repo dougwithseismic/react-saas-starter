@@ -68,6 +68,7 @@ import type { Logger } from "../../lib/logger.js";
 import { expandTrees } from "../components/live.js";
 import type { Components } from "../components/service.js";
 import { prepareImage, UnreadableImageError } from "./images.js";
+import { blankMp4Metadata, stripSvgMetadata } from "./metadata.js";
 import { sniff, svgRefusal } from "./sniff.js";
 import type { MediaStorage } from "./storage.js";
 
@@ -92,6 +93,11 @@ export type MediaOptions = {
   publicUrl?: string;
   /** How long a replaced file's old revision stays (10 minutes). */
   retireAfterMs?: number;
+  /**
+   * How old a file must be before the sweep may take it (a day), so a
+   * replace still writing its files is never touched.
+   */
+  sweepAfterMs?: number;
   logger?: Pick<Logger, "warn" | "info">;
   now?: () => Date;
   /** The public docs' videos, read when "Used on" is worked out. */
@@ -144,17 +150,25 @@ const rendition = /^\d{1,4}\.webp$/;
 const webpFile = (width: number) => `${width}.webp`;
 const newRevision = () => randomBytes(4).toString("hex");
 
-/** Checks a file by its bytes and makes what the library keeps of it. */
-export async function prepareMediaFile(bytes: Uint8Array) {
+/**
+ * Checks a file by its bytes and makes what the library keeps of it. An
+ * SVG's comments and `<metadata>` are taken out (a new buffer) and an MP4's
+ * tags blanked (in the buffer given, which changes): see metadata.ts.
+ */
+export async function prepareMediaFile(upload: Uint8Array) {
+  let bytes = upload;
   const sniffed = sniff(bytes);
   if (!sniffed.ok) throw fail(415, sniffed.reason, mediaErrorCodes.unsupported);
   const { mime, kind } = sniffed;
   const tooLarge = mediaSizeProblem(mime, bytes.length);
   if (tooLarge) throw fail(413, tooLarge, mediaErrorCodes.tooLarge);
   if (mime === "image/svg+xml") {
+    // Checked as it's kept: taking a comment out can join what's either side.
+    bytes = stripSvgMetadata(bytes);
     const refusal = svgRefusal(bytes);
     if (refusal) throw fail(415, refusal, mediaErrorCodes.unsupported);
   }
+  if (mime === "video/mp4") blankMp4Metadata(bytes);
   if (mime === "text/vtt") {
     // Captions are read whole (PRD 89): UTF-8, and WebVTT a browser shows.
     let text: string;
@@ -249,6 +263,7 @@ export function createMedia(db: Database, options: MediaOptions) {
     problem: null,
   };
   const retireAfterMs = options.retireAfterMs ?? 10 * 60 * 1000;
+  const sweepAfterMs = options.sweepAfterMs ?? 24 * 60 * 60 * 1000;
   const logger = options.logger ?? quiet;
   const now = options.now ?? (() => new Date());
   const publicUrl = options.publicUrl?.replace(/\/+$/, "");
@@ -1563,6 +1578,53 @@ export function createMedia(db: Database, options: MediaOptions) {
         );
       await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
       await removeQuietly([...keysOf(row), ...retireNow(id)], "a deleted file");
+    },
+
+    /**
+     * Removes the files of replaced revisions that are still in storage,
+     * as a restart within retireAfterMs of a Replace leaves them, and
+     * returns how many went. Only a file whose asset is in the library, in
+     * a revision other than its current one, written over sweepAfterMs ago
+     * (so never a replace still writing), and whose asset hasn't changed
+     * within retireAfterMs (as Replace promises). Files of assets that
+     * aren't in this database are never touched, so a store another
+     * database also writes to keeps theirs.
+     */
+    async sweep() {
+      if (!status.ready) return 0;
+      const at = now().getTime();
+      const old = (await storage.listLibrary()).filter(
+        (file) => file.modified.getTime() < at - sweepAfterMs,
+      );
+      const ids = [...new Set(old.map((file) => file.key.slice(0, 32)))];
+      const rows = new Map<string, Pick<Row, "revision" | "updatedAt">>();
+      for (let start = 0; start < ids.length; start += 500)
+        for (const row of await db
+          .select({
+            id: mediaAssets.id,
+            revision: mediaAssets.revision,
+            updatedAt: mediaAssets.updatedAt,
+          })
+          .from(mediaAssets)
+          .where(inArray(mediaAssets.id, ids.slice(start, start + 500))))
+          rows.set(row.id, row);
+      const stale = old.flatMap(({ key }) => {
+        const [id = "", revision] = key.split("/");
+        const row = rows.get(id);
+        return row &&
+          revision !== row.revision &&
+          row.updatedAt.getTime() < at - retireAfterMs
+          ? [key]
+          : [];
+      });
+      for (let start = 0; start < stale.length; start += 100)
+        await storage.remove(stale.slice(start, start + 100));
+      if (stale.length)
+        logger.info(
+          { files: stale.length },
+          "Removed replaced media files left in storage",
+        );
+      return stale.length;
     },
 
     /**
