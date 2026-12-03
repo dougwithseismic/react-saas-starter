@@ -426,4 +426,9 @@ show. 106A also claims 44, so whichever merges second takes the next point.
 - `glossary-links?language=` with a catalogue language the site doesn't offer is an empty list,
   not a 404.
 - The not-found page links to the default glossary.
+- Code left for later: the translation service, routes and editor follow answers' closely (the
+  fourth such copy after pages, courses and answers), with only the link note, the preview's
+  link guard and the outdated badge shared; a shared translations module would serve all four.
+  The import writes term rows itself in one transaction, one row at a time, rather than through
+  the editor's create and update, so a new rule on term writes needs adding in both.
 
