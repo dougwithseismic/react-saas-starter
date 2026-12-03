@@ -1056,7 +1056,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   table that holds people. Much of it goes through the real writers: their workspace created
   and renamed through Better Auth, a personal token, an admin's suppression with a note, a ban
   with a reason, a member removed by address, an invitation to the demo address, a reply on a
-  sample post and a community upload. It then calls every admin GET route (read from
+  sample post, a community upload, and an answer to each of the site template's showcase forms
+  (PRD 106) sent through the public route, which an admin reads with only the launch
+  checklist's address in it and that address's new subscriber. It then calls every admin GET route (read from
   `app.routes`, so a new one is swept without listing it), the community, the workspace audit
   and SSO, the account's own pages, every Better Auth GET (read from `auth.api`), a dozen
   searches and every agent tool a viewer can list (and one through `/api/mcp`) as a viewer, and
