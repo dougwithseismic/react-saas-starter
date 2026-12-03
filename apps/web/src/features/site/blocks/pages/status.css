@@ -1,0 +1,122 @@
+/*
+ * The status page's board (PRD 72), in the changelog's card language:
+ * pastel cards with 4px corners, dark tags, hairline rows. The bars' four
+ * states are the board's own; everything else is the site's palette.
+ */
+@layer components {
+  .site .status-board {
+    --status-up: #1f9d63;
+    --status-partial: #f0b400;
+    --status-down: var(--primary);
+    --status-none: #e4e4e4;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+    max-width: 960px;
+    margin-inline: auto;
+  }
+  .site .status-overall {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    border-radius: 4px;
+    padding: var(--info-card-pad);
+  }
+  .site .status-dot {
+    display: inline-block;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--status-up);
+  }
+  .site .status-dot[data-state="degraded"],
+  .site .status-tag[data-state="degraded"] .status-dot {
+    background: var(--status-partial);
+  }
+  .site .status-dot-lg {
+    width: 16px;
+    height: 16px;
+    box-shadow: 0 0 0 6px #ffffff99;
+  }
+  .site .status-components {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--line-soft);
+  }
+  .site .status-component {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 28px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .site .status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 4px;
+    padding: 4px 10px;
+    background: var(--card);
+    color: var(--neutral);
+    white-space: nowrap;
+  }
+  .site .status-bars {
+    display: flex;
+    gap: 2px;
+    height: 34px;
+  }
+  .site .status-bar {
+    flex: 1 1 0;
+    min-width: 0;
+    border-radius: 2px;
+    background: var(--status-none);
+  }
+  .site .status-bar[data-state="up"] {
+    background: var(--status-up);
+  }
+  .site .status-bar[data-state="partial"] {
+    background: var(--status-partial);
+  }
+  .site .status-bar[data-state="down"] {
+    background: var(--status-down);
+  }
+  .site .status-scale {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: var(--light-text);
+  }
+  .site .status-incident {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-radius: 4px;
+    padding: var(--info-card-pad);
+    background: var(--card);
+  }
+  .site .status-incident[data-impact="minor"] {
+    background: var(--lemon);
+  }
+  .site .status-incident[data-impact="major"] {
+    background: var(--pink);
+  }
+  .site .status-feed {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    color: var(--neutral);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @container page (max-width: 767.98px) {
+    .site .status-board {
+      gap: 40px;
+    }
+    .site .status-bars {
+      gap: 1px;
+      height: 28px;
+    }
+  }
+}

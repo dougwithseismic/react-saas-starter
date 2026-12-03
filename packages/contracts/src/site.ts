@@ -121,6 +121,8 @@ export const siteBlockNames = [
   "OwnVsRent",
   "CostCurve",
   "AgentSession",
+  // The status page (PRD 72, part A)
+  "StatusBoard",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -264,4 +266,11 @@ export function decodedPath(path: string) {
 // Paths the API and its reference own (deploy/Caddyfile's @backend sends them
 // to the server); never a page, and never an old address that redirects.
 export const backendPath =
-  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog)\/rss\.xml$/i;
+  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog|status)\/rss\.xml$/i;
+
+/** Whether page content links to `path`: some value in it is that whole address. */
+export const contentLinksTo = (content: unknown, path: string) =>
+  content != null && JSON.stringify(content).includes(JSON.stringify(path));
+
+/** As many links as the editor lets a footer column hold. */
+export const footerColumnLinks = 16;

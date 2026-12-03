@@ -1,5 +1,6 @@
 import type { AdminOverview } from "@repo/contracts";
 import {
+  Activity,
   Bell,
   BookA,
   BookOpen,
@@ -176,6 +177,8 @@ export const adminGroups = [
       },
       // Admin alerts (PRD 48)
       { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
+      // The public status page's checks and incidents (PRD 72)
+      { to: "/admin/status", label: "Status", icon: Activity, count: null },
       // The weekly report and publish notices (PRD 82)
       {
         to: "/admin/automations",

@@ -135,6 +135,7 @@ export * from "./site-status.js";
 export * from "./site-styles.js";
 export * from "./site-template/index.js";
 export * from "./sso.js";
+export * from "./status.js";
 export * from "./store.js";
 export * from "./store-checkout.js";
 export * from "./store-orders.js";

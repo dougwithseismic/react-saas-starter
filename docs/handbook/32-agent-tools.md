@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -36,8 +36,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
-`reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`)
-are off until an admin
+`reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
+`draft_incident_update`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -483,6 +483,17 @@ it back after. A deploy goes through while it's in maintenance: Caddy answers th
 health check itself (`healthcheck.railway.app` and `/healthz`, see [Deployment](deployment)), so
 the 503 every page gives never fails it. Viewers can read the status but never switch it.
 
+The status page (PRD 72, `status-tools.ts`, admins only): `get_status` (no input, reads)
+returns what `/status` shows now (the overall line, each component's state and 90-day uptime,
+open and recent incidents) and, for admins, each check's failures and why it last failed.
+`draft_incident_update` (`{ incidentId?, title?, impact?, components?, status, message }`)
+drafts a new incident (no `incidentId`, so a `title` is needed and the status can't be
+`resolved`), an update to an open one, or its resolution (`status: "resolved"`). It has
+`needsApproval`, so every call waits as a proposal. Nothing reaches `/status` or its feed until
+an admin approves it, and then it's posted as that admin with the same `status.incident_*`
+audit entry as Admin → Status. An incident that's missing or already resolved fails the
+approved run (`NOT_FOUND`, `CONFLICT`). See [Status page](status).
+
 The newsletter tools (PRD 100, `newsletter-tools.ts`, admins only) let an agent write issues but
 never send one. `draft_post` writes a new draft (title, Markdown body, an optional `paidBody`
 below the paywall break with its `access` lock, topics, delivery, subject, preview line, SEO and
@@ -584,6 +595,10 @@ Making, changing or revoking a token is refused while impersonating
 the one in code). Without a row a tool is enabled when `readOnlyHint` is true. The mode is derived:
 off when not enabled, approval when enabled and `requires_approval` on a tool that writes, else
 on. `enabled: true` without a mode means on. Read-only tools can't be set to approval (400).
+A tool defined with `needsApproval: true` (`draft_incident_update`) is always in approval mode
+when it's enabled, whatever `requires_approval` says. `enabled: true` turns it on in approval
+mode, `mode: "on"` is refused (400, "This tool always waits for an admin's approval"), and
+Admin → Agents offers only Off and Approval for it (`approvalOnly` in the admin list).
 Changes apply on the next listing everywhere.
 
 **Proposals (PRD 51).** A call to a tool in approval mode passes every check below (rate limits,
@@ -1340,4 +1355,7 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/site-status.test.ts`:
   `get_site_status` and `set_site_status`'s roles, the switch and its audit row (PRD 92). With the
   site in maintenance, `curl -s https://<web domain>/healthz` still answers `ok`.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/status.test.ts`:
+  `draft_incident_update` off by default, refused when set straight to on, waiting for approval
+  even with `requires_approval` cleared, and posted as the admin who approved it (PRD 72).
 - `pnpm verify` from the repo root.

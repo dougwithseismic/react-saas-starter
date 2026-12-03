@@ -439,7 +439,7 @@ The other public answers that show the site go through the gate too:
 | Address | While closed, to anyone but admins and preview links |
 | --- | --- |
 | `/og/<path>.png` | 404 for every page but the open ones; `/og/home.png` is the site's own card (its name and summary from Site settings, `siteOnly`), never the home page's words; all `no-store` |
-| `/answers/rss.xml`, `/changelog/rss.xml` | maintenance 503 with `Retry-After`, coming soon 404; `no-store`, `noindex` (`gate.feed`). Admins and preview links get the feed, `private, no-store` |
+| `/answers/rss.xml`, `/changelog/rss.xml`, `/status/rss.xml` | maintenance 503 with `Retry-After`, coming soon 404; `no-store`, `noindex` (`gate.feed`). Admins and preview links get the feed, `private, no-store` |
 | the mode page's `shareImage` | the page's own, else the site's, else `/og/home.png` (`shareCardPath`) |
 
 The live pages API (`/api/pages`) keeps `public, max-age=60`, so a page cached just before a switch

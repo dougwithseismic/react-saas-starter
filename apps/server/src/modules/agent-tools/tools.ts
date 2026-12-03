@@ -109,6 +109,7 @@ import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import type { SiteStylesStore } from "../site-styles/service.js";
+import type { StatusService } from "../status/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
 import { annotationTools } from "./annotation-tools.js";
@@ -131,6 +132,7 @@ import {
   inputJsonSchema,
   noInput,
 } from "./registry.js";
+import { statusTools } from "./status-tools.js";
 import { storeTools } from "./store-tools.js";
 
 /** The services tools call, so authorization and rules stay in their modules. */
@@ -214,6 +216,8 @@ export type AgentToolServices = {
   siteStyles?: Pick<SiteStylesStore, "state">;
   // Annotate (PRD 111): the notes pinned on components.
   annotations?: Annotations;
+  // The status page (PRD 72): read the checks, draft incident updates.
+  status?: StatusService;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1773,5 +1777,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: services.annotations,
       origin: services.origin,
     }),
+    // The status page (PRD 72).
+    ...statusTools({ status: services.status }),
   ];
 }

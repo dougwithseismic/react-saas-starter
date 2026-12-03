@@ -69,6 +69,12 @@ export type AgentTool<
   demo?: "people" | "content";
   // Calls per signed-in user, on top of the limits every tool shares.
   limit?: CallLimits;
+  /**
+   * A write that never runs straight away: turned on, every call waits for
+   * an admin's approval, and it can't be set to run without one (the
+   * status page's incident drafts, PRD 72).
+   */
+  needsApproval?: true;
   handler: (
     input: z.output<S>,
     context: AgentToolContext<A>,

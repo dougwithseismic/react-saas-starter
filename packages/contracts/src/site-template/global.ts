@@ -264,6 +264,9 @@ export const footerProps = {
         { label: "Glossary", href: sitemap.glossary },
         { label: "Blog", href: sitemap.blog },
         { label: "Changelog", href: sitemap.changelog },
+        // The status page (PRD 72): the footer shows a dot beside it while
+        // something is degraded.
+        { label: "Status", href: sitemap.status },
         { label: "Help & FAQs", href: sitemap.faqs },
         { label: "Terms", href: sitemap.terms },
         { label: "Privacy", href: sitemap.privacy },

@@ -1976,6 +1976,16 @@ header, and "What's new" in the app sidebar, show a "New" marker while the lates
 30 days old and newer than the `changelogSeen` date `useUiStore` keeps in this browser. Opening
 the page sets it (`features/changelog/queries.ts`).
 
+**Status** (PRD 72). The `/status` template page is a `PageHero` and the `StatusBoard` block,
+which shows the server's checks from `GET /api/status`: the overall line in a mint, lemon or pink
+card, open incidents, each component with its state and 90 daily uptime bars, recent incidents
+and the link to `/status/rss.xml`. The states and incidents aren't editable, only the labels
+around them. `loadSite` prefetches the status when a page has a `StatusBoard`, and the overall
+line (`GET /api/status/summary`) when the footer links to `/status`. The footer then shows a dot
+beside that link while something is degraded or an incident is open (`StatusDot` in
+`blocks/global.tsx`). A component changing state clears rendered pages, as a publish does. See
+[Status page](status).
+
 **UI kit** (PRD 108, part C2). The `/ui-kit` template page is a `PageHero`, the `UiKit` block and
 `LetsTalk`. The block shows every UI kit component live, from the workshop's own frames: a card
 each, in groups, with its states to pick and Light and Dark for all of them. Its props are only
@@ -2082,6 +2092,15 @@ template page against the stored one and, per page:
   alone don't make a draft. Its audit key is `HomeHero:words:<fingerprint of those words>`
   (`sectionWordsKey`), so new words the owner turned down aren't offered again, however the
   counts change in later releases. An unedited home is replaced as a whole, as before.
+  An edited footer gets the links a release adds to the template's footer that are listed in
+  `patchedFooterLinks` (template point 50: `/status`) in the same draft (`withNewLinks`). Each
+  link goes into the column with the template's column's title (whatever the case), else the
+  last column, after the link it follows in the template, else at the end. A column that already
+  has 16 links gets none, and a footer that links to the address anywhere already has it. Its
+  audit key is `SiteFooter:link:<href>` (`footerLinkKey`), so a link the owner took out isn't
+  offered again. The report says "links to Status (/status)", and the run's audit entry lists it
+  under `linked`. Other links a person may have removed on purpose aren't offered. An unedited
+  footer is replaced as a whole.
   Only the template's own page is drafted into (PRD 106): a showcase by its fixed id, any other
   by the template having had its address when it came to this site. A page at an address the
   site's template didn't have yet (their own `/get-started`, made before the template brought
@@ -2499,8 +2518,8 @@ the public site in `live`, `coming-soon` or `maintenance` (`siteModes`). No row 
 - **Cards, feeds and lists** while closed (`modules/seo/routes.ts`, `gate.feed` in `app.ts`):
   `/og/<path>.png` answers 404 for every page but the home card and the open pages, and the home
   card is drawn from the site's name and summary (`card(path, { siteOnly: true })`), never the
-  home page's words; none is kept (`no-store`). `/answers/rss.xml` and `/changelog/rss.xml`
-  answer like a page: 503 with `Retry-After` in maintenance, 404 in coming soon, `no-store` and
+  home page's words; none is kept (`no-store`). `/answers/rss.xml`, `/changelog/rss.xml` and
+  `/status/rss.xml` answer like a page: 503 with `Retry-After` in maintenance, 404 in coming soon, `no-store` and
   `noindex`; admins and preview links get the feed with `private, no-store`. The sitemap and llms
   files are `no-store` until the site is live, so no cache keeps a list from before the switch.
   The live pages API keeps `public, max-age=60`, so a page cached just before a switch can show
@@ -3582,6 +3601,10 @@ pnpm --filter @repo/server site:reset
   address the audit log shows deleted both kept out, and the page it added staying deleted once
   the owner deletes it, and template point 48 bringing the comparison pages, the footer's
   Compare column and the home hero's new words, drafted into an edited home once);
+  `apps/server/tests/unit/status.test.ts` covers the footer's `/status` link (PRD 72): an older
+  footer replaced, an edited one given the link after Changelog with the person's edits kept,
+  not offered again once offered, not added twice, the last column when there's no Resources
+  column, none in a full column, and titles matched whatever the case;
   `tests/integration/admin.test.ts` checks the install records
   `templatePoint`. The throwaway databases need a `TEST_DATABASE_URL` user that can create
   databases; without one that test is skipped.

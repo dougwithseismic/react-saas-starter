@@ -275,7 +275,10 @@ function ModeControl({
         })
       }
     >
-      {(["off", "approval", "on"] as const).map((mode) => (
+      {(tool.approvalOnly
+        ? (["off", "approval"] as const)
+        : (["off", "approval", "on"] as const)
+      ).map((mode) => (
         <SegmentedItem
           key={mode}
           value={mode}

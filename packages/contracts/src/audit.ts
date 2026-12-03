@@ -421,6 +421,10 @@ export const auditActions = {
   "community.draft_discarded": "Discarded an agent's community draft",
   // The template's sample spaces and posts (PRD 102, part A1 follow-up).
   "community.samples_added": "Added the sample community spaces",
+  // The status page's incidents (PRD 72).
+  "status.incident_opened": "Posted an incident on the status page",
+  "status.incident_updated": "Updated an incident on the status page",
+  "status.incident_resolved": "Resolved an incident on the status page",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -504,6 +508,8 @@ export const auditTargetTypes = [
   "hook_run",
   "app_event",
   "app_job",
+  // The status page's incidents (PRD 72).
+  "status_incident",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

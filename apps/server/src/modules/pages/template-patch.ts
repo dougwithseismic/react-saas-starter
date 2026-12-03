@@ -35,7 +35,10 @@
  *   page's hero, `refreshedSectionBlocks`) gets the template's new words in
  *   the same draft, but only where it's still as a released template wrote
  *   it (its props match a fingerprint in template-versions.json
- *   `sections`): one a person rewrote stays as it is.
+ *   `sections`): one a person rewrote stays as it is. A link a release
+ *   adds to the footer (`patchedFooterLinks`, like /status) goes into an
+ *   edited footer's draft the same way: into the column with the
+ *   template's title, after the link it follows there, once.
  * - Anything else (unpublished changes, a test running or set up, audience
  *   rules, translations, an agent's edits waiting, a scheduled publish, or
  *   named with --skip): left alone and listed.
@@ -76,6 +79,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  contentLinksTo,
+  footerColumnLinks,
   glossaryPath,
   type PageAccessSetting,
   type PageContent,
@@ -83,6 +88,7 @@ import {
   pagePath,
   sampleCourseId,
   siteTemplate,
+  statusPagePath,
   templateContent,
   unsafeContentLink,
   withEachSampleSet,
@@ -292,6 +298,8 @@ export type PatchAction =
       kept: string[];
       /** Sections given the template's new words (the home page's hero), by name. */
       refreshed?: string[];
+      /** Links added to the footer's columns, by label and address. */
+      linked?: string[];
       content: PageContent;
     }
   | { kind: "current"; slug: string }
@@ -506,6 +514,75 @@ export function withRefreshedSections(
 }
 
 /**
+ * The footer links a release adds that an edited footer gets in its draft
+ * (PRD 72): the status page. Any other link a person may have removed on
+ * purpose, so only these are offered.
+ */
+export const patchedFooterLinks = new Set([statusPagePath]);
+/** The audit key a footer link is offered under. */
+export const footerLinkKey = (href: string) => `SiteFooter:link:${href}`;
+
+type FooterLink = { label?: unknown; href?: unknown };
+type FooterColumn = { title?: unknown; links?: FooterLink[] };
+const columnsOf = (node: Node | undefined) =>
+  Array.isArray(node?.props?.columns)
+    ? (node.props.columns as FooterColumn[])
+    : [];
+const footerNode = (content: Record<string, Node>) =>
+  Object.values(content).find(
+    (node) => node?.type?.resolvedName === "SiteFooter",
+  );
+const sameTitle = (a: unknown, b: unknown) =>
+  typeof a === "string" &&
+  typeof b === "string" &&
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The template footer's `patchedFooterLinks` the stored footer lacks (and
+ * wasn't offered before), added to a copy of its tree: each into the
+ * column with the template's column's title, else the last, after the link
+ * that comes before it in the template's column, else last. A full column
+ * gets none. A footer that links to the address anywhere already has it.
+ */
+export function withNewLinks(
+  stored: PageContent,
+  template: PageContent,
+  offered: Iterable<string> = [],
+): { content: PageContent; linked: string[]; keys: string[] } {
+  const content = structuredClone(stored) as Record<string, Node>;
+  const linked: string[] = [];
+  const keys: string[] = [];
+  const columns = columnsOf(footerNode(content));
+  if (!columns.length) return { content: content as PageContent, linked, keys };
+  const theirs = footerNode(template as Record<string, Node>);
+  const skip = new Set(offered);
+  for (const column of columnsOf(theirs))
+    (column.links ?? []).forEach((link, index) => {
+      const href = typeof link.href === "string" ? link.href : "";
+      if (!patchedFooterLinks.has(href) || skip.has(footerLinkKey(href)))
+        return;
+      if (contentLinksTo(columns, href)) return;
+      const into =
+        columns.find((each) => sameTitle(each.title, column.title)) ??
+        (columns.at(-1) as FooterColumn);
+      into.links = Array.isArray(into.links) ? into.links : [];
+      if (into.links.length >= footerColumnLinks) return;
+      const before = (column.links ?? [])[index - 1]?.href;
+      const at = into.links.findIndex((each) => each.href === before);
+      into.links.splice(
+        at < 0 ? into.links.length : at + 1,
+        0,
+        structuredClone(link),
+      );
+      linked.push(
+        `${typeof link.label === "string" ? link.label : href} (${href})`,
+      );
+      keys.push(footerLinkKey(href));
+    });
+  return { content: content as PageContent, linked, keys };
+}
+
+/**
  * A feature that moved group comes with its new group's section (`fresh`,
  * just added); its card in another section of the same block on the page
  * goes, so the feature is listed, and its anchor used, once. A card a
@@ -598,10 +675,6 @@ export type Gone = {
   held?: Record<string, string>;
 };
 
-/** Whether a page's content links to `path`: a link's whole address. */
-const linksTo = (content: unknown, path: string) =>
-  JSON.stringify(content).includes(JSON.stringify(path));
-
 /** What the patch would do to each template page. */
 export function planSitePatch({
   template,
@@ -666,7 +739,7 @@ export function planSitePatch({
       if (
         slug !== page.slug &&
         !bySlug.has(slug) &&
-        linksTo(page.content, path)
+        contentLinksTo(page.content, path)
       )
         return `it links to ${path}, which can't be added yet, so it waits for it: ${reason}`;
     }
@@ -770,7 +843,9 @@ export function planSitePatch({
       sections,
       offered,
     );
-    if (!next && !words.refreshed.length)
+    // And the footer's new links, like the status page's (PRD 72).
+    const links = withNewLinks(words.content, page.content, offered);
+    if (!next && !words.refreshed.length && !links.linked.length)
       return leave(
         words.kept.length
           ? `it's been edited, and a person rewrote its ${words.kept.join(", ")}, so the template's new words for it stay out`
@@ -780,14 +855,16 @@ export function planSitePatch({
                   row.content as PageContent,
                   page.content,
                   sections,
-                ).refreshed.length)
+                ).refreshed.length ||
+                withNewLinks(row.content as PageContent, page.content).linked
+                  .length)
             ? "it's been edited, and the template's new sections were offered to it before"
             : "it's been edited, and the template has no new sections for it",
       );
     // The draft writes the page's own blocks back with the new sections: a
     // link the site refuses among them (saved before PRD 97 part B) is
     // fixed in the editor first, as any save of the page would ask.
-    const unsafe = unsafeContentLink(words.content);
+    const unsafe = unsafeContentLink(links.content);
     if (unsafe)
       return leave(`it has a link the site refuses, to fix first. ${unsafe}`);
     return {
@@ -795,11 +872,12 @@ export function planSitePatch({
       slug: page.slug,
       id: row.id,
       added: next?.added ?? [],
-      keys: [...(next?.keys ?? []), ...words.keys],
+      keys: [...(next?.keys ?? []), ...words.keys, ...links.keys],
       moved: next?.moved ?? [],
       kept: next?.kept ?? [],
       ...(words.refreshed.length ? { refreshed: words.refreshed } : {}),
-      content: words.content,
+      ...(links.linked.length ? { linked: links.linked } : {}),
+      content: links.content,
     };
   });
 }
@@ -1710,6 +1788,7 @@ export async function runSitePatch(
             sections: action.keys,
             added: action.added,
             ...(action.moved.length ? { moved: action.moved } : {}),
+            ...(action.linked?.length ? { linked: action.linked } : {}),
           },
         );
       }
@@ -1839,8 +1918,11 @@ export function describeSitePatch(
         const words = action.refreshed?.length
           ? `gives ${action.refreshed.join(", ")} the template's new words`
           : "";
+        const links = action.linked?.length
+          ? `links to ${action.linked.join(", ")}`
+          : "";
         lines.push(
-          `  draft    ${where}: ${[action.added.length ? `adds ${action.added.join(", ")}` : "", words].filter(Boolean).join(" and ")}`,
+          `  draft    ${where}: ${[action.added.length ? `adds ${action.added.join(", ")}` : "", words, links].filter(Boolean).join(" and ")}`,
         );
         if (action.moved.length)
           lines.push(`           and moves ${action.moved.join("; ")}`);

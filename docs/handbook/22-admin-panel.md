@@ -598,7 +598,7 @@ current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
 Overlays, Media, Forms, Experiments), SEO (Answers, Glossary), Growth (Analytics, Audience,
 Affiliates), Customers (Users, Organisations, Subscriptions) and Settings (Site settings, Integrations, Developers, Alerts,
-Automations, Agents, Audit),
+Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
 heading folds it away; the folded labels are a UI preference in the Zustand `ui-store`
@@ -741,6 +741,17 @@ switches as they change, sends a test (`POST /api/admin/alerts/test`), lists the
 deliveries, and retries a failed one (`POST /api/admin/alerts/deliveries/{id}/retry`). To add an
 event, add it to `alertEvents` in `packages/contracts/src/alerts.ts`, call `alerts.enqueue` with a
 stable key where it happens, and cover it in `apps/server/tests/integration/alerts.test.ts`.
+
+**Status.** Admin → Status (`features/admin/status.tsx`, `/admin/status`, PRD 72) is the back of
+the public `/status` page. It lists open incidents, each with Post an update (a status and a
+note) and Resolve (a closing note), then the checks: each component's state (Operational,
+Degraded, or Not set up for email or payments with no key), its 90-day uptime, when it was last
+checked and why it last failed (shown here only, never on `/status`). Below that it lists
+incidents resolved in the last 90 days. New incident opens a form with a title, the impact
+(Minor or Major outage), the affected components, a status and the first note. Writes go to
+`POST /api/admin/status/incidents`, `…/{id}/updates` and `…/{id}/resolve`, audited as
+`status.incident_opened`, `status.incident_updated` and `status.incident_resolved`. Viewers
+see the page but can't post. The page refreshes every minute. See [Status page](status).
 
 **Formatted text fields (PRD 97).** The admin's long Markdown fields are written as they will
 look: an answer's full answer and its translation, the Article block's body in the page editor's

@@ -267,14 +267,15 @@ export function createAgentTools(
   type SettingRow = typeof settings.$inferSelect;
   const isEnabled = (tool: AgentTool, row: SettingRow | undefined) =>
     row ? row.enabled : enabledByDefault(tool);
-  // Only tools that write wait for approval.
+  // Only tools that write wait for approval; some always do.
   const modeOf = (
     tool: AgentTool,
     row: SettingRow | undefined,
   ): AgentToolMode =>
     !isEnabled(tool, row)
       ? "off"
-      : !tool.annotations.readOnlyHint && row?.requiresApproval
+      : !tool.annotations.readOnlyHint &&
+          (tool.needsApproval || row?.requiresApproval)
         ? "approval"
         : "on";
   const listedDescription = (tool: AgentTool, row: SettingRow | undefined) => {
@@ -700,6 +701,7 @@ export function createAgentTools(
             enabled: isEnabled(tool, row),
             mode: modeOf(tool, row),
             writes: !tool.annotations.readOnlyHint,
+            ...(tool.needsApproval ? { approvalOnly: true } : {}),
             defaultDescription: tool.description,
             descriptionOverride: row?.description ?? null,
             calls: total?.calls ?? 0,
@@ -727,7 +729,7 @@ export function createAgentTools(
         change.description === undefined
           ? (row?.description ?? null)
           : change.description || null;
-      const mode =
+      let mode =
         change.mode ??
         (change.enabled === undefined
           ? modeOf(tool, row)
@@ -738,6 +740,13 @@ export function createAgentTools(
         throw new HTTPException(400, {
           message: "Only tools that write can wait for approval",
         });
+      if (mode === "on" && tool.needsApproval) {
+        if (change.mode === "on")
+          throw new HTTPException(400, {
+            message: "This tool always waits for an admin's approval",
+          });
+        mode = "approval";
+      }
       const values = {
         enabled: mode !== "off",
         requiresApproval: mode === "approval",

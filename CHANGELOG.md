@@ -2,6 +2,22 @@
 
 ## 2026-12-03
 
+### A public status page (PRD 72) · New
+- **/status** shows whether your product is working. The site checks the API, the database,
+  the website, email and payments every minute, and a part that fails twice in a row shows as
+  degraded until a check passes again.
+- The top line says "All systems operational" while everything is up. Each part shows its
+  uptime and a bar for each of the last 90 days, so visitors can see how reliable it's been.
+- Email and payments are only checked for their settings: no email is sent and Stripe is never
+  called. If you haven't set one up, it's left off the page.
+- **Admin → Status** is where you open an incident, post updates as you learn more, and resolve
+  it with a closing note. Visitors read each note on /status, and in an RSS feed they can follow.
+  This page also shows why a check failed, which /status never shows.
+- Your agent can draft an incident or an update, but it always waits for an admin to approve it
+  in **Admin → Agents**, and the audit log records it as posted by that admin.
+- The footer links to Status, with a dot beside the link while something is wrong. A footer
+  you've edited gets the link as a draft to publish.
+- Try it: open /status, then post an incident in Admin → Status and open /status again.
 ### The community emails, reports and moderation queue (PRD 102, part A2) · New
 - **Notifications** in the community (the gear by the search, or the link under the bell) lets
   each member choose a digest of the most active posts, every day, every week or never; emails

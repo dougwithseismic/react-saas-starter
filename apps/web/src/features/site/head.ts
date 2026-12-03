@@ -18,6 +18,7 @@ import {
   pagePath,
   siteDefaults,
   sitePageStructuredData,
+  statusFeedPath,
   storeHead,
   storeStructuredData,
 } from "@repo/contracts";
@@ -107,6 +108,14 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       type: "application/rss+xml",
       title: "Changelog",
       href: absoluteUrl(origin, changelogFeedPath),
+    });
+  // The status page points feed readers at its incidents (PRD 72).
+  if (!data.missing && page.slug === "status")
+    head.links.push({
+      rel: "alternate",
+      type: "application/rss+xml",
+      title: "Incidents",
+      href: absoluteUrl(origin, statusFeedPath),
     });
   // The newsletter's pages point feed readers at its RSS (PRD 100).
   if (newsletter)

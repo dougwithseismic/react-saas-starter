@@ -1552,8 +1552,11 @@ test("the header's update waits for a Get started page that can't be added", {
     (item) => item.id === showcaseFormIds.getStarted,
   );
   const getStarted = rows.find((page) => page.slug === form?.usedBy);
-  // A page the first run adds, so it writes to the audit log.
-  const hub = rows.find((page) => page.slug === "compare");
+  // A page the first run adds, so it writes to the audit log: one no
+  // release had, so it stays out of template-versions.json's `earlier`
+  // (which would count it as deleted) as the template moves on.
+  const compare = rows.find((page) => page.slug === "compare");
+  const hub = compare && { ...compare, slug: `patch-hub-${suffix}` };
   assert.ok(header && form && getStarted && hub);
   const path = pagePath(getStarted.slug);
   // The header as the release before had it: Get started went to sign-up.

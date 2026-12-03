@@ -256,6 +256,8 @@ import {
 } from "../modules/site-styles/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
+import { statusRoutes } from "../modules/status/routes.js";
+import { createStatus, type StatusService } from "../modules/status/service.js";
 import { createCart } from "../modules/store/cart.js";
 import { createCheckout } from "../modules/store/checkout.js";
 import { checkoutRoutes } from "../modules/store/checkout-routes.js";
@@ -407,6 +409,7 @@ export function apiRoutes(
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
+    status = createStatus(db),
     onSiteChange,
   }: {
     // Reusable components (PRD 78); `pages` expands their instances.
@@ -492,6 +495,8 @@ export function apiRoutes(
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
+    // The status page (PRD 72); the server's ticker runs its checks.
+    status?: StatusService;
     // Hears of caches in here to clear with the rendered pages after a
     // change to the site (the overlays visitors are shown).
     onSiteChange?: (clear: () => void) => void;
@@ -704,6 +709,7 @@ export function apiRoutes(
     .route("/api", workspaceAuditRoutes(auth, audit, billing))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
+    .route("/api", statusRoutes(auth, status))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
     .route("/api", hookRoutes(auth, appEvents))
@@ -1023,6 +1029,7 @@ export function apiRoutes(
             designTasks,
             annotations,
             siteStyles,
+            status,
           },
           {
             logger: createLogger(env),

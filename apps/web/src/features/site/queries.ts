@@ -1,10 +1,12 @@
 import {
+  contentLinksTo,
   notFoundSlug,
   pageMovedSchema,
   pagePersonaliseSchema,
   type SitePage,
   siteOverlaySchema,
   sitePageSchema,
+  statusPagePath,
   withQuery,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -35,6 +37,7 @@ import {
   uncountedAddress,
 } from "../paywalls/preload";
 import { visitorQuery } from "../site-status/queries";
+import { statusOptions, statusSummaryOptions } from "../status/queries";
 import { prefetchStore } from "../store/queries";
 
 /** Whether a page's content has a block of this kind. */
@@ -45,6 +48,25 @@ function hasBlock(content: unknown, block: string) {
       (node as { type?: { resolvedName?: string } } | null)?.type
         ?.resolvedName === block,
   );
+}
+
+/**
+ * The status page's board, and the footer's dot beside its link (PRD 72).
+ * On /status the board's read gives the dot its line, so it isn't asked
+ * for twice.
+ */
+function prefetchStatus(content: unknown, footer: unknown) {
+  if (hasBlock(content, "StatusBoard"))
+    return queryClient.ensureQueryData(statusOptions).then(
+      (status) => {
+        queryClient.setQueryData(statusSummaryOptions.queryKey, status.overall);
+      },
+      () => undefined,
+    );
+  if (contentLinksTo(footer, statusPagePath))
+    return queryClient
+      .ensureQueryData(statusSummaryOptions)
+      .catch(() => undefined);
 }
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
@@ -218,6 +240,7 @@ export async function loadSite(
     hasBlock(content, "ChangelogFeed")
       ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
       : undefined,
+    prefetchStatus(content, data?.footer?.content),
     // A Glossary block lists the glossary's terms (PRD 96).
     hasBlock(content, "Glossary")
       ? queryClient

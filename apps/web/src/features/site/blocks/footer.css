@@ -73,6 +73,21 @@
   .site-footer-link:hover {
     color: var(--primary);
   }
+  /* Beside the link to /status while something is degraded (PRD 72). */
+  .site-footer-status {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: 10px;
+    vertical-align: middle;
+    border-radius: 999px;
+    background: #f0b400;
+    box-shadow: 0 0 0 3px #f0b40033;
+  }
+  .site-footer-status[data-state="outage"] {
+    background: var(--primary);
+    box-shadow: 0 0 0 3px #ff560033;
+  }
 
   .site-footer-socials {
     display: grid;
