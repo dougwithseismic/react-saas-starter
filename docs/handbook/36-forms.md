@@ -70,6 +70,11 @@ A form is a definition: `{ steps, settings }`, typed and validated by `formDefin
   `choices`, or `off`) picks the number its results show; unset, `formFieldScore` finds one from
   its settings (see "Scores" below). The Inspector's Score menu offers Auto and the ones that
   suit it (`formScoreOptions`).
+- **Audience (PRD 95, part B).** A text, number, choice, rating or hidden field with
+  `audience: true` saves its answer on the visitor's audience record under its key
+  (`formAudienceProperty`). It's off unless turned on, so a job form's `role` stays with its
+  answers; the starters' Which best describes you? and How did you hear about us? come with it
+  on. The Inspector's **Remember** switch sets it; see [Audience](audience) for where it shows.
 - **Rules**: `showIf` is `{ match: "all" | "any", conditions: [{ field, op, value? }] }`, with the
   ops equals, not equals, contains, is filled, is empty, greater than and less than.
   `formVisibility` works out what is showing. A hidden field is never required, and the server
@@ -314,7 +319,9 @@ route:
    - Turnstile failed (only when `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set);
    - the form is over its daily cap, 500 a day by default and set in Settings.
 5. Stores the answers with their context, and for real answers records the `form.submitted`
-   event and calls the `forms.onSubmitted` listeners.
+   event and calls the `forms.onSubmitted` listeners. Each hears the event and, beside it, the
+   browser's visitor id (`FormSender`, for audience's properties, PRD 95 part B), which is never
+   part of what destinations and webhooks send on.
 
 Spam returns `{ ok: true, id: null }` and fires no event or listener.
 
@@ -573,7 +580,12 @@ out of the score and counted as `outside`, which the card names:
 - **PMF** for a choice whose options say "very" and "not disappointed": % very disappointed,
   against `pmfBenchmark` (40%);
 - **Thumbs**: % thumbs up, and by page (`context.page`);
-- **Choices**: each option's share, Other's texts listed.
+- **Choices**: each option's share, Other's texts listed. "How did you hear about us?" (a
+  choice keyed `heard_from`, `formAsksWhereFrom`, part B) also has `tracked`: each answer beside
+  the sources tracked for those visits (`overlaySourceOf` on the submission's landing referrer
+  and UTM tags: search, social, email, another site or direct), how many came direct (where what
+  they said is the only record), and how many had no visit to read (a form that keeps only its
+  answers).
 
 Each score carries its follow-ups (`formFollowUps`): the text questions whose `showIf` depends on
 it ("What would make it a 10?"), their answers grouped by the scored answer (up to

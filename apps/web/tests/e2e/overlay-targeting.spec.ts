@@ -1333,6 +1333,70 @@ test("an admin builds a three-part rule and Would it show? explains it", async (
   expect(errors).toEqual([]);
 });
 
+test("until they answer, then again after 90 days: Would it show? reads how long ago", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Style panel needs a wide screen",
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await adminSite(page, {
+    audience: {
+      match: "all",
+      conditions: [
+        { type: "form", formId, not: true, when: "within", days: 90 },
+      ],
+    },
+  });
+  const audience = () => overlaySettingsOf(state.overlay.content)?.audience;
+  await page.goto(`/admin/pages/${state.overlay.id}/edit?section=who`);
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  const panel = page.getByRole("complementary", { name: "Style" });
+  const rule = panel.getByRole("list", { name: "Who sees it" });
+  await expect(
+    rule.getByRole("listitem", {
+      name: "They haven't sent “Newsletter” in the last 90 days",
+    }),
+  ).toBeVisible();
+
+  // Never sent: it shows.
+  const checker = panel.getByRole("region", { name: "Would it show?" });
+  const verdict = checker.getByRole("status");
+  await expect(verdict).toHaveText(/^Yes: everything in its rule is true/);
+  // Sent today: it doesn't, and says when.
+  await checker.getByRole("switch", { name: "Sent “Newsletter”" }).click();
+  await expect(verdict).toHaveText(/They sent it just now\.$/);
+  await expect(verdict).toHaveText(/^No: /);
+  // A hundred days ago: it asks again.
+  const days = checker.getByRole("textbox", {
+    name: "Days since they sent “Newsletter”",
+  });
+  await days.fill("100");
+  await days.press("Enter");
+  await expect(verdict).toHaveText(/^Yes: everything in its rule is true/);
+
+  // Over 30 days ago instead: reads and saves so.
+  const condition = rule.getByRole("listitem").first();
+  await condition.getByRole("combobox", { name: "When" }).click();
+  await page.getByRole("option", { name: "Over N days ago" }).click();
+  const window = condition.getByRole("textbox", { name: "Days" });
+  await window.fill("30");
+  await window.press("Enter");
+  await expect(
+    rule.getByRole("listitem", {
+      name: "They haven't sent “Newsletter”, or did in the last 30 days",
+    }),
+  ).toBeVisible();
+  await expect
+    .poll(() => audience()?.conditions[0])
+    .toMatchObject({ type: "form", not: true, when: "before", days: 30 });
+  // Sent 100 days ago is more than 30, so turned round: no.
+  await expect(verdict).toHaveText(/^No: .*They sent it 100 days ago\.$/);
+  expect(errors).toEqual([]);
+});
+
 test("an admin orders the list by priority and sets quiet time", async ({
   page,
 }) => {

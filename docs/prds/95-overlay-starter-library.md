@@ -265,3 +265,75 @@ because both add to the overlay gallery and starters.
   since PRD 99 part A: its outline stub answered with the old order, so the first of two quick
   moves moved the lesson back under the open menu. Fixed on main in bd0d160. `site-code.spec.ts`
   flakes on desktop under load on every branch and passes on retry.
+
+### Part B1 (2026-12-03)
+
+Part B was split: B1 is said versus tracked, answers as audience properties and the "has answered"
+rules; B2 is the social proof block, the What's new corner and the plan quiz.
+
+**What shipped.**
+- "Has answered" is the existing **Sent a form** condition with a window: `when` (`ever`,
+  `within`, `before`) and `days` (1–365, `overlayRuleLimits.formDays`), both optional so old and
+  hand-written rules still parse; `overlayFormWindow` reads them (ever and 90 days by default).
+  Within counts a send in the last N days; before, only a last send more than N days ago; either
+  turned round with `not`. The sentence and the verdict's reason say how long ago ("They sent it
+  100 days ago."). The rule builder has When and Days, and Would it show? a "Days since they
+  sent" field for each dated form.
+- The browser keeps when each form was last sent (`site-forms-sent-at` in `lib/visit.ts`,
+  `formsSentAt` in `OverlayFacts`). A send with no time counts as just now; sends from before
+  this are dated at the next visit (`datePastForms`), so "in the last 90 days" starts counting
+  them then rather than never.
+- Starters name their own form before it exists (`overlayStarterOwnForm`, `unanswered(days?)` in
+  `kit.ts`); `overlayStarterContent` swaps in the form it's given (`withStarterForm`), so create
+  and the demo's sample overlays name the made or chosen form, or drop those conditions when
+  there's no form. NPS: signed in or returning, and not answered in the last 90
+  days (the 90-day cap stays). How did you hear about us? and Which best describes you?: until
+  answered.
+- Audience properties: `audience_properties` (migration `0107_audience-properties`), one row per
+  visitor id with the account and address when known. A field with `audience: true` saves its
+  answer under its key (`formAudienceProperty`, text, number, choice, rating and hidden fields
+  only), the newest answer winning (`modules/audience/properties.ts`). It's opt-in rather than
+  by key, so the job and lead templates' `role` questions aren't saved; the two starters set
+  it. Forms tell it through `onSubmitted`, whose listeners now hear the visitor id beside the
+  event (`FormSender`), never inside what gets sent on. An address sent later in the same
+  browser links a row that has none: any form's email answer (the newsletter overlay), or the
+  newsletter signup (`linkEmail`, once the address is a subscriber). Admin → Audience shows
+  **What they told us** on a subscriber matched by address or account (`forEmails`, two indexed
+  lookups with the addresses as one array parameter), the export adds a column per key,
+  deleting a subscriber erases every row `forEmails` would show, and a read-only account sees
+  what the form's inbox hides (`typedAnswer`) as "Hidden in the demo" (`propertiesShown`). The
+  Inspector's Audience section has a **Remember** switch.
+- Said versus tracked: a choice keyed `heard_from` (`formAsksWhereFrom`) gets `tracked` in its
+  score: each answer's sources from `overlaySourceOf(context.referrer, context.utm)`, the count
+  that came direct, and the count with no visit to read (forms that keep only their answers).
+  Results shows it as a They said / We tracked table with a line on what came direct.
+- Fixed: `rememberLanding` only ran when a form mounted, so a form first shown after the landing
+  page (an overlay on page two) lost the visit's UTM tags, which a client-side navigation drops
+  from the address, and after a full load its referrer. The site page now keeps the landing on
+  every page view, next to `noteVisit`.
+
+**Decisions.**
+- Properties are keyed per browser (the `exp_vid` cookie forms already store), not per person: a
+  visitor answers before they give an address. The consent gate strips that cookie for a browser
+  that may not be tracked, so nothing is saved for it.
+- Properties sit in their own table rather than on `subscribers`: answers arrive before any
+  address, a visitor can be signed in without subscribing, and erasure has one place to delete.
+- `typed` is stored with each property, so masking for the read-only account doesn't have to
+  re-read the form.
+- "Tracked" is the visit's landing source as overlay rules read it, so Results, rules and
+  Analytics' sources agree. Answers from a form that keeps only its answers have no visit and are
+  counted apart, not as direct.
+
+**Acceptance criteria.**
+- How did you hear about us?'s results show each answer beside the tracked source: met
+  (`form-scores.test.ts`, `audience-properties` integration test, `form-scores-tracked.test.tsx`).
+- Which best describes you? puts `role` on the audience record: met (integration test).
+- "Hasn't answered NPS in 90 days": answered 30 days ago doesn't see it, 100 days ago does: met
+  (`overlay-verdict.test.ts`, `overlay-targeting.spec.ts`).
+
+**Left for later.**
+- Properties show on subscribers only; an account's page in Admin → Users doesn't list them yet.
+- A visitor who answers in two browsers has two rows; they merge on display when both carry the
+  same address.
+- No overlay rule reads a property yet ("role is Marketing").
+- Migration `0107_audience-properties`; no site patch.

@@ -12,6 +12,7 @@ import {
   countdownStart,
   defaultOverlaySettings,
   type FormField,
+  formAudienceProperty,
   formDefinitionSchema,
   formDestinationConfigSchema,
   formFieldScore,
@@ -29,6 +30,7 @@ import {
   overlayStarterDestinations,
   overlayStarterForm,
   overlayStarterList,
+  overlayStarterOwnForm,
   overlayStarterSettings,
   overlayStarters,
   type PageContent,
@@ -308,11 +310,24 @@ test("NPS: 0 to 10, a follow-up by score, in the corner, every 90 days", () => {
   assert.equal(settings.frequency.cap, "days");
   assert.equal(settings.frequency.days, 90);
   assert.equal(settings.frequency.stopWhen, "never");
-  assert.equal(settings.audience.match, "any");
+  // Signed-in or returning, and not if they answered in the last 90 days
+  // (part B): the overlay's own form, named once it's made.
+  assert.equal(settings.audience.match, "all");
+  const [who, answered] = settings.audience.conditions;
+  assert.equal(who?.type, "group");
   assert.deepEqual(
-    settings.audience.conditions.map((item) => item.type),
+    who?.type === "group" && who.match === "any"
+      ? who.conditions.map((item) => item.type)
+      : null,
     ["signedIn", "visitor"],
   );
+  assert.deepEqual(answered, {
+    type: "form",
+    not: true,
+    formId: overlayStarterOwnForm,
+    when: "within",
+    days: 90,
+  });
 });
 
 test("the other questions' scores and choices", () => {
@@ -326,6 +341,15 @@ test("the other questions' scores and choices", () => {
   assert.equal(heard && formFieldScore(heard), "choices");
   assert.equal(overlayStarterSettings("heard-about").triggers.visitPages, 2);
   assert.equal(overlayStarterSettings("heard-about").frequency.cap, "once");
+  // Asked until answered, and saved to the visitor's record.
+  assert.deepEqual(overlayStarterSettings("heard-about").audience.conditions, [
+    {
+      type: "form",
+      not: true,
+      formId: overlayStarterOwnForm,
+    },
+  ]);
+  assert.equal(heard && formAudienceProperty(heard), "heard_from");
   const [csat] = fieldsOf("csat");
   assert.equal(csat?.style, "faces");
   assert.equal(csat && formFieldScore(csat), "csat");
@@ -338,6 +362,13 @@ test("the other questions' scores and choices", () => {
   const [role] = fieldsOf("describes-you");
   assert.equal(role?.key, "role");
   assert.equal(role?.other, true);
+  assert.equal(role && formAudienceProperty(role), "role");
+  assert.deepEqual(
+    overlayStarterSettings("describes-you").audience.conditions.map(
+      (item) => item.type,
+    ),
+    ["visits", "form"],
+  );
   const stopped = overlayStarterSettings("what-stopped-you");
   assert.ok(stopped.triggers.exitIntent);
   assert.deepEqual(stopped.pages.include, ["/pricing"]);

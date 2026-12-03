@@ -236,6 +236,27 @@ export const downloadDetailSchema = downloadSchema.extend({
 });
 export type DownloadDetail = z.infer<typeof downloadDetailSchema>;
 
+/**
+ * One thing a visitor told the site about themselves (PRD 95, part B): a
+ * question's answer saved on their audience record under its key.
+ */
+export const audiencePropertySchema = z.object({
+  // As people read it: "Founder or owner", "Other: a podcast".
+  label: z.string(),
+  // As answered: an option's value, a number, words or several options.
+  value: z.union([z.string(), z.number(), z.array(z.string())]),
+  // Whether the visitor typed it (a text answer, or Other's box).
+  typed: z.boolean(),
+  formId: z.string(),
+  at: z.string(),
+});
+export type AudienceProperty = z.infer<typeof audiencePropertySchema>;
+export const audiencePropertiesSchema = z.record(
+  z.string(),
+  audiencePropertySchema,
+);
+export type AudienceProperties = z.infer<typeof audiencePropertiesSchema>;
+
 export const subscriberSchema = z.object({
   id: z.string(),
   email: z.string(),
@@ -254,6 +275,9 @@ export const subscriberSchema = z.object({
   confirmedAt: z.string().nullable(),
   unsubscribedAt: z.string().nullable(),
   downloads: z.number().int(),
+  // What they told the site (PRD 95, part B), from answers sent with this
+  // address or signed in to an account with it.
+  properties: audiencePropertiesSchema.optional(),
 });
 export type Subscriber = z.infer<typeof subscriberSchema>;
 

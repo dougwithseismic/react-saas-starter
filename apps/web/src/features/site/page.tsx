@@ -42,6 +42,7 @@ import { useHydrated } from "../../lib/ssr";
 import { noteVisit } from "../../lib/visit";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
+import { rememberLanding } from "../audience/api";
 import { sessionOptions } from "../auth/queries";
 import { LessonPlayer } from "../courses/player";
 import {
@@ -232,9 +233,13 @@ export default function SiteView(): ReactNode {
   );
   const overlaysOn =
     overlaysAllowed && (mayOpen || !!previewOverlay || wanted || addressed);
-  // Each page view counts towards overlay rules' visit facts.
+  // Each page view counts towards overlay rules' visit facts, and the
+  // first keeps where the visit came from for any form sent later, even one
+  // that only appears pages on (an overlay).
   useEffect(() => {
-    if (data && !data.missing) noteVisit(pathname);
+    if (!data || data.missing) return;
+    rememberLanding();
+    noteVisit(pathname);
   }, [data, pathname]);
   // A top banner that makes room keeps it from the server's first paint.
   // As the server drew it: the room decides for itself whether it's due.

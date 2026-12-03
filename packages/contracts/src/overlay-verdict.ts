@@ -14,6 +14,7 @@ import {
   type OverlayWeekday,
   overlayCombine,
   overlayConditionsOf,
+  overlayFormWindow,
   overlayPageMatches,
   overlayServerConditions,
   overlaySourceLabels,
@@ -91,6 +92,11 @@ export type OverlayFacts = {
   pagesThisVisit: number;
   secondsOnSite: number;
   formsSent: readonly string[];
+  /**
+   * When each form was last sent, by id (PRD 95, part B). A sent form with
+   * no time here counts as sent just now (`overlayFormSentAge`).
+   */
+  formsSentAt: Readonly<Record<string, number>>;
   overlays: Record<string, Partial<Record<OverlayDeed, boolean>>>;
   /** Split-test variants this browser is in, by test id. */
   variants: Record<string, string>;
@@ -123,6 +129,7 @@ export function overlayFactsFor(
     pagesThisVisit: 1,
     secondsOnSite: 0,
     formsSent: [],
+    formsSentAt: {},
     overlays: {},
     variants: {},
     consent: false,
@@ -274,6 +281,14 @@ export function overlayDateLabel(day: string) {
   const [year, month, date] = day.split("-").map(Number);
   return `${date} ${months[(month ?? 1) - 1]} ${year}`;
 }
+const dayMs = 86_400_000;
+/** How long ago this browser last sent a form, in ms. */
+export function overlayFormSentAge(
+  facts: Pick<OverlayFacts, "now" | "formsSentAt">,
+  formId: string,
+) {
+  return Math.max(0, facts.now - (facts.formsSentAt[formId] ?? facts.now));
+}
 const clockLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const list = (items: string[], word = "or") =>
   items.length <= 1
@@ -374,7 +389,15 @@ export function overlayConditionSentence(
       return not ? "They aren't on a trial" : "They're on a trial";
     case "form": {
       const name = names.forms?.[condition.formId];
-      return `They ${not ? "haven't" : "have"} sent ${name ? quote(name) : "a form"}`;
+      const form = name ? quote(name) : "a form";
+      const window = overlayFormWindow(condition);
+      const days = plural(window.days, "day");
+      if (window.when === "before")
+        return not
+          ? `They haven't sent ${form}, or did in the last ${days}`
+          : `They sent ${form} more than ${days} ago`;
+      const within = window.when === "within" ? ` in the last ${days}` : "";
+      return `They ${not ? "haven't" : "have"} sent ${form}${within}`;
     }
     case "overlay": {
       const name = names.overlays?.[condition.overlayId];
@@ -584,7 +607,15 @@ function check(
       );
     case "form": {
       const sent = facts.formsSent.includes(condition.formId);
-      return turn(sent, sent ? "They've sent it." : "They haven't sent it.");
+      const window = overlayFormWindow(condition);
+      if (!sent || window.when === "ever")
+        return turn(sent, sent ? "They've sent it." : "They haven't sent it.");
+      const age = overlayFormSentAge(facts, condition.formId);
+      const recent = age < window.days * dayMs;
+      return turn(
+        window.when === "within" ? recent : !recent,
+        `They sent it ${ago(age)}.`,
+      );
     }
     case "overlay": {
       const did = facts.overlays[condition.overlayId]?.[condition.did] ?? false;

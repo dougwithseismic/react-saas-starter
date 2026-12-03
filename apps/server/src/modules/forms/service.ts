@@ -19,6 +19,7 @@ import {
   type FormUpdate,
   type FormValue,
   fileAnswers,
+  formAsksWhereFrom,
   formatFormValue,
   formDefinitionSchema,
   formFieldScore,
@@ -36,6 +37,7 @@ import {
   isOverlaySlug,
   layoutFromDefinition,
   lockContent,
+  overlaySourceOf,
   type PublicForm,
   type QuizResult,
   type QuizStanding,
@@ -118,8 +120,15 @@ export type FormSubmitted = {
     createdAt: Date;
   };
 };
+/**
+ * The browser that sent a submission, beside the event so it's never sent
+ * on with it: its visitor id, kept even when the form keeps only its
+ * answers. For audience's properties (PRD 95, part B).
+ */
+export type FormSender = { visitorId: string | null };
 export type FormSubmittedListener = (
   event: FormSubmitted,
+  sender: FormSender,
 ) => Promise<unknown> | unknown;
 
 /** The admin adding or changing a submission. */
@@ -893,10 +902,10 @@ export function createForms(
         occurredAt: entry.createdAt,
       },
     ]);
-    const { visitorId: _visitor, userId: _user, ...submission } = entry;
+    const { visitorId, userId: _user, ...submission } = entry;
     for (const listener of listeners) {
       try {
-        await listener({ form, submission });
+        await listener({ form, submission }, { visitorId });
       } catch (error) {
         logger?.warn(
           { errorName: error instanceof Error ? error.name : "Error" },
@@ -1954,6 +1963,10 @@ export function createForms(
         return { days, submissions: 0, total: 0, scores: [] };
       const until = now();
       const since = new Date(until.getTime() - days * 86_400_000);
+      // A form that keeps only its answers keeps no visit to compare.
+      const tracks =
+        formFields(definition).some(formAsksWhereFrom) &&
+        !formKeepsAnswersOnly(definition.settings);
       const counted = and(
         eq(formSubmissions.formId, form.id),
         ne(formSubmissions.status, "spam"),
@@ -1970,6 +1983,13 @@ export function createForms(
           answers: formSubmissions.answers,
           createdAt: formSubmissions.createdAt,
           page: sql<string | null>`${formSubmissions.context} ->> 'page'`,
+          // Where the visit came from, only for "How did you hear about us?".
+          referrer: sql<string | null>`${
+            tracks ? sql`${formSubmissions.context} ->> 'referrer'` : sql`null`
+          }`,
+          utm: sql<Record<string, string> | null>`${
+            tracks ? sql`${formSubmissions.context} -> 'utm'` : sql`null`
+          }`,
         })
         .from(formSubmissions)
         .where(counted)
@@ -1999,6 +2019,9 @@ export function createForms(
             ),
             createdAt: entry.createdAt,
             page: privacy.emailsIn(entry.page, entry.id),
+            tracked: tracks
+              ? overlaySourceOf(entry.referrer, entry.utm ?? {})
+              : null,
           })),
           { since, now: until },
         ),

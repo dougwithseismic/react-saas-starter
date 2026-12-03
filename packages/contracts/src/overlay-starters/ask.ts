@@ -13,6 +13,7 @@ import {
   returning,
   type Starters,
   signedIn,
+  unanswered,
   visitsAtLeast,
   when,
 } from "./kit.js";
@@ -27,14 +28,20 @@ export const askStarters = {
   nps: {
     name: "NPS survey",
     description:
-      "How likely they are to recommend you, from 0 to 10, then why. For signed-in or returning visitors, every 90 days.",
+      "How likely they are to recommend you, from 0 to 10, then why. For signed-in or returning visitors, asked again 90 days after they answer.",
     goal: "ask",
     kind: "corner",
     fit: ["signup", "any"],
     settings: (base) => ({
       width: 440,
       phone: "sheet",
-      audience: { match: "any", conditions: [signedIn, returning] },
+      audience: {
+        match: "all",
+        conditions: [
+          { type: "group", match: "any", conditions: [signedIn, returning] },
+          unanswered(90),
+        ],
+      },
       triggers: { ...base.triggers, delay: 20 },
       frequency: {
         ...base.frequency,
@@ -85,6 +92,7 @@ export const askStarters = {
     settings: (base) => ({
       width: 400,
       phone: "sheet",
+      audience: { match: "all", conditions: [unanswered()] },
       triggers: { ...base.triggers, visitPages: 2 },
       frequency: { ...base.frequency, cap: "once" },
     }),
@@ -96,6 +104,7 @@ export const askStarters = {
             type: "radio",
             label: "How did you hear about us?",
             required: true,
+            audience: true,
             options: options(
               ["search", "Search engine"],
               ["friend", "A friend or colleague"],
@@ -365,7 +374,7 @@ export const askStarters = {
     settings: (base) => ({
       width: 380,
       phone: "sheet",
-      audience: { match: "all", conditions: [visitsAtLeast(2)] },
+      audience: { match: "all", conditions: [visitsAtLeast(2), unanswered()] },
       triggers: { ...base.triggers, delay: 10 },
       frequency: { ...base.frequency, cap: "once" },
     }),
@@ -377,6 +386,7 @@ export const askStarters = {
             type: "radio",
             label: "Which best describes you?",
             required: true,
+            audience: true,
             options: options(
               ["founder", "Founder or owner"],
               ["marketing", "Marketing"],

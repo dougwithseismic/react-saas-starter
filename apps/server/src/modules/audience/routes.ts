@@ -38,6 +38,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { visitorId } from "../experiments/visitor.js";
 import type { Audience } from "./service.js";
 
 const tags = ["Audience"];
@@ -133,7 +134,13 @@ export function audienceRoutes(
           },
         }),
         async (c) => {
-          const { result } = await audience.subscribe(c.req.valid("json"));
+          const input = c.req.valid("json");
+          const { result } = await audience.subscribe(input);
+          // What this browser told the site goes with the address now.
+          await audience.properties.linkEmail(
+            visitorId(c.req.header("cookie")),
+            input.email,
+          );
           return c.json({ result }, 200);
         },
       )

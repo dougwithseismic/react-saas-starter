@@ -18,6 +18,7 @@ import {
   type OverlayDeed,
   type OverlayDevice,
   type OverlayFacts,
+  type OverlayFormWhen,
   type OverlayGroup,
   type OverlayPageOp,
   type OverlayRuleItem,
@@ -31,6 +32,8 @@ import {
   overlayConditionSentence,
   overlayConditionsOf,
   overlayFactsFor,
+  overlayFormSentAge,
+  overlayFormWindow,
   overlayPageOpLabels,
   overlayPageOps,
   overlayPathCovers,
@@ -69,7 +72,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, RotateCcw, Scale, Server, TriangleAlert, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { CountryPicker } from "../../components/country-picker";
 import { useConsent } from "../../lib/consent";
 import {
@@ -213,6 +216,12 @@ const deedOptions = [
   ["closed", "Closed it"],
   ["acted", "Acted on it"],
 ] as const satisfies readonly (readonly [OverlayDeed, string])[];
+const formWhenOptions = [
+  ["ever", "Ever"],
+  ["within", "Last N days"],
+  ["before", "Over N days ago"],
+] as const satisfies readonly (readonly [OverlayFormWhen, string])[];
+const dayMs = 86_400_000;
 const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const fromHours = Array.from(
   { length: 24 },
@@ -660,7 +669,8 @@ function ConditionFields({
           onChange={(values) => set({ ...condition, values })}
         />
       );
-    case "form":
+    case "form": {
+      const window = overlayFormWindow(condition);
       return (
         <>
           <Pick
@@ -670,9 +680,24 @@ function ConditionFields({
             options={lists.forms}
             onChange={(formId) => set({ ...condition, formId })}
           />
+          <Pick<OverlayFormWhen>
+            label="When"
+            value={window.when}
+            options={formWhenOptions}
+            onChange={(when) => set({ ...condition, when, days: window.days })}
+          />
+          {window.when !== "ever" && (
+            <NumberField
+              label="Days"
+              unit="days"
+              value={window.days}
+              onCommit={(days) => set({ ...condition, days })}
+            />
+          )}
           <Note>Counted in this browser, on any page.</Note>
         </>
       );
+    }
     case "overlay":
       return (
         <>
@@ -1359,6 +1384,12 @@ export function RuleChecker({
         .filter(Boolean),
     ),
   ];
+  // Forms a rule counts by when they were sent, to say how long ago.
+  const dated = new Set(
+    named("form")
+      .filter((c) => overlayFormWindow(c).when !== "ever")
+      .map((c) => c.formId),
+  );
   const overlays = [
     ...new Set(
       named("overlay")
@@ -1562,20 +1593,41 @@ export function RuleChecker({
           onChange={(trial) => update({ trial })}
         />
       )}
-      {forms.map((formId) => (
-        <Toggle
-          key={formId}
-          label={`Sent “${lists.names.forms[formId] ?? "the form"}”`}
-          checked={facts.formsSent.includes(formId)}
-          onChange={(on) =>
-            update({
-              formsSent: on
-                ? [...facts.formsSent, formId]
-                : facts.formsSent.filter((id) => id !== formId),
-            })
-          }
-        />
-      ))}
+      {forms.map((formId) => {
+        const name = lists.names.forms[formId] ?? "the form";
+        const sent = facts.formsSent.includes(formId);
+        const age = overlayFormSentAge(facts, formId);
+        return (
+          <Fragment key={formId}>
+            <Toggle
+              label={`Sent “${name}”`}
+              checked={sent}
+              onChange={(on) =>
+                update({
+                  formsSent: on
+                    ? [...facts.formsSent, formId]
+                    : facts.formsSent.filter((id) => id !== formId),
+                })
+              }
+            />
+            {sent && dated.has(formId) && (
+              <NumberField
+                label={`Days since they sent “${name}”`}
+                unit="days"
+                value={Math.floor(age / dayMs)}
+                onCommit={(days) =>
+                  update({
+                    formsSentAt: {
+                      ...facts.formsSentAt,
+                      [formId]: facts.now - Math.max(0, days) * dayMs,
+                    },
+                  })
+                }
+              />
+            )}
+          </Fragment>
+        );
+      })}
       {overlays.map((id) => (
         <div key={id} className="grid">
           <span className="truncate px-2.5 pt-1 text-label">

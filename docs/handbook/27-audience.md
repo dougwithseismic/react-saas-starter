@@ -61,6 +61,7 @@ pages under `/email/` that are never indexed.
 | `enquiries` | Name, email, company, website, topic, message, the page it came from, `status` (`new`, `handled`) and `handled_at` |
 | `downloads` | `slug` (unique), title, description and the file's `url` (a path on the site or an `https` address) |
 | `download_requests` | One row per request: the download, the subscriber, a token hash, source, page, `sent_at` and `first_opened_at` |
+| `audience_properties` | What a browser told the site in forms (PRD 95, part B, migration `0107_audience-properties`): one row per visitor id (the `exp_vid` cookie), the account and lowercased address when known, and `properties`, a JSON object of `{ label, value, typed, formId, at }` by the question's key |
 
 A subscriber row without `consent_at` only asked for a download. It is not on the list and
 Admin → Audience leaves it out.
@@ -159,6 +160,23 @@ site, which a paywall's links use and which offers "Keep reading").
 `tool_result_emailed` (with `slug` and `subscribed`). All five are goal events, so experiments
 and Admin → Analytics can count them.
 
+**What they told us (PRD 95, part B).** A question turned on for it (`audience: true`, which the
+starters' "Which best describes you?" (`role`) and "How did you hear about us?" (`heard_from`)
+come with, or any text, number, choice, rating or hidden question an admin turns on) is saved on
+the browser's `audience_properties` row when its form is sent, under its key, the newest answer
+winning (`createAudienceProperties` in `modules/audience/properties.ts`, a forms `onSubmitted`
+listener that also hears the visitor id). Nothing is saved without a visitor id (the cookie
+banner hasn't cleared the browser, or a bot), nor from a form that keeps only its answers. The
+row takes the form's email answer or the signed-in account's address. An address sent later in
+the same browser gives a row without one that address too: from any form (the newsletter
+overlay), or the newsletter signup (`linkEmail`, once the address is a subscriber). Admin →
+Audience shows them under **What they told us** on the subscriber with that address, or signed
+in to an account with it (`forEmails`), and the export adds a column per key. `typed` marks what
+a read-only account doesn't read, as in the form's inbox (`typedAnswer` in
+`modules/forms/privacy.ts`: anything but picked choices and ratings, or Other's box); it sees
+those as "Hidden in the demo" (`propertiesShown`). Deleting a subscriber deletes every row
+`forEmails` would show beside it.
+
 **Admin.** Every `/api/admin/audience/*` route sits behind `requireAdmin`, which checks the
 user's `role` on the server. The writes (mark an enquiry handled or new, delete a subscriber,
 create, edit and delete a download) each have an audit rule in `modules/audit/actions.ts`. The
@@ -192,7 +210,10 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
 
 - `packages/contracts/src/audience.ts`: limits, statuses, input and DTO schemas,
   `templateDownload`.
-- `packages/db/src/schema/audience.ts` and `packages/db/drizzle/0017_audience.sql`: the tables.
+- `packages/db/src/schema/audience.ts` and `packages/db/drizzle/0017_audience.sql`: the tables;
+  `0107_audience-properties.sql` adds `audience_properties`.
+- `apps/server/src/modules/audience/properties.ts`: answers saved as properties, linked to an
+  address, read beside subscribers and erased with them.
 - `apps/server/src/modules/audience/service.ts`: signups, tokens, enquiries, downloads, sync,
   admin queries.
 - `apps/server/src/modules/audience/routes.ts`: public routes, the rate limit and the admin

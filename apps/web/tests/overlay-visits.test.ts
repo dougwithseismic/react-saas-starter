@@ -100,6 +100,36 @@ describe("a visit", () => {
     one.noteQuiet("o1");
     expect(one.readQuiet()).toMatchObject({ thisVisit: true, lastId: "o1" });
   });
+
+  it('remembers when each form was sent, for "in the last N days"', async () => {
+    const one = await tab();
+    one.noteVisit("/");
+    one.noteFormSent("f1");
+    vi.setSystemTime(start + 10 * minute);
+    one.noteFormSent("f2");
+    expect(one.visitFacts()).toMatchObject({
+      formsSent: ["f1", "f2"],
+      formsSentAt: { f1: start, f2: start + 10 * minute },
+    });
+    // Sent again: the newest time, still listed once.
+    vi.setSystemTime(start + 20 * minute);
+    one.noteFormSent("f1");
+    expect(one.visitFacts()).toMatchObject({
+      formsSent: ["f1", "f2"],
+      formsSentAt: { f1: start + 20 * minute, f2: start + 10 * minute },
+    });
+  });
+
+  it("dates forms sent before times were kept at the next visit", async () => {
+    localStorage.setItem("site-forms-sent", JSON.stringify(["old"]));
+    const one = await tab();
+    one.noteVisit("/");
+    expect(one.visitFacts().formsSentAt).toEqual({ old: start });
+    // Later visits leave the date be.
+    vi.setSystemTime(start + 60 * minute);
+    one.noteVisit("/pricing");
+    expect(one.visitFacts().formsSentAt).toEqual({ old: start });
+  });
 });
 
 describe("once per visit and quiet time", () => {

@@ -32,6 +32,17 @@ const typedOther = (value: unknown) =>
     ? otherAnswer(hiddenInDemo)
     : value;
 
+/**
+ * Whether an answer holds words a real person typed, which a read-only
+ * account doesn't read: anything but picked choices, or an Other's box.
+ */
+export function typedAnswer(field: Pick<FormField, "type">, value: unknown) {
+  if (!picked.has(field.type)) return true;
+  return (Array.isArray(value) ? value : [value]).some(
+    (item) => isOtherAnswer(item) && !!otherAnswerText(item),
+  );
+}
+
 function answerShown(
   field: Pick<FormField, "type"> | undefined,
   value: unknown,

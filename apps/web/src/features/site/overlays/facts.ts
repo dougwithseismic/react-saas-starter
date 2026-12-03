@@ -163,6 +163,7 @@ export function browserFacts({
     pagesThisVisit: visit.pagesThisVisit,
     secondsOnSite: visit.secondsOnSite,
     formsSent: visit.formsSent,
+    formsSentAt: visit.formsSentAt,
     overlays,
     variants: visit.variants,
     consent,

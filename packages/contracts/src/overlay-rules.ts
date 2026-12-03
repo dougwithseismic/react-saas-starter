@@ -31,6 +31,8 @@ export const overlayRuleLimits = {
   closes: { min: 1, max: 20 },
   closeWait: { min: 1, max: 365 },
   quietMinutes: { min: 1, max: 1440 },
+  /** Days for "Sent a form" in the last N days, or more than N days ago. */
+  formDays: 365,
 } as const;
 
 /** Where a visit came from (PRD 49's buckets, with email split out). */
@@ -79,6 +81,21 @@ export type OverlayUtmKey = (typeof overlayUtmKeys)[number];
 /** What a visitor can have done with another overlay. */
 export const overlayDeeds = ["seen", "closed", "acted"] as const;
 export type OverlayDeed = (typeof overlayDeeds)[number];
+
+/**
+ * When "Sent a form" counts (PRD 95, part B): ever, in the last `days`, or
+ * only when the last time was more than `days` ago.
+ */
+export const overlayFormWhens = ["ever", "within", "before"] as const;
+export type OverlayFormWhen = (typeof overlayFormWhens)[number];
+
+/** When a "Sent a form" condition counts, and over how many days. */
+export function overlayFormWindow(condition: {
+  when?: OverlayFormWhen;
+  days?: number;
+}) {
+  return { when: condition.when ?? "ever", days: condition.days ?? 90 };
+}
 
 /** An element's id, which a layer's Anchor id sets: "pricing", "faq-2". */
 export const overlayAnchorRule = /^[A-Za-z][A-Za-z0-9_-]{0,59}$/;
@@ -291,6 +308,9 @@ export const overlayConditionSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("form"),
     formId: z.string().min(1, "Choose a form").max(200),
+    // Unset: ever, and 90 days once one is chosen.
+    when: z.enum(overlayFormWhens).optional(),
+    days: count(1, overlayRuleLimits.formDays, "days").optional(),
   }),
   z.object({
     ...base,

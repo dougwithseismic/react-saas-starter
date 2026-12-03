@@ -18,7 +18,11 @@ import {
   type FormRuleOp,
   type FormSettings,
 } from "../forms.js";
-import type { OverlayCondition } from "../overlay-rules.js";
+import type {
+  OverlayAudience,
+  OverlayCondition,
+  OverlayRuleItem,
+} from "../overlay-rules.js";
 import {
   type OverlayGoal,
   type OverlayKind,
@@ -166,6 +170,46 @@ export const visitsAtLeast = (min: number): OverlayCondition => ({
   type: "visits",
   min,
   not: false,
+});
+/**
+ * The form a starter's rule names before it has one: the overlay's own,
+ * made with it. `overlayStarterContent` names it (`withStarterForm`).
+ */
+export const overlayStarterOwnForm = "starter:own-form";
+
+/**
+ * A starter's rule with its own form named, once there is one. With no
+ * form, those conditions go, and a group left empty goes with them.
+ */
+export function withStarterForm(
+  audience: OverlayAudience,
+  formId: string | null,
+): OverlayAudience {
+  const named = (condition: OverlayCondition): OverlayCondition[] =>
+    condition.type !== "form" || condition.formId !== overlayStarterOwnForm
+      ? [condition]
+      : formId
+        ? [{ ...condition, formId }]
+        : [];
+  return {
+    ...audience,
+    conditions: audience.conditions.flatMap((item): OverlayRuleItem[] => {
+      if (item.type !== "group") return named(item);
+      const conditions = item.conditions.flatMap(named);
+      return conditions.length ? [{ ...item, conditions }] : [];
+    }),
+  };
+}
+
+/**
+ * Until they've sent the overlay's own form (PRD 95, part B), or with
+ * `days`, unless they did in the last that many days.
+ */
+export const unanswered = (days?: number): OverlayCondition => ({
+  type: "form",
+  not: true,
+  formId: overlayStarterOwnForm,
+  ...(days ? { when: "within", days } : {}),
 });
 /** Shows only on these pages and folders ("/blog/*"). */
 export const onPages = (...include: string[]) => ({

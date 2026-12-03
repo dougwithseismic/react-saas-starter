@@ -2,11 +2,14 @@
  * Scores (PRD 95): a card for each scored question in a form's results and
  * in an overlay's: the number (NPS, CSAT, product–market fit, % thumbs up)
  * with a line on what it means, how the answers split, NPS week by week,
- * thumbs by page, and what people wrote when asked why, by answer.
+ * thumbs by page, and what people wrote when asked why, by answer. "How did
+ * you hear about us?" also sets what they said beside what we tracked.
  */
 import {
   type FormScore,
+  type FormTracked,
   formScoreTypeLabels,
+  overlaySourceLabels,
   pmfBenchmark,
 } from "@repo/contracts";
 import { Badge, Button } from "@repo/ui";
@@ -54,6 +57,77 @@ function Bar({
         <span className="ml-2 text-(--fr-text-muted)">{percent(part, 0)}</span>
       </span>
     </li>
+  );
+}
+
+/**
+ * "How did you hear about us?" beside where Analytics saw those visits come
+ * from (PRD 95, part B): each answer with the sources tracked for it. What
+ * came direct is where what they said is the only record.
+ */
+function SaidBesideTracked({ tracked }: { tracked: FormTracked }) {
+  const rows = tracked.rows.filter((row) => row.count > 0);
+  return (
+    <div className="grid gap-1.5" data-tracked>
+      <span className="text-(--fr-text-muted)">
+        What they said beside what we tracked
+      </span>
+      {rows.length > 0 && (
+        <table className="w-full border-collapse text-left">
+          <thead className="text-(--fr-text-muted)">
+            <tr>
+              <th scope="col" className="pb-1 font-normal">
+                They said
+              </th>
+              <th scope="col" className="pb-1 font-normal">
+                We tracked
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.value}
+                className="border-(--fr-card-border) border-t"
+              >
+                <th
+                  scope="row"
+                  className="py-1.5 pr-3 align-top font-normal text-foreground"
+                >
+                  {row.label}
+                </th>
+                <td className="py-1.5">
+                  <span className="flex flex-wrap gap-x-3 gap-y-1">
+                    {row.sources.map((entry) => (
+                      <span key={entry.source} className="whitespace-nowrap">
+                        <span className="text-foreground">
+                          {overlaySourceLabels[entry.source]}
+                        </span>{" "}
+                        <span className="text-(--fr-text-muted) tabular-nums">
+                          {count(entry.count)}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {tracked.direct > 0 && (
+        <p className="text-(--fr-text-muted)">
+          {plural(tracked.direct, "answer")} came direct, with no referrer or
+          campaign tags: word of mouth, a podcast, a link pasted in a chat. What
+          they said is the only record of where those came from.
+        </p>
+      )}
+      {tracked.untracked > 0 && (
+        <p className="text-(--fr-text-muted)">
+          {plural(tracked.untracked, "answer")} had no visit kept to compare.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -319,6 +393,7 @@ function ScoreBody({ score }: { score: FormScore }) {
               <Quotes answers={score.other.answers} />
             </div>
           )}
+          {score.tracked && <SaidBesideTracked tracked={score.tracked} />}
         </div>
       );
   }

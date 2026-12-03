@@ -276,6 +276,12 @@ const statusBadge: Record<
   unsubscribed: "neutral",
 };
 
+/** A saved answer's key as a label: "heard_from" reads "Heard from". */
+const propertyLabel = (key: string) => {
+  const words = key.replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 function SubscriberInspector({
   subscriber,
   onClose,
@@ -304,6 +310,9 @@ function SubscriberInspector({
       ["Content", subscriber.utmContent],
     ] as const
   ).filter(([, value]) => value);
+  const told = Object.entries(subscriber.properties ?? {}).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   return (
     <Inspector title={subscriber.email} onClose={onClose}>
       <PanelSection title="Subscription">
@@ -331,6 +340,17 @@ function SubscriberInspector({
           </Fact>
         ))}
       </PanelSection>
+      {told.length > 0 && (
+        <PanelSection title="What they told us">
+          {told.map(([key, property]) => (
+            <Fact key={key} label={propertyLabel(key)}>
+              <span title={`Answered ${formatWhen(property.at)}`}>
+                {property.label}
+              </span>
+            </Fact>
+          ))}
+        </PanelSection>
+      )}
       <PanelSection title="Consent">
         <div className="grid gap-1.5 px-2.5 pb-1">
           <p className="text-foreground leading-[1.55]">
@@ -357,7 +377,7 @@ function SubscriberInspector({
         </Button>
         <ConfirmAction
           title={`Delete ${subscriber.email}?`}
-          description="The address, its consent record and its download requests are removed for good. Use this for erasure requests; to stop emails, they can unsubscribe."
+          description="The address, its consent record, its download requests and the answers saved to its record are removed for good. Use this for erasure requests; to stop emails, they can unsubscribe."
           confirmLabel="Delete subscriber"
           disabled={erase.isPending}
           onConfirm={() => erase.mutate()}

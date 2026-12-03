@@ -217,6 +217,51 @@ test("an admin lays a block out between two fields, adds a field and deletes it"
   }
 });
 
+test("the starter's Which best describes you? saves to the visitor's record until turned off", async ({
+  page,
+}) => {
+  const api = await stubAdmin(page, "admin", {
+    ...form,
+    draft: {
+      ...definition,
+      steps: [
+        {
+          id: "s1",
+          fields: [
+            {
+              id: "frole",
+              key: "role",
+              type: "radio",
+              label: "Which best describes you?",
+              audience: true,
+              options: [
+                { label: "Founder", value: "founder" },
+                { label: "Marketing", value: "marketing" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await page.goto(`/admin/forms/${form.id}`);
+  await page
+    .getByRole("button", { name: "Edit Which best describes you?" })
+    .click();
+  const settings = page.getByRole("complementary", { name: "Settings" });
+  const save = settings.getByRole("switch", { name: "Remember" });
+  // On as the starter made it, and says where it shows.
+  await expect(save).toBeChecked();
+  await expect(
+    settings.getByText(/Saved as “role” on the visitor's record/),
+  ).toBeVisible();
+  await save.click();
+  await expect(settings.getByText("Kept with the answers only.")).toBeVisible();
+  await expect
+    .poll(() => api.patches.at(-1)?.draft?.steps[0]?.fields[0]?.audience)
+    .toBe(false);
+});
+
 test("a viewer sees the form's canvas but can't change it", async ({
   page,
 }) => {

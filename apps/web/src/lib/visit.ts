@@ -1,7 +1,8 @@
 /*
  * What this browser knows about its visits, for overlay rules (PRD 88,
  * part B): its visit number, this visit's pages, start, referrer and UTM
- * tags, the forms it has sent and the test variants it's in. Kept in this
+ * tags, the forms it has sent (and when, PRD 95 part B) and the test
+ * variants it's in. Kept in this
  * browser's storage and never sent anywhere: the rules are decided here.
  * Small, in the page's own code, so every page view counts even when no
  * overlay loads.
@@ -29,6 +30,7 @@ export const visitKeys = {
   visits: "site-visits",
   seed: "site-seed",
   forms: "site-forms-sent",
+  formsAt: "site-forms-sent-at",
   variants: "site-variants",
 } as const;
 const keys = visitKeys;
@@ -132,6 +134,19 @@ export function noteVisit(path: string) {
   );
   const visits = Number(read(keys.visits)) || 0;
   write(keys.visits, String(visits + 1));
+  datePastForms(now);
+}
+
+/**
+ * Forms sent before their times were kept get today's, so "in the last N
+ * days" counts them from now rather than never.
+ */
+function datePastForms(now: number) {
+  const at = json<Record<string, number>>(keys.formsAt, {});
+  const undated = json<string[]>(keys.forms, []).filter((id) => !(id in at));
+  if (!undated.length) return;
+  for (const id of undated) at[id] = now;
+  write(keys.formsAt, JSON.stringify(at));
 }
 
 /** This browser's own number for overlays' "Share of visitors". */
@@ -156,6 +171,7 @@ export function visitFacts() {
     referrer: visit?.referrer ?? null,
     utm: visit?.utm ?? {},
     formsSent: json<string[]>(keys.forms, []),
+    formsSentAt: json<Record<string, number>>(keys.formsAt, {}),
     variants: json<Record<string, string>>(keys.variants, {}),
     seed: seed(),
   };
@@ -164,11 +180,21 @@ export function visitFacts() {
 /** The event a sent form dispatches, for overlays opened by one. */
 export const formSentEvent = "site:form-sent";
 
-/** A form on the site was sent: remembered, and told to overlays. */
+/** A form on the site was sent: remembered with when, and told to overlays. */
 export function noteFormSent(formId: string) {
   const sent = json<string[]>(keys.forms, []);
-  if (!sent.includes(formId))
-    write(keys.forms, JSON.stringify([...sent, formId].slice(-100)));
+  const kept = sent.includes(formId) ? sent : [...sent, formId].slice(-100);
+  if (kept !== sent) write(keys.forms, JSON.stringify(kept));
+  const now = Date.now();
+  const at = {
+    ...json<Record<string, number>>(keys.formsAt, {}),
+    [formId]: now,
+  };
+  // Times only for the forms still remembered.
+  write(
+    keys.formsAt,
+    JSON.stringify(Object.fromEntries(kept.map((id) => [id, at[id] ?? now]))),
+  );
   window.dispatchEvent(new CustomEvent(formSentEvent, { detail: { formId } }));
 }
 

@@ -392,6 +392,23 @@ test("an admin reads the audience, filters subscribers and works through enquiri
     confirmedAt: now,
     unsubscribedAt: null,
     downloads: 1,
+    // What they told the site in forms (PRD 95, part B).
+    properties: {
+      heard_from: {
+        label: "A podcast or YouTube",
+        value: "podcast",
+        typed: false,
+        formId: "form_1",
+        at: now,
+      },
+      role: {
+        label: "Marketing",
+        value: "marketing",
+        typed: false,
+        formId: "form_2",
+        at: now,
+      },
+    },
   };
   const subscriberQueries: URLSearchParams[] = [];
   await page.route("**/api/admin/audience/subscribers?*", (route) => {
@@ -462,6 +479,14 @@ test("an admin reads the audience, filters subscribers and works through enquiri
   ).toBeVisible();
   // The tag, not the admin menu's Newsletter link.
   await expect(page.getByText("newsletter", { exact: true })).toBeVisible();
+  // What they told us in forms, by the question's key.
+  const told = page.locator('[data-slot="panel-section"]', {
+    hasText: "What they told us",
+  });
+  await expect(told.getByText("Heard from")).toBeVisible();
+  await expect(told.getByText("A podcast or YouTube")).toBeVisible();
+  await expect(told.getByText("Role")).toBeVisible();
+  await expect(told.getByText("Marketing")).toBeVisible();
 
   // Enquiries: mark one handled and the next one opens.
   await page.getByRole("button", { name: "Close details" }).click();

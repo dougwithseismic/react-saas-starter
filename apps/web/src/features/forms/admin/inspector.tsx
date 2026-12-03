@@ -13,6 +13,9 @@ import {
   type FormRule,
   type FormRuleOp,
   type FormStep,
+  formAsksWhereFrom,
+  formAudienceFieldTypes,
+  formAudienceProperty,
   formFieldKey,
   formFieldKeySchema,
   formFieldScore,
@@ -22,6 +25,7 @@ import {
   formFileKindInfo,
   formFileKinds,
   formFileRules,
+  formKeepsAnswersOnly,
   formLimits,
   formOtherLabel,
   formOtherValue,
@@ -638,6 +642,42 @@ const scoreHints = {
   choices: "Results show how often each option was picked.",
 } as const;
 
+/**
+ * Whether its answer goes on the visitor's audience record (PRD 95, part B),
+ * named by its key: the starters' "Which best describes you?" and "How did
+ * you hear about us?" come with it on.
+ */
+function AudienceSection({
+  answersOnly,
+  field,
+  onChange,
+}: {
+  answersOnly: boolean;
+  field: FormField;
+  onChange: (change: Partial<FormField>) => void;
+}) {
+  const id = useId();
+  const on = formAudienceProperty(field) !== null;
+  return (
+    <PanelSection title="Audience">
+      <PropertyRow label="Remember" htmlFor={`${id}-audience`}>
+        <Switch
+          id={`${id}-audience`}
+          checked={on}
+          onCheckedChange={(checked) => onChange({ audience: checked })}
+        />
+      </PropertyRow>
+      <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+        {answersOnly
+          ? "This form keeps only its answers, so nothing is saved to anyone's record."
+          : on
+            ? `Saved as “${field.key}” on the visitor's record, shown beside their subscriber details in Audience. A newer answer replaces it.`
+            : "Kept with the answers only."}
+      </p>
+    </PanelSection>
+  );
+}
+
 /** What its answers add up to in Results (PRD 95). */
 function ScoreSection({
   field,
@@ -684,6 +724,9 @@ function ScoreSection({
       </PropertyRow>
       <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
         {shown ? scoreHints[shown] : "Results show no score for it."}
+        {shown === "choices" &&
+          formAsksWhereFrom(field) &&
+          " Each sits beside where Analytics saw those visits come from."}
       </p>
     </PanelSection>
   );
@@ -1085,6 +1128,14 @@ export function FieldInspector({
 
       {formScoreOptions(field).length > 0 && (
         <ScoreSection field={field} onChange={set} />
+      )}
+
+      {formAudienceFieldTypes.includes(field.type) && (
+        <AudienceSection
+          answersOnly={formKeepsAnswersOnly(definition.settings)}
+          field={field}
+          onChange={set}
+        />
       )}
 
       {field.type === "file" && (

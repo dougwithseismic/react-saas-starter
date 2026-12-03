@@ -55,6 +55,43 @@ export const subscribers = pgTable(
   ],
 );
 
+// What visitors told the site about themselves (PRD 95, part B): their
+// answers to questions saved as properties, by the question's key (`role`,
+// `heard_from`), the newest answer winning. One row per browser (the
+// anonymous visitor cookie); the account and the address are kept when
+// known, so Admin -> Audience shows them beside the subscriber with that
+// address.
+export const audienceProperties = pgTable(
+  "audience_properties",
+  {
+    visitorId: text("visitor_id").primaryKey(),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    // Lowercased.
+    email: text("email"),
+    properties: jsonb("properties")
+      .$type<
+        Record<
+          string,
+          {
+            label: string;
+            value: string | number | string[];
+            typed: boolean;
+            formId: string;
+            at: string;
+          }
+        >
+      >()
+      .default({})
+      .notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("audience_properties_email_idx").on(t.email),
+    index("audience_properties_user_idx").on(t.userId),
+  ],
+);
+
 // Messages from the contact form.
 export const enquiries = pgTable(
   "enquiries",
