@@ -385,6 +385,21 @@ components").
   seconds (it now reads them again when a page holds one it doesn't have). Install's updates
   were unattributed. Some tests couldn't fail. The demo clip's recipe made a second "Stat card".
   A name taken mid-run failed the whole patch (now that sample is left out with a reason).
+- **Second review** (2026-12-03): one medium (latent) and four lows, all fixed.
+  - Bringing an older copy up to the template republished it live wherever it was used, so a
+    later release that renamed a prop, variant or layer would have broken the overrides on an
+    admin's own pages. Now `site:versions` fails when a sample drops anything a released copy
+    had, and the patch, Install and `site:reset` keep an older copy that pages they don't own use
+    (`used`, "used on your pages", with the pages named) unless the template's copy keeps
+    everything (`componentDrops`). A compatible update names those pages too.
+  - Two pages holding different never-published ids made the components be read on every
+    request: the kept copies now remember every missing id met.
+  - An about page replaced in the transaction that updated a sample could draw with the old copy
+    for ten seconds: a page published after the kept copies were read (or up to a minute before)
+    has them read again once.
+  - An admin's restore and publish of an older template copy would have been replaced: an older
+    copy now counts only if one of these runs published it last.
+  - An orphan test comment and two overstatements in the handbook.
 - **In production**, the point-41 patch reported nothing about `/about`, so it's still the
   template's copy, and the next site patch should replace it with the instances (its dry run
   says so). The demo viewer then finds both components in Insert → Components ("On 1 page"),
@@ -398,7 +413,9 @@ components").
     and `demos:stage` scripts): adds, a no-op second run, an unaudited draft and an agent's
     variant kept, a published change kept with the next about drawn as layers, a delete and a
     purge staying gone, Install as the admin, the viewer's reads, an older copy on record
-    brought up, no room, a name taken mid-run, the skip, and a server's cached components.
+    brought up, and not once an admin publishes it back, an older copy kept or brought up by
+    whether it fits the instances on the site's own pages, no room, a name taken mid-run, the
+    skip, and a server's cached components (two dangling ids in turn, an updated sample).
     Each was checked by breaking the behaviour it covers and watching it fail. Notes pinned on
     the samples (PRD 111) stay on them through an update to the template's copy and the demo's
     site patch.

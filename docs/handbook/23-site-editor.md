@@ -2633,22 +2633,43 @@ about page holds instances, not the shared feature-page template.
 - **The template's** (draft and published copy both equal to it): nothing to do.
 - **An older template's copy**: its draft's and published copy's fingerprints
   (`componentFingerprint`, the sha256 of the canonical JSON) are both on record in
-  `template-versions.json` under `components`. It becomes the template's, draft and published,
-  with a version, as an untouched page is replaced.
+  `template-versions.json` under `components`, and its `published_at` is the time of one of these
+  runs' own `component.created` or `component.published` entries (`sample: true`), so one of them
+  put it live. It becomes the template's, draft and published, with a version, as an untouched
+  page is replaced, and every instance of it shows the template's copy at once. An admin who
+  restored and published an older template's copy chose it: their publish is later than any run's
+  entry, so it counts as theirs (as `publishedByPerson` keeps a page's restore).
+- **An older template's copy used on the site's own pages**: before an update, the run looks for
+  instances outside the pages it owns (`usedElsewhere`: pages by address, or title, draft or
+  live; every language of any page; split tests' variants; audiences; saved page templates). The
+  pages it owns are the template pages the site patch replaces or finds up to date (`owned`, from
+  its first plan), Install's template pages that are the template's now (`templatePagesNow`), and
+  `site:reset`'s template pages. If any are found and the template's copy drops something the
+  older one had (`componentDrops` in contracts: a prop's key, its kind or one of its choices, a
+  variant or a layer), those instances' overrides would stop applying, so it's left alone as
+  `used` ("…it's used on your pages (/services and /services (fr)), and the template's copy drops
+  its variant legacy…"), and the template's pages draw its cards as plain layers. A compatible
+  update goes ahead and the report names the places too ("…Stat card now shows the template's
+  copy on /services too"). `site:versions` fails when a sample drops anything a released copy had,
+  so `used` is only for a template that got past it.
 - **Anything else** was changed by a person or an agent (an unsaved draft, a published change,
   an agent's draft variant from PRD 109, an Apply), whatever the audit log says: left alone. The
-  audit log isn't asked, since a save through the component service writes no entry of its own.
+  audit log alone never makes a copy untouched, since a save through the component service writes
+  no entry of its own; it only says who published last.
 
 It records each add and update in the transaction as `component.created` or
 `component.published`, with `sample: true` and `templatePoint`: by `site-patch` for the patch,
 `site:reset` and the demo stage, and by the admin for Install site template, whose id is also
 the rows' and version's `createdBy`/`publishedBy`. Install's own `page.template_installed` entry
-lists the names it added (`details.components`) and brought up (`details.componentsUpdated`).
-The sample rows are locked after the pages (`FOR UPDATE`, in id order), the global lock order. An
-add inserts with `ON CONFLICT DO NOTHING`: when an admin takes the name while it runs, that
-sample is left out with a reason ("a component took its name while the patch ran") rather than
-failing the whole patch. A site at the 200-component limit gets none ("the site has 200
-components").
+lists the names it added (`details.components`), brought up (`details.componentsUpdated`) and
+kept for the site's own pages, with those pages (`details.componentsUsed`). The sample rows are
+locked `FOR UPDATE`, in id order. The site patch and `site:reset` lock the template pages they
+write first, in the global lock order (pages, then translations, then components). Install only
+inserts pages, so it locks none first; every other writer that meets both locks a page row
+before the component, so none waits on it in a circle. An add inserts with `ON CONFLICT DO
+NOTHING`: when an admin takes the name while it runs, that sample is left out with a reason ("a
+component took its name while the patch ran") rather than failing the whole patch. A site at the
+200-component limit gets none ("the site has 200 components").
 
 `ready` is the samples whose published copy is the template's, after the run. Template pages are
 written by `withSampleComponents(content, ready)`: an instance of any other sample (missing,
@@ -2675,13 +2696,24 @@ sample components alone, though `isSampleData` is true for their `sample_` ids: 
 the site template, not the demo organisation's data.
 
 The site patch runs beside the server, in its own process, so the server's kept copies of the
-published components (ten seconds) can be from before the patch when it reads the new about. A
-page that holds an instance of a component the kept copies don't have has them read again
-(`live(tx, need)` in the component service, through `liveFor` in `components/live.ts`), so
-`/about` never draws without its cards. Ids that a read made after the page was read still
-doesn't find don't exist, and aren't read again for until the copies are stale. A visitor sees
-the old about, whole, until the renderer's page cache (60 seconds) lets it go, then the new one,
-which looks the same.
+published components (ten seconds) can be from before the patch when it reads the new about. So
+a page just read is checked against them (`live(tx, need, since)` in the component service,
+through `liveFor` in `components/live.ts`):
+
+- **An id they don't have** (an added sample): they're read again, so `/about` never draws
+  without its cards. Ids a read made after the page was read still doesn't find don't exist. The
+  kept copies remember every such id met, and each later read (a re-read, or the ten-second
+  refresh) looks for them all again, so two pages (or a page and an overlay, a split test's
+  variant or a translation) holding different dangling ids don't make every visitor read the
+  components; one published since is still found.
+- **A page published after they were read**, or up to a minute before (`grace`: the patch dates
+  its writes when it starts and commits them later): they're read again once for that publish
+  time, so a sample the patch brought up to the template in the transaction that replaced about
+  draws as the new copy, not the old one. `site` checks the page's, header's and footer's
+  `publishedAt`; `publishedPages` the latest of all of them.
+
+A visitor sees the old about, whole, until the renderer's page cache (60 seconds) lets it go,
+then the new one, which looks the same.
 
 ## Where it lives
 
@@ -2762,8 +2794,10 @@ which looks the same.
   `presets/feature-grid.ts`, and `statCard`, `statCardInstance`, `statCardLayers` and
   `statCardFills` in `presets/stats-row.ts`; `apps/server/src/modules/components/samples.ts`
   (`installSampleComponents`, `readySampleComponents`, `sitePatchComponents`,
-  `skippedSampleComponents`, `describeSampleComponents`); the `components` hook, `alike` and
-  `componentFingerprint` in `modules/pages/template-patch.ts`; `components` in
+  `skippedSampleComponents`, `describeSampleComponents`, `usedElsewhere`); `componentDrops` in
+  `packages/contracts/src/components.ts`; the `components` hook (with `owned`), `alike`,
+  `templatePagesNow` and `componentFingerprint` in `modules/pages/template-patch.ts`; the kept
+  copies' `missing`, `after` and `grace` in `modules/components/service.ts`; `components` in
   `template-versions.json` (written by `scripts/template-versions.ts`); `installTemplate` in
   `modules/pages/service.ts`; `resetTemplatePages` in `modules/pages/template-reset.ts`, which
   `scripts/site-reset.ts` and `scripts/demos-stage.ts` call; `live(tx, need)` in
@@ -3508,7 +3542,8 @@ pnpm --filter @repo/server site:reset
 - Sample components (PRD 78, part A2): `apps/server/tests/unit/sample-components.test.ts` (the
   definitions valid and published whole under sample ids, the about page's cards their
   instances, the expanded page the plain preset's layers, a deleted one's instances drawn as
-  layers, the report lines); in `tests/unit/site-patch.test.ts`, about with any set of samples
+  layers, the report lines, and `componentDrops` passing additions and naming each drop); in
+  `tests/unit/site-patch.test.ts`, about with any set of samples
   is up to date, each set and each sample's fingerprint is on record, and a newer template
   replaces any of them. `tests/integration/sample-components.test.ts` runs the real writes on
   new databases: the patch adds them, audited in the transaction, and a second run does
@@ -3516,11 +3551,15 @@ pnpm --filter @repo/server site:reset
   is kept and the next release's about draws that sample's cards as layers; a delete through
   the route and a purge stay deleted for the patch and Install; Install adds them as the admin,
   and the read-only viewer reads but can't change them; only an older copy on record is brought
-  up, with the admin's entry, keeping the notes pinned on it (PRD 111); no room, a name taken
+  up, with the admin's entry, keeping the notes pinned on it (PRD 111), and not once the admin
+  publishes that copy back; an older copy used on the site's own page, its translation and a
+  saved page template is kept when the template's drops a variant, and brought up with those
+  places named when it only adds one, whether about is up to date or replaced; no room, a name taken
   mid-run and `--skip sample-components` (the script itself) each leave samples out with about
   still whole; `site:reset` and `demos:stage` (the scripts) build about from them, and an admin
   on the demo can pin notes on both; and a server that read the components before the patch
-  still draws the new about's cards. `tests/integration/admin.test.ts` checks Install leaves
+  still draws the new about's cards, reads them once for two dangling ids met in turn, and once
+  (not per visitor) for an about replaced with an updated sample. `tests/integration/admin.test.ts` checks Install leaves
   both current and `/about` drawing them on the shared database;
   `apps/web/tests/e2e/sample-components.spec.ts` (the read-only demo viewer sees both in Insert →
   Components with thumbnails and opens one, writing nothing).

@@ -12,6 +12,8 @@
 - They come once, with the next site update. One you've edited stays as you left it, and one you
   delete doesn't come back. If you've changed one, a later update to the about page draws its
   cards as the template has them, not from your version.
+- If you use one on your own pages, a later update changes it only when everything your copies
+  set still fits, and the update names those pages. Otherwise it stays as it is.
 
 ### The demo login no longer shows real people's details (PRD 114, part A) · Improved
 - Anyone can use the demo login on the sign-in page, so it now shows your real people masked

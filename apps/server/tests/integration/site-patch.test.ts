@@ -1083,11 +1083,3 @@ test("the site patch adds the store's Product and Category pages to a site from 
     await made.drop();
   }
 });
-
-// The template's sample components (PRD 78, part A2) on a new site: the
-// patch adds them before the pages, published and audited, with the about
-// page made of their instances, and finds nothing to do the second time. An
-// old template's copy nobody touched comes up to the template; one an admin
-// changed, deleted or had purged is left alone, and the about page then
-// holds instances only of the ones the site has. Its own database, as the
-// components' ids are fixed.
