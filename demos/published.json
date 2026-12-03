@@ -299,6 +299,36 @@
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
   },
+  "community": {
+    "site": "starter.withseismic.com",
+    "title": "Community",
+    "alt": "The community's feed and spaces, a question thread with its reply box, a member's notification settings with the digest, and the moderation queue.",
+    "docs": "the-community",
+    "duration": 22.121,
+    "files": {
+      "video": {
+        "id": "98261676934e4a813de99b405f831185",
+        "revision": "ea7a0236",
+        "bytes": 2222814
+      },
+      "webm": {
+        "id": "3296d957ed73ee7a17676a58f2292b4b",
+        "revision": "142449ae",
+        "bytes": 1297677
+      },
+      "poster": {
+        "id": "bbc28702339ce6e8a901d48f8188505b",
+        "revision": "5a7c941f",
+        "bytes": 105402
+      },
+      "captions": {
+        "id": "faf20d3e032ee1a08bdb5a56242b6a2c",
+        "revision": "8caaa23c",
+        "bytes": 370
+      }
+    },
+    "publishedAt": "2026-12-03T20:19:43.836Z"
+  },
   "comparisons": {
     "site": "starter.withseismic.com",
     "title": "Comparisons and case studies",
@@ -722,32 +752,32 @@
   "mcp-analytics": {
     "site": "starter.withseismic.com",
     "title": "MCP analytics",
-    "alt": "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, and one agent session's calls in order.",
+    "alt": "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, one agent session's calls in order, what the people agents helped were doing, and what agents asked for that isn't there yet.",
     "docs": "mcp-analytics",
-    "duration": 19.735,
+    "duration": 29.98,
     "files": {
       "video": {
         "id": "463b4c918fd1f89f6461537ca615dc6e",
-        "revision": "d1d94c42",
-        "bytes": 1168997
+        "revision": "fb20c4a1",
+        "bytes": 1798828
       },
       "webm": {
         "id": "7b561c71734150db4203e7a9d6f537a4",
-        "revision": "08d08705",
-        "bytes": 951177
+        "revision": "af573db2",
+        "bytes": 1795347
       },
       "poster": {
         "id": "3bd54813704ef9802c1649374639221c",
-        "revision": "dbdc3120",
-        "bytes": 108038
+        "revision": "e4d37dc0",
+        "bytes": 123428
       },
       "captions": {
         "id": "649405a6e870a62608351bb6fdd3a254",
-        "revision": "d25082e0",
-        "bytes": 519
+        "revision": "7098b154",
+        "bytes": 719
       }
     },
-    "publishedAt": "2026-12-03T01:30:57.041Z"
+    "publishedAt": "2026-12-03T20:24:42.545Z"
   },
   "media": {
     "site": "starter.withseismic.com",
