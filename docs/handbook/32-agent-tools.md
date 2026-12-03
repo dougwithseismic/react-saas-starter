@@ -427,6 +427,14 @@ with an agent" section hands over the prompt and the connect command (see [Answe
 Public docs have no tool: an agent translates a doc by adding `docs/public/<code>/NN-slug.md` in
 the repo (see [Search engines](seo-and-crawlers)).
 
+Glossary terms translate the same way (PRD 96 part B). `get_glossary_term_text` (`{ termId }` or
+`{ path }`, a translated address included, and `language`) returns the term's name, aliases,
+short definition and body as `fields`, with the translation's words, status and `outdated`
+fields and `baseUpdatedAt`. `save_glossary_term_translation` (`{ termId, language, name?,
+aliases?, shortDefinition?, body?, baseUpdatedAt }`) writes the draft with the same link guard
+and anchor check as answers, refuses a name or alias another term has in that language
+(`NAME_TAKEN`), and never publishes (see [Glossary](glossary)).
+
 The site's status (PRD 92): `get_site_status` (no input, reads) returns the mode (`live`,
 `coming-soon` or `maintenance`), the launch or back-by time as ISO with a label in the site's time
 zone, who changed it and when, the editor paths of the coming soon and maintenance pages, and the

@@ -2,7 +2,7 @@
 title: The glossary
 summary: Define the words your site uses, each on its own page at /glossary, and link every mention across answers, docs and site pages to its definition, with a card that shows it on hover.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 Buyers stop reading when they hit a word they don't know. The glossary gives each of your terms its own page at `/glossary/<term>`, lists them all A to Z at `/glossary`, and links the first mention of each term in your answers, docs and site pages to its definition. Hover, tap or tab to a linked word and a small card shows the definition without leaving the page.
@@ -46,7 +46,7 @@ Once a term is published, the first time each page mentions it (or one of its ot
 - your public docs;
 - the Text blocks of your site pages.
 
-Whole words only, and the longest name wins, so "monthly recurring revenue" links as one term rather than as "revenue". Plurals count ("conversion rates" links Conversion rate), so you don't need to add them as other names. Capitals don't matter, except for names written in capitals: "MRR" links only where it's written "MRR". Pages in your site's other languages don't link terms yet. A page gets at most ten term links. Headings, buttons, existing links, code and form fields are never linked, and a term never links on its own page. The site editor's canvas shows the links as the live site will.
+Whole words only, and the longest name wins, so "monthly recurring revenue" links as one term rather than as "revenue". Plurals count ("conversion rates" links Conversion rate), so you don't need to add them as other names. Capitals don't matter, except for names written in capitals: "MRR" links only where it's written "MRR". A page in another of your site's languages links the terms translated into that language, to their pages in it (see below). A page gets at most ten term links. Headings, buttons, existing links, code and form fields are never linked, and a term never links on its own page. The site editor's canvas shows the links as the live site will.
 
 To stop links where you don't want them:
 
@@ -60,6 +60,38 @@ To link words that don't match a term's name, such as "this metric", select them
 ## Show terms on a page
 
 The **Glossary** block, in the site editor's Insert tab, shows a few terms as cards with a link to `/glossary`, or every term A to Z. For the cards, choose the newest terms, one topic's, or pick them yourself. Visitors never see the block empty; in the editor it says why it's empty.
+
+The **Term of the day** block shows one term a day as a card that leads to its page. Every visitor sees the same term that day, and every term takes its turn before any comes round again. The day changes at midnight in your site's time zone (Site settings). Pick a topic to show only its terms, or leave it blank for all of them.
+
+## Your glossary in other languages
+
+When your site offers other languages (**Site settings → Languages**), each term can have a translation, the way answers do. A term translated into French reads at `/fr/glossary/<term>`, and `/fr/glossary` lists every term you've translated into French.
+
+1. Open the term in **Admin → Glossary**. Its editor ends with a **Languages** panel, one row per language.
+2. Choose **Translate**. The translation starts as a copy of the term, with the original folded above each field.
+3. Translate the name, other names, short definition and explanation. Leave every link's address as it is.
+4. Choose **Publish**. The term itself has to be published first, and the translation has to read differently from the original.
+
+The translation saves itself as you type. Each name and other name can belong to one term per language, so two French translations can't share a name. When you change the original, its row says **Original changed** until you update the translation and choose **Mark as up to date**.
+
+On a translated page, mentions of other terms link to their translations, and related terms, the previous and next terms and related answers stay in that language. Only terms translated into the language are linked or listed. Search engines are told about every language each term is in, and your sitemap and `llms.txt` files list the translations.
+
+To have your agent translate, turn on `save_glossary_term_translation` in **Admin → Agents** and copy the prompt from the translation editor. Its translation waits as a draft until you publish it.
+
+## Import terms from another site
+
+Moving from Framer, Webflow or a spreadsheet? Go to **Admin → Glossary → Import**, choose where the file comes from and pick it.
+
+- A **CSV** needs a Name column, and can have Slug, Aliases, Short definition, Body, Topics and Status.
+- A **Framer** or **Webflow** CMS export works as it is. Rich text comes over as formatted text. Webflow's archived items are left out and its drafts stay drafts.
+
+Before anything is saved, the preview lists every row as **Add**, **Update**, **Unchanged** or **Skip**, with the reason for each skip (a name another term has, a row that repeats another, a link that isn't allowed). A row updates a term with the same address, name or other name, changes only what the file has, and keeps the term's address and whether it's published. New terms come in as drafts unless you tick **Publish new terms**. Choose **Import N terms** to save. Importing the same file again changes nothing. A file can be up to 2 MB and 2,000 terms.
+
+**Export CSV** on the glossary list downloads every term in the same columns, ready to import back or to edit in a spreadsheet.
+
+## Show a definition on a partner's site
+
+Partners can show one of your terms on their own site, as a small card with its definition and a link back to its page. In the term's editor choose **Embed**, then copy the snippet and send it to them. It's an `<iframe>`, so nothing of yours runs on their page and nothing of theirs can reach your site; add `?theme=dark` to its address for a dark site. Only published terms can be embedded, and unpublishing a term takes its card down within five minutes.
 
 ## Agents and housekeeping
 

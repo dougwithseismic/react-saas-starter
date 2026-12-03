@@ -339,3 +339,91 @@ PRDs 93A and 94A took 0067 and 0068): `glossary_terms`, `glossary_names`,
   yet" for about two minutes afterwards, then refreshed on its own. Worth a look in part B if
   the patch should clear it straight away.
 
+### Part B
+
+Built on `autopilot/96b-glossary-languages`. Migration `0096_glossary-translations`
+(drizzle-kit): `glossary_term_translations` (keyed by term and language, deleted with the term)
+and `glossary_translation_names` (keyed by language and `termKey`). Template point 44: the
+feature catalogue's glossary entry changed, which the features and customers/this-site pages
+show. 106A also claims 44, so whichever merges second takes the next point.
+
+**What was built**
+
+- Translations, following PRD 60's answers. Contracts (`glossary-translations.ts`): the DTOs,
+  `glossaryTranslationIssues` and the outdated fields. Server (`translations.ts`,
+  `translation-routes.ts`, inside the glossary service): admin routes under
+  `/api/admin/glossary/{termId}/translations` behind `requireAdmin`, each write audited; names
+  unique per language in the same transaction; `baseUpdatedAt` conflicts; publishing waits for
+  the term, refuses a copy identical to the original and an agent's draft without the version
+  shown; `source` for "Original changed". Public reads take `?language=` (`/api/glossary`,
+  `/api/glossary/{slug}`, `/api/glossary-links`) with `alternates`; a language the term isn't
+  published in is a 404. The linker cache is one per language, and a translated answer, doc,
+  page or term links the terms translated into its language to `/<code>/glossary/<slug>`.
+  Sitemap, `llms.txt` and `llms-full.txt` list every translation with hreflang. Agent tools
+  `get_glossary_term_text` and `save_glossary_term_translation` (off by default, through the
+  link guard, never publishes). Web: `/$lang/glossary` and `/$lang/glossary/$slug` with their
+  own canonical, hreflang, `og:locale` and JSON-LD with `inLanguage`; the term's Languages
+  panel and the full-window translation editor at
+  `/admin/glossary/<termId>/translations/<language>`.
+- Import and export. Contracts (`glossary-import.ts`, pure, shared by browser and server):
+  CSV, Framer and Webflow readers reusing the course import's `parseCsv`, `htmlToMarkdown`,
+  `headerKey`, `readList` and `readYes`, limits of 2 MB and 2,000 rows, and the export with a
+  `'` before any cell starting `=`, `+`, `-` or `@` (stripped again on import). Server
+  (`imports.ts`, `import-routes.ts`): `import/preview` plans every row as Add, Update, Unchanged
+  or Skip with a reason (500 listed, the rest counted); `import` plans again and applies in one
+  transaction, audited `glossary.imported` with counts only; `export.csv`. Web: Admin → Glossary
+  → Import with the source in `?source=`, the preview, "Publish new terms", and Export CSV on
+  the list.
+- Term of the day: `termOfTheDay` in `glossary-today.ts`, a fixed shuffle by a stable hash of
+  each term's id and the day number mod the count; `GET /api/glossary-today?topic=` picks it in
+  the site's time zone, cached 5 minutes; the `TermOfTheDay` block.
+- The embed: `GET /api/embed/glossary/{slug}` (`embed.ts`), a script-free HTML card with inline
+  CSS and `?theme=dark`, published terms only, 120 requests a minute per address, cached 5
+  minutes, `noindex`; the term editor's Embed button with a copyable snippet and a live preview.
+- Docs: the handbook's glossary and agent tools pages, the public glossary doc, the feature
+  catalogue and the CHANGELOG.
+- Tests: unit tests for the import readers and limits, formula escaping, the day's pick, and
+  linking a translated term; integration tests for translations (roles, clashes per language,
+  conflicts, public reads per language, linking within a language, SEO sources, agent tools,
+  audit), import (roles, preview, apply, re-import, limits, unsafe links, export) and the embed
+  (headers, framing, drafts, rate limit, the day's term); e2e on both projects for a translated
+  term and index, the translation editor, the import preview, the Term of the day block and the
+  Embed dialog.
+
+**Decisions**
+
+- The embed is an `<iframe>` page, not a script. A script would run our code on the partner's
+  page and need CORS reads and a stylesheet that can clash with theirs; an iframe runs nothing
+  of ours there, can't reach their page or a visitor's session here, and works under a strict
+  CSP. It's the only frameable route: `frame-ancestors *`, no X-Frame-Options and
+  `Cross-Origin-Resource-Policy: cross-origin` there, `SAMEORIGIN` everywhere else. The card has
+  no form or session and its links open a new tab, so framing it can't trick anyone into acting.
+- The day's term is picked on the server at `/api/glossary-today`, beside `/api/glossary-links`
+  rather than under `/api/glossary/`, where a term called "Today" would own the address.
+- Translations live in the glossary service rather than a module of their own, because the
+  linker cache, the term's publish state and the related lists are all the glossary's.
+- A name is unique within each language, not across languages, so "Churn" can be a term in
+  English and a translation's alias in French.
+- An import sends the file's text as JSON, under its own body limit (twice the file limit, for
+  the escaping), and the server reads it with the same pure reader as the browser. Import plans
+  the file again rather than trusting the preview, so a term changed in between is planned as it
+  is now.
+
+**Known gaps**
+
+- A translated page's fixed labels ("Related terms", "On this page") stay in the template's
+  language, as with answers.
+- Topics, the author and the next step link to default-language pages; only the topic chips go
+  to the translated index.
+- Old-slug redirects aren't localised: `/fr/glossary/<old>` is a 404.
+- The Glossary and Term of the day blocks and the embed read the default language.
+- The editors' `"all"` linker (`/api/glossary-links`) is the default language's, and the
+  translation editor's preview doesn't link mentions.
+- Two editors claiming the same translated name at once: the second sees a banner, not the
+  field error.
+- The translated index sorts with the `en` collation.
+- A translation's linker refreshes within the 30-second cache after its original changes.
+- `glossary-links?language=` with a catalogue language the site doesn't offer is an empty list,
+  not a 404.
+- The not-found page links to the default glossary.
+
