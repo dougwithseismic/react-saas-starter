@@ -517,12 +517,21 @@ no controls that change anything.
 
 **Sandbox forms (PRD 106).** A definition whose `settings.sandbox` is true is for trying forms out,
 like the marketing site's "Try it here" form. Its answers are stored in its own inbox like any
-form's, and the `form.submitted` event still goes out (it's analytics), but `announce` in
-`modules/forms/service.ts` stops there: no listener hears of them, so no destination (the
-newsletter's included, which is how answers reach the audience), webhook or hook does. The
-Connect tab says so on a sandbox form. Ask nothing personal in one: the read-only demo account
-can read its inbox. There's no switch for it in the builder; the site template's showcase form
-sets it (`template_form_try_it`, see [Site editor](site-editor)).
+form's, but `announce` in `modules/forms/service.ts` stops there: no `form.submitted` event (so a
+try never counts as a conversion or an experiment's goal), and no listener hears of them, so no
+destination (the newsletter's included, which is how answers reach the audience), webhook or hook
+does. The browser doesn't note a try for After a form either (`noteFormSent`). The Connect tab
+says so on a sandbox form. A sandbox always keeps only its answers (below). Ask nothing personal
+in one: the read-only demo account can read its inbox. There's no switch for it in the builder;
+the site template's showcase form sets it (`template_form_try_it`, see [Site editor](site-editor)).
+
+**Keep only its answers (PRD 106).** Settings → Keep only its answers (`settings.answersOnly`)
+stores each answer with what the form asked and the page it was sent from, and nothing about who
+sent it: no account or email, visitor id, campaign or click ids, referrer, locale, device or
+country (`formKeepsAnswersOnly`; `context` and the submit in `modules/forms/service.ts`). A
+sandbox always does, and a quiz never can, as it counts each person's tries. The site template's
+showcase forms all keep only their answers, as anyone in the read-only demo can read their
+inboxes; an email the form itself asks for (the launch checklist's) is still kept, as an answer.
 
 ### Results
 
