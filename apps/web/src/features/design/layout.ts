@@ -177,10 +177,24 @@ const unscreened = [
 ];
 
 /**
- * The app's screens a live preview can draw (part B), by group: routes at a
- * fixed address, not the design workspace itself, not those that act when
- * opened, and a layout only when it has no index of its own. A route with
- * a parameter has no one address: it's in Components instead.
+ * Whether a preview may open a route's address: a fixed one (a route with
+ * a parameter has no one address), not the design workspace itself, not
+ * one that acts when opened.
+ */
+export function previewable(path: string) {
+  return (
+    !/[$({]/.test(path) &&
+    !unscreened.includes(path) &&
+    !path.startsWith("/admin/design") &&
+    !path.startsWith("/email/") &&
+    !path.endsWith("/new")
+  );
+}
+
+/**
+ * The app's screens a live preview can draw (part B), by group: the routes
+ * a preview may open, and a layout only when it has no index of its own. A
+ * route with a parameter is in Components instead.
  */
 export function screenRoutes(records: readonly DesignRecord[]) {
   const routes = records.filter(
@@ -191,11 +205,7 @@ export function screenRoutes(records: readonly DesignRecord[]) {
   const groups = new Map<string, (DesignRecord & { path: string })[]>();
   for (const route of routes) {
     const { path } = route;
-    if (/[$({]/.test(path)) continue;
-    if (unscreened.includes(path)) continue;
-    if (path.startsWith("/admin/design") || path.startsWith("/email/"))
-      continue;
-    if (path.endsWith("/new")) continue;
+    if (!previewable(path)) continue;
     if (!path.endsWith("/") && paths.has(`${path}/`)) continue;
     const group = groups.get(route.group);
     if (group) group.push(route);

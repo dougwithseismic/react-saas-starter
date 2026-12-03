@@ -29,7 +29,8 @@ export type MapEdgeKind = (typeof mapEdgeKinds)[number];
  * Pages, and `uses` a record id whose pages are marked ("Show usage").
  *
  * The Map (part C) keeps its `scope`, which `edges` it draws, the search
- * (`q`) and the node selected on it (`node`: a record id or `site:<slug>`).
+ * (`q`), the node selected on it (`node`: a record id or `site:<slug>`),
+ * annotate mode and the note a link opened (PRD 111, part B).
  * Where nodes were moved and the zoom are a preference per admin
  * (map-store.ts), not the address.
  */
@@ -49,6 +50,9 @@ export const designSearch = z.object({
   uses: z.string().max(200).optional().catch(undefined),
   scope: z.enum(mapScopes).optional().catch(undefined),
   edges: z.enum(mapEdgeKinds).optional().catch(undefined),
+  // PRD 111, part B: annotate mode on the Map, and the note a link opened.
+  annotate: z.boolean().optional().catch(undefined),
+  note: z.uuid().optional().catch(undefined),
 });
 export type DesignSearch = z.infer<typeof designSearch>;
 

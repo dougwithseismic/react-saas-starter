@@ -9,11 +9,17 @@
  * component's variant if it was pinned on one, and the state, width and
  * theme it was pinned at. The pin snaps to the nearest component boundary
  * under the click and keeps its name and a path to find it again.
+ *
+ * Part B adds two more places to pin: an app route's screen in development
+ * (`route:/admin/users`, the design manifest's id for it), and the Map,
+ * where a pin sits on a node's card. Clear resolved archives resolved
+ * notes: they leave the panel and its counts, and nothing is deleted.
  */
 import { z } from "zod";
 import { variantIdPattern } from "./components.js";
 import {
   type DesignTaskStatus,
+  designTargetId,
   designTargetKind,
   designTargetPattern,
   designTaskIdSchema,
@@ -40,9 +46,45 @@ export const annotationLimits = {
 /** An element's path: child indexes from its state's root, `0.2.1`. */
 export const annotationPathPattern = /^(?:\d{1,4}(?:\.\d{1,4}){0,40})?$/;
 
-/** Where a note was pinned: a component's view, or compare (PRD 110). */
-export const annotationViews = ["workshop", "compare"] as const;
+/**
+ * Where a note was pinned: a component's view, compare (PRD 110), an app
+ * route's screen (`page`, in development) or the Map. A pin is drawn only
+ * where it can be found again: the workshop's and compare's frames draw the
+ * same states, so they share theirs.
+ */
+export const annotationViews = ["workshop", "compare", "page", "map"] as const;
 export type AnnotationView = (typeof annotationViews)[number];
+
+export const annotationViewLabels: Record<AnnotationView, string> = {
+  workshop: "workshop",
+  compare: "compare",
+  page: "app page",
+  map: "Map",
+};
+
+/** What each view draws a pin on: views that draw the same share pins. */
+const annotationSurfaces: Record<AnnotationView, string> = {
+  workshop: "component",
+  compare: "component",
+  page: "screen",
+  map: "map",
+};
+
+/** Whether a pin made in `pinned` is drawn in a frame of `view`. */
+export const annotationDrawnIn = (
+  pinned: AnnotationView,
+  view: AnnotationView,
+) => annotationSurfaces[pinned] === annotationSurfaces[view];
+
+/**
+ * An app route's screen as the design manifest names it: a route with a
+ * fixed address (one with a parameter can't be drawn on its own).
+ */
+const appRouteTargetPattern = /^route:\/[A-Za-z0-9_.~/-]{0,200}$/;
+export const isAppRouteTarget = (target: string) =>
+  appRouteTargetPattern.test(target);
+/** The address an app route's target draws: `route:/admin/users` → `/admin/users`. */
+export const appRoutePath: (target: string) => string = designTargetId;
 
 // A pin's element and state read whole to everyone who can see the note, a
 // read-only demo account too (PRD 114), so neither can be a sentence: what
@@ -115,9 +157,14 @@ const newPinSchema = annotationPinSchema.extend({
   state: annotationStateSchema.nullable(),
 });
 
+/** A component's view id, or an app route's (part B). */
 export const annotationTargetSchema = z
   .string()
-  .regex(designTargetPattern, "Not a component's id");
+  .max(210)
+  .refine(
+    (target) => designTargetPattern.test(target) || isAppRouteTarget(target),
+    "Not a component's or an app route's id",
+  );
 
 export const annotationCreateSchema = z.strictObject({
   component: annotationTargetSchema,
@@ -241,10 +288,28 @@ export function annotationReviewPath(note: {
 export const annotationLabel = (element: string, component: string) =>
   `${element} in ${component}`;
 
-/** A note where it was pinned, with the note open in the panel. */
-export function annotationPath(note: { id: string; component: string }) {
+/**
+ * A note where it was pinned, with the note open: in its component's (or
+ * app route's) view with the Notes panel, or on the Map with its node
+ * selected.
+ */
+export function annotationPath(note: {
+  id: string;
+  component: string;
+  view?: AnnotationView;
+}) {
+  if (note.view === "map")
+    return `/admin/design?${new URLSearchParams({ view: "map", node: note.component, note: note.id }).toString()}`;
   return `/admin/design/c/${encodeURIComponent(note.component)}?${new URLSearchParams({ panel: "notes", note: note.id }).toString()}`;
 }
+
+/**
+ * Whether Fix with agent takes a note: a design task (PRD 109) is made for
+ * a component, so a note on an app route's screen stays with the people,
+ * and the agent reads it with list_annotations.
+ */
+export const annotationFixable = (component: string) =>
+  designTargetKind(component) !== null;
 
 export const annotationSchema = z.object({
   id: z.string(),
@@ -294,7 +359,19 @@ export type AnnotationList = z.infer<typeof annotationListSchema>;
 
 export const annotationListQuerySchema = z.object({
   component: annotationTargetSchema.optional(),
+  /** Only notes pinned in this view: the Map reads its own (part B). */
+  view: z.enum(annotationViews).optional(),
 });
+
+/** Clear resolved: one component's resolved notes, or every one, archived. */
+export const annotationClearSchema = z.strictObject({
+  component: annotationTargetSchema.optional(),
+});
+export const annotationClearResultSchema = z.object({
+  /** How many resolved notes were archived. */
+  cleared: z.number().int(),
+});
+export type AnnotationClearResult = z.infer<typeof annotationClearResultSchema>;
 
 /** Fix with agent (one note) or Fix all with agent (a selection or a group). */
 export const annotationFixSchema = z.strictObject({
@@ -334,6 +411,59 @@ export const inboxSchema = z.object({
 });
 export type Inbox = z.infer<typeof inboxSchema>;
 
+/* The digest ------------------------------------------------------------ */
+
+/** What one admin's daily notes email lists, as the inbox does. */
+export type AnnotationDigestItem = { title: string; href: string };
+
+/**
+ * The daily notes email (part B): unread mentions of the admin, then notes
+ * ready to review, each with its link; null when there's nothing. `more`
+ * counts what the lists leave out.
+ */
+export function annotationDigest(
+  {
+    mentions,
+    ready,
+  }: {
+    mentions: readonly AnnotationDigestItem[];
+    ready: readonly AnnotationDigestItem[];
+  },
+  origin: string,
+): { subject: string; body: string } | null {
+  if (!mentions.length && !ready.length) return null;
+  const plural = (count: number, one: string, many: string) =>
+    `${count} ${count === 1 ? one : many}`;
+  const subject = [
+    mentions.length
+      ? plural(mentions.length, "unread mention", "unread mentions")
+      : null,
+    ready.length
+      ? plural(ready.length, "note ready to review", "notes ready to review")
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const section = (title: string, items: readonly AnnotationDigestItem[]) => {
+    if (!items.length) return [];
+    const shown = items.slice(0, annotationLimits.inbox);
+    const more = items.length - shown.length;
+    return [
+      title,
+      ...shown.map(
+        (item) => `- ${item.title}: ${new URL(item.href, origin).toString()}`,
+      ),
+      ...(more > 0 ? [`and ${more} more in Admin → Design`] : []),
+    ];
+  };
+  const body = [
+    ...section("Mentions you haven't read", mentions),
+    ...(mentions.length && ready.length ? [""] : []),
+    ...section("Ready to review", ready),
+  ].join("\n");
+  return { subject, body };
+}
+
 /* The agent's side ------------------------------------------------------ */
 
 export const annotationIdSchema = z.uuid("A note's id, from list_annotations");
@@ -342,7 +472,7 @@ export const listAnnotationsSchema = z.strictObject({
   component: annotationTargetSchema
     .optional()
     .describe(
-      "One component's notes: its view id, e.g. ui:Button or component:<id>",
+      "One component's notes: its view id, e.g. ui:Button or component:<id>, or an app route's, e.g. route:/admin/users",
     ),
   status: z
     .enum(annotationStatuses)

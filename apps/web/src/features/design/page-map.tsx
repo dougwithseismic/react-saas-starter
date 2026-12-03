@@ -12,10 +12,12 @@
  * used. Cards can be dragged; where they were put is kept per admin.
  */
 import {
+  appRoutePath,
   componentTarget,
   type DesignKind,
   type DesignPage,
   type DesignRecord,
+  isAppRouteTarget,
   isDesignComponent,
 } from "@repo/contracts";
 import {
@@ -41,6 +43,7 @@ import {
   Layers,
   LayoutGrid,
   MapPin,
+  MessageSquare,
   PenLine,
   RotateCcw,
   Sparkles,
@@ -71,7 +74,7 @@ import {
 } from "./canvas";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
-import type { DrawnPage } from "./layout";
+import { type DrawnPage, previewable } from "./layout";
 import { useAppTheme } from "./live-frame";
 import {
   ancestorsOf,
@@ -372,6 +375,21 @@ function MapView({
               <span className="max-md:sr-only">Reset layout</span>
             </Button>
           )}
+          {drawn.kind === "route" &&
+            isAppRouteTarget(drawn.route.id) &&
+            previewable(appRoutePath(drawn.route.id)) && (
+              // The screen drawn whole, with its notes (PRD 111, part B).
+              <Button asChild variant="secondary" className="shrink-0">
+                <Link
+                  to="/admin/design/c/$id"
+                  params={{ id: drawn.route.id }}
+                  search={{ panel: "notes" }}
+                >
+                  <MessageSquare />
+                  <span className="max-sm:sr-only">Screen and notes</span>
+                </Link>
+              </Button>
+            )}
           {drawn.kind === "site" && (
             <Button asChild variant="secondary" className="shrink-0">
               <Link

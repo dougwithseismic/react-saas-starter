@@ -102,6 +102,25 @@ export function commentText(
   );
 }
 
+/** A thread's first words on one line, for its pin's accessible name. */
+export function commentPreview(
+  thread: {
+    comments: readonly {
+      body: string;
+      mentions: readonly { id: string; name: string }[];
+    }[];
+  },
+  max = 60,
+): string {
+  const first = thread.comments[0];
+  if (!first) return "";
+  const text = commentText(
+    first.body,
+    new Map(first.mentions.map((each) => [each.id, each.name])),
+  ).replace(/\s+/g, " ");
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
 /**
  * The composer's text with the people picked from the autocomplete turned
  * into tokens: each "@Name" of a picked person, longest names first so

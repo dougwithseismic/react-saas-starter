@@ -3,15 +3,12 @@
  * component view, a reusable component's variants, or compare. The view
  * says which component and variant it draws and keeps annotate mode and
  * the open note in its address; this gives it the layer for each frame,
- * the notes panel, and the box a new note is typed in.
- *
- * `A` turns annotate mode on and off (not while typing), Escape drops the
- * note being written, then leaves annotate mode.
+ * the notes panel, and the box a new note is typed in (annotate mode is
+ * mode.tsx's).
  */
-import { type Annotation, isReadOnly } from "@repo/contracts";
-import { Button, cn, toast } from "@repo/ui";
+import type { Annotation } from "@repo/contracts";
+import { Button } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -20,15 +17,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
-import { sessionOptions } from "../../auth/queries";
-import { Composer } from "../../editor/comments/composer";
 import { commentPeopleOptions } from "../../editor/comments/queries";
-import { typingIn } from "../compare/state";
-import { useMediaQuery } from "../page-map";
-import { type FrameSpot, NoteLayer, type PinDraft } from "./layer";
+import { type FrameSpot, NoteLayer } from "./layer";
+import { useAnnotateMode } from "./mode";
 import { NotesPanel } from "./panel";
-import { annotationsOptions, useAnnotationActions } from "./queries";
+import { annotationsOptions } from "./queries";
 
 const noNotes: Annotation[] = [];
 
@@ -78,15 +71,21 @@ function useSeenPins() {
 export function useNotes({
   component,
   name,
+  pinning = true,
   annotating,
   noteId,
   onAnnotating,
   onNote,
   onRestore,
 }: {
-  /** The workshop's id for the component: `ui:Button`, `component:<id>`. */
+  /**
+   * The workshop's id for the component (`ui:Button`, `component:<id>`), or
+   * an app route's (`route:/admin/users`).
+   */
   component: string;
   name: string;
+  /** Whether pins can be made here (an app route's screen, in development). */
+  pinning?: boolean;
   annotating: boolean;
   noteId: string | undefined;
   onAnnotating: (on: boolean) => void;
@@ -95,14 +94,16 @@ export function useNotes({
   /** Opens a note as it was pinned: its width, state, theme and variant. */
   onRestore: (note: Annotation) => void;
 }) {
-  const session = useQuery(sessionOptions);
-  const user = session.data?.user;
-  const me = useMemo(() => (user ? { id: user.id } : null), [user]);
-  const canWrite = Boolean(user) && !isReadOnly(user?.role);
+  const mode = useAnnotateMode({
+    pinning,
+    annotating,
+    onAnnotating,
+    target: () => component,
+    onSaved: (note) => open(note),
+  });
+  const { me, canWrite, canPin, active, actions, draft } = mode;
   const list = useQuery(annotationsOptions(component));
   const people = useQuery({ ...commentPeopleOptions, enabled: canWrite });
-  const actions = useAnnotationActions();
-  const [draft, setDraft] = useState<PinDraft | null>(null);
   const seen = useSeenPins();
   const notes = list.data?.annotations ?? noNotes;
   // Numbered in the order they were pinned, so a number stays put.
@@ -115,38 +116,17 @@ export function useNotes({
       ),
     [notes],
   );
-  const active = annotating && canWrite;
-
-  const now = useRef({ active, draft, onAnnotating, canWrite });
-  now.current = { active, draft, onAnnotating, canWrite };
-  const onKey = useCallback((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
-    if (event.altKey || typingIn(event.target)) return;
-    const state = now.current;
-    if ((event.key === "a" || event.key === "A") && state.canWrite) {
-      event.preventDefault();
-      setDraft(null);
-      state.onAnnotating(!state.active);
-    } else if (event.key === "Escape" && (state.draft || state.active)) {
-      event.preventDefault();
-      if (state.draft) setDraft(null);
-      else state.onAnnotating(false);
-    }
-  }, []);
-  useEffect(() => {
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onKey]);
-  if (!active && draft) setDraft(null);
 
   // A link to a note (`?note=`) opens it as it was pinned, once.
   const restored = useRef<string | null>(null);
   const restore = useCallback(
     (note: Annotation) => {
       restored.current = note.id;
-      onRestore(note);
+      // One pinned on the Map has no frame here to go back to.
+      if (note.pin.view === "map") onNote(note.id);
+      else onRestore(note);
     },
-    [onRestore],
+    [onRestore, onNote],
   );
   const opened = notes.find((note) => note.id === noteId);
   useEffect(() => {
@@ -180,59 +160,16 @@ export function useNotes({
         annotating={active}
         name={name}
         draft={draft?.spot.key === spot.key ? draft : null}
-        onPin={setDraft}
+        onPin={mode.setDraft}
         onOpen={open}
-        onKey={onKey}
+        onKey={mode.onKey}
         register={seen.register}
       />
     );
 
-  const save = (body: string) => {
-    if (!draft) return false;
-    const { spot } = draft;
-    return actions.create
-      .mutateAsync({
-        component,
-        variant: spot.variant,
-        pin: {
-          state: draft.state,
-          width: spot.width,
-          theme: spot.theme,
-          element: draft.element,
-          x: draft.x,
-          y: draft.y,
-          frameX: draft.frameX,
-          frameY: draft.frameY,
-          view: spot.view,
-        },
-        body,
-      })
-      .then((note) => {
-        setDraft(null);
-        open(note);
-      })
-      .catch((error: Error) => {
-        toast.error(`The note didn't save: ${error.message}`);
-        throw error;
-      });
-  };
-
-  const box =
-    draft &&
-    typeof document !== "undefined" &&
-    createPortal(
-      <DraftBox
-        draft={draft}
-        people={people.data?.people ?? []}
-        me={me}
-        onSubmit={save}
-        onCancel={() => setDraft(null)}
-      />,
-      document.body,
-    );
-
   const panel = (
     <NotesPanel
+      component={component}
       notes={notes}
       counts={list.data?.counts ?? { open: 0, resolved: 0 }}
       numbers={numbers}
@@ -244,12 +181,12 @@ export function useNotes({
       actions={actions}
       pending={list.isPending}
       annotating={active}
-      onAnnotate={onAnnotating}
+      onAnnotate={canPin ? onAnnotating : undefined}
       onOpen={restore}
     />
   );
 
-  const button: ReactNode = canWrite ? (
+  const button: ReactNode = canPin ? (
     <Button
       size="sm"
       variant={active ? "tinted" : "secondary"}
@@ -265,83 +202,8 @@ export function useNotes({
   return {
     layer,
     panel,
-    box,
+    box: mode.box,
     button,
     open: list.data?.counts.open ?? 0,
   };
-}
-
-/**
- * Where a new note is typed: beside its pin, or on a phone, across the
- * bottom of the screen, within a thumb's reach.
- */
-function DraftBox({
-  draft,
-  people,
-  me,
-  onSubmit,
-  onCancel,
-}: {
-  draft: PinDraft;
-  people: { id: string; name: string; image: string | null }[];
-  me: { id: string } | null;
-  onSubmit: (body: string) => unknown;
-  onCancel: () => void;
-}) {
-  const phone = useMediaQuery("(max-width: 639px)");
-  const width = 300;
-  const style = phone
-    ? undefined
-    : {
-        left: Math.max(
-          8,
-          Math.min(draft.at.x + 16, window.innerWidth - width - 8),
-        ),
-        top: Math.max(8, Math.min(draft.at.y - 12, window.innerHeight - 200)),
-        width,
-      };
-  return (
-    <section
-      role="dialog"
-      aria-label={`New note on ${draft.element.name}`}
-      data-note-draft
-      className={cn(
-        "fixed z-50 grid gap-2 bg-panel p-2.5 shadow-popover",
-        phone
-          ? "inset-x-0 bottom-0 rounded-t-2xl pb-[max(10px,env(safe-area-inset-bottom))]"
-          : "rounded-xl ring-1 ring-(--fr-card-border)",
-      )}
-      style={style}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="truncate font-[550]">
-          On {draft.element.name}
-          <span className="text-(--fr-text-muted)">
-            {" "}
-            · {draft.state ? `${draft.state} · ` : ""}
-            {draft.spot.width} px
-          </span>
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Cancel the note"
-          className="ml-auto"
-          onClick={onCancel}
-        >
-          <X />
-        </Button>
-      </div>
-      <Composer
-        label="Note"
-        placeholder="What should change?"
-        people={people}
-        me={me}
-        autoFocus
-        submitLabel="Pin note"
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />
-    </section>
-  );
 }

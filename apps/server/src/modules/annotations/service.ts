@@ -7,6 +7,10 @@
  * (PRD 109) per note, carrying its text, component, state and width; the
  * note follows the task until a person resolves it. An agent can reply and
  * say a note is fixed, never resolve or delete one.
+ *
+ * Part B: notes on an app route's screen (`route:/admin/users`) and on the
+ * Map's cards, Clear resolved (archived, never deleted: an archived note
+ * leaves every list and count), and what the daily notes email lists.
  */
 import {
   type Annotation,
@@ -14,7 +18,9 @@ import {
   type AnnotationFixResult,
   type AnnotationList,
   type AnnotationStatus,
+  type AnnotationView,
   annotationCreateSchema,
+  annotationFixable,
   annotationLabel,
   annotationLimits,
   annotationPath,
@@ -27,6 +33,7 @@ import {
   designTaskLimits,
   type Inbox,
   isAnnotationElementLabel,
+  isAppRouteTarget,
   isOpenDesignTask,
   mentionOf,
   type PageCommentRead,
@@ -67,17 +74,24 @@ type NoteRef = Pick<CommentThreadRow, "id" | "component" | "pin">;
 const noteTitle = (thread: NoteRef) =>
   `${thread.pin?.name ?? "a component"} in Design`;
 const noteLink = (thread: NoteRef) =>
-  annotationPath({ id: thread.id, component: thread.component ?? "" });
-/** Every note on a component; a mention email links the note. */
+  annotationPath({
+    id: thread.id,
+    component: thread.component ?? "",
+    view: thread.pin?.view,
+  });
+/**
+ * Every note on a component that isn't archived; a mention email links the
+ * note. An archived note is out of reach as if it were gone.
+ */
 const notes: CommentPlace = {
-  where: isNotNull(pageCommentThreads.component),
+  where: sql`${pageCommentThreads.component} is not null and ${pageCommentThreads.archivedAt} is null`,
   title: noteTitle,
   link: noteLink,
 };
 /** One component's notes, which its open-note cap counts. */
 const notesOn = (component: string): CommentPlace => ({
   ...notes,
-  where: eq(pageCommentThreads.component, component),
+  where: sql`${notes.where} and ${pageCommentThreads.component} = ${component}`,
 });
 
 /**
@@ -239,10 +253,12 @@ export function createAnnotations(
     async list(
       viewer: CommentViewer,
       component?: string,
+      view?: AnnotationView,
     ): Promise<AnnotationList> {
-      const where = component
-        ? eq(pageCommentThreads.component, component)
-        : undefined;
+      const where = and(
+        component ? eq(pageCommentThreads.component, component) : undefined,
+        view ? sql`${pageCommentThreads.pin}->>'view' = ${view}` : undefined,
+      );
       const [annotations, counted] = await Promise.all([
         load(where, viewer),
         counts(where),
@@ -289,6 +305,16 @@ export function createAnnotations(
       if (input.variant && designTargetKind(input.component) !== "component")
         throw new HTTPException(400, {
           message: "Only a reusable component has variants to pin on",
+        });
+      // An app route is pinned on its screen or its card on the Map; a
+      // component anywhere but a screen.
+      const onRoute = isAppRouteTarget(input.component);
+      const view = input.pin.view;
+      if (onRoute ? view !== "page" && view !== "map" : view === "page")
+        throw new HTTPException(400, {
+          message: onRoute
+            ? "A note on an app route is pinned on its screen or on the Map"
+            : "Only an app route's screen is pinned as a page",
         });
       const name = await tasks.targetName(input.component);
       if (name === null)
@@ -383,6 +409,24 @@ export function createAnnotations(
     },
 
     /**
+     * Clear resolved: archives one component's resolved notes, or every
+     * one. They leave the panel and its counts; nothing is deleted.
+     */
+    async clearResolved(actor: CommentActor, component?: string) {
+      const archived = await db
+        .update(pageCommentThreads)
+        .set({ archivedAt: now(), archivedBy: actor.id })
+        .where(
+          and(
+            (component ? notesOn(component) : notes).where,
+            isNotNull(pageCommentThreads.resolvedAt),
+          ),
+        )
+        .returning({ id: pageCommentThreads.id });
+      return { cleared: archived.length };
+    },
+
+    /**
      * Fix with agent: a design task per note, carrying its text, its
      * component and the state and width it was pinned at. A note already
      * with the agent makes none; one whose task was closed gets a new one.
@@ -398,6 +442,11 @@ export function createAnnotations(
         canWrite: true,
       });
       if (asked.length !== unique.length) throw notFound();
+      if (asked.some((note) => !annotationFixable(note.component)))
+        throw new HTTPException(400, {
+          message:
+            "Fix with agent works on components. Your agent reads notes on app pages with list_annotations.",
+        });
       if (asked.some((note) => note.resolvedAt))
         throw new HTTPException(409, {
           message: "A resolved note can't go to the agent. Reopen it first.",
@@ -477,34 +526,13 @@ export function createAnnotations(
      * mentioned), each item saying where, never who.
      */
     async inbox(viewer: CommentViewer): Promise<Inbox> {
-      // Ready notes are counted from their rows: no comments to read.
       const [waiting, ready, mentions] = await Promise.all([
         tasks.waiting(),
-        rows(
-          and(
-            isNull(pageCommentThreads.resolvedAt),
-            or(
-              isNotNull(pageCommentThreads.fixedAt),
-              isNotNull(pageCommentThreads.designTaskId),
-            ),
-          ),
-        ).then(({ found, states }) =>
-          found.flatMap((row) =>
-            row.pin && statusOf(row, states) === "ready"
-              ? [{ row, pin: row.pin }]
-              : [],
-          ),
-        ),
+        readyNotes(),
         viewer.canWrite ? mentionsOf(viewer.id) : [],
       ]);
       const items: Inbox["items"] = [
-        ...ready.slice(0, annotationLimits.inbox).map(({ row, pin }) => ({
-          kind: "ready" as const,
-          id: row.id,
-          title: annotationLabel(pin.element.name, pin.name),
-          href: noteLink(row),
-          at: row.lastActivityAt.toISOString(),
-        })),
+        ...ready.slice(0, annotationLimits.inbox),
         ...mentions.slice(0, annotationLimits.inbox),
       ];
       return {
@@ -514,7 +542,38 @@ export function createAnnotations(
         items,
       };
     },
+
+    /** Notes ready to review, for the daily notes email (digest.ts). */
+    readyNotes,
+    /** One admin's unread mentions, for the daily notes email. */
+    mentionsOf,
   };
+
+  /** Notes ready to review, newest first, read from their rows: no comments. */
+  async function readyNotes(): Promise<Inbox["items"]> {
+    const { found, states } = await rows(
+      and(
+        isNull(pageCommentThreads.resolvedAt),
+        or(
+          isNotNull(pageCommentThreads.fixedAt),
+          isNotNull(pageCommentThreads.designTaskId),
+        ),
+      ),
+    );
+    return found.flatMap((row) =>
+      row.pin && statusOf(row, states) === "ready"
+        ? [
+            {
+              kind: "ready" as const,
+              id: row.id,
+              title: annotationLabel(row.pin.element.name, row.pin.name),
+              href: noteLink(row),
+              at: row.lastActivityAt.toISOString(),
+            },
+          ]
+        : [],
+    );
+  }
 
   /** Open threads, on pages or components, with an unread mention of `me`. */
   async function mentionsOf(me: string): Promise<Inbox["items"]> {
@@ -542,6 +601,7 @@ export function createAnnotations(
       .leftJoin(pages, eq(pages.id, pageCommentThreads.pageId))
       .where(
         and(
+          // Open notes only: an archived one is resolved.
           isNull(pageCommentThreads.resolvedAt),
           sql`${pageComments.authorId} is distinct from ${me}`,
           sql`position(${mentionOf(me)} in ${pageComments.body}) > 0`,

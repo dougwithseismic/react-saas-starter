@@ -729,6 +729,13 @@
       "when": 1796307762863,
       "tag": "0103_store-page-unlock",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796313727982,
+      "tag": "0104_annotation-archive",
+      "breakpoints": true
     }
   ]
 }

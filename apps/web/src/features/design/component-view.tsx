@@ -14,6 +14,7 @@ import {
   type DesignRecord,
   designKindLabels,
   designTargetId,
+  isAppRouteTarget,
 } from "@repo/contracts";
 import {
   Badge,
@@ -59,6 +60,7 @@ import { useWide } from "./inspector";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
+import { ScreenView } from "./screen-view";
 import type { WorkshopSearch } from "./search";
 import type { WorkshopEntry } from "./workshop";
 
@@ -81,11 +83,17 @@ export default function WorkshopComponentPage(): ReactNode {
   // A reusable component (PRD 78): its main and variants side by side, for
   // Explore (PRD 109). It isn't in the manifest, so that isn't read.
   const reusable = id.startsWith(componentTargetPrefix);
+  // An app route with a fixed address: its screen, with its notes (PRD 111).
+  const screen = isAppRouteTarget(id);
   // Only for where it's declared: the view doesn't wait for it.
-  const manifest = useQuery({ ...designManifestOptions, enabled: !reusable });
+  const manifest = useQuery({
+    ...designManifestOptions,
+    enabled: !reusable && !screen,
+  });
   const entry = useMemo(() => entryFor(id), [id]);
 
   if (reusable) return <VariantsView id={designTargetId(id)} />;
+  if (screen) return <ScreenView key={id} id={id} />;
   if (!entry)
     return (
       <Missing>
@@ -198,14 +206,17 @@ function ComponentView({
     name: entry.name,
     annotating: Boolean(search.annotate),
     noteId: search.note,
+    // In place: a view transition would hold the first click after it.
     onAnnotating: (on) =>
-      set(
-        {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
           annotate: on || undefined,
           ...(on && !wide ? { panel: undefined } : {}),
-        },
-        true,
-      ),
+        }),
+        replace: true,
+        viewTransition: false,
+      }),
     onNote: (note) => set({ note, panel: note ? "notes" : search.panel }, true),
     onRestore: (note) =>
       set({
