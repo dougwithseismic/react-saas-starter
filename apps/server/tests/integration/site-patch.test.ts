@@ -1574,11 +1574,9 @@ test("the header's update waits for a Get started page that can't be added", {
       [header.slug]: [pageFingerprint(old)],
       [getStarted.slug]: [pageFingerprint(getStarted)],
     },
-    // The release before had no Get started page, so it's added, not
-    // taken for one the site deleted.
-    earlier: templateVersions.earlier.filter(
-      (slug) => slug !== getStarted.slug,
-    ),
+    // The release before had no hub, so the first run adds it, whichever
+    // point the template has reached since.
+    earlier: templateVersions.earlier.filter((slug) => slug !== hub.slug),
     forms: ((tx, options) =>
       installShowcaseForms(tx, options)) satisfies Parameters<
       typeof runSitePatch
