@@ -678,6 +678,15 @@ test("admins pause, duplicate, rename, measure, test and translate overlays", {
     assert.ok(lines.includes("Total,Last 7 days,3,1,1,33.3"));
     assert.ok(lines.includes("Trigger,delay,2,,1,50.0"));
     assert.ok(lines.includes("Closed by,button,,1,,"));
+    // It's counts with no one in them, so a viewer downloads the same file
+    // (PRD 114: only an export of people is refused them).
+    const viewed = await call(
+      "GET",
+      `/api/admin/overlays/${overlay.id}/results/export?days=7`,
+      viewer.cookie,
+    );
+    assert.equal(viewed.status, 200);
+    assert.deepEqual((await viewed.text()).split("\r\n"), lines);
     const weekly = await ok<OverlayList>(
       await call("GET", "/api/admin/overlays", admin.cookie),
     );

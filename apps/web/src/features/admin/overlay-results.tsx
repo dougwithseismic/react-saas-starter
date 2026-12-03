@@ -53,6 +53,7 @@ import { sessionOptions } from "../auth/queries";
 import { count, percent, shortDay } from "../experiments/queries";
 import { FormScoresSection } from "../forms/admin/scores";
 import { PaywallReport } from "../paywalls/results";
+import { ExportLink } from "./export-link";
 import { EmptyRow, Tile } from "./list";
 import {
   DeleteOverlayDialog,
@@ -474,15 +475,12 @@ function Header({
       {overlay && (
         <>
           {!paywall && (
-            <Button variant="secondary" asChild>
-              <a
-                href={`/api/admin/overlays/${encodeURIComponent(overlay.id)}/results/export?days=${days}`}
-                download
-              >
-                <Download />
-                <span className="max-sm:sr-only">Export CSV</span>
-              </a>
-            </Button>
+            <ExportLink
+              href={`/api/admin/overlays/${encodeURIComponent(overlay.id)}/results/export?days=${days}`}
+            >
+              <Download />
+              <span className="max-sm:sr-only">Export CSV</span>
+            </ExportLink>
           )}
           {!readOnly && <PauseButton overlay={overlay} />}
           <OverlayActions

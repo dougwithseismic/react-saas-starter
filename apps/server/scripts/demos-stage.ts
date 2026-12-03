@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import {
   pageContentSchema,
+  sampleDataPrefix,
   siteTemplate,
   templateContent,
 } from "@repo/contracts";
@@ -130,6 +131,32 @@ try {
   await installSampleCourse(db, { actorId: null, at });
 
   const auth = createAuth(db, env);
+  // A just-signed-up account under a `sample_` id, with its sign-in and
+  // session moved along (their keys only cascade on delete).
+  const asSample = (from: string, name: string) =>
+    db.transaction(async (tx) => {
+      const to = `${sampleDataPrefix}user_${name}`;
+      const [row] = await tx
+        .select()
+        .from(schema.user)
+        .where(eq(schema.user.id, from));
+      if (!row) throw new Error(`No account ${from} to move`);
+      await tx
+        .update(schema.user)
+        .set({ email: `moving-${from}@example.invalid` })
+        .where(eq(schema.user.id, from));
+      await tx.insert(schema.user).values({ ...row, id: to });
+      await tx
+        .update(schema.account)
+        .set({ userId: to })
+        .where(eq(schema.account.userId, from));
+      await tx
+        .update(schema.session)
+        .set({ userId: to })
+        .where(eq(schema.session.userId, from));
+      await tx.delete(schema.user).where(eq(schema.user.id, from));
+      return to;
+    });
   const sessions: Record<string, { name: string; value: string }[]> = {};
   const ids: Record<string, string> = {};
   for (const [key, account] of Object.entries(demoAccounts)) {
@@ -143,14 +170,17 @@ try {
     if (!response.ok)
       throw new Error(`Couldn't sign up ${account.email}: ${response.status}`);
     const { user } = (await response.json()) as { user: { id: string } };
-    ids[key] = user.id;
+    // The admin is one of the demo's own people, so the demo account reads
+    // their name in full (PRD 114): their id moves to a sample one.
+    const id = key === "admin" ? await asSample(user.id, "avery") : user.id;
+    ids[key] = id;
     await db
       .update(schema.user)
       .set({
         role: key === "admin" ? "admin" : "viewer",
         emailVerified: true,
       })
-      .where(eq(schema.user.id, user.id));
+      .where(eq(schema.user.id, id));
     sessions[key] = response.headers.getSetCookie().map((cookie) => {
       const [pair = ""] = cookie.split(";");
       const at = pair.indexOf("=");

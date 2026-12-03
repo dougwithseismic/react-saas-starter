@@ -44,6 +44,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Environment } from "../../config/env.js";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
@@ -112,6 +113,40 @@ type ConfirmThen = { next?: string; open?: string | null };
 
 /** A download's link to email, and who asked for it (PRD 95). */
 export type SendDownloadInput = AudienceVisit & { slug: string; email: string };
+
+/*
+ * People as a read-only account reads them (PRD 114): a real subscriber's
+ * address masked and where they came from kept but for any address in it; a
+ * real enquiry's sender by their initials, their company the same, and what
+ * they wrote and their site hidden. The demo's own people read in full.
+ */
+function subscriberShown(row: Subscriber, privacy: Privacy): Subscriber {
+  if (privacy.shows(row.id)) return row;
+  return {
+    ...row,
+    email: privacy.email(row.email),
+    firstPage: privacy.emailsIn(row.firstPage),
+    referrer: privacy.emailsIn(row.referrer),
+    utmSource: privacy.emailsIn(row.utmSource),
+    utmMedium: privacy.emailsIn(row.utmMedium),
+    utmCampaign: privacy.emailsIn(row.utmCampaign),
+    utmTerm: privacy.emailsIn(row.utmTerm),
+    utmContent: privacy.emailsIn(row.utmContent),
+  };
+}
+
+function enquiryShown(row: Enquiry, privacy: Privacy): Enquiry {
+  if (privacy.shows(row.id)) return row;
+  return {
+    ...row,
+    name: privacy.name(row.name),
+    email: privacy.email(row.email),
+    company: privacy.name(row.company),
+    website: privacy.text(row.website),
+    message: privacy.text(row.message),
+    page: privacy.emailsIn(row.page),
+  };
+}
 
 export function createAudience(
   db: Database,
@@ -892,8 +927,12 @@ export function createAudience(
       };
     },
 
-    async subscribers(query: SubscriberListQuery) {
-      const where = subscriberFilters(query);
+    async subscribers(query: SubscriberListQuery, privacy: Privacy = fullView) {
+      // A read-only account's search matches only the demo's own people.
+      const where = and(
+        subscriberFilters(query),
+        privacy.limitsSearch(query.q) ? sampleRow(subscribers.id) : undefined,
+      );
       const [rows, [total]] = await Promise.all([
         db
           .select({ row: subscribers, downloads: downloadCount })
@@ -906,7 +945,7 @@ export function createAudience(
       ]);
       return {
         subscribers: rows.map(({ row, downloads }) =>
-          subscriberDto({ ...row, downloads }),
+          subscriberShown(subscriberDto({ ...row, downloads }), privacy),
         ),
         total: total?.n ?? 0,
         page: query.page,
@@ -972,8 +1011,11 @@ export function createAudience(
       if (row.confirmedAt) await forget(row.email);
     },
 
-    async enquiries(query: EnquiryListQuery) {
-      const where = enquiryFilters(query);
+    async enquiries(query: EnquiryListQuery, privacy: Privacy = fullView) {
+      const where = and(
+        enquiryFilters(query),
+        privacy.limitsSearch(query.q) ? sampleRow(enquiries.id) : undefined,
+      );
       const [rows, [total]] = await Promise.all([
         db
           .select()
@@ -985,7 +1027,7 @@ export function createAudience(
         db.select({ n: count() }).from(enquiries).where(where),
       ]);
       return {
-        enquiries: rows.map(enquiryDto),
+        enquiries: rows.map((row) => enquiryShown(enquiryDto(row), privacy)),
         total: total?.n ?? 0,
         page: query.page,
         pageSize: query.pageSize,
@@ -1025,14 +1067,14 @@ export function createAudience(
     },
 
     /** One enquiry, for a link to it that isn't on the list's page. */
-    async enquiry(id: string) {
+    async enquiry(id: string, privacy: Privacy = fullView) {
       const [row] = await db
         .select()
         .from(enquiries)
         .where(eq(enquiries.id, id))
         .limit(1);
       if (!row) throw new AudienceError(404, "Enquiry not found");
-      return enquiryDto(row);
+      return enquiryShown(enquiryDto(row), privacy);
     },
 
     async setEnquiryStatus(id: string, status: EnquiryStatus, adminId: string) {
@@ -1063,7 +1105,10 @@ export function createAudience(
     },
 
     /** One download with its 20 most recent requests. */
-    async download(id: string): Promise<DownloadDetail> {
+    async download(
+      id: string,
+      privacy: Privacy = fullView,
+    ): Promise<DownloadDetail> {
       const [found] = await db
         .select({ row: downloads, ...downloadStats })
         .from(downloads)
@@ -1073,6 +1118,7 @@ export function createAudience(
       const recent = await db
         .select({
           id: downloadRequests.id,
+          subscriberId: subscribers.id,
           email: subscribers.email,
           createdAt: downloadRequests.createdAt,
           sentAt: downloadRequests.sentAt,
@@ -1094,7 +1140,7 @@ export function createAudience(
         }),
         recent: recent.map((item) => ({
           id: item.id,
-          email: item.email,
+          email: privacy.email(item.email, item.id, item.subscriberId),
           createdAt: item.createdAt.toISOString(),
           sentAt: iso(item.sentAt),
           firstOpenedAt: iso(item.firstOpenedAt),

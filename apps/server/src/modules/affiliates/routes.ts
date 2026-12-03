@@ -36,6 +36,7 @@ import {
   payoutSettingsSchema,
   programOverviewSchema,
   publicProgramSchema,
+  readOnlyMessage,
   recordPayoutSchema,
   referralVisitResultSchema,
   referralVisitSchema,
@@ -48,12 +49,14 @@ import {
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import type { Auth } from "../auth/auth.js";
 import { type AdminActor, type AdminEnv, adminAccess } from "./access.js";
+import { actorPrivacy, affiliateView } from "./privacy.js";
 import { referralCookie } from "./referrals.js";
 import type { Affiliates } from "./service.js";
 
@@ -102,6 +105,10 @@ function invalid<E extends { Variables: { requestId: string } }>(): Hook<
       );
   };
 }
+
+// What the caller sees of people: masked for a read-only account.
+const view = (c: Context<AdminEnv>) =>
+  affiliateView(actorPrivacy(c.get("actor")));
 
 function adminId(actor: AdminActor) {
   // Write routes refuse the token before the handler runs.
@@ -565,9 +572,11 @@ export function affiliateRoutes(
       async (c) =>
         c.json(
           {
-            affiliates: await affiliates.affiliates({
-              groupId: c.req.valid("query").group,
-            }),
+            affiliates: view(c).affiliates(
+              await affiliates.affiliates({
+                groupId: c.req.valid("query").group,
+              }),
+            ),
           },
           200,
         ),
@@ -588,7 +597,8 @@ export function affiliateRoutes(
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await affiliates.programOverview(), 200),
+      async (c) =>
+        c.json(view(c).overview(await affiliates.programOverview()), 200),
     )
     .openapi(
       createRoute({
@@ -608,7 +618,12 @@ export function affiliateRoutes(
         },
       }),
       async (c) =>
-        c.json({ flags: await affiliates.flags(c.req.valid("query")) }, 200),
+        c.json(
+          {
+            flags: view(c).flags(await affiliates.flags(c.req.valid("query"))),
+          },
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -663,9 +678,11 @@ export function affiliateRoutes(
       async (c) =>
         c.json(
           {
-            applications: await affiliates.applications({
-              groupId: c.req.valid("query").group,
-            }),
+            applications: view(c).affiliates(
+              await affiliates.applications({
+                groupId: c.req.valid("query").group,
+              }),
+            ),
           },
           200,
         ),
@@ -733,7 +750,12 @@ export function affiliateRoutes(
         },
       }),
       async (c) =>
-        c.json(await affiliates.groupDetail(c.req.valid("param").groupId), 200),
+        c.json(
+          view(c).group(
+            await affiliates.groupDetail(c.req.valid("param").groupId),
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -838,7 +860,8 @@ export function affiliateRoutes(
           ...adminErrors,
         },
       }),
-      async (c) => c.json({ invites: await affiliates.invites() }, 200),
+      async (c) =>
+        c.json({ invites: view(c).invites(await affiliates.invites()) }, 200),
     )
     .openapi(
       createRoute({
@@ -913,7 +936,12 @@ export function affiliateRoutes(
         },
       }),
       async (c) =>
-        c.json(await affiliates.statement(c.req.valid("param").month), 200),
+        c.json(
+          view(c).statement(
+            await affiliates.statement(c.req.valid("param").month),
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -962,8 +990,19 @@ export function affiliateRoutes(
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(await affiliates.commissions(c.req.valid("query")), 200),
+      async (c) => {
+        const query = c.req.valid("query");
+        const privacy = actorPrivacy(c.get("actor"));
+        return c.json(
+          affiliateView(privacy).commissions(
+            await affiliates.commissions({
+              ...query,
+              sampleOnly: privacy.limitsSearch(query.q),
+            }),
+          ),
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({
@@ -1015,7 +1054,11 @@ export function affiliateRoutes(
       }),
       async (c) =>
         c.json(
-          { payouts: await affiliates.payouts(c.req.valid("query").month) },
+          {
+            payouts: view(c).payouts(
+              await affiliates.payouts(c.req.valid("query").month),
+            ),
+          },
           200,
         ),
     )
@@ -1101,11 +1144,12 @@ export function affiliateRoutes(
         },
       }),
       async (c) => {
+        const { affiliateId } = c.req.valid("param");
+        // Where someone is paid is theirs alone (PRD 114).
+        if (!actorPrivacy(c.get("actor")).shows(affiliateId))
+          throw new HTTPException(403, { message: readOnlyMessage });
         c.header("cache-control", "no-store");
-        return c.json(
-          await affiliates.payoutDetails(c.req.valid("param").affiliateId),
-          200,
-        );
+        return c.json(await affiliates.payoutDetails(affiliateId), 200);
       },
     )
     .openapi(
@@ -1401,7 +1445,9 @@ export function affiliateRoutes(
       }),
       async (c) =>
         c.json(
-          await affiliates.affiliateDetail(c.req.valid("param").affiliateId),
+          view(c).detail(
+            await affiliates.affiliateDetail(c.req.valid("param").affiliateId),
+          ),
           200,
         ),
     );

@@ -1023,7 +1023,8 @@ priority order. The card's Results link, its Pause/Resume button and the menu
   empty or has a split test already (`overlay.test_created`; the experiment's own history has
   it too);
 - `GET .../results?days=7|30|90` and `.../results/export` (CSV, `overlayResultsCsv`): see the
-  results page below.
+  results page below. The CSV is counts with no one in it, so viewers download it too
+  (`csvExports.content`, PRD 114).
 
 Every write is admin only and audited; viewers see the cards, the results and a menu with Open
 in the editor, See results and Copy link only.
@@ -2450,6 +2451,9 @@ publish with it), versions and restore (the newest 100, in `site_component_versi
 presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`; 404
 once the component is deleted), and delete. Names are unique among components not deleted
 (a partial unique index on `lower(name)`; two creates racing for one name get 201 and 409).
+A read-only account (PRD 114) reads every one of these with who edited, published or has it open
+to initials (`maskedJson` with `privacy.who`), and `list_components` and `get_component` are
+`demo: "content"` tools for the same reason.
 
 - **Draft saves keep what an undo needs.** A patch never drops props or variant overrides
   whose layer is gone from the main: an undo, or a cut and paste on the main's own canvas (which

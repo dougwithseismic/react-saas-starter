@@ -60,6 +60,7 @@ import { APIError } from "better-auth/api";
 import { HTTPException } from "hono/http-exception";
 import pino from "pino";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import { maskEmailsIn } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { EventStore } from "../analytics/store.js";
 import type {
@@ -743,7 +744,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       id: row.id,
       guard: row.guard as GuardName,
       outcome: row.outcome as GuardRun["outcome"],
-      message: row.message,
+      // Viewers (PRD 114): a guard's message can name who it stopped.
+      message: full || !row.message ? row.message : maskEmailsIn(row.message),
       error: full ? row.error : null,
       input: full ? (row.input as Record<string, unknown> | null) : null,
       durationMs: row.durationMs,
@@ -1289,7 +1291,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             .where(eq(runs.eventId, eventId))
             .orderBy(asc(runs.createdAt), asc(runs.id)),
           log.deliveries(eventId, full),
-          log.automations(eventId),
+          log.automations(eventId, full),
           replayPlan(db, event),
         ]);
       const tries = hookRows.length

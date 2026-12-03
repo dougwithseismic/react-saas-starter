@@ -1,5 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type Annotation,
+  type AnnotationList,
   annotationCreateSchema,
   annotationFixResultSchema,
   annotationFixSchema,
@@ -13,6 +15,7 @@ import {
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson, type Privacy } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -21,6 +24,7 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import { commenterShown, commentShown } from "../pages/comment-routes.js";
 import type { Annotations } from "./service.js";
 
 /*
@@ -42,6 +46,22 @@ const adminErrors = {
 const noteParams = z.object({ noteId: z.uuid() });
 const commentParams = noteParams.extend({ commentId: z.uuid() });
 
+/**
+ * A note as the read-only demo account reads it (PRD 114), as a page's
+ * comments read: who wrote, was mentioned and resolved it by their
+ * initials and no avatar, and what a real person wrote hidden, with the
+ * agent's word on its task, which can quote it. Where it's pinned and its
+ * status read whole.
+ */
+function annotationShown(note: Annotation, privacy: Privacy): Annotation {
+  return {
+    ...note,
+    resolvedBy: commenterShown(note.resolvedBy, privacy),
+    comments: note.comments.map((comment) => commentShown(comment, privacy)),
+    task: note.task && { ...note.task, note: privacy.text(note.task.note) },
+  };
+}
+
 /** Note writes change nothing visitors see, so they keep the page cache. */
 export const annotationPaths = /^\/api\/admin\/design\/annotations(\/|$)/;
 
@@ -60,6 +80,17 @@ export function annotationRoutes(auth: Auth, annotations: Annotations) {
   app.use("/admin/design/annotations", ...guard);
   app.use("/admin/design/annotations/*", ...guard);
   app.use("/admin/design/inbox", ...guard);
+  // The inbox says where, never who, and a viewer is never mentioned (it
+  // can't be), so only the notes are masked.
+  app.use(
+    "/admin/design/annotations",
+    maskedJson((list: AnnotationList, privacy) => ({
+      ...list,
+      annotations: list.annotations.map((note) =>
+        annotationShown(note, privacy),
+      ),
+    })),
+  );
   const actor = (c: {
     get(key: "session"): AppEnv["Variables"]["session"];
   }) => {

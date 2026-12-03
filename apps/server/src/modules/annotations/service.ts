@@ -22,9 +22,11 @@ import {
   annotationStatus,
   breakpointMax,
   commentText,
+  designTargetId,
   designTargetKind,
   designTaskLimits,
   type Inbox,
+  isAnnotationElementLabel,
   isOpenDesignTask,
   mentionOf,
   type PageCommentRead,
@@ -77,6 +79,21 @@ const notesOn = (component: string): CommentPlace => ({
   ...notes,
   where: eq(pageCommentThreads.component, component),
 });
+
+/**
+ * A pin's element is named as the app names one (see
+ * isAnnotationElementLabel), or after the component when the pin is on the
+ * whole of it: its name, or its code's (`PricingPlans`), as the workshop
+ * calls it.
+ */
+function namedRight(element: string, component: string, name: string) {
+  const id = designTargetId(component);
+  const own = [name, id.slice(id.lastIndexOf(".") + 1), "Component"];
+  return (
+    isAnnotationElementLabel(element) ||
+    own.some((each) => each.slice(0, 80).trim() === element)
+  );
+}
 
 /** The breakpoint a width draws at, as page comments keep it. */
 const breakpointOf = (width: number) =>
@@ -279,6 +296,11 @@ export function createAnnotations(
           message: "There's no such component to pin a note on",
         });
       const { pin } = input;
+      if (!namedRight(pin.element.name, input.component, name))
+        throw new HTTPException(400, {
+          message:
+            "Name the element as the app does (Button, Menu item) or after its component",
+        });
       const thread = await comments.threads.start(
         notesOn(input.component),
         actor,

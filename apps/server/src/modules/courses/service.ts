@@ -85,6 +85,7 @@ import {
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { EventStore } from "../analytics/store.js";
 import type {
@@ -2570,6 +2571,7 @@ export function createCourses(
     async students(
       courseId: string,
       query: CourseStudentsQuery = {},
+      privacy: Privacy = fullView,
     ): Promise<CourseStudents> {
       await rowById(courseId);
       const filters: SQL[] = [eq(courseEnrolments.courseId, courseId)];
@@ -2578,6 +2580,14 @@ export function createCourses(
         filters.push(
           or(ilike(users.name, term), ilike(users.email, term)) as SQL,
         );
+        // A read-only account's search matches only the demo's students.
+        if (privacy.limitsSearch(query.q))
+          filters.push(
+            or(
+              sampleRow(courseEnrolments.id),
+              sampleRow(courseEnrolments.userId),
+            ) as SQL,
+          );
       }
       if (query.cohort === "none")
         filters.push(isNull(courseEnrolments.cohortId));
@@ -2669,8 +2679,8 @@ export function createCourses(
         students: rows.map(({ enrolment, name, email, certificate }) => ({
           enrolmentId: enrolment.id,
           userId: enrolment.userId,
-          name,
-          email,
+          name: privacy.name(name, enrolment.id, enrolment.userId),
+          email: privacy.email(email, enrolment.id, enrolment.userId),
           source: enrolment.source as EnrolmentSource,
           cohortId: enrolment.cohortId,
           enrolledAt: enrolment.createdAt.toISOString(),

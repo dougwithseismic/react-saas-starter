@@ -1,11 +1,24 @@
-import { isReadOnly, readOnlyMessage } from "@repo/contracts";
+import {
+  exportsPeople,
+  isReadOnly,
+  isSampleData,
+  readOnlyMessage,
+} from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
+import {
+  hiddenInDemo,
+  maskEmail,
+  type Privacy,
+  privacyFor,
+} from "../lib/demo-privacy.js";
 import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+// Requests whose JSON answer a read-only account gets masked.
+const answered = new Set(["GET", "POST"]);
 
 // Writes a read-only account may still make. None changes stored data:
 // signing in and out, choosing the active organisation (session state),
@@ -36,17 +49,161 @@ const allowed = [
   /^\/api\/agent\/tools\/[^/]+$/,
 ];
 
-/** Refuses every other write from a read-only account ("viewer"). */
+// Reads a read-only account may not make (PRD 114): the exports that carry
+// people's details whole (`csvExports.people` in the contracts; an export of
+// content, like the glossary, is a read like any other), and the files
+// visitors send with a form. Every other read masks real people for them
+// instead.
+const formFile = /^\/api\/admin\/forms\/[^/]+\/files\/[^/]+$/;
+const refusedRead = (path: string) =>
+  exportsPeople(path) || formFile.test(path);
+
+/**
+ * Refuses every other write from a read-only account ("viewer"), and the
+ * reads above.
+ */
 export function readOnlyAccounts(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    if (safeMethods.has(c.req.method) || !c.req.header("cookie")) return next();
+    if (!c.req.header("cookie")) return next();
     const path = c.req.path;
-    if (allowed.some((pattern) => pattern.test(path))) return next();
+    if (safeMethods.has(c.req.method)) {
+      if (!refusedRead(path)) return next();
+    } else if (allowed.some((pattern) => pattern.test(path))) return next();
     const session = await requestSession(c, auth);
     if (!isReadOnly(session?.user.role)) return next();
     // Better Auth's client reads `message` from the top level.
     if (path.startsWith("/api/auth/"))
       return c.json({ code: "READ_ONLY", message: readOnlyMessage }, 403);
     throw new HTTPException(403, { message: readOnlyMessage });
+  });
+}
+
+/**
+ * The shared demo login's signed-in devices (PRD 114): every visitor who
+ * uses it adds a session, so the list Better Auth answers with holds other
+ * people's addresses and browsers. A read-only account gets only the
+ * session it's using. Better Auth still answers; this only narrows what
+ * comes back.
+ */
+export function readOnlySessions(auth: Auth) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    await next();
+    if (c.req.method !== "GET" || c.res.status !== 200) return;
+    const session = await requestSession(c, auth);
+    if (!session || !isReadOnly(session.user.role)) return;
+    const listed = (await c.res.json()) as { id?: string }[];
+    const headers = new Headers(c.res.headers);
+    headers.delete("content-length");
+    c.res = new Response(
+      JSON.stringify(
+        Array.isArray(listed)
+          ? listed.filter((each) => each.id === session.session.id)
+          : [],
+      ),
+      { status: 200, headers },
+    );
+  });
+}
+
+/**
+ * One of Better Auth's organisation or admin answers as a read-only account
+ * reads it (PRD 114), masked the way the admin panel masks the same rows:
+ * other people's names become initials and their addresses are masked, an
+ * organisation that isn't the demo's reads by its initials, and a ban
+ * reason or an organisation's metadata is hidden. Sample rows and the
+ * viewer itself read whole, and so does an invitation to the viewer's own
+ * address.
+ */
+export function maskedAuthRead(
+  value: unknown,
+  privacy: Privacy,
+  ownEmail: string,
+): unknown {
+  if (Array.isArray(value))
+    return value.map((item) => maskedAuthRead(item, privacy, ownEmail));
+  if (typeof value === "string") return privacy.emailsIn(value);
+  if (!value || typeof value !== "object") return value;
+  const row = value as Record<string, unknown>;
+  const id = typeof row.id === "string" ? row.id : null;
+  const of = (key: string) =>
+    typeof row[key] === "string" ? (row[key] as string) : null;
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(row)) {
+    // Free-form JSON its owner fills: hidden whole, keys and all.
+    if (key === "metadata") {
+      out[key] =
+        item === null || item === undefined || item === "" || privacy.shows(id)
+          ? item
+          : hiddenInDemo;
+      continue;
+    }
+    if (typeof item !== "string") {
+      out[key] = maskedAuthRead(item, privacy, ownEmail);
+      continue;
+    }
+    switch (key) {
+      case "email":
+        // An invitation's address is the invitee's, not its own id's.
+        out[key] =
+          "inviterId" in row
+            ? isSampleData(id) || item.toLowerCase() === ownEmail.toLowerCase()
+              ? item
+              : maskEmail(item)
+            : privacy.email(item, id);
+        break;
+      case "name":
+        out[key] = privacy.name(item, id);
+        break;
+      case "slug":
+        out[key] = privacy.email(item, id);
+        break;
+      case "image":
+      case "logo":
+        out[key] = privacy.shows(id) ? item : null;
+        break;
+      case "banReason":
+        out[key] = privacy.text(item, id);
+        break;
+      case "inviterEmail":
+        out[key] = privacy.email(item, of("inviterId"));
+        break;
+      case "organizationName":
+        out[key] = privacy.name(item, of("organizationId"));
+        break;
+      case "organizationSlug":
+        out[key] = privacy.email(item, of("organizationId"));
+        break;
+      default:
+        out[key] = privacy.emailsIn(item);
+    }
+  }
+  return out;
+}
+
+/**
+ * Better Auth's organisation and admin answers for a read-only account
+ * (PRD 114): its members, invitations and organisations hold real people.
+ * Better Auth still answers and decides who may read what; this only masks
+ * what comes back. That covers the writes a read-only account may make
+ * here too (`allowed` above): choosing the active organisation answers
+ * with the organisation.
+ */
+export function readOnlyAuthReads(auth: Auth) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    await next();
+    if (!answered.has(c.req.method) || c.res.status !== 200) return;
+    if (!c.res.headers.get("content-type")?.includes("application/json"))
+      return;
+    const session = await requestSession(c, auth);
+    if (!session || !isReadOnly(session.user.role)) return;
+    const body = await c.res.json();
+    const headers = new Headers(c.res.headers);
+    headers.delete("content-length");
+    c.res = new Response(
+      JSON.stringify(
+        maskedAuthRead(body, privacyFor(session.user), session.user.email),
+      ),
+      { status: 200, headers },
+    );
   });
 }

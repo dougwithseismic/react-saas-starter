@@ -146,6 +146,7 @@ export function overlayTools({
       audience: "admin",
       input: z.object({}).strict(),
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const list = await service().list();
         return {

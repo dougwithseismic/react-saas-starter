@@ -11,6 +11,7 @@ import {
   componentVariantSide,
   designTaskCreateSchema,
   designTaskPrompt,
+  isAnnotationElementLabel,
   markAnnotationFixedSchema,
 } from "@repo/contracts";
 
@@ -131,6 +132,9 @@ test("a note takes a component's id, a pin in range and nothing more", () => {
     { ...ok, pin: { ...pin, x: 1.5 } },
     { ...ok, pin: { ...pin, element: { name: "Button", path: "a.b" } } },
     { ...ok, pin: { ...pin, element: { name: "", path: "" } } },
+    { ...ok, pin: { ...pin, state: "Ask Margot" } },
+    { ...ok, pin: { ...pin, state: "margot07700900461" } },
+    { ...ok, pin: { ...pin, state: "" } },
     { ...ok, pin: { ...pin, extra: true } },
     { ...ok, variant: "../x" },
     { ...ok, body: "" },
@@ -148,6 +152,50 @@ test("a note takes a component's id, a pin in range and nothing more", () => {
       .success,
     false,
   );
+});
+
+test("a pin's element and state are named as the app names them, never in a person's words", () => {
+  for (const name of [
+    "Button",
+    "Menu item",
+    "Price card",
+    "Card header",
+    "Hover:bg card",
+    "H1",
+  ])
+    assert.ok(isAnnotationElementLabel(name), name);
+  for (const name of [
+    "Margot Quillfeather",
+    "margot",
+    "Ask margot@fernmail.example",
+    "Call 07700 900461",
+    "Call  me",
+    "PricingPlans",
+  ])
+    assert.equal(isAnnotationElementLabel(name), false, name);
+  const pin = (state: string | null) => ({
+    component: "ui:Button",
+    pin: {
+      state,
+      width: 390,
+      theme: "light",
+      element: { name: "Button", path: "0" },
+      x: 0,
+      y: 0,
+      frameX: 0,
+      frameY: 0,
+      view: "workshop",
+    },
+    body: "x",
+  });
+  for (const state of [null, "default", "hover", "readOnly", "danger-solid"])
+    assert.ok(annotationCreateSchema.safeParse(pin(state)).success, `${state}`);
+  for (const state of ["Ask Margot", "07700900461", "a07700900461", "-x", ""])
+    assert.equal(
+      annotationCreateSchema.safeParse(pin(state)).success,
+      false,
+      state,
+    );
 });
 
 test("only a note makes a fix task; its prompt points the agent at the note", () => {

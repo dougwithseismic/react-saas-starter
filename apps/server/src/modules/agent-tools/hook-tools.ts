@@ -58,6 +58,7 @@ export function hookTools({
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return {
           events: appEventNames.map((name) => ({
@@ -81,6 +82,7 @@ export function hookTools({
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler(_input, { session }) {
         const overview = await hooks().overview(session.user.role === "admin");
         return {
@@ -116,6 +118,7 @@ export function hookTools({
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return {
           ...(await hooks().jobs.overview()),

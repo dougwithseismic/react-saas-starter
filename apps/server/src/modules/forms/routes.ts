@@ -24,6 +24,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -502,6 +503,7 @@ export function formRoutes(
             await forms.submissions(
               c.req.valid("param").formId,
               c.req.valid("query"),
+              privacyOf(c),
             ),
             200,
           ),
@@ -616,7 +618,10 @@ export function formRoutes(
         }),
         async (c) => {
           const { formId, submissionId } = c.req.valid("param");
-          return c.json(await forms.submission(formId, submissionId), 200);
+          return c.json(
+            await forms.submission(formId, submissionId, privacyOf(c)),
+            200,
+          );
         },
       )
       .openapi(
@@ -694,11 +699,13 @@ export function formRoutes(
         }),
         async (c) => {
           const query = c.req.valid("query");
+          const { formId } = c.req.valid("param");
           return c.json(
             await forms.scores(
-              c.req.valid("param").formId,
+              formId,
               analyticsWindowSchema.parse(query.days),
               query.overlay,
+              privacyOf(c),
             ),
             200,
           );

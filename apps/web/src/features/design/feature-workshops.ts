@@ -12,6 +12,7 @@
  * .test.tsx fails when one has neither.
  */
 import type { Workshop } from "@repo/ui/workshop";
+import adminExportLink from "../admin/export-link.workshop";
 import adminList from "../admin/list.workshop";
 import adminPageTranslations from "../admin/page-translations.workshop";
 import affiliatesLinks from "../affiliates/links.workshop";
@@ -28,6 +29,7 @@ import storeCartPreviewLabel from "../store/cart/preview-label.workshop";
 
 /** Each workshop file's entries, by its component file's path under features/. */
 export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
+  "admin/export-link": adminExportLink,
   "admin/list": adminList,
   "admin/page-translations": adminPageTranslations,
   "affiliates/links": affiliatesLinks,

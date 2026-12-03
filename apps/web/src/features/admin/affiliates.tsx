@@ -37,6 +37,7 @@ import {
 import { CommissionsTab } from "./affiliate-commissions";
 import { GroupsTab, InvitesTab } from "./affiliate-groups";
 import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
+import { ExportLink } from "./export-link";
 import { LoadedGroupSelect } from "./group-select";
 import { type AdminTab, adminTabs, affiliateAdminSearch } from "./search";
 
@@ -372,13 +373,12 @@ function Statement({ month, selected }: { month: string; selected?: string }) {
                 }}
               />
             </label>
-            <a
+            <ExportLink
               className="button secondary"
               href={`${statementPath(month)}/export`}
-              download
             >
               Download CSV
-            </a>
+            </ExportLink>
           </div>
           <p className="helper">
             Owed is commission approved by the end of the month and not yet

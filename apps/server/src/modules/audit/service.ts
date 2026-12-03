@@ -11,6 +11,7 @@ import {
   communityExcerpt,
   type DesignTaskPreset,
   designTaskPresetLabels,
+  isSampleData,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -30,7 +31,9 @@ import {
   or,
   type SQL,
   schema,
+  sql,
 } from "@repo/db";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 
 export type AuditRecord = {
@@ -478,6 +481,106 @@ export function createAudit(
     if (query.action) filters.push(eq(auditLog.action, query.action));
     return and(...filters);
   }
+  // Targets labelled by a person's (or their workspace's) name or email.
+  const personTargets = new Set<string>([
+    "user",
+    "organization",
+    "member",
+    "invitation",
+    "session",
+    "affiliate",
+    "affiliate_flag",
+    "affiliate_invite",
+    "subscriber",
+    "enquiry",
+    "suppression",
+  ]);
+  // Site content only an admin changes: its details are the content (a
+  // page's slug, a space's name, a redirect's paths), which a viewer reads
+  // anyway. Every rule that anyone may trigger targets a person instead.
+  const contentTargets = new Set<string>([
+    "page",
+    "component",
+    "experiment",
+    "answer",
+    "author",
+    "topic",
+    "glossary_term",
+    // What was asked of the agent and how it went (PRD 109).
+    "design_task",
+    "webhook",
+    "form",
+    "media",
+    "automation",
+    "product",
+    "category",
+    "course",
+    "lesson",
+    "cohort",
+    "discount",
+    "download",
+    "newsletter_post",
+    "feed",
+    "community_space",
+    "community_group",
+    "affiliate_group",
+  ] satisfies AuditTargetType[]);
+  // A comment on a page is what someone wrote, not the page's content.
+  const commentAction = /^page\.comment_/;
+  /**
+   * An entry as a read-only account sees it (PRD 114): the actor's email,
+   * the target's id (a suppression's is its address) and label, and the
+   * address and browser masked, unless the entry or its target is the demo
+   * seed's (or the viewer's own). Its details, summarised from whatever the
+   * request sent, keep only ids, numbers, codes and masked emails and
+   * names, but an admin's change to site content keeps its content, with
+   * only emails and people's names masked.
+   */
+  function shown<
+    E extends {
+      id: string;
+      action: string;
+      actorId: string | null;
+      actorEmail: string;
+      targetType: string | null;
+      targetId: string | null;
+      targetLabel: string | null;
+      details: unknown;
+      ipAddress: string | null;
+      userAgent: string | null;
+      organizationId?: string | null;
+    },
+  >(entry: E, privacy: Privacy): E {
+    // The demo seed's own entries (its audit tour) read whole.
+    if (!privacy.masks || isSampleData(entry.id)) return entry;
+    // Sample by the target itself, not the workspace it's in.
+    const target = entry.targetId;
+    const label = entry.targetLabel;
+    return {
+      ...entry,
+      // "Stripe" and the like stay; an address is masked.
+      actorId: privacy.emailsIn(entry.actorId, entry.actorId),
+      actorEmail: privacy.emailsIn(entry.actorEmail, entry.actorId),
+      targetId: privacy.emailsIn(entry.targetId, target),
+      targetLabel:
+        entry.targetType === "community_post"
+          ? privacy.text(label, target)
+          : personTargets.has(entry.targetType ?? "")
+            ? privacy.name(label, target)
+            : privacy.emailsIn(label, target),
+      // An admin's content change, not one in a workspace (a buyer's
+      // agent tool writes there).
+      details:
+        contentTargets.has(entry.targetType ?? "") &&
+        !entry.organizationId &&
+        !commentAction.test(entry.action)
+          ? privacy.people(entry.details, target)
+          : privacy.details(entry.details, target),
+      ipAddress: privacy.drop(entry.ipAddress, entry.actorId),
+      userAgent: privacy.drop(entry.userAgent, entry.actorId),
+    };
+  }
+
   const workspaceColumns = {
     id: auditLog.id,
     createdAt: auditLog.createdAt,
@@ -510,7 +613,11 @@ export function createAudit(
     },
 
     /** An organisation's own log, newest first, a page at a time. */
-    async workspace(organizationId: string, query: WorkspaceAuditQuery) {
+    async workspace(
+      organizationId: string,
+      query: WorkspaceAuditQuery,
+      privacy: Privacy = fullView,
+    ) {
       const where = workspaceWhere(organizationId, query);
       const [rows, [total], actors] = await Promise.all([
         db
@@ -532,16 +639,22 @@ export function createAudit(
           .orderBy(auditLog.actorId, desc(auditLog.createdAt)),
       ]);
       return {
-        entries: rows.map(
-          (row): WorkspaceAuditEntry => ({
-            ...row,
-            createdAt: row.createdAt.toISOString(),
-          }),
-        ),
+        entries: rows.map((row): WorkspaceAuditEntry => {
+          const { organizationId: _, ...entry } = shown(
+            { ...row, organizationId, createdAt: row.createdAt.toISOString() },
+            privacy,
+          );
+          return entry;
+        }),
         total: total?.n ?? 0,
         page: query.page,
         pageSize: workspaceAuditPageSize,
-        actors: actors.sort((a, b) => a.email.localeCompare(b.email)),
+        actors: actors
+          .sort((a, b) => a.email.localeCompare(b.email))
+          .map((actor) => ({
+            ...actor,
+            email: privacy.emailsIn(actor.email, actor.id),
+          })),
       };
     },
 
@@ -603,18 +716,36 @@ export function createAudit(
       }
     },
 
-    /** Newest first. `reveal` is false for read-only accounts. */
+    /**
+     * Newest first. `reveal` is false for read-only accounts, which see
+     * real people masked (`privacy`).
+     */
     async list(
       query: AuditListQuery,
-      { reveal = true }: { reveal?: boolean } = {},
+      {
+        reveal = true,
+        privacy = fullView,
+      }: { reveal?: boolean; privacy?: Privacy } = {},
     ) {
       const filters: SQL[] = [];
       if (query.q) {
         const term = contains(query.q);
+        // A viewer's search matches an actor's address or a target's id
+        // and label only where they read whole, the demo seed's, so it
+        // can't find a real person's name by its count (PRD 114).
+        const limited = privacy.limitsSearch(query.q);
         const match = or(
-          ilike(auditLog.actorEmail, term),
-          ilike(auditLog.targetLabel, term),
-          ilike(auditLog.targetId, term),
+          and(
+            limited ? sampleRow(auditLog.actorId) : undefined,
+            ilike(auditLog.actorEmail, term),
+          ),
+          and(
+            limited ? sampleRow(auditLog.targetId) : undefined,
+            or(
+              ilike(auditLog.targetLabel, term),
+              ilike(auditLog.targetId, term),
+            ),
+          ),
           ilike(auditLog.action, term),
         );
         if (match) filters.push(match);
@@ -624,6 +755,14 @@ export function createAudit(
         filters.push(eq(auditLog.targetType, query.targetType));
       if (query.targetId) filters.push(eq(auditLog.targetId, query.targetId));
       if (query.actorId) filters.push(eq(auditLog.actorId, query.actorId));
+      // For a viewer, a target or actor that isn't the demo's (or its own)
+      // matches nothing, so a count can't tell whether someone's address
+      // was ever suppressed or removed (PRD 114).
+      if (
+        (query.targetId && !privacy.shows(query.targetId)) ||
+        (query.actorId && !privacy.shows(query.actorId))
+      )
+        filters.push(sql`false`);
       const where = filters.length ? and(...filters) : undefined;
       const [rows, [total]] = await Promise.all([
         db
@@ -637,12 +776,16 @@ export function createAudit(
       ]);
       return {
         entries: rows.map(
-          (row): AuditEntry => ({
-            ...row,
-            createdAt: row.createdAt.toISOString(),
-            ipAddress: reveal ? row.ipAddress : null,
-            userAgent: reveal ? row.userAgent : null,
-          }),
+          (row): AuditEntry =>
+            shown(
+              {
+                ...row,
+                createdAt: row.createdAt.toISOString(),
+                ipAddress: reveal ? row.ipAddress : null,
+                userAgent: reveal ? row.userAgent : null,
+              },
+              privacy,
+            ),
         ),
         total: total?.n ?? 0,
         page: query.page,

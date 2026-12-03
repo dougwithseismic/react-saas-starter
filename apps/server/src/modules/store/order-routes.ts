@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -23,6 +24,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import type { Auth } from "../auth/auth.js";
 import type { OrderAdmin } from "./order-admin.js";
+import { orderRowShown, orderShown } from "./privacy.js";
 
 const tags = ["Store"];
 const orderParams = z.object({ orderId: z.string().min(1).max(100) });
@@ -77,7 +79,21 @@ export function orderRoutes(auth: Auth, orders: OrderAdmin) {
             403: adminErrors[403],
           },
         }),
-        async (c) => c.json(await orders.list(c.req.valid("query")), 200),
+        async (c) => {
+          const privacy = privacyOf(c);
+          const query = c.req.valid("query");
+          const list = await orders.list({
+            ...query,
+            sampleOnly: privacy.limitsSearch(query.q),
+          });
+          return c.json(
+            {
+              ...list,
+              items: list.items.map((row) => orderRowShown(row, privacy)),
+            },
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({
@@ -96,7 +112,13 @@ export function orderRoutes(auth: Auth, orders: OrderAdmin) {
           },
         }),
         async (c) =>
-          c.json(await orders.get(c.req.valid("param").orderId), 200),
+          c.json(
+            orderShown(
+              await orders.get(c.req.valid("param").orderId),
+              privacyOf(c),
+            ),
+            200,
+          ),
       )
       .openapi(
         createRoute({

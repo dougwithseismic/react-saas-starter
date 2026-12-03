@@ -14,6 +14,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -79,6 +80,10 @@ export function previewRoutes(
   });
   app.use("/preview/*", previewAnswers, rateLimit(publicLimit));
   app.use("/admin/pages/*", requireAdmin(auth));
+  app.use(
+    "/admin/pages/:pageId/preview-links",
+    maskedJson((body, privacy) => privacy.who(body)),
+  );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   return app

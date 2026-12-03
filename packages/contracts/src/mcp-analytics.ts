@@ -120,6 +120,11 @@ export const webMcpHarness = "Browser (WebMCP)";
 export const adminHarness = "Admin panel";
 /** Nothing to read: no client name and no user agent. */
 export const unknownHarness = "Unknown";
+/**
+ * The made-up client in the demo seed's calls (PRD 113). The demo login
+ * reads its "Other (acme-agent)" whole, like the harnesses above (PRD 114).
+ */
+export const sampleMcpClient = "acme-agent";
 /** The `x-agent-client` values the site's own clients send. */
 const ownClients: ReadonlyMap<string, string> = new Map([
   ["webmcp", webMcpHarness],

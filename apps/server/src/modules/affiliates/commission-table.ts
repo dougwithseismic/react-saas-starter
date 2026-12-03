@@ -25,7 +25,11 @@ import {
   sql,
   sum,
 } from "@repo/db";
+import { sampleRow } from "../../lib/demo-privacy.js";
 import { csvCell } from "./csv.js";
+
+/** A list's query; `sampleOnly` limits a read-only account's search to sample rows. */
+export type CommissionFilter = CommissionQuery & { sampleOnly?: boolean };
 
 type CommissionRow = typeof schema.affiliateCommissions.$inferSelect;
 export type CommissionResult = {
@@ -133,7 +137,7 @@ export function createCommissionTable(
 ) {
   // Totals leave the status out, so each status's figure shows beside the
   // others and picking one doesn't zero the rest.
-  function filters(query: CommissionQuery, byStatus = true): SQL | undefined {
+  function filters(query: CommissionFilter, byStatus = true): SQL | undefined {
     const like = query.q ? `%${escapeLike(query.q)}%` : null;
     return and(
       byStatus && query.status?.length
@@ -144,6 +148,7 @@ export function createCommissionTable(
       query.tag ? eq(c.tag, query.tag) : undefined,
       query.from ? gte(c.earnedAt, startOfDay(query.from)) : undefined,
       query.to ? lt(c.earnedAt, nextDay(query.to)) : undefined,
+      query.sampleOnly ? sampleRow(c.affiliateId) : undefined,
       like
         ? or(
             ilike(affiliateUser.name, like),
@@ -157,7 +162,7 @@ export function createCommissionTable(
     );
   }
 
-  function rows(query: CommissionQuery) {
+  function rows(query: CommissionFilter) {
     const sort = query.sort ?? "earned";
     const dir = query.dir ?? defaultDirection[sort];
     return db
@@ -242,7 +247,7 @@ export function createCommissionTable(
   });
 
   return {
-    async list(query: CommissionQuery): Promise<AdminCommissionList> {
+    async list(query: CommissionFilter): Promise<AdminCommissionList> {
       await options.approveDue();
       const page = query.page ?? 1;
       const pageSize = query.pageSize ?? defaultPageSize;

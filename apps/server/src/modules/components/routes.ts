@@ -27,6 +27,7 @@ import type { Transaction } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   emptyBodyAsJson,
   errorResponse,
@@ -68,6 +69,13 @@ export function componentRoutes(
   });
   app.use("/admin/components", requireAdmin(auth));
   app.use("/admin/components/*", requireAdmin(auth));
+  // A read-only account sees who edited, published or has one open by
+  // their initials, as it does a page's (PRD 114).
+  for (const path of ["/admin/components", "/admin/components/*"])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   const component = {

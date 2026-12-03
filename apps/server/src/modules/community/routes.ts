@@ -36,6 +36,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -51,6 +52,7 @@ import { readUpload } from "../media/routes.js";
 import type { Media } from "../media/service.js";
 import { sniff } from "../media/sniff.js";
 import type { Pages } from "../pages/service.js";
+import { communityView } from "./privacy.js";
 import {
   type Community,
   type CommunityModerationAction,
@@ -308,7 +310,12 @@ export function communityRoutes(
         }),
         async (c) => {
           const scope = await scopeOf(c);
-          return c.json(await community.feed(scope, c.req.valid("query")), 200);
+          return c.json(
+            communityView(privacyOf(c)).feed(
+              await community.feed(scope, c.req.valid("query")),
+            ),
+            200,
+          );
         },
       )
       .openapi(
@@ -328,7 +335,9 @@ export function communityRoutes(
         async (c) => {
           const scope = await scopeOf(c);
           return c.json(
-            await community.search(scope, c.req.valid("query").q),
+            communityView(privacyOf(c)).search(
+              await community.search(scope, c.req.valid("query").q),
+            ),
             200,
           );
         },
@@ -358,7 +367,17 @@ export function communityRoutes(
           const { scope, person } = await member(c);
           spend(c, "lookup", person.id);
           const { space, q } = c.req.valid("query");
-          return c.json(await community.mentionable(scope, space, q), 200);
+          const privacy = privacyOf(c);
+          const found = await community.mentionable(scope, space, q);
+          // Looking a name up matches only the demo's own people.
+          return c.json(
+            communityView(privacy).people({
+              people: privacy.limitsSearch(q)
+                ? found.people.filter((one) => privacy.shows(one.id))
+                : found.people,
+            }),
+            200,
+          );
         },
       )
       .openapi(
@@ -379,7 +398,9 @@ export function communityRoutes(
         async (c) => {
           const scope = await scopeOf(c);
           return c.json(
-            await community.thread(scope, c.req.valid("param").postId),
+            communityView(privacyOf(c)).thread(
+              await community.thread(scope, c.req.valid("param").postId),
+            ),
             200,
           );
         },
@@ -402,7 +423,9 @@ export function communityRoutes(
         async (c) => {
           const { scope } = await member(c);
           return c.json(
-            await community.reactors(scope, c.req.valid("param").postId),
+            communityView(privacyOf(c)).reactors(
+              await community.reactors(scope, c.req.valid("param").postId),
+            ),
             200,
           );
         },
@@ -426,7 +449,10 @@ export function communityRoutes(
         async (c) => {
           const { scope } = await member(c);
           return c.json(
-            await community.history(scope, c.req.valid("param").postId),
+            communityView(privacyOf(c)).history(
+              await community.history(scope, c.req.valid("param").postId),
+              c.req.valid("param").postId,
+            ),
             200,
           );
         },
@@ -835,7 +861,12 @@ export function communityRoutes(
         }),
         async (c) => {
           const { scope } = await member(c);
-          return c.json(await community.notifications(scope), 200);
+          return c.json(
+            communityView(privacyOf(c)).notifications(
+              await community.notifications(scope),
+            ),
+            200,
+          );
         },
       )
       .openapi(
@@ -901,7 +932,7 @@ export function communityRoutes(
             ...adminErrors,
           },
         }),
-        async (c) => c.json(await community.admin(), 200),
+        async (c) => c.json(privacyOf(c).people(await community.admin()), 200),
       )
       .openapi(
         createRoute({

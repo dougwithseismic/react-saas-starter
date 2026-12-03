@@ -41,6 +41,11 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import {
+  fullView,
+  hiddenInDemo,
+  type Privacy,
+} from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { BillingTransaction } from "../billing/hooks.js";
 import { payloads, type SubmittedForm } from "../hooks/payloads.js";
@@ -1052,8 +1057,13 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         .orderBy(asc(deliveries.createdAt));
     },
 
-    /** The endpoint's latest deliveries, each with every attempt. */
-    async deliveries(id: string) {
+    /**
+     * The endpoint's latest deliveries, each with every attempt. A
+     * read-only account sees each one's event, status, timing and response
+     * codes; what it carried and what came back can name a real person, so
+     * those read "Hidden in the demo" (PRD 114).
+     */
+    async deliveries(id: string, privacy: Privacy = fullView) {
       await findEndpoint(id);
       const rows = await db
         .select()
@@ -1061,7 +1071,27 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         .where(eq(deliveries.endpointId, id))
         .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
         .limit(webhookLimits.recent);
-      return { deliveries: await deliveryDtos(rows) };
+      const found = await deliveryDtos(rows);
+      return {
+        // A delivery is the demo's only by its own id: a sample endpoint
+        // can still be sent real events, and answer with real data.
+        deliveries: found.map((delivery) =>
+          privacy.shows(delivery.id)
+            ? delivery
+            : {
+                ...delivery,
+                attempts: delivery.attempts.map((attempt) => ({
+                  ...attempt,
+                  responseSnippet: attempt.responseSnippet && hiddenInDemo,
+                  error: attempt.error && hiddenInDemo,
+                })),
+                payload: {
+                  ...delivery.payload,
+                  data: { hidden: hiddenInDemo },
+                },
+              },
+        ),
+      };
     },
 
     /** Sends one delivery again now, whatever its state, up to a limit. */

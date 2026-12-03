@@ -17,6 +17,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson, privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -183,6 +184,12 @@ export function mediaRoutes(auth: Auth, media: Media) {
   });
   app.use("/api/admin/media", requireAdmin(auth));
   app.use("/api/admin/media/*", requireAdmin(auth));
+  // Who uploaded what, masked for a read-only account (PRD 114).
+  for (const path of ["/api/admin/media", "/api/admin/media/:id"])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   return app
     .openapi(
       createRoute({
@@ -200,7 +207,11 @@ export function mediaRoutes(auth: Auth, media: Media) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await media.list(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(
+          await media.list(c.req.valid("query"), { privacy: privacyOf(c) }),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -269,7 +280,8 @@ export function mediaRoutes(auth: Auth, media: Media) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await media.get(c.req.valid("param").id), 200),
+      async (c) =>
+        c.json(await media.get(c.req.valid("param").id, privacyOf(c)), 200),
     )
     .openapi(
       createRoute({

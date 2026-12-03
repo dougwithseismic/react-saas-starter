@@ -16,12 +16,19 @@ import {
   unknownHarness,
   webMcpHarness,
 } from "@repo/contracts";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import {
   type AgentTool,
   AgentToolFailure,
   defineTool,
 } from "../agent-tools/registry.js";
 import type { McpAnalytics } from "./index.js";
+import {
+  mcpPlaceholders,
+  mcpQueryFor,
+  mcpUsageShown,
+  toolKeysOf,
+} from "./privacy.js";
 
 const { range, harness } = mcpUsageQuerySchema.shape;
 const usageInputSchema = mcpUsageQuerySchema
@@ -44,12 +51,17 @@ const ourHarnesses = new Set([
   unknownHarness,
   mcpOtherName,
 ]);
-const supplied = (text: string) => ({ callerSupplied: text });
-const harnessFor = (name: string) =>
-  ourHarnesses.has(name) ? name : supplied(name);
 
-/** The usage with every caller-chosen string marked as the caller's. */
-export function forAgents(usage: McpUsage) {
+/**
+ * The usage with every caller-chosen string marked as the caller's. Masked
+ * for the demo login, its placeholders ("Unknown tool", "Hidden in the
+ * demo") are the product's words, not a caller's.
+ */
+export function forAgents(usage: McpUsage, masked = false) {
+  const supplied = (text: string) =>
+    masked && mcpPlaceholders.has(text) ? text : { callerSupplied: text };
+  const harnessFor = (name: string) =>
+    ourHarnesses.has(name) ? name : supplied(name);
   const tools = new Set(
     usage.tools.filter((tool) => tool.known).map((tool) => tool.tool),
   );
@@ -96,14 +108,20 @@ export function mcpAnalyticsTools({
       audience: "admin",
       input: usageInputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },
-      async handler(input) {
+      async handler(input, { session }) {
         if (!mcpAnalytics)
           throw new AgentToolFailure(
             "TOOL_ERROR",
             "MCP analytics aren't available here",
             503,
           );
-        return forAgents(await mcpAnalytics.report.usage(input));
+        // The demo login reads callers masked (PRD 114).
+        const privacy = privacyFor(session?.user);
+        const tools = toolKeysOf(mcpAnalytics);
+        const usage = await mcpAnalytics.report.usage(
+          mcpQueryFor(input, privacy, tools),
+        );
+        return forAgents(mcpUsageShown(usage, privacy, tools), privacy.masks);
       },
     }),
   ];

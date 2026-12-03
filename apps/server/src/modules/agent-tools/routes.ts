@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -33,7 +34,13 @@ import {
   personalTokenHeaders,
   personalTokenPrefix,
 } from "../auth/auth.js";
+import {
+  mcpHarnessShown,
+  mcpQueryFor,
+  mcpToolNameShown,
+} from "../mcp-analytics/privacy.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
+import { proposalShown } from "./privacy.js";
 import { type AgentCaller, audienceOf } from "./registry.js";
 import type { AgentTools } from "./service.js";
 
@@ -319,8 +326,24 @@ export function agentToolRoutes(
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json({ calls: await agentTools.log(c.req.valid("query")) }, 200),
+      async (c) => {
+        const privacy = privacyOf(c);
+        const { toolKeys } = agentTools;
+        const calls = await agentTools.log(
+          mcpQueryFor(c.req.valid("query"), privacy, toolKeys),
+        );
+        return c.json(
+          {
+            calls: calls.map((call) => ({
+              ...call,
+              tool: mcpToolNameShown(call.tool, privacy, toolKeys, call.id),
+              user: privacy.person(call.user),
+              harness: mcpHarnessShown(call.harness, privacy, call.id),
+            })),
+          },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({
@@ -387,8 +410,19 @@ export function agentToolRoutes(
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(await agentTools.proposals(c.req.valid("query")), 200),
+      async (c) => {
+        const privacy = privacyOf(c);
+        const list = await agentTools.proposals(c.req.valid("query"));
+        return c.json(
+          {
+            ...list,
+            proposals: list.proposals.map((each) =>
+              proposalShown(each, privacy),
+            ),
+          },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({

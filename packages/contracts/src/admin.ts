@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
+import { isSampleData } from "./sample-data.js";
 
 // "viewer" sees everything an admin sees and changes nothing: a shared demo
 // account, or someone who only needs the reports.
@@ -17,8 +18,60 @@ export function isReadOnly(role: string | null | undefined): boolean {
   return role === "viewer";
 }
 
+/**
+ * Whether this user reads a row with this id whole (PRD 114): a read-only
+ * account reads only the demo seed's rows and its own whole, and real
+ * people masked. Everyone else reads every row whole.
+ */
+export function readsWhole(
+  user: { id: string; role?: string | null } | null | undefined,
+  id: string | null | undefined,
+): boolean {
+  if (!isReadOnly(user?.role)) return true;
+  return isSampleData(id) || (Boolean(id) && id === user?.id);
+}
+
 export const readOnlyMessage =
   "This account is read-only, so it can look around but not change anything";
+
+/**
+ * Every CSV export, by whether it carries people (PRD 114). A file is read
+ * whole, so the masking every other read gets can't reach it: an export of
+ * people's details (subscribers, form answers, affiliates, an audit log) is
+ * refused to a read-only account, and its button is off for one. One of the
+ * site's own content or counts (the glossary, an overlay's daily results)
+ * is a read like any page. Declare a new export here, under one or the
+ * other; the demo privacy sweep fails on one that's in neither.
+ */
+export const csvExports = {
+  people: [
+    "/api/admin/audience/subscribers/export",
+    "/api/admin/audience/enquiries/export",
+    "/api/admin/forms/{formId}/submissions/export",
+    "/api/admin/affiliates/commissions/export",
+    "/api/admin/affiliates/statements/{month}/export",
+    "/api/organizations/{organizationId}/audit.csv",
+  ],
+  content: [
+    "/api/admin/glossary/export.csv",
+    "/api/admin/overlays/{pageId}/results/export",
+  ],
+} as const;
+
+const exportPattern = (path: string) =>
+  new RegExp(
+    `^${path
+      .split(/\{[^}]+\}/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[^/]+")}$`,
+  );
+const peopleExports = csvExports.people.map(exportPattern);
+
+/** Whether a path (or a link's href, query and all) is an export of people. */
+export function exportsPeople(href: string): boolean {
+  const path = href.split(/[?#]/)[0] ?? "";
+  return peopleExports.some((pattern) => pattern.test(path));
+}
 
 /**
  * Admin changes need a passkey sign-in this recent. Better Auth marks the

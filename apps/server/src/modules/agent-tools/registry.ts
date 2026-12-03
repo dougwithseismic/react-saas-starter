@@ -58,6 +58,15 @@ export type AgentTool<
   // Whether viewers may call it; by default, when it only reads. False for a
   // read that costs money.
   viewers?: boolean;
+  /**
+   * What a read-only account gets back (PRD 114). By default its answer
+   * has emails, people's names, IP addresses and browsers masked, like the
+   * admin panel; "content" is for a tool that reads the site's own words
+   * (pages, answers, the handbook, forms' questions), where only who did
+   * what is masked. A tool whose answer holds what people wrote masks it
+   * in its handler too.
+   */
+  demo?: "people" | "content";
   // Calls per signed-in user, on top of the limits every tool shares.
   limit?: CallLimits;
   handler: (

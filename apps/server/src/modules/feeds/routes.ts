@@ -9,6 +9,7 @@ import {
   feedProductSchema,
   feedSchema,
   feedUpdateSchema,
+  type MetaEvents,
   metaEventsSchema,
   metaPixelEventSchema,
   metaPixelSchema,
@@ -23,6 +24,7 @@ import { getCookie } from "hono/cookie";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -85,6 +87,30 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
     "/admin/store/meta/*",
   ])
     app.use(path, requireAdmin(auth));
+  // Who fetched a feed is a browser's own string: dropped for a read-only
+  // account, as every user agent is (PRD 114).
+  app.use(
+    "/admin/store/feeds/:feedId",
+    maskedJson((body: { fetches?: { userAgent: string }[] }) =>
+      body.fetches
+        ? {
+            ...body,
+            fetches: body.fetches.map((each) => ({ ...each, userAgent: "" })),
+          }
+        : body,
+    ),
+  );
+  // Meta's answer to a failed event can quote the shopper's address.
+  app.use(
+    "/admin/store/meta",
+    maskedJson((body: MetaEvents, privacy) => ({
+      ...body,
+      events: body.events.map((event) => ({
+        ...event,
+        lastError: privacy.emailsIn(event.lastError),
+      })),
+    })),
+  );
   // A visitor's events: plenty for real browsing, not for a flood.
   app.use("/store/meta/events", rateLimit({ limit: 60, windowMs: 60_000 }));
 

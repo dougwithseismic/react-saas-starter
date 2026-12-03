@@ -72,7 +72,9 @@ import {
   wrapInSplitTest,
 } from "@repo/contracts";
 import { z } from "zod";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import type { Admin } from "../admin/service.js";
+import { affiliateView } from "../affiliates/privacy.js";
 import type { Affiliates } from "../affiliates/service.js";
 import type { Annotations } from "../annotations/service.js";
 import type { Answers } from "../answers/service.js";
@@ -320,6 +322,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "public",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const { pages: all } = await pages.list();
         const lessons = await pages.lessons.of(all);
@@ -346,6 +349,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "public",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return {
           billingEnabled: billing.enabled,
@@ -361,6 +365,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "public",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return { terms: (await affiliates.program({})).terms };
       },
@@ -487,8 +492,12 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
-      async handler() {
-        return { applications: await affiliates.applications() };
+      async handler(_input, { session }) {
+        return {
+          applications: affiliateView(privacyFor(session.user)).affiliates(
+            await affiliates.applications(),
+          ),
+        };
       },
     }),
     defineTool({
@@ -512,8 +521,15 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
-      async handler(input) {
-        return affiliates.commissions({ ...input, pageSize: 50 });
+      async handler(input, { session }) {
+        const privacy = privacyFor(session.user);
+        return affiliateView(privacy).commissions(
+          await affiliates.commissions({
+            ...input,
+            pageSize: 50,
+            sampleOnly: privacy.limitsSearch(input.q),
+          }),
+        );
       },
     }),
     defineTool({
@@ -548,6 +564,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: pageTextInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const site = await pages.languages();
         const { pages: all } = await pages.list();
@@ -684,6 +701,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const [list, topics] = await Promise.all([
           answers.list({
@@ -758,6 +776,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         let answerId = input.answerId;
         if (!answerId && input.path) {
@@ -855,6 +874,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: answerTextInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         let answerId = input.answerId;
         if (!answerId && input.path) {
@@ -989,6 +1009,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return {
           blocks: [
@@ -1312,14 +1333,19 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
-      async handler(input) {
-        const list = await media.list({
-          q: input.q,
-          kind: input.kind,
-          missingAlt: input.missingAlt ?? false,
-          page: 1,
-          pageSize: input.limit,
-        });
+      demo: "content",
+      async handler(input, { session }) {
+        // Members' uploads aren't the site's content (PRD 114).
+        const list = await media.list(
+          {
+            q: input.q,
+            kind: input.kind,
+            missingAlt: input.missingAlt ?? false,
+            page: 1,
+            pageSize: input.limit,
+          },
+          { privacy: privacyFor(session?.user) },
+        );
         return {
           total: list.total,
           missingAlt: list.counts.missingAlt,
@@ -1374,6 +1400,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const list = await forms.list();
         return {
@@ -1399,6 +1426,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: z.object({ formId: id("form") }).strict(),
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const form = await forms.get(input.formId);
         const definition = form.published ?? form.draft;
@@ -1455,13 +1483,17 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
-      async handler(input) {
-        const list = await forms.submissions(input.formId, {
-          status: input.status,
-          q: input.q,
-          page: input.page,
-          pageSize: input.pageSize,
-        });
+      async handler(input, { session }) {
+        const list = await forms.submissions(
+          input.formId,
+          {
+            status: input.status,
+            q: input.q,
+            page: input.page,
+            pageSize: input.pageSize,
+          },
+          privacyFor(session.user),
+        );
         return {
           total: list.total,
           page: list.page,
@@ -1567,6 +1599,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         if (!services.automations)
           throw new AgentToolFailure(
@@ -1599,6 +1632,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const state = await siteStatus().admin();
         return statusAnswer(state);
@@ -1639,6 +1673,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const pages = await handbook().list();
         return {
@@ -1663,6 +1698,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         })
         .strict(),
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const page = await handbook().page(input.slug);
         if (!page)
@@ -1687,6 +1723,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       audience: "admin",
       input: handbookSearchQuerySchema.strict(),
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         return { results: await handbook().search(input.q) };
       },

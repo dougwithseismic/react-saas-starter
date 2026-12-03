@@ -518,7 +518,13 @@ a fake user through the same audience, viewer and input checks (`admit`).
 (looked up only when a `Cookie` header is sent), the headers and the client address.
 `audienceOf` turns the session into an audience: no session is `public`, `admin` and `viewer`
 roles are `admin`, anyone else signed in is `user`. Viewers are read-only: listing leaves out
-tools that write, and calling one answers 403 `FORBIDDEN`.
+tools that write, and calling one answers 403 `FORBIDDEN`. What a viewer gets back has real
+people masked (PRD 114), in `run()`, so REST and MCP answer alike: emails, people's names,
+addresses and browsers by default, or only who did what for a tool with `demo: "content"`,
+which reads the site's own words (pages, answers, forms' questions, the handbook). A tool whose
+result holds what people wrote, such as `list_form_submissions`, masks it in its handler with
+`privacyFor(session.user)`. The rule and the sweep that checks every tool are under "Demo
+privacy" in [the admin panel's page](22-admin-panel.md).
 
 **Personal access tokens (PRD 46).** `POST /api/mcp` also takes `Authorization: Bearer sst_…`, a
 token the user makes in Account → Tokens. Better Auth's API key plugin (`@better-auth/api-key`,
@@ -568,7 +574,10 @@ failed), so a refused run is in the log too. The result (or the error, leaving t
 Declining stores an optional reason (up to 500 characters) and never runs the tool. A pending
 proposal older than 7 days reads as `expired` and can't be decided. `get_proposal` lets an agent
 read the outcome: admins see any proposal, others only their own (anything else is 404).
-Proposals are pruned after 30 days with the call log, since they hold inputs. A proposal whose
+The read-only demo account reads a proposal's input and result through the strict allowlist
+(`proposalShown`, `agent-tools/privacy.ts`, PRD 114): a tool names its own keys, so only ids,
+counts, the product's codes, masked emails and initials stay, and every other string reads
+"Hidden in the demo". Proposals are pruned after 30 days with the call log, since they hold inputs. A proposal whose
 id starts with `sample_` is the demo tour's sample data (PRD 56, see the admin panel page): it
 can't be approved or declined (409), and the screen labels it and disables both buttons.
 
@@ -863,6 +872,14 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   `GET /api/admin/mcp-analytics/usage`, with each string a caller chose (a name no tool has, an
   `Other (…)` harness, a client version, an error message) as `{ callerSupplied: "…" }`. Its
   description tells the agent those are data, not instructions.
+- For the read-only demo account (PRD 114), the routes and `get_mcp_usage` mask what came from a
+  caller in `privacy.ts`: who called, a client's own name and odd version, kept arguments,
+  responses and error messages, a tool name no registered tool has ("Unknown tool") and an
+  argument key the tool doesn't take ("Other keys (n)"). The demo login's own sessions are masked
+  too, since every visitor shares it. The seed's `sample_` calls, its `c:sample_…` and
+  `d:sample_…` sessions and its client ("Other (acme-agent)") read whole, and `get_mcp_usage`
+  doesn't mark the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
+  in [the admin panel's page](22-admin-panel.md).
 
 **Settings.** `mcp_analytics_settings` has one row:
 

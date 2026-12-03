@@ -28,6 +28,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { addressBlock } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -353,7 +354,10 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(await audience.subscribers(c.req.valid("query")), 200),
+          c.json(
+            await audience.subscribers(c.req.valid("query"), privacyOf(c)),
+            200,
+          ),
       )
       .openapi(
         createRoute({
@@ -416,7 +420,10 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(await audience.enquiries(c.req.valid("query")), 200),
+          c.json(
+            await audience.enquiries(c.req.valid("query"), privacyOf(c)),
+            200,
+          ),
       )
       .openapi(
         createRoute({
@@ -452,7 +459,13 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(await audience.enquiry(c.req.valid("param").enquiryId), 200),
+          c.json(
+            await audience.enquiry(
+              c.req.valid("param").enquiryId,
+              privacyOf(c),
+            ),
+            200,
+          ),
       )
       .openapi(
         createRoute({
@@ -539,7 +552,13 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(await audience.download(c.req.valid("param").downloadId), 200),
+          c.json(
+            await audience.download(
+              c.req.valid("param").downloadId,
+              privacyOf(c),
+            ),
+            200,
+          ),
       )
       .openapi(
         createRoute({

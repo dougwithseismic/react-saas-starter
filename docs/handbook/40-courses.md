@@ -515,7 +515,10 @@ goes to imported people too.
 The read-only demo viewer is refused every import (the dry run included: it reads people by
 address) by the app's read-only rule (403), and `check_course_import` has `viewers: false`.
 Student addresses leave the import module in one place, `studentLabel`, for the dry run's
-sample, which is where the demo's masking (PRD 114, part A) wraps it.
+sample, and it masks them for a read-only account all the same (`check(input, privacy)`, from
+`privacyOf` in the route and `privacyFor` in the tool; PRD 114). An import's report never holds
+an address: a student's row reads "Line 12", and its name and address are cleared once it's
+done.
 
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 

@@ -63,6 +63,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { expandTrees } from "../components/live.js";
 import type { Components } from "../components/service.js";
@@ -459,6 +460,29 @@ export function createMedia(db: Database, options: MediaOptions) {
       .from(mediaAssets)
       .where(eq(mediaAssets.id, id));
     return row ?? null;
+  }
+  /**
+   * The library as a read-only account sees it (PRD 114): the site's own
+   * files, uploaded by an admin or by the demo seed, and not what members
+   * uploaded (a community post's picture), whose names and files are
+   * theirs. Null for everyone else, who see it all.
+   */
+  function siteMedia(privacy: Privacy): SQL | undefined {
+    if (!privacy.masks) return undefined;
+    return or(
+      sampleRow(mediaAssets.id),
+      sampleRow(mediaAssets.uploadedBy),
+      inArray(
+        mediaAssets.uploadedBy,
+        db
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(eq(schema.user.role, "admin")),
+      ),
+      // An admin's account since deleted: the site's, unless it's in the
+      // community's folder.
+      and(isNull(mediaAssets.uploadedBy), ne(mediaAssets.folder, "Community")),
+    );
   }
   /** An asset with its uploader and, unless it's brand new, where it's used. */
   async function withDetails(row: Row, { isNew = false } = {}) {
@@ -1182,8 +1206,10 @@ export function createMedia(db: Database, options: MediaOptions) {
   return {
     async list(
       query: z.output<typeof mediaListQuerySchema>,
+      { privacy = fullView }: { privacy?: Privacy } = {},
     ): Promise<MediaList> {
-      const filters: SQL[] = [];
+      const shown = siteMedia(privacy);
+      const filters: SQL[] = shown ? [shown] : [];
       if (query.q) {
         const like = `%${escapeLike(query.q)}%`;
         filters.push(
@@ -1218,14 +1244,18 @@ export function createMedia(db: Database, options: MediaOptions) {
         db
           .select({ name: mediaAssets.folder, count: count() })
           .from(mediaAssets)
-          .where(ne(mediaAssets.folder, ""))
+          .where(and(ne(mediaAssets.folder, ""), shown))
           .groupBy(mediaAssets.folder)
           .orderBy(mediaAssets.folder),
         db
           .select({ kind: mediaAssets.kind, count: count() })
           .from(mediaAssets)
+          .where(shown)
           .groupBy(mediaAssets.kind),
-        db.select({ value: count() }).from(mediaAssets).where(missingAlt),
+        db
+          .select({ value: count() })
+          .from(mediaAssets)
+          .where(and(missingAlt, shown)),
       ]);
       const [used, companions] = await Promise.all([
         usages(rows.map(({ asset }) => asset.id)),
@@ -1269,9 +1299,17 @@ export function createMedia(db: Database, options: MediaOptions) {
       };
     },
 
-    async get(id: string) {
+    async get(id: string, privacy: Privacy = fullView) {
       const row = await find(id);
       if (!row) throw notFound();
+      const shown = siteMedia(privacy);
+      if (shown) {
+        const [site] = await db
+          .select({ id: mediaAssets.id })
+          .from(mediaAssets)
+          .where(and(eq(mediaAssets.id, id), shown));
+        if (!site) throw notFound();
+      }
       return withDetails(row);
     },
 

@@ -369,9 +369,15 @@ test("admin changes need a passkey, impersonation is bounded, and every change i
       (await call("GET", "/api/admin/audit", member.jar)).status,
       403,
     );
-    const asViewer = await audit({ targetId: target.id }, viewer.jar);
-    assert.ok(asViewer.length >= 6);
+    // A viewer reads the newest entries, but can't filter by a real
+    // person's id: that would say who has been acted on (PRD 114).
+    const asViewer = await audit({ pageSize: "100" }, viewer.jar);
+    assert.ok(
+      asViewer.filter((entry) => entry.targetId === target.id).length >= 6,
+    );
     assert.ok(asViewer.every((entry) => entry.userAgent === null));
+    assert.deepEqual(await audit({ targetId: target.id }, viewer.jar), []);
+    assert.ok((await audit({ targetId: target.id }, acting)).length >= 6);
     const searched = await audit({ q: `sec-member-${suffix}` }, acting);
     assert.deepEqual(
       searched.map((entry) => entry.action),

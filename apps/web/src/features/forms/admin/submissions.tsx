@@ -66,6 +66,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { shortcutsWait } from "../../../lib/layers";
 import { relativeTime } from "../../account/shared";
+import { ExportLink } from "../../admin/export-link";
 import { EmptyRow, Inspector, Pager } from "../../admin/list";
 import { overlaysOptions } from "../../admin/queries";
 import { isTyping } from "../../editor/autosave";
@@ -887,14 +888,13 @@ export function Submissions({ form }: { form: FormDetail }) {
                   </Button>
                 </Tooltip>
               )}
-              <Tooltip content="Download these as CSV">
-                <Button asChild variant="secondary">
-                  <a href={exportUrl(form.id, query)} download>
-                    <Download />
-                    Export
-                  </a>
-                </Button>
-              </Tooltip>
+              <ExportLink
+                href={exportUrl(form.id, query)}
+                hint="Download these as CSV"
+              >
+                <Download />
+                Export
+              </ExportLink>
             </>
           )}
         </div>

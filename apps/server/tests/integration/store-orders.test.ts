@@ -29,6 +29,7 @@ import {
 import { migrateDatabase } from "@repo/db/migrate";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createBilling } from "../../src/modules/billing/service.js";
@@ -590,8 +591,17 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       call("GET", `/api/admin/store/orders?${query}`, cookie);
     assert.equal((await list()).status, 401);
     assert.equal((await list(ada.cookie)).status, 403);
-    const viewed = await ok<AdminOrderList>(await list(viewer.cookie));
-    assert.equal(viewed.total, 3, "viewers read the orders");
+    // Viewers read the orders, and their search finds only the demo's
+    // own (PRD 114).
+    const viewed = await ok<AdminOrderList>(await list(viewer.cookie, ""));
+    const ours = viewed.items.filter((order) => order.id.endsWith(suffix));
+    assert.equal(ours.length, 3, "viewers read the orders");
+    const searched = await ok<AdminOrderList>(await list(viewer.cookie));
+    assert.equal(
+      searched.total,
+      0,
+      "a viewer's search matches sample orders only",
+    );
     for (const [path, body] of [
       ["fulfil", { trackingNumber: "RM1" }],
       ["cancel", {}],
@@ -661,7 +671,12 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       resendDownloads: false,
     });
     assert.equal(page.customer.orders, 2, "Ada's paid orders");
-    assert.equal(page.shippingAddress?.city, "Leeds");
+    // A viewer reads where it goes hidden; an admin reads it (PRD 114).
+    assert.equal(page.shippingAddress?.city, hiddenInDemo);
+    const shirtsForAdmin = await ok<AdminOrder>(
+      await call("GET", `/api/admin/store/orders/${shirts}`, admin.cookie),
+    );
+    assert.equal(shirtsForAdmin.shippingAddress?.city, "Leeds");
     assert.equal(
       page.payment.stripeUrl,
       `https://dashboard.stripe.com/test/payments/pi_shirts_${suffix}`,

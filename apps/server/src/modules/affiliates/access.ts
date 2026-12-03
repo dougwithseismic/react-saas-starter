@@ -5,7 +5,10 @@ import { HTTPException } from "hono/http-exception";
 import type { Auth } from "../auth/auth.js";
 
 // Who is calling an admin route: a signed-in admin, or the read token.
-export type AdminActor = { kind: "admin"; userId: string } | { kind: "token" };
+// A viewer is an admin who reads with people masked (PRD 114).
+export type AdminActor =
+  | { kind: "admin"; userId: string; role: string | null | undefined }
+  | { kind: "token" };
 export type AdminEnv = {
   Variables: { requestId: string; actor: AdminActor };
 };
@@ -58,7 +61,11 @@ export function adminAccess(
       c.req.method !== "HEAD"
     )
       throw new HTTPException(403, { message: readOnlyMessage });
-    c.set("actor", { kind: "admin", userId: session.user.id });
+    c.set("actor", {
+      kind: "admin",
+      userId: session.user.id,
+      role: session.user.role,
+    });
     return next();
   });
 }

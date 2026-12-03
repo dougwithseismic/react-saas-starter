@@ -248,6 +248,7 @@ export function storeTools({
       audience: "admin",
       input: listInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const list = await catalogue().listProducts(input);
         return {
@@ -268,6 +269,7 @@ export function storeTools({
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const product = await find(input.product);
         return {

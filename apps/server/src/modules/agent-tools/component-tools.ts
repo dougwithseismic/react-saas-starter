@@ -92,6 +92,8 @@ export function componentTools({ components }: Deps): AgentTool[] {
       audience: "admin",
       input: noInput,
       annotations: readOnly,
+      // The site's own content: only who edited it is masked (PRD 114).
+      demo: "content",
       async handler() {
         const { components: list } = await service(components).list();
         return {
@@ -129,6 +131,7 @@ export function componentTools({ components }: Deps): AgentTool[] {
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const { components: list } = await service(components).list();
         const component = list.find((each) => each.id === input.componentId);

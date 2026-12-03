@@ -2,6 +2,32 @@
 
 ## 2026-12-03
 
+### The demo login no longer shows real people's details (PRD 114, part A) · Improved
+- Anyone can use the demo login on the sign-in page, so it now shows your real people masked
+  everywhere: an email reads `j•••@e•••.com`, a name its initials, and what someone wrote
+  "Hidden in the demo". Addresses, phone numbers, IP addresses and browsers aren't shown.
+- That covers users, organisations, subscribers, enquiries, form answers, orders, students
+  (imported ones too), affiliates and payouts, the community, page comments, notes on components
+  and the design tasks made from them, who asked for a design task, the audit log, alerts, webhook
+  deliveries, automation and hook runs, the agent log and proposals, Agents → Analytics (who
+  called, what their agent sent and got back, and the names agents gave themselves), and the agent
+  tools and MCP server the demo account can use.
+- Counts, dates, statuses and amounts stay, so every screen still reads as real, and the demo's
+  own sample people read in full.
+- That includes what the audit log keeps about a change (a ban reason, a note, a token's or a
+  workspace's name), members and invitations in a workspace the demo account belongs to, and
+  pictures and avatars members uploaded, which the media library leaves out for it.
+- A search or filter from the demo account only finds sample people, so typing someone's address
+  confirms nothing. Its buttons for exports of people (subscribers, form answers, affiliates, an
+  audit log) are off, and say why when you point at them, and form files and payout details
+  answer "This account is read-only". Exports with no one in them, like the glossary and an
+  overlay's results, still download.
+- Opening a new form answer from the demo account no longer marks it read, and its list of
+  signed-in devices shows only its own.
+- A note's part and state only take the names the app gives them ("Menu item", `hover`), since
+  everyone who can see the note reads them, the demo account too.
+- You and your other admins see everything as before.
+
 ### Pin notes on any component and send them to your agent (PRD 111, part A) · New
 - Press **Annotate** (or A) in a component's view in Admin → Design, click any part of it and
   type a note. The pin snaps to the button, card or heading you clicked and names it, and

@@ -17,6 +17,7 @@ import {
 } from "@repo/contracts";
 import { and, type Database, desc, eq, lte, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { BillingHooks } from "../billing/hooks.js";
 
@@ -107,6 +108,25 @@ function money(amount: number, currency: string) {
 
 function iso(value: Date | null) {
   return value ? value.toISOString() : null;
+}
+
+const applied = " applied to be an affiliate";
+
+/**
+ * An alert's title as the caller reads it: a read-only account sees the
+ * applicant of a real affiliate application by their initials and any
+ * email masked (PRD 114).
+ */
+function shownTitle(
+  row: { event: string; key: string; title: string },
+  privacy: Privacy,
+) {
+  const affiliateId = row.key.split(":")[1];
+  if (row.event === "affiliate.applied" && !privacy.shows(affiliateId))
+    return row.title.endsWith(applied)
+      ? `${privacy.name(row.title.slice(0, -applied.length))}${applied}`
+      : `Someone${applied}`;
+  return privacy.emailsIn(row.title);
 }
 
 export function createAlerts(db: Database, options: Options) {
@@ -270,7 +290,7 @@ export function createAlerts(db: Database, options: Options) {
       return (await current()).webhookUrl || null;
     },
 
-    async settings(): Promise<AlertSettings> {
+    async settings(privacy: Privacy = fullView): Promise<AlertSettings> {
       const [settings, deliveries, [failed]] = await Promise.all([
         current(),
         db
@@ -299,7 +319,7 @@ export function createAlerts(db: Database, options: Options) {
           (row): AlertDelivery => ({
             id: row.id,
             event: row.event as AlertEvent,
-            title: row.title,
+            title: shownTitle(row, privacy),
             url: row.url,
             status: row.status as AlertDelivery["status"],
             attempts: row.attempts,

@@ -37,6 +37,7 @@ import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -717,7 +718,23 @@ export function newsletterRoutes(
             ...adminErrors,
           },
         }),
-        async (c) => c.json(await sending.overview(), 200),
+        async (c) => {
+          const overview = await sending.overview();
+          const privacy = privacyOf(c);
+          // Who test sends go to are people (PRD 114).
+          return c.json(
+            {
+              ...overview,
+              settings: {
+                ...overview.settings,
+                testEmails: overview.settings.testEmails.map((email) =>
+                  privacy.email(email),
+                ),
+              },
+            },
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({
@@ -802,8 +819,26 @@ export function newsletterRoutes(
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(await sending.suppressions(c.req.valid("query").page), 200),
+        async (c) => {
+          const privacy = privacyOf(c);
+          const list = await sending.suppressions(c.req.valid("query").page);
+          // An address held back is a person's; an admin's note may say
+          // who they are (PRD 114).
+          return c.json(
+            {
+              ...list,
+              suppressions: list.suppressions.map((row) => ({
+                ...row,
+                email: privacy.email(row.email),
+                detail:
+                  row.reason === "manual"
+                    ? privacy.text(row.detail)
+                    : privacy.emailsIn(row.detail),
+              })),
+            },
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({

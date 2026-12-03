@@ -29,6 +29,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import type { CourseImports } from "../courses/imports.js";
 import type { Courses } from "../courses/service.js";
 import type { CourseTranslations } from "../courses/translations.js";
@@ -458,8 +459,11 @@ export function courseTools({
       annotations: readOnly,
       // It looks people up by address: not for the read-only demo.
       viewers: false,
-      async handler(input) {
-        const check = await available(imports).check(input);
+      async handler(input, { session }) {
+        const check = await available(imports).check(
+          input,
+          privacyFor(session?.user),
+        );
         return {
           ...check,
           admin: `/admin/courses/import?platform=${input.platform}&kind=${input.kind}`,

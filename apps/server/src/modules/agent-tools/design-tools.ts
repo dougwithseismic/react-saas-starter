@@ -65,6 +65,7 @@ export function designTools({ design }: { design?: Design }): AgentTool[] {
       audience: "admin",
       input: inputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const map = service();
         const [manifest, pages] = await Promise.all([

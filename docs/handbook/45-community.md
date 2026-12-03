@@ -39,7 +39,10 @@ Members get, at `/community`:
   tab comes back. Opening one marks it read.
 
 Nobody signed out reads anything: the community asks them to sign in or create an account. The
-read-only demo account can read but can't post, reply, react or mark anything read.
+read-only demo account can read but can't post, reply, react or mark anything read. It reads
+real members by their initials and without avatars, and what they wrote, its picture and its
+link preview hidden (`community/privacy.ts`, PRD 114). A real reply on a template post is
+still hidden, and its search matches a reply by the reply's own id and author.
 
 **Moderators** are members an admin names in Admin → Community, for one space or for all of
 them. Admins moderate every space. In the spaces they moderate they can hide and show again,

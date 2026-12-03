@@ -653,15 +653,15 @@ test("admins comment, mention and see each other on a page; viewers only read", 
       seen.people.map((person) => [person.id, person.name, person.status]),
       [[ada.id, "Ada", "editing"]],
     );
-    // Viewers see who's here without beating.
+    // Viewers see who's here without beating, by their initials (PRD 114).
     const viewed = await ok<PagePresence>(
       await call("GET", `${base}/presence`, vera.cookie),
     );
     assert.deepEqual(
       viewed.people.map((person) => [person.name, person.status]),
       [
-        ["Ada", "editing"],
-        ["Grace", "viewing"],
+        ["A.", "editing"],
+        ["G.", "viewing"],
       ],
     );
     // Admin → Pages shows the page as open.
@@ -718,7 +718,7 @@ test("admins comment, mention and see each other on a page; viewers only read", 
     );
     assert.deepEqual(
       afterVera.people.map((person) => [person.name, person.status]),
-      [["Grace", "editing"]],
+      [["G.", "editing"]],
     );
     const [{ n: requests } = { n: 0 }] = await db
       .select({ n: count() })
@@ -755,7 +755,7 @@ test("admins comment, mention and see each other on a page; viewers only read", 
     );
     assert.deepEqual(
       afterGoodbye.people.map((person) => person.name),
-      ["Ada"],
+      ["A."],
       "a goodbye left a ghost",
     );
     // A goodbye for a page that's gone is fine.

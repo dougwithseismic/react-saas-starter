@@ -7,6 +7,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -33,6 +34,15 @@ export function pageVersionRoutes(auth: Auth, versions: PageVersions) {
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/pages/*", requireAdmin(auth));
+  // Who published each version, masked for a read-only account (PRD 114).
+  for (const path of [
+    "/admin/pages/:pageId/versions",
+    "/admin/pages/:pageId/versions/:versionId",
+  ])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   return app
