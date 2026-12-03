@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model.
 area: Platform
 order: 45
 ---
@@ -122,15 +122,16 @@ An app route has no workshop: its card opens its map in Pages instead.
   them. Colours get a colour picker; lengths and numbers get a number field. A change shows in
   every frame at once, in the theme you're looking at.
   - App tokens have no Save. **Copy as CSS** copies only the changed lines, to paste into
-    `tokens.css`.
+    `tokens.css`. **Ask your agent** opens Explore with those lines ready to send, so your agent
+    can make the change in the code.
   - A site block also shows the site's colours. **Save** puts them in the site's draft styles, as
     the editor's Styles tab does; you publish them from there. The read-only demo account can try
     colours but can't save them.
 
 Edits stay in the URL until **Reset**, so a reload or a shared link shows them. Nothing else is
 saved, and no page changes. An edit too long for the URL (over 4000 characters) still shows, with
-a note that a reload will lose it. On a phone the inspector opens as a sheet from the Props and
-Tokens buttons.
+a note that a reload will lose it. On a phone the inspector opens as a sheet from the Props,
+Tokens and Explore buttons.
 
 **The code dock** shows the component's source, read-only, scrolled to the line it's declared at.
 It's only there on your own machine in development: press **Source** in the toolbar.
@@ -181,9 +182,47 @@ Part B adds more sides, share links and main:
 - Compare variants (`/admin/experiments/<id>/compare`) now uses Compare's widths (390, 768,
   1280 or typed) and its scroll link. Older links with `device=mobile` open at 390.
 
+**Explore** (PRD 109, part A) asks your own coding agent, such as Claude Code, for variants of a
+component, and draws them live next to the one you have. The server keeps the request and calls
+no model: your agent picks it up over MCP.
+
+- Every component's view has an **Explore** tab in its inspector. Pick what to ask for:
+  - **Generate alternatives**: 3 by default, up to 6;
+  - **Polish**;
+  - **Match a screenshot** or **Match a Figma frame**, each with the image to match;
+  - **Show all states**;
+  - **Try a new feature**.
+
+  Any of them can carry your own words and an image. Screenshots of the frames in view go with
+  the request unless you untick them, and so do the tokens you changed, if you changed any.
+  **Ask your agent** sends it.
+- Below the form is every task asked about that component, with its status: waiting for an
+  agent, in progress, needs your input (with the agent's question), done or cancelled. The panel
+  checks again every few seconds while one is open. **Mark done** and **Cancel** close a task;
+  **Ask again** opens a closed one.
+- With no agent connected, the task waits. The panel shows the prompt to paste into your agent,
+  the command that connects Claude Code, and whether the tools that save variants and report
+  progress are switched on.
+- A reusable component's view (`/admin/design/c/component:<id>`) is the **variants row**:
+  Current (the draft main) and each variant drawn live side by side at one width, each with its
+  one-line rationale. Click one to see it large underneath. Each card has:
+  - **Apply**, which makes the variant the draft main;
+  - **Edit**, which opens it in the component editor over a page that uses it;
+  - **Discard**, for a draft variant, with Undo.
+
+  **Publish** names the live pages it will change and updates them all. **Versions** restores an
+  earlier main, which publishing then brings back. Nothing on the site changes until you publish.
+- **Design → Explore** draws every reusable component live, each opening its variants row, with
+  every task asked and a form to ask for a new component.
+- Elsewhere, the tokens panel's **Ask your agent** opens Explore, and a page map card for a
+  component instance has **Open in Explore**.
+- The read-only demo account can look at all of it, but can't ask, apply, discard or publish.
+
+Part B adds variants of code components, as files the agent writes beside the component. Today an
+agent attaches the paths of those files to the task, and the task lists them.
+
 PRD 108 part C2 adds visual baselines for feature components and shows them on the public
-Components page and in the Map. Saving props as variants and asking an agent to make a design
-change belong to PRD 109.
+Components page and in the Map.
 
 ## How it works
 
@@ -832,6 +871,114 @@ only in `app.ts`'s development branch, so the production build never has it. The
 `/admin/design/frame?id=…`, both on the workshop's frame protocol (a `size` message means drawn;
 the scheme goes as a `view` message).
 
+### Explore
+
+**A task** (`packages/contracts/src/design-tasks.ts`, the `design_tasks` table). It holds:
+
+- the `target`: a component view's id (`component:<id>`, `ui:Button`, `block:Hero`,
+  `feature:ListToolbar`), checked against `designTargetPattern`. It's null only for Try a new
+  feature, which asks for a new component;
+- the preset, the count (1 unless it's alternatives: 3 by default, 1 to 6) and up to 2000
+  characters of text;
+- the view it was asked from: up to four widths, the state focused, the workshop's states and
+  the theme;
+- the status: `open`, `in_progress`, `needs_input`, `done` or `cancelled`, with the agent's note
+  (up to 500 characters);
+- the images: the reference to match and up to four screenshots;
+- what the agent saved: a reusable component's variant ids, or a code component's file paths.
+
+The target is kept as text, so a task outlives a deleted component. At most 50 tasks are open at
+once, so a script can't fill the queue. That count isn't locked, so two requests at the same
+moment can pass it by one.
+
+**The routes** (`apps/server/src/modules/design-tasks/routes.ts`) are under
+`/api/admin/design/tasks`, behind `requireAdmin`. The read-only middleware refuses the demo
+account's writes. Every answer is `private, no-store`.
+
+- `GET` lists the newest 100, or one component's with `?target=`.
+- `GET /{taskId}` reads one task.
+- `PATCH /{taskId}` sets `done`, `cancelled` or `open` (Ask again).
+- `POST` is one multipart request: the task's JSON as `task`, an `image` and a `screenshot` per
+  entry in the task's `screenshots`. It skips the app's 1 MB body limit (`isDesignTaskUpload` in
+  `app.ts`) for a limit of its own, sized to one image and four screenshots.
+- `GET /{taskId}/files/{file}` serves `image.webp` or `shot-<n>.webp`. It answers
+  `private, no-store`, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`.
+
+Audit records `design_task.created` and `design_task.updated` from `audit/actions.ts`.
+
+**Images** (`design-tasks/images.ts`) are judged by their bytes with the media library's `sniff`.
+Only JPEG, PNG, WebP, AVIF and GIF are taken; an SVG can carry script, so none is. The reference
+takes the library's image limit and a screenshot 4 MB. Each is decoded with sharp under the
+library's pixel limit, turned upright, cut to 1600 px wide and kept as WebP with no metadata. A
+refused image refuses the task, and anything already kept is removed. They're stored under
+`design/<taskId>/…` in media storage: `checkKey` takes that folder, and nothing serves it
+publicly. Without media storage, a task with images answers 503.
+
+**Screenshots** (`explore/capture.ts`). The panel sends each frame in view a `capture` message.
+The frame (`frame.tsx`) draws itself with `modern-screenshot`, loaded only then, as WebP at its
+own width, and sends back `captured`. Both directions check `event.origin` and `event.source`. A
+frame that doesn't answer within 12 seconds, or answers with nothing, is left out, and the task
+goes without it.
+
+**The agent's side** (`agent-tools/design-task-tools.ts`). There are four tools, each with the
+admin audience and refused to viewers:
+
+- `list_design_tasks` returns the open tasks, oldest first, each with `designTaskPrompt`'s
+  instructions.
+- `get_component_context` returns a task's component in one call:
+  - for a reusable component, its layers, props, variants and each block's props schema;
+  - for a code component, its file, line, props and the folder its variants go in
+    (`codeVariantsFolder`);
+  - for either, its states, the tokens file, the site's draft styles, where it's used and the
+    task's images.
+
+  Over MCP the images come inline as image content blocks, up to 4 MB in all (`tool-images.ts`
+  keeps them out of the JSON), and as admin-only URLs.
+- `save_component_variants` is one of the two writers, both off until an admin turns them on.
+  - For a reusable component, it takes variants as overrides on the main's layers. Each one goes
+    through `applyOverrides`: a layer that isn't there, a value of the wrong kind, a style the
+    editor can't draw or a link the site refuses refuses the whole save. They're then saved
+    through `components.update`, so `componentDataSchema` and `unsafeComponentLink` check them as
+    every component save is checked. They're drafts, each with its rationale as `note`, and a
+    name that's taken gets a number.
+  - For a code component, it takes file paths, which must be `<slug>.tsx` inside the component's
+    `<name>.variants/` folder.
+  - It's audited as `component.variants_saved` or `design_task.updated`, beside
+    `agent_tool.called`.
+- `update_design_task` is the other writer. It sets `in_progress`, `needs_input` or `done`, with
+  a note. A task an admin closed stays closed (409).
+
+**Apply** (`POST /api/admin/components/{id}/variants/{variantId}/apply`, `components.applyVariant`)
+writes the variant into the draft main with the contracts' `applyVariant`:
+
+- its overrides go into the layers;
+- a prop it changes defaults to its value;
+- a draft variant leaves the list, but a published one stays, since live pages may show it.
+
+It takes `baseUpdatedAt` as an update does (409 when stale), runs the components module's checks
+and is audited as `component.variant_applied`. Publishing it is the components module's own
+publish, and its versions (PRD 81) keep the main it had.
+
+**The web.**
+
+- `ExplorePanel` (`explore/explore-panel.tsx`) is the inspector's `explore` tab. `panel=explore`
+  is in the URL, and so is the selected variant (`variant`).
+- `designTasksOptions` (`explore/queries.ts`) asks again every 4 seconds while a task is open.
+  The component itself isn't polled: when a task's saved variant ids change, the view reloads it
+  (`componentOptions`, shared with the component editor, which keeps it fresh after a save).
+- `VariantsView` (`explore/variants-view.tsx`) draws each card through `LiveFrame` with the frame
+  address `id=component:<id>&state=<variantId>`. The frame draws it with `component-frame.tsx`:
+  the draft through `variantTree`, the site's draft styles and the page background.
+- The cards wrap, with as many columns as fit, rather than scrolling sideways, so every variant
+  is in view beside Current at once.
+- Each frame boots the app with its own query client and reads the component once, so its key
+  is a fingerprint of what it draws (the main's layers and props, and the variant's overrides).
+  A change to that draws it again; an agent's new variant or a discarded one leaves the other
+  frames as they are.
+- A frame that can't draw (the component or variant is gone, or it throws) says why on its card
+  (`LiveFrame` takes the frame's `error` message, as the page previews do).
+- `ExploreView` (`explore/explore-view.tsx`) is Design → Explore.
+
 ## Where it lives
 
 - `packages/contracts/src/design.ts`: the kinds and their labels, the record, manifest and page
@@ -920,6 +1067,25 @@ the scheme goes as a `view` message).
     against main), `shared.tsx` (a share link's) and `frame.tsx` (a page's side, or a share
     link's);
   - `apps/web/src/features/admin/page-share.tsx`: the share dialog, for preview and compare links.
+- Explore (PRD 109, part A):
+  - `packages/contracts/src/design-tasks.ts`: the presets and their labels, statuses, limits,
+    targets, the task's and the tools' schemas, `designTaskPrompt` and the code variants folder;
+    `packages/contracts/src/components.ts`: `applyVariant` and `componentApplySchema`;
+  - `packages/db/src/schema/design-tasks.ts`: the `design_tasks` table (migration
+    `0095_design-tasks`);
+  - `apps/server/src/modules/design-tasks/`: `service.ts` (tasks, their images in storage, what
+    the agent attaches), `images.ts` (the checks and the WebP) and `routes.ts`, mounted in
+    `apps/server/src/routes/index.ts`;
+  - `apps/server/src/modules/components/`: the Apply route and `applyVariant`;
+  - `apps/server/src/modules/agent-tools/design-task-tools.ts`: the four tools; `tool-images.ts`
+    and `mcp.ts`'s `callResult`: images as MCP image content;
+  - `apps/server/src/modules/audit/actions.ts`: the routes' audit actions;
+  - `apps/web/src/features/design/explore/`: `explore-panel.tsx` (the tab, the handoff and the
+    task list), `variants-view.tsx` (the variants row, Publish and Versions), `explore-view.tsx`
+    (Design → Explore), `component-frame.tsx` (a component in the frame), `capture.ts` (the
+    view's screenshots) and `queries.ts`;
+  - `frame.tsx`'s `capture` and `ComponentFrame` branch, `inspector.tsx`'s tabs, and
+    `page-map.tsx`'s Open in Explore.
 - `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`,
   `designCompare`, `designCompareFrame`, `sharedCompare`, `sharedCompareFrame`) and
   `apps/web/src/features/admin/nav.ts` (Design, under Site).
@@ -989,8 +1155,8 @@ same as in the page editor.
 ### Add an action to a map card
 
 Add it to `actionsFor` in `page-map.tsx` (a page map's card) or `graph.tsx` (a Map node), as a
-link to a real route (a URL keeps it shareable), and only when it works: PRD 109's agent actions
-join the menu when they ship. Its label is its key, so keep labels unique. A development-only
+link to a real route (a URL keeps it shareable), and only when it works, as Open in Explore
+does for a component instance. Its label is its key, so keep labels unique. A development-only
 action goes inside `if (extras)`.
 
 ### Join something new on the Map
@@ -1022,6 +1188,26 @@ resolve it in `service.ts`'s `resolve` (checking it belongs to the page), label 
 `sideLabel` and offer it in `SidePicker`. Share links take it with no change: they store side
 ids, and resolve them when opened.
 
+### Add an Explore preset
+
+1. Add it to `designTaskPresets` and `designTaskPresetLabels` in
+   `packages/contracts/src/design-tasks.ts`, and to `designTaskImagePresets` if it needs an image.
+2. Say what it asks for in `designTaskPrompt`'s `ask`, which the agent reads, and in the
+   `list_design_tasks` description.
+3. Add it to `tests/unit/design-tasks.test.ts`. The panel's menu lists it with no other change.
+
+### Show a code component's variants (part B)
+
+Part A takes a code component's variants as paths, which must be inside `<name>.variants/` beside
+the component (`codeVariantsFolder`, `codeVariantPathIssue`), and lists them on the task. Part B
+draws them:
+
+1. Have the frame import the files from that folder in development.
+2. Add each one as a card in the component's view, beside Current, as `VariantsView` does for a
+   reusable component.
+
+The paths already come checked from `save_component_variants`.
+
 ### Add a page to the router
 
 Nothing to do: the next build (or the dev server's next check) adds the route's record. If the
@@ -1049,7 +1235,9 @@ mistakes there.
   `isSafeTokenValue` between the URL and every frame.
 - **The browser never writes files.** App tokens are copied as CSS; the person pastes them.
 - **The workshop saves nothing but site colours,** and only through the site styles' own save and
-  permissions. Props and app tokens live in the URL until Reset.
+  permissions. Props and app tokens live in the URL until Reset. Explore's tasks, and Apply,
+  Discard and Publish on a reusable component, are its only other writes, each through its own
+  admin route.
 - **Authorize on the server.** All three design routes go through `requireAdmin`, and so does the
   development-only source route, which also refuses the read-only viewer. The tool has the
   admin audience. The Map's development-only changes route has the source route's gates. Hiding
@@ -1096,9 +1284,25 @@ mistakes there.
   components themselves. Never put real customer data or secrets in a state.
 - **The manifest comes from the build.** Don't commit it or write it by hand. The server build
   writes it, and Turbo's inputs keep it current.
-- **Add no dependency for it.** The generator uses the TypeScript that's already installed.
+- **Add no dependency for the manifest.** The generator uses the TypeScript that's already
+  installed. (Explore's screenshots use `modern-screenshot`, loaded only when one is taken.)
 - **Ids are stable.** Other features link to `kind:name`, so don't rename a kind or change how
   ids are made without migrating those links.
+- **Explore calls no model.** The server keeps tasks; the admin's own agent does the work over
+  MCP. Never add a model key for it.
+- **Explore is authorized on the server.** The task routes and Apply sit behind `requireAdmin`,
+  and the read-only middleware refuses the demo account's writes. All four tools refuse members,
+  viewers and signed-out callers, and the two writers answer the tool-off error until an admin
+  turns them on. Every write is audited.
+- **An agent's output is untrusted.** Variants go through `applyOverrides` and then the
+  components module's own save, with `componentDataSchema` and `unsafeComponentLink`. They're
+  drafts, so nothing on the site changes until an admin applies and publishes one. A code
+  variant's path stays inside its `<name>.variants/` folder.
+- **A task's images are private.** They're sniffed, only raster images (never an SVG), within the
+  size limits, and re-encoded as WebP without metadata. They're kept under `design/`, served only
+  to admins with `no-store` and a sandboxing CSP. Add no public path for them.
+- **Screenshots check both ends.** The view and the frame check `event.origin` and `event.source`
+  on every capture message.
 
 ## Check it
 
@@ -1107,8 +1311,10 @@ pnpm design:manifest      # writes apps/server/dist/design-manifest.json and pri
 pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts tests/unit/design-main.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts tests/integration/compare-sources.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design-tasks.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/design-tasks.test.ts tests/unit/components.test.ts tests/unit/agent-tools.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts tests/e2e/design-explore.spec.ts
 pnpm design:main          # builds main for Compare with main; then open a component's view
 pnpm test:visual          # every workshop state against its baseline (macOS Chromium)
 pnpm test:visual --update # write the baselines that changed; -g ui:Button for one entry
@@ -1123,6 +1329,32 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
   a group's link, no frame calling the API for anything of its own, and no sideways scroll at
   390 px. It also checks the public frame draws a `ui:` id and refuses a block's and a feature
   component's.
+- Explore (PRD 109, part A):
+  - `tests/integration/design-tasks.test.ts`, against a database:
+    - signed out (401) and a member (403) on every route and tool, and the demo account reading
+      tasks but refused every write and every tool;
+    - an SVG, an oversized screenshot, a missing reference and a missing component refused
+      before anything is kept;
+    - images kept as WebP at most 1600 px wide, served privately with `no-store`, `nosniff` and
+      the sandboxing CSP, and nothing under `design/` served publicly;
+    - the writers' tool-off error, and the context in one call, with images inline over MCP only;
+    - a missing layer, a wrong-kind value and a refused link each saving nothing, and a stale
+      base giving 409;
+    - three draft variants with their rationale and no page changed, and a closed task taking
+      no more;
+    - a code component's files kept in their folder;
+    - Apply, then Publish reaching the live page, and Restore bringing the old main back.
+  - `tests/unit/design-tasks.test.ts`: targets, counts, the prompt, the save schema, a task's file
+    names and the code variants folder. `tests/unit/components.test.ts`: `applyVariant`.
+    `tests/unit/agent-tools.test.ts`: images as MCP image content, never in the JSON.
+  - `tests/e2e/design-explore.spec.ts`, on desktop and on a phone:
+    - asking for three alternatives sends the form and the screenshots, then shows the handoff,
+      the prompt and the connect command, the agent's question once it needs input, and Mark
+      done;
+    - the tokens panel's Ask your agent opens Explore with the changed lines;
+    - Design → Explore opens a component's variants row, where every card draws live, one opens
+      large, Edit links to the editor, Apply sends the base, and Publish names the live page;
+    - no sideways scroll at 390 px.
 
 - The Map (PRD 107, part C):
   - `tests/unit/design-manifest.test.ts` checks a route's `links` from this repo (sign-in and

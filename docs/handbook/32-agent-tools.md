@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -35,7 +35,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
-`set_free_reads`, `save_course_translation`) are off until an admin
+`set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -358,8 +358,41 @@ editor has it, its draft: the tree, props, variants with their overrides, and us
 component, variant, values } }`): `checkPlacedInstances` refuses an unknown component, a
 variant it doesn't have, an unknown prop or a value of the wrong kind with a 400
 `INVALID_INPUT` naming the section, and the page holds the instance by reference, like one
-placed in the editor. Agents can't make, change, publish or delete a component; writing variants
-is PRD 109's.
+placed in the editor. Agents can't make, publish or delete a component. They can add draft
+variants to one for a design task (below), and nothing else.
+
+**Explore's design tasks (PRD 109, part A)** (`modules/agent-tools/design-task-tools.ts`). An
+admin asks for variants of a component in Admin → Design → Explore, and their own agent does the
+work; the server calls no model. All four tools are admin-only and refuse viewers too.
+
+- `list_design_tasks` (reads) returns the open tasks, oldest first. Each has its component
+  (`target`, name), the preset, the count, the admin's words and a prompt that says what to do.
+- `get_component_context` (`{ taskId }`, or `{ target }` without a task; reads) returns everything
+  about the component in one call:
+  - a reusable component's layers, props, variants and each block's props schema;
+  - a code component's file, line, props and the `<name>.variants/` folder its variants go in;
+  - for either, its states, the tokens file, the site's draft styles, where it's used, and the
+    task's images.
+
+  The images are the reference to match and screenshots of the view. Over MCP they come back as
+  image content blocks beside the JSON, up to 4 MB in all. REST answers carry only their
+  admin-only URLs.
+- `save_component_variants` (`{ taskId, variants | files, baseUpdatedAt? }`, writes) saves what
+  the agent made:
+  - For a reusable component, it saves variants: each a name, a one-line rationale (`note`) and
+    overrides on the main's layers. They're checked layer by layer (`applyOverrides`), then
+    saved as draft variants through the components module, whose checks every component save
+    goes through (`componentDataSchema`, `unsafeComponentLink`). A missing layer, a value of the
+    wrong kind, a style the editor can't draw or a refused link is a 400 that saves nothing. A
+    name that's taken gets a number.
+  - For a code component, it saves files: paths of `<slug>.tsx` files inside the component's
+    variants folder, attached to the task.
+  - No page changes until an admin applies a variant and publishes it. Audited as
+    `component.variants_saved` (or `design_task.updated` for files).
+- `update_design_task` (`{ taskId, status, note? }`, writes) sets `in_progress`, `needs_input`
+  (with the agent's question as the note) or `done`. A task the admin closed answers 409.
+
+See [Design workspace](design-workspace).
 
 An imported page's old address can redirect to it in one step: `POST
 /api/admin/pages/{pageId}/import-redirect` (admin, audited as `page.import_redirected`) adds
@@ -599,6 +632,9 @@ Past it they answer 429 with JSON-RPC error `-32029` and `Retry-After`, and aren
 signed-in caller's `tools/list` doesn't take from its calls. `initialize`, `server/discover` and
 `tools/list` are counted per harness per day (`handlers.listed`), without the reply waiting for
 the count, and reach PostHog only as those counts, never an event each (see PostHog, below).
+A result can carry images (`withImages` in `tool-images.ts`, as `get_component_context`
+does). They ride on the result under a symbol, so the JSON never holds them, and `callResult`
+adds each as an `image` content block after the text.
 
 **WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
 `findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
@@ -949,6 +985,9 @@ add their props and where they're used. See [Design workspace](design-workspace)
   list of images on the old site.
 - `apps/server/src/modules/agent-tools/component-tools.ts`: `list_components`, `get_component` and
   `checkPlacedInstances` (PRD 78); `instanceIssue` in `packages/contracts/src/components.ts`.
+- `apps/server/src/modules/agent-tools/design-task-tools.ts`: Explore's four tools (PRD 109);
+  `tool-images.ts`: images on a result; `packages/contracts/src/design-tasks.ts`: their input
+  schemas and `designTaskPrompt`; `apps/server/src/modules/design-tasks/`: the tasks.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -1084,6 +1123,11 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `pnpm --filter @repo/web exec playwright test tests/e2e/agents-analytics.spec.ts`: Agents →
   Analytics with the API stubbed, on desktop and mobile: range and harness in the URL, tool sort
   and drawer, clients, a session drawer, the settings and the empty state.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/design-tasks.test.ts`
+  and `tests/unit/design-tasks.test.ts`: Explore's four tools for admins only (members, viewers
+  and signed-out callers refused), the writers' tool-off error, the context with images inline
+  over MCP only, untrusted variants refused with nothing saved, drafts saved with their
+  rationale, files kept in their folder, and a closed task taking no more (PRD 109).
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:
   every route and its auth, enable and disable, description overrides on REST and MCP, logging
   without input, the call log and stats, rate limits per user and address, pruning, and hidden

@@ -70,6 +70,7 @@ export * from "./delivery-log.js";
 export * from "./demo-clip.js";
 export * from "./demos.js";
 export * from "./design.js";
+export * from "./design-tasks.js";
 export * from "./doc-video.js";
 export * from "./docs.js";
 export * from "./embeds.js";

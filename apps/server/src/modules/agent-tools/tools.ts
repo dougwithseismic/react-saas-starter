@@ -84,6 +84,7 @@ import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
 import type { CourseTranslations } from "../courses/translations.js";
 import type { Design } from "../design/service.js";
+import type { DesignTasks } from "../design-tasks/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -103,10 +104,12 @@ import type { PageTranslations } from "../pages/translations.js";
 import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
+import type { SiteStylesStore } from "../site-styles/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
 import { checkPlacedInstances, componentTools } from "./component-tools.js";
 import { courseTools } from "./course-tools.js";
+import { designTaskTools } from "./design-task-tools.js";
 import { designTools } from "./design-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
@@ -163,8 +166,9 @@ export type AgentToolServices = {
   paywalls?: Paywalls;
   // The glossary (PRD 96): agents read, draft and find missing terms.
   glossary?: Glossary;
-  // Reusable components (PRD 78): read them and place them on drafts.
-  components?: Pick<Components, "list">;
+  // Reusable components (PRD 78): read them and place them on drafts;
+  // Explore (PRD 109) saves an agent's variants as drafts.
+  components?: Pick<Components, "list" | "get" | "update">;
   // Courses (PRD 99): read a course, start one, add a lesson.
   courses?: Courses;
   // A course page's translations, and the import's dry run (PRD 99, part C2).
@@ -195,6 +199,10 @@ export type AgentToolServices = {
   design?: Design;
   // MCP usage (PRD 113): the Analytics tab's numbers, read-only.
   mcpAnalytics?: McpAnalytics;
+  // Explore (PRD 109): the design tasks admins ask their agents for, and
+  // the site's styles a task's context includes.
+  designTasks?: DesignTasks;
+  siteStyles?: Pick<SiteStylesStore, "state">;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1704,5 +1712,13 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...designTools({ design: services.design }),
     // MCP usage (PRD 113).
     ...mcpAnalyticsTools({ mcpAnalytics: services.mcpAnalytics }),
+    // Explore's design tasks (PRD 109).
+    ...designTaskTools({
+      tasks: services.designTasks,
+      components: services.components,
+      design: services.design,
+      siteStyles: services.siteStyles,
+      origin: services.origin,
+    }),
   ];
 }

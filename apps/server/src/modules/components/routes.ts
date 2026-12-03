@@ -9,6 +9,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type ComponentData,
+  componentApplySchema,
   componentCreateSchema,
   componentDeletedSchema,
   componentListSchema,
@@ -47,6 +48,9 @@ const tags = ["Components"];
 const params = z.object({ componentId: z.string().min(1).max(200) });
 const versionParams = params.extend({
   versionId: z.string().min(1).max(200),
+});
+const variantParams = params.extend({
+  variantId: z.string().min(1).max(100),
 });
 
 /** The soft lock's beats, which change nothing visitors see. */
@@ -328,6 +332,42 @@ export function componentRoutes(
         );
         c.set("auditDetails", { version: restored.number });
         return c.json(restored.component, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/components/{componentId}/variants/{variantId}/apply",
+        tags,
+        security: signedIn,
+        middleware: [emptyBodyAsJson] as const,
+        request: {
+          params: variantParams,
+          body: { required: false, content: json(componentApplySchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Explore's Apply (PRD 109): the variant's settings written into the main's draft, and a prop it changes defaulting to its value. A draft variant goes; a published one stays, as live pages may show it. Live pages change once it's published, and its versions keep the main it had.",
+            ...component,
+          },
+          400: errorResponse("The main can't be saved with it"),
+          404: errorResponse("No such component or variant"),
+          409: errorResponse("The draft changed since `baseUpdatedAt`"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { componentId, variantId } = c.req.valid("param");
+        const body = c.req.valid("json");
+        const saved = await components.applyVariant(
+          actor(c),
+          componentId,
+          variantId,
+          body?.baseUpdatedAt,
+        );
+        c.set("auditDetails", { variant: variantId });
+        return c.json(saved, 200);
       },
     )
     .openapi(

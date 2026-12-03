@@ -25,9 +25,16 @@ import { designDraftOptions } from "./queries";
 
 const noTests = {};
 
-/** A draft that throws says why, and the view shows it on the card. */
-class DraftBoundary extends Component<
-  { onError: (message: string) => void; children: ReactNode },
+/**
+ * A draft (or Explore's component, PRD 109) that throws says why, and the
+ * view shows it on the card.
+ */
+export class DrawBoundary extends Component<
+  {
+    what: string;
+    onError: (message: string) => void;
+    children: ReactNode;
+  },
   { error: string | null }
 > {
   state = { error: null };
@@ -40,7 +47,7 @@ class DraftBoundary extends Component<
   render() {
     return this.state.error !== null ? (
       <p role="alert" className="p-6 text-destructive">
-        This page couldn't be drawn: {this.state.error}
+        This {this.props.what} couldn't be drawn: {this.state.error}
       </p>
     ) : (
       this.props.children
@@ -117,7 +124,10 @@ export default function DraftFrame({
     </SiteContext.Provider>
   );
   return (
-    <DraftBoundary onError={(message) => said.current.onError(message)}>
+    <DrawBoundary
+      what="page"
+      onError={(message) => said.current.onError(message)}
+    >
       <DraftSiteStyles>
         <MediaContext.Provider value={media}>
           {/* Split tests show their first variant; no one is assigned. */}
@@ -143,6 +153,6 @@ export default function DraftFrame({
           </ExperimentContext.Provider>
         </MediaContext.Provider>
       </DraftSiteStyles>
-    </DraftBoundary>
+    </DrawBoundary>
   );
 }

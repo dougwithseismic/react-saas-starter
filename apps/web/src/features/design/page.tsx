@@ -6,7 +6,9 @@
  * Admin → Pages, each page a live preview, in a list or a grid, with the
  * app's own screens under them; opening one draws its map. The Map (part
  * C, graph.tsx) is all of it at once, joined by what renders and links to
- * what. The view, filter, search, page and selected block are in the URL.
+ * what. Explore (PRD 109) is the reusable components and the design tasks
+ * asked of the admin's agent. The view, filter, search, page and selected
+ * block are in the URL.
  */
 import {
   type DesignKind,
@@ -32,6 +34,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { PagesList } from "../admin/pages";
 import { DesignCanvas } from "./canvas";
 import { DesignCard } from "./card";
+import { ExploreView } from "./explore/explore-view";
 import { MapGraph } from "./graph";
 import {
   blockUses,
@@ -68,12 +71,20 @@ type Uses = ReturnType<typeof blockUses>;
 // include this page, and the loop leaves other routes' search untyped.
 export default function AdminDesignPage(): ReactNode {
   const search = useSearch({ from: "/admin/design" });
-  const manifest = useQuery(designManifestOptions);
-  const pages = useQuery(designPagesOptions);
   const view = search.view ?? "components";
+  // Explore (PRD 109) reads neither: it draws reusable components and tasks.
+  const explore = view === "explore";
+  const manifest = useQuery({ ...designManifestOptions, enabled: !explore });
+  const pages = useQuery({ ...designPagesOptions, enabled: !explore });
   // Pages and the Map draw the site's pages; Components only counts uses.
-  const needsPages = view !== "components";
+  const needsPages = view === "pages" || view === "map";
 
+  if (explore)
+    return (
+      <Shell view={view}>
+        <ExploreView />
+      </Shell>
+    );
   if (manifest.isPending || (needsPages && pages.isPending))
     return (
       <Shell view={view}>

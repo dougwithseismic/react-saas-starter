@@ -7,7 +7,12 @@
  * site block on the page background picked. All of it is in the URL.
  * Part B adds the props and tokens panels and the code dock (live-view.tsx).
  */
-import { type DesignRecord, designKindLabels } from "@repo/contracts";
+import {
+  componentTargetPrefix,
+  type DesignRecord,
+  designKindLabels,
+  designTargetId,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -41,6 +46,7 @@ import {
 import { siteStylesOptions } from "../site-styles/queries";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
+import { VariantsView } from "./explore/variants-view";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
@@ -63,10 +69,14 @@ const clampWidth = (width: number) =>
 // which include this page.
 export default function WorkshopComponentPage(): ReactNode {
   const { id } = useParams({ from: "/admin/design/c/$id" });
+  // A reusable component (PRD 78): its main and variants side by side, for
+  // Explore (PRD 109). It isn't in the manifest, so that isn't read.
+  const reusable = id.startsWith(componentTargetPrefix);
   // Only for where it's declared: the view doesn't wait for it.
-  const manifest = useQuery(designManifestOptions);
+  const manifest = useQuery({ ...designManifestOptions, enabled: !reusable });
   const entry = useMemo(() => entryFor(id), [id]);
 
+  if (reusable) return <VariantsView id={designTargetId(id)} />;
   if (!entry)
     return (
       <Missing>
@@ -135,8 +145,6 @@ function ComponentView({
     search.state && entry.states.includes(search.state)
       ? search.state
       : undefined;
-  // Part B: props and tokens edited live, the inspector and the code dock.
-  const live = useLiveView({ entry, record, search, set, state, theme, bg });
   // A component drawn outside the flow (a dialog, a menu) gets a frame of
   // its own per state, and each frame runs the app: it opens at one width.
   const opensAt = entry.minHeight ? (entry.widths[0] ?? null) : null;
@@ -173,6 +181,19 @@ function ComponentView({
   // Side by side at one scale that fits them all, or stacked, each as large
   // as fits, when that scale gets too small to read.
   const widths = width === null ? entry.widths : [width];
+  // Part B: props and tokens edited live, the inspector and the code dock;
+  // and Explore (PRD 109), which sends what's in view to the admin's agent.
+  const live = useLiveView({
+    entry,
+    record,
+    search,
+    set,
+    state,
+    theme,
+    bg,
+    widths,
+    stage,
+  });
   const total = widths.reduce((sum, value) => sum + value, 0);
   const besides = width === null ? gap * (widths.length - 1) : handle;
   const shared =

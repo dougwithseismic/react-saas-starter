@@ -10,6 +10,7 @@
  * nothing (the root route leaves it untracked). Admins only, as every admin
  * route: the route is behind the admin gate.
  */
+import { componentTargetPrefix, designTargetId } from "@repo/contracts";
 import { forcePseudoStates, WorkshopState } from "@repo/ui/workshop";
 import { useSearch } from "@tanstack/react-router";
 import {
@@ -32,6 +33,7 @@ import {
 } from "./live-edits";
 import { type WorkshopFrameSearch, workshopFramePath } from "./search";
 import {
+  type CaptureMessage,
   type FrameMessage,
   isWorkshopMessage,
   type LiveMessage,
@@ -41,6 +43,8 @@ import {
 
 const BlockStates = lazy(() => import("./block-frame"));
 const DraftFrame = lazy(() => import("./draft-frame"));
+// A reusable component's main or variant, for Explore (PRD 109).
+const ComponentFrame = lazy(() => import("./explore/component-frame"));
 // Feature components' workshops (PRD 108, part C1) load only in a frame
 // that draws one: a UI kit frame or a page preview never pays for them.
 let featureEntries: Promise<typeof import("./entry")> | undefined;
@@ -81,6 +85,29 @@ if (framed) holdFocus();
 
 function tell(message: FrameMessage) {
   if (framed) window.parent.postMessage(message, window.location.origin);
+}
+
+/**
+ * A screenshot of what the frame draws, for a design task (PRD 109), as
+ * WebP at the frame's own width. The library loads only when one's asked
+ * for; a screenshot that fails is null, and the task goes without it.
+ */
+async function capture(element: HTMLElement | null, id: string) {
+  let image: Blob | null = null;
+  try {
+    if (element) {
+      const { domToBlob } = await import("modern-screenshot");
+      image = await domToBlob(element, {
+        type: "image/webp",
+        quality: 0.9,
+        scale: 1,
+        timeout: 8000,
+      });
+    }
+  } catch {
+    image = null;
+  }
+  tell({ source: "workshop", type: "captured", id, image });
 }
 
 /** A state that throws says so in its cell; the others still draw. */
@@ -132,18 +159,33 @@ export function WorkshopFrame({
     null,
   );
   // Drawn once what it shows has loaded: a page's draft (PRD 107, part B),
-  // or every state with any chunk it needs (a site block's). Until then the
-  // frame doesn't report a height, so the view waits for it, and `<main>`
-  // has no `data-drawn`, which `pnpm test:visual` waits for.
+  // Explore's reusable component (PRD 109), or every state with any chunk
+  // it needs (a site block's). Until then the frame doesn't report a
+  // height, so the view waits for it, and `<main>` has no `data-drawn`,
+  // which `pnpm test:visual` waits for.
   const draft = search.page;
+  const component = search.id.startsWith(componentTargetPrefix)
+    ? designTargetId(search.id)
+    : null;
   const [drawn, setDrawn] = useState(false);
 
-  // The view sends the theme and background as they change, and edits.
+  // The view sends the theme and background as they change, and edits;
+  // Explore asks for a screenshot.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== window.parent) return;
-      if (!isWorkshopMessage<ViewMessage | LiveMessage>(event.data)) return;
+      if (
+        !isWorkshopMessage<ViewMessage | LiveMessage | CaptureMessage>(
+          event.data,
+        )
+      )
+        return;
+      if (event.data.type === "capture") {
+        if (typeof event.data.id === "string")
+          void capture(root.current, event.data.id.slice(0, 40));
+        return;
+      }
       if (event.data.type === "live") setLive(readLiveMessage(event.data));
       if (event.data.type !== "view") return;
       setView({ theme: event.data.theme, bg: event.data.bg });
@@ -240,6 +282,30 @@ export function WorkshopFrame({
           <DraftFrame
             page={draft}
             node={search.node}
+            onDrawn={() => setDrawn(true)}
+            onError={(message) =>
+              tell({ source: "workshop", type: "error", message })
+            }
+          />
+        </Suspense>
+      </main>
+    );
+
+  if (component)
+    return (
+      <main
+        ref={root}
+        id="main-content"
+        data-workshop-frame={search.id}
+        data-drawn={drawn || undefined}
+        data-scheme={view.theme}
+        className="min-w-0"
+      >
+        <Suspense fallback={null}>
+          <ComponentFrame
+            id={component}
+            variant={search.state}
+            background={view.bg ?? "#ffffff"}
             onDrawn={() => setDrawn(true)}
             onError={(message) =>
               tell({ source: "workshop", type: "error", message })

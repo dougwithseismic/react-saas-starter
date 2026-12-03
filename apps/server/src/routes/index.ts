@@ -94,6 +94,11 @@ import { demoRoutes } from "../modules/demo/routes.js";
 import { createDesignManifest } from "../modules/design/manifest.js";
 import { designRoutes } from "../modules/design/routes.js";
 import { createDesign, type Design } from "../modules/design/service.js";
+import { designTaskRoutes } from "../modules/design-tasks/routes.js";
+import {
+  createDesignTasks,
+  type DesignTasks,
+} from "../modules/design-tasks/service.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
@@ -356,6 +361,11 @@ export function apiRoutes(
       media: (site) => media.siteManifest(site),
       expand: (value) => expandDrafts(value, components),
     }),
+    designTasks = createDesignTasks(db, {
+      ...storageFromEnv(env),
+      components,
+      design,
+    }),
     community = createCommunity(db),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
@@ -434,6 +444,8 @@ export function apiRoutes(
     readers?: Readers;
     // Admin → Design (PRD 107): the design manifest and the site's pages.
     design?: Design;
+    // Explore's design tasks (PRD 109); tests give one with their own storage.
+    designTasks?: DesignTasks;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
@@ -856,6 +868,7 @@ export function apiRoutes(
     .route("/api", formDestinationRoutes(auth, destinations))
     .route("/api", designRoutes(auth, design))
     .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
+    .route("/api", designTaskRoutes(auth, designTasks))
     .route(
       "/api",
       agentToolRoutes(
@@ -896,6 +909,8 @@ export function apiRoutes(
             storeOrders,
             design,
             mcpAnalytics,
+            designTasks,
+            siteStyles,
           },
           {
             logger: createLogger(env),

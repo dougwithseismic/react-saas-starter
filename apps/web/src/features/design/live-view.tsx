@@ -2,9 +2,10 @@
  * What part B adds to a component's view (PRD 108): props and tokens edited
  * live, kept in the address until Reset, the inspector that edits them and
  * the code dock. The view puts these in its toolbar and beside its frames,
- * and hands its frames `live`.
+ * and hands its frames `live`. Explore (PRD 109) is the inspector's third
+ * tab: asking the admin's agent for variants of what's in view.
  */
-import type { DesignRecord } from "@repo/contracts";
+import { type DesignRecord, designTaskLimits } from "@repo/contracts";
 import { Button } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ import { FileCode, GitCompareArrows } from "lucide-react";
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   Suspense,
   useCallback,
   useEffect,
@@ -23,6 +25,8 @@ import { sessionOptions } from "../auth/queries";
 import { siteStylesOptions } from "../site-styles/queries";
 import { designMainOptions } from "./compare/queries";
 import { comparePath } from "./compare/search";
+import { captureFrames } from "./explore/capture";
+import { ExplorePanel } from "./explore/explore-panel";
 import { Inspector, panelLabels, useWide } from "./inspector";
 import {
   decodeEdits,
@@ -33,8 +37,13 @@ import {
 } from "./live-edits";
 import { PropsPanel, propFields } from "./props-panel";
 import { designManifestOptions } from "./queries";
-import type { WorkshopPanel, WorkshopSearch } from "./search";
 import {
+  type WorkshopPanel,
+  type WorkshopSearch,
+  workshopPanels,
+} from "./search";
+import {
+  changedTokensCss,
   compactEdits,
   liveTokens,
   readTokenEdits,
@@ -105,6 +114,8 @@ export function useLiveView({
   state,
   theme,
   bg,
+  widths,
+  stage,
 }: {
   entry: WorkshopEntry;
   record: DesignRecord | undefined;
@@ -114,6 +125,9 @@ export function useLiveView({
   state: string | undefined;
   theme: "light" | "dark";
   bg: string | undefined;
+  /** The widths in view, and where their frames are, for Explore. */
+  widths: readonly number[];
+  stage: RefObject<HTMLElement | null>;
 }): {
   live: LiveEdits;
   buttons: ReactNode;
@@ -195,6 +209,12 @@ export function useLiveView({
   );
   const panel = search.panel;
   const openPanel = (next: WorkshopPanel) => set({ panel: next }, true);
+  // The app tokens changed, which Explore can send the agent (PRD 108's
+  // "Ask your agent").
+  const changedCss = useMemo(
+    () => changedTokensCss(appTokens, tokens),
+    [tokens],
+  );
 
   const inspector = (
     <Inspector
@@ -203,31 +223,52 @@ export function useLiveView({
       panel={panel}
       onPanel={openPanel}
       onClose={() => set({ panel: undefined }, true)}
-      props={
-        <PropsPanel
-          entry={entry}
-          state={state}
-          states={entry.states}
-          patch={patch ?? {}}
-          onPatch={(next) => props.change(next)}
-          onReset={() => props.change(null, true)}
-          onPickState={(name) => set({ state: name })}
-          declared={declared}
-          background={bg ?? "#ffffff"}
-          styles={site}
-          tooLarge={props.tooLarge}
-          resetKey={props.version}
-        />
-      }
-      tokens={
-        <TokensPanel
-          block={block}
-          theme={theme}
-          edits={tokens}
-          onEdits={onTokens}
-          tooLarge={tokensKept.tooLarge}
-        />
-      }
+      tabs={{
+        props: (
+          <PropsPanel
+            entry={entry}
+            state={state}
+            states={entry.states}
+            patch={patch ?? {}}
+            onPatch={(next) => props.change(next)}
+            onReset={() => props.change(null, true)}
+            onPickState={(name) => set({ state: name })}
+            declared={declared}
+            background={bg ?? "#ffffff"}
+            styles={site}
+            tooLarge={props.tooLarge}
+            resetKey={props.version}
+          />
+        ),
+        tokens: (
+          <TokensPanel
+            block={block}
+            theme={theme}
+            edits={tokens}
+            onEdits={onTokens}
+            tooLarge={tokensKept.tooLarge}
+            onAsk={() => openPanel("explore")}
+          />
+        ),
+        explore: (
+          <ExplorePanel
+            target={entry.id}
+            name={entry.name}
+            view={{
+              widths: widths.slice(0, designTaskLimits.widths),
+              state: state ?? null,
+              states: entry.states.slice(0, 60),
+              theme,
+            }}
+            capture={() => captureFrames(stage.current)}
+            extra={
+              changedCss
+                ? { label: "Token changes", text: changedCss }
+                : undefined
+            }
+          />
+        ),
+      }}
     />
   );
 
@@ -245,7 +286,7 @@ export function useLiveView({
   const buttons = (
     <>
       {!wide &&
-        (["props", "tokens"] as const).map((name) => (
+        workshopPanels.map((name) => (
           <Button
             key={name}
             size="sm"

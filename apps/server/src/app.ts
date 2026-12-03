@@ -71,6 +71,7 @@ import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
 import { designMainRoutes } from "./modules/design/main-build.js";
 import { designSourceRoutes } from "./modules/design/source.js";
+import { isDesignTaskUpload } from "./modules/design-tasks/routes.js";
 import { docsSource, publicDocsRoutes } from "./modules/docs/public-routes.js";
 import {
   openApiDocument,
@@ -351,12 +352,14 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images, and course imports' export files, carry their own, larger limits.
+  // images, course imports' export files, and design tasks' images (PRD
+  // 109), carry their own, larger limits.
   app.use("*", (c, next) =>
     isUpload(c.req.method, c.req.path) ||
     isFormUpload(c.req.method, c.req.path) ||
     isCommunityUpload(c.req.method, c.req.path) ||
-    isCourseImportUpload(c.req.method, c.req.path)
+    isCourseImportUpload(c.req.method, c.req.path) ||
+    isDesignTaskUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

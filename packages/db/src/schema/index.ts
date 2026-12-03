@@ -11,6 +11,7 @@ export * from "./billing.js";
 export * from "./community.js";
 export * from "./components.js";
 export * from "./courses.js";
+export * from "./design-tasks.js";
 export * from "./experiments.js";
 export * from "./feeds.js";
 export * from "./forms.js";

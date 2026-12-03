@@ -28,6 +28,10 @@ import {
 } from "../../src/modules/agent-tools/registry.js";
 import type { CallOutcome } from "../../src/modules/agent-tools/service.js";
 import {
+  imagesOf,
+  withImages,
+} from "../../src/modules/agent-tools/tool-images.js";
+import {
   type AgentToolServices,
   startingTools,
 } from "../../src/modules/agent-tools/tools.js";
@@ -178,6 +182,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "orders_summary",
     "get_design_map",
     "get_mcp_usage",
+    "list_design_tasks",
+    "get_component_context",
+    "save_component_variants",
+    "update_design_task",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -201,6 +209,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "propose_page_edit",
     "propose_section_test",
     "save_answer_translation",
+    "save_component_variants",
     "save_course_translation",
     "save_page_translation",
     "schedule_post",
@@ -211,6 +220,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "set_page_access",
     "set_site_status",
     "show_variant_to_audience",
+    "update_design_task",
     "update_feed_rules",
     "update_overlay_settings",
     "update_post",
@@ -1105,4 +1115,18 @@ test("MCP tools/call returns results, tool errors and unknown tools", async () =
   assert.deepEqual(callResult({ ok: true, result: [1, 2] }).structuredContent, {
     result: [1, 2],
   });
+});
+
+test("a result's images go to MCP as image content, and never into its JSON", () => {
+  const result = withImages({ name: "Card" }, [
+    { data: "AAAA", mimeType: "image/webp" },
+  ]);
+  const answer = callResult({ ok: true, result });
+  assert.deepEqual(answer.content, [
+    { type: "text", text: '{"name":"Card"}' },
+    { type: "image", data: "AAAA", mimeType: "image/webp" },
+  ]);
+  assert.equal(JSON.stringify(answer.structuredContent), '{"name":"Card"}');
+  assert.deepEqual(imagesOf({ name: "Card" }), []);
+  assert.deepEqual(imagesOf(null), []);
 });

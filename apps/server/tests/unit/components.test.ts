@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   activeProps,
   applyOverrides,
+  applyVariant,
   buildContent,
   type ComponentData,
   componentDataSchema,
@@ -631,4 +632,34 @@ test("a variant's change touches that variant only, and a deleted one isn't brou
     }).success,
     false,
   );
+});
+
+test("Apply makes a variant the main: its settings in the layers, its props' defaults, a draft one gone", () => {
+  const base = card();
+  const data: ComponentData = {
+    ...base,
+    props: base.props.map((prop) => ({ ...prop, default: "Starter" })),
+  };
+  const applied = applyVariant(data, "secondary");
+  assert.ok(applied);
+  assert.equal(applied.tree.cta?.props.variant, "light");
+  assert.equal(applied.tree.title?.props.text, "From Secondary");
+  // A prop with a default takes the variant's value, so Default shows it.
+  assert.equal(applied.props[0]?.default, "From Secondary");
+  // A published variant stays, as live pages may show it.
+  assert.deepEqual(
+    applied.variants.map((variant) => variant.id),
+    ["secondary", "compact"],
+  );
+  // A draft one goes: it's the main now.
+  const compact = applyVariant(card(), "compact");
+  assert.equal(compact?.tree.cta?.hidden, true);
+  assert.deepEqual(
+    compact?.variants.map((variant) => variant.id),
+    ["secondary"],
+  );
+  // A prop with no default is left as it is.
+  assert.deepEqual(compact?.props, card().props);
+  assert.equal(applyVariant(card(), "gone"), null);
+  assert.equal(base.tree.cta?.props.variant, "dark", "the input is untouched");
 });

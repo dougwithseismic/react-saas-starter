@@ -92,6 +92,29 @@ export function blockUses(pages: readonly DesignPage[]) {
   return uses;
 }
 
+/**
+ * Cards in `room`: as many columns as fit at `least` wide (no more than
+ * `count` cards), each as wide as the columns leave, up to `most`.
+ */
+export function fitCards(
+  room: number,
+  {
+    least,
+    gap,
+    most = Number.POSITIVE_INFINITY,
+    count = Number.POSITIVE_INFINITY,
+  }: { least: number; gap: number; most?: number; count?: number },
+) {
+  const columns = Math.max(
+    1,
+    Math.min(count, Math.floor((room + gap) / (least + gap))),
+  );
+  const width = Math.floor(
+    Math.min(most, room > 0 ? (room - gap * (columns - 1)) / columns : least),
+  );
+  return { columns, width };
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 

@@ -291,7 +291,8 @@ Decisions made while building:
   server.
 - **Ask your agent is left out.** No design-task mechanism exists yet (PRD 109). The acceptance
   criterion "Copy as CSS and Ask your agent SHALL" exist for an app token is **still open**: Copy
-  as CSS is done, and Ask your agent waits for PRD 109's design tasks.
+  as CSS is done, and Ask your agent waits for PRD 109's design tasks. *Done in PRD 109 part A:*
+  the tokens panel's Ask your agent opens Explore with the changed lines ready to send.
 - **Polish:**
   - token names wrap at hyphens instead of being cut;
   - the inspector reuses `SidePanel`, `PanelSection` and `PropertyRow`, as the page editor's
@@ -324,8 +325,8 @@ Checked read-only in production as the demo viewer:
 - While the browser pane is hidden, a background tab in it can stay on the boot screen. That's
   the pane, not the app: fronting the tab loads the page normally.
 
-Open: "Ask your agent" waits for PRD 109; part C (visual checks, feature components, the public
-Components page).
+Open: "Ask your agent" waits for PRD 109 (since shipped in PRD 109 part A); part C (visual
+checks, feature components, the public Components page).
 
 ### Part C1 (2026-12-02)
 

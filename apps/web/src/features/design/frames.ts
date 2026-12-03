@@ -17,6 +17,7 @@ import {
   type RefObject,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -142,6 +143,21 @@ export const lendsSession = { [sessionFromParent]: "" };
  * page's edge, so what can be seen is measured against this box.
  */
 export const FrameRoot = createContext<RefObject<Element | null> | null>(null);
+
+/** The element's width as it changes, for the scale frames draw at; 0 until measured. */
+export function useRoom(box: RefObject<Element | null>) {
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([item]) =>
+      setRoom(item?.contentRect.width ?? 0),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [box]);
+  return room;
+}
 
 /**
  * Where the element is: `seen` while any of it can be seen, `near` while

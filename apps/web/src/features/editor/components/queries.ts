@@ -1,7 +1,7 @@
 /*
  * Reusable components (PRD 78) for the page editor: the list (every
- * component's draft and where it's used), one component, its versions, and
- * the writes. A write puts the saved component in the cache, so the page's
+ * component's draft and where it's used), one component (as Explore's view
+ * and frames draw it, PRD 109), its versions, and the writes. A write puts the saved component in the cache, so the page's
  * instances and the Insert panel show it at once.
  */
 import {
@@ -31,6 +31,13 @@ export const componentsOptions = queryOptions({
     api("/api/admin/components", componentListSchema, signal),
 });
 
+/** One component's draft. */
+export const componentOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...componentsKey, "one", id],
+    queryFn: ({ signal }) => api(path(id), siteComponentSchema, signal),
+  });
+
 export const componentVersionsOptions = (id: string) =>
   queryOptions({
     queryKey: [...componentsKey, id, "versions"],
@@ -50,8 +57,9 @@ export const componentVersionOptions = (id: string, versionId: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-/** The saved component in the list, keeping where it's used. */
+/** The saved component, in its own query and in the list (keeping where it's used). */
 export function keepComponent(queryClient: QueryClient, saved: SiteComponent) {
+  queryClient.setQueryData(componentOptions(saved.id).queryKey, saved);
   queryClient.setQueryData<ComponentList>(componentsKey, (list) => {
     if (!list) return list;
     const found = list.components.some((each) => each.id === saved.id);

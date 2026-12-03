@@ -12,6 +12,7 @@
  * used. Cards can be dragged; where they were put is kept per admin.
  */
 import {
+  componentTarget,
   type DesignKind,
   type DesignPage,
   type DesignRecord,
@@ -42,6 +43,7 @@ import {
   MapPin,
   PenLine,
   RotateCcw,
+  Sparkles,
   SquareDashedMousePointer,
 } from "lucide-react";
 import {
@@ -1181,6 +1183,22 @@ function actionsFor(
         >
           <ComponentIcon />
           Edit component
+        </Link>
+      ),
+    });
+  // Its variants beside Current, and asking an agent for more (PRD 109).
+  if (edit)
+    out.push({
+      label: "Open in Explore",
+      element: (
+        <Link
+          to="/admin/design/c/$id"
+          params={{ id: componentTarget(edit.component) }}
+          search={{ panel: "explore" }}
+          className={itemClass}
+        >
+          <Sparkles />
+          Open in Explore
         </Link>
       ),
     });

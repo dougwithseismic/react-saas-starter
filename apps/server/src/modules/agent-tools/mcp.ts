@@ -7,6 +7,7 @@
  */
 import type { AgentToolDescriptor } from "@repo/contracts";
 import type { CallOutcome } from "./service.js";
+import { imagesOf } from "./tool-images.js";
 
 export const modernVersion = "2026-07-28";
 export const legacyVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -123,7 +124,11 @@ export function callResult(outcome: CallOutcome) {
     ? outcome.result
     : { result: outcome.result };
   return {
-    content: [{ type: "text", text: JSON.stringify(outcome.result) }],
+    content: [
+      { type: "text", text: JSON.stringify(outcome.result) },
+      // Screenshots and reference images (PRD 109), which JSON leaves out.
+      ...imagesOf(outcome.result).map((image) => ({ type: "image", ...image })),
+    ],
     structuredContent: structured,
     isError: false,
   };

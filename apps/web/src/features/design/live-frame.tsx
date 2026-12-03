@@ -3,8 +3,8 @@
  * iframe on the app's own origin at a CSS width, drawn scaled to fit, as
  * tall as what it draws. Each frame boots the app, so frames load once
  * they're near the screen, a few at a time (frames.ts), and one that hasn't
- * drawn in time stops and says so; the theme and page background reach a
- * loaded frame by message, without loading it again.
+ * drawn in time, or says it can't draw, stops and says why; the theme and
+ * page background reach a loaded frame by message, without loading it again.
  */
 import { Button, cn } from "@repo/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -100,8 +100,9 @@ export function LiveFrame({
   seenNow.current = seen;
   const [shown, setShown] = useState(false);
   const [ready, setReady] = useState(false);
-  // It took too long: it says so until it's next brought to the screen.
-  const [failed, setFailed] = useState(false);
+  // Why it couldn't draw (it took too long, or the frame said why): it says
+  // so until it's next brought to the screen.
+  const [failed, setFailed] = useState<string | null>(null);
   const [reported, setReported] = useState<number | null>(null);
   const look = useRef({ theme, bg });
   look.current = { theme, bg };
@@ -116,10 +117,10 @@ export function LiveFrame({
   );
 
   useEffect(() => {
-    if (!near) setFailed(false);
+    if (!near) setFailed(null);
   }, [near]);
 
-  const wanted = !failed && (near || (keepLoaded && shown));
+  const wanted = failed === null && (near || (keepLoaded && shown));
   // A frame that lets go off screen draws in one of the shared places; one
   // kept loaded only waits for a turn to load.
   const placed = useFramePlace(wanted && !keepLoaded, seen);
@@ -133,17 +134,17 @@ export function LiveFrame({
       loading?.();
       loading = null;
     };
+    // It stops, so the turn it gives back isn't a fifth frame loading.
+    const stop = (why: string) => {
+      loaded();
+      setShown(false);
+      setReady(false);
+      setFailed(why);
+    };
     loading = frameLoads(
       () => {
         setShown(true);
-        // Still loading: it stops, so the turn it gives back isn't a fifth
-        // frame loading.
-        timer = setTimeout(() => {
-          loaded();
-          setShown(false);
-          setReady(false);
-          setFailed(true);
-        }, tooLong);
+        timer = setTimeout(() => stop(tooLongMessage), tooLong);
       },
       () => seenNow.current,
     );
@@ -156,6 +157,8 @@ export function LiveFrame({
         setReady(true);
         loaded();
       } else if (event.data.type === "focus") focus.current?.(event.data.state);
+      else if (event.data.type === "error")
+        stop(String(event.data.message).slice(0, 200));
     };
     window.addEventListener("message", onMessage);
     return () => {
@@ -198,16 +201,16 @@ export function LiveFrame({
       className={cn("relative overflow-hidden", className)}
       style={{ width: width * scale, height: height * scale }}
     >
-      {failed && (
+      {failed !== null && (
         <div className="absolute inset-0 grid place-content-center justify-items-center gap-2 p-2 text-center">
           <span role="alert" className="text-[11px] text-destructive">
-            {`Couldn't draw ${title}: ${tooLongMessage}`}
+            {`Couldn't draw ${title}: ${failed}`}
           </span>
           {interactive && (
             <Button
               variant="secondary"
               className="h-7 px-2"
-              onClick={() => setFailed(false)}
+              onClick={() => setFailed(null)}
             >
               Try again
             </Button>
