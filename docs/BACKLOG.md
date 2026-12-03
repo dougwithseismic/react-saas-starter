@@ -394,7 +394,7 @@ teardown in `docs/MARKET.md` ("Design workspaces").
   (components, page draft vs published, versions, experiments, agent proposals)
 - [~] PRD 111 (part A building since 2026-12-03, autopilot builder: ports 8670/8671, test DBs starter_gate_111a/starter_dev_111a, branch `autopilot/111a-annotate`, migration numbered at merge) — Annotate: pin notes on any component, queue them and "Fix with agent" (PRD 83
   threads with component targets, the Annotations panel with On screen, the Inbox)
-- [ ] PRD 112 — Ship: send design changes for review, publish them, or hand them to your agent as a
+- [~] PRD 112 (part A building since 2026-12-03, autopilot builder: ports 8700/8701, test DBs starter_gate_112a/starter_dev_112a, branch `autopilot/112a-ship`, migration numbered at merge) — Ship: send design changes for review, publish them, or hand them to your agent as a
   pull request (review boards with before/afters and an agent-written brief; no GitHub token in the
   starter)
 
