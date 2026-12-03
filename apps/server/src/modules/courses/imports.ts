@@ -39,6 +39,7 @@ import {
   type ImportedLesson,
   type ImportedStudent,
   type ImportProblem,
+  isLibraryVideo,
   lessonAddress,
   lessonSlug,
   type PageContent,
@@ -123,7 +124,11 @@ const invitable = (enrolment: {
   !enrolment.lastLessonId &&
   !enrolment.invited;
 
-/** A lesson's page: its video (one that plays here), then its words. */
+/**
+ * A lesson's page: its video (one that plays here, or a video in the media
+ * library, PRD 89), then its words. An event's replay (PRD 102, part B)
+ * builds its lesson here too.
+ */
 export function importedLessonContent(
   lesson: Pick<ImportedLesson, "title" | "text" | "video" | "link">,
   kicker: string,
@@ -141,7 +146,9 @@ export function importedLessonContent(
             block: "VideoEmbed" as const,
             name: "Lesson video",
             props: {
-              url: lesson.video,
+              ...(isLibraryVideo(lesson.video)
+                ? { src: lesson.video }
+                : { url: lesson.video }),
               ratio: "16 / 9",
               title: lesson.title,
               style: {

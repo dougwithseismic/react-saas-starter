@@ -84,6 +84,7 @@ import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import type { CommentsService } from "../comments/service.js";
+import type { CommunityEventsService } from "../community/events.js";
 import type { Community } from "../community/service.js";
 import type { Components } from "../components/service.js";
 import type { CourseImports } from "../courses/imports.js";
@@ -197,6 +198,8 @@ export type AgentToolServices = {
   // Comments on lessons and posts (PRD 101, part B): read them, the queue
   // and members' feedback, and moderate.
   memberComments?: CommentsService;
+  // Events (PRD 102, part B): an agent drafts one for an admin to publish.
+  communityEvents?: Pick<CommunityEventsService, "create">;
   // Hooks (PRD 105): read the events, the hooks and their runs.
   appEvents?: AppEvents;
   // Product feeds and Meta's events (PRD 103): start and change feeds,
@@ -1771,7 +1774,10 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     }),
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
     // The community (PRD 102, part A2).
-    ...communityTools({ community: services.community }),
+    ...communityTools({
+      community: services.community,
+      events: services.communityEvents,
+    }),
     // Comments on lessons and posts (PRD 101, part B).
     ...commentTools({ comments: services.memberComments }),
     // Hooks (PRD 105).

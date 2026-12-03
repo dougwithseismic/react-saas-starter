@@ -343,12 +343,17 @@ export type CommunityView =
   | { view: "home" }
   | { view: "settings" }
   | { view: "moderation" }
+  | { view: "events" }
+  | { view: "event"; event: string }
   | { view: "space"; space: string }
   | { view: "post"; space: string; post: string };
 export const communityViewSchema = z.union([
   z.object({ view: z.literal("home") }),
   z.object({ view: z.literal("settings") }),
   z.object({ view: z.literal("moderation") }),
+  // Events (part B): the calendar, and one event's page.
+  z.object({ view: z.literal("events") }),
+  z.object({ view: z.literal("event"), event: z.string() }),
   z.object({ view: z.literal("space"), space: z.string() }),
   z.object({ view: z.literal("post"), space: z.string(), post: z.string() }),
 ]);
@@ -369,18 +374,22 @@ export function communityAddress(
   if (more.length || !space || !new RegExp(`^${segment}$`).test(space))
     return null;
   if (post === undefined)
-    return space === "settings" || space === "moderation"
+    return space === "settings" || space === "moderation" || space === "events"
       ? { view: space }
       : { view: "space", space };
-  return new RegExp(`^${uuid}$`).test(post)
-    ? { view: "post", space, post }
-    : null;
+  if (!new RegExp(`^${uuid}$`).test(post)) return null;
+  // `events` is a reserved slug, so no space sits at that address.
+  return space === "events"
+    ? { view: "event", event: post }
+    : { view: "post", space, post };
 }
 
 export const communityHref = {
   home: (base: string) => base,
   settings: (base: string) => `${base}/settings`,
   moderation: (base: string) => `${base}/moderation`,
+  events: (base: string) => `${base}/events`,
+  event: (base: string, id: string) => `${base}/events/${id}`,
   space: (base: string, space: string) => `${base}/${space}`,
   post: (base: string, space: string, post: string, reply?: string) =>
     `${base}/${space}/${post}${reply ? `#reply-${reply}` : ""}`,
@@ -696,7 +705,7 @@ const removedSchema = z
   })
   .nullable();
 
-const communitySpaceRefSchema = z.object({
+export const communitySpaceRefSchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
@@ -891,6 +900,7 @@ export const communityNotificationKinds = [
   "reaction",
   "post",
   "outcome",
+  "event",
 ] as const;
 export const communityNotificationKindSchema = z.enum(
   communityNotificationKinds,
@@ -910,11 +920,25 @@ export const communityOutcomes = [
 ] as const;
 export type CommunityOutcome = (typeof communityOutcomes)[number];
 
+/**
+ * What an event notification (part B) is about, for someone who said
+ * they're going or might: its reminders a day and an hour before, a place
+ * opening for them on the waitlist, and it being cancelled or moved.
+ */
+export const communityEventNotices = [
+  "day",
+  "hour",
+  "promoted",
+  "cancelled",
+  "moved",
+] as const;
+export type CommunityEventNotice = (typeof communityEventNotices)[number];
+
 export const communityNotificationSchema = z.object({
   id: z.string(),
   kind: communityNotificationKindSchema,
-  /** An outcome's: what was done. */
-  detail: z.enum(communityOutcomes).nullable(),
+  /** An outcome's: what was done; an event's: what it's about. */
+  detail: z.enum([...communityOutcomes, ...communityEventNotices]).nullable(),
   /** The space's name, for "posted in Questions". */
   space: z.string(),
   /** Who did it: the latest first, at most three names. */
@@ -960,13 +984,27 @@ const outcomeSentences: Record<CommunityOutcome, string> = {
   report_dismissed: "A moderator checked your report and left the post up",
 };
 
+const eventSentences: Record<CommunityEventNotice, string> = {
+  day: "An event you're going to starts within a day",
+  hour: "An event you're going to starts within the hour",
+  promoted: "A place opened up: you're going",
+  cancelled: "An event you were going to is cancelled",
+  moved: "An event you're going to has a new time",
+};
+
 /** One line for a notification: "Ana and 2 others reacted to your post". */
 export function communityNotificationSentence(
   notification: Pick<CommunityNotification, "kind" | "actors" | "count"> &
     Partial<Pick<CommunityNotification, "detail" | "space">>,
 ): string {
   if (notification.kind === "outcome")
-    return outcomeSentences[notification.detail ?? "hidden"];
+    return outcomeSentences[
+      (notification.detail as CommunityOutcome | null) ?? "hidden"
+    ];
+  if (notification.kind === "event")
+    return eventSentences[
+      (notification.detail as CommunityEventNotice | null) ?? "day"
+    ];
   const [first = "Someone", second] = notification.actors;
   const others = notification.count - 1;
   const who =
@@ -1091,6 +1129,8 @@ export const communityEmailSettingsSchema = z.strictObject({
   mentionEmails: z.boolean(),
   /** An email for each reply to their post or quoting them. */
   replyEmails: z.boolean(),
+  /** Reminders and changes for events they're going to (part B). */
+  eventEmails: z.boolean(),
 });
 export type CommunityEmailSettings = z.infer<
   typeof communityEmailSettingsSchema
@@ -1099,6 +1139,7 @@ export const defaultCommunityEmailSettings: CommunityEmailSettings = {
   digest: "weekly",
   mentionEmails: true,
   replyEmails: true,
+  eventEmails: true,
 };
 
 export const communitySpacePreferenceSchema = communitySpaceRefSchema.extend({
@@ -1143,13 +1184,27 @@ export type CommunityPreferencesInput = z.input<
 
 /**
  * What an email's one-click link turns off: the digest, mention or reply
- * emails, one space's new-post emails (`space:<id>`), or emails about
- * comments on the lessons and posts a member teaches or wrote (`comments`,
- * PRD 101 part B). A reply to a comment is a reply.
+ * emails, event reminders (part B), one space's new-post emails
+ * (`space:<id>`), or emails about comments on the lessons and posts a member
+ * teaches or wrote (`comments`, PRD 101 part B). A reply to a comment is a
+ * reply.
  */
+/** What each topic's one-click link turns off; a space's is its own. */
+export const communityEmailTopicOff = {
+  digest: { digest: "off" },
+  mention: { mentionEmails: false },
+  reply: { replyEmails: false },
+  events: { eventEmails: false },
+  // Comments on lessons and posts (PRD 101, part B), set on their own.
+  comments: { commentEmails: false },
+} as const;
 export const communityEmailTopicSchema = z
   .string()
-  .regex(/^(?:digest|mention|reply|comments|space:[A-Za-z0-9_-]{1,100})$/);
+  .regex(
+    new RegExp(
+      `^(?:${Object.keys(communityEmailTopicOff).join("|")}|space:[A-Za-z0-9_-]{1,100})$`,
+    ),
+  );
 export type CommunityEmailTopic = z.infer<typeof communityEmailTopicSchema>;
 /** What turning a topic off means, for the page the link opens. */
 export function communityEmailTopicSentence(
@@ -1161,6 +1216,7 @@ export function communityEmailTopicSentence(
   if (topic === "reply") return "emails when someone replies to you";
   if (topic === "comments")
     return "emails about comments on your lessons and posts";
+  if (topic === "events") return "event reminders and changes";
   return spaceName
     ? `emails about new posts in ${spaceName}`
     : "emails about new posts in that space";

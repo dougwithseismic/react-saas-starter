@@ -346,7 +346,12 @@ async function site(
         json: {
           path: "/talk",
           readOnly: false,
-          email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+          email: {
+            digest: "weekly",
+            mentionEmails: true,
+            replyEmails: true,
+            eventEmails: true,
+          },
           spaces: [],
           sending: true,
           suppressed: false,
@@ -390,7 +395,12 @@ test("a member who signs in from the site lands on their home, Continue first", 
   let preferences: CommunityPreferences = {
     path: "/talk",
     readOnly: false,
-    email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+    email: {
+      digest: "weekly",
+      mentionEmails: true,
+      replyEmails: true,
+      eventEmails: true,
+    },
     spaces: community.spaces.map(({ id, slug, name, emoji }) => ({
       id,
       slug,

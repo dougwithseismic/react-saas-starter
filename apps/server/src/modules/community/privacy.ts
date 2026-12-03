@@ -7,6 +7,12 @@
  * own people. A search matches only those.
  */
 import {
+  type AdminCommunityEvent,
+  type AdminCommunityEvents,
+  type CalendarEvent,
+  type CommunityEvent,
+  type CommunityEventAttendees,
+  type CommunityEvents,
   type CommunityFeed,
   type CommunityHistory,
   type CommunityNotifications,
@@ -183,6 +189,82 @@ export function communityView(privacy: Privacy) {
         actors: row.actors.map((name) => privacy.name(name)),
         title: privacy.text(row.title),
         excerpt: privacy.text(row.excerpt),
+      })),
+    }),
+  };
+}
+
+/**
+ * Events (part B) as a read-only account reads them: a sample event whole,
+ * and a real one's words, place, links, host and attendees hidden. The
+ * meeting's link never reaches a read-only account (events.ts).
+ */
+export function communityEventsView(privacy: Privacy) {
+  const event = <E extends CommunityEvent>(row: E): E => {
+    if (!privacy.masks || isSampleData(row.id)) return row;
+    return {
+      ...row,
+      title: privacy.text(row.title),
+      description: privacy.text(row.description),
+      cover: null,
+      address: row.address && privacy.text(row.address),
+      online: row.online && { ...row.online, join: null, stream: null },
+      host: row.host && {
+        ...row.host,
+        name: privacy.name(row.host.name, row.host.id),
+        image: privacy.shows(row.host.id) ? row.host.image : null,
+      },
+      replay: row.replay && {
+        ...row.replay,
+        title: privacy.text(row.replay.title),
+      },
+    };
+  };
+  const admin = (row: AdminCommunityEvent): AdminCommunityEvent => {
+    if (!privacy.masks || isSampleData(row.id)) return row;
+    return {
+      ...event(row),
+      meetingUrl: privacy.text(row.meetingUrl),
+      streamUrl: privacy.text(row.streamUrl),
+      notes: privacy.text(row.notes),
+      chatSummary: privacy.text(row.chatSummary),
+      recording: privacy.text(row.recording),
+    };
+  };
+  return {
+    event,
+    list: (found: CommunityEvents): CommunityEvents => ({
+      ...found,
+      upcoming: found.upcoming.map(event),
+      past: found.past.map(event),
+    }),
+    admin,
+    adminList: (found: AdminCommunityEvents): AdminCommunityEvents => ({
+      ...found,
+      events: found.events.map(admin),
+      hosts: found.hosts.map((host) => ({
+        ...host,
+        name: privacy.name(host.name, host.id),
+      })),
+    }),
+    /** An event as its calendar file holds it: a real one's words hidden. */
+    calendar: (row: CalendarEvent): CalendarEvent =>
+      !privacy.masks || isSampleData(row.id)
+        ? row
+        : {
+            ...row,
+            title: privacy.text(row.title),
+            description: privacy.text(row.description),
+            location:
+              row.location === row.url
+                ? row.location
+                : privacy.text(row.location),
+          },
+    attendees: (found: CommunityEventAttendees): CommunityEventAttendees => ({
+      attendees: found.attendees.map((row) => ({
+        ...row,
+        name: privacy.name(row.name, row.userId),
+        email: privacy.email(row.email, row.userId),
       })),
     }),
   };

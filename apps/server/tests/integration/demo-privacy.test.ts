@@ -1546,6 +1546,35 @@ test("the read-only demo login never shows a real person", {
       201,
     );
 
+    // An event they host in the space (PRD 102, part B), about them, at
+    // their address, which they answer going: its page, Admin's list, Who
+    // answered and its calendar file all carry them.
+    const communityEvent = await ok<{ id: string }>(
+      await call("POST", "/api/admin/community/events", admin.cookie, {
+        spaceId: space.id,
+        title: `Coffee with ${person.name}`,
+        description: person.words,
+        startsAt: new Date(now.getTime() + 3 * 86_400_000).toISOString(),
+        endsAt: new Date(
+          now.getTime() + 3 * 86_400_000 + 3_600_000,
+        ).toISOString(),
+        timeZone: "Europe/London",
+        place: "in_person",
+        address: person.street,
+        hostId: real.id,
+        notes: person.words,
+      }),
+      201,
+    );
+    await ok(
+      await call(
+        "PUT",
+        `/api/community/events/${communityEvent.id}/rsvp`,
+        real.cookie,
+        { choice: "going" },
+      ),
+    );
+
     // Their own agent over MCP (PRD 113), with full capture on: its name
     // and user agent, what they sent and what came back (their account),
     // a refused admin tool and one nobody has. The session it makes shows
@@ -1670,6 +1699,8 @@ test("the read-only demo login never shows a real person", {
         if (name === "kind") return "resetPassword";
         if (name === "version") return "1";
       }
+      if (name === "eventId" && path.includes("/community/events/"))
+        return communityEvent.id;
       const values: Record<string, string> = {
         formId: form.id,
         submissionId: ids.submission,
@@ -1712,6 +1743,9 @@ test("the read-only demo login never shows a real person", {
         productId: "missing",
         feedId: "missing",
         paywallId: "missing",
+        // A calendar feed's secret address: only its member's, never the
+        // viewer's.
+        token: "missing",
       };
       return values[name];
     };

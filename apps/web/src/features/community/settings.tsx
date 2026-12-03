@@ -1,8 +1,8 @@
 /*
  * A member's notification settings (PRD 102, part A2), at the community's
- * `/settings`: the digest (each day, each week or never), mention and reply
- * emails, and for each space they can read what they hear in the app and
- * by email. Each change saves at once.
+ * `/settings`: the digest (each day, each week or never), mention, reply
+ * and event emails, for each space they can read what they hear in the app
+ * and by email, and their calendar feed (part B). Each change saves at once.
  */
 import {
   type CommunityDigest,
@@ -16,9 +16,104 @@ import {
   communityNoticeLevels,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { Check, Copy } from "lucide-react";
+import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
-import { preferencesOptions, problemOf, savePreferences } from "./queries";
+import { ConfirmButton } from "./body";
+import {
+  calendarFeed,
+  preferencesOptions,
+  problemOf,
+  savePreferences,
+} from "./queries";
+
+/**
+ * The member's own calendar feed (part B): a private address their
+ * calendar app subscribes to, with the events they answered. Made when
+ * asked for; a new one stops the old one working.
+ */
+function CalendarFeed({ readOnly }: { readOnly: boolean }) {
+  const id = useId();
+  const [copied, setCopied] = useState(false);
+  const feed = useMutation({
+    mutationFn: (reset: boolean) => calendarFeed(reset),
+    onSuccess: () => setCopied(false),
+  });
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      document.getElementById(id)?.focus();
+    }
+  };
+  return (
+    <section
+      className="cm-card cm-settings-section"
+      aria-labelledby="cm-calendar-heading"
+    >
+      <h2 id="cm-calendar-heading" className="cm-section-title">
+        Your calendar
+      </h2>
+      <p className="cm-muted cm-small">
+        Subscribe in Google Calendar, Apple Calendar or Outlook and the events
+        you answer appear there, kept up to date. The address is yours alone:
+        anyone who has it can see those events.
+      </p>
+      {readOnly ? (
+        <p className="cm-note">This account doesn't get a calendar address.</p>
+      ) : feed.data ? (
+        <>
+          <div className="cm-feed">
+            <label htmlFor={id} className="cm-sr">
+              Your calendar address
+            </label>
+            <input
+              id={id}
+              className="cm-input"
+              readOnly
+              value={feed.data.url}
+              onFocus={(event) => event.target.select()}
+            />
+            <button
+              type="button"
+              className="cm-tool"
+              onClick={() => void copy(feed.data.url)}
+            >
+              {copied ? (
+                <Check size={16} aria-hidden="true" />
+              ) : (
+                <Copy size={16} aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <ConfirmButton
+            label="Make a new address"
+            question="The old one stops working, and calendars subscribed to it stop updating."
+            disabled={feed.isPending}
+            onConfirm={() => feed.mutate(true)}
+          />
+        </>
+      ) : (
+        <button
+          type="button"
+          className="site-btn cm-new"
+          data-variant="outline-dark"
+          disabled={feed.isPending}
+          onClick={() => feed.mutate(false)}
+        >
+          Show my calendar address
+        </button>
+      )}
+      {feed.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(feed.error)}
+        </p>
+      )}
+    </section>
+  );
+}
 
 function LevelSelect({
   label,
@@ -193,8 +288,21 @@ export function CommunitySettingsView({
             />
             When someone replies to your post or quotes you
           </label>
+          <label className="cm-check">
+            <input
+              type="checkbox"
+              checked={email.eventEmails}
+              disabled={off}
+              onChange={(event) =>
+                save.mutate({ email: { eventEmails: event.target.checked } })
+              }
+            />
+            Events you answered: reminders the day and the hour before, a new
+            time, a cancellation, a place opening for you
+          </label>
         </fieldset>
       </section>
+      <CalendarFeed readOnly={readOnly} />
       <section
         className="cm-card cm-settings-section"
         aria-labelledby="cm-spaces-heading"

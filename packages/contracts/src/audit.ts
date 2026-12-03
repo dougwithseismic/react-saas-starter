@@ -434,6 +434,13 @@ export const auditActions = {
   "community.draft_discarded": "Discarded an agent's community draft",
   // The template's sample spaces and posts (PRD 102, part A1 follow-up).
   "community.samples_added": "Added the sample community spaces",
+  // Events (PRD 102, part B).
+  "community.event_created": "Added a community event",
+  "community.event_updated": "Changed a community event",
+  "community.event_cancelled": "Cancelled a community event",
+  "community.event_deleted": "Deleted a community event",
+  "community.event_replayed":
+    "Turned a community event's recording into a lesson",
   // The status page's incidents (PRD 72).
   "status.incident_opened": "Posted an incident on the status page",
   "status.incident_updated": "Updated an incident on the status page",
@@ -530,6 +537,8 @@ export const auditTargetTypes = [
   "community_moderator",
   // Comments on lessons and posts (PRD 101, part B).
   "comment",
+  // Events in the community (PRD 102, part B).
+  "community_event",
   "request",
   // Hooks (PRD 105): a run, an event by its name (or by its id in the
   // outbox, for a replay), and a scheduled job by its name.

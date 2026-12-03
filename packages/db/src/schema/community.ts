@@ -12,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { courseLessons } from "./courses.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -299,6 +300,10 @@ export const communityMemberSettings = pgTable("community_member_settings", {
   // PRD 101, part B: emails about comments on lessons and posts they
   // teach or wrote. Replies to their comments follow reply_emails.
   commentEmails: boolean("comment_emails").notNull().default(true),
+  // Part B: reminders and changes for events they're going to, and the
+  // secret in their calendar feed's address (made when first asked for).
+  eventEmails: boolean("event_emails").notNull().default(true),
+  calendarToken: text("calendar_token").unique(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -444,4 +449,109 @@ export const communityDrafts = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (t) => [index("community_drafts_created_idx").on(t.createdAt)],
+);
+
+/* Part B: events. ---------------------------------------------------------- */
+
+// An event in a space, seen by whoever reads the space. Its times are
+// instants; `time_zone` is the one it's written in. Online events keep the
+// meeting's link here, shown to who's going 15 minutes before; nothing is
+// deleted when it's cancelled (`cancelled_at`).
+export const communityEvents = pgTable(
+  "community_events",
+  {
+    id: text("id").primaryKey(),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    cover: jsonb("cover"),
+    startsAt: at("starts_at").notNull(),
+    endsAt: at("ends_at").notNull(),
+    timeZone: text("time_zone").notNull(),
+    place: text("place").notNull(),
+    meetingUrl: text("meeting_url").notNull().default(""),
+    streamUrl: text("stream_url").notNull().default(""),
+    address: text("address").notNull().default(""),
+    hostId: text("host_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    capacity: integer("capacity"),
+    publishedAt: at("published_at"),
+    cancelledAt: at("cancelled_at"),
+    // After it ends: what was covered, the chat's summary and the
+    // recording, which a lesson can be made from (`replay_lesson_id`).
+    notes: text("notes").notNull().default(""),
+    chatSummary: text("chat_summary").notNull().default(""),
+    recording: text("recording").notNull().default(""),
+    replayLessonId: text("replay_lesson_id").references(
+      () => courseLessons.id,
+      { onDelete: "set null" },
+    ),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("community_events_starts_idx").on(t.startsAt),
+    index("community_events_space_idx").on(t.spaceId),
+  ],
+);
+
+// A member's answer: going, maybe, not, or waitlist when it was full.
+// `updated_at` is when they took it, so the waitlist goes in that order.
+export const communityEventRsvps = pgTable(
+  "community_event_rsvps",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index("community_event_rsvps_status_idx").on(
+      t.eventId,
+      t.status,
+      t.updatedAt,
+    ),
+    index("community_event_rsvps_user_idx").on(t.userId),
+  ],
+);
+
+// What the bell and email say about an event to one member: reminders, a
+// place opening, a cancellation or a new time. Each is claimed on a unique
+// (user, key), so a reminder goes once per start time however many
+// servers tick; `emailed_at` marks it looked at by the email tick.
+export const communityEventNotices = pgTable(
+  "community_event_notices",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    readAt: at("read_at"),
+    emailedAt: at("emailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("community_event_notices_key_idx").on(t.userId, t.key),
+    index("community_event_notices_user_idx").on(t.userId, t.createdAt),
+    index("community_event_notices_unmailed_idx")
+      .on(t.createdAt)
+      .where(sql`${t.emailedAt} is null`),
+  ],
 );

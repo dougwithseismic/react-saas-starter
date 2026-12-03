@@ -2,6 +2,26 @@
 
 ## 2026-12-04
 
+### Events in the community: RSVPs, reminders, calendars and replays (PRD 102, part B) · New
+- **Events** at `/community/events`: a month calendar on wide screens and an agenda on phones,
+  in each member's own time zone, with past events below. Each event sits in a space, so only
+  the people who can read that space see it.
+- Members answer **Going**, **Maybe** or **Can't go**. Set a limit on places and going past it
+  joins a **waitlist**; when someone drops out, the next in line gets the place and is told.
+- For an online event, **Join the meeting** shows to the people going from 15 minutes before it
+  starts. The link is never in an email or a calendar file. A stream's link shows to everyone.
+- **Reminders** a day and an hour before, in the bell and by email, and a note to everyone who
+  answered when you cancel an event or change its time. Members turn the emails off under
+  Notifications → Events you answered.
+- **Add to calendar** (a file, Google Calendar or Outlook) on each event, and **Your calendar**
+  under Notifications: a private address a calendar app subscribes to, which a member can
+  replace.
+- **Admin → Community → Events**: make, edit, publish, cancel or delete events, see **Who
+  answered**, and after an event add its recording and notes, then **Replay as a lesson** to
+  put it in a course module. The event's page links to the replay.
+- Agents can draft an event with `create_community_event`; it waits unpublished for you.
+- Try it: in Admin → Community → Events choose **New event**, then open `/community/events`
+  and answer Going.
 ### Email setup hints name your provider's settings · Fixed
 - With Amazon SES chosen, the messages that say email isn't set up (Admin → Audience, store
   order emails, course invitations) now name SES's settings instead of Resend's.

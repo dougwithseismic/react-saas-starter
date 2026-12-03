@@ -14,7 +14,9 @@ import {
   type AdminCommunity,
   type AdminSpace,
   type CommunityAuthor,
+  type CommunityEmailSettings,
   type CommunityEmailTopic,
+  type CommunityEventNotice,
   type CommunityFeed,
   type CommunityHistory,
   type CommunityLayout,
@@ -44,6 +46,7 @@ import {
   type CommunityWeek,
   communityAddress,
   communityEditWindowMs,
+  communityEmailTopicOff,
   communityEmailTopicSentence,
   communityExcerpt,
   communityHref,
@@ -59,6 +62,7 @@ import {
   communityVisitGapMs,
   defaultCommunityEmailSettings,
   defaultCommunitySettings,
+  eventWhen,
   everyoneViewer,
   isReadOnly,
   opensCourse,
@@ -122,6 +126,8 @@ const {
   communityBans,
   communityReports,
   communityDrafts,
+  communityEvents,
+  communityEventNotices,
   courses,
   pages,
   user: users,
@@ -173,6 +179,33 @@ export type CommunityScope = {
 /** What a banned member reads on every space. */
 export const bannedText =
   "You can't take part in this community. Ask the site's owner if you think that's a mistake.";
+
+/** A member's saved email settings, or the defaults. */
+function emailSettingsOf(
+  saved?: Omit<CommunityEmailSettings, "digest"> & { digest: string },
+): CommunityEmailSettings {
+  if (!saved) return defaultCommunityEmailSettings;
+  const { digest, mentionEmails, replyEmails, eventEmails } = saved;
+  return {
+    digest: digest as CommunityEmailSettings["digest"],
+    mentionEmails,
+    replyEmails,
+    eventEmails,
+  };
+}
+
+/** What a locked space says to this person. */
+export function lockOf(
+  scope: Pick<CommunityScope, "banned" | "person">,
+  space: Pick<SpaceState, "access" | "courseTitle">,
+) {
+  return scope.banned
+    ? bannedText
+    : spaceLockText(space.access, {
+        signedIn: !!scope.person,
+        courseTitle: space.courseTitle,
+      });
+}
 
 /**
  * A moderation action someone may not take here: the routes record it in
@@ -453,16 +486,6 @@ export function createCommunity(
       courses: known,
       banned,
     };
-  }
-
-  /** What a locked space says to this person. */
-  function lockOf(scope: CommunityScope, space: SpaceState) {
-    return scope.banned
-      ? bannedText
-      : spaceLockText(space.access, {
-          signedIn: !!scope.person,
-          courseTitle: space.courseTitle,
-        });
   }
 
   /** Whether someone else can read a space now: for whom to notify. */
@@ -1063,6 +1086,37 @@ export function createCommunity(
       ),
     ) as SQL;
     return { thread, setting, where };
+  }
+
+  /**
+   * Events' notices in the bell (part B): reminders, a waitlist place, a
+   * cancellation or a new time, for published events in a space this
+   * person can still read.
+   */
+  function eventBellWhere(scope: CommunityScope, userId: string) {
+    return and(
+      eq(communityEventNotices.userId, userId),
+      scope.openIds.length
+        ? inArray(communityEvents.spaceId, scope.openIds)
+        : sql`false`,
+      isNotNull(communityEvents.publishedAt),
+    ) as SQL;
+  }
+  async function eventBellUnread(scope: CommunityScope, userId: string) {
+    const [row] = await db
+      .select({ count: count() })
+      .from(communityEventNotices)
+      .innerJoin(
+        communityEvents,
+        eq(communityEvents.id, communityEventNotices.eventId),
+      )
+      .where(
+        and(
+          eventBellWhere(scope, userId),
+          isNull(communityEventNotices.readAt),
+        ),
+      );
+    return Number(row?.count ?? 0);
   }
 
   /* Part A2: who may write, and telling people ------------------------- */
@@ -2459,13 +2513,7 @@ export function createCommunity(
       return {
         path,
         readOnly: scope.readOnly,
-        email: saved
-          ? {
-              digest: saved.digest as CommunityPreferences["email"]["digest"],
-              mentionEmails: saved.mentionEmails,
-              replyEmails: saved.replyEmails,
-            }
-          : defaultCommunityEmailSettings,
+        email: emailSettingsOf(saved),
         spaces: open.map((space) => ({
           ...spaceRef(space.row.id, space),
           app: levels.get(space.row.id)?.app ?? "mentions",
@@ -2487,16 +2535,7 @@ export function createCommunity(
           .select()
           .from(communityMemberSettings)
           .where(eq(communityMemberSettings.userId, me.id));
-        const next = {
-          ...(saved
-            ? {
-                digest: saved.digest,
-                mentionEmails: saved.mentionEmails,
-                replyEmails: saved.replyEmails,
-              }
-            : defaultCommunityEmailSettings),
-          ...input.email,
-        };
+        const next = { ...emailSettingsOf(saved), ...input.email };
         await db
           .insert(communityMemberSettings)
           .values({ userId: me.id, ...next, updatedAt: at })
@@ -2536,8 +2575,8 @@ export function createCommunity(
 
     /**
      * Turns one kind of community email off for a member, from an email's
-     * one-click link: the digest, mention, reply or comment emails (PRD
-     * 101, part B), or one space's new posts (back to replies and
+     * one-click link: the digest, mention, reply, comment (PRD 101, part
+     * B) or event emails, or one space's new posts (back to replies and
      * mentions). Returns what it turned off.
      */
     async turnOff(userId: string, topic: CommunityEmailTopic) {
@@ -2571,13 +2610,7 @@ export function createCommunity(
         return communityEmailTopicSentence(topic, space?.name);
       }
       const change =
-        topic === "digest"
-          ? { digest: "off" }
-          : topic === "mention"
-            ? { mentionEmails: false }
-            : topic === "comments"
-              ? { commentEmails: false }
-              : { replyEmails: false };
+        communityEmailTopicOff[topic as keyof typeof communityEmailTopicOff];
       await db
         .insert(communityMemberSettings)
         .values({
@@ -3130,22 +3163,119 @@ export function createCommunity(
       const me = signedIn(scope);
       const n = communityNotifications;
       const { thread, setting, where } = bellRows(scope, me.id);
-      const [rows, [unread], { path }] = await Promise.all([
-        db
-          .select({ note: n, post: communityPosts, thread })
-          .from(n)
-          .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
-          .innerJoin(thread, eq(thread.id, n.threadId))
-          .leftJoin(
-            setting,
-            and(
-              eq(setting.userId, n.userId),
-              eq(setting.spaceId, thread.spaceId),
-            ),
-          )
-          .where(where)
-          .orderBy(desc(n.updatedAt))
-          .limit(communityLimits.notifications),
+      const [rows, [unread], { path }, eventRows, eventUnread] =
+        await Promise.all([
+          db
+            .select({ note: n, post: communityPosts, thread })
+            .from(n)
+            .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
+            .innerJoin(thread, eq(thread.id, n.threadId))
+            .leftJoin(
+              setting,
+              and(
+                eq(setting.userId, n.userId),
+                eq(setting.spaceId, thread.spaceId),
+              ),
+            )
+            .where(where)
+            .orderBy(desc(n.updatedAt))
+            .limit(communityLimits.notifications),
+          db
+            .select({ count: count() })
+            .from(n)
+            .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
+            .innerJoin(thread, eq(thread.id, n.threadId))
+            .leftJoin(
+              setting,
+              and(
+                eq(setting.userId, n.userId),
+                eq(setting.spaceId, thread.spaceId),
+              ),
+            )
+            .where(and(where, isNull(n.readAt))),
+          settings(),
+          db
+            .select({ note: communityEventNotices, event: communityEvents })
+            .from(communityEventNotices)
+            .innerJoin(
+              communityEvents,
+              eq(communityEvents.id, communityEventNotices.eventId),
+            )
+            .where(eventBellWhere(scope, me.id))
+            .orderBy(desc(communityEventNotices.createdAt))
+            .limit(communityLimits.notifications),
+          eventBellUnread(scope, me.id),
+        ]);
+      const people = await peopleById(
+        rows.flatMap((row) => row.note.actors.slice(0, 3)),
+        scope,
+      );
+      const eventNotes = eventRows.map(
+        ({ note, event }): CommunityNotification => ({
+          id: note.id,
+          kind: "event",
+          detail: note.kind as CommunityEventNotice,
+          space: scope.byId.get(event.spaceId)?.row.name ?? "",
+          actors: [],
+          count: 1,
+          title: event.title,
+          excerpt: eventWhen(event.startsAt, event.timeZone),
+          href: communityHref.event(path, event.id),
+          read: !!note.readAt,
+          at: note.createdAt.toISOString(),
+        }),
+      );
+      const postNotes = rows.map(({ note, post, thread: top }) => {
+        const space = scope.byId.get(top.spaceId);
+        const detail = (note.detail ?? null) as CommunityOutcome | null;
+        // Where a post that's no longer up was: its space.
+        const gone =
+          note.kind === "outcome" &&
+          detail !== "approved" &&
+          detail !== "report_dismissed";
+        return {
+          id: note.id,
+          kind: note.kind as CommunityNotification["kind"],
+          detail: note.kind === "outcome" ? detail : null,
+          space: space?.row.name ?? "",
+          actors: note.actors
+            .slice(0, 3)
+            .map((id) => people.get(id)?.name ?? "Former member"),
+          count: Math.max(1, note.actors.length),
+          title: titleOf(top),
+          // A report's outcome doesn't repeat someone else's words.
+          excerpt: detail?.startsWith("report_")
+            ? ""
+            : communityExcerpt(post.body, 140),
+          href: gone
+            ? communityHref.space(path, space?.row.slug ?? "")
+            : communityHref.post(
+                path,
+                space?.row.slug ?? "",
+                top.id,
+                post.id === top.id ? undefined : post.id,
+              ),
+          read: !!note.readAt,
+          at: note.updatedAt.toISOString(),
+        };
+      });
+      return {
+        // Newest first across both, as many as the bell holds.
+        notifications: [...postNotes, ...eventNotes]
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .slice(0, communityLimits.notifications),
+        unread: Number(unread?.count ?? 0) + eventUnread,
+        settings: communityHref.settings(path),
+      };
+    },
+
+    /** The bell's number alone, polled: the same rows `notifications` shows. */
+    async unreadCount(scope: CommunityScope) {
+      const me = signedIn(scope);
+      if (!scope.openIds.length) return { unread: 0, active: false };
+      const n = communityNotifications;
+      const { thread, setting, where } = bellRows(scope, me.id);
+      const [[row], events] = await Promise.all([
         db
           .select({ count: count() })
           .from(n)
@@ -3159,86 +3289,36 @@ export function createCommunity(
             ),
           )
           .where(and(where, isNull(n.readAt))),
-        settings(),
+        eventBellUnread(scope, me.id),
       ]);
-      const people = await peopleById(
-        rows.flatMap((row) => row.note.actors.slice(0, 3)),
-        scope,
-      );
-      return {
-        notifications: rows.map(({ note, post, thread: top }) => {
-          const space = scope.byId.get(top.spaceId);
-          const detail = (note.detail ?? null) as CommunityOutcome | null;
-          // Where a post that's no longer up was: its space.
-          const gone =
-            note.kind === "outcome" &&
-            detail !== "approved" &&
-            detail !== "report_dismissed";
-          return {
-            id: note.id,
-            kind: note.kind as CommunityNotification["kind"],
-            detail: note.kind === "outcome" ? detail : null,
-            space: space?.row.name ?? "",
-            actors: note.actors
-              .slice(0, 3)
-              .map((id) => people.get(id)?.name ?? "Former member"),
-            count: Math.max(1, note.actors.length),
-            title: titleOf(top),
-            // A report's outcome doesn't repeat someone else's words.
-            excerpt: detail?.startsWith("report_")
-              ? ""
-              : communityExcerpt(post.body, 140),
-            href: gone
-              ? communityHref.space(path, space?.row.slug ?? "")
-              : communityHref.post(
-                  path,
-                  space?.row.slug ?? "",
-                  top.id,
-                  post.id === top.id ? undefined : post.id,
-                ),
-            read: !!note.readAt,
-            at: note.updatedAt.toISOString(),
-          };
-        }),
-        unread: Number(unread?.count ?? 0),
-        settings: communityHref.settings(path),
-      };
-    },
-
-    /** The bell's number alone, polled: the same rows `notifications` shows. */
-    async unreadCount(scope: CommunityScope) {
-      const me = signedIn(scope);
-      if (!scope.openIds.length) return { unread: 0, active: false };
-      const n = communityNotifications;
-      const { thread, setting, where } = bellRows(scope, me.id);
-      const [row] = await db
-        .select({ count: count() })
-        .from(n)
-        .innerJoin(communityPosts, eq(communityPosts.id, n.postId))
-        .innerJoin(thread, eq(thread.id, n.threadId))
-        .leftJoin(
-          setting,
-          and(
-            eq(setting.userId, n.userId),
-            eq(setting.spaceId, thread.spaceId),
-          ),
-        )
-        .where(and(where, isNull(n.readAt)));
-      return { unread: Number(row?.count ?? 0), active: true };
+      return { unread: Number(row?.count ?? 0) + events, active: true };
     },
 
     async readNotifications(scope: CommunityScope, ids?: string[]) {
       const me = signedIn(scope);
-      await db
-        .update(communityNotifications)
-        .set({ readAt: now() })
-        .where(
-          and(
-            eq(communityNotifications.userId, me.id),
-            isNull(communityNotifications.readAt),
-            ids ? inArray(communityNotifications.id, ids) : undefined,
+      const at = now();
+      await Promise.all([
+        db
+          .update(communityNotifications)
+          .set({ readAt: at })
+          .where(
+            and(
+              eq(communityNotifications.userId, me.id),
+              isNull(communityNotifications.readAt),
+              ids ? inArray(communityNotifications.id, ids) : undefined,
+            ),
           ),
-        );
+        db
+          .update(communityEventNotices)
+          .set({ readAt: at })
+          .where(
+            and(
+              eq(communityEventNotices.userId, me.id),
+              isNull(communityEventNotices.readAt),
+              ids ? inArray(communityEventNotices.id, ids) : undefined,
+            ),
+          ),
+      ]);
     },
 
     /* Admin → Community ------------------------------------------------- */

@@ -143,8 +143,9 @@ function Panel({
         </p>
       ) : list.data.notifications.length === 0 ? (
         <p className="cm-bell-empty">
-          Nothing yet. Replies to you, mentions, reactions to your posts and new
-          posts in the spaces you follow show here.
+          Nothing yet. Replies to you, mentions, reactions to your posts, new
+          posts in the spaces you follow and reminders for events you answered
+          show here.
         </p>
       ) : (
         <ul className="cm-bell-list">

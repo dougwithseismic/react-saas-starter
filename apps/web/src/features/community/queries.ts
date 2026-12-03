@@ -5,8 +5,12 @@
  * is rendered on the server: the block waits for the browser.
  */
 import {
+  adminCommunityEventSchema,
+  adminCommunityEventsSchema,
   adminCommunitySchema,
   type CommunityAnalytics,
+  type CommunityEventEdit,
+  type CommunityEventInput,
   type CommunityLayout,
   type CommunityMuteInput,
   type CommunityPostEdit,
@@ -17,6 +21,10 @@ import {
   type CommunityResolution,
   type CommunitySettingsInput,
   communityAnalyticsSchema,
+  communityCalendarFeedSchema,
+  communityEventAttendeesSchema,
+  communityEventSchema,
+  communityEventsSchema,
   communityFeedSchema,
   communityHistorySchema,
   communityImageSchema,
@@ -32,6 +40,7 @@ import {
   communityThreadSchema,
   communityUnsubscribeSchema,
   type ReactionKey,
+  type RsvpChoice,
   reactionCountSchema,
   type SpaceInput,
 } from "@repo/contracts";
@@ -48,6 +57,9 @@ import { queryString } from "../store/queries";
 
 export const communityKey = ["community"] as const;
 const base = "/api/community";
+/** Try again after a server's error, twice; never after a refusal. */
+const retryServerErrors = (count: number, error: Error) =>
+  !(error instanceof ApiError && error.status < 500) && count < 2;
 const postApi = (id: string) => `${base}/posts/${encodeURIComponent(id)}`;
 const ok = z.object({ ok: z.literal(true) });
 
@@ -69,8 +81,7 @@ export const feedOptions = (space: string | null) =>
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 15_000,
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status < 500) && count < 2,
+    retry: retryServerErrors,
   });
 
 /** A thread, read again every 15 seconds while it's open (part A2). */
@@ -80,8 +91,7 @@ export const threadOptions = (postId: string) =>
     queryFn: ({ signal }) =>
       api(postApi(postId), communityThreadSchema, signal),
     refetchInterval: 15_000,
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status < 500) && count < 2,
+    retry: retryServerErrors,
   });
 
 /**
@@ -381,6 +391,77 @@ export function uploadCommunityImage(
     },
   );
 }
+
+/* Part B: events ----------------------------------------------------------- */
+
+const eventApi = (id: string) => `${base}/events/${encodeURIComponent(id)}`;
+const adminEventApi = (id: string) =>
+  `/api/admin/community/events/${encodeURIComponent(id)}`;
+
+/** What's on and coming up, and the last past events. */
+export const eventsOptions = queryOptions({
+  queryKey: [...communityKey, "events"],
+  queryFn: ({ signal }) => api(`${base}/events`, communityEventsSchema, signal),
+  staleTime: 30_000,
+});
+
+/**
+ * One event, read again each minute while it's open so its meeting link
+ * shows when the doors open.
+ */
+/** Every event's page, to refresh after an admin's change. */
+export const eventKey = [...communityKey, "event"] as const;
+export const eventOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...eventKey, id],
+    queryFn: ({ signal }) => api(eventApi(id), communityEventSchema, signal),
+    refetchInterval: (query) =>
+      query.state.data &&
+      (query.state.data.status === "upcoming" ||
+        query.state.data.status === "live")
+        ? 60_000
+        : false,
+    retry: retryServerErrors,
+  });
+
+export const rsvpEvent = (id: string, choice: RsvpChoice) =>
+  post(`${eventApi(id)}/rsvp`, communityEventSchema, { choice }, "PUT");
+
+/** The event's calendar file, to download. */
+export const eventIcsHref = (id: string) => `${eventApi(id)}/ics`;
+
+/** The member's private calendar feed address; `reset` makes a new one. */
+export const calendarFeed = (reset = false) =>
+  post(`${base}/calendar`, communityCalendarFeedSchema, { reset });
+
+export const adminEventsOptions = queryOptions({
+  queryKey: [...adminKey, "community", "events"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/community/events", adminCommunityEventsSchema, signal),
+});
+
+export const attendeesOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "community", "events", id, "attendees"],
+    queryFn: ({ signal }) =>
+      api(
+        `${adminEventApi(id)}/attendees`,
+        communityEventAttendeesSchema,
+        signal,
+      ),
+  });
+
+export const adminEvents = {
+  create: (input: CommunityEventInput) =>
+    post("/api/admin/community/events", adminCommunityEventSchema, input),
+  update: (id: string, edit: CommunityEventEdit) =>
+    post(adminEventApi(id), adminCommunityEventSchema, edit, "PATCH"),
+  cancel: (id: string) =>
+    post(`${adminEventApi(id)}/cancel`, adminCommunityEventSchema),
+  remove: (id: string) => remove(adminEventApi(id), ok),
+  replay: (id: string, target: { courseId: string; moduleId: string }) =>
+    post(`${adminEventApi(id)}/replay`, adminCommunityEventSchema, target),
+};
 
 /** A request's error as one sentence for the screen. */
 export function problemOf(error: unknown) {

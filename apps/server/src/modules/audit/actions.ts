@@ -2209,6 +2209,37 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/comments/settings",
     action: "comment.settings_updated",
   },
+  // Part B: events.
+  {
+    method: "POST",
+    path: "/api/admin/community/events",
+    action: "community.event_created",
+    target: { type: "community_event", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/community/events/{eventId}",
+    action: "community.event_updated",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/events/{eventId}/cancel",
+    action: "community.event_cancelled",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/events/{eventId}",
+    action: "community.event_deleted",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/events/{eventId}/replay",
+    action: "community.event_replayed",
+    target: { type: "community_event", param: "eventId" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

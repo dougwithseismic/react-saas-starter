@@ -37,6 +37,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
+`create_community_event`,
 `draft_incident_update`, `write_review_brief`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
@@ -540,7 +541,14 @@ moderates: reports grouped per post with reasons and notes, never who reported, 
 sent to admins, held posts and mutes; someone who moderates nowhere is refused.
 `community_moderate` (admins, writes, off until turned on) hides, unhides, deletes, restores,
 approves, declines or dismisses a post's reports, with the same checks and outcomes in the bell as
-the queue. It's for admins only, since an agent's writes act as an admin. The read-only demo
+the queue. It's for admins only, since an agent's writes act as an admin.
+`create_community_event` (part B; admins, writes, off until turned on) makes an unpublished
+event in a space by its address: a title, start and end with an offset, an IANA time zone, a
+place (online with a meeting or stream link, or in person with an address), and optionally a
+Markdown description, a capacity and a host's user id. It's checked like Admin → Community's
+form (`communityEventDraftSchema`, which has no `published`), audited as
+`community.event_created`, and answers with the event and `review:
+"/admin/community#events"`, where an admin publishes it. The read-only demo
 account gets the digest and queue masked like the community (`communityView`). See
 [Community](community).
 

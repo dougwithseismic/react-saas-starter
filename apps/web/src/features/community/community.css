@@ -1016,6 +1016,244 @@
     background: #fef0c7;
     color: #93370d;
   }
+  /* --- Events (part B) ------------------------------------------------- */
+  .cm-space-emoji svg {
+    vertical-align: -2px;
+  }
+  .cm-events {
+    gap: 28px;
+  }
+  .cm-month {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .cm-month-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .cm-month-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .site .cm-month-nav .cm-tool {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .cm-month-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 4px;
+    table-layout: fixed;
+  }
+  .site .cm-month-grid th {
+    padding: 0 0 2px;
+    color: var(--grey);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: start;
+  }
+  .cm-month-grid abbr {
+    text-decoration: none;
+  }
+  .cm-day {
+    height: 96px;
+    padding: 6px;
+    border-radius: 8px;
+    background: var(--card);
+    vertical-align: top;
+  }
+  .cm-day[data-other] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--stroke);
+  }
+  .site .cm-day-num {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--grey);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .cm-day[data-today] .cm-day-num [aria-hidden] {
+    display: inline-grid;
+    place-content: center;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--neutral);
+    color: var(--page);
+    font-weight: 600;
+  }
+  .site .cm-day-event {
+    display: -webkit-box;
+    margin-top: 3px;
+    padding: 3px 6px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--page);
+    color: var(--neutral);
+    font-size: 12px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .site .cm-day-event:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .cm-day-event[data-status="cancelled"] {
+    opacity: 0.6;
+    text-decoration: line-through;
+  }
+  .cm-day-event[data-status="live"] {
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+  .cm-day-time {
+    display: block;
+    color: var(--grey);
+    font-variant-numeric: tabular-nums;
+  }
+  .cm-agenda {
+    display: none;
+    gap: 14px;
+    min-width: 0;
+  }
+  .cm-agenda-day {
+    display: grid;
+    gap: 8px;
+  }
+  .site .cm-agenda-day h3 {
+    margin: 0;
+  }
+  .cm-event-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .site .cm-event-date {
+    display: grid;
+    justify-items: center;
+    width: 52px;
+    margin: 0;
+    padding: 6px 0;
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--grey);
+    font-size: 12px;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .site .cm-event-date strong {
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+  }
+  .cm-event-card-body {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .cm-event {
+    gap: 18px;
+  }
+  .site .cm-facts {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+  }
+  .cm-fact {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+  .site .cm-fact dt {
+    display: grid;
+    place-items: center;
+    height: 22px;
+    color: var(--grey);
+  }
+  .site .cm-fact dd {
+    margin: 0;
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+  }
+  .site .cm-fact dd a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .cm-join {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .cm-join .site-btn {
+    gap: 8px;
+  }
+  .cm-rsvp-section,
+  .cm-calendar-links {
+    display: grid;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--stroke);
+  }
+  .site .cm-rsvp-section h2,
+  .site .cm-rsvp-section p,
+  .site .cm-calendar-links p {
+    margin: 0;
+  }
+  .cm-rsvp {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .site .cm-rsvp-button {
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--stroke);
+    border-radius: 999px;
+    background: var(--page);
+    color: var(--neutral);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .site .cm-rsvp-button:hover:not(:disabled) {
+    border-color: var(--neutral);
+  }
+  .site .cm-rsvp-button[aria-pressed="true"] {
+    border-color: var(--neutral);
+    background: var(--neutral);
+    color: var(--page);
+  }
+  .site .cm-rsvp-button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  .cm-calendar-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cm-feed {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+  .cm-feed .cm-input {
+    flex: 1;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+  }
   @container page (max-width: 809.98px) {
     .cm-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -1029,6 +1267,13 @@
     }
     .cm-root {
       gap: 24px;
+    }
+    /* A month is too wide for a phone: the agenda shows instead. */
+    .cm-month {
+      display: none;
+    }
+    .cm-agenda {
+      display: grid;
     }
   }
   @container page (max-width: 479.98px) {
@@ -1051,6 +1296,15 @@
     }
     .cm-settings-levels {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .cm-feed {
+      flex-wrap: wrap;
+    }
+    .cm-feed .cm-input {
+      flex-basis: 100%;
+    }
+    .cm-event-card {
+      gap: 12px;
     }
     .cm-tool-label {
       position: absolute;

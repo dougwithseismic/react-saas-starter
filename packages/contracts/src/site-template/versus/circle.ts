@@ -17,7 +17,7 @@ export const circle: Competitor = {
     "Circle or the starter for a members' community: where Circle is ahead today, what you own here instead, what each costs as you grow, and how to move over.",
   hero: {
     title: "Circle has more community tools. The starter gives you the code.",
-    text: "Circle runs live events, chat and apps for members today. The starter's community is spaces, threads and moderators, beside courses, a newsletter and a store, in code you own.",
+    text: "Circle runs chat, breakout rooms and apps for members today. The starter's community is spaces, threads, moderators and events, beside courses, a newsletter and a store, in code you own.",
     stats: [
       {
         value: "$2,616",
@@ -74,8 +74,9 @@ export const circle: Competitor = {
     },
     {
       feature: "Live events with RSVPs and replays",
-      us: "no",
-      usText: "Not built yet",
+      note: "Here with a waitlist, reminders, calendar files and a feed, and the recording made a course lesson.",
+      us: "yes",
+      usText: "On your own meeting link",
       them: "yes",
       themText: "Breakout rooms, transcripts, recurring RSVPs",
     },
@@ -204,7 +205,7 @@ export const circle: Competitor = {
     {
       question: "Does the starter have events, chat and apps?",
       answer:
-        "Not yet. Events, levels and a member directory, and an installable app, are later parts of the community. Today it's spaces, threads, replies, mentions, reactions, answers, search and moderators.",
+        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Chat, levels and a member directory, and an installable app, are later parts of the community.",
     },
     {
       question: "What happens to my Stripe account?",

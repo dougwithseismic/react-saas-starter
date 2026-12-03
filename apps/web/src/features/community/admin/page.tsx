@@ -2,7 +2,7 @@
  * Admin → Community (PRD 102, part A1): the spaces members read and post
  * in, the groups that order them, and the moderators of one space or of
  * every space. Part A2 adds slow mode per space, how moderation runs,
- * agents' drafts and bans (./moderation). Who can read a space uses the paywall's rules (any account,
+ * agents' drafts and bans (./moderation); part B adds events (./events). Who can read a space uses the paywall's rules (any account,
  * any paid plan, chosen plans, a feature) or a course's enrolments. The
  * community's address lives in Site settings → Community.
  */
@@ -48,6 +48,7 @@ import { slugify } from "../../admin/pages";
 import { RuleFields } from "../../paywalls/access";
 import { useReadOnly } from "../../store/admin/shared";
 import { adminCommunity, adminCommunityOptions } from "../queries";
+import { EventsCard } from "./events";
 import { BansCard, DraftsCard, ModerationCard } from "./moderation";
 
 const selectClass =
@@ -924,6 +925,7 @@ export default function AdminCommunityPage() {
               </p>
             )}
             <SpacesCard data={data} readOnly={readOnly} />
+            <EventsCard community={data} readOnly={readOnly} />
             <ModeratorsCard data={data} readOnly={readOnly} />
             <ModerationCard data={data} readOnly={readOnly} />
             <DraftsCard data={data} readOnly={readOnly} />
