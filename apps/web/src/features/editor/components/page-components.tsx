@@ -8,6 +8,7 @@
  */
 import { type Node, type NodeTree, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  type ComponentInstance as ComponentInstanceProps,
   type ComponentList,
   componentIdsIn,
   componentInstanceBlock,
@@ -20,6 +21,7 @@ import {
   newInstanceProps,
   type PageContent,
   type SiteComponent,
+  swapInstance,
   tidyComponent,
 } from "@repo/contracts";
 import {
@@ -53,7 +55,7 @@ import {
 import { freshIds } from "../clipboard";
 import { layerLabel } from "../icons";
 import { pageLevel, useInsertBlock } from "../insert";
-import { type LayerTools, nodeTree } from "../layer-actions";
+import { type LayerTools, nodeTree, revealLayer } from "../layer-actions";
 import {
   isLinked,
   lockedAt,
@@ -63,7 +65,7 @@ import {
 } from "../layer-ops";
 import { patchEditorSearch } from "../search";
 import { shortcutText } from "../shortcuts";
-import { knownComponent, mainBlockOf } from "./known";
+import { type KnownComponent, knownComponent, mainBlockOf } from "./known";
 import {
   componentsKey,
   componentsOptions,
@@ -100,10 +102,13 @@ const isInstance = (node: Node | undefined) =>
   node?.data.name === componentInstanceBlock;
 
 export function useComponentsFor({
+  pageId,
   enabled,
   save,
   layers,
 }: {
+  /** The page being edited. */
+  pageId: string;
   /** Components can be made, placed and detached here (not a translation). */
   enabled: boolean;
   /** Saves the page's draft, before its component opens. */
@@ -122,8 +127,8 @@ export function useComponentsFor({
   // The components made here, by id, with their names: one whose last
   // instance goes (an undo past its create) offers to delete it.
   const made = useRef(new Map<string, string>());
-  const latest = useRef({ enabled, save, layers, insert, navigate });
-  latest.current = { enabled, save, layers, insert, navigate };
+  const latest = useRef({ pageId, enabled, save, layers, insert, navigate });
+  latest.current = { pageId, enabled, save, layers, insert, navigate };
 
   const tools = useMemo<PageComponentTools>(() => {
     const nodes = () => query.getNodes();
@@ -299,6 +304,104 @@ export function useComponentsFor({
         );
     };
 
+    const swapsFor = (componentId: string) => {
+      const list =
+        queryClient.getQueryData<ComponentList>(componentsKey)?.components ??
+        [];
+      const wide = (component: KnownComponent) =>
+        pageLevel.has(mainBlockOf(component) ?? "");
+      const from = list.find((each) => each.id === componentId);
+      return list
+        .filter(
+          (each) =>
+            each.id !== componentId && (!from || wide(each) === wide(from)),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name));
+    };
+
+    const swapComponent = (instanceId: string, componentId: string) => {
+      if (!latest.current.enabled) return;
+      const all = nodes();
+      const node = all[instanceId];
+      if (!isInstance(node) || !node) return;
+      const locked = lockedAt((each) => all[each]?.data, instanceId);
+      if (locked) {
+        say(
+          `${name(locked)} is locked, so it stays as it is. Unlock it (${shortcutText("lock")}) to swap it.`,
+        );
+        return;
+      }
+      const props = node.data.props as Partial<ComponentInstanceProps>;
+      const from = knownComponent(props.component);
+      const to = knownComponent(componentId);
+      if (
+        !to ||
+        typeof props.component !== "string" ||
+        !swapsFor(props.component).some((each) => each.id === to.id)
+      )
+        return;
+      const { instance, lost } = swapInstance(
+        {
+          variant: props.variant ?? null,
+          values: props.values ?? {},
+          overrides: props.overrides ?? [],
+        },
+        from ?? { tree: {}, props: [], variants: [] },
+        to,
+      );
+      actions.setProp(instanceId, (draft: ComponentInstanceProps) => {
+        Object.assign(draft, instance);
+      });
+      const dropped = [
+        lost.variant ? "its variant" : "",
+        lost.values ? plural(lost.values, "prop value") : "",
+        lost.overrides ? plural(lost.overrides, "override") : "",
+      ].filter(Boolean);
+      toast.success(
+        `Swapped for ${to.name}.${dropped.length > 0 ? ` ${listOf(dropped)} didn't fit it, so they went.` : ""}`,
+        {
+          id: "layers",
+          action: {
+            label: "Undo",
+            // Only while the swap is the instance's last change.
+            onClick: () => {
+              const now = nodes()[instanceId]?.data.props as
+                | Partial<ComponentInstanceProps>
+                | undefined;
+              if (
+                now?.component === instance.component &&
+                (now.variant ?? null) === instance.variant &&
+                JSON.stringify(now.values) ===
+                  JSON.stringify(instance.values) &&
+                JSON.stringify(now.overrides) ===
+                  JSON.stringify(instance.overrides)
+              )
+                actions.history.undo();
+            },
+          },
+        },
+      );
+    };
+
+    const show = (to: string, nodeId: string | undefined) => {
+      const { save, navigate, pageId } = latest.current;
+      if (to === pageId) {
+        if (!nodeId || !nodes()[nodeId]) return;
+        actions.selectNode(nodeId);
+        revealLayer(() => query.node(nodeId).get()?.dom);
+        return;
+      }
+      void save()
+        .catch(() => undefined)
+        .then(() =>
+          navigate({
+            to: "/admin/pages/$pageId/edit",
+            params: { pageId: to },
+            search: nodeId ? { node: nodeId } : {},
+          }),
+        );
+    };
+
     const place = (componentId: string) => {
       if (!latest.current.enabled) return;
       const component = knownComponent(componentId);
@@ -314,6 +417,10 @@ export function useComponentsFor({
       detach,
       edit,
       place,
+      swap: swapComponent,
+      swapsFor,
+      show,
+      pageId,
       can,
       owner: query,
       // For the name dialog: makes the component, then swaps it in.
@@ -379,7 +486,7 @@ export function useComponentsFor({
         return saved;
       },
     };
-  }, [actions, query, queryClient]);
+  }, [actions, query, queryClient, pageId]);
 
   const value = useMemo<EditorComponentsValue>(
     () => ({

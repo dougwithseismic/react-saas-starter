@@ -8,7 +8,13 @@
  * Style panel is previewing.
  */
 import { useNode } from "@craftjs/core";
-import { compileStyles, type Styles, type StyleView } from "@repo/contracts";
+import {
+  compileStyles,
+  type Styles,
+  type StyleView,
+  stateGroupClass,
+  stateGroupPattern,
+} from "@repo/contracts";
 import {
   createContext,
   useContext,
@@ -19,8 +25,12 @@ import {
 import { ssrContext } from "../../../lib/ssr";
 import { useEditing, useStill } from "../kit/motion";
 
-/** The layer the editor previews in a state or effect, and which. */
+/**
+ * The layer the editor previews in a state or effect, and which. `id` "*"
+ * is every layer on the canvas: a component's whole state (PRD 78, part B).
+ */
 export type StylePreview = { id: string; view: StyleView } | null;
+export const everyLayer = "*";
 
 /**
  * Where the editor keeps its preview. Each layer subscribes to whether it is
@@ -135,7 +145,9 @@ export function useStyleClass(styles: Styles | undefined) {
     store?.subscribe ?? unsubscribed,
     () => {
       const preview = store?.get();
-      return preview?.id === id ? preview.view : null;
+      return preview?.id === id || preview?.id === everyLayer
+        ? preview.view
+        : null;
     },
     () => null,
   );
@@ -147,7 +159,9 @@ export function useStyleClass(styles: Styles | undefined) {
 
 /**
  * The class for these styles drawn in `view`, outside a layer: an
- * overlay's frame (PRD 88), whose styles are its root layer's.
+ * overlay's frame (PRD 88), whose styles are its root layer's. A state
+ * group (PRD 78, part B) carries its group's class too, which the rules of
+ * the layers that play with it name.
  */
 export function useCompiledClass(styles: Styles | undefined, view: StyleView) {
   const { className, css } = useMemo(
@@ -170,5 +184,8 @@ export function useCompiledClass(styles: Styles | undefined, view: StyleView) {
       }
     }
   }, [className, css]);
-  return className;
+  const group = styles?.group;
+  return typeof group === "string" && stateGroupPattern.test(group)
+    ? `${className} ${stateGroupClass(group)}`.trim()
+    : className;
 }

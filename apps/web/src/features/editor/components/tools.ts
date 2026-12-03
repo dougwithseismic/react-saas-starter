@@ -6,6 +6,7 @@
  */
 import { useEditor } from "@craftjs/core";
 import { createContext, useContext } from "react";
+import type { KnownComponent } from "./known";
 
 /** What the selection allows, for the menus and the instance panel. */
 export type ComponentAbilities = {
@@ -30,6 +31,20 @@ export type ComponentTools = {
   ) => void;
   /** Adds an instance where a click in the Insert panel adds a block. */
   place: (componentId: string) => void;
+  /**
+   * Puts another component in an instance's place, keeping what fits
+   * (part B), as one undo step.
+   */
+  swap: (instanceId: string, componentId: string) => void;
+  /**
+   * The components an instance of this one can swap for, by name: the
+   * others that sit where it does (a section's for a section's).
+   */
+  swapsFor: (componentId: string) => KnownComponent[];
+  /** The page the editor is on, marked in a component's usage. */
+  pageId: string;
+  /** Selects a layer on this page, or saves and opens another page at one. */
+  show: (pageId: string, nodeId: string | undefined) => void;
   can: () => ComponentAbilities;
   /** The editor they work on. */
   owner: unknown;

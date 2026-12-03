@@ -820,7 +820,7 @@ function MoveFields() {
  * layout and type stay as Default, so nothing around the layer shifts.
  */
 function StateSection() {
-  const { state } = useStyleState();
+  const { state, whole } = useStyleState();
   const { styles, update } = useLayerStyles();
   const current = state === "default" ? undefined : state;
   const empty = !current || Object.keys(styles?.[current] ?? {}).length === 0;
@@ -852,9 +852,13 @@ function StateSection() {
         ),
       )}
       <Note>
-        {state === "hover"
-          ? "Shows under a mouse and on keyboard focus (touch screens skip it)."
-          : "Shows while clicked or tapped, on top of Hover."}{" "}
+        {whole
+          ? state === "hover"
+            ? "Shows while the component is under a mouse, or something in it has keyboard focus (touch screens skip it)."
+            : "Shows while the component is clicked or tapped, on top of Hover."
+          : state === "hover"
+            ? "Shows under a mouse and on keyboard focus (touch screens skip it)."
+            : "Shows while clicked or tapped, on top of Hover."}{" "}
         Grey values are inherited; layout and type stay as Default.
       </Note>
     </PanelSection>

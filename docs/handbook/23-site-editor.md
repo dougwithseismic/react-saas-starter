@@ -1522,7 +1522,13 @@ and nothing changes on hydration:
   `stateStyleKeys`: fill, overlay, text and border colour, radius, shadow, opacity and the
   individual transforms `scale`, `rotate` and `translate` (`"x y"`), which compose with a
   layer's own `transform`. The transforms sit inside `prefers-reduced-motion: no-preference`;
-  under reduced motion a state changes its colours only.
+  under reduced motion a state changes its colours only. A layer can also be a **state group**
+  (`style.group`, class `sg-<group>`, `stateGroupClass`) or play with one (`style.within`), both
+  short names matching `stateGroupPattern`: a layer `within` a group plays its Hover on
+  `.sg-<group>:hover` (fine pointer) and `.sg-<group>:has(:focus-visible)`, and its Pressed on
+  `.sg-<group>:active`, instead of on its own; the group itself adds `:has(:focus-visible)` to
+  its own Hover. Components set these (see "Reusable components"); a hand-placed layer with a
+  name that isn't a group's plays as before.
 - **Transition.** `style.transition` (`{ duration, easing, delay }`, seconds, 0 to 5) applies
   once a layer has a state, to every property a state sets plus the colours a button's own
   hover changes; unset values use `defaultTransition` (0.3s, `ease-out`, no delay).
@@ -2849,6 +2855,39 @@ Copying layers that hold instances also writes a `plain` copy, expanded with the
 (`withPlain`); pasting where the component is unknown, or into a component's canvas, uses it
 (`layersForSite`); a paste into the same main keeps the layers' ids (`remapLayers`).
 
+**States, Swap component and usage (PRD 78, part B1).** A component's ROOT `custom.states`
+says how its Hover and Pressed play on a page (`componentStates`): `"whole"` plays every
+layer's at once while any part of the instance is hovered, focused or pressed; absent, each
+layer plays its own, as before part B, so older components don't change. A component whose
+main isn't a primitive (a site block) always plays by layer (`canPlayWhole`). `instanceLayers`
+groups a whole component's instance: its main gets `style.group` (`stateGroupOf`, "c" plus the
+component id's FNV-1a in base 36, the same on the server and in the editor) and each layer
+inside with a state gets `style.within`, so the live page needs no script; any group or
+`within` a layer kept from an instance it was detached from is stripped first, and a detached
+instance keeps the ones it was given, so its states still play together. Layers made a
+component start `"whole"` unless a layer inside has states of its own (`initialStates`, in
+`componentTreeFrom`, which also strips old groups). The component's settings have **States →
+Play** (Whole component or Each layer, on Default only, `wholeStates` in `style-state.tsx`). On
+a whole component's canvas `StyleStateProvider` (with `component`) keeps one state across
+selections, previews it on every layer (`everyLayer`), and the variants bar's **Rest / Hover /
+Pressed** switch (`StatesSwitch`) changes it; going back to Rest plays the transition back once
+(`backMs`). A variant's canvas saves its state styles as overrides like any setting
+(`diffOverrides` reaches `style.hover.*`), so each variant can hover differently.
+**Swap component** is the instance's name in `InstancePanel`: a menu of the site's other
+components that sit where it does (a section's for a section's, `swapsFor`), applied as one
+`setProp` undo step by `swap` in `useComponentsFor`. `swapInstance` keeps the variant of the
+same name (case and spaces aside), the values of props with the same key and kind that still
+fit (`valueFits`), and the overrides of layers the new main has; the toast says what didn't fit
+and has Undo. A locked instance refuses. The **usage view** (`UsageDialog`, `usage.tsx`) opens
+from the instance's "N instances on M pages", from the variants bar's "Shown by …" (filtered to
+that variant) and from the settings' Used on → See all. The components list's usage carries
+`instancesAt` per page (`instancesIn`: the page draft's instances in its order, layers then
+slots, up to `componentUsageLimits.instances`, 100) with each one's variant; the dialog filters
+by variant with counts, marks the page you're on, says Live or Draft only, and notes a page
+whose draft no longer has it but whose live copy does. Show selects the instance on the page
+you're on, or saves and opens the other page at it (`?node=`); from the component's canvas it
+saves the component first.
+
 **Sample components (PRD 78, part A2).** The site template ships two components, so Insert →
 Components has something to show on a new site and on the read-only demo, and Edit component
 opens a canvas with something on it: the Feature card (Default and Highlighted; icon, icon
@@ -3046,6 +3085,16 @@ then the new one, which looks the same.
   `known.ts`, `page-components.tsx`, `panel.tsx`, `insert-group.tsx`, `component-editor.tsx`,
   `tools.ts`); `withPlain` and `layersForSite` in `features/editor/clipboard.ts`;
   `ComponentInstance` in `features/site/component-instance.tsx`.
+- States, Swap component and usage (PRD 78, part B1): `componentStates`, `canPlayWhole`,
+  `stateGroupOf`, `initialStates`, `swapInstance`, `instancesIn` and `componentUsageLimits` in
+  `packages/contracts/src/components.ts`; `stateGroupPattern`, `stateGroupClass` and
+  `liveTargets` in `layout.ts`; `instancesAt` in the usage scan
+  (`apps/server/src/modules/components/service.ts`); `StatesSwitch`, `ComponentUsage` and the
+  States section in `features/editor/components/component-editor.tsx`; `UsageDialog` and
+  `usageWords` in `components/usage.tsx`; the swap menu and usage link in `components/panel.tsx`;
+  `swap`, `swapsFor`, `show` and `pageId` in `components/tools.ts` and `page-components.tsx`;
+  `wholeStates` and `component` in `features/editor/style-state.tsx`; `everyLayer` and the group
+  class in `features/site/primitives/style.ts`.
 - Sample components (PRD 78, part A2): `sampleComponentIds` in `packages/contracts/src/sample-data.ts`;
   `packages/contracts/src/site-template/components.ts` (`templateComponents`,
   `withSampleComponents`, `withEachSampleSet`, `featureCardIcons`); `instances` on `BlockSpec` and `PresetOptions` in
@@ -3805,6 +3854,16 @@ pnpm --filter @repo/server site:reset
   with their plain copy. `apps/web/tests/e2e/components.spec.ts`: a selection made a component,
   a variant added, an instance's prop set, and the live page changing only after the publish;
   an instance saved without a variant showing Default.
+- States, Swap component and usage (PRD 78, part B1): in
+  `apps/server/tests/unit/components.test.ts`, a group's selectors (mouse, keyboard, press, and
+  an odd name ignored), group names checked on a page, a whole instance grouped and a stale
+  group stripped by layer, layers made a component starting whole or by layer (and a site
+  block's never whole), a swap keeping the variant by name, fitting values and existing layers'
+  overrides, and a page's instances in order up to the limit; `instancesAt` in
+  `tests/integration/components.test.ts`; in `apps/web/tests/e2e/components.spec.ts`, a whole
+  component's words changing colour when its padding is hovered on the live page, the usage
+  view's rows, filter and Show, a swap keeping the value and the variant by name with Undo, and
+  the canvas's Hover switch previewing every layer.
 - Sample components (PRD 78, part A2): `apps/server/tests/unit/sample-components.test.ts` (the
   definitions valid and published whole under sample ids, the about page's cards their
   instances, the expanded page the plain preset's layers, a deleted one's instances drawn as

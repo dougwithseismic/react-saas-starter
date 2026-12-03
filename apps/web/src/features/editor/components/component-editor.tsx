@@ -41,6 +41,7 @@ import {
   type PageContent,
   type SiteComponent,
   structureChanged,
+  styleStates,
   tidyComponent,
   variantFor,
   variantNameIssue,
@@ -72,6 +73,13 @@ import {
   Input,
   PanelSection,
   PropertyRow,
+  Segmented,
+  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Tooltip,
   toast,
 } from "@repo/ui";
@@ -122,6 +130,7 @@ import { givenName, layerLabel } from "../icons";
 import { pageLevel } from "../insert";
 import { resolver } from "../panels";
 import { patchEditorSearch } from "../search";
+import { type EditState, useStyleState, wholeStates } from "../style-state";
 import { Thumbnail } from "./insert-group";
 import { elsewhereWords, type KnownComponent, mainBlockOf } from "./known";
 import { InlineButton, mainLayerName, Note } from "./panel";
@@ -135,6 +144,7 @@ import {
   restoreComponentVersion,
   updateComponent,
 } from "./queries";
+import { allInstances, UsageDialog } from "./usage";
 
 type Tree = PageContent;
 type TreeNode = Tree[string];
@@ -217,8 +227,8 @@ type Editing = {
   writes: Writes;
   /** Opens a variant's canvas (null: Default), saving this one first. */
   open: (variant: string | null) => void;
-  /** Back to the page (or another one), the component closed. */
-  leave: (pageId?: string) => Promise<void>;
+  /** Back to the page (or another one, at a layer), the component closed. */
+  leave: (pageId?: string, node?: string) => Promise<void>;
   /** Set while it's being deleted: the editor stays until it's left. */
   deleting: RefObject<boolean>;
   /** The variant whose chip is being renamed, kept as its canvas opens. */
@@ -365,12 +375,18 @@ function ComponentCanvas({
   }
 
   const leave = useCallback(
-    async (pageId = page.id) => {
-      if (pageId === page.id) await closeComponent(navigate);
+    async (pageId = page.id, node?: string) => {
+      if (pageId === page.id)
+        await patchEditorSearch(navigate, {
+          component: undefined,
+          variant: undefined,
+          ...(node ? { node } : {}),
+        });
       else
         await navigate({
           to: "/admin/pages/$pageId/edit",
           params: { pageId },
+          search: node ? { node } : {},
         });
     },
     [navigate, page.id],
@@ -481,6 +497,7 @@ function ComponentCanvas({
       ? `${variant.name} is a variant: it changes settings only. Rename or lock layers on Default.`
       : undefined,
     inside: <TreeGuard base={guardBase} variant={variant} />,
+    componentStates: true,
   };
 
   return (
@@ -620,6 +637,7 @@ function VariantsBar() {
   const chrome = useVariantChrome();
   const failed = useFailed();
   const [deleting, setDeleting] = useState<ComponentVariant | null>(null);
+  const [usage, setUsage] = useState<string | null>(null);
   const variants = component.variants;
   const go = async (next: string | null) => {
     if (next === (variant?.id ?? null)) return;
@@ -775,13 +793,27 @@ function VariantsBar() {
           </Button>
         </Tooltip>
       </div>
-      <span className="shrink-0 truncate text-(--fr-text-muted) max-lg:hidden">
-        {variant && use
-          ? use.instances === 0
+      <StatesSwitch />
+      {variant && use && use.instances > 0 ? (
+        <Tooltip content="Where it's used">
+          <button
+            type="button"
+            onClick={() => setUsage(variant.id)}
+            className="shrink-0 truncate rounded-sm text-(--fr-text-muted) outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring max-lg:hidden"
+          >
+            {`Shown by ${plural(use.instances, "instance")} on ${plural(use.pages, "page")}`}
+          </button>
+        </Tooltip>
+      ) : (
+        <span className="shrink-0 truncate text-(--fr-text-muted) max-lg:hidden">
+          {variant
             ? "No instance shows it yet"
-            : `Shown by ${plural(use.instances, "instance")} on ${plural(use.pages, "page")}`
-          : "Changes here show on every instance"}
-      </span>
+            : "Changes here show on every instance"}
+        </span>
+      )}
+      {usage !== null && (
+        <ComponentUsage variant={usage} onClose={() => setUsage(null)} />
+      )}
       <DeleteVariant
         variant={deleting}
         onClose={() => setDeleting(null)}
@@ -795,6 +827,65 @@ function VariantsBar() {
         }}
       />
     </div>
+  );
+}
+
+const stateNames: Record<EditState, string> = {
+  default: "Rest",
+  hover: "Hover",
+  pressed: "Pressed",
+};
+
+/**
+ * The component's state (PRD 78, part B), when its states play as a whole:
+ * Rest, Hover or Pressed, drawn on every layer and shared with the Style
+ * panel, so a selected layer's styles are set for that state. Switching
+ * plays each layer's transition.
+ */
+function StatesSwitch() {
+  const { state, setState, whole } = useStyleState();
+  if (!whole) return null;
+  return (
+    <Tooltip content="Preview and edit the component's Hover and Pressed: select a layer, then change its styles">
+      <Segmented
+        type="single"
+        aria-label="Component state"
+        value={state}
+        onValueChange={(next) => next && setState(next as EditState)}
+        className="w-auto shrink-0"
+      >
+        {(["default", ...styleStates] as const).map((each) => (
+          <SegmentedItem key={each} value={each} className="px-2.5 text-[11px]">
+            {stateNames[each]}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+    </Tooltip>
+  );
+}
+
+/** Where it's used, from the component's editor: Show saves, then opens the page. */
+function ComponentUsage({
+  variant = allInstances,
+  onClose,
+}: {
+  variant?: string;
+  onClose: () => void;
+}) {
+  const { component, page, leave } = useEditing();
+  const chrome = useVariantChrome();
+  return (
+    <UsageDialog
+      component={component}
+      pageId={page.id}
+      variant={variant}
+      onClose={onClose}
+      onShow={async (pageId, node) => {
+        onClose();
+        await chrome.save().catch(() => undefined);
+        await leave(pageId, node);
+      }}
+    />
   );
 }
 
@@ -1353,7 +1444,10 @@ function ComponentSettings() {
   const chrome = useVariantChrome();
   const failed = useFailed();
   const queryClient = useQueryClient();
-  const { actions } = useEditor();
+  const { actions, states } = useEditor((state) => ({
+    states: wholeStates(state.nodes),
+  }));
+  const [usage, setUsage] = useState(false);
   const [name, setName] = useState(component.name);
   const [nameError, setNameError] = useState<string | null>(null);
   useEffect(() => setName(component.name), [component.name]);
@@ -1486,7 +1580,56 @@ function ComponentSettings() {
           </Note>
         )}
       </PanelSection>
-      <PanelSection title="Used on">
+      <PanelSection title="States">
+        <PropertyRow label="Play" htmlFor="component-states">
+          <Select
+            value={states.whole ? "whole" : "layers"}
+            disabled={variant !== null || !states.can}
+            onValueChange={(next) =>
+              actions.setCustom(
+                ROOT_NODE,
+                (custom: Record<string, unknown>) => {
+                  if (next === "whole") custom.states = "whole";
+                  else delete custom.states;
+                },
+              )
+            }
+          >
+            <SelectTrigger id="component-states" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="whole">Whole component</SelectItem>
+              <SelectItem value="layers">Each layer</SelectItem>
+            </SelectContent>
+          </Select>
+        </PropertyRow>
+        <Note>
+          {!states.can
+            ? "Its main is a site block, so each layer's Hover and Pressed play while that layer is hovered or pressed."
+            : states.whole
+              ? "Hovering or pressing an instance anywhere plays every layer's Hover or Pressed. Pick a state above the canvas, then select a layer and change its styles."
+              : "Each layer's Hover and Pressed play while that layer is hovered or pressed, as on a page."}
+          {variant && states.can
+            ? " Change how they play on Default; a variant sets its own Hover and Pressed styles."
+            : ""}
+        </Note>
+      </PanelSection>
+      <PanelSection
+        title="Used on"
+        action={
+          component.usage.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mr-0.5"
+              onClick={() => setUsage(true)}
+            >
+              See all
+            </Button>
+          )
+        }
+      >
         {component.usage.length === 0 ? (
           <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
             No page uses it yet. Add it from Insert → Components on any page.
@@ -1545,6 +1688,7 @@ function ComponentSettings() {
           </AlertDialog>
         </div>
       </PanelSection>
+      {usage && <ComponentUsage onClose={() => setUsage(false)} />}
     </>
   );
 }

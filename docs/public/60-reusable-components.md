@@ -29,6 +29,11 @@ Select an instance to see, in the panel on the right:
 - **Props**: the settings the component lets each instance change, such as its text, image, link or colour. Leave one empty to show the component's own. A dot marks a prop this instance sets.
 - **Overrides**: any other setting of a layer inside, changed on this instance only. Click **+** to add one.
 - **Edit component** and **Detach**.
+- Under its name, how many instances it has on how many pages. Click it to see where (see **Where it's used** below).
+
+### Swap one component for another
+
+Click the component's name at the top of the panel and pick another component. The instance keeps what fits the new one: the variant with the same name, the props with the same name and kind, and the overrides of layers the new one has. A message says what didn't fit, with **Undo**. Only components that go in the same place are listed: sections swap for sections.
 
 ## Edit a component
 
@@ -38,7 +43,8 @@ On the right, the component's settings show:
 
 - **Name**: rename it here.
 - **Props**: the props it has. Select a layer inside and click **Expose** next to a setting to make it a prop; rename a prop here.
-- **Used on**: every page with an instance, with a dot for the pages that are live.
+- **States**: how Hover and Pressed play on a page (see below).
+- **Used on**: every page with an instance, with a dot for the pages that are live. **See all** opens **Where it's used**.
 - **Delete**: see below.
 
 The component saves as you go, like a page. If someone else is editing it, you'll see who, and their changes aren't overwritten.
@@ -53,6 +59,19 @@ A variant is a named version of a component: Primary and Secondary, or Default a
 - The bar says how many instances show the variant you're on.
 
 When an instance is drawn, the component comes first, then its variant, then the instance's props and overrides.
+
+## Hover and Pressed
+
+A component can change when someone points at it or presses it: a card that lifts and darkens its title, a button whose arrow slides along.
+
+- In the component's settings, **States → Play** chooses how. **Whole component** plays every layer's Hover or Pressed together while any part of the instance is under the mouse, has keyboard focus inside, or is pressed. **Each layer** plays a layer's states only while that layer is. New components start as **Whole component**, unless a layer inside already had its own states.
+- With **Whole component**, the bar above the canvas has **Rest**, **Hover** and **Pressed**. Pick one and the whole component shows it. Select any layer and change its styles in the **Style** panel: they're saved to that state. Pick **Rest** to see it animate back.
+- The animation is each layer's **Transition**. On a touch screen a tap plays Pressed, and visitors who reduce motion see the colours change without the movement.
+- Each variant can have its own Hover and Pressed styles.
+
+## Where it's used
+
+Open it from the instances count under an instance's name, from **Shown by** in the variants bar, or from **See all** in the component's settings. It lists every page with an instance, whether the page is live, and each instance in the page's order with its variant. Filter by variant to find, say, every Secondary. **Show** opens that page with the instance selected, saving your work first.
 
 ## Publish
 
@@ -87,7 +106,7 @@ Agents connected through [MCP](/docs/agents-and-the-api) can list your component
 
 ## Good to know
 
-- A site can have up to 200 components. Each can have up to 20 variants and 30 props.
+- A site can have up to 200 components. Each can have up to 20 variants and 30 props. **Where it's used** lists up to 100 instances on each page.
 - Live pages show instances as plain HTML, the same as layers placed by hand: nothing extra loads in visitors' browsers.
 - Only admins can make, change, publish or delete components, as with pages.
 - A page's history keeps its instances by reference, so restoring an old version shows the component as it is now.

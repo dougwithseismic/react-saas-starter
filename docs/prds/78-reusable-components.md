@@ -424,3 +424,39 @@ components").
     opens one, and nothing is written.
   - The `components` demo clip now opens the about page's Stat card, shows its variants, adds
     one and finds it in Insert; recorded locally, not published.
+
+### Part B1: states, Swap component and the usage view (2026-12-03)
+
+See [Site editor](../handbook/23-site-editor.md) ("States, Swap component and usage"). Part B
+is split: B1 here; B2 (components inside components, cycles refused) and B3 (the starter's
+repeated sections as components through the site patch) follow.
+
+- **Hover and Pressed for the whole component.** A component now says how its states play,
+  in ROOT's `custom.states`: **Whole component** plays every layer's Hover or Pressed while any
+  part of an instance is under the mouse, has keyboard focus inside, or is pressed; **Each
+  layer** is the old behaviour. Components made from now start whole, unless a layer inside
+  already had states of its own; components made before keep playing by layer, so no page
+  changes. It's pure CSS: the instance's main is a state group (`sg-<hash of the component
+  id>`) and the layers inside with a state play on `.sg-…:hover`, `:has(:focus-visible)` and
+  `:active`, with the transitions each layer already has. Touch screens get Pressed, not a stuck
+  Hover; reduced motion keeps the colour changes only. On the component's canvas, the variants
+  bar has **Rest / Hover / Pressed**: pick one and every layer previews it, select any layer and
+  edit its styles in that state, and Rest plays the transition back. A variant saves its own
+  state styles as overrides, so Secondary can hover differently from Default. A main that is a
+  site block plays by layer only.
+- **Swap component.** Click an instance's component name in its panel to swap it for another
+  component that sits in the same place (sections for sections). The variant of the same name,
+  the prop values whose key and kind match and still fit, and the overrides of layers the new
+  main has carry over; the toast says what didn't and has Undo. One undo step, and a locked
+  instance refuses.
+- **Usage view.** "N instances on M pages" under an instance's name, "Shown by …" in the
+  variants bar and Used on → See all open the same dialog: every page with an instance, Live or
+  Draft only, each instance in the page's order with its variant, filtered by variant with
+  counts, and Show to open that page with the instance selected. A page whose draft dropped it
+  while its live copy still has it says so. The list's usage carries `instancesAt` (at most 100
+  per page), so the dialog needs no request of its own.
+- **No migration, no template point.** Everything lives in the components' and pages' jsonb.
+- **Tests.** Unit: a group's selectors and names, an instance grouped and a stale group
+  stripped, initial states, a site block never whole, the swap's carry-over and the instance
+  order. Integration: `instancesAt` in the list. E2E (`components.spec.ts`): the live page's
+  whole-component hover, the usage view, a swap with Undo, and the canvas's Hover preview.

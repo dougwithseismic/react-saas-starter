@@ -5,6 +5,7 @@ import {
   componentIdsIn,
   componentInstanceBlock,
   expandInstances,
+  instancesIn,
   type PageComponentName,
   type PageContent,
   patchVariants,
@@ -174,6 +175,10 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
         each.type.resolvedName === componentInstanceBlock &&
         (each.props as { component?: string }).component === id,
     ).length;
+    const instancesAt = instancesIn(draft.content, id);
+    const variants: Record<string, number> = {};
+    for (const { variant } of instancesAt)
+      if (variant) variants[variant] = (variants[variant] ?? 0) + 1;
     return instances === 0
       ? []
       : [
@@ -182,7 +187,8 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
             title: draft.title,
             path: "/pricing",
             instances,
-            variants: {},
+            variants,
+            instancesAt,
             live: componentIdsIn(published).has(id),
           },
         ];
@@ -706,4 +712,204 @@ test("publishing a page says what its component's publish drops", async ({
   await expect
     .poll(() => site.sent.find((each) => each.path === "publish")?.body)
     .toEqual({});
+});
+
+test("an instance swaps for another component, keeping what fits, and the usage view finds each instance", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Drives the editor's side panels, which a phone folds away",
+  );
+  test.setTimeout(60_000);
+  const seeded = (
+    id: string,
+    name: string,
+    tree: PageContent,
+    variants: ComponentData["variants"],
+  ): Stored => {
+    const props: ComponentData["props"] = [
+      {
+        key: "value",
+        label: "Value",
+        kind: "text",
+        layer: "figure",
+        prop: "text",
+      },
+    ];
+    return {
+      id,
+      name,
+      tree,
+      props,
+      variants,
+      updatedAt: now,
+      updatedBy: "user_e2e",
+      publishedAt: now,
+      hasUnpublishedChanges: false,
+      published: { tree, props, variants },
+    };
+  };
+  const stat = seeded(
+    "component_stat",
+    "Stat card",
+    {
+      ROOT: node("Page", {}, null, ["main"]),
+      main: node(
+        "Stack",
+        { style: { desktop: { padding: 24, background: "var(--card)" } } },
+        "ROOT",
+        ["figure"],
+        "Stat",
+      ),
+      figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+    } as PageContent,
+    [
+      {
+        id: "variant_highlight",
+        name: "Highlight",
+        draft: false,
+        overrides: [],
+      },
+    ],
+  );
+  // Its Hover plays on every layer while any part of it is under the mouse.
+  const quote = seeded(
+    "component_quote",
+    "Quote card",
+    {
+      ROOT: { ...node("Page", {}, null, ["box"]), custom: { states: "whole" } },
+      box: node(
+        "Stack",
+        { style: { desktop: { padding: 32 }, hover: { opacity: 0.9 } } },
+        "ROOT",
+        ["figure"],
+        "Quote",
+      ),
+      figure: node(
+        "Text",
+        {
+          text: "Said it",
+          tag: "p",
+          style: {
+            desktop: { color: "rgb(0, 0, 0)" },
+            hover: { color: "rgb(255, 0, 0)" },
+          },
+        },
+        "box",
+        [],
+        "Words",
+      ),
+    } as PageContent,
+    [
+      {
+        id: "variant_quote_highlight",
+        name: "highlight",
+        draft: false,
+        overrides: [],
+      },
+    ],
+  );
+  const instance = (
+    component: string,
+    variant: string | null,
+    value: string,
+  ): Node =>
+    node(
+      componentInstanceBlock,
+      { component, variant, values: { value }, overrides: [] },
+      "hero",
+    );
+  const site = await stubSite(
+    page,
+    pricing({
+      first: instance(stat.id, "variant_highlight", "48"),
+      second: instance(stat.id, null, "7"),
+    }),
+    pricing({ said: instance(quote.id, null, "Plays as one") }),
+  );
+  site.seed(stat);
+  site.seed(quote);
+
+  // On the live page, hovering the quote's padding plays its words' Hover.
+  await page.goto("/pricing");
+  const words = page.getByText("Plays as one");
+  await expect(words).toHaveCSS("color", "rgb(0, 0, 0)");
+  const box = words.locator("xpath=..");
+  await box.hover({ position: { x: 4, y: 4 } });
+  await expect(words).toHaveCSS("color", "rgb(255, 0, 0)");
+  await page.mouse.move(0, 0);
+  await page.waitForLoadState("networkidle");
+
+  // Where Stat card is used: each instance, its variant, and Show.
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await canvas.getByText("7", { exact: true }).click();
+  const instancePanel = panel(page);
+  await expect(instancePanel.getByText("Stat card")).toBeVisible();
+  await instancePanel
+    .getByRole("button", { name: "2 instances on 1 page" })
+    .click();
+  const usage = page.getByRole("dialog", { name: "Where Stat card is used" });
+  await expect(usage).toContainText("Pricing (this page)");
+  const rows = usage
+    .getByRole("list", { name: "Instances on Pricing" })
+    .getByRole("listitem");
+  await page.screenshot({
+    path: test.info().outputPath("components-usage.png"),
+  });
+  await expect(rows).toHaveText([
+    /Instance 1\s*Highlight/,
+    /Instance 2\s*Default/,
+  ]);
+  await usage.getByRole("radio", { name: /Highlight/ }).click();
+  await expect(usage.getByText("Instance 2")).toHaveCount(0);
+  await usage.getByRole("button", { name: "Show" }).click();
+  await expect(usage).toBeHidden();
+  await expect(
+    instancePanel.getByRole("combobox", { name: "Variant" }),
+  ).toHaveText("Highlight");
+
+  // Swap it for Quote card: its value and variant (by name) carry over.
+  await instancePanel
+    .getByRole("button", { name: "Swap Stat card for another component" })
+    .click();
+  await page.screenshot({
+    path: test.info().outputPath("components-swap.png"),
+  });
+  await page.getByRole("menuitem", { name: "Quote card" }).click();
+  await expect(page.getByText("Swapped for Quote card.")).toBeVisible();
+  await expect(instancePanel.getByText("Quote card")).toBeVisible();
+  await expect(canvas.getByText("48", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => site.draft().content.first?.props)
+    .toMatchObject({
+      component: quote.id,
+      variant: "variant_quote_highlight",
+      values: { value: "48" },
+    });
+  // One undo step brings Stat card back.
+  await page
+    .locator("[data-sonner-toast]")
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(instancePanel.getByText("Stat card")).toBeVisible();
+  await expect
+    .poll(() => site.draft().content.first?.props.component)
+    .toBe(stat.id);
+
+  // Quote card's own canvas previews Hover on every layer at once.
+  await page.goto("/admin/pages/page_pricing/edit?component=component_quote");
+  const states = page.getByRole("radiogroup", { name: "Component state" });
+  await expect(canvas.getByText("Said it")).toHaveCSS("color", "rgb(0, 0, 0)");
+  await states.getByRole("radio", { name: "Hover" }).click();
+  await expect(canvas.getByText("Said it")).toHaveCSS(
+    "color",
+    "rgb(255, 0, 0)",
+  );
+  await page.screenshot({
+    path: test.info().outputPath("components-states.png"),
+  });
+  await states.getByRole("radio", { name: "Rest" }).click();
+  await expect(canvas.getByText("Said it")).toHaveCSS("color", "rgb(0, 0, 0)");
 });
