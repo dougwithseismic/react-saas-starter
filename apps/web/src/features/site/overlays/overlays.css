@@ -29,7 +29,10 @@
     z-index: 65;
     container: page / inline-size;
     font-family: var(--font-body);
-    /* Over .site's white: the page shows through around the box. */
+  }
+  /* Over .site's white: the page shows through around the box. Two classes,
+     so it holds whichever stylesheet loads last. */
+  .site.site-overlay-root {
     background: transparent;
   }
   @supports (animation-timing-function: linear(0, 1)) {
