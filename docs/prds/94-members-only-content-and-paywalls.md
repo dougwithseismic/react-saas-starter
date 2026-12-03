@@ -518,6 +518,14 @@ Open:
 
 ### Part C (2026-12-03)
 
+**In production (part C, 2026-12-03)**: merged as 5045ee49 (#183) after rebasing onto PRD 109B
+and PRD 115A, with the migration renumbered to `0103_store-page-unlock`; server and web deployed
+at 16:02Z. Production has 104 migrations, `store_products.page_id` and the indexes
+`store_order_items_product_idx` and `store_orders_email_idx`. /shop, /products/<slug> and
+`GET /api/store/products` (12 sample products, GBP) answer 200. No page products or
+product locks set in production yet. Gates: server 1112/1112 on a fresh DB, 164 e2e passed
+(store, paywalls, courses, design explore).
+
 Built on PRD 93's checkout and PRD 99's course grants. Migration `0103_store-page-unlock.sql`
 adds `store_products.page_id` (unique, `cascade` with the page) and `store_orders_email_idx` on
 `lower(email)`.
