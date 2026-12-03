@@ -125,8 +125,11 @@ visitor's: the guard sets the request's cached session to none (`c.set("requestS
 so the route, the audit log and everything after it see nobody, and nothing lands on the shared
 account (no account email on an answer, no basket or unlock kept against it). None of them reaches
 admin data. What only an account does stays refused: a course's progress, the community, the
-account's own email settings, a paywall's checkout. This was chosen over opening the demo without
-signing in, which can't work: the admin screens need a session, and a sign-in is the browser's.
+account's own email settings, a paywall's checkout. Reads follow suit: free reads count on the
+browser's own reader and never link a browser to the account (`account` in
+`paywalls/readers.ts`), so one visitor's reads don't use up another's and signing out leaves
+nothing behind.
+This was chosen over opening the demo without signing in, which can't work: the admin screens need a session, and a sign-in is the browser's.
 Tested in `apps/server/tests/integration/read-only.test.ts`. A demo account for a public site:
 
 ```sql

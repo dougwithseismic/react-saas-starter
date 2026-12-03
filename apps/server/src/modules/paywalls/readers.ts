@@ -29,6 +29,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   audienceLimits,
   defaultMeterSettings,
+  isReadOnly,
   type MeterSettings,
   meterMonth,
   meterPreloadParam,
@@ -252,6 +253,18 @@ export function createReaders(
     readers.set(c, Promise.resolve(row));
     return row;
   };
+
+  /**
+   * The account signed in, as free reads see it. A read-only one, the
+   * shared demo login above all (PRD 106), is the signed-out visitor it is
+   * on the public site: its reads count on the browser's own reader, and
+   * no browser is linked to it, so one visitor's reads never use up
+   * another's and signing out leaves nothing behind.
+   */
+  async function account(c: Context<AppEnv>) {
+    const session = await requestSession(c, auth);
+    return session && !isReadOnly(session.user.role) ? session.user : null;
+  }
 
   /**
    * A new reader for this browser, its cookie set on the answer. Signed
@@ -530,9 +543,9 @@ export function createReaders(
       if (isBot(c.req.header("user-agent"))) return null;
       const { reads } = await settings();
       if (reads <= 0) return null;
-      const session = await requestSession(c, auth);
-      if (session?.user.role === "admin") return null;
-      const who = await subject(c, session?.user ?? null, { mint: use });
+      const user = await account(c);
+      if (user?.role === "admin") return null;
+      const who = await subject(c, user, { mint: use });
       if (!who) return null;
       const at = now();
       const zone = await timeZone();
@@ -595,8 +608,9 @@ export function createReaders(
       const input = paywallEmailInputSchema.parse(raw);
       if (!audience)
         throw new HTTPException(503, { message: "Email signups are off" });
-      const session = await requestSession(c, auth);
-      const user = session?.user ?? null;
+      // The read-only demo gives an address as a signed-out visitor: the
+      // read-only middleware drops its session here already.
+      const user = await account(c);
       // A bot is answered as a person, and opens nothing.
       if (
         input.nickname?.trim() ||
@@ -920,8 +934,7 @@ export function createReaders(
       if (isBot(c.req.header("user-agent"))) return null;
       if ((await settings()).reads <= 0) return null;
       if (await current(c)) return cookie;
-      const session = await requestSession(c, auth);
-      const made = await mint(c, session?.user.id ?? null);
+      const made = await mint(c, (await account(c))?.id ?? null);
       if (!made) return null;
       const kept = cookie
         .split(";")
@@ -985,4 +998,18 @@ export async function prunePaywallReaders(
  */
 export async function forgetPaywallAccount(db: Database, userId: string) {
   await db.delete(paywallReads).where(eq(paywallReads.subject, `u:${userId}`));
+}
+
+/**
+ * Unlinks every browser from a read-only account and forgets the reads
+ * counted against it: the shared demo login, at each sign-in to it (PRD
+ * 106), for browsers linked before its reads counted as a signed-out
+ * visitor's. Idempotent.
+ */
+export async function unlinkPaywallAccount(db: Database, userId: string) {
+  await db
+    .update(paywallReaders)
+    .set({ userId: null })
+    .where(eq(paywallReaders.userId, userId));
+  await forgetPaywallAccount(db, userId);
 }

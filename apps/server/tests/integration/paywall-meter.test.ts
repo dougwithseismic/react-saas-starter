@@ -704,6 +704,47 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       false,
     );
 
+    // The read-only demo login (PRD 106), which anyone can sign in to,
+    // reads as the signed-out visitor it is on the site: each browser
+    // counts its own reads, none moves to the account, and no browser is
+    // linked to it, so signing out leaves nothing behind.
+    const demo = await signup("meter-demo");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    const demoRead = await shown(`/${one.slug}`, demo.cookie);
+    assert.equal(demoRead.meter?.used, 1);
+    assert.ok(demoRead.reader);
+    const demoBrowser = demoRead.reader;
+    assert.equal(
+      (await shown(`/${two.slug}`, both(demo.cookie, demoBrowser))).meter?.used,
+      2,
+    );
+    // Another visitor signed in to it starts at none of the first's reads.
+    assert.equal((await shown(`/${one.slug}`, demo.cookie)).meter?.used, 1);
+    // A browser with reads of its own keeps them as they were.
+    const visiting = (await shown(`/${one.slug}`)).reader;
+    assert.ok(visiting);
+    assert.equal(
+      (await shown(`/${two.slug}`, both(demo.cookie, visiting))).meter?.used,
+      2,
+    );
+    assert.deepEqual(await readsOf(`u:${demo.id}`), []);
+    assert.deepEqual(
+      (await readsOf(`r:${readerId(visiting)}`)).sort(),
+      [one.id, two.id].sort(),
+    );
+    assert.deepEqual(
+      await db
+        .select({ id: schema.paywallReaders.id })
+        .from(schema.paywallReaders)
+        .where(eq(schema.paywallReaders.userId, demo.id)),
+      [],
+    );
+    // Signed out, the browser counts on from its own reads.
+    assert.equal((await shown(`/${three.slug}`, demoBrowser)).meter?.used, 2);
+
     // Free reads off: every metered lock seals, and no reader is made.
     await ok(await setMeter(0));
     const off = await shown(`/${three.slug}`);
