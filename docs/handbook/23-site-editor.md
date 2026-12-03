@@ -2191,7 +2191,10 @@ keeping the main's words unseen), and answers 409 `CONFLICT` when the translatio
 (`POST .../publish`, `pageTranslationPublishSchema`). The translation editor sends the draft its
 canvas came from (`heldDraft` in `translation-save.ts`) with every write: the canvas's autosave,
 the title and description, and Publish. That base moves only with the tab's own saves, which
-the server checked: never with a publish's answer or a draft someone else saved. So a tab
+the server checked (`knowDraft`, only ever forward), and with a draft the canvas loads, first or
+on a reload (`loadDraft`, set as it is, so an older draft after a restore or a clock that went
+back doesn't leave every save refused): never with a publish's answer or a draft someone else
+saved. So a tab
 opened before an agent's translation can't save over it, change its title over it or publish it
 unseen: the write gets a 409, the editor fetches the newer draft and offers it (or loads it,
 with no unsaved edits). The tab's writes go one at a time, each checked against the draft the
@@ -2455,6 +2458,10 @@ once the component is deleted), and delete. Names are unique among components no
   rename, page and scheduled publish, translation publish and a split test's variants save take
   their locks in that order, and none strengthens a lock it already holds (a split test's save
   settles its variants, locking the components, before it deletes the old variant rows). A
+  page's delete locks the page, its translations, its split tests, their variants and its
+  audiences in that order before the `DELETE` (`lockForDelete` in `pages/service.ts`): the
+  cascade on its own takes the variants before the translations, so it could wait in a circle
+  with a component delete or an overlay rename that holds the translations. A
   deadlock Postgres finds anyway isn't retried: the request fails with a 500 and can be sent
   again. Holders that appear between the scan and the locks make the delete start again (three
   tries, then a 409 "Try again"). A save racing it locks the component in `settleDeleted`, so it
@@ -2471,12 +2478,19 @@ once the component is deleted), and delete. Names are unique among components no
   list the pages, the instance count and `elsewhere`. A week after the delete, once no page or
   translation (draft or published), page version, template, split-test variant or audience holds
   an instance of it, and no save has met one of its instances for a week, the hourly prune in
-  `index.ts` deletes the row for good with its versions and presence (`components.purge`, each
-  locked and checked again in its own transaction), audited as `component.purged` by "Component
-  cleanup". A run takes an advisory lock (`pg_try_advisory_xact_lock(78, …)`), so one runs at a
-  time across replicas and another skips (`null`). It looks at ten at most, those never looked
-  at first, oldest deleted first; one still held gets `purge_checked_at` and is left a day before
-  it's looked at again, so the same ones aren't scanned every hour and the rest get their turn.
+  `index.ts` deletes the row for good with its versions and presence (`components.purge`),
+  audited as `component.purged` by "Component cleanup" as soon as each delete commits. A run
+  takes an advisory lock (`pg_try_advisory_xact_lock(78, …)`), so one runs at a time across
+  replicas and another skips (`null`). It looks at ten at most, those never looked at first,
+  oldest deleted first. It scans each kind of row that can hold an instance once for all ten
+  (`heldAmong`: one `regexp_matches` over each row's JSON listing the ids it names, so each row
+  is read once), outside any transaction: once a deleted component's instances are gone from
+  every row none comes back, since every write settles them. Then each is locked, its presence
+  checked and deleted in its own transaction. One still held gets `purge_checked_at` and is left
+  a day before it's looked at again, so the same ones aren't scanned every hour and the rest get
+  their turn. One whose transaction fails (a statement timeout, say) is logged and marked the
+  same way, and the run goes on, so it can't stop the run or sit at the head of the queue; a
+  failed scan logs and marks all ten.
 - **Anything that meets an instance of a deleted component later expands it.** `settleDeleted`
   (`components/settle.ts`) turns those instances into plain layers from the last published copy
   (the draft, if it was never published), so nothing renders blank and the instance never comes
@@ -2486,10 +2500,11 @@ once the component is deleted), and delete. Names are unique among components no
   history preview is settled too (`versions.get`), so the preview shows what restoring it gives.
   A save that meets one (`savedBy`) notes its user in `site_component_presence` (tab `save`);
   those rows stay until the purge, which waits a week after the last, since an editor tab may
-  still hold the instance. A save holding an instance of a component purged since (no row at
-  all: an editor tab left open over a week) is refused with a 409 `CONFLICT` that asks for a
-  reload, rather than dropping the instance and the layers the server had kept for it; the
-  editor shows its "changed elsewhere" prompt. A publish or a version preview drops such an
+  still hold the instance. A save holding an instance of a component with no row at all (purged
+  since, from an editor tab left open over a week, or never there, from an agent's mistyped id)
+  is refused with a 409 `CONFLICT` naming the ids ("There's no component …: it was deleted for
+  good, or never existed"), rather than dropping the instance and the layers the server had
+  kept for it; the editor shows its "changed elsewhere" prompt. A publish or a version preview drops such an
   instance (stored content can't hold one: the purge waits for every holder).
 
 Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`,

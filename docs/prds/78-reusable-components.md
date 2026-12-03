@@ -285,6 +285,22 @@ calls on them:
   sides from what's published), and the page map names an instance's card for its component,
   with Edit component.
 
+**After the fourth review (2026-12-03).** The medium finding and the low ones fixed, the
+pre-existing ones too:
+
+- The purge scans each kind of row once for its ten candidates, reading each row's JSON once,
+  rather than six scans per candidate. One candidate whose transaction fails is logged and
+  marked (`purge_checked_at`), so it's left a day and the run goes on; each purge is audited
+  and the usage scan forgotten as soon as it commits.
+- A page's delete locks its translations before its split tests' variants, as a component's
+  delete and an overlay's rename do, so neither waits in a circle with it.
+- A save naming a component with no row is told which, and that it was deleted for good or
+  never existed (an agent's mistyped id), rather than that it went since the tab opened.
+- A translation's editor notes a draft it loads as it is, even an older one (after a restore,
+  or a clock that went back), so its saves aren't all refused.
+- `0091` was rewritten in place before it merged: a database that ran the earlier one needs
+  dropping and migrating again.
+
 **Known limits, left for later.**
 
 - The components clip recipe is written (`apps/web/tests/demos/recipes/build.ts`) but the clip
@@ -302,8 +318,10 @@ scheduled components, translated instances, the name race, presence after delete
 the site refuses), `apps/server/tests/integration/component-writes.test.ts` (a page publish
 readying a variant then a stale save, one variant's patch beside another's, the list's counts
 after a page save, a delete racing a save, a full instance's translation, a stale translation
-save, the purge, concurrent publishes, a translation's publish base and a purged instance's
-save), `apps/web/tests/translation-save.test.tsx` (the translation editor's draft base), `apps/web/tests/editor-speed.test.ts` (copying
+save, the purge with a failing candidate and holders of every kind, concurrent publishes, a
+translation's publish base, a purged or made-up instance's save, and a page's delete beside a
+component's delete and an overlay's rename), `apps/web/tests/translation-save.test.tsx` (the translation editor's draft base, an older
+draft reloaded), `apps/web/tests/editor-speed.test.ts` (copying
 instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
 only after the publish; no frame at 100% after Detach all and delete; the publish prompt's
