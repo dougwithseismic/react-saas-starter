@@ -2,7 +2,7 @@
 title: Courses
 summary: Build courses of modules and lessons, where every lesson is a page you write in the editor, choose who can take each one, offer free preview lessons, and let learners pick up where they left off.
 section: Billing
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.
@@ -49,3 +49,7 @@ On a computer, the syllabus sits beside the lesson with a tick for each lesson d
 The player saves the place in a video every ten seconds and when they leave, and watching 90% of it completes the lesson. Finishing the last lesson shows the completion screen with what you offer next.
 
 You design the course page and the course list once in the editor, and every course uses them. Course pages are in your sitemap and site search, and enrolments and completions are sent to your [analytics](/docs/analytics-and-the-audience).
+
+## Comments under lessons
+
+Each lesson has a **Comments** section under it. Learners who can open the lesson ask questions and say what helped, reply one level deep, and heart the comments that helped them. Your teachers' comments are marked **Teacher**, and you can pin one to the top. A member's first comment waits for your approval, and you see what waits in **Admin → Comments**, with one-key actions to approve, hide or delete and a way to mute someone. Turn comments off for a course in its **Details** tab, or for the whole site in **Admin → Comments → Settings**. Nothing is deleted when you do.

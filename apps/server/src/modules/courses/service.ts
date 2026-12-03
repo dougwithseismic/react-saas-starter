@@ -631,6 +631,7 @@ export function createCourses(
       seoDescription: row.seoDescription,
       status: row.status === "published" ? "published" : "draft",
       access: readCourseAccess(row.access),
+      comments: row.comments,
     } as const;
   }
 
@@ -1299,16 +1300,28 @@ export function createCourses(
             readReleaseRule(found.lesson.release),
             readReleaseRule(found.moduleRelease),
           );
-    if (!release) return { ...found, access, quiz, released: true };
-    const clock = await clockOf(found.course.id, userId);
-    const released = lessonReleasedFor(
+    const released = await timingOpens(
       found.lesson.id,
+      found.course.id,
       release,
-      clock,
-      now().getTime(),
-      await siteTimeZone(db),
+      userId,
     );
     return { ...found, access, quiz, released };
+  }
+
+  /** Whether a lesson's timing (null: none) has opened it for this person. */
+  async function timingOpens(
+    lessonId: string,
+    courseId: string,
+    release: ReturnType<typeof lessonRelease>,
+    userId: string | null,
+  ) {
+    if (!release) return true;
+    const [clock, zone] = await Promise.all([
+      clockOf(courseId, userId),
+      siteTimeZone(db),
+    ]);
+    return lessonReleasedFor(lessonId, release, clock, now().getTime(), zone);
   }
   type LearnerLesson = Awaited<ReturnType<typeof lessonForLearner>>;
 
@@ -1508,6 +1521,40 @@ export function createCourses(
 
   return {
     lessons,
+
+    /**
+     * Whether a lesson's timing has opened it for this person (part B1):
+     * free previews never wait. Comments (PRD 101, part B) read it so a
+     * lesson that hasn't opened keeps its thread sealed too.
+     */
+    async lessonReleased(lessonId: string, userId: string | null) {
+      const [found] = await db
+        .select({
+          courseId: courseLessons.courseId,
+          preview: courseLessons.preview,
+          release: courseLessons.release,
+          moduleRelease: courseModules.release,
+        })
+        .from(courseLessons)
+        .innerJoin(
+          courseModules,
+          and(
+            eq(courseModules.id, courseLessons.moduleId),
+            eq(courseModules.courseId, courseLessons.courseId),
+          ),
+        )
+        .where(eq(courseLessons.id, lessonId));
+      if (!found || found.preview) return true;
+      return timingOpens(
+        lessonId,
+        found.courseId,
+        lessonRelease(
+          readReleaseRule(found.release),
+          readReleaseRule(found.moduleRelease),
+        ),
+        userId,
+      );
+    },
 
     /* Admin ------------------------------------------------------------- */
 

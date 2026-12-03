@@ -159,7 +159,7 @@ const alignMarks: Record<string, string> = {
  */
 function dialectExtensions(
   levels: readonly HeadingLevel[],
-  { video = false, compact = false }: DialectOptions = {},
+  { video = false, compact = false, code = false }: DialectOptions = {},
 ) {
   const all = [
     StarterKit.configure({
@@ -175,7 +175,7 @@ function dialectExtensions(
         ? {
             blockquote: false,
             horizontalRule: false,
-            code: false,
+            ...(code ? {} : { code: false }),
             strike: false,
           }
         : {}),
@@ -308,6 +308,8 @@ function dialectExtensions(
     "taskList",
     "taskItem",
   ]);
+  // A comment's field keeps code blocks (DialectOptions.code).
+  if (code) block.delete("codeBlock");
   return compact ? all.filter((each) => !block.has(each.name)) : all;
 }
 
@@ -361,7 +363,7 @@ export function dialectFor(
   levels: readonly HeadingLevel[],
   options: DialectOptions = {},
 ): Dialect {
-  const key = `${levels.join(",")}${options.video ? " video" : ""}${options.compact ? " compact" : ""}`;
+  const key = `${levels.join(",")}${options.video ? " video" : ""}${options.compact ? " compact" : ""}${options.code ? " code" : ""}`;
   const known = dialects.get(key);
   if (known) return known;
   const extensions = dialectExtensions(levels, options);

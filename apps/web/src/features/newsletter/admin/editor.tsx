@@ -43,6 +43,7 @@ import {
   PrefixedInput,
   Segmented,
   SegmentedItem,
+  Switch,
   Tabs,
   TabsContent,
   TabsList,
@@ -135,6 +136,7 @@ function fromPost(saved: AdminPost): PostInput {
     seoTitle: saved.seoTitle,
     seoDescription: saved.seoDescription,
     segment: saved.segment,
+    comments: saved.comments,
   };
 }
 
@@ -166,6 +168,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
     preheader: useId(),
     seoTitle: useId(),
     seoDescription: useId(),
+    comments: useId(),
   };
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => fromPost(initial));
@@ -890,6 +893,27 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                       onChange={(authorIds) => set("authorIds", authorIds)}
                     />
                   </GroupField>
+                  {showsOnWeb(draft.delivery) && (
+                    <div className="grid gap-1">
+                      <span className="flex items-center gap-2.5">
+                        <Switch
+                          id={ids.comments}
+                          checked={draft.comments}
+                          onCheckedChange={(on) => set("comments", on)}
+                        />
+                        <label
+                          htmlFor={ids.comments}
+                          className="text-foreground"
+                        >
+                          Comments
+                        </label>
+                      </span>
+                      <p className="pl-9.5 text-[12px] text-muted-foreground">
+                        Members comment under it on the site. Who can, and the
+                        moderation, are in Admin → Comments.
+                      </p>
+                    </div>
+                  )}
 
                   {emails && (
                     <section

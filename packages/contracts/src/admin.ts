@@ -130,6 +130,8 @@ export const adminOverviewSchema = z.object({
   // Agents' calls waiting for an admin's approval (PRD 51), plus page edits
   // waiting for review in the editor (PRD 58).
   pendingProposals: z.number().int().default(0),
+  // Comments held for approval or reported (PRD 101, part B).
+  waitingComments: z.number().int().default(0),
   pages: z.number().int(),
   publishedPages: z.number().int(),
 });

@@ -34,6 +34,7 @@ import {
   Bold,
   ChevronDown,
   Code,
+  Code2,
   FileCode2,
   ImageIcon,
   Italic,
@@ -256,11 +257,14 @@ export function Toolbar({
   readOnly,
   uploading = false,
   compact = false,
+  code = false,
 }: {
   editor: Editor | null;
   levels: readonly HeadingLevel[];
   /** A short field's tools: bold, italic, link and the two lists. */
   compact?: boolean;
+  /** With `compact`, a comment's: a code block too. */
+  code?: boolean;
   /** Markdown mode is on. */
   markdown: boolean;
   onMarkdown: (on: boolean) => void;
@@ -328,7 +332,7 @@ export function Toolbar({
       >
         <div className="rich-text-tools-row">
           {editor && !markdown && !readOnly && compact ? (
-            <CompactTools editor={editor} onLink={onLink} />
+            <CompactTools editor={editor} onLink={onLink} code={code} />
           ) : editor && !markdown && !readOnly ? (
             <Tools
               editor={editor}
@@ -383,9 +387,11 @@ export function Toolbar({
 function CompactTools({
   editor,
   onLink,
+  code = false,
 }: {
   editor: Editor;
   onLink: () => void;
+  code?: boolean;
 }) {
   const state = useEditorState({
     editor,
@@ -395,6 +401,7 @@ function CompactTools({
       link: current.isActive("link"),
       bulletList: current.isActive("bulletList"),
       orderedList: current.isActive("orderedList"),
+      codeBlock: current.isActive("codeBlock"),
     }),
   });
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
@@ -438,6 +445,15 @@ function CompactTools({
         pressed={state.orderedList}
         onClick={run((chain) => chain.toggleOrderedList().run())}
       />
+      {code && (
+        <ToolButton
+          label="Code block"
+          keys={["mod", "alt", "c"]}
+          icon={Code2}
+          pressed={state.codeBlock}
+          onClick={run((chain) => chain.toggleCodeBlock().run())}
+        />
+      )}
     </>
   );
 }

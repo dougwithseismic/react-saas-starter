@@ -35,6 +35,7 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createComments } from "./modules/comments/service.js";
 import { createCommunityMail } from "./modules/community/mail.js";
 import { createCommunity } from "./modules/community/service.js";
 import { createComponents } from "./modules/components/service.js";
@@ -736,6 +737,8 @@ const communityMail = createCommunityMail(db, {
   secret: env.BETTER_AUTH_SECRET,
   membersHome: () =>
     siteStatusSettings.current().then((saved) => saved.membersHome.path),
+  // Replies to comments and comments on lessons and posts (PRD 101, part B).
+  comments: createComments(db),
   logger,
 });
 let communityMailTicking = false;

@@ -181,6 +181,8 @@ export const postInputSchema = z.strictObject({
     .max(newsletterLimits.seoDescription)
     .default(""),
   segment: segmentSchema.default(everyoneSegment),
+  /** Members comment on it (PRD 101, part B), while comments are on. */
+  comments: z.boolean().default(true),
 });
 export type PostInput = z.infer<typeof postInputSchema>;
 

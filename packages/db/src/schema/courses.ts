@@ -55,6 +55,9 @@ export const courses = pgTable(
     } | null>(),
     // Whoever finishes it can get a certificate of completion (part B2).
     certificates: boolean("certificates").notNull().default(false),
+    // Members with access comment under its lessons (PRD 101, part B),
+    // while comments are on for the site.
+    comments: boolean("comments").notNull().default(true),
     seoTitle: text("seo_title").notNull().default(""),
     seoDescription: text("seo_description").notNull().default(""),
     // draft or published.

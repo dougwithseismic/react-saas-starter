@@ -98,6 +98,8 @@ export type Archive = z.infer<typeof archiveSchema>;
  * it, and the server never sent the words.
  */
 export const publicPostSchema = postCardSchema.extend({
+  /** Its id, for its comments (PRD 101, part B). */
+  id: z.string(),
   body: z.string(),
   paidBody: z.string().nullable(),
   sealed: z

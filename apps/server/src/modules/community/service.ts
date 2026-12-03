@@ -2536,8 +2536,9 @@ export function createCommunity(
 
     /**
      * Turns one kind of community email off for a member, from an email's
-     * one-click link: the digest, mention or reply emails, or one space's
-     * new posts (back to replies and mentions). Returns what it turned off.
+     * one-click link: the digest, mention, reply or comment emails (PRD
+     * 101, part B), or one space's new posts (back to replies and
+     * mentions). Returns what it turned off.
      */
     async turnOff(userId: string, topic: CommunityEmailTopic) {
       const at = now();
@@ -2574,7 +2575,9 @@ export function createCommunity(
           ? { digest: "off" }
           : topic === "mention"
             ? { mentionEmails: false }
-            : { replyEmails: false };
+            : topic === "comments"
+              ? { commentEmails: false }
+              : { replyEmails: false };
       await db
         .insert(communityMemberSettings)
         .values({

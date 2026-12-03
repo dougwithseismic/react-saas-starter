@@ -17,6 +17,10 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 - write a **post**: a title, address, subtitle, cover, authors (the `/authors` profiles),
   topics (the answers library's), and a body in the formatted text editor (PRD 97), stored as
   Markdown;
+- turn a web post's **Comments** off or on (on by default; PRD 101 part B). A post's comments
+  show under it and come with its server render as someone signed out reads them; who
+  comments (anyone signed in or paid plans), holds and the queue are in
+  [Members' home](members-home) and Admin → Comments;
 - add a **paywall break**: everything below "Paid subscribers only below this line" is the
   paid part, and the post's lock (any [members-only rule](site-editor): signed in, any paid
   plan, some plans, or a feature) says who reads it;

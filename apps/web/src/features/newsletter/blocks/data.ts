@@ -2,7 +2,7 @@
  * What the newsletter's site blocks (PRD 100, part A) read besides the page:
  * the archive's pages for search, topics and Load more, kept in the address
  * as `q` and `topic`; the loader's prefetch, so a server render draws a
- * filtered archive; and the paywall break as a sealed lock, so the page's
+ * filtered archive and a post's comments; and the paywall break as a sealed lock, so the page's
  * paywall return (back from checkout) knows the post has one.
  */
 import {
@@ -16,6 +16,8 @@ import {
 import { infiniteQueryOptions } from "@tanstack/react-query";
 import { api, post } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
+import { ssrContext } from "../../../lib/ssr";
+import { commentsOptions } from "../../comments/queries";
 
 /** The archive's search and topic, as the address keeps them. */
 export type ArchiveFilters = { q?: string; topic?: string };
@@ -85,6 +87,19 @@ export function prefetchNewsletter(
   if (!content || typeof content !== "object") return [];
   const jobs: Promise<unknown>[] = [];
   for (const node of Object.values(content as Record<string, Node>)) {
+    // A post's comments (PRD 101, part B) come with its server render, as
+    // someone signed out reads them; the browser reads them again.
+    if (
+      node?.type?.resolvedName === "NewsletterPost" &&
+      newsletter?.kind === "post" &&
+      !newsletter.preview &&
+      ssrContext()
+    )
+      jobs.push(
+        queryClient
+          .ensureQueryData(commentsOptions("post", newsletter.post.id))
+          .catch(() => undefined),
+      );
     if (node?.type?.resolvedName !== "NewsletterArchive") continue;
     const props = node.props ?? {};
     const filters =

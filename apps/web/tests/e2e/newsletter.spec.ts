@@ -44,6 +44,7 @@ const now = "2026-12-01T10:00:00.000Z";
 const paidWords = "The renewal checklist we now use";
 
 const post: PublicPost = {
+  id: "post_renewal",
   slug: "renewal-notes",
   title: "Notes from our first renewal season",
   subtitle: "What changed when annual customers came up for renewal.",
@@ -162,6 +163,10 @@ async function visitor(page: Page, site: SitePage) {
   await page
     .context()
     .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  // Comments (PRD 101, part B) are tested in comments.spec.ts: none here.
+  await page.route("**/api/comments/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
   await page.route("**/api/site/consent", (route) =>
     route.fulfill({ json: { mode: "off", regional: false, required: false } }),
   );
@@ -369,6 +374,7 @@ const adminPost: AdminPost = {
   seoTitle: "",
   seoDescription: "",
   segment: { audience: "all", topics: [] },
+  comments: true,
   status: "draft",
   scheduledAt: null,
   publishedAt: null,

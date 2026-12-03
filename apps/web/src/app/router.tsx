@@ -104,6 +104,8 @@ const AdminCoursesPage = lazy(() => import("../features/courses/admin/list"));
 const AdminCommunityPage = lazy(
   () => import("../features/community/admin/page"),
 );
+// Comments on lessons and posts (PRD 101, part B)
+const AdminCommentsPage = lazy(() => import("../features/comments/admin"));
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 // Course import (PRD 99, part C2)
 const AdminCourseImportPage = lazy(
@@ -311,6 +313,7 @@ import {
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
+import { adminCommentsSearch } from "../features/comments/search";
 import {
   certificateHead,
   loadCertificate,
@@ -1486,6 +1489,13 @@ const adminCommunity = createRoute({
   path: "community",
   component: AdminCommunityPage,
 });
+// Comments (PRD 101, part B): the queue, every comment, and settings.
+const adminComments = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "comments",
+  component: AdminCommentsPage,
+  validateSearch: (search) => adminCommentsSearch.parse(search),
+});
 // Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
 const adminNewsletter = createRoute({
   getParentRoute: () => adminRoute,
@@ -1944,6 +1954,7 @@ const routeTree = root.addChildren([
     adminNewsletterGrow,
     adminNewsletterPost,
     adminCommunity,
+    adminComments,
   ]),
   pageEditor,
   designFrame,

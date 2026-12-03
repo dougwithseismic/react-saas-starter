@@ -22,6 +22,7 @@ import {
   LockKeyhole,
   type LucideIcon,
   MessageCircleQuestion,
+  MessageSquareText,
   MessagesSquare,
   Newspaper,
   PanelsTopLeft,
@@ -32,6 +33,12 @@ import {
   Webhook,
   Workflow,
 } from "lucide-react";
+
+/** Counts that show only while something waits, as a warning. */
+export const waitingCounts: readonly (keyof AdminOverview)[] = [
+  "pendingProposals",
+  "waitingComments",
+];
 
 type Section = {
   to: string;
@@ -81,6 +88,14 @@ export const adminGroups = [
         label: "Community",
         icon: MessagesSquare,
         count: null,
+      },
+      // Comments on lessons and posts (PRD 101); the count shows only
+      // while some wait.
+      {
+        to: "/admin/comments",
+        label: "Comments",
+        icon: MessageSquareText,
+        count: "waitingComments",
       },
       {
         to: "/admin/experiments",

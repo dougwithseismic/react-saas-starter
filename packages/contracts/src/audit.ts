@@ -430,6 +430,17 @@ export const auditActions = {
   "status.incident_opened": "Posted an incident on the status page",
   "status.incident_updated": "Updated an incident on the status page",
   "status.incident_resolved": "Resolved an incident on the status page",
+  // Comments on lessons and posts (PRD 101, part B): Admin → Comments.
+  "comment.approved": "Approved a held comment",
+  "comment.hidden": "Hid a comment",
+  "comment.unhidden": "Showed a hidden comment again",
+  "comment.deleted": "Deleted a comment",
+  "comment.reports_dismissed": "Dismissed the reports on a comment",
+  "comment.pinned": "Pinned a comment",
+  "comment.unpinned": "Unpinned a comment",
+  "comment.member_muted": "Muted someone from commenting",
+  "comment.member_unmuted": "Unmuted someone from commenting",
+  "comment.settings_updated": "Changed the comment settings",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -507,6 +518,8 @@ export const auditTargetTypes = [
   "community_group",
   "community_post",
   "community_moderator",
+  // Comments on lessons and posts (PRD 101, part B).
+  "comment",
   "request",
   // Hooks (PRD 105): a run, an event by its name (or by its id in the
   // outbox, for a replay), and a scheduled job by its name.

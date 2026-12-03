@@ -90,7 +90,8 @@ how many items wait, opening `/community/moderation`:
   every space, for 1, 3, 7 or 30 days or until unmuted, with a reason only moderators see. A
   muted member still reads, but can't post, reply or react there, and the composer says until
   when. Admins and the space's moderators can't be muted. The queue lists the mutes, each with
-  Unmute;
+  Unmute. A mute everywhere also stops comments on lessons and posts (PRD 101 part B), and
+  Admin → Comments' Mute writes the same mute, so one place says who can't write;
 - **Ban** (admins only, from the queue or Admin → Community → Banned by email): every space
   closes to them and they read "You can't take part in this community". It removes their
   moderator roles. Their account, plan and courses stay. Admins can't be banned.
@@ -259,13 +260,20 @@ up no backlog. Each run:
 3. **report alerts**: open reports past the limit get `escalated_at`, and each such post emails
    every admin once per round of reports (`report-post:<post>:<the round's first report>`), so a
    post reported again after its reports were settled alerts again; an admin whose send is
-   retried still gets it. With a link to the queue.
+   retried still gets it. With a link to the queue;
+4. **comment emails** (PRD 101 part B): a reply to someone's comment on a lesson or post (their
+   reply emails, this setting shared) and a comment on a lesson someone teaches or a post they
+   wrote (`community_member_settings.comment_emails`), read from the comments service's queue
+   (`comments.unmailed`), never to whoever wrote it and only to someone who can still read it,
+   claimed as `comment:<id>:<reply|comment>` like the instant emails. Their one-click topic is
+   `reply` or `comments`.
 
 Every email carries `List-Unsubscribe` with a one-click POST
 (`/api/community/email/unsubscribe/one-click`) and a "turn these off" link to
 `/email/community?token=…`, a page in the site's look that turns that topic off on arrival with
 no sign-in and links to Notifications. The token is an HMAC of the member and the topic (the
-digest, mention emails, reply emails, or one space's new posts) with `BETTER_AUTH_SECRET`.
+digest, mention emails, reply emails, comments on what they teach or wrote, or one space's new
+posts) with `BETTER_AUTH_SECRET`.
 Claims older than 180 days are pruned once a day.
 
 **Moderation** routes (`/api/community/posts/{id}/hide`, `pin`, `close`, `move`, `restore`, and

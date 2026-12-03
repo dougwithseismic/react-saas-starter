@@ -227,6 +227,10 @@
     max-width: 760px;
     margin: 64px auto 0;
   }
+  .nl-post-comments {
+    max-width: 760px;
+    margin-inline: auto;
+  }
 
   /* --- The archive ------------------------------------------------------ */
   .nl-archive-head {

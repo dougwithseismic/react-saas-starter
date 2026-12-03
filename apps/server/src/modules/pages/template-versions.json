@@ -1,6 +1,6 @@
 {
-  "commits": 172,
-  "point": 50,
+  "commits": 177,
+  "point": 52,
   "earlier": [
     "about",
     "account/member-profile",
@@ -107,6 +107,7 @@
     "site-header",
     "site-status/coming-soon",
     "site-status/maintenance",
+    "status",
     "store/category",
     "store/product",
     "ui-kit",
@@ -564,7 +565,8 @@
       "0351f3977cecd5d0",
       "0b16228ee8ff40b3",
       "1eb77cff9040c043",
-      "73f6058cd650902d"
+      "73f6058cd650902d",
+      "a7290b3e7212d115"
     ],
     "integrations/stripe": [
       "64dd32f7d9f02d00",
@@ -616,6 +618,7 @@
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
+      "d2515cbbeeef3b97",
       "d8f40c5a62338c7e",
       "f23bdd69cddcaec4",
       "f55d15ae4741644a"
@@ -1155,7 +1158,8 @@
       "0351f3977cecd5d0": 17,
       "0b16228ee8ff40b3": 13,
       "1eb77cff9040c043": 23,
-      "73f6058cd650902d": 19
+      "73f6058cd650902d": 19,
+      "a7290b3e7212d115": 52
     },
     "integrations/stripe": {
       "64dd32f7d9f02d00": 23,
@@ -1227,6 +1231,7 @@
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
+      "d2515cbbeeef3b97": 51,
       "d8f40c5a62338c7e": 19,
       "f23bdd69cddcaec4": 42,
       "f55d15ae4741644a": 38

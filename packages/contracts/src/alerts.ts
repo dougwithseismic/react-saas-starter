@@ -26,6 +26,11 @@ export const alertEvents = {
     label: "A customer's payment failed",
     description: "Stripe is retrying; the customer may need a nudge.",
   },
+  "comment.held": {
+    label: "A comment is waiting for approval",
+    description:
+      "A member's comment on a lesson or post was held: their first, a blocked word or a link.",
+  },
   "speed.poor": {
     label: "A page got slow for visitors",
     description:

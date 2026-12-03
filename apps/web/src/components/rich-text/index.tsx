@@ -67,10 +67,12 @@ export type RichTextProviders = {
 /**
  * Where the editor sits: a panel or screen field with its toolbar
  * ("field"), a short field with a small toolbar and no headings, tables,
- * images or code blocks ("compact"), or the page itself, styled exactly as
- * published, with no frame and a dock under it ("canvas").
+ * images or code blocks ("compact"), a comment's: the short field's tools
+ * plus code, its limit counted on the Markdown ("comment"), or the page
+ * itself, styled exactly as published, with no frame and a dock under it
+ * ("canvas").
  */
-export type RichTextVariant = "field" | "compact" | "canvas";
+export type RichTextVariant = "field" | "compact" | "comment" | "canvas";
 
 export type RichTextProps = {
   /** The id of the editable area, for a label or for focusing it. */
