@@ -6,6 +6,8 @@
  * other choice each option's share. A question's `score` picks another
  * that suits it, or "off" for none. The text questions shown because of
  * the answer ("What would make it a 10?") come with it, grouped by answer.
+ * "How did you hear about us?" (a choice keyed `heard_from`) also sets what
+ * they said beside the source Analytics tracked for the visit (part B).
  */
 import { z } from "zod";
 import {
@@ -13,6 +15,7 @@ import {
   type FormField,
   type FormScoreType,
   formFields,
+  formFieldTypeInfo,
   formOtherLabel,
   isOtherAnswer,
   otherAnswerText,
@@ -21,6 +24,7 @@ import {
   ratingRange,
   ratingStyle,
 } from "./forms.js";
+import { type OverlaySource, overlaySources } from "./overlay-rules.js";
 
 /** The "how disappointed would you be" answer that counts for PMF. */
 const veryDisappointed = /very[\s_-]*disappoint/i;
@@ -96,6 +100,27 @@ const count = z.object({
   count: z.number().int(),
 });
 
+/**
+ * What they said beside what we tracked (PRD 95, part B): for each answer,
+ * the sources Analytics saw for those visits (the landing's referrer and
+ * UTM tags), most first. An answer that came direct had no source to see.
+ */
+export const formTrackedSchema = z.object({
+  rows: z.array(
+    count.extend({
+      sources: z.array(
+        z.object({ source: z.enum(overlaySources), count: z.number().int() }),
+      ),
+    }),
+  ),
+  // Answers whose visit came with no referrer or tags.
+  direct: z.number().int(),
+  // Answers with no visit kept to compare: a form that keeps only its
+  // answers stores none.
+  untracked: z.number().int(),
+});
+export type FormTracked = z.infer<typeof formTrackedSchema>;
+
 export const formScoreSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("nps"),
@@ -154,6 +179,7 @@ export const formScoreSchema = z.discriminatedUnion("type", [
     // Whether one answer can pick several: the shares then add up to more.
     multiple: z.boolean(),
     counts: z.array(count),
+    tracked: formTrackedSchema.optional(),
     other: z
       .object({
         label: z.string(),
@@ -191,7 +217,16 @@ export type ScoredSubmission = {
   createdAt: string | Date;
   /** The page it was sent from, for thumbs by page. */
   page: string | null;
+  /**
+   * The source tracked for its visit, for "How did you hear about us?";
+   * null when no visit was kept to read.
+   */
+  tracked?: OverlaySource | null;
 };
+
+/** Whether a question is "How did you hear about us?": a choice keyed `heard_from`. */
+export const formAsksWhereFrom = (field: FormField) =>
+  field.key === "heard_from" && !!formFieldTypeInfo[field.type].choices;
 
 /**
  * NPS from the counts: % promoters minus % detractors, rounded half away
@@ -341,6 +376,54 @@ function choicesOf(field: FormField) {
     value: option.value,
     label: option.label || option.value,
   }));
+}
+
+/** Each answer to a choice question beside the sources tracked for it. */
+function trackedOf(
+  field: FormField,
+  answered: ScoredSubmission[],
+): FormTracked {
+  const bySource = new Map<string, Map<OverlaySource, number>>();
+  let direct = 0;
+  let untracked = 0;
+  for (const row of answered) {
+    if (!row.tracked) {
+      untracked += 1;
+      continue;
+    }
+    if (row.tracked === "direct") direct += 1;
+    const value = row.answers[field.key];
+    for (const item of Array.isArray(value) ? value : [value]) {
+      const key = field.other && isOtherAnswer(item) ? "other" : String(item);
+      const sources = bySource.get(key) ?? new Map<OverlaySource, number>();
+      sources.set(row.tracked, (sources.get(row.tracked) ?? 0) + 1);
+      bySource.set(key, sources);
+    }
+  }
+  const choices = [
+    ...choicesOf(field),
+    ...(field.other ? [{ value: "other", label: formOtherLabel(field) }] : []),
+  ];
+  return {
+    rows: choices.map((choice) => {
+      const sources = [
+        ...(bySource.get(choice.value) ?? new Map<OverlaySource, number>()),
+      ]
+        .map(([source, count]) => ({ source, count }))
+        .sort(
+          (a, b) =>
+            b.count - a.count ||
+            overlaySources.indexOf(a.source) - overlaySources.indexOf(b.source),
+        );
+      return {
+        ...choice,
+        count: sources.reduce((sum, entry) => sum + entry.count, 0),
+        sources,
+      };
+    }),
+    direct,
+    untracked,
+  };
 }
 
 /**
@@ -547,6 +630,9 @@ export function computeFormScores(
         ...base,
         multiple: field.type === "checkboxes",
         counts: split(counts),
+        ...(formAsksWhereFrom(field)
+          ? { tracked: trackedOf(field, answered) }
+          : {}),
         other: field.other
           ? {
               label: formOtherLabel(field),

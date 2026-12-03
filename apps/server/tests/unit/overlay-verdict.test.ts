@@ -27,10 +27,12 @@ import {
   overlayShareNumber,
   overlayShowsOn,
   overlaySourceOf,
+  overlayStarterOwnForm,
   overlayUpgradeSettings,
   overlayVerdict,
   overlayWhoSummary,
   siteVisitorSchema,
+  withStarterForm,
 } from "@repo/contracts";
 
 const day = 86_400_000;
@@ -967,5 +969,124 @@ test("rules read as plain sentences", () => {
       { skipHistory: true },
     ).summary,
     "No: “The page is /pricing” isn't true here. This page is /about.",
+  );
+});
+
+test("sent a form in the last N days, or more than N days ago (PRD 95, part B)", () => {
+  const opts = { skipHistory: true };
+  const within = ruled([
+    { type: "form", formId: "f1", when: "within", days: 90 },
+  ]);
+  const before = ruled([
+    { type: "form", formId: "f1", when: "before", days: 90 },
+  ]);
+  // "Until they answer, then again after 90 days": hidden for 30 days on.
+  const unanswered = ruled([
+    { type: "form", formId: "f1", not: true, when: "within", days: 90 },
+  ]);
+  const sentAgo = (days: number) =>
+    facts({ formsSent: ["f1"], formsSentAt: { f1: now - days * day } });
+  assert.equal(verdict(within, sentAgo(30), opts).verdict, "yes");
+  assert.equal(verdict(within, sentAgo(100), opts).verdict, "no");
+  assert.equal(verdict(before, sentAgo(30), opts).verdict, "no");
+  assert.equal(verdict(before, sentAgo(100), opts).verdict, "yes");
+  assert.equal(verdict(unanswered, sentAgo(30), opts).verdict, "no");
+  assert.equal(verdict(unanswered, sentAgo(100), opts).verdict, "yes");
+  // Never sent: never within, never before, so asked.
+  assert.equal(verdict(within, facts(), opts).verdict, "no");
+  assert.equal(verdict(before, facts(), opts).verdict, "no");
+  assert.equal(verdict(unanswered, facts(), opts).verdict, "yes");
+  // A send with no time counts as just now.
+  assert.equal(
+    verdict(unanswered, facts({ formsSent: ["f1"] }), opts).verdict,
+    "no",
+  );
+  // The reason says how long ago.
+  assert.equal(
+    verdict(within, sentAgo(100), opts).reasons[0]?.why,
+    "They sent it 100 days ago.",
+  );
+  assert.equal(
+    verdict(before, sentAgo(0), opts).reasons[0]?.why,
+    "They sent it just now.",
+  );
+  const sentence = (condition: object) =>
+    overlayConditionSentence(overlayConditionSchema.parse(condition), {
+      forms: { f1: "NPS" },
+    });
+  assert.equal(
+    sentence({ type: "form", formId: "f1", when: "within", days: 90 }),
+    "They have sent “NPS” in the last 90 days",
+  );
+  assert.equal(
+    sentence({
+      type: "form",
+      formId: "f1",
+      when: "within",
+      days: 1,
+      not: true,
+    }),
+    "They haven't sent “NPS” in the last 1 day",
+  );
+  assert.equal(
+    sentence({ type: "form", formId: "f1", when: "before", days: 30 }),
+    "They sent “NPS” more than 30 days ago",
+  );
+  assert.equal(
+    sentence({
+      type: "form",
+      formId: "f1",
+      when: "before",
+      days: 30,
+      not: true,
+    }),
+    "They haven't sent “NPS”, or did in the last 30 days",
+  );
+  // Days stay within a year.
+  assert.ok(
+    !overlayConditionSchema.safeParse({
+      type: "form",
+      formId: "f1",
+      when: "within",
+      days: 366,
+    }).success,
+  );
+});
+
+test("a starter's rule names the form made with it", () => {
+  const own = {
+    type: "form",
+    formId: overlayStarterOwnForm,
+    not: true,
+    when: "within",
+    days: 90,
+  } as const;
+  const audience = ruled([
+    { type: "group", match: "any", conditions: [{ type: "signedIn" }, own] },
+    own,
+    { type: "visits", min: 2 },
+  ]).audience;
+  const named = withStarterForm(audience, "form-9");
+  assert.deepEqual(
+    named.conditions.map((item) =>
+      item.type === "group"
+        ? item.conditions.map((each) =>
+            each.type === "form" ? each.formId : each.type,
+          )
+        : item.type === "form"
+          ? item.formId
+          : item.type,
+    ),
+    [["signedIn", "form-9"], "form-9", "visits"],
+  );
+  // No form: those conditions go, and a group left empty with them.
+  const alone = ruled([
+    { type: "group", match: "any", conditions: [own] },
+    own,
+    { type: "visits", min: 2 },
+  ]).audience;
+  assert.deepEqual(
+    withStarterForm(alone, null).conditions.map((item) => item.type),
+    ["visits"],
   );
 });

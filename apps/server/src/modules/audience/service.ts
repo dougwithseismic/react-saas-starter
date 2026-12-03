@@ -53,6 +53,7 @@ import {
   emailConfigured,
   type TransactionalEmail,
 } from "../auth/email.js";
+import { createAudienceProperties, propertiesShown } from "./properties.js";
 
 const { subscribers, enquiries, downloads, downloadRequests } = schema;
 
@@ -132,6 +133,8 @@ function subscriberShown(row: Subscriber, privacy: Privacy): Subscriber {
     utmCampaign: privacy.emailsIn(row.utmCampaign),
     utmTerm: privacy.emailsIn(row.utmTerm),
     utmContent: privacy.emailsIn(row.utmContent),
+    properties:
+      row.properties && propertiesShown(row.properties, privacy, row.id),
   };
 }
 
@@ -485,8 +488,12 @@ export function createAudience(
       subscriber: { id: string; email: string },
     ) => Promise<boolean> | boolean
   > = [];
+  const properties = createAudienceProperties(db, logger);
 
   return {
+    /** What visitors told the site about themselves (PRD 95, part B). */
+    properties,
+
     onEnquiry(listener: (enquiry: EnquiryReceived) => unknown) {
       enquiryListeners.push(listener);
     },
@@ -979,9 +986,16 @@ export function createAudience(
           .offset((query.page - 1) * query.pageSize),
         db.select({ n: count() }).from(subscribers).where(where),
       ]);
+      const told = await properties.forEmails(rows.map(({ row }) => row.email));
       return {
         subscribers: rows.map(({ row, downloads }) =>
-          subscriberShown(subscriberDto({ ...row, downloads }), privacy),
+          subscriberShown(
+            {
+              ...subscriberDto({ ...row, downloads }),
+              properties: told.get(row.email.toLowerCase()) ?? {},
+            },
+            privacy,
+          ),
         ),
         total: total?.n ?? 0,
         page: query.page,
@@ -998,6 +1012,11 @@ export function createAudience(
         .from(subscribers)
         .where(subscriberFilters(query))
         .orderBy(desc(subscribers.createdAt));
+      // What they told the site (PRD 95, part B): a column per property.
+      const told = await properties.forEmails(rows.map((row) => row.email));
+      const keys = [
+        ...new Set([...told.values()].flatMap((found) => Object.keys(found))),
+      ].sort();
       return toCsv([
         [
           "email",
@@ -1014,6 +1033,7 @@ export function createAudience(
           "utm_term",
           "utm_content",
           "consent",
+          ...keys,
         ],
         ...rows.map((row) => [
           row.email,
@@ -1030,6 +1050,9 @@ export function createAudience(
           row.utmTerm,
           row.utmContent,
           row.consentText,
+          ...keys.map(
+            (key) => told.get(row.email.toLowerCase())?.[key]?.label ?? null,
+          ),
         ]),
       ]);
     },
@@ -1044,6 +1067,7 @@ export function createAudience(
           confirmedAt: subscribers.confirmedAt,
         });
       if (!row) throw new AudienceError(404, "Subscriber not found");
+      await properties.eraseEmail(row.email);
       if (row.confirmedAt) await forget(row.email);
     },
 

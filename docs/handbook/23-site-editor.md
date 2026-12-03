@@ -965,7 +965,9 @@ countries into the rule; the editor, the verdict and the server read it through 
   `contains`), page language, device, country, source (`overlaySourceOf`: email from UTM tags or
   a webmail referrer, then search, social, another site, direct), referrer domain, UTM tag,
   query parameter, new or returning, visit number, pages this visit, time on the site, signed
-  in, plan, on a trial, sent a form, another overlay (seen, closed or acted on), split-test
+  in, plan, on a trial, sent a form (ever, in the last N days or more than N days ago, PRD 95
+  part B: `when` and `days` up to `overlayRuleLimits.formDays`, read through
+  `overlayFormWindow`; unset is ever), another overlay (seen, closed or acted on), split-test
   variant, dates, days of the week, hours of the day, share of visitors (`overlayShareNumber`:
   this browser's 0–99 per overlay) and accepted cookies. Limits are `overlayRuleLimits`;
 - `pages` (`show`, `include`, `exclude`) is from before part B too, moved into page conditions;
@@ -1136,6 +1138,16 @@ an entry in its goal's module, its id in `overlayStarters`, and the two starter 
 (`apps/server/tests/unit/overlay-starters.test.ts` checks every one's settings, layers, form
 and copy; `apps/web/tests/overlay-starters.test.tsx` renders every card and checks each control
 has a name and no braces show) cover it.
+
+*"Until they answer" (PRD 95, part B).* A starter's rule can name the form made with it before
+it exists: `overlayStarterOwnForm` (`starter:own-form`), written with `unanswered(days?)` in
+`kit.ts`. `overlayStarterContent` swaps it for the form it's given (`withStarterForm`): create
+passes the new (or chosen) form, and with none those conditions go, with any group left empty. NPS shows to signed-in or
+returning visitors who haven't sent it in the last 90 days; How did you hear about us? and Which
+best describes you? show until they're answered. A sent form's time is kept in the browser
+(`site-forms-sent-at`, `noteFormSent`); a send from before times were kept is dated at the next
+visit (`datePastForms`), and one with no time counts as just now. Would it show? asks how many
+days ago each dated form was sent.
 
 *In place (PRD 95).* Kind `inline` ("In place") is part of the page: `settings.inPlace.at` is
 `article` (after the top-level section holding the page's article: an `Article`, `PostArticle`
@@ -1393,8 +1405,10 @@ itself, whether its form was sent or a link in it followed, how often and when i
 `site-overlays:quiet`, with an in-memory fallback when storage is refused (`overlays/seen.ts`).
 Closing one after its form was sent counts as sent (`overlay_closed` with `how: "form"`), never
 towards its closes or the wait after one. The visit facts (`site-visit`, `site-visits`,
-`site-seed`, `site-forms-sent`, `site-variants`) are in `lib/visit.ts`, counted by `noteVisit`
-on every page view, overlays or not. A visit (`site-visit`: its id, start, last page view,
+`site-seed`, `site-forms-sent`, `site-forms-sent-at`, `site-variants`) are in `lib/visit.ts`,
+counted by `noteVisit` on every page view, overlays or not. The same page view keeps the visit's
+landing (referrer and UTM tags, `rememberLanding` in `features/audience/api.ts`) for the tab,
+so a form sent pages later, in an overlay, carries where the visit came from. A visit (`site-visit`: its id, start, last page view,
 pages, referrer and UTM tags) is in `localStorage`, so every tab shares it, and the next page
 view after `visitTimeout` (30 minutes) without one starts the next; with storage refused it
 lasts the tab. None of it is a

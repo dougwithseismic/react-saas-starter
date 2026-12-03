@@ -380,6 +380,9 @@ export const formFieldSchema = z.object({
   // The number its results show (PRD 95): found from its settings when
   // unset; "off" shows none.
   score: z.enum([...formScoreTypes, "off"]).optional(),
+  // Saves the answer to the visitor's audience record, named by its key
+  // (PRD 95, part B), for the kinds in `formAudienceFieldTypes`.
+  audience: z.boolean().optional(),
   // Hidden: the address parameter to read (?plan=pro), else `default`.
   param: z
     .string()
@@ -983,6 +986,27 @@ export function checkAdminAnswers(
   if (!Object.keys(values).length)
     return { ok: false, errors: { "": "Fill in at least one answer." } };
   return { ok: true, values };
+}
+
+/** The kinds of question whose answer can go on the audience record. */
+export const formAudienceFieldTypes: readonly FormFieldType[] = [
+  "text",
+  "number",
+  "select",
+  "radio",
+  "checkboxes",
+  "rating",
+  "hidden",
+];
+
+/**
+ * The property a question's answer is saved as on the visitor's audience
+ * record (PRD 95, part B): its key when it's turned on, else null.
+ */
+export function formAudienceProperty(field: FormField): string | null {
+  return field.audience && formAudienceFieldTypes.includes(field.type)
+    ? field.key
+    : null;
 }
 
 /** An answer as text, for the inbox, the export and emails. */

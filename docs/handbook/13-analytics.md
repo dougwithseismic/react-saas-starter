@@ -151,8 +151,9 @@ Not gated: the affiliate referral cookie (the program's terms), speed samples (p
 no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` and
 `site-overlays:quiet` in the visitor's own storage, never sent: functional, so it stops an
 overlay nagging; the overlay events themselves are gated like any other), the visit facts
-overlay rules read (`site-visit`, `site-visits`, `site-seed`, `site-forms-sent` and
-`site-variants` in `lib/visit.ts`: kept in the browser and never sent, PRD 88 part B), and the server's own account events (`account.created`,
+overlay rules read (`site-visit`, `site-visits`, `site-seed`, `site-forms-sent`,
+`site-forms-sent-at` and `site-variants` in `lib/visit.ts`: kept in the browser and never
+sent, PRD 88 part B), and the server's own account events (`account.created`,
 `session.created` and the like, sent from database hooks about accounts, not visitors).
 
 ### Ingest (`POST /api/events`)

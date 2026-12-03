@@ -380,6 +380,74 @@ test("CSAT, PMF, thumbs by page, and choices with what Other said", () => {
     choices.other?.answers.map((answer) => answer.text),
     ["A podcast"],
   );
+  // Not keyed heard_from: no comparison with what was tracked.
+  assert.equal(choices.tracked, undefined);
+});
+
+test("How did you hear about us? beside the source tracked for each visit (part B)", () => {
+  const definition = one([{ ...heard, key: "heard_from" }]);
+  const rows = [
+    ["search", "search"],
+    ["search", "direct"],
+    ["friend", "direct"],
+    ["friend", "social"],
+    ["friend", "direct"],
+    ["other:A podcast", "direct"],
+    ["search", null],
+  ] as const;
+  const [score] = computeFormScores(
+    definition,
+    rows.map(([answer, tracked], at) => ({
+      answers: { heard_from: answer },
+      createdAt: new Date(Date.UTC(2026, 10, 20 + at)),
+      page: null,
+      tracked,
+    })),
+    { since: new Date("2026-11-01T00:00:00Z"), now: new Date("2026-12-01") },
+  );
+  assert.ok(score?.type === "choices" && score.tracked);
+  assert.deepEqual(
+    score.tracked.rows.map((row) => [
+      row.value,
+      row.count,
+      row.sources.map((entry) => `${entry.source} ${entry.count}`),
+    ]),
+    [
+      ["search", 2, ["search 1", "direct 1"]],
+      ["friend", 3, ["direct 2", "social 1"]],
+      ["other", 1, ["direct 1"]],
+    ],
+  );
+  assert.equal(score.tracked.direct, 4);
+  // A form that keeps only its answers keeps no visit to read.
+  assert.equal(score.tracked.untracked, 1);
+  // Several choices: each picked counts the visit's source once.
+  const many = one([
+    {
+      ...heard,
+      key: "heard_from",
+      type: "checkboxes",
+      required: false,
+    },
+  ]);
+  const [both] = computeFormScores(
+    many,
+    [
+      {
+        answers: { heard_from: ["search", "friend"] },
+        createdAt: new Date("2026-11-20T00:00:00Z"),
+        page: null,
+        tracked: "email",
+      },
+    ],
+    { since: new Date("2026-11-01T00:00:00Z"), now: new Date("2026-12-01") },
+  );
+  assert.ok(both?.type === "choices" && both.tracked);
+  assert.deepEqual(
+    both.tracked.rows.map((row) => row.count),
+    [1, 1, 0],
+  );
+  assert.equal(both.tracked.direct, 0);
 });
 
 test("NPS rounds half away from zero, so a small negative score isn't flattered", () => {

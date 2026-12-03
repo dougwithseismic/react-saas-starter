@@ -263,6 +263,9 @@ export function createApp(
   events.onRecorded(experiments.recordEvent);
   events.onRecorded(attribution.recordEvent);
   forms.onSubmitted(destinations.submitted);
+  // Answers to questions like "Which best describes you?" go on the
+  // visitor's audience record (PRD 95, part B).
+  forms.onSubmitted(audience.properties.answered);
   forms.onRemoved(webhooks.formRemoved);
   // The app's events (PRD 105) go to its outbox, which the buyer's hooks
   // and outbound webhooks read (part B2).

@@ -15,7 +15,11 @@ import { askStarters } from "./overlay-starters/ask.js";
 import { blankStarters } from "./overlay-starters/blanks.js";
 import { convertStarters } from "./overlay-starters/convert.js";
 import { engageStarters } from "./overlay-starters/engage.js";
-import type { OverlayFit, Starter } from "./overlay-starters/kit.js";
+import {
+  type OverlayFit,
+  type Starter,
+  withStarterForm,
+} from "./overlay-starters/kit.js";
 import { listStarters } from "./overlay-starters/list.js";
 import { paywallStarters } from "./overlay-starters/paywalls.js";
 import {
@@ -33,6 +37,8 @@ export {
   type OverlayFit,
   overlayFitLabels,
   overlayFits,
+  overlayStarterOwnForm,
+  withStarterForm,
 } from "./overlay-starters/kit.js";
 export {
   overlayLiveTokens,
@@ -105,9 +111,10 @@ export function overlayStarterSettings(id: OverlayStarter): OverlaySettings {
 }
 
 /**
- * A starter's layers, its frame's look and its settings, as page content.
- * A Countdown in it is on `zone`'s clock, the site's time zone, with no
- * time yet.
+ * A starter's layers, its frame's look and its settings, as page content,
+ * with "until they answer" in its rule naming `formId` (or gone without
+ * one). A Countdown in it is on `zone`'s clock, the site's time zone, with
+ * no time yet.
  */
 export function overlayStarterContent(
   id: OverlayStarter,
@@ -129,10 +136,14 @@ export function overlayStarterContent(
     starter.look ?? {},
   );
   const root = content.ROOT;
+  const overlay = settings ?? overlayStarterSettings(id);
   if (root)
     root.props = {
       ...root.props,
-      overlay: settings ?? overlayStarterSettings(id),
+      overlay: {
+        ...overlay,
+        audience: withStarterForm(overlay.audience, formId ?? null),
+      },
     };
   return content;
 }

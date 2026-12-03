@@ -2,6 +2,38 @@
 
 ## 2026-12-03
 
+### Ask until they answer, and again after a while (PRD 95, part B) · New
+- **Sent a form** in an overlay's Who sees it can now count only sends in the last so many days,
+  or only sends more than so many days ago. "Hasn't sent the NPS form in the last 90 days" asks
+  someone again 90 days after they answer.
+- New NPS overlays ask signed-in or returning visitors who haven't answered in 90 days. New How
+  did you hear about us? and Which best describes you? overlays stop once they're answered.
+  Overlays you already have keep their rules.
+- **Would it show?** asks how many days ago the form was sent, and says so in its answer.
+
+### See what people told you beside each subscriber (PRD 95, part B) · New
+- Answers to Which best describes you? and How did you hear about us? are saved on the visitor's
+  record and shown under **What they told us** on their subscriber in Admin → Audience, and as
+  columns in the CSV export. The newest answer wins.
+- Turn on **Remember** in a question's Audience settings in the form builder to keep the
+  answer to any other short question, choice or rating the same way. It's off unless you turn
+  it on, apart from those two starter questions.
+- A visitor who answers first and joins your newsletter later in the same browser, through the
+  signup form or a newsletter overlay, has their answers shown on their subscriber.
+- Nothing is saved for a visitor your cookie banner hasn't cleared, or from a form that keeps
+  only its answers. Deleting a subscriber deletes what they told you. The read-only demo sees
+  their choices but not what they typed.
+
+### How did you hear about us? beside what Analytics tracked (PRD 95, part B) · New
+- The question's results now list each answer beside where those visits came from (search,
+  social, email, another site or direct), and how many came direct: word of mouth, podcasts and
+  links pasted in chats, where what people say is the only record.
+
+### Forms keep the campaign a visit came from · Fixed
+- A form that first appeared after a visitor's landing page, such as an overlay on their second
+  page, could miss the campaign tags the visit arrived with. Forms now keep the first page's
+  referrer and tags.
+
 ### A public status page (PRD 72) · New
 - **/status** shows whether your product is working. The site checks the API, the database,
   the website, email and payments every minute, and a part that fails twice in a row shows as
