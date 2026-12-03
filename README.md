@@ -2,11 +2,12 @@
 
 # React SaaS Starter
 
-**Launch a subscription business with the hard parts already done.**
+**The platform you own, down to the code.**
 
-Accounts, teams, Stripe billing, an affiliate program, an admin panel, a marketing site you edit
-in the browser, A/B tests and AI agent tools, all wired together in one typed React and Hono
-codebase that deploys in one click.
+Your site, newsletter, store, courses and community in one best-practice React and Hono
+codebase. Extend it with Claude Code, take new features into it when you want them, and run it
+from the editor. Accounts, teams, Stripe billing, an affiliate program, an admin panel, A/B
+tests and AI agent tools are wired together, and it deploys in one click.
 
 [**Live demo**](https://starter.withseismic.com) ·
 [**Try the admin panel**](https://starter.withseismic.com/sign-in) ·

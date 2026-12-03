@@ -4,7 +4,8 @@
  * every comparison by group with the creators' cost chart. Each page runs
  * hero → own vs rent → the clips that answer the platform → the matrix →
  * the cost chart (where fees apply) → an example agent session → how to
- * switch → questions → the usual closing call to action.
+ * switch → questions → the usual closing call to action. The research
+ * behind each entry is in docs/market/ and docs/MARKET.md.
  */
 import { featureByKey } from "../../feature-catalogue.js";
 import {
@@ -44,18 +45,23 @@ export const ownedHere: Record<OwnTopic, string> = {
     "Nothing to leave. It's your code and your database, on any host you like.",
 };
 
-/** Our bar in the cost charts: Stripe's fees in your own account. */
+/**
+ * Our bar in the cost charts: hosting, and Stripe's fees in your own
+ * account. $20 is Railway Pro's minimum, which covers a typical always-on
+ * app with Postgres (about $18.75 of usage; docs/market/sites-commerce.md,
+ * "Railway").
+ */
 export const ourCost: CostPlatform = {
   name: us,
-  plan: "Your own Stripe account",
-  monthly: 0,
+  plan: "Your own Stripe, hosted on Railway",
+  monthly: 20,
   percent: 3.6,
   perOrder: 0.3,
-  note: "Stripe: 2.9% + 30¢ a card, plus 0.7% for Stripe Billing on subscriptions. Hosting and email are extra, paid to those providers.",
+  note: "Railway Pro's $20 minimum, which covers a typical app with Postgres, plus Stripe's 2.9% + 30¢ a card and 0.7% for Stripe Billing on subscriptions, in your own account. Email is the only thing left out.",
   us: true,
 };
 
-const stripeSources: Source[] = [
+const ourSources: Source[] = [
   {
     label: "Stripe's pricing",
     href: "https://stripe.com/pricing",
@@ -66,13 +72,23 @@ const stripeSources: Source[] = [
     href: "https://stripe.com/billing/pricing",
     read: "2026-12-01",
   },
+  {
+    label: "Railway's pricing",
+    href: "https://railway.com/pricing",
+    read: "2026-12-03",
+  },
+  {
+    label: "Railway's plans",
+    href: "https://docs.railway.com/reference/pricing/plans",
+    read: "2026-12-03",
+  },
 ];
 
 /** The cost charts' slider: monthly sales, in dollars. */
 const revenue = { min: 1000, max: 50000, step: 1000, default: 10000 };
 const averageOrder = 10;
 const footnote =
-  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. Our bar leaves out hosting and email, which you pay to those providers directly.";
+  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. Our bar includes $20 a month of hosting on Railway and leaves out only email, which you pay your provider for directly.";
 
 /** The connect line for this site's agent tools: the public ones need no token. */
 export const agentCommand =
@@ -170,14 +186,19 @@ export function competitorIssues(entry: Competitor): string[] {
     )
       issues.push(`${at}: "${source.label}" needs the date it was read`);
   }
-  if (entry.cost) {
-    for (const [name, value] of Object.entries({
-      monthly: entry.cost.monthly,
-      percent: entry.cost.percent,
-      perOrder: entry.cost.perOrder,
-    }))
-      if (!Number.isFinite(value) || value < 0)
-        issues.push(`${at}: its cost's ${name} must be a number, 0 or more`);
+  if (entry.cost?.length) {
+    for (const plan of entry.cost)
+      for (const [name, value] of Object.entries({
+        monthly: plan.monthly,
+        percent: plan.percent,
+        perOrder: plan.perOrder,
+      }))
+        if (!Number.isFinite(value) || value < 0)
+          issues.push(
+            `${at}: the cost of "${plan.plan}" needs its ${name} as a number, 0 or more`,
+          );
+    if (entry.cost.length > 1 && entry.cost.some((plan) => !plan.name))
+      issues.push(`${at}: with more than one plan, each bar needs its name`);
     if (!entry.sources.some((source) => source.fees))
       issues.push(`${at}: its fees need a source marked fees: true`);
   }
@@ -194,17 +215,16 @@ export function checkCompetitors(list: Competitor[]) {
   if (issues.length) throw new Error(issues.join("\n"));
 }
 
-const costPlatform = (entry: Competitor): CostPlatform | null =>
-  entry.cost
-    ? {
-        name: entry.name,
-        plan: entry.cost.plan,
-        monthly: entry.cost.monthly,
-        percent: entry.cost.percent,
-        perOrder: entry.cost.perOrder,
-        ...(entry.cost.note ? { note: entry.cost.note } : {}),
-      }
-    : null;
+/** A bar per plan the entry shows. */
+const costPlatforms = (entry: Competitor): CostPlatform[] =>
+  (entry.cost ?? []).map((plan) => ({
+    name: plan.name ?? entry.name,
+    plan: plan.plan,
+    monthly: plan.monthly,
+    percent: plan.percent,
+    perOrder: plan.perOrder,
+    ...(plan.note ? { note: plan.note } : {}),
+  }));
 
 const sourceProps = (sources: Source[]) =>
   sources.map(({ label, href, read }) => ({ label, href, read }));
@@ -213,7 +233,7 @@ function costCurve(
   props: { kicker: string; title: string; text: string },
   entries: Competitor[],
 ): BlockSpec | null {
-  const platforms = entries.flatMap((entry) => costPlatform(entry) ?? []);
+  const platforms = entries.flatMap(costPlatforms);
   if (!platforms.length) return null;
   return {
     block: "CostCurve",
@@ -225,7 +245,7 @@ function costCurve(
       platforms: [ourCost, ...platforms],
       footnote,
       sources: sourceProps([
-        ...stripeSources,
+        ...ourSources,
         ...entries.flatMap((entry) =>
           entry.sources.filter((source) => source.fees),
         ),
@@ -233,6 +253,20 @@ function costCurve(
     },
   };
 }
+
+/**
+ * Every page's answer on updates: a copy is the owner's, and they take the
+ * starter's new features when they want them (docs/public/04).
+ */
+const updatesFaq = {
+  question: "Do I get updates?",
+  answer:
+    "Yes, when you want them. Your copy has no tie to the starter, so nothing changes it behind your back. When the starter ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.",
+  link: {
+    label: "How to take new features",
+    href: `${sitemap.docs}/take-new-features`,
+  },
+};
 
 /** "Kajabi's pricing (read 1 December 2026), …": where a page's claims come from. */
 function sourcesAnswer(entry: Competitor) {
@@ -347,6 +381,7 @@ export function versusPage(entry: Competitor): TemplatePage {
           cta: { label: "Ask a question", href: sitemap.contact },
           items: [
             ...entry.faqs,
+            updatesFaq,
             {
               question: `Where do these facts about ${name} come from?`,
               answer: sourcesAnswer(entry),

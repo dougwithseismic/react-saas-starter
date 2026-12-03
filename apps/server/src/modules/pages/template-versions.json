@@ -1,5 +1,5 @@
 {
-  "commits": 164,
+  "commits": 165,
   "point": 48,
   "earlier": [
     "about",
@@ -117,7 +117,16 @@
     "community/home": 40,
     "compare": 48,
     "compare/starter-vs-building-it-yourself": 10,
+    "compare/starter-vs-circle": 48,
+    "compare/starter-vs-framer": 48,
+    "compare/starter-vs-ghost": 48,
     "compare/starter-vs-kajabi": 48,
+    "compare/starter-vs-lovable": 48,
+    "compare/starter-vs-shopify": 48,
+    "compare/starter-vs-skool": 48,
+    "compare/starter-vs-substack": 48,
+    "compare/starter-vs-webflow": 48,
+    "compare/starter-vs-wordpress": 48,
     "contact": 1,
     "courses/course": 30,
     "courses/list": 30,
@@ -255,13 +264,22 @@
     ],
     "changelog": ["164dabfa67362e18", "9e2dfaa497596f3b"],
     "community/home": ["53cdeb36c65b48b4"],
-    "compare": ["0801037b7bda4955"],
+    "compare": ["0801037b7bda4955", "563fae5eb58c1b7d"],
     "compare/starter-vs-building-it-yourself": [
       "2a8d1ee5972c1256",
       "a23f6756aeb3a6ce",
       "ae5eba28eae1bf5a"
     ],
-    "compare/starter-vs-kajabi": ["9ed4c45a9b8b09b5"],
+    "compare/starter-vs-circle": ["83c7ca452d7d0239"],
+    "compare/starter-vs-framer": ["66af1f4b3667b735"],
+    "compare/starter-vs-ghost": ["ff6d81149547d06e"],
+    "compare/starter-vs-kajabi": ["9ed4c45a9b8b09b5", "f23b94b932ae5609"],
+    "compare/starter-vs-lovable": ["4befdd74aab70687"],
+    "compare/starter-vs-shopify": ["cfb0b751c3769e17"],
+    "compare/starter-vs-skool": ["647f4d491d1a184d"],
+    "compare/starter-vs-substack": ["1116abfaa8f0310b"],
+    "compare/starter-vs-webflow": ["6fa5459024115df2"],
+    "compare/starter-vs-wordpress": ["326c5afbdfb2d78b"],
     "contact": [
       "1326b8b1cba47494",
       "19bfd2d4f5d3be60",
@@ -485,6 +503,7 @@
       "86da6415462dc9ce",
       "898dc27c4f38a863",
       "8f972054b0279a23",
+      "9b1d2547de15b27d",
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
@@ -584,6 +603,7 @@
       "71f324a9af21e249",
       "72ceed4ae61b3ff0",
       "7a06dd930f33f92f",
+      "806591037e997473",
       "a03681e505236e2d",
       "a29ddd1978a9e27e",
       "b3e67a0710dce041",
@@ -690,15 +710,44 @@
       "53cdeb36c65b48b4": 40
     },
     "compare": {
-      "0801037b7bda4955": 48
+      "0801037b7bda4955": 48,
+      "563fae5eb58c1b7d": 48
     },
     "compare/starter-vs-building-it-yourself": {
       "2a8d1ee5972c1256": 19,
       "a23f6756aeb3a6ce": 23,
       "ae5eba28eae1bf5a": 10
     },
+    "compare/starter-vs-circle": {
+      "83c7ca452d7d0239": 48
+    },
+    "compare/starter-vs-framer": {
+      "66af1f4b3667b735": 48
+    },
+    "compare/starter-vs-ghost": {
+      "ff6d81149547d06e": 48
+    },
     "compare/starter-vs-kajabi": {
-      "9ed4c45a9b8b09b5": 48
+      "9ed4c45a9b8b09b5": 48,
+      "f23b94b932ae5609": 48
+    },
+    "compare/starter-vs-lovable": {
+      "4befdd74aab70687": 48
+    },
+    "compare/starter-vs-shopify": {
+      "cfb0b751c3769e17": 48
+    },
+    "compare/starter-vs-skool": {
+      "647f4d491d1a184d": 48
+    },
+    "compare/starter-vs-substack": {
+      "1116abfaa8f0310b": 48
+    },
+    "compare/starter-vs-webflow": {
+      "6fa5459024115df2": 48
+    },
+    "compare/starter-vs-wordpress": {
+      "326c5afbdfb2d78b": 48
     },
     "contact": {
       "1326b8b1cba47494": 23,
@@ -1038,6 +1087,7 @@
       "86da6415462dc9ce": 48,
       "898dc27c4f38a863": 18,
       "8f972054b0279a23": 30,
+      "9b1d2547de15b27d": 48,
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
@@ -1157,6 +1207,7 @@
       "71f324a9af21e249": 48,
       "72ceed4ae61b3ff0": 9,
       "7a06dd930f33f92f": 47,
+      "806591037e997473": 48,
       "a03681e505236e2d": 1,
       "a29ddd1978a9e27e": 38,
       "b3e67a0710dce041": 10,
@@ -1238,6 +1289,7 @@
       "65513587acfec514",
       "66f77c29e1bd866b",
       "73f999d761aa6707",
+      "74a55b01fd94b0ed",
       "76412e48b00d6b23",
       "812b05f9e67b8122",
       "8274a0aa82793d11",

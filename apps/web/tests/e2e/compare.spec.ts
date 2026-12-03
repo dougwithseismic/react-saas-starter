@@ -154,7 +154,7 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   );
   const sentence = page.locator(".vs-cost-sentence");
   await expect(sentence).toHaveText(
-    "At $10,000 a month in sales, you'd pay $1,716 a year less here than on Kajabi.",
+    "At $10,000 a month in sales, you'd pay $1,476 a year less here than on Kajabi.",
   );
   await slider.focus();
   await page.keyboard.press("ArrowRight");
@@ -163,7 +163,7 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   // $143 + 3.6% of $12,000 + 1,200 orders at 30¢.
   await expect(kajabi.locator(".vs-cost-value")).toHaveText("$935");
   await expect(sentence).toHaveText(
-    "At $12,000 a month in sales, you'd pay $1,716 a year less here than on Kajabi.",
+    "At $12,000 a month in sales, you'd pay $1,476 a year less here than on Kajabi.",
   );
   await expect(bars.locator("caption")).toHaveText(
     "What each costs a month at $12,000 a month in sales",

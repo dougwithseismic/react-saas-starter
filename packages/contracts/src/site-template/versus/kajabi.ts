@@ -1,8 +1,10 @@
 // The starter versus Kajabi (PRD 115). Kajabi's facts are from docs/MARKET.md
-// ("Creator platforms", researched 2026-12-01); each one's source is below.
+// ("Creator platforms", researched 2026-12-01) and docs/market/creators-ai.md
+// (checked again 2026-12-03); each one's source is below.
 import type { Competitor } from "./types.js";
 
 const read = "2026-12-01";
+const checked = "2026-12-03";
 
 export const kajabi: Competitor = {
   key: "kajabi",
@@ -19,8 +21,9 @@ export const kajabi: Competitor = {
     text: "Both sell courses, memberships and a community. On Kajabi you pay from $143 a month for the platform and build inside it. Here the code, the members and the Stripe account are yours, and Claude Code changes anything you need.",
     stats: [
       {
-        value: "$1,716",
-        label: "a year in plan fees you stop paying, against Kajabi Basic",
+        value: "$1,476",
+        label:
+          "a year less than Kajabi Basic: its $143 plan against $20 of hosting here, card fees equal",
       },
       {
         value: "100%",
@@ -115,13 +118,15 @@ export const kajabi: Competitor = {
     us: "you build with Claude Code or another agent, want the code, the members and the Stripe account in your name, and would rather pay for hosting than a platform fee.",
     them: "you never want to look after code or hosting, want a members' app in the app stores, or need challenges and meetups in your community today.",
   },
-  cost: {
-    plan: "Basic, billed yearly",
-    monthly: 143,
-    percent: 3.6,
-    perOrder: 0.3,
-    note: "Kajabi Payments: 2.9% + 30¢ a card, plus 0.7% on subscriptions.",
-  },
+  cost: [
+    {
+      plan: "Basic, billed yearly",
+      monthly: 143,
+      percent: 3.6,
+      perOrder: 0.3,
+      note: "Kajabi Payments: 2.9% + 30¢ a card, plus 0.7% on subscriptions. Taking payments through your own Stripe instead adds 2% on Basic.",
+    },
+  ],
   session: {
     ask: "Email students who finish a course an offer for the next one.",
     steps: [
@@ -181,7 +186,7 @@ export const kajabi: Competitor = {
     {
       question: "What does it cost to run?",
       answer:
-        "No plan fee and no cut. You pay Stripe's fees on your sales, and your hosting and email, straight to those providers.",
+        "No plan fee and no cut. You pay Stripe's fees on your sales, hosting (about $20 a month on Railway for a typical app with its database) and your email provider, straight to each of them.",
     },
     {
       question: "When is Kajabi the better choice?",
@@ -193,7 +198,7 @@ export const kajabi: Competitor = {
     {
       label: "Kajabi's pricing",
       href: "https://kajabi.com/pricing",
-      read,
+      read: checked,
       fees: true,
     },
     {

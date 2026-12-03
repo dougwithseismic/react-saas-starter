@@ -83,7 +83,7 @@ test("the yearly difference is said in words, against one platform or several", 
   });
   assert.equal(
     one,
-    "At $10,000 a month in sales, you'd pay $1,716 a year less here than on Kajabi.",
+    "At $10,000 a month in sales, you'd pay $1,476 a year less here than on Kajabi.",
   );
   const several = yearlyDifference({
     platforms: [
@@ -94,10 +94,10 @@ test("the yearly difference is said in words, against one platform or several", 
     revenue: 1000,
     averageOrder: 0,
   });
-  // Ours is Stripe's 3.6% of $1,000: $36 a month against $100 and $0.
+  // Ours is $20 of hosting plus Stripe's 3.6% of $1,000: $56 a month against $100 and $0.
   assert.equal(
     several,
-    "At $1,000 a month in sales, you'd pay $768 a year less here than on Dear, the dearest, and $432 more than on Cheap, the cheapest of the others.",
+    "At $1,000 a month in sales, you'd pay $528 a year less here than on Dear, the dearest, and $672 more than on Cheap, the cheapest of the others.",
   );
   // Without us, or without anyone else, there's nothing to say.
   assert.equal(

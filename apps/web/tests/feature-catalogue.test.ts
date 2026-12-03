@@ -70,6 +70,7 @@ const published = demosPublishedSchema.parse(
 /** Public docs pages that aren't a feature's, and why. */
 const docsSellingNone: Record<string, string> = {
   "run-it-locally": "setting up, not a feature",
+  "take-new-features": "keeping your copy current, not a feature",
   "connect-forms": "the forms feature's second page, on where answers go",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */

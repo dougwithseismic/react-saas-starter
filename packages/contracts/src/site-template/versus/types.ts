@@ -1,9 +1,10 @@
 /*
  * A platform the starter is compared with (PRD 115). One entry makes its
  * page at /compare/starter-vs-<key>, its card on /compare, its link in the
- * footer and, with `cost`, its bar in the cost charts. Every claim about the
- * platform comes from docs/MARKET.md, with its source and the date it was
- * read; a claim MARKET marks unconfirmed stays off the page.
+ * footer and, with `cost`, its bars in the cost charts. Every claim about the
+ * platform comes from docs/MARKET.md or the ledgers in docs/market/, with its
+ * source and the date it was read; a claim they mark unconfirmed stays off
+ * the page.
  */
 import type { OwnTopic } from "../../versus.js";
 
@@ -40,6 +41,20 @@ export type CompetitorRow = {
   themText?: string;
 };
 
+/** One of a platform's plans, as a bar in the cost chart. */
+export type CompetitorCost = {
+  /** The bar's name, like "Skool Pro", when there's more than one; the platform's name otherwise. */
+  name?: string;
+  plan: string;
+  /** The plan's price a month. */
+  monthly: number;
+  /** Its cut plus card fees, in percent of revenue. */
+  percent: number;
+  /** A fee per order, like a card's 30¢. */
+  perOrder: number;
+  note?: string;
+};
+
 export type Competitor = {
   /** The address's last part: /compare/starter-vs-<key>. */
   key: string;
@@ -72,19 +87,12 @@ export type Competitor = {
   /** "Choose the starter if…" and "Choose <name> if…". */
   picks: { us: string; them: string };
   /**
-   * Its published fees, for the cost chart: the cheapest plan that fits, on
-   * annual billing and US cards. Leave it out where no fees apply.
+   * Its published fees, for the cost chart: a bar per plan worth showing
+   * (the cheapest that fits, and one that wins at higher sales), on annual
+   * billing where it's offered and US cards. Leave it out where no fees
+   * apply.
    */
-  cost?: {
-    plan: string;
-    /** The plan's price a month. */
-    monthly: number;
-    /** Its cut plus card fees, in percent of revenue. */
-    percent: number;
-    /** A fee per order, like a card's 30¢. */
-    perOrder: number;
-    note?: string;
-  };
+  cost?: CompetitorCost[];
   /** The example agent session, when the page's default doesn't fit. */
   session?: { ask: string; steps: string[]; result: string };
   /** How to move over, step by step. */

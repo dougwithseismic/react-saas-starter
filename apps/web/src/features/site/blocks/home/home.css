@@ -1196,6 +1196,18 @@
     color: var(--light-text);
     white-space: pre-line;
   }
+  /* A link under an answer, like the doc that says more. */
+  .home-faq-link {
+    display: inline-flex;
+    gap: 6px;
+    margin-top: 12px;
+    color: var(--light-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .home-faq-light .home-faq-link {
+    color: var(--dark-text);
+  }
   .home-faq-light .home-faq-item {
     background: var(--card);
   }

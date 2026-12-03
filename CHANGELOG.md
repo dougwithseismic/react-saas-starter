@@ -2,6 +2,36 @@
 
 ## 2026-12-03
 
+### Compare the starter with the platforms you know (PRD 115) · New
+- **/compare** lists a comparison with each of ten platforms, grouped as creators (Kajabi,
+  Skool, Substack, Circle, Ghost), sites (Webflow, Framer, WordPress), commerce (Shopify) and
+  builders (Lovable), beside building it yourself and the alternatives. The footer has a
+  Compare column that links each one.
+- Each page puts the two names face to face with a one-line answer, then shows what you rent
+  on the platform against what you own here, the features that answer it, and the two side by
+  side row by row. Every platform wins at least three rows, and each page says who should pick
+  the other one.
+- Where you'd sell through the platform, a cost chart with a sales slider shows what each
+  costs a month as you grow, cheapest first, and says the yearly difference in words. Our bar
+  counts $20 a month of hosting on Railway and Stripe's fees; only email is left out. The
+  formula, every input and the dated sources sit under the chart.
+- An example Claude Code session plays in a terminal window, with the line that connects your
+  agent to the site's own tools. Then come the steps to move over and straight answers,
+  including how you take the starter's new features when you want them.
+- Every claim about a platform links its source and the date it was read. Names are plain
+  text, never logos.
+- Try it: open /compare, pick Kajabi and move the slider.
+
+### The home page says what the starter is · Improved
+- The home hero now reads "The platform you own, down to the code". Under it, one line says
+  the site, newsletter, store, courses and community are one best-practice codebase: you
+  extend it with Claude Code, take new features into it when you want them, and run it from
+  the editor. The page's title and description say the same.
+- A site that has never edited its home page gets the new hero with the next site update. On
+  a home page you've edited, the new words wait as a draft, and only if you kept the hero the
+  template gave you.
+- Try it: open the home page.
+
 ### See your agent's code variants beside the component, and apply one (PRD 109, part B) · New
 - A UI kit, site block or feature component's view in **Admin → Design** now shows the variants
   your agent writes for it, as files beside the component: Current, then each variant, drawn

@@ -140,7 +140,7 @@ export function yearlyDifference({
   const money = (value: number) => formatMoney(value, currency);
   const at = `At ${money(amount(revenue))} a month in sales`;
   const name = (row: CostRow) => row.platform.name?.trim() || "the other";
-  /** "$1,716 a year less here than on Kajabi" */
+  /** "$1,476 a year less here than on Kajabi" */
   const versus = (row: CostRow, here: boolean) => {
     const yearly = Math.round((row.cost - ours.cost) * 12);
     if (yearly === 0)

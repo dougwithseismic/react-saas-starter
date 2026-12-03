@@ -66,7 +66,7 @@ describe("comparison pages on the server", () => {
     const bars = html.slice(html.indexOf("vs-cost-bars"));
     expect(bars.indexOf("The starter")).toBeLessThan(bars.indexOf("Kajabi"));
     expect(html).toContain(
-      "At $10,000 a month in sales, you&#x27;d pay $1,716 a year less here than on Kajabi.",
+      "At $10,000 a month in sales, you&#x27;d pay $1,476 a year less here than on Kajabi.",
     );
     // The slider needs the page running; the table stands without it.
     expect(html).not.toContain('type="range"');

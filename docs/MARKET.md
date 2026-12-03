@@ -636,6 +636,25 @@ and A/B-tested; and the agent is the buyer's own, as everywhere in the starter. 
 also reach for a separate component workshop (Storybook) that designers rarely open; ours sits in
 the admin beside the page editor and its states are part of the test suite.
 
+## Comparison pages (PRD 115)
+
+The "starter vs <platform>" pages at `/compare` are built from the research in two ledgers, each
+claim with its link and the date it was read:
+- [docs/market/creators-ai.md](market/creators-ai.md): Kajabi, Skool, Substack, Circle and Ghost,
+  checked again on 2026-12-03, and the AI builders, Lovable among them.
+- [docs/market/sites-commerce.md](market/sites-commerce.md): Webflow, Framer, WordPress and
+  Shopify, and Railway, the starter's own hosting line (Pro's $20 a month covers a typical app
+  with Postgres, so the cost charts count $20 for us).
+
+Every claim on a comparison page traces to one of them or to this file. Anything they mark
+unconfirmed stays off the pages, and `checkCompetitors` refuses an entry without dated sources or
+without three rows the platform wins.
+
+**Correction to "Creator platforms" above:** Kajabi's "0% revenue share" holds only on Kajabi
+Payments. Taking payments through an outside processor, such as your own Stripe account, costs
+2% on Basic, 1% on Growth or 0.5% on Pro; PayPal is exempt ([kajabi.com/pricing](https://kajabi.com/pricing),
+read 2026-12-03; [creators-ai.md](market/creators-ai.md), line 16).
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog

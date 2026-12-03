@@ -14,7 +14,13 @@ import {
   toneOf as brandToneOf,
   Wipe,
 } from "../../kit/brand";
-import { EText, Reveal, useBlockProp, useEditing } from "../../kit/editable";
+import {
+  ELink,
+  EText,
+  Reveal,
+  useBlockProp,
+  useEditing,
+} from "../../kit/editable";
 import { FeatureIconView } from "../../kit/glyph";
 import { Ticker } from "../../kit/motion";
 import { Block, defineBlock } from "../../kit/ui";
@@ -245,7 +251,8 @@ export const BigTicker = defineBlock(BigTickerView, {
 
 /* ------------------------------------------------------------------ */
 
-export type FaqItem = { question?: string; answer?: string };
+/** A question, its answer, and optionally a link under it, like a doc that says more. */
+export type FaqItem = { question?: string; answer?: string; link?: Link };
 export type FaqListProps = {
   /** "dark" (the reference's) or "light". */
   tone?: Tone;
@@ -308,7 +315,7 @@ function FaqListView({
             dark={!light}
           />
           <div className="home-faq-list">
-            {items.map((_, i) => {
+            {items.map((item, i) => {
               const isOpen = editing || open === i;
               const id = `${anchor || "faq"}-${i}`;
               return (
@@ -344,6 +351,13 @@ function FaqListView({
                         multiline
                         className="home-faq-answer t-lg"
                       />
+                      {item.link?.label && (
+                        <ELink
+                          path={`items.${i}.link`}
+                          arrow
+                          className="home-faq-link t-lg"
+                        />
+                      )}
                     </div>
                   </div>
                 </Reveal>
@@ -379,6 +393,7 @@ export const FaqList = defineBlock(FaqListView, {
       fields: [
         { type: "text", key: "question", label: "Question" },
         textField("answer", "Answer"),
+        { type: "link", key: "link", label: "Link under the answer" },
       ],
       make: () => ({ question: "A new question?", answer: "Its answer." }),
       max: blockListLimits.FaqList.items,

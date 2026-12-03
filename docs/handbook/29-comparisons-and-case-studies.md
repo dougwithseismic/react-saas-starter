@@ -27,7 +27,7 @@ has seven blocks for those pages, each in the page editor's Insert tab:
   the topic's icon. Each item has an optional `label` that replaces the topic's name.
 - **Cost curve** (`CostCurve`): what each platform costs a month at your sales. A slider moves a
   bar per platform, cheapest first with ours in the accent colour, and a sentence says the
-  yearly difference ("At $10,000 a month in sales, you'd pay $1,716 a year less here than on
+  yearly difference ("At $10,000 a month in sales, you'd pay $1,476 a year less here than on
   Kajabi."). Under it: the formula, a table of every input, the assumptions and the dated
   sources, so anyone can check the sums.
 - **Agent session** (`AgentSession`): an example Claude Code session in a terminal window, the
@@ -41,6 +41,15 @@ The template ships these pages built from them:
 | --- | --- |
 | Compare the starter (the hub) | `/compare` |
 | The starter vs Kajabi | `/compare/starter-vs-kajabi` |
+| The starter vs Skool | `/compare/starter-vs-skool` |
+| The starter vs Substack | `/compare/starter-vs-substack` |
+| The starter vs Circle | `/compare/starter-vs-circle` |
+| The starter vs Ghost | `/compare/starter-vs-ghost` |
+| The starter vs Webflow | `/compare/starter-vs-webflow` |
+| The starter vs Framer | `/compare/starter-vs-framer` |
+| The starter vs WordPress | `/compare/starter-vs-wordpress` |
+| The starter vs Shopify | `/compare/starter-vs-shopify` |
+| The starter vs Lovable | `/compare/starter-vs-lovable` |
 | The starter vs building it yourself | `/compare/starter-vs-building-it-yourself` |
 | Alternatives to building from scratch | `/alternatives` |
 | How this site runs on the starter it sells | `/customers/this-site` |
@@ -69,8 +78,8 @@ their clips"). A named platform's page plays the clips its entry lists instead.
 run their motion once, on the published page: the hero's names slide in as the page opens, the
 cost bars glide as the slider moves, and the agent session plays when it first scrolls into
 view. Under reduced motion, in a still preview (`[data-still]`, through site.css and
-`useStill`) and in the editor they draw their end state: the session finished, with every step shown and no
-caret. The server draws that end state too, so the page reads without JavaScript.
+`useStill`) and in the editor they draw their end state: the session finished, with every step
+shown and no caret. The server draws that end state too, so the page reads without JavaScript.
 
 **The cost chart's sums.** `packages/contracts/src/versus.ts`: `platformCost` is the plan's price
 a month, plus `sales × percent ÷ 100`, plus `(sales ÷ average order) × fee per order`.
@@ -78,10 +87,12 @@ a month, plus `sales × percent ÷ 100`, plus `(sales ÷ average order) × fee p
 sentence (against one platform, or against the dearest and the cheapest of several), and
 `formatMoney` and `formatPercent` format the same way on the server and in every browser. The
 server draws the bars as a real table at the default sales; the slider appears once the page is
-running. Our bar is Stripe's fees in your own account (2.9% + 30¢ a card, plus 0.7% for Stripe
-Billing), and it leaves out hosting and email, which you pay to those providers directly. The
-chart's footnote says so, with the other assumptions: US cards, annual billing, the cheapest plan
-that fits, and a $10 average order.
+running. Our bar (`ourCost` in `versus/pages.ts`) is $20 a month of hosting, Railway Pro's
+minimum, which covers a typical app with Postgres, plus Stripe's fees in your own account (2.9% +
+30¢ a card, plus 0.7% for Stripe Billing). Email is the only thing it leaves out, since you pay
+your provider for it directly. The chart's footnote says so, with the other assumptions: US
+cards, annual billing, the cheapest plan that fits, and a $10 average order. Railway's and
+Stripe's pricing pages are listed under the bars, before the platform's.
 
 **The competitor list.** A comparison with a named platform is data, not a hand-built page:
 `packages/contracts/src/site-template/versus/`.
@@ -89,12 +100,23 @@ that fits, and a $10 average order.
 - `types.ts`: the `Competitor` type. An entry has its key (the address's last part), its name in
   plain text, its group and card, the hero, what you rent there by topic, the feature clips that
   answer it, the matrix rows, who should pick which, its published fees (`cost`, optional), an
-  optional agent session, the steps to switch, its questions, and its sources.
-- `kajabi.ts`: the one complete entry, and the one to copy.
+  optional agent session, the steps to switch, its questions, and its sources. `cost` is a list
+  of plans, a bar each: the cheapest plan that fits, and where it matters one that wins at
+  higher sales or another way to take payments (Skool Hobby and Pro, Shopify Basic with your own
+  Stripe). Framer's page has none: it sells no checkout to compare. With more than one, each
+  plan has a `name` for its bar ("Skool Pro"); with one, the bar takes the platform's name.
+- One file per platform: `kajabi.ts`, `skool.ts`, `substack.ts`, `circle.ts`, `ghost.ts`
+  (creators), `webflow.ts`, `framer.ts`, `wordpress.ts` (sites), `shopify.ts` (commerce) and
+  `lovable.ts` (builders). `kajabi.ts` is the one to copy.
 - `competitors.ts`: the list, in the order the footer and the hub show them within a group.
+- The research: `docs/market/creators-ai.md` and `docs/market/sites-commerce.md` are the dated
+  ledgers every claim on these pages traces to, line by line, with `docs/MARKET.md` ("Comparison
+  pages (PRD 115)") over them.
 - `pages.ts`: `versusPage(entry)` builds the page (hero, own vs rent, the clips, the matrix, the
-  cost chart where fees apply, the agent session, how to switch, questions with a last one saying
-  where the facts come from, and the closing call to action), and `buildVersusHub(list)` builds
+  cost chart where fees apply, the agent session, how to switch, questions, then "Do I get
+  updates?", which links to the public doc [How to take new features](/docs/take-new-features)
+  through the FAQ block's **Link under the answer**, then a last one saying where the facts come
+  from, and the closing call to action), and `buildVersusHub(list)` builds
   `/compare`. The footer's Compare column is built from the same list (`site-template/global.ts`),
   and so are the addresses in `sitemap.ts` (`versusPath(key)`).
 
@@ -108,7 +130,10 @@ the tests and the server before it can reach a page:
   last question on the page lists them, dated. A claim `docs/MARKET.md` marks unconfirmed stays
   off the page.
 - An entry with `cost` has a source marked `fees: true`; the cost chart lists those under its
-  bars, after Stripe's.
+  bars, after Railway's and Stripe's. Each plan has a price and fees that are numbers of zero or
+  more, and a `cost` with several plans names every one.
+- Each page says who should pick the other platform (`picks.them`), in words a reader on that
+  platform would agree with.
 - Names are plain text, never logos.
 - Clips are keys the feature catalogue has, the key is lowercase words joined by hyphens, the
   hero holds three stats at most, each topic appears in the ownership grid once, and no key is
@@ -147,9 +172,11 @@ currency code and the dates stay as they are.
 **Add a comparison with a named platform.**
 
 1. Copy `packages/contracts/src/site-template/versus/kajabi.ts` to `<key>.ts` next to it and
-   fill it in from `docs/MARKET.md`: every claim from the platform's own pages or a published
-   review, with its address and the date you read it. Give it the rows it really wins, at least
-   three.
+   fill it in from `docs/MARKET.md` and the ledgers in `docs/market/`: every claim from the
+   platform's own pages or a published review, with its address and the date you read it, and
+   nothing a ledger marks unconfirmed. Add new research to a ledger first. Give it the rows it
+   really wins, at least three. Leave out a question about updates: every page gets "Do I get
+   updates?" on its own.
 2. Add it to the list in `versus/competitors.ts`, where it should sit in its group.
 3. Run `pnpm --filter @repo/server site:versions`. The new page is in the template from the
    next point, and the footer and the hub change with it.
