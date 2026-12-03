@@ -4,8 +4,13 @@ import {
   featureGroupInfo,
   liveGroups,
   type PageContent,
+  sampleComponentIds,
+  templateComponents,
+  withEachSampleSet,
+  withSampleComponents,
 } from "@repo/contracts";
 import {
+  componentFingerprint,
   describeSitePatch,
   type PatchAction,
   pageFingerprint,
@@ -783,4 +788,89 @@ test("a section offered before isn't offered again, so one the owner removed sta
     next?.added,
     groupNames.filter((name) => name !== "Grow features"),
   );
+});
+
+// The about page holds the sample components' instances (PRD 78, part A2).
+// Written with any set of them as instances (one was missing, or an admin
+// changed one, so the run drew its cards as layers), it's up to date, and
+// every set is on record at this point, so at the next one none reads as
+// edited.
+test("the about page with any set of the sample components is the template's, and each set is on record", () => {
+  const about = row("about");
+  const sets = withEachSampleSet(about.content);
+  assert.equal(sets.length, 4);
+  assert.equal(sets[0], about.content);
+  const prints = sets.map((content) => pageFingerprint({ ...about, content }));
+  assert.equal(new Set(prints).size, 4);
+  const points = templateVersions.points as Record<
+    string,
+    Record<string, number>
+  >;
+  for (const print of prints)
+    assert.equal(points.about?.[print], templatePoint, print);
+  // Pages without instances have one set: their own content.
+  assert.deepEqual(withEachSampleSet(row("pricing").content), [
+    row("pricing").content,
+  ]);
+
+  const alike = prints;
+  // This run draws the Feature card as layers (an admin changed it); the
+  // stored about still has its instances: up to date, not replaced.
+  const run: TemplatePageRow = {
+    ...about,
+    content: withSampleComponents(
+      about.content,
+      new Set([sampleComponentIds.statCard]),
+    ),
+    alike,
+  };
+  const stored = storedFrom(about);
+  assert.equal(
+    plan([stored], { about: prints }, [run]).get("about")?.kind,
+    "current",
+  );
+  // Without the other sets, the same page would be replaced: what `alike`
+  // is for.
+  assert.equal(
+    plan([stored], { about: prints }, [{ ...run, alike: undefined }]).get(
+      "about",
+    )?.kind,
+    "replace",
+  );
+  // Written with no samples (the site had none), then the site gains them:
+  // still the template's.
+  const plain = storedFrom({ ...about, content: sets[3] as PageContent });
+  assert.equal(
+    plan([plain], {}, [{ ...about, alike }]).get("about")?.kind,
+    "current",
+  );
+  // A newer template replaces any of them, as each is on record.
+  const newer: TemplatePageRow = {
+    ...about,
+    title: `${about.title} (newer)`,
+    alike: [],
+  };
+  for (const content of sets)
+    assert.equal(
+      plan(
+        [storedFrom({ ...about, content })],
+        templateVersions.versions as Record<string, string[]>,
+        [newer],
+      ).get("about")?.kind,
+      "replace",
+    );
+  // And an edit to one is still an edit.
+  const edited = storedFrom({ ...about, title: "Our story" });
+  assert.notEqual(
+    plan([edited], { about: prints }, [{ ...about, alike }]).get("about")?.kind,
+    "current",
+  );
+});
+
+test("each sample component's fingerprint is on record", () => {
+  const recorded = (
+    templateVersions as unknown as { components: Record<string, string[]> }
+  ).components;
+  for (const { id, data } of templateComponents)
+    assert.ok(recorded[id]?.includes(componentFingerprint(data)), id);
 });

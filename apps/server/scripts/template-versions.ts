@@ -24,6 +24,13 @@
  * patched, or read from its pages' fingerprints) and adds a missing page
  * only if it came in after that.
  *
+ * A page that holds instances of the template's sample components (PRD 78,
+ * part A2) has a fingerprint for each set of them a site could have (the
+ * rest drawn as plain layers, withEachSampleSet), all at the same point.
+ * And `components` lists the fingerprints of every version of each sample
+ * component (its tree, props and variants, and its published copy), so the
+ * patch knows an older template's copy from one a person changed.
+ *
  * Each commit's package is unpacked under packages/contracts/.versions (so
  * its imports resolve to the installed dependencies) and removed after. A
  * commit whose template can't be loaded is skipped and named.
@@ -32,14 +39,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pageFingerprint } from "../src/modules/pages/template-patch.js";
+import {
+  componentFingerprint,
+  pageFingerprint,
+} from "../src/modules/pages/template-patch.js";
 
 type TemplateModule = {
   siteTemplate?: { slug: string; title: string; description: string }[];
   templateContent?: (page: unknown) => unknown;
+  withEachSampleSet?: (content: unknown) => unknown[];
+  templateComponents?: { id: string; data: unknown }[];
+  publishedCopy?: (data: unknown) => unknown;
 };
-/** A template's pages: each slug's fingerprint. */
-type State = Map<string, string>;
+/**
+ * A template's pages: each slug's fingerprints, the page as written first,
+ * then with each other set of the sample components (none for most).
+ */
+type State = Map<string, string[]>;
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const contracts = join(root, "packages", "contracts");
@@ -68,21 +84,45 @@ const released = new Set(list(base));
 // branches merged into it.
 const mainline = list("--first-parent", "--reverse", base);
 
+/** Each sample component's fingerprints, by id, from every template read. */
+const componentPrints = new Map<string, Set<string>>();
 const stateOf = (mod: TemplateModule): State | null => {
   if (!mod.siteTemplate || !mod.templateContent) return null;
+  for (const { id, data } of mod.templateComponents ?? []) {
+    const seen = componentPrints.get(id) ?? new Set<string>();
+    seen.add(componentFingerprint(data));
+    if (mod.publishedCopy)
+      seen.add(componentFingerprint(mod.publishedCopy(data)));
+    componentPrints.set(id, seen);
+  }
   return new Map(
-    mod.siteTemplate.map((page) => [
-      page.slug,
-      pageFingerprint({
-        title: page.title,
-        description: page.description,
-        content: mod.templateContent?.(page),
-      }),
-    ]),
+    mod.siteTemplate.map((page) => {
+      const content = mod.templateContent?.(page);
+      const sets = mod.withEachSampleSet?.(content) ?? [content];
+      return [
+        page.slug,
+        [
+          ...new Set(
+            sets.map((each) =>
+              pageFingerprint({
+                title: page.title,
+                description: page.description,
+                content: each,
+              }),
+            ),
+          ),
+        ],
+      ];
+    }),
   );
 };
+// A point is a change to the pages as written: their other sets follow.
 const signature = (state: State) =>
-  JSON.stringify([...state.entries()].sort(([a], [b]) => a.localeCompare(b)));
+  JSON.stringify(
+    [...state.entries()]
+      .map(([slug, prints]) => [slug, prints[0]])
+      .sort(([a = ""], [b = ""]) => a.localeCompare(b)),
+  );
 
 const skipped: string[] = [];
 const loaded = new Map<string, State | null>();
@@ -128,14 +168,14 @@ const earlier = new Set<string>();
 const since = new Map<string, number>();
 const points = new Map<string, Map<string, number>>();
 const note = (state: State, point?: number) => {
-  for (const [slug, print] of state) {
+  for (const [slug, prints] of state) {
     const seen = versions.get(slug) ?? new Set<string>();
-    seen.add(print);
+    for (const print of prints) seen.add(print);
     versions.set(slug, seen);
     if (point === undefined) continue;
     if (!since.has(slug)) since.set(slug, point);
     const at = points.get(slug) ?? new Map<string, number>();
-    if (!at.has(print)) at.set(print, point);
+    for (const print of prints) if (!at.has(print)) at.set(print, point);
     points.set(slug, at);
   }
 };
@@ -196,6 +236,9 @@ writeFileSync(
           slug,
           Object.fromEntries(bySlug(at)),
         ]),
+      ),
+      components: Object.fromEntries(
+        bySlug(componentPrints).map(([id, prints]) => [id, [...prints].sort()]),
       ),
     },
     null,
