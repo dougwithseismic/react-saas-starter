@@ -11,6 +11,7 @@ import {
   type CommunityHistory,
   type CommunityNotifications,
   type CommunityPost,
+  type CommunityQueue,
   type CommunityReactors,
   type CommunityReply,
   type CommunitySearch,
@@ -135,6 +136,46 @@ export function communityView(privacy: Privacy) {
     people: (found: { people: Person[] }) => ({
       people: found.people.map(person),
     }),
+    // The moderation queue (part A2): what was reported, by whom it was
+    // written, reporters' notes and who's muted.
+    queue: (found: CommunityQueue): CommunityQueue =>
+      !privacy.masks
+        ? found
+        : {
+            ...found,
+            items: found.items.map((item) => {
+              const words = item.post.reply
+                ? isSampleData(item.post.id) ||
+                  privacy.shows(item.post.author.id)
+                : shows(item.post.id, item.post.author.id);
+              return {
+                ...item,
+                post: {
+                  ...item.post,
+                  author: {
+                    ...item.post.author,
+                    name: privacy.name(
+                      item.post.author.name,
+                      item.post.author.id,
+                    ),
+                  },
+                  title: words
+                    ? item.post.title
+                    : privacy.text(item.post.title),
+                  body: words ? item.post.body : privacy.text(item.post.body),
+                },
+                reports: item.reports && {
+                  ...item.reports,
+                  notes: item.reports.notes.map((note) => privacy.text(note)),
+                },
+              };
+            }),
+            mutes: found.mutes.map((mute) => ({
+              ...mute,
+              name: privacy.name(mute.name, mute.userId),
+              reason: privacy.text(mute.reason, mute.userId),
+            })),
+          },
     notifications: (found: CommunityNotifications): CommunityNotifications => ({
       ...found,
       notifications: found.notifications.map((row) => ({

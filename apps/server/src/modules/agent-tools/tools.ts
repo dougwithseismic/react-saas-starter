@@ -81,6 +81,7 @@ import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import type { Community } from "../community/service.js";
 import type { Components } from "../components/service.js";
 import type { CourseImports } from "../courses/imports.js";
 import { lessonLockOf } from "../courses/locks.js";
@@ -111,6 +112,7 @@ import type { SiteStylesStore } from "../site-styles/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
 import { annotationTools } from "./annotation-tools.js";
+import { communityTools } from "./community-tools.js";
 import { checkPlacedInstances, componentTools } from "./component-tools.js";
 import { courseTools } from "./course-tools.js";
 import { designTaskTools } from "./design-task-tools.js";
@@ -181,6 +183,9 @@ export type AgentToolServices = {
   // The newsletter (PRD 100): agents draft posts, ask for a send an admin
   // confirms, and read results and sending health.
   newsletter?: Pick<Newsletter, "posts" | "sending">;
+  // The community (PRD 102, part A2): the week, drafts for an admin to
+  // publish, and the moderation queue for moderators.
+  community?: Community;
   // Hooks (PRD 105): read the events, the hooks and their runs.
   appEvents?: AppEvents;
   // Product feeds and Meta's events (PRD 103): start and change feeds,
@@ -1743,6 +1748,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       imports: services.courseImports,
     }),
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
+    // The community (PRD 102, part A2).
+    ...communityTools({ community: services.community }),
     // Hooks (PRD 105).
     ...hookTools({ appEvents: services.appEvents }),
     // Product feeds and Meta's events (PRD 103).

@@ -72,6 +72,8 @@ const refusedRead = (path: string) =>
 const visitorWrites = [
   /^\/api\/forms\/[^/]+\/(submissions|files)$/,
   /^\/api\/audience\/(subscribe|confirm|resubscribe|contact|unsubscribe|unsubscribe\/one-click|downloads\/(request|open)|tools\/email)$/,
+  // A community email's "turn these off" link: its token says whose.
+  /^\/api\/community\/email\/(unsubscribe|unsubscribe\/one-click)$/,
   /^\/api\/site\/(paywall-email|consent|personalise)$/,
   /^\/api\/pages\/unlock$/,
   /^\/api\/store\/cart\/(items|items\/[^/]+|note|fix|discount)$/,

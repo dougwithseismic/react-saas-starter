@@ -176,8 +176,9 @@ export function spaceAccessSentence(
 
 const segment = "[a-z0-9]+(?:-[a-z0-9]+)*";
 /**
- * Addresses inside the community that later parts use, so no space takes
- * them: events (part B), the member directory and leaderboard (part C).
+ * Addresses inside the community that it or later parts use, so no space
+ * takes them: a member's settings and the moderation queue (part A2),
+ * events (part B), the member directory and leaderboard (part C).
  */
 export const reservedSpaceSlugs = [
   "events",
@@ -186,6 +187,7 @@ export const reservedSpaceSlugs = [
   "search",
   "notifications",
   "settings",
+  "moderation",
   "new",
 ] as const;
 export const spaceSlugSchema = z
@@ -203,6 +205,23 @@ export const spaceSlugSchema = z
     "The community keeps that address for itself",
   );
 
+/**
+ * Slow mode (part A2): how long a member waits between posts and replies
+ * in a space. Moderators and admins aren't slowed.
+ */
+export const slowModeChoices = [0, 10, 30, 60, 300, 900, 3600] as const;
+/** "Off", "30 seconds", "5 minutes", "1 hour". */
+export function slowModeLabel(seconds: number): string {
+  if (seconds <= 0) return "Off";
+  if (seconds < 60) return `${seconds} seconds`;
+  if (seconds < 3600) {
+    const minutes = Math.round(seconds / 60);
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+  const hours = Math.round(seconds / 3600);
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
 export const spaceInputSchema = z.strictObject({
   name: z
     .string()
@@ -219,6 +238,14 @@ export const spaceInputSchema = z.strictObject({
   type: spaceTypeSchema,
   access: spaceAccessSchema,
   groupId: z.string().min(1).max(100).nullable().default(null),
+  slowModeSeconds: z
+    .number()
+    .int()
+    .refine(
+      (value) => (slowModeChoices as readonly number[]).includes(value),
+      "Choose one of the slow mode settings",
+    )
+    .default(0),
 });
 export type SpaceInput = z.input<typeof spaceInputSchema>;
 
@@ -276,23 +303,52 @@ export const communityPathSchema = z
       }, "The app already uses that address"),
   );
 
+/** Hours a report waits for its space's moderators before admins hear. */
+export const escalateHoursSchema = z
+  .number()
+  .int()
+  .min(1, "At least an hour")
+  .max(168, "A week at most");
+
 export const communitySettingsSchema = z.object({
   path: communityPathSchema,
+  /** Part A2: reports go to admins after this many hours unhandled. */
+  escalateHours: escalateHoursSchema.default(24),
+  /** Part A2: a new member's first post or reply waits for a moderator. */
+  holdFirstPosts: z.boolean().default(false),
 });
 export type CommunitySettings = z.infer<typeof communitySettingsSchema>;
 export const defaultCommunitySettings: CommunitySettings = {
   path: defaultCommunityPath,
+  escalateHours: 24,
+  holdFirstPosts: false,
 };
+/** What Admin → Community saves: any of them, the rest kept. */
+export const communitySettingsInputSchema = z.strictObject({
+  path: communityPathSchema.optional(),
+  escalateHours: escalateHoursSchema.optional(),
+  holdFirstPosts: z.boolean().optional(),
+});
+export type CommunitySettingsInput = z.input<
+  typeof communitySettingsInputSchema
+>;
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-/** What a community address shows: the home feed, a space or a thread. */
+/**
+ * What a community address shows: the home feed, a space, a thread, the
+ * member's notification settings or the moderation queue (part A2).
+ */
 export type CommunityView =
   | { view: "home" }
+  | { view: "settings" }
+  | { view: "moderation" }
   | { view: "space"; space: string }
   | { view: "post"; space: string; post: string };
 export const communityViewSchema = z.union([
   z.object({ view: z.literal("home") }),
+  z.object({ view: z.literal("settings") }),
+  z.object({ view: z.literal("moderation") }),
   z.object({ view: z.literal("space"), space: z.string() }),
   z.object({ view: z.literal("post"), space: z.string(), post: z.string() }),
 ]);
@@ -312,7 +368,10 @@ export function communityAddress(
   const [space, post, ...more] = rest;
   if (more.length || !space || !new RegExp(`^${segment}$`).test(space))
     return null;
-  if (post === undefined) return { view: "space", space };
+  if (post === undefined)
+    return space === "settings" || space === "moderation"
+      ? { view: space }
+      : { view: "space", space };
   return new RegExp(`^${uuid}$`).test(post)
     ? { view: "post", space, post }
     : null;
@@ -320,6 +379,8 @@ export function communityAddress(
 
 export const communityHref = {
   home: (base: string) => base,
+  settings: (base: string) => `${base}/settings`,
+  moderation: (base: string) => `${base}/moderation`,
   space: (base: string, space: string) => `${base}/${space}`,
   post: (base: string, space: string, post: string, reply?: string) =>
     `${base}/${space}/${post}${reply ? `#reply-${reply}` : ""}`,
@@ -615,7 +676,11 @@ const canSchema = z.object({
 /** Moderators see hidden and deleted posts, marked; nobody else does. */
 const removedSchema = z
   .object({
-    kind: z.enum(["hidden", "deleted"]),
+    /**
+     * Held (part A2): a new member's first post or reply waiting for a
+     * moderator, shown so to its author and the space's moderators only.
+     */
+    kind: z.enum(["hidden", "deleted", "held"]),
     at: z.string(),
     /** For deleted ones: the last day a moderator can restore it. */
     restoreUntil: z.string().nullable(),
@@ -707,9 +772,13 @@ export const spaceCardSchema = communitySpaceRefSchema.extend({
   lock: z.string().nullable(),
   /** Whether the viewer may start a post here. */
   canPost: z.boolean(),
+  /** Why they can't post, reply or react here when they're muted. */
+  postNote: z.string().nullable(),
   moderator: z.boolean(),
   /** Posts with something the viewer hasn't read. */
   unread: z.number().int(),
+  /** Seconds a member waits between posts and replies here; 0 is off. */
+  slowModeSeconds: z.number().int(),
 });
 export type SpaceCard = z.infer<typeof spaceCardSchema>;
 
@@ -722,6 +791,11 @@ export const communityOverviewSchema = z.object({
   spaces: z.array(spaceCardSchema),
   /** Posts since the viewer's last visit, across the spaces they can read. */
   freshCount: z.number().int(),
+  /**
+   * Reports and held posts waiting in the spaces the viewer moderates
+   * (part A2); null for someone who moderates nowhere.
+   */
+  queue: z.number().int().nullable(),
   /** When the viewer's last visit ended, if they've visited before. */
   lastVisitAt: z.string().nullable(),
 });
@@ -798,13 +872,16 @@ export const communityImageSchema = z.object({
 /* Notifications ---------------------------------------------------------- */
 
 /**
- * What the bell holds in part A1. Part A2 sends the same rows by email and
- * in the digest (each row has `emailedAt`), and adds per-space settings.
+ * What the bell holds: replies, mentions and reactions (part A1); new posts
+ * in a space the member follows, and what moderators did about their post
+ * or report (part A2). Instant emails send the same rows (`emailedAt`).
  */
 export const communityNotificationKinds = [
   "reply",
   "mention",
   "reaction",
+  "post",
+  "outcome",
 ] as const;
 export const communityNotificationKindSchema = z.enum(
   communityNotificationKinds,
@@ -813,9 +890,24 @@ export type CommunityNotificationKind = z.infer<
   typeof communityNotificationKindSchema
 >;
 
+/** What a moderation outcome notification says happened. */
+export const communityOutcomes = [
+  "hidden",
+  "deleted",
+  "approved",
+  "declined",
+  "report_acted",
+  "report_dismissed",
+] as const;
+export type CommunityOutcome = (typeof communityOutcomes)[number];
+
 export const communityNotificationSchema = z.object({
   id: z.string(),
   kind: communityNotificationKindSchema,
+  /** An outcome's: what was done. */
+  detail: z.enum(communityOutcomes).nullable(),
+  /** The space's name, for "posted in Questions". */
+  space: z.string(),
   /** Who did it: the latest first, at most three names. */
   actors: z.array(z.string()),
   /** How many people in all (reactions are grouped). */
@@ -848,10 +940,22 @@ export const communityNotificationsReadSchema = z.strictObject({
   ids: z.array(z.string().min(1).max(100)).max(100).optional(),
 });
 
+const outcomeSentences: Record<CommunityOutcome, string> = {
+  hidden: "A moderator hid your post",
+  deleted: "A moderator removed your post",
+  approved: "A moderator approved your post",
+  declined: "A moderator didn't approve your post",
+  report_acted: "A moderator acted on your report",
+  report_dismissed: "A moderator checked your report and left the post up",
+};
+
 /** One line for a notification: "Ana and 2 others reacted to your post". */
 export function communityNotificationSentence(
-  notification: Pick<CommunityNotification, "kind" | "actors" | "count">,
+  notification: Pick<CommunityNotification, "kind" | "actors" | "count"> &
+    Partial<Pick<CommunityNotification, "detail" | "space">>,
 ): string {
+  if (notification.kind === "outcome")
+    return outcomeSentences[notification.detail ?? "hidden"];
   const [first = "Someone", second] = notification.actors;
   const others = notification.count - 1;
   const who =
@@ -862,10 +966,37 @@ export function communityNotificationSentence(
         : `${first} and ${others} ${others === 1 ? "other" : "others"}`;
   if (notification.kind === "mention") return `${who} mentioned you`;
   if (notification.kind === "reply") return `${who} replied to you`;
+  if (notification.kind === "post")
+    return notification.space
+      ? `${who} posted in ${notification.space}`
+      : `${who} posted`;
   return `${who} reacted to your post`;
 }
 
 /* Admin ----------------------------------------------------------------- */
+
+/** Someone banned from the community (part A2). */
+export const communityBanSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  reason: z.string(),
+  createdAt: z.string(),
+});
+export type CommunityBan = z.infer<typeof communityBanSchema>;
+
+/** A post an agent drafted, waiting for an admin (part A2). */
+export const communityDraftSchema = z.object({
+  id: z.string(),
+  space: communitySpaceRefSchema,
+  title: z.string(),
+  body: z.string(),
+  question: z.boolean(),
+  /** Whose agent drafted it. */
+  author: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type CommunityDraft = z.infer<typeof communityDraftSchema>;
 
 export const adminSpaceSchema = communitySpaceRefSchema.extend({
   description: z.string(),
@@ -875,6 +1006,7 @@ export const adminSpaceSchema = communitySpaceRefSchema.extend({
   groupId: z.string().nullable(),
   position: z.number().int(),
   posts: z.number().int(),
+  slowModeSeconds: z.number().int(),
 });
 export type AdminSpace = z.infer<typeof adminSpaceSchema>;
 
@@ -905,5 +1037,348 @@ export const adminCommunitySchema = z.object({
   courses: z.array(z.object({ id: z.string(), title: z.string() })),
   /** Whether the community's page is on the site yet. */
   page: z.enum(["missing", "draft", "published"]),
+  /** Part A2: people banned, agents' drafts and the reports waiting. */
+  bans: z.array(communityBanSchema),
+  drafts: z.array(communityDraftSchema),
+  reports: z.object({
+    open: z.number().int(),
+    /** Open past `escalateHours`, or in a space with no moderator of its own. */
+    escalated: z.number().int(),
+    held: z.number().int(),
+  }),
 });
 export type AdminCommunity = z.infer<typeof adminCommunitySchema>;
+
+/* Part A2: a member's settings ------------------------------------------- */
+
+/** The digest: each day or week (members' home chooses), or never. */
+export const communityDigestChoices = ["daily", "weekly", "off"] as const;
+export type CommunityDigest = (typeof communityDigestChoices)[number];
+export const communityDigestLabels: Record<CommunityDigest, string> = {
+  daily: "Every day",
+  weekly: "Every week",
+  off: "Never",
+};
+
+/**
+ * What a member hears from one space, in the app and by email: everything
+ * (new posts too), only what's about them (replies and mentions), or
+ * nothing. Unset is "mentions" for both.
+ */
+export const communityNoticeLevels = ["all", "mentions", "none"] as const;
+export type CommunityNoticeLevel = (typeof communityNoticeLevels)[number];
+export const communityNoticeLevelSchema = z.enum(communityNoticeLevels);
+export const communityNoticeLabels: Record<CommunityNoticeLevel, string> = {
+  all: "New posts, replies and mentions",
+  mentions: "Replies and mentions",
+  none: "Nothing",
+};
+
+export const communityEmailSettingsSchema = z.strictObject({
+  digest: z.enum(communityDigestChoices),
+  /** An email for each @mention, unless a space says nothing. */
+  mentionEmails: z.boolean(),
+  /** An email for each reply to their post or quoting them. */
+  replyEmails: z.boolean(),
+});
+export type CommunityEmailSettings = z.infer<
+  typeof communityEmailSettingsSchema
+>;
+export const defaultCommunityEmailSettings: CommunityEmailSettings = {
+  digest: "weekly",
+  mentionEmails: true,
+  replyEmails: true,
+};
+
+export const communitySpacePreferenceSchema = communitySpaceRefSchema.extend({
+  app: communityNoticeLevelSchema,
+  email: communityNoticeLevelSchema,
+});
+export type CommunitySpacePreference = z.infer<
+  typeof communitySpacePreferenceSchema
+>;
+
+export const communityPreferencesSchema = z.object({
+  email: communityEmailSettingsSchema,
+  /** The spaces they can read, each with its setting. */
+  spaces: z.array(communitySpacePreferenceSchema),
+  /** Whether the site sends email at all (a provider is set up). */
+  sending: z.boolean(),
+  /** Their address bounced or complained, so nothing is sent to it. */
+  suppressed: z.boolean(),
+});
+export type CommunityPreferences = z.infer<typeof communityPreferencesSchema>;
+
+export const communityPreferencesInputSchema = z.strictObject({
+  email: communityEmailSettingsSchema.partial().optional(),
+  spaces: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(100),
+        app: communityNoticeLevelSchema.optional(),
+        email: communityNoticeLevelSchema.optional(),
+      }),
+    )
+    .max(communityLimits.spaces)
+    .optional(),
+});
+export type CommunityPreferencesInput = z.input<
+  typeof communityPreferencesInputSchema
+>;
+
+/**
+ * What an email's one-click link turns off: the digest, mention or reply
+ * emails, or one space's new-post emails (`space:<id>`).
+ */
+export const communityEmailTopicSchema = z
+  .string()
+  .regex(/^(?:digest|mention|reply|space:[A-Za-z0-9_-]{1,100})$/);
+export type CommunityEmailTopic = z.infer<typeof communityEmailTopicSchema>;
+/** What turning a topic off means, for the page the link opens. */
+export function communityEmailTopicSentence(
+  topic: CommunityEmailTopic,
+  spaceName?: string | null,
+): string {
+  if (topic === "digest") return "the community digest";
+  if (topic === "mention") return "emails when someone mentions you";
+  if (topic === "reply") return "emails when someone replies to you";
+  return spaceName
+    ? `emails about new posts in ${spaceName}`
+    : "emails about new posts in that space";
+}
+
+export const communityUnsubscribeSchema = z.object({
+  /** What it turned off, as a phrase: "the community digest". */
+  turnedOff: z.string(),
+});
+
+/* Part A2: reports, the queue, mutes and bans ---------------------------- */
+
+export const communityReportReasons = [
+  "spam",
+  "harassment",
+  "off_topic",
+  "other",
+] as const;
+export type CommunityReportReason = (typeof communityReportReasons)[number];
+export const communityReportReasonLabels: Record<
+  CommunityReportReason,
+  string
+> = {
+  spam: "Spam or a scam",
+  harassment: "Harassment or hate",
+  off_topic: "Off topic for this space",
+  other: "Something else",
+};
+
+export const communityReportLimits = {
+  note: 500,
+  /** Reports one member can make an hour. */
+  perHour: 20,
+} as const;
+
+export const communityReportInputSchema = z.strictObject({
+  reason: z.enum(communityReportReasons),
+  note: z.string().trim().max(communityReportLimits.note).default(""),
+});
+export type CommunityReportInput = z.input<typeof communityReportInputSchema>;
+
+/** What a moderator does about a reported post: leave it up, hide or delete it. */
+export const communityResolutions = ["dismiss", "hide", "delete"] as const;
+export type CommunityResolution = (typeof communityResolutions)[number];
+export const communityResolveInputSchema = z.strictObject({
+  action: z.enum(communityResolutions),
+});
+
+export const communityQueueItemSchema = z.object({
+  /** A reported post or reply, or one held for approval. */
+  kind: z.enum(["report", "held"]),
+  post: z.object({
+    id: z.string(),
+    /** The thread's post: itself, or the post a reply is in. */
+    threadId: z.string(),
+    reply: z.boolean(),
+    href: z.string(),
+    space: communitySpaceRefSchema,
+    title: z.string(),
+    body: z.string(),
+    author: z.object({ id: z.string().nullable(), name: z.string() }),
+    createdAt: z.string(),
+    removed: removedSchema,
+  }),
+  /** For a report: who said what, grouped per post. */
+  reports: z
+    .object({
+      count: z.number().int(),
+      reasons: z.array(
+        z.object({
+          reason: z.enum(communityReportReasons),
+          count: z.number().int(),
+        }),
+      ),
+      notes: z.array(z.string()),
+      firstAt: z.string(),
+      /** Waiting longer than the community allows, so admins see it too. */
+      escalated: z.boolean(),
+    })
+    .nullable(),
+});
+export type CommunityQueueItem = z.infer<typeof communityQueueItemSchema>;
+
+export const communityMuteSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  /** Null: every space. */
+  space: communitySpaceRefSchema.nullable(),
+  /** Null: until a moderator unmutes them. */
+  until: z.string().nullable(),
+  reason: z.string(),
+  createdAt: z.string(),
+});
+export type CommunityMute = z.infer<typeof communityMuteSchema>;
+
+export const communityQueueSchema = z.object({
+  items: z.array(communityQueueItemSchema),
+  mutes: z.array(communityMuteSchema),
+  /** The spaces this person moderates, to mute someone in. */
+  spaces: z.array(communitySpaceRefSchema),
+  /** Whether they can mute in every space at once (and ban, as an admin). */
+  everywhere: z.boolean(),
+  admin: z.boolean(),
+});
+export type CommunityQueue = z.infer<typeof communityQueueSchema>;
+
+/** How long a mute lasts, in days; null is until unmuted. */
+export const communityMuteDays = [1, 3, 7, 30] as const;
+export const communityMuteInputSchema = z.strictObject({
+  userId: z.string().min(1).max(100),
+  /** Null: every space (a moderator of every space, or an admin). */
+  spaceId: z.string().min(1).max(100).nullable(),
+  days: z
+    .number()
+    .int()
+    .refine(
+      (value) => (communityMuteDays as readonly number[]).includes(value),
+      "Choose how long",
+    )
+    .nullable(),
+  reason: z.string().trim().max(300).default(""),
+});
+export type CommunityMuteInput = z.input<typeof communityMuteInputSchema>;
+
+/** Why a muted member can't post: "You're muted in Questions until 4 Dec." */
+export function communityMuteNote(
+  spaceName: string | null,
+  until: string | null,
+): string {
+  const where = spaceName ? `in ${spaceName}` : "in this community";
+  if (!until) return `A moderator muted you ${where}. You can still read.`;
+  const day = new Date(until).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  return `A moderator muted you ${where} until ${day}. You can still read.`;
+}
+
+export const communityBanInputSchema = z
+  .strictObject({
+    /** From the queue: the author's account. */
+    userId: z.string().min(1).max(100).optional(),
+    /** From Admin → Community: an account's email. */
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Use an account's email")
+      .optional(),
+    reason: z.string().trim().max(300).default(""),
+  })
+  .refine((value) => !!value.userId !== !!value.email, {
+    message: "Choose who to ban",
+    path: ["email"],
+  });
+
+/* Part A2: agents' drafts ------------------------------------------------ */
+
+export const communityDraftInputSchema = z.strictObject({
+  space: spaceSlugSchema,
+  title: z.string().trim().max(communityLimits.title).default(""),
+  body: bodySchema,
+  question: z.boolean().default(false),
+});
+export type CommunityDraftInput = z.input<typeof communityDraftInputSchema>;
+
+/* Part A2: the digest and analytics ------------------------------------- */
+
+/** One post in a digest or an agent's summary of the week. */
+export const communityDigestPostSchema = z.object({
+  id: z.string(),
+  space: z.string(),
+  title: z.string(),
+  excerpt: z.string(),
+  author: z.string(),
+  replies: z.number().int(),
+  reactions: z.number().int(),
+  href: z.string(),
+});
+export type CommunityDigestPost = z.infer<typeof communityDigestPostSchema>;
+
+export const communityWeekSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  posts: z.number().int(),
+  replies: z.number().int(),
+  /** Members who posted, replied or reacted. */
+  active: z.number().int(),
+  /** Their first post or reply this week. */
+  newVoices: z.number().int(),
+  top: z.array(communityDigestPostSchema),
+  open: z.object({ reports: z.number().int(), held: z.number().int() }),
+});
+export type CommunityWeek = z.infer<typeof communityWeekSchema>;
+
+export const communityAnalyticsSchema = z.object({
+  /** The last 12 weeks, oldest first, each starting on a Monday (UTC). */
+  weeks: z.array(
+    z.object({
+      week: z.string(),
+      active: z.number().int(),
+      posts: z.number().int(),
+      replies: z.number().int(),
+    }),
+  ),
+  /**
+   * Members who joined 8 to 1 weeks ago, and how many of them posted,
+   * replied or reacted in their first seven days.
+   */
+  firstWeek: z.object({
+    joined: z.number().int(),
+    active: z.number().int(),
+  }),
+  /**
+   * Paying organisations over the last 90 days, split by whether any of
+   * their members took part in the community then: how many there were,
+   * how many ended their subscription, and what they paid (per currency).
+   */
+  retention: z.object({
+    days: z.number().int(),
+    active: z.object({
+      subscribers: z.number().int(),
+      churned: z.number().int(),
+    }),
+    quiet: z.object({
+      subscribers: z.number().int(),
+      churned: z.number().int(),
+    }),
+    revenue: z.array(
+      z.object({
+        currency: z.string(),
+        active: z.number().int(),
+        quiet: z.number().int(),
+      }),
+    ),
+  }),
+});
+export type CommunityAnalytics = z.infer<typeof communityAnalyticsSchema>;

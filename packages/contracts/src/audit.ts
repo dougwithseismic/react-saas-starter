@@ -396,7 +396,7 @@ export const auditActions = {
   "community.layout_updated": "Reordered the community's spaces",
   "community.moderator_added": "Made someone a community moderator",
   "community.moderator_removed": "Removed a community moderator",
-  "community.settings_updated": "Changed the community's address",
+  "community.settings_updated": "Changed the community's settings",
   "community.page_added": "Added the community's page",
   "community.post_hidden": "Hid a community post",
   "community.post_unhidden": "Showed a hidden community post again",
@@ -409,6 +409,16 @@ export const auditActions = {
   "community.post_moved": "Moved a community post to another space",
   "community.moderation_refused":
     "Was refused a moderation action outside their spaces",
+  // Part A2.
+  "community.post_approved": "Approved a held community post",
+  "community.post_declined": "Declined a held community post",
+  "community.report_resolved": "Settled a reported community post",
+  "community.member_muted": "Muted someone in the community",
+  "community.member_unmuted": "Unmuted someone in the community",
+  "community.member_banned": "Banned someone from the community",
+  "community.member_unbanned": "Lifted a community ban",
+  "community.draft_published": "Published an agent's community draft",
+  "community.draft_discarded": "Discarded an agent's community draft",
   // The template's sample spaces and posts (PRD 102, part A1 follow-up).
   "community.samples_added": "Added the sample community spaces",
   // A write under /api/admin with no mapping yet. The route test keeps this
