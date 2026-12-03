@@ -4,7 +4,9 @@
  * how many callers and sessions each harness had, kept 13 months so the
  * trend outlives the call log's 30-day prune. They hold counts, never who
  * called. The hourly upkeep (modules/agent-tools/prune.ts) rolls up before
- * it deletes; nothing in a request does. Days are UTC.
+ * it deletes; nothing in a request does. Days are UTC. Sample calls
+ * (samples.ts) are never rolled up, so removing them leaves every rollup
+ * true; reports read them from the call log.
  */
 import {
   mcpAnalyticsLimits,
@@ -27,6 +29,7 @@ import {
   emptyHistogram,
   percentileOf,
 } from "./histogram.js";
+import { realCalls } from "./samples.js";
 
 export const dayMs = 86_400_000;
 const {
@@ -82,11 +85,14 @@ export const totalsOfRow = (row?: AggregateRow) => ({
   p95Ms: rounded(row?.p95),
 });
 
-/** Calls from `from` up to `to`, from one harness if given. */
-export const inRange = (from: Date, to: Date, harness?: string) =>
+/**
+ * Calls from `from` up to `to`, from one harness if given, and only those
+ * `only` picks (the real ones, or the samples) if given.
+ */
+export const inRange = (from: Date, to: Date, harness?: string, only?: SQL) =>
   sql`${calls.createdAt} >= ${from} and ${calls.createdAt} < ${to}${
     harness ? sql` and ${harnessOf} = ${harness}` : sql``
-  }`;
+  }${only ? sql` and ${only}` : sql``}`;
 
 /** The call log between two times, shaped as daily rollup rows. */
 export async function usageRows(
@@ -94,8 +100,9 @@ export async function usageRows(
   from: Date,
   to: Date,
   harness?: string,
+  only?: SQL,
 ): Promise<UsageRow[]> {
-  const where = inRange(from, to, harness);
+  const where = inRange(from, to, harness, only);
   const [totals, buckets] = await Promise.all([
     db.execute<
       AggregateRow & {
@@ -160,6 +167,7 @@ export async function callersRows(
   from: Date,
   to: Date,
   harness?: string,
+  only?: SQL,
 ): Promise<CallersRow[]> {
   const result = await db.execute<{
     day: string;
@@ -172,7 +180,7 @@ export async function callersRows(
     from (
       select ${dayColumn} as day, ${harnessOf} as harness,
         ${calls.callerKey} as caller, ${calls.sessionKey} as session
-      from ${calls} where ${inRange(from, to, harness)}
+      from ${calls} where ${inRange(from, to, harness, only)}
     ) c
     group by grouping sets ((day, harness), (day))`);
   return result.rows.map((row) => ({
@@ -401,8 +409,8 @@ async function rollDay(
   const from = new Date(`${day}T00:00:00Z`);
   const to = new Date(from.getTime() + dayMs);
   const [usage, people] = await Promise.all([
-    usageRows(db, from, to),
-    callersRows(db, from, to),
+    usageRows(db, from, to, undefined, realCalls),
+    callersRows(db, from, to, undefined, realCalls),
   ]);
   await db.transaction(async (tx) => {
     const lists = await lockLists(tx, day);
@@ -486,9 +494,15 @@ export async function rollUp(
   return [...new Set([...days, ...crowded.rows.map((row) => row.day)])];
 }
 
-/** Finished days with calls to roll up: new ones, and the last two again. */
+/**
+ * Finished days with calls to roll up (sample calls aside): new ones, and
+ * the last two again.
+ */
 async function callDays(db: Database, today: Date, asked?: Date) {
-  const [oldest] = await db.select({ at: min(calls.createdAt) }).from(calls);
+  const [oldest] = await db
+    .select({ at: min(calls.createdAt) })
+    .from(calls)
+    .where(realCalls);
   if (!oldest?.at) return [];
   const from = startOfDay(oldest.at);
   if (from >= today) return [];
@@ -507,6 +521,7 @@ async function callDays(db: Database, today: Date, asked?: Date) {
       select 1 from ${calls}
       where ${calls.createdAt} >= d at time zone 'UTC'
         and ${calls.createdAt} < (d + interval '1 day') at time zone 'UTC'
+        and ${realCalls}
     ) and (
       d >= ${dayOf(again)}::date
       or not exists (select 1 from ${mcpUsageDaily} where ${mcpUsageDaily.day} = d::date)

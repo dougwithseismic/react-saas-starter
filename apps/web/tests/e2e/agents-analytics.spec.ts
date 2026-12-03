@@ -23,7 +23,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function signedInAdmin(page: BrowserPage) {
+async function signedInAdmin(
+  page: BrowserPage,
+  role: "admin" | "viewer" = "admin",
+) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -41,7 +44,7 @@ async function signedInAdmin(page: BrowserPage) {
           email: "admin@example.com",
           emailVerified: true,
           onboardedAt: "2026-01-01T00:00:00.000Z",
-          role: "admin",
+          role,
           createdAt: now,
           updatedAt: now,
         },
@@ -193,6 +196,7 @@ function usage(range: string, harness: string | null) {
       ? [client("Cursor", "2.3.1", 1)]
       : [client("Claude Code", "2.1.0", 0.7), client("Cursor", "2.3.1", 0.3)],
     harnesses: ["Claude Code", "Cursor"],
+    sampleCalls: 0,
   };
 }
 
@@ -235,9 +239,18 @@ const session = {
 const agentTabs = (page: BrowserPage) =>
   page.getByRole("navigation", { name: "Agents" });
 
-async function analyticsApi(page: BrowserPage, { empty = false } = {}) {
-  await signedInAdmin(page);
+async function analyticsApi(
+  page: BrowserPage,
+  {
+    empty = false,
+    samples = 0,
+    role = "admin",
+  }: { empty?: boolean; samples?: number; role?: "admin" | "viewer" } = {},
+) {
+  await signedInAdmin(page, role);
   const requests: string[] = [];
+  // Sample agent activity (PRD 113, part A2) until an admin removes it.
+  let sampleCalls = samples;
   const patches: unknown[] = [];
   let settings = {
     captureArguments: false,
@@ -251,8 +264,13 @@ async function analyticsApi(page: BrowserPage, { empty = false } = {}) {
     requests.push(`${path}${url.search}`);
     const range = url.searchParams.get("range") ?? "7d";
     const harness = url.searchParams.get("harness");
+    if (path === "/samples" && route.request().method() === "DELETE") {
+      const removed = sampleCalls;
+      sampleCalls = 0;
+      return route.fulfill({ json: { removed } });
+    }
     if (path === "/usage") {
-      const body = usage(range, harness);
+      const body = { ...usage(range, harness), sampleCalls };
       if (empty)
         Object.assign(body, {
           totals: totals(0, 0, null),
@@ -507,4 +525,69 @@ test("with no calls yet the tab says how to connect an agent", async ({
   await expect(page.getByText(/^http:\/\/[^/]+\/api\/mcp$/)).toBeVisible();
   await agentTabs(page).getByRole("link", { name: "Tools" }).click();
   await expect(page).toHaveURL(/\/admin\/agents$/);
+});
+
+test("the day under way is drawn as so far, not as a fall", async ({
+  page,
+  isMobile,
+}) => {
+  await analyticsApi(page);
+  await page.goto("/admin/agents/analytics");
+  // The chart's last segment, both tiles' and each tool's are dashed.
+  const chart = page.getByRole("img", {
+    name: "Tool calls and errors each day, 7 days",
+  });
+  await expect(chart.locator("path[data-so-far]")).toHaveCount(2);
+  await expect(
+    page
+      .getByRole("img", { name: "Tool calls, 7 days" })
+      .locator("path[data-so-far]"),
+  ).toHaveCount(1);
+  // The comparison says what it's against: the same hours a week before.
+  await expect(
+    page.getByText(
+      /^Changes compare with the same days and hours a week before/,
+    ),
+  ).toBeVisible();
+  if (isMobile) return;
+  // Hovering today says so.
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("No chart");
+  await page.mouse.move(box.x + box.width - 14, box.y + box.height / 2);
+  await expect(page.getByRole("tooltip")).toContainText("2 Dec, so far");
+});
+
+test("sample agent activity says so, and an admin removes it", async ({
+  page,
+}) => {
+  const { requests } = await analyticsApi(page, { samples: 1975 });
+  await page.goto("/admin/agents/analytics");
+  const notice = page.getByText("This board includes sample agent activity");
+  await expect(notice).toBeVisible();
+  await expect(
+    page.getByText(/^1,975 calls in this range are samples/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove sample activity" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Your agents' own calls stay");
+  await dialog.getByRole("button", { name: "Remove sample activity" }).click();
+  await expect(
+    page.getByText("Removed 1,975 sample agent calls"),
+  ).toBeVisible();
+  await expect(notice).toBeHidden();
+  expect(requests).toContain("/samples");
+});
+
+test("a read-only viewer sees the sample note without the button", async ({
+  page,
+}) => {
+  await analyticsApi(page, { samples: 1975, role: "viewer" });
+  await page.goto("/admin/agents/analytics?view=sessions");
+  await expect(
+    page.getByText("This board includes sample agent activity"),
+  ).toBeVisible();
+  await expect(page.getByText(/An admin can remove them\.$/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove sample activity" }),
+  ).toHaveCount(0);
 });

@@ -49,6 +49,7 @@ import {
 import { argKeysOf, captureJson, redactMessage } from "./redact.js";
 import { createReport } from "./report.js";
 import { dayMs, pruneRollups, rollUp } from "./rollups.js";
+import { removeSampleActivity } from "./samples.js";
 import { createSessions, derivedStart } from "./sessions.js";
 
 // Calls deleted a statement at a time, so the prune never holds a long lock.
@@ -444,6 +445,12 @@ export function createMcpAnalytics(
       }
       await pruneRollups(db, at);
     },
+
+    /**
+     * Removes the sample activity (PRD 113, part A2), with nothing to undo
+     * in the rollups; the request's audit rule records it. How many calls.
+     */
+    removeSamples: () => removeSampleActivity(db, { at: now(), actor: null }),
 
     async settings(): Promise<McpAnalyticsSettings> {
       cached = null;

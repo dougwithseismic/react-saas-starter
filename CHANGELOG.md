@@ -2,6 +2,24 @@
 
 ## 2026-12-03
 
+### MCP analytics starts with sample agent activity, and today reads as so far (PRD 113, part A2) · Improved
+- **Admin → Agents → Analytics** now opens with a month of sample agent activity, so you can see
+  how the board reads before your own agents call: sessions in Claude Code, Cursor, VS Code and
+  ChatGPT by three sample teammates and a few visitors, with the errors, slow calls and missing
+  tools real use has. New calls arrive every hour, so the board stays a month deep.
+- A note above the board says how many of the calls in view are samples. They count like any
+  call, as sample orders do in the store, and they never go to PostHog. **Remove sample
+  activity** deletes them all and stops new ones; your agents' own calls stay. Once removed,
+  they don't come back with a site update.
+- The read-only demo account sees the same board, without the button.
+- The day (or, over 24 hours, the hour) still under way is drawn dashed on the chart and on each
+  sparkline, and its tooltip says "so far", so a day half over no longer looks like a fall.
+- Changes over 24 hours and 7 days now compare with the same hours a day or a week before, so
+  today so far meets the same part of a day, on the same weekdays. A note under the figures
+  says so.
+- Try it: open Admin → Agents → Analytics, hover the last day on the chart, then open a session
+  by Priya in Claude Code.
+
 ### Site blocks' pictures in Admin → Design show what's in them · Fixed
 - Some site blocks' cards in Components, such as Intro statement, Services grid and Contact,
   showed an empty white picture: the parts that fade in as you scroll had not appeared when the

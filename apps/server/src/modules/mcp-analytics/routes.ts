@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   mcpAnalyticsSettingsSchema,
   mcpAnalyticsSettingsUpdateSchema,
+  mcpSamplesRemovedSchema,
   mcpSessionDetailSchema,
   mcpSessionListSchema,
   mcpSessionQuerySchema,
@@ -202,5 +203,26 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: `${base}/samples`,
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Deletes the sample agent activity (PRD 113, part A2) and stops the hourly upkeep adding more. Nothing was rolled up from it. Audited.",
+            content: json(mcpSamplesRemovedSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const removed = await analytics.removeSamples();
+        c.set("auditDetails", { calls: removed });
+        return c.json({ removed }, 200);
+      },
     );
 }

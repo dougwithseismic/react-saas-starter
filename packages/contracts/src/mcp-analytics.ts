@@ -443,6 +443,10 @@ export const mcpUsageSchema = z.object({
   clients: z.array(mcpClientUsageSchema),
   // Every harness seen in the range, for the filter.
   harnesses: z.array(z.string()),
+  // How many of the range's calls are sample activity (PRD 113, part A2):
+  // made-up calls from sample people, counted like any call until an admin
+  // removes them.
+  sampleCalls: int,
 });
 export type McpUsage = z.infer<typeof mcpUsageSchema>;
 
@@ -551,3 +555,7 @@ export const mcpAnalyticsSettingsUpdateSchema = z
 export type McpAnalyticsSettingsUpdate = z.infer<
   typeof mcpAnalyticsSettingsUpdateSchema
 >;
+
+/** Removing the sample activity: how many sample calls went. */
+export const mcpSamplesRemovedSchema = z.object({ removed: int });
+export type McpSamplesRemoved = z.infer<typeof mcpSamplesRemovedSchema>;

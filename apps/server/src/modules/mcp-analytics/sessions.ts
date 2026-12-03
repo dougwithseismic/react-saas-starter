@@ -41,6 +41,13 @@ export function derivedKey(callerKey: string, harness: string, at: number) {
   return `d:${start.toString(36)}.${hashOf(`${callerKey}\n${harness}\n${start}`)}`;
 }
 
+/** The session of a client that names its conversation. */
+export const conversationKey = (
+  callerKey: string,
+  harness: string,
+  conversationId: string,
+) => `c:${hashOf(`${callerKey}\n${harness}\n${conversationId}`)}`;
+
 export function createSessions(earliest: EarliestSession) {
   /** The session of a call at `at` (ms). */
   return async function sessionFor(
@@ -50,7 +57,7 @@ export function createSessions(earliest: EarliestSession) {
     at: number,
   ): Promise<string> {
     if (conversationId)
-      return `c:${hashOf(`${callerKey}\n${harness}\n${conversationId}`)}`;
+      return conversationKey(callerKey, harness, conversationId);
     const found = await earliest(
       callerKey,
       harness,

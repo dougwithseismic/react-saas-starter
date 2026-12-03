@@ -1874,6 +1874,13 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/mcp-analytics/settings",
     action: "mcp_analytics.settings_updated",
   },
+  // Removing the sample agent activity (PRD 113, part A2); details hold how
+  // many calls went.
+  {
+    method: "DELETE",
+    path: "/api/admin/mcp-analytics/samples",
+    action: "mcp_analytics.samples_removed",
+  },
   // Audience.
   {
     method: "PATCH",

@@ -340,3 +340,86 @@ the Overview.
   - The 7-day chart drops toward zero at its right edge, because today isn't over. Draw the current day as in progress (113A2).
   - Caller emails in Sessions and in a tool's drawer, plus any arguments kept, would reach the read-only demo viewer once real admins call the server. Production has no callers yet. PRD 114A masks them when it rebases onto this.
 
+
+### Part A2: sample agent activity and today so far (2026-12-03)
+
+The two open points above, fixed. See [Agent tools](../handbook/32-agent-tools.md) ("Sample
+activity", "Today so far") and [Admin panel](../handbook/22-admin-panel.md) (the demo's sample
+data).
+
+**Sample agent activity** (`apps/server/src/modules/mcp-analytics/samples.ts`).
+
+- **One generator** for the site patch, `demo:sample-data` and the stage (`demos-stage-biz.ts`
+  lost its own). Each UTC day's calls are seeded by the day alone, so they're the same whenever
+  they're made, with ids `sample_mcp_<YYYYMMDD>_<n>`: about 2,000 calls over 30 days, busier on
+  weekdays, between 01:00 and 22:30 UTC so no session crosses midnight, about 5% failing (a
+  timeout, bad input, a missing record, Cursor asking for a `create_page` there isn't).
+- **Sample people, never real users.** Callers are Northwind's three teammates
+  (`sample_user_priya`, `_marcus`, `_lena`) in Claude Code, Cursor and VS Code, sometimes signed
+  out, and a visitor in ChatGPT. `user_id` is null on every row; the sessions list and the call
+  log name the sample person from the caller key.
+- **Whole for the read-only demo (PRD 114).** Calls are `sample_mcp_…`, sessions `c:sample_…`
+  and `d:sample_…`, and the audit entries the script and the site patch write `sample_audit_mcp_…`,
+  so the demo viewer reads every sample session, person, version and call in full, while a real
+  admin's calls beside them read masked (initials, a masked email, `Other (M. L.)`, the version
+  hidden). No mask was changed. Totals still mask what they always do: the last error's message,
+  and the sample `create_page`, which no tool has, as "Unknown tool". ChatGPT stands in for the stage's old
+  `acme-agent`, which read as `Other (acme-agent)`: every sample harness is one the table knows.
+- **Kept fresh** by the hourly upkeep: `pruneAgentTools` tops the samples up to now
+  (`topUpSampleActivity`) under the `mcp-sample-activity` job row's lock before it rolls up and
+  prunes, so the 7-day board never runs dry and the prune ages them out after 30 days like any
+  call. The row's time is how far they reach; inserts are `ON CONFLICT DO NOTHING`, so two
+  servers, or a re-run, add each call once.
+- **Rollups stay consistent** by leaving samples out (`realCalls` in `rollups.ts`); the report
+  adds them from the log for days it read from rollups. A sample is counted once, and removing
+  them changes no rollup.
+- **Counted wherever calls count**, as sample orders are: the board, `get_mcp_usage`, the
+  Agents call log and its stats. Never sent to PostHog: they're inserted directly, never
+  through `record`. Real admins see them as they see sample orders, with a note above every view
+  saying how many of the range's calls are samples (`sampleCalls` on the usage DTO).
+- **Removal.** `DELETE /api/admin/mcp-analytics/samples` (admin; a viewer gets 403), from "Remove
+  sample activity" on the board, asked first. It deletes the marker and every sample call in one
+  transaction, writes a `mcp-sample-activity-removed` job row, and is audited as
+  `mcp_analytics.samples_removed` with the count. `demo:sample-data --remove` does the same.
+- **Delivery: the site patch.** This branch changes no template page, so it needs no template
+  point of its own: `template-versions.json` is main's and `site:versions` has nothing to add.
+  The samples arrive with the first site patch run after it merges (point 47 if it follows
+  106A's 46, as planned). It adds them where the template is on, or is being added, once: not
+  while the marker is there, and never once the removed row says an admin took them away (the
+  once rule is in `job_runs`, not the audit log, which is append-only and so can't be reset by a
+  test). Adding is audited as `mcp_analytics.samples_added` by the Site patch;
+  `--skip agent-samples` leaves them out. Install site template, `site:reset` and
+  `onTemplateInstall` don't add them; a site that wants them runs the patch.
+- Samples are 30 days deep, the raw log's length, so at 30d and 90d the period before has none
+  and the changes read "None in the 29 days before" (or 89). Deeper samples would mean writing
+  rollups for them, which removal would then have to undo.
+
+**Today so far.** The last hour or day of a range is under way, so the Overview chart, the
+tiles' sparklines and the tools' sparklines draw it as a dashed segment with a hollow marker, and
+its tooltip or readout says "so far" (`partial` on `TrendChart` and `Sparkline` in
+`packages/ui/src/components/chart.tsx`). The chart's x-axis now always labels the last day and
+skips a regular label too close to it, which overlapped at 90d.
+
+**The changes now compare like with like.** At 24h and 7d the range runs from the start of its
+first hour or day to now, and the period before used to be the same length ending where the
+range starts. At 7d on a Thursday at 10:30 that set "Friday 00:00 to Thursday 10:30" against
+"Wednesday 13:30 to Friday 00:00": today's morning against last Wednesday's afternoon, and Friday
+to Wednesday against Wednesday afternoon to Thursday, a different mix of weekdays. With weekday
+traffic twice the weekend's, that alone moved a delta by up to about 9% depending on the day.
+The period before is now the same range a whole range earlier (7 days, or 24 hours): the same
+weekdays and the same hours, today so far against the same hours a week ago. 30d and 90d still
+compare whole UTC days, today left out, with as many days before, from daily totals; their
+weekday mix differs by at most a day, about 2%. A line under the tiles says which comparison
+applies.
+
+**Tests.**
+
+- `apps/server/tests/unit/mcp-analytics-samples.test.ts`: the generator.
+- `apps/server/tests/integration/mcp-analytics-samples.test.ts`: the site patch once, rollups,
+  every range against the log, sessions by sample people, the top-up, and removal (auth, audit,
+  rollups untouched, never added again).
+- `apps/server/tests/integration/demo-sample-data.test.ts`: the script adds them once and
+  removes them.
+- `apps/server/tests/unit/mcp-analytics.test.ts`: the new comparison windows.
+- `apps/web/tests/e2e/agents-analytics.spec.ts`: today drawn as so far, an admin removing the
+  samples, and the viewer's note without the button.

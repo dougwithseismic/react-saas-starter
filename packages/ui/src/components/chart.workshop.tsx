@@ -87,6 +87,20 @@ export default {
         label: "Visits",
         height: 160,
       },
+      // Today isn't over: the last day is dashed and reads "so far".
+      partial: {
+        series: series.map((line) => ({
+          ...line,
+          points: line.points.map((point, i) =>
+            i === days.length - 1 && point.y !== null
+              ? { ...point, y: Math.round(point.y / 3) }
+              : point,
+          ),
+        })),
+        format: whole,
+        label: "Visits and sign-ups, today so far",
+        partial: true,
+      },
       empty: { series: [], format: whole, label: "No data yet" },
     },
   }),
@@ -99,6 +113,13 @@ export default {
         label: "Visits this week",
       },
       neutral: { values: signups, neutral: true, label: "Sign-ups" },
+      partial: {
+        values: [...visits.slice(0, -1), 90],
+        labels: days,
+        format: whole,
+        label: "Visits this week, today so far",
+        partial: true,
+      },
       empty: { values: [], label: "No data yet" },
     },
   }),

@@ -1,0 +1,577 @@
+/*
+ * Sample agent activity (PRD 113, part A2): made-up MCP calls, so the
+ * read-only demo's Agents → Analytics has a board to read, and a new site
+ * sees what it will show before an agent calls. The callers are the demo
+ * organisation's sample people (Priya, Marcus and Lena at
+ * northwind.example, never a real account) and three signed-out visitors,
+ * through Claude Code, Cursor, VS Code and ChatGPT (known harnesses only,
+ * so no caller-supplied name), with the errors, slow calls, sessions and
+ * listings real use has.
+ *
+ * - Each UTC day's calls are the same whenever they're made (a generator
+ *   seeded by the day) and carry `sample_mcp_` ids, so writing a day again
+ *   adds only the calls not there yet. Their sessions are `c:sample_…` and
+ *   `d:sample_…`, so the read-only demo reads them whole (PRD 114).
+ * - Installed, they fill the 30 days the call log keeps, up to now. Their
+ *   `job_runs` row (`mcp-sample-activity`) says they're installed and how
+ *   far they reach. While it's there, the hourly upkeep
+ *   (modules/agent-tools/prune.ts) adds the calls made since, and the 30-day
+ *   prune takes the oldest as it takes any call, so the board stays a month
+ *   deep and today fills in as the day goes.
+ * - They're never rolled up (rollups.ts leaves them out), and the report
+ *   reads them from the call log on rolled-up days too, so removing them
+ *   leaves every rollup as true as it was. They count wherever calls count,
+ *   as sample orders do in the store's numbers, get_mcp_usage included, and
+ *   never reach PostHog: they're written here, never through record().
+ * - Removing them deletes the row and every sample call in one transaction.
+ *   An upkeep holds the row locked while it adds, so a removal waits for it
+ *   or the upkeep finds the row gone.
+ *
+ * The demo script adds and removes them with the rest of the sample data
+ * (demo/sample-data.ts). The site patch adds them once where the template
+ * is: not while they're there, and never after they were removed (a second
+ * row, `mcp-sample-activity-removed`, says so). An admin removes them in
+ * Agents → Analytics. Each add and removal is in the audit log.
+ */
+import { randomUUID } from "node:crypto";
+import {
+  detectHarness,
+  mcpAnalyticsLimits,
+  sampleDataPrefix,
+} from "@repo/contracts";
+import {
+  and,
+  type Database,
+  eq,
+  inArray,
+  like,
+  not,
+  type SQL,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
+import { userCallerKey } from "./client.js";
+import { conversationKey, derivedKey } from "./sessions.js";
+
+const { agentToolCalls: calls, auditLog, jobRuns } = schema;
+const hour = 3_600_000;
+const day = 24 * hour;
+
+/** The job_runs row that says sample activity is installed, and how far. */
+export const sampleActivityJob = "mcp-sample-activity";
+/** The row that says it was removed, so the site patch never adds it again. */
+export const sampleActivityRemoved = `${sampleActivityJob}-removed`;
+// Every sample call's id starts sample_mcp_ (underscores escaped for LIKE).
+const idPattern = `${sampleDataPrefix}mcp_`.replaceAll("_", "\\_");
+// And every session's key c:sample_… or d:sample_…, which the read-only
+// demo reads whole (privacy.ts), as it reads sample ids.
+const sampleSession = (key: string) =>
+  `${key.slice(0, 2)}${sampleDataPrefix}${key.slice(2)}`;
+
+type Person = { id: string; name: string; email: string };
+// The demo organisation's made-up teammates (demo/sample-affiliate.ts), at
+// the same ids and addresses, whether or not that sample is there.
+const person = (key: string, name: string): Person => ({
+  id: `${sampleDataPrefix}user_${key}`,
+  name,
+  email: `${key}@northwind.example`,
+});
+const priya = person("priya", "Priya Shah");
+const marcus = person("marcus", "Marcus Reed");
+const lena = person("lena", "Lena Fischer");
+// Signed-out callers, keyed as a visitor's hashed address would be.
+const visitors = ["n:sample_visitor_a", "n:sample_visitor_b"];
+const partner = "n:sample_visitor_c";
+
+/** Who each sample caller is: a sample person, or null for a visitor. */
+const callers = new Map<string, Person | null>([
+  ...[priya, marcus, lena].map(
+    (who) => [userCallerKey(who.id), who] as [string, Person],
+  ),
+  ...[...visitors, partner].map((key) => [key, null] as [string, null]),
+]);
+
+/** The sample person behind a call's caller key, or null. */
+export function sampleCallerOf(callerKey: string | null) {
+  return (callerKey && callers.get(callerKey)) || null;
+}
+
+/** Sample calls, found through the caller index (as reports read them). */
+export const sampleCalls = and(
+  inArray(calls.callerKey, [...callers.keys()]),
+  like(calls.id, `${idPattern}%`),
+) as SQL;
+/** Every call but the samples, a call without a caller included. */
+export const realCalls = not(like(calls.id, `${idPattern}%`));
+
+/**
+ * The listings a sample session stands for, as its client would make them:
+ * Claude Code lists the tools; the others say hello first.
+ */
+export const sampleListingsPerSession = (harness: string) =>
+  harness === "Claude Code" ? 1 : 2;
+
+type Client = {
+  name: string;
+  userAgent?: string;
+  version: string;
+  protocol: string;
+  /** Who calls through it signed in. Visitors use it too. */
+  person: Person | null;
+  /** It names its conversations, so each session is its own (else derived). */
+  conversations: boolean;
+};
+const clients: (readonly [Client, number])[] = [
+  [
+    {
+      name: "claude-code",
+      version: "2.1.4",
+      protocol: "2026-07-28",
+      person: priya,
+      conversations: true,
+    },
+    5,
+  ],
+  [
+    {
+      name: "cursor-vscode",
+      version: "2.3.1",
+      protocol: "2025-06-18",
+      person: marcus,
+      conversations: false,
+    },
+    3,
+  ],
+  [
+    {
+      name: "Visual Studio Code",
+      version: "1.107.0",
+      protocol: "2025-06-18",
+      person: lena,
+      conversations: false,
+    },
+    1.5,
+  ],
+  // Visitors asking ChatGPT about the site, through the public tools.
+  [
+    {
+      name: "openai-mcp",
+      userAgent: "openai-mcp/1.0.0 (ChatGPT; +https://openai.com/bot)",
+      version: "1.0.0",
+      protocol: "2025-06-18",
+      person: null,
+      conversations: true,
+    },
+    0.8,
+  ],
+];
+const harnesses = new Map(
+  clients.map(([client]) => [
+    client,
+    detectHarness({ clientName: client.name, userAgent: client.userAgent }),
+  ]),
+);
+
+type Random = () => number;
+type Tool = {
+  name: string;
+  // Typical time, how often it fails and how, and the argument names sent.
+  ms: number;
+  fails: number;
+  failure: [type: string, code: string, message: string];
+  args: (random: Random) => string[];
+};
+const none = () => [];
+const internal: Tool["failure"] = [
+  "internal_error",
+  "INTERNAL_ERROR",
+  "Something went wrong",
+];
+const adminTools: (readonly [Tool, number])[] = [
+  [
+    {
+      name: "get_experiments_dashboard",
+      ms: 90,
+      fails: 0.01,
+      failure: internal,
+      args: none,
+    },
+    6,
+  ],
+  [
+    {
+      name: "get_experiment_results",
+      ms: 140,
+      fails: 0.05,
+      failure: ["not_found", "NOT_FOUND", "No experiment has that id"],
+      args: () => ["experimentId"],
+    },
+    5,
+  ],
+  [
+    {
+      name: "get_page_text",
+      ms: 70,
+      fails: 0.02,
+      failure: ["not_found", "NOT_FOUND", "No page has that address"],
+      args: (random) => (random() < 0.7 ? ["path"] : ["pageId"]),
+    },
+    4,
+  ],
+  [
+    {
+      name: "propose_page_edit",
+      ms: 260,
+      fails: 0.08,
+      failure: ["invalid_input", "INVALID_INPUT", "edits: Expected an array"],
+      args: () => ["pageId", "baseUpdatedAt", "edits"],
+    },
+    2,
+  ],
+  [
+    {
+      name: "list_form_submissions",
+      ms: 120,
+      fails: 0.02,
+      failure: ["invalid_input", "INVALID_INPUT", "formId: Required"],
+      args: (random) => (random() < 0.5 ? ["formId"] : ["formId", "status"]),
+    },
+    2,
+  ],
+  [
+    {
+      name: "get_mcp_usage",
+      ms: 180,
+      fails: 0.01,
+      failure: internal,
+      args: (random) => (random() < 0.6 ? ["range"] : ["range", "harness"]),
+    },
+    1,
+  ],
+  [
+    {
+      name: "get_site_audit",
+      ms: 380,
+      fails: 0.03,
+      failure: ["timeout", "TOOL_ERROR", "The tool ran past its time limit"],
+      args: none,
+    },
+    1,
+  ],
+];
+const publicTool = (name: string, ms: number): Tool => ({
+  name,
+  ms,
+  fails: 0,
+  failure: internal,
+  args: none,
+});
+const publicTools: (readonly [Tool, number])[] = [
+  [publicTool("list_site_pages", 30), 3],
+  [publicTool("get_pricing", 25), 2],
+  [publicTool("get_affiliate_terms", 35), 1],
+];
+// A tool Cursor's agent guesses at, which this server doesn't have.
+const missing: Tool = {
+  name: "create_page",
+  ms: 3,
+  fails: 1,
+  failure: ["unknown_tool", "NOT_FOUND", "No such tool"],
+  args: () => ["title", "path"],
+};
+const timeLimitMs = 10_000;
+
+function generator(seed: number): Random {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function pick<T>(random: Random, items: readonly (readonly [T, number])[]) {
+  const total = items.reduce((sum, [, weight]) => sum + weight, 0);
+  let at = random() * total;
+  for (const [item, weight] of items) {
+    at -= weight;
+    if (at < 0) return item;
+  }
+  return (items.at(-1) as readonly [T, number])[0];
+}
+
+export type SampleCall = typeof calls.$inferInsert & {
+  createdAt: Date;
+  callerKey: string;
+  harness: string;
+};
+
+/**
+ * One UTC day's sample calls (the day as its start in ms), the same
+ * whenever they're made: busier on weekdays, on a slow four-week swell,
+ * mostly in Europe's afternoon and America's morning.
+ */
+export function sampleCallsOn(start: number): SampleCall[] {
+  const number = Math.floor(start / day);
+  const random = generator(113_000 + number);
+  const weekday = new Date(start).getUTCDay();
+  const weekend = weekday === 0 || weekday === 6;
+  const swell = 10 + 3 * Math.sin((number / 27) * 2 * Math.PI);
+  const sessions = Math.round((swell + random() * 5) * (weekend ? 0.45 : 1));
+  const stamp = new Date(start).toISOString().slice(0, 10).replaceAll("-", "");
+  const rows: SampleCall[] = [];
+  for (let n = 0; n < sessions; n++) {
+    const client = pick(random, clients);
+    const harness = harnesses.get(client) as string;
+    const visitor = !client.person || random() < 0.25;
+    const callerKey = !client.person
+      ? partner
+      : visitor
+        ? (visitors[n % visitors.length] as string)
+        : userCallerKey(client.person.id);
+    // Between 01:00 and 22:30, so no session runs into the next day.
+    const opens = 14 + (random() + random() + random() - 1.5) * 8;
+    let at = start + Math.min(22.5, Math.max(1, opens)) * hour;
+    const length = 3 + Math.floor(random() * 8);
+    for (let call = 0; call < length; call++) {
+      const tool =
+        harness === "Cursor" && !visitor && random() < 0.12
+          ? missing
+          : pick(random, visitor ? publicTools : adminTools);
+      const failed = random() < tool.fails;
+      const [errorType, errorCode, errorMessage] = tool.failure;
+      rows.push({
+        id: `${sampleDataPrefix}mcp_${stamp}_${String(rows.length).padStart(4, "0")}`,
+        tool: tool.name,
+        userId: null,
+        audience: visitor ? "public" : "admin",
+        source: "mcp",
+        ok: !failed,
+        durationMs:
+          failed && errorType === "timeout"
+            ? timeLimitMs
+            : Math.max(1, Math.round(tool.ms * (0.5 + random() ** 2 * 3))),
+        errorCode: failed ? errorCode : null,
+        clientName: client.name,
+        clientVersion: client.version,
+        harness,
+        protocolVersion: client.protocol,
+        errorType: failed ? errorType : null,
+        errorMessage: failed ? errorMessage : null,
+        callerKey,
+        sessionKey: client.conversations
+          ? sampleSession(
+              conversationKey(callerKey, harness, `sample-${stamp}-${n}`),
+            )
+          : null,
+        argKeys: tool.args(random),
+        createdAt: new Date(at),
+      });
+      at += (20 + random() * 220) * 1000;
+    }
+  }
+  // The rest share a session as sessions.ts derives one: calls by one
+  // caller from one harness less than 30 minutes apart.
+  const open = new Map<string, { key: string; last: number }>();
+  for (const row of rows
+    .filter((row) => !row.sessionKey)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const id = `${row.callerKey}\n${row.harness}`;
+    const time = row.createdAt.getTime();
+    const run = open.get(id);
+    if (run && time - run.last < mcpAnalyticsLimits.sessionGapMs) {
+      run.last = time;
+      row.sessionKey = run.key;
+    } else {
+      const key = sampleSession(derivedKey(row.callerKey, row.harness, time));
+      open.set(id, { key, last: time });
+      row.sessionKey = key;
+    }
+  }
+  return rows;
+}
+
+/** The first day sample activity fills: the 30 the call log keeps. */
+const firstDay = (at: number) =>
+  Math.floor(at / day) * day - (mcpAnalyticsLimits.rawDays - 1) * day;
+
+/** The sample calls made from `from` up to `to` (ms). */
+export function sampleCallsBetween(from: number, to: number) {
+  const rows: SampleCall[] = [];
+  for (let start = Math.floor(from / day) * day; start < to; start += day)
+    for (const row of sampleCallsOn(start)) {
+      const time = row.createdAt.getTime();
+      if (time >= from && time < to) rows.push(row);
+    }
+  return rows;
+}
+
+/** Writes calls not there yet; returns how many it wrote. */
+async function insertCalls(tx: Transaction, rows: SampleCall[]) {
+  let added = 0;
+  for (let at = 0; at < rows.length; at += 500) {
+    const result = await tx
+      .insert(calls)
+      .values(rows.slice(at, at + 500))
+      .onConflictDoNothing({ target: calls.id });
+    added += result.rowCount ?? 0;
+  }
+  return added;
+}
+
+/** Who added or removed them, for the audit log. */
+export type SampleActivityActor = { actorId: string; actorEmail: string };
+const scriptActor: SampleActivityActor = {
+  actorId: "sample-data",
+  actorEmail: "Sample data script",
+};
+// The entries the script and the site patch write are the sample's own, so
+// the read-only demo reads them whole (PRD 114); an admin's removal from
+// the board is audited by its route, as any admin's change is.
+const auditId = () => `${sampleDataPrefix}audit_mcp_${randomUUID()}`;
+
+/**
+ * Writes the sample calls of the last 30 days up to `at` and marks them
+ * installed, in one transaction. Again, it adds only calls not there yet.
+ * A first install is in the audit log, by `actor`. Returns how many calls
+ * it added.
+ */
+export async function installSampleActivity(
+  db: Database | Transaction,
+  {
+    at = new Date(),
+    actor = scriptActor,
+  }: { at?: Date; actor?: SampleActivityActor } = {},
+) {
+  return (db as Database).transaction(async (tx) => {
+    const [fresh] = await tx
+      .insert(jobRuns)
+      .values({ name: sampleActivityJob, lastRunAt: at })
+      .onConflictDoNothing({ target: jobRuns.name })
+      .returning({ name: jobRuns.name });
+    if (!fresh)
+      await tx
+        .update(jobRuns)
+        .set({ lastRunAt: sql`greatest(${jobRuns.lastRunAt}, ${at})` })
+        .where(eq(jobRuns.name, sampleActivityJob));
+    const time = at.getTime();
+    const added = await insertCalls(
+      tx,
+      sampleCallsBetween(firstDay(time), time),
+    );
+    if (fresh)
+      await tx.insert(auditLog).values({
+        id: auditId(),
+        createdAt: at,
+        actorId: actor.actorId,
+        actorEmail: actor.actorEmail,
+        action: "mcp_analytics.samples_added",
+        targetType: null,
+        details: { calls: added },
+      });
+    return added;
+  });
+}
+
+/**
+ * The hourly upkeep's part: while sample activity is installed, adds the
+ * calls made since it last reached, up to `at`. It holds the row locked
+ * until it's done, so a removal waits for it. Returns how many calls it
+ * added, or null when none is installed.
+ */
+export async function topUpSampleActivity(db: Database, at = new Date()) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(jobRuns)
+      .where(eq(jobRuns.name, sampleActivityJob))
+      .for("update");
+    if (!row) return null;
+    const time = at.getTime();
+    const from = Math.max(row.lastRunAt.getTime(), firstDay(time));
+    if (from >= time) return 0;
+    const added = await insertCalls(tx, sampleCallsBetween(from, time));
+    await tx
+      .update(jobRuns)
+      .set({ lastRunAt: at })
+      .where(eq(jobRuns.name, sampleActivityJob));
+    return added;
+  });
+}
+
+/**
+ * Deletes every sample call and the row that keeps them coming, in one
+ * transaction, and notes the removal for the site patch; recorded by
+ * `actor` (null where the request's audit rule records it). Nothing was
+ * rolled up from them. Returns how many calls went.
+ */
+export async function removeSampleActivity(
+  db: Database | Transaction,
+  {
+    at = new Date(),
+    actor = scriptActor,
+  }: { at?: Date; actor?: SampleActivityActor | null } = {},
+) {
+  return (db as Database).transaction(async (tx) => {
+    const marker = await tx
+      .delete(jobRuns)
+      .where(eq(jobRuns.name, sampleActivityJob))
+      .returning({ name: jobRuns.name });
+    const gone = await tx.delete(calls).where(like(calls.id, `${idPattern}%`));
+    const removed = gone.rowCount ?? 0;
+    if (!marker.length && !removed) return 0;
+    await tx
+      .insert(jobRuns)
+      .values({ name: sampleActivityRemoved, lastRunAt: at })
+      .onConflictDoUpdate({ target: jobRuns.name, set: { lastRunAt: at } });
+    if (actor)
+      await tx.insert(auditLog).values({
+        id: auditId(),
+        createdAt: at,
+        actorId: actor.actorId,
+        actorEmail: actor.actorEmail,
+        action: "mcp_analytics.samples_removed",
+        targetType: null,
+        details: { calls: removed },
+      });
+    return removed;
+  });
+}
+
+/**
+ * The site patch's add: once, where the template is. Not while they're
+ * there, nor after they were removed. Says what it did, or would do with
+ * `apply` false, in one line.
+ */
+export async function sitePatchSampleActivity(
+  tx: Transaction,
+  {
+    apply,
+    at,
+    actor,
+  }: { apply: boolean; at: Date; actor: SampleActivityActor },
+) {
+  // One at a time, so two patches can't both find none.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${sampleActivityJob}))`,
+  );
+  const rows = await tx
+    .select({ name: jobRuns.name })
+    .from(jobRuns)
+    .where(inArray(jobRuns.name, [sampleActivityJob, sampleActivityRemoved]));
+  const had = (name: string) => rows.some((row) => row.name === name);
+  const reason = had(sampleActivityJob)
+    ? "it's already there"
+    : had(sampleActivityRemoved)
+      ? "it was removed before"
+      : null;
+  if (reason)
+    return `MCP analytics: no sample agent activity added, because ${reason}.`;
+  const time = at.getTime();
+  const count = apply
+    ? await installSampleActivity(tx, { at, actor })
+    : sampleCallsBetween(firstDay(time), time).length;
+  return `MCP analytics: ${apply ? "added" : "adds"} ${count.toLocaleString("en")} sample agent calls over the last 30 days, kept up to date every hour. Agents → Analytics can remove them.`;
+}
