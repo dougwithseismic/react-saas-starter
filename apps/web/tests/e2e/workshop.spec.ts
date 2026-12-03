@@ -411,6 +411,54 @@ test("Components cards draw once zoomed in, from a snapshot of the live state, a
   await expect(page).toHaveURL(/\/admin\/design$/);
 });
 
+test("a site block that reveals as it scrolls into view is pictured with all of it shown", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.route("**/api/admin/design/manifest", (route) =>
+    route.fulfill({
+      json: {
+        ...manifest,
+        records: [
+          record(
+            "block:ServicesGrid",
+            "apps/web/src/features/site/blocks/home/services.tsx",
+          ),
+        ],
+      },
+    }),
+  );
+  await page.goto("/admin/design?kind=block");
+  const snapshot = page.locator(
+    '[data-record="block:ServicesGrid"] img[data-snapshot-ready]',
+  );
+  await expect(snapshot).toBeVisible({ timeout: 30_000 });
+  // The renderer's frame is never on screen, so nothing in it scrolls into
+  // view: the picture would be the block's background alone.
+  const drawn = await snapshot.evaluate((image: HTMLImageElement) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return 0;
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const channel = (at: number) => data[at] ?? 0;
+    let differ = 0;
+    let all = 0;
+    for (let at = 0; at < data.length; at += 16) {
+      all += 1;
+      const off =
+        Math.abs(channel(at) - channel(0)) +
+        Math.abs(channel(at + 1) - channel(1)) +
+        Math.abs(channel(at + 2) - channel(2));
+      if (off > 30) differ += 1;
+    }
+    return differ / all;
+  });
+  expect(drawn).toBeGreaterThan(0.05);
+});
+
 test("a record with no workshop says where to look instead", async ({
   page,
 }) => {

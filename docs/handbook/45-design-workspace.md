@@ -461,7 +461,10 @@ and `WorkshopPreview` show a picture of the workshop state as its frame draws it
 their own. Two hidden renderer frames (`/admin/design/frame?render=1`) are sent jobs by
 `postMessage`: each draws the state with the frame's own code (`WorkshopFrame`), at the job's
 width and theme, waits for fonts and images, and captures `document.body` as a WebP with
-`modern-screenshot`. Jobs take turns two at a time, cards that can be seen first, none while
+`modern-screenshot`. The renderer draws every state at rest, as a review board's still frame
+does: motion is held (`holdMotion`) and animations and transitions take no time, so a block
+that reveals as it scrolls into view isn't captured blank in a frame that's never on screen.
+Jobs take turns two at a time, cards that can be seen first, none while
 the canvas moves, and the renderers are let go after 30 s with nothing to do. A snapshot is kept
 in memory and in IndexedDB (`design-snapshots`), under the build (the hashed script and
 stylesheet addresses), the job (id, state, theme, width, height, crop and scale) and, for a site

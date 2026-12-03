@@ -6,12 +6,26 @@
  * a menu, the height) its live frame would have.
  */
 import { type ReactNode, useEffect, useState } from "react";
+import { holdMotion } from "../site/kit/motion";
 import { WorkshopFrame } from "./frame";
 import {
   isWorkshopMessage,
   type RendererMessage,
   type SnapshotJob,
 } from "./workshop";
+
+/*
+ * A snapshot is the state at rest, as a review board's still frame draws it
+ * (compare/frame.tsx): every reveal shown, every count finished, nothing
+ * half way through an animation. The renderer's frame is never on screen,
+ * so a block that reveals as it scrolls into view would otherwise be
+ * captured blank. This window draws snapshots only; set before any does.
+ */
+holdMotion();
+const still = document.createElement("style");
+still.textContent =
+  "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}";
+document.head.append(still);
 
 const settleLimit = 3000;
 
