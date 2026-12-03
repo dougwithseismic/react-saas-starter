@@ -88,8 +88,13 @@ test("site code runs once, each page's own head code swaps as the visitor moves,
   await expect(pageCode).toHaveAttribute("content", "pricing");
   await expect(pageCode).toHaveCount(1);
 
-  // On into the app: it loads afresh, without the site's code.
-  await page.getByRole("link", { name: "Get started" }).first().click();
+  // On into the app: it loads afresh, without the site's code. The page's
+  // own Get started goes to sign-up; the header's goes to a site page, the
+  // get-started showcase (PRD 106).
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Get started" })
+    .click();
   await expect(page).toHaveURL(/\/sign-up$/);
   await expect(page.locator("body > #chat-widget")).toHaveCount(0);
   expect(
