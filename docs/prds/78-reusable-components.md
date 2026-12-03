@@ -340,4 +340,5 @@ dropped settings).
   - `/features/components` renders "Reusable components" with its points, steps and related features;
   - `GET /api/admin/components` answers 200 with no components;
   - the editor's Insert → Components shows "No components yet".
+- The clip was recorded from main (21.0 s, three captions: make a component with ⌥⌘K, variants and props on its own canvas, insert it and edit once). It was published with `demos:publish components`, dry run first: 9 files, 3.3 MB, recorded in `demos/published.json`.
 - **Open:** the read-only demo can't create a component, so the demo account shows an empty Components section. Next is sample components (sample ids) seeded through the site patch, used on a page, so a visitor following the feature page's steps finds one to open.

@@ -92,7 +92,7 @@
   "agents": {
     "site": "starter.withseismic.com",
     "title": "Agents and the API",
-    "alt": "Admin → Agents: an agent's proposed experiment with its reasoning, approved and run, then a writing tool set to ask for approval.",
+    "alt": "Admin \u2192 Agents: an agent's proposed experiment with its reasoning, approved and run, then a writing tool set to ask for approval.",
     "docs": "agents-and-the-api",
     "duration": 17.312,
     "files": {
@@ -122,7 +122,7 @@
   "analytics": {
     "site": "starter.withseismic.com",
     "title": "Analytics and speed",
-    "alt": "Admin → Analytics: 30 days of visitors and sessions, the top pages and the sites that sent visitors, then the Speed view's Core Web Vitals by page.",
+    "alt": "Admin \u2192 Analytics: 30 days of visitors and sessions, the top pages and the sites that sent visitors, then the Speed view's Core Web Vitals by page.",
     "docs": "analytics-and-the-audience",
     "duration": 19.102,
     "files": {
@@ -182,7 +182,7 @@
   "audience": {
     "site": "starter.withseismic.com",
     "title": "Audience",
-    "alt": "Admin → Audience: subscribers with their status and the form they used, then an enquiry from the contact form read and marked handled.",
+    "alt": "Admin \u2192 Audience: subscribers with their status and the form they used, then an enquiry from the contact form read and marked handled.",
     "docs": "analytics-and-the-audience",
     "duration": 17.865,
     "files": {
@@ -212,7 +212,7 @@
   "automations": {
     "site": "starter.withseismic.com",
     "title": "Automations",
-    "alt": "Admin → Automations: the weekly report turned on with its schedule, where it goes and the numbers it would send, then the site audit's settings. This server has no channels set up, so it says nothing will be sent.",
+    "alt": "Admin \u2192 Automations: the weekly report turned on with its schedule, where it goes and the numbers it would send, then the site audit's settings. This server has no channels set up, so it says nothing will be sent.",
     "docs": "automations",
     "duration": 17.802,
     "files": {
@@ -392,7 +392,7 @@
   "deploy": {
     "site": "starter.withseismic.com",
     "title": "Deploy to Railway",
-    "alt": "The deploy guide with its Deploy on Railway button and steps, then Admin → Setup's live checks of the deployed app's address and database.",
+    "alt": "The deploy guide with its Deploy on Railway button and steps, then Admin \u2192 Setup's live checks of the deployed app's address and database.",
     "docs": "deploy-to-railway",
     "duration": 15.843,
     "files": {
@@ -452,7 +452,7 @@
   "email": {
     "site": "starter.withseismic.com",
     "title": "Email",
-    "alt": "Admin → Setup's email checks, which say no email goes out until a Loops key is set, then the email guide they link to, with the templates to set.",
+    "alt": "Admin \u2192 Setup's email checks, which say no email goes out until a Loops key is set, then the email guide they link to, with the templates to set.",
     "docs": "email",
     "duration": 18.563,
     "files": {
@@ -512,7 +512,7 @@
   "forms": {
     "site": "starter.withseismic.com",
     "title": "Forms",
-    "alt": "A question on the contact form renamed in Admin → Forms and published, the form filled in and sent on the contact page, then the answer opened in the form's inbox.",
+    "alt": "A question on the contact form renamed in Admin \u2192 Forms and published, the form filled in and sent on the contact page, then the answer opened in the form's inbox.",
     "docs": "forms",
     "duration": 22.083,
     "files": {
@@ -632,7 +632,7 @@
   "hooks": {
     "site": "starter.withseismic.com",
     "title": "Hooks",
-    "alt": "Admin → Developers before any hook is registered: the example to copy, the events a hook can run on, the guards and the empty run log.",
+    "alt": "Admin \u2192 Developers before any hook is registered: the example to copy, the events a hook can run on, the guards and the empty run log.",
     "docs": "hooks",
     "duration": 20.703,
     "files": {
@@ -692,7 +692,7 @@
   "media": {
     "site": "starter.withseismic.com",
     "title": "Media library",
-    "alt": "Four images uploaded to Admin → Media, alt text written for one, then that image put on the about page from the editor's Library.",
+    "alt": "Four images uploaded to Admin \u2192 Media, alt text written for one, then that image put on the about page from the editor's Library.",
     "docs": "the-media-library",
     "duration": 21.634,
     "files": {
@@ -752,7 +752,7 @@
   "newsletter": {
     "site": "starter.withseismic.com",
     "title": "Newsletter",
-    "alt": "A new newsletter post written in Admin → Newsletter, with a paywall break and a paid part, its email previewed as free and paid readers get it, then the sending domain's records.",
+    "alt": "A new newsletter post written in Admin \u2192 Newsletter, with a paywall break and a paid part, its email previewed as free and paid readers get it, then the sending domain's records.",
     "docs": "the-newsletter",
     "duration": 23.968,
     "files": {
@@ -932,7 +932,7 @@
   "paywalls": {
     "site": "starter.withseismic.com",
     "title": "Members-only content",
-    "alt": "A paywall made from the Subscribe to keep reading starter in Admin → Overlays and published, a use-case page locked to paid plans from its settings, then the page as a visitor sees it: its opening section fading into the paywall with the plans.",
+    "alt": "A paywall made from the Subscribe to keep reading starter in Admin \u2192 Overlays and published, a use-case page locked to paid plans from its settings, then the page as a visitor sees it: its opening section fading into the paywall with the plans.",
     "docs": "members-only-content",
     "duration": 21.324,
     "files": {
@@ -1022,7 +1022,7 @@
   "product-feeds": {
     "site": "starter.withseismic.com",
     "title": "Product feeds for ad platforms",
-    "alt": "Admin → Store → Feeds: the platforms a new feed can go to, then a Meta feed's address, the first rows as Meta reads them, a product held back with the reason and its title template, then what's connected on the Events page.",
+    "alt": "Admin \u2192 Store \u2192 Feeds: the platforms a new feed can go to, then a Meta feed's address, the first rows as Meta reads them, a product held back with the reason and its title template, then what's connected on the Events page.",
     "docs": "product-feeds-and-meta",
     "duration": 21.51,
     "files": {
@@ -1112,7 +1112,7 @@
   "seo": {
     "site": "starter.withseismic.com",
     "title": "Search engines and assistants",
-    "alt": "Admin → Site settings: the site's summary changed with its link preview updating as it's typed and saved, then the llms.txt file showing it and the sitemap.",
+    "alt": "Admin \u2192 Site settings: the site's summary changed with its link preview updating as it's typed and saved, then the llms.txt file showing it and the sitemap.",
     "docs": "search-engines-and-assistants",
     "duration": 19.516,
     "files": {
@@ -1142,7 +1142,7 @@
   "sign-in": {
     "site": "starter.withseismic.com",
     "title": "Sign-in and accounts",
-    "alt": "The sign-in page's passkey, password and single sign-on choices, then Account → Security, where a passkey is added and two-factor is turned on.",
+    "alt": "The sign-in page's passkey, password and single sign-on choices, then Account \u2192 Security, where a passkey is added and two-factor is turned on.",
     "docs": "sign-in-and-accounts",
     "duration": 15.811,
     "files": {
@@ -1172,7 +1172,7 @@
   "site-search": {
     "site": "starter.withseismic.com",
     "title": "Site search",
-    "alt": "A visitor opens search with ⌘K, finds pages, answers and guides as they type, narrows it with a second word and opens the answer it finds.",
+    "alt": "A visitor opens search with \u2318K, finds pages, answers and guides as they type, narrows it with a second word and opens the answer it finds.",
     "docs": "site-search",
     "duration": 14.976,
     "files": {
@@ -1292,7 +1292,7 @@
   "webhooks": {
     "site": "starter.withseismic.com",
     "title": "Webhooks and alerts",
-    "alt": "Admin → Integrations: a webhook sending first payments to a CRM, its deliveries with a retried attempt and the signed payload, the events a new webhook can hear, then Admin → Alerts.",
+    "alt": "Admin \u2192 Integrations: a webhook sending first payments to a CRM, its deliveries with a retried attempt and the signed payload, the events a new webhook can hear, then Admin \u2192 Alerts.",
     "docs": "webhooks-and-alerts",
     "duration": 19.422,
     "files": {
@@ -1318,5 +1318,35 @@
       }
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "components": {
+    "site": "starter.withseismic.com",
+    "title": "Reusable components",
+    "alt": "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
+    "docs": "reusable-components",
+    "duration": 20.994,
+    "files": {
+      "video": {
+        "id": "f8c64f0f78839f80eccc338297a68b83",
+        "revision": "c7dd3f7c",
+        "bytes": 1932681
+      },
+      "webm": {
+        "id": "fd671e46aa83d51a70314bdf1e8043b4",
+        "revision": "8701a907",
+        "bytes": 1349215
+      },
+      "poster": {
+        "id": "e3d546b5f8007e4002dcbea42eac5f63",
+        "revision": "b492c7e4",
+        "bytes": 79360
+      },
+      "captions": {
+        "id": "9a133a35b38ac359edf8310b1940d02d",
+        "revision": "7da56d8c",
+        "bytes": 292
+      }
+    },
+    "publishedAt": "2026-12-03T00:54:39.372Z"
   }
 }
