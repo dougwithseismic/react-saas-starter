@@ -128,6 +128,8 @@ It only reads them; the newsletter choices go through the audience's own functio
   come back as `prepaid`. Without one, it's the
   workspace a paywall's checkout would bill (the paywalls' `payer`: one they manage without an
   open subscription, their active one first), so Upgrade bills the workspace the card names.
+  For the read-only demo account, a workspace that isn't the demo's reads by its initials
+  (PRD 114).
   Failing that, their first. On Free with nothing to buy, the section is hidden. `manage` needs billing
   switched on, owner or admin, and a Stripe customer; `cancel` also needs an open subscription
   that isn't already ending. Upgrades show only with nothing open, and leave out any plan a

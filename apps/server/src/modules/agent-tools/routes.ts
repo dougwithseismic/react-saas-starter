@@ -34,6 +34,7 @@ import {
   personalTokenHeaders,
   personalTokenPrefix,
 } from "../auth/auth.js";
+import { mcpHarnessShown } from "../mcp-analytics/privacy.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
 import { proposalShown } from "./privacy.js";
 import { type AgentCaller, audienceOf } from "./registry.js";
@@ -329,6 +330,7 @@ export function agentToolRoutes(
             calls: calls.map((call) => ({
               ...call,
               user: privacy.person(call.user),
+              harness: mcpHarnessShown(call.harness, privacy, call.id),
             })),
           },
           200,

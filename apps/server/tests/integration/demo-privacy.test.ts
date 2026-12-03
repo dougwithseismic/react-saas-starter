@@ -27,7 +27,9 @@ import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
+import { modernVersion } from "../../src/modules/agent-tools/mcp.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { createMcpAnalytics } from "../../src/modules/mcp-analytics/index.js";
 
 test("the read-only demo login never shows a real person", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -46,7 +48,37 @@ test("the read-only demo login never shows a real person", {
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const auth = createAuth(db, env, analytics);
-  const app = createApp(db, auth, env);
+  // MCP analytics of its own, to wait for the calls it writes.
+  const mcpAnalytics = createMcpAnalytics(db, {
+    secret: env.BETTER_AUTH_SECRET,
+    settingsTtlMs: 0,
+  });
+  // createApp's optional services in order, ending with MCP analytics.
+  const app = createApp(
+    db,
+    auth,
+    env,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    mcpAnalytics,
+  );
   const tag = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const hex = () => crypto.randomUUID().replaceAll("-", "");
 
@@ -197,6 +229,7 @@ test("the read-only demo login never shows a real person", {
     importedEnrolment: `enrol_import_${tag}`,
     courseImport: `import_${tag}`,
     audit: `audit_${tag}`,
+    sampleAudit: `sample_audit_sweep_${tag}`,
     proposal: `proposal_${tag}`,
     toolCall: `call_${tag}`,
     automationRun: `autorun_${tag}`,
@@ -237,10 +270,17 @@ test("the read-only demo login never shows a real person", {
     // named the way onboarding names one, and renamed; a personal token
     // named after their laptop; an admin's suppression with a note, and a
     // ban with a reason; and a member removed by their address.
+    // Its metadata is theirs to fill: words that pass for codes and ids.
     const team = await wrote<{ id: string }>(
       await call("POST", "/api/auth/organization/create", real.cookie, {
         name: "Margot's team",
         slug: `margots-team-${tag}`,
+        metadata: {
+          reason: "margot",
+          status: person.name,
+          source: `margot.quillfeather.${tag}`,
+          referrerId: `${person.name} 07700 900461`,
+        },
       }),
     );
     created.orgs.push(team.id);
@@ -270,6 +310,13 @@ test("the read-only demo login never shows a real person", {
     await wrote(
       await call("POST", "/api/auth/admin/unban-user", admin.cookie, {
         userId: real.id,
+      }),
+    );
+    // An impersonation whose reason is one word: their first name.
+    await wrote(
+      await call("POST", "/api/auth/admin/impersonate-user", admin.cookie, {
+        userId: real.id,
+        reason: "margot",
       }),
     );
     // A ban signs them out everywhere: back in.
@@ -349,9 +396,12 @@ test("the read-only demo login never shows a real person", {
         createdAt: now,
       },
       {
+        // Named for them, with a note, so every answer that shows the
+        // workspace is checked too.
         id: ids.sharedOrg,
-        name: `Sweep workspace ${tag}`,
-        slug: `sweep-${tag}`,
+        name: `Margot's team ${tag}`,
+        slug: `margots-team-shared-${tag}`,
+        metadata: JSON.stringify({ note: person.words }),
         createdAt: now,
       },
     ]);
@@ -800,6 +850,19 @@ test("the read-only demo login never shows a real person", {
       userAgent: person.ua,
       organizationId: ids.sharedOrg,
     });
+    // And the demo's own tour of it, as the seed writes one: an invitation
+    // to a sample person, with no target id. It reads whole.
+    await db.insert(schema.auditLog).values({
+      id: ids.sampleAudit,
+      createdAt: now,
+      actorId: `sample_user_priya_${tag}`,
+      actorEmail: `priya.${tag}@northwind.example`,
+      action: "organization.member_invited",
+      targetType: "invitation",
+      targetLabel: `lena.${tag}@northwind.example`,
+      details: { role: "member", email: `lena.${tag}@northwind.example` },
+      organizationId: ids.sharedOrg,
+    });
 
     // Agents: a proposal they asked for, and a call.
     await db.insert(schema.agentToolProposals).values({
@@ -1058,6 +1121,58 @@ test("the read-only demo login never shows a real person", {
       201,
     );
 
+    // Their own agent over MCP (PRD 113), with full capture on: its name
+    // and user agent, what they sent and what came back (their account),
+    // and a refused admin tool. The session it makes shows who called.
+    await ok(
+      await call("PATCH", "/api/admin/mcp-analytics/settings", admin.cookie, {
+        captureArguments: true,
+      }),
+    );
+    const agentCall = async (tool: string, args: Record<string, unknown>) => {
+      const response = await call(
+        "POST",
+        "/api/mcp",
+        real.cookie,
+        {
+          jsonrpc: "2.0",
+          id: tool,
+          method: "tools/call",
+          params: {
+            name: tool,
+            arguments: args,
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": modernVersion,
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                name: "Margot's agent",
+                version: `quillfeather-${tag}`,
+              },
+            },
+          },
+        },
+        {
+          accept: "application/json, text/event-stream",
+          "user-agent": person.ua,
+          "mcp-protocol-version": modernVersion,
+          "mcp-method": "tools/call",
+          "mcp-name": tool,
+        },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+    };
+    await agentCall("get_my_account", {});
+    await agentCall("get_my_subscription", { note: person.words });
+    await agentCall("get_form", { formId: form.id, note: person.words });
+    await mcpAnalytics.idle();
+    const agentSessions = await ok<{
+      sessions: { key: string; user: { id: string } | null }[];
+    }>(await call("GET", "/api/admin/mcp-analytics/sessions", admin.cookie));
+    const agentSession = agentSessions.sessions.find(
+      (session) => session.user?.id === real.id,
+    )?.key;
+    assert.ok(agentSession, "their agent's calls make a session");
+
     /* Every route a viewer can read ------------------------------------- */
 
     const handbook = await ok<unknown>(
@@ -1087,6 +1202,10 @@ test("the read-only demo login never shows a real person", {
         downloadId: ids.download,
         enquiryId: ids.enquiry,
         recipe: "weekly-report",
+        // Their agent's: a tool it called (what came back is theirs), and
+        // its session.
+        name: "get_my_account",
+        key: agentSession,
         courseId: ids.course,
         importId: ids.courseImport,
         // A page's draft beside its live copy: the site's own words.
@@ -1170,6 +1289,19 @@ test("the read-only demo login never shows a real person", {
         );
         sweep(`GET ${path}?q=${q} (${response.status})`, await response.text());
       }
+    // Their agent's calls from every side: each tool it called, its
+    // sessions by tool, and the usage filtered to its own name, which
+    // matches nothing for a viewer (it would confirm the caller).
+    for (const path of [
+      "/api/admin/mcp-analytics/tools/get_my_subscription?range=24h",
+      "/api/admin/mcp-analytics/tools/get_form?range=24h",
+      "/api/admin/mcp-analytics/sessions?tool=get_my_account",
+      `/api/admin/mcp-analytics/usage?range=24h&harness=${encodeURIComponent("Other (Margot's agent)")}`,
+    ]) {
+      const response = await call("GET", path, viewer.cookie);
+      assert.equal(response.status, 200, `${path} answered the viewer`);
+      sweep(`GET ${path}`, await response.text());
+    }
     // The feedback form's answers and scores.
     for (const path of [
       `/api/admin/forms/${feedback.id}/submissions`,
@@ -1202,11 +1334,18 @@ test("the read-only demo login never shows a real person", {
     // Every GET it has, read from `auth.api` so a new one is swept too. Its
     // organisation reads hold a workspace's members and invitations; the
     // viewer is an admin of the shared one, its active workspace.
-    await wrote(
-      await call("POST", "/api/auth/organization/set-active", viewer.cookie, {
-        organizationId: ids.sharedOrg,
-      }),
+    // Choosing it is a write the viewer may make, and it answers with the
+    // workspace.
+    const activated = await call(
+      "POST",
+      "/api/auth/organization/set-active",
+      viewer.cookie,
+      { organizationId: ids.sharedOrg },
     );
+    const activatedText = await activated.text();
+    assert.equal(activated.status, 200, activatedText);
+    sweep("POST /api/auth/organization/set-active", activatedText);
+    assert.equal(JSON.parse(activatedText).id, ids.sharedOrg);
     const authQuery: Record<string, string> = {
       "/organization/get-full-organization": `organizationId=${ids.sharedOrg}`,
       "/organization/get-organization": `organizationId=${ids.sharedOrg}`,
@@ -1373,8 +1512,21 @@ test("the read-only demo login never shows a real person", {
       "/api/community/feed",
       "/api/community/posts/:postId",
       "/api/organizations/:organizationId/audit",
+      "/api/admin/mcp-analytics/usage",
+      "/api/admin/mcp-analytics/tools/:name",
+      "/api/admin/mcp-analytics/sessions",
+      "/api/admin/mcp-analytics/sessions/:key",
     ])
       assert.equal(answered.get(path), 200, `${path} answered the viewer`);
+    // And the agent tool that reads the same numbers.
+    assert.ok(
+      tools.some((tool) => tool.name === "get_mcp_usage"),
+      "a viewer may read MCP usage",
+    );
+    assert.ok(
+      !unanswered.some((each) => each.startsWith("get_mcp_usage ")),
+      "get_mcp_usage answered the viewer",
+    );
 
     // Better Auth's reads that hold people answered, so none was skipped.
     for (const path of [
@@ -1400,6 +1552,42 @@ test("the read-only demo login never shows a real person", {
     const mine = sent.find((each) => each.email === viewer.email);
     assert.ok(mine, "the viewer sees its own invitation");
     assert.equal(mine.organizationName, "M. Q. S.");
+    // The demo's own audit tour reads whole, even with no target id.
+    type Entry = {
+      id: string;
+      targetId: string | null;
+      actorEmail: string | null;
+      targetLabel: string | null;
+      details: Record<string, unknown> | null;
+    };
+    const tour = await ok<{ entries: Entry[] }>(
+      await call(
+        "GET",
+        `/api/organizations/${ids.sharedOrg}/audit`,
+        viewer.cookie,
+      ),
+    );
+    const toured = tour.entries.find((entry) => entry.id === ids.sampleAudit);
+    assert.ok(toured, "the sample tour is in the workspace's audit");
+    assert.equal(toured.actorEmail, `priya.${tag}@northwind.example`);
+    assert.equal(toured.targetLabel, `lena.${tag}@northwind.example`);
+    assert.deepEqual(toured.details, {
+      role: "member",
+      email: `lena.${tag}@northwind.example`,
+    });
+    // An impersonation's one-word reason is a person's words, not a code.
+    const impersonations = await ok<{ entries: Entry[] }>(
+      await call(
+        "GET",
+        "/api/admin/audit?action=user.impersonation_started",
+        viewer.cookie,
+      ),
+    );
+    const impersonation = impersonations.entries.find(
+      (entry) => entry.targetId === real.id,
+    );
+    assert.ok(impersonation, "the impersonation is in the audit log");
+    assert.equal(impersonation.details?.reason, hiddenInDemo);
 
     /* Filters on a real person ------------------------------------------- */
 
@@ -1547,6 +1735,11 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/audit?targetId=${encodeURIComponent(person.email)}`,
       `/api/auth/organization/list-members?organizationId=${ids.sharedOrg}`,
       `/api/auth/organization/list-invitations?organizationId=${ids.sharedOrg}`,
+      "/api/admin/mcp-analytics/sessions",
+      `/api/admin/mcp-analytics/sessions/${encodeURIComponent(agentSession)}`,
+      "/api/admin/mcp-analytics/tools/get_my_account?range=24h",
+      "/api/admin/mcp-analytics/tools/get_my_subscription?range=24h",
+      "/api/admin/mcp-analytics/usage?range=24h",
     ]) {
       // A workspace's audit and members are its own: the person owns it.
       const response = await call(
@@ -1561,6 +1754,16 @@ test("the read-only demo login never shows a real person", {
       assert.equal(response.status, 200, `${path}: ${text}`);
       assert.ok(found(text).length > 0, `an admin sees the person at ${path}`);
     }
+    // Their own workspace, chosen by them, reads whole.
+    const chosen = await call(
+      "POST",
+      "/api/auth/organization/set-active",
+      real.cookie,
+      { organizationId: ids.org },
+    );
+    const chosenText = await chosen.text();
+    assert.equal(chosen.status, 200, chosenText);
+    assert.ok(chosenText.includes("Quillfeather Studio"));
     const students = await call(
       "GET",
       `/api/admin/courses/${ids.course}/students`,
@@ -1677,9 +1880,28 @@ test("the read-only demo login never shows a real person", {
       .delete(schema.agentToolProposals)
       .where(eq(schema.agentToolProposals.id, ids.proposal))
       .catch(() => {});
+    // And every call the sweep's accounts made, over MCP or as a tool.
+    await mcpAnalytics.idle().catch(() => {});
     await db
       .delete(schema.agentToolCalls)
-      .where(eq(schema.agentToolCalls.id, ids.toolCall))
+      .where(
+        or(
+          eq(schema.agentToolCalls.id, ids.toolCall),
+          users.length
+            ? inArray(schema.agentToolCalls.userId, users)
+            : undefined,
+          users.length
+            ? inArray(
+                schema.agentToolCalls.callerKey,
+                users.map((id) => `u:${id}`),
+              )
+            : undefined,
+        ),
+      )
+      .catch(() => {});
+    await db
+      .delete(schema.mcpAnalyticsSettings)
+      .where(eq(schema.mcpAnalyticsSettings.id, "mcp"))
       .catch(() => {});
     await db
       .delete(schema.automationRuns)

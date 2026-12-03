@@ -8,8 +8,9 @@
   "Hidden in the demo". Addresses, phone numbers, IP addresses and browsers aren't shown.
 - That covers users, organisations, subscribers, enquiries, form answers, orders, students
   (imported ones too), affiliates and payouts, the community, page comments, the audit log, alerts, webhook
-  deliveries, automation and hook runs, the agent log and proposals, and the agent tools and MCP
-  server the demo account can use.
+  deliveries, automation and hook runs, the agent log and proposals, Agents → Analytics (who
+  called, what their agent sent and got back, and the names agents gave themselves), and the agent
+  tools and MCP server the demo account can use.
 - Counts, dates, statuses and amounts stay, so every screen still reads as real, and the demo's
   own sample people read in full.
 - That includes what the audit log keeps about a change (a ban reason, a note, a token's or a

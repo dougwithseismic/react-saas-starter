@@ -13,6 +13,7 @@ import {
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -102,7 +103,25 @@ export function membersRoutes(
           await viewers.of(c),
           c.get("session"),
         );
-        return c.json(home, 200);
+        // The shared demo login's workspace, if it isn't the demo's own,
+        // is someone's (PRD 114): by its initials.
+        const privacy = privacyOf(c);
+        const workspace = home.membership?.organization;
+        if (!home.membership || !workspace || !privacy.masks)
+          return c.json(home, 200);
+        return c.json(
+          {
+            ...home,
+            membership: {
+              ...home.membership,
+              organization: {
+                ...workspace,
+                name: privacy.name(workspace.name, workspace.id),
+              },
+            },
+          },
+          200,
+        );
       },
     )
     .openapi(

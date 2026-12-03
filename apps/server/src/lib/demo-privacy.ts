@@ -16,6 +16,7 @@ import { isReadOnly, isSampleData, sampleDataPrefix } from "@repo/contracts";
 import { type SQL, type SQLWrapper, sql } from "@repo/db";
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv } from "./context.js";
+import { isKnownCode } from "./demo-codes.js";
 
 /** What a viewer reads in place of free text a real person wrote. */
 export const hiddenInDemo = "Hidden in the demo";
@@ -52,6 +53,8 @@ const emailPattern =
 
 /** Text with every email address in it masked. */
 export function maskEmailsIn(value: string): string {
+  // The pattern is slow on a long run without an "@": skip it then.
+  if (!value.includes("@")) return value;
   return value.replace(emailPattern, (found) => maskEmail(found));
 }
 
@@ -129,6 +132,9 @@ const personKeys = new Set([
   "affiliate",
   "organization",
   "organisation",
+  // A person's workspaces (get_my_account): often named for them.
+  "organizations",
+  "organisations",
   "shippingAddress",
   "billingAddress",
   "address",
@@ -156,58 +162,31 @@ const personKeys = new Set([
   "actors",
 ]);
 
-// Keys whose value is a code from a fixed list (a status, a role, a reason
-// code like "hard_bounce"): a code-like value reads whole wherever it is,
-// even under a key that otherwise holds free text ("reason", "state").
-const enumKeys = new Set([
-  "reason",
-  "state",
-  "status",
-  "kind",
-  "type",
-  "action",
-  "plan",
-  "role",
-  "source",
-  "event",
-  "method",
-  "channel",
-  "mode",
-  "visibility",
-  "interval",
-  "currency",
-  "locale",
-  "language",
-  "provider",
-  "platform",
-  "template",
-  "trigger",
-  "outcome",
-  "scope",
-  "category",
-  "format",
-  // A role change's roles.
-  "from",
-  "to",
-]);
-/** A code from a fixed list: lower case, no spaces, short. */
-const codeLike = /^[a-z0-9_.:-]{1,40}$/;
-const enumValue = (key: string | null, value: unknown) =>
-  key !== null &&
-  enumKeys.has(key) &&
-  typeof value === "string" &&
-  codeLike.test(value);
-// A key holding a record's id (`id`, `pageId`, `tokenIds`).
+// A code the product names under that key (`reason: "hard_bounce"`, a
+// status, a role) reads whole wherever it is, even under a key that
+// otherwise holds free text; anything else under it doesn't.
+const enumValue = isKnownCode;
+// A key holding a record's id (`id`, `pageId`, `tokenIds`), and what an id
+// looks like: no spaces or dots, with letters and digits (or long and
+// random), so a name, a handle or a phone number under one isn't an id.
 const idKey = /^id$|Ids?$|_id$/;
+const idShaped = (value: string) =>
+  /^[A-Za-z0-9_-]{8,128}$/.test(value) &&
+  ((/\d/.test(value) && /[A-Za-z]/.test(value)) ||
+    value.length >= 24 ||
+    isSampleData(value));
+// A phone number kept as a number.
+const phoneKey = /phone|mobile|^tel$|telephone/i;
 const wholeEmail = new RegExp(`^${emailPattern.source}$`, "u");
 const anyEmail = new RegExp(emailPattern.source, "u");
 
 /**
  * An allowlist walk, for JSON whose keys nobody controls (an audit entry's
- * details, summarised from a request body): numbers, booleans and ids
- * pass, an email is masked, a name becomes initials, a code under a key
- * that holds codes passes, and every other string reads "Hidden in the
- * demo". Unlike `scrubbed`, a key it doesn't know is hidden, not shown.
+ * details, summarised from a request body): numbers (but a phone number),
+ * booleans and id-shaped ids pass, an email is masked, a name becomes
+ * initials, a code the product names under that key passes, and every
+ * other string reads "Hidden in the demo". Unlike `scrubbed`, a key it
+ * doesn't know is hidden, not shown.
  */
 function allowed(value: unknown, key: string | null): unknown {
   if (Array.isArray(value)) return value.map((item) => allowed(item, key));
@@ -218,10 +197,19 @@ function allowed(value: unknown, key: string | null): unknown {
         allowed(item, field),
       ]),
     );
+  if (
+    typeof value === "number" &&
+    key !== null &&
+    (hiddenKeys.has(key) || phoneKey.test(key))
+  )
+    return hiddenInDemo;
   if (typeof value !== "string" || value === "") return value;
-  if (wholeEmail.test(value.trim())) return maskEmail(value.trim());
-  if (anyEmail.test(value)) return hiddenInDemo;
-  if (key !== null && idKey.test(key)) return value;
+  if (value.includes("@")) {
+    if (wholeEmail.test(value.trim())) return maskEmail(value.trim());
+    if (anyEmail.test(value)) return hiddenInDemo;
+  }
+  if (key !== null && idKey.test(key))
+    return idShaped(value) ? value : hiddenInDemo;
   if (key !== null && nameKeys.has(key)) return initials(value);
   if (enumValue(key, value)) return value;
   return hiddenInDemo;
@@ -232,6 +220,8 @@ type Walk = {
   text: boolean;
   /** A row with this id shows whole: the demo's own, or the caller's. */
   shows: (id: string) => boolean;
+  /** Inside a sample record, where what has no id of its own is sample too. */
+  sample?: boolean;
 };
 
 // Who did something, as a plain string beside the record ("Published by").
@@ -279,15 +269,31 @@ function whoMasked(value: unknown, key: string | null, walk: Walk): unknown {
 }
 
 function scrubbed(value: unknown, key: string | null, walk: Walk): unknown {
-  if (typeof value === "string") return maskEmailsIn(value);
+  if (typeof value === "string")
+    return walk.sample ? value : maskEmailsIn(value);
   if (Array.isArray(value))
     return value.map((item) => scrubbed(item, key, walk));
   if (!value || typeof value !== "object") return value;
   const record = value as Record<string, unknown>;
-  // A record of the demo's own (or the caller's) keeps its own fields, but
-  // not what's nested in it: a sample order's customer is still masked if
-  // they're real.
-  const own = typeof record.id === "string" && walk.shows(record.id);
+  const id = typeof record.id === "string" ? record.id : null;
+  // A sample record reads whole, and so does what's in it without an id of
+  // its own (a submission's answers, an order's customer). A record in it
+  // with its own real id (a real reply on a sample post) is still masked.
+  if (id === null ? walk.sample : isSampleData(id)) {
+    const inner = { ...walk, sample: true };
+    return Object.fromEntries(
+      Object.entries(record).map(([field, item]) => [
+        field,
+        item !== null && typeof item === "object"
+          ? scrubbed(item, field, inner)
+          : item,
+      ]),
+    );
+  }
+  if (walk.sample) walk = { ...walk, sample: false };
+  // The caller's own record keeps its own fields, but not what's nested
+  // in it.
+  const own = id !== null && walk.shows(id);
   const person = (key !== null && personKeys.has(key)) || "email" in record;
   const out: Record<string, unknown> = {};
   for (const [field, item] of Object.entries(record)) {
@@ -295,6 +301,9 @@ function scrubbed(value: unknown, key: string | null, walk: Walk): unknown {
     else if (droppedKeys.has(field)) out[field] = null;
     else if (person && imageKeys.has(field) && typeof item === "string")
       out[field] = null;
+    // A workspace's slug is its name ("margots-team").
+    else if (person && field === "slug" && typeof item === "string")
+      out[field] = maskEmail(item);
     else if (
       walk.text &&
       hiddenKeys.has(field) &&

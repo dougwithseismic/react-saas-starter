@@ -136,22 +136,30 @@ addresses, browsers and real people's avatars. Each call passes the row's ids (i
 person's). A row whose id starts `sample_` (`isSampleData`), or the viewer's own account, reads
 in full, so the demo seed still looks alive. A row is sample only by its own id, never by its
 container's: an answer to a sample form, a delivery to a sample endpoint, a reply on a sample
-post or a real member inside a sample record are still masked. The web app asks the same
+post or a real member inside a sample record are still masked. What a sample record holds without
+an id of its own (a sample submission's answers, a sample order's customer) reads whole with it,
+and so does an audit entry the seed wrote (a `sample_audit_…` id). The web app asks the same
 question with `readsWhole(user, id)` from `@repo/contracts`. Counts, dates, statuses and amounts
 always stay. Everyone else gets `fullView`, which changes nothing. Where walking a DTO by hand is
 a chore, `maskedJson(transform)` masks a route's JSON after its handler. `privacy.who(body)`
 masks only who did what, `privacy.people(body)` every email and person's name, and
-`privacy.scrub(body)` those plus free text and addresses (a code like `hard_bounce` or `active`
-under `reason`, `state` or `status` stays). JSON whose keys nobody controls, an audit entry's
-details, goes through `privacy.details(body)`, an allowlist: numbers, booleans, ids and codes
-under known keys stay, an email is masked, a name becomes initials, and every other string reads
-"Hidden in the demo". Register `maskedJson` on the exact path: middleware on a sub-app runs for
+`privacy.scrub(body)` those plus free text and addresses (a code the product names, like
+`hard_bounce` under `reason`, stays). A person's workspaces in a result (under `organisations`)
+read by their initials with a masked slug, since a workspace is often named for its owner. JSON
+whose keys nobody controls, an audit entry's details, goes through `privacy.details(body)`, an
+allowlist: booleans and numbers stay (not a number under a phone key), an email is masked, a name
+becomes initials, a value under an id key (`id`, `…Id`, `…Ids`, `…_id`) stays only if it looks
+like an id, and a code stays only if the product names it under that key. `isKnownCode(key,
+value)` in `lib/demo-codes.ts` reads those from every enum and literal in `@repo/contracts`'
+schemas, by field name, plus the roles under `role`, `from` and `to`, so `reason: "hard_bounce"`
+stays and `reason: "jo"` (an impersonation's one-word reason) doesn't. Every other string
+reads "Hidden in the demo". Register `maskedJson` on the exact path: middleware on a sub-app runs for
 its siblings too. What a viewer sees:
 
 | Where | Masked for a viewer |
 | --- | --- |
 | Users, organisations, subscriptions, a user's detail (`admin/service.ts`) | names to initials, emails and organisation slugs masked, ban reasons hidden, sessions without address or browser |
-| Audit log and workspace audit (`audit/service.ts`) | actors' emails and an address used as a target's id (a suppression's) masked, a person's or workspace's label to initials, details through the allowlist, address and browser dropped. Filtering by a target or actor that isn't sample matches nothing, so the count can't confirm an address, and the "Everything done to this" links only show for sample rows |
+| Audit log and workspace audit (`audit/service.ts`) | actors' emails and an address used as a target's id (a suppression's) masked, a person's or workspace's label to initials, details through the allowlist, address and browser dropped. An entry on a content target (a page, form, component, product and the like) made in the admin panel, with no workspace, keeps its details, with only emails and people's names masked; a buyer's agent-tool entry carries their workspace, so it goes through the allowlist. A seed-written entry (`sample_audit_…`) reads whole. Filtering by a target or actor that isn't sample matches nothing, so the count can't confirm an address, and the "Everything done to this" links only show for sample rows |
 | Affiliates (`affiliates/privacy.ts`) | affiliates' and customers' names, emails, sites, pitches and payout references masked, invite links without their token; payout details refused (403) |
 | Alerts (`alerts/service.ts`) | the applicant in "… applied to be an affiliate" to initials, emails in titles masked |
 | Subscribers and enquiries (`audience/service.ts`), launch-list and download requests too | emails masked; an enquiry's sender and company to initials, message and site hidden; emails in the first page and UTM tags masked |
@@ -166,9 +174,11 @@ its siblings too. What a viewer sees:
 | Media library and `list_media` (`media/service.ts`) | only the site's files: an admin's or the seed's uploads. Members' uploads (a community post's picture) are left out of the list and its counts, and their detail answers 404 |
 | Webhook deliveries (`webhooks/service.ts`) | event, status, timing and response codes stay; payload, response and error read "Hidden in the demo" |
 | Automation runs, hook runs and guard runs | emails and names in outputs and messages masked |
-| Agent call log and proposals (`agent-tools/routes.ts`, `agent-tools/privacy.ts`) | callers and deciders to initials, inputs and results scrubbed |
+| Agent call log and proposals (`agent-tools/routes.ts`, `agent-tools/privacy.ts`) | callers and deciders to initials, a client's own harness name (`Other (…)`) to its initials, inputs and results scrubbed |
+| Agents → Analytics and `get_mcp_usage` (`mcp-analytics/privacy.ts`, PRD 113) | a signed-in caller to initials with their email masked; kept arguments and responses, and error messages (which can repeat the input), hidden. A harness this app names (Claude Code, Cursor, …) reads whole; a client's own name reads `Other (<initials>)`, and a version only when it looks like one. Filtering by a client's own name matches nothing. Counts, timings, error types, tool names and argument key names stay (113A keeps them only when they look like identifiers). The seed's calls (`sample_` ids) and sample callers read whole |
+| Member home (`members/routes.ts`) | the workspace a membership is billed to, if it isn't the demo's, by its initials |
 | Signed-in devices (Better Auth's `/api/auth/list-sessions`, `readOnlySessions`) | only the session the viewer is using |
-| Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample |
+| Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample. Choosing the active workspace (`POST /api/auth/organization/set-active`), a write a viewer may make, answers with the workspace, so it's masked too |
 
 A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `sampleRow(column)`
 in the `where`), so typing a real address confirms nothing. Every export, every `.csv` and a

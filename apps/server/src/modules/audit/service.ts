@@ -11,6 +11,7 @@ import {
   communityExcerpt,
   type DesignTaskPreset,
   designTaskPresetLabels,
+  isSampleData,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -494,15 +495,46 @@ export function createAudit(
     "enquiry",
     "suppression",
   ]);
+  // Site content only an admin changes: its details are the content (a
+  // page's slug, a space's name, a redirect's paths), which a viewer reads
+  // anyway. Every rule that anyone may trigger targets a person instead.
+  const contentTargets = new Set<string>([
+    "page",
+    "component",
+    "experiment",
+    "answer",
+    "author",
+    "topic",
+    "glossary_term",
+    "webhook",
+    "form",
+    "media",
+    "automation",
+    "product",
+    "category",
+    "course",
+    "lesson",
+    "cohort",
+    "discount",
+    "download",
+    "newsletter_post",
+    "feed",
+    "community_space",
+    "community_group",
+    "affiliate_group",
+  ] satisfies AuditTargetType[]);
   /**
    * An entry as a read-only account sees it (PRD 114): the actor's email,
    * the target's id (a suppression's is its address) and label, and the
-   * address and browser masked, unless the target is the demo seed's (or
-   * the viewer's own). Its details, summarised from whatever the request
-   * sent, keep only ids, numbers, codes and masked emails and names.
+   * address and browser masked, unless the entry or its target is the demo
+   * seed's (or the viewer's own). Its details, summarised from whatever the
+   * request sent, keep only ids, numbers, codes and masked emails and
+   * names, but an admin's change to site content keeps its content, with
+   * only emails and people's names masked.
    */
   function shown<
     E extends {
+      id: string;
       actorId: string | null;
       actorEmail: string;
       targetType: string | null;
@@ -514,7 +546,8 @@ export function createAudit(
       organizationId?: string | null;
     },
   >(entry: E, privacy: Privacy): E {
-    if (!privacy.masks) return entry;
+    // The demo seed's own entries (its audit tour) read whole.
+    if (!privacy.masks || isSampleData(entry.id)) return entry;
     // Sample by the target itself, not the workspace it's in.
     const target = entry.targetId;
     const label = entry.targetLabel;
@@ -530,7 +563,12 @@ export function createAudit(
           : personTargets.has(entry.targetType ?? "")
             ? privacy.name(label, target)
             : privacy.emailsIn(label, target),
-      details: privacy.details(entry.details, target),
+      // An admin's content change, not one in a workspace (a buyer's
+      // agent tool writes there).
+      details:
+        contentTargets.has(entry.targetType ?? "") && !entry.organizationId
+          ? privacy.people(entry.details, target)
+          : privacy.details(entry.details, target),
       ipAddress: privacy.drop(entry.ipAddress, entry.actorId),
       userAgent: privacy.drop(entry.userAgent, entry.actorId),
     };

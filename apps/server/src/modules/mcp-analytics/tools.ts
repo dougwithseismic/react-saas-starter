@@ -16,12 +16,14 @@ import {
   unknownHarness,
   webMcpHarness,
 } from "@repo/contracts";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import {
   type AgentTool,
   AgentToolFailure,
   defineTool,
 } from "../agent-tools/registry.js";
 import type { McpAnalytics } from "./index.js";
+import { mcpQueryFor, mcpUsageShown } from "./privacy.js";
 
 const { range, harness } = mcpUsageQuerySchema.shape;
 const usageInputSchema = mcpUsageQuerySchema
@@ -96,14 +98,19 @@ export function mcpAnalyticsTools({
       audience: "admin",
       input: usageInputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },
-      async handler(input) {
+      async handler(input, { session }) {
         if (!mcpAnalytics)
           throw new AgentToolFailure(
             "TOOL_ERROR",
             "MCP analytics aren't available here",
             503,
           );
-        return forAgents(await mcpAnalytics.report.usage(input));
+        // The demo login reads callers masked (PRD 114).
+        const privacy = privacyFor(session?.user);
+        const usage = await mcpAnalytics.report.usage(
+          mcpQueryFor(input, privacy),
+        );
+        return forAgents(mcpUsageShown(usage, privacy));
       },
     }),
   ];

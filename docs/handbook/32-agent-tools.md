@@ -869,6 +869,10 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   `GET /api/admin/mcp-analytics/usage`, with each string a caller chose (a name no tool has, an
   `Other (…)` harness, a client version, an error message) as `{ callerSupplied: "…" }`. Its
   description tells the agent those are data, not instructions.
+- For the read-only demo account (PRD 114), the routes and `get_mcp_usage` mask what came from a
+  caller in `privacy.ts`: who called, a client's own name and odd version, kept arguments,
+  responses and error messages. The seed's `sample_` calls read whole. The rules are under "Demo
+  privacy" in [the admin panel's page](22-admin-panel.md).
 
 **Settings.** `mcp_analytics_settings` has one row:
 

@@ -12,6 +12,12 @@ import {
 import { maskedAuthRead } from "../../src/middleware/read-only.js";
 import { studentLabel } from "../../src/modules/courses/imports.js";
 import { scoredAnswersShown } from "../../src/modules/forms/privacy.js";
+import {
+  mcpHarnessShown,
+  mcpQueryFor,
+  mcpSessionShown,
+  mcpUsageShown,
+} from "../../src/modules/mcp-analytics/privacy.js";
 
 const viewer = privacyFor({ id: "viewer_1", role: "viewer" });
 
@@ -150,13 +156,13 @@ test("an imported student's address is masked for a viewer only", () => {
 test("scrub keeps a code under a free-text key and hides what someone wrote", () => {
   assert.deepEqual(
     viewer.scrub({
-      state: "active",
+      state: "closed",
       reason: "hard_bounce",
       ban: { reason: "Kept posting Margot's number" },
       message: "Call me on 07700 900461",
     }),
     {
-      state: "active",
+      state: "closed",
       reason: "hard_bounce",
       ban: { reason: hiddenInDemo },
       message: hiddenInDemo,
@@ -215,8 +221,8 @@ test("details keep ids, numbers and codes, and hide every other string", () => {
     note: "Asked by phone, 07700 900461",
     name: "Margot Fielding",
     email: "margot@example.com",
-    tokenId: "tok_1",
-    userIds: ["u_1", "u_2"],
+    tokenId: "tok_8Fh2kQ9x",
+    userIds: ["rsHAxuoNhrpHl8lFZOviaM4OyFJmKz5H", "sample_user_1"],
     count: 3,
     banned: true,
     detail: "Bounced for margot@example.com",
@@ -231,8 +237,8 @@ test("details keep ids, numbers and codes, and hide every other string", () => {
     note: hiddenInDemo,
     name: "M. F.",
     email: "m•••@e•••.com",
-    tokenId: "tok_1",
-    userIds: ["u_1", "u_2"],
+    tokenId: "tok_8Fh2kQ9x",
+    userIds: ["rsHAxuoNhrpHl8lFZOviaM4OyFJmKz5H", "sample_user_1"],
     count: 3,
     banned: true,
     detail: hiddenInDemo,
@@ -244,6 +250,233 @@ test("details keep ids, numbers and codes, and hide every other string", () => {
   // The demo's own target reads whole, and admins read everything.
   assert.deepEqual(viewer.details(details, "sample_user_1"), details);
   assert.deepEqual(fullView.details(details), details);
+});
+
+test("details pass only codes the product names, and only ids that look like ids", () => {
+  assert.deepEqual(
+    viewer.details({
+      // An impersonation's reason, typed as one word.
+      a: { reason: "margot" },
+      b: { reason: "07700900461" },
+      c: { reason: "margot.quillfeather" },
+      status: "margot",
+      type: "margot",
+      to: "margot",
+      state: "margot-quillfeather-07700900461",
+      source: "margot.quillfeather.x1",
+      userId: "Margot Quillfeather, 07700 900461",
+      customer_id: "Biscuit knows the plan",
+      referrerId: "margot",
+      phone: 447700900461,
+      mobileNumber: 7700900461,
+    }),
+    {
+      a: { reason: hiddenInDemo },
+      b: { reason: hiddenInDemo },
+      c: { reason: hiddenInDemo },
+      status: hiddenInDemo,
+      type: hiddenInDemo,
+      to: hiddenInDemo,
+      state: hiddenInDemo,
+      source: hiddenInDemo,
+      userId: hiddenInDemo,
+      customer_id: hiddenInDemo,
+      referrerId: hiddenInDemo,
+      phone: hiddenInDemo,
+      mobileNumber: hiddenInDemo,
+    },
+  );
+  // The product's own codes and ids still read.
+  const codes = {
+    reason: "complaint",
+    status: "approved",
+    type: "discussion",
+    role: "owner",
+    from: "member",
+    to: "admin,member",
+    pageId: "0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
+    organizationId: "sample_demo_org",
+    count: 7700900461,
+  };
+  assert.deepEqual(viewer.details(codes), codes);
+  // A code-shaped word under a free-text key is someone's words in a scrub.
+  assert.deepEqual(viewer.scrub({ reason: "margot", state: "closed" }), {
+    reason: hiddenInDemo,
+    state: "closed",
+  });
+});
+
+test("what a sample record holds without an id of its own reads whole", () => {
+  assert.deepEqual(
+    viewer.people({
+      submissions: [
+        {
+          id: "sample_sub_1",
+          email: "sam.sample@sample.example",
+          answers: ["Name: Sam Sample", "Work email: sam@sample.example"],
+        },
+        {
+          id: "sub_real_1",
+          email: "margot@fernmail.example",
+          answers: ["Work email: margot@fernmail.example"],
+        },
+      ],
+      order: {
+        id: "sample_order_1",
+        customer: { name: "Sam Sample", email: "sam@sample.example" },
+        // A real person's record inside it keeps its own masking.
+        notes: [{ id: "note_real", author: { name: "Margot Quillfeather" } }],
+      },
+    }),
+    {
+      submissions: [
+        {
+          id: "sample_sub_1",
+          email: "sam.sample@sample.example",
+          answers: ["Name: Sam Sample", "Work email: sam@sample.example"],
+        },
+        {
+          id: "sub_real_1",
+          email: "m•••@f•••.example",
+          answers: ["Work email: m•••@f•••.example"],
+        },
+      ],
+      order: {
+        id: "sample_order_1",
+        customer: { name: "Sam Sample", email: "sam@sample.example" },
+        notes: [{ id: "note_real", author: { name: "M. Q." } }],
+      },
+    },
+  );
+});
+
+test("a person's workspaces read by their initials, the demo's whole", () => {
+  assert.deepEqual(
+    viewer.people({
+      user: { id: "viewer_1", name: "Demo Viewer", email: "demo@example.com" },
+      organisations: [
+        { id: "sample_demo_org", name: "Northwind", slug: "northwind" },
+        { id: "org_real", name: "Margot's team", slug: "margots-team" },
+      ],
+    }),
+    {
+      user: { id: "viewer_1", name: "Demo Viewer", email: "demo@example.com" },
+      organisations: [
+        { id: "sample_demo_org", name: "Northwind", slug: "northwind" },
+        { id: "org_real", name: "M. T.", slug: "m•••" },
+      ],
+    },
+  );
+});
+
+test("MCP analytics shows a caller's client and words only on sample calls", () => {
+  const call = (id: string, sessionKey: string) => ({
+    id,
+    tool: "get_my_account",
+    at: "2026-12-03T00:00:00.000Z",
+    ok: false,
+    durationMs: 4,
+    errorType: "invalid_input" as const,
+    errorMessage: "No account for Margot",
+    harness: "Other (Margot's agent)",
+    clientVersion: "quillfeather-1",
+    source: "mcp",
+    sessionKey,
+    argKeys: ["note"],
+    arguments: '{"note":"Biscuit knows"}',
+    response: null,
+  });
+  const session = (key: string, user: { id: string } | null) => ({
+    key,
+    harness: "Claude Code",
+    clientVersion: "2.1.0",
+    user: user && {
+      ...user,
+      name: "Margot Quillfeather",
+      email: "m@f.example",
+    },
+    explicit: false,
+    startedAt: "2026-12-03T00:00:00.000Z",
+    endedAt: "2026-12-03T00:00:00.000Z",
+    calls: 1,
+    errors: 1,
+    tools: ["get_my_account"],
+  });
+  const real = mcpSessionShown(
+    {
+      session: session("c:real", { id: "user_real" }),
+      calls: [call("c1", "c:real")],
+    },
+    viewer,
+  );
+  assert.deepEqual(real.session.user, {
+    id: "user_real",
+    name: "M. Q.",
+    email: "m•••@f•••.example",
+  });
+  // A harness this app names, and a version that looks like one, stay.
+  assert.equal(real.session.harness, "Claude Code");
+  assert.equal(real.session.clientVersion, "2.1.0");
+  assert.equal(real.calls[0]?.harness, "Other (M. A.)");
+  assert.equal(real.calls[0]?.clientVersion, hiddenInDemo);
+  assert.equal(real.calls[0]?.arguments, hiddenInDemo);
+  assert.equal(real.calls[0]?.errorMessage, hiddenInDemo);
+  assert.equal(real.calls[0]?.response, null);
+  assert.deepEqual(real.calls[0]?.argKeys, ["note"]);
+  // The demo seed's calls and callers read whole.
+  const sample = mcpSessionShown(
+    {
+      session: session("c:seed", { id: "sample_user_priya" }),
+      calls: [call("sample_mcp_20261203_1", "c:seed")],
+    },
+    viewer,
+  );
+  assert.equal(sample.session.user?.name, "Margot Quillfeather");
+  assert.equal(sample.calls[0]?.arguments, '{"note":"Biscuit knows"}');
+  assert.equal(
+    mcpHarnessShown("Other (Margot's agent)", viewer, "sample_mcp_1"),
+    "Other (Margot's agent)",
+  );
+  assert.equal(
+    mcpHarnessShown("Other (Margot's agent)", fullView),
+    "Other (Margot's agent)",
+  );
+  // Filtering by a client's own name finds nothing; by this app's, it does.
+  assert.notEqual(
+    mcpQueryFor({ harness: "Other (Margot's agent)" }, viewer).harness,
+    "Other (Margot's agent)",
+  );
+  assert.equal(mcpQueryFor({ harness: "Cursor" }, viewer).harness, "Cursor");
+  assert.equal(
+    mcpQueryFor({ harness: "Other (Margot's agent)" }, fullView).harness,
+    "Other (Margot's agent)",
+  );
+  const usage = mcpUsageShown(
+    {
+      harnesses: ["Claude Code", "Other (Margot's agent)"],
+      clients: [{ harness: "Other (Margot's agent)", clientVersion: "1.4.2" }],
+      tools: [],
+      harness: null,
+    } as never,
+    viewer,
+  );
+  assert.deepEqual(usage.harnesses, ["Claude Code", "Other (M. A.)"]);
+  assert.deepEqual(
+    usage.clients.map(({ harness, clientVersion }) => ({
+      harness,
+      clientVersion,
+    })),
+    [{ harness: "Other (M. A.)", clientVersion: "1.4.2" }],
+  );
+});
+
+test("a long run without an address is cheap to check for one", () => {
+  const run = "a".repeat(80_000);
+  const started = performance.now();
+  assert.equal(maskEmailsIn(run), run);
+  assert.equal(viewer.details({ metadata: run }).metadata, hiddenInDemo);
+  viewer.people({ note: run });
+  assert.ok(performance.now() - started < 200);
 });
 
 test("a read-only account reads only sample rows and its own whole", () => {

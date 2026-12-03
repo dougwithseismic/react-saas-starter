@@ -7,6 +7,8 @@ import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+// Requests whose JSON answer a read-only account gets masked.
+const answered = new Set(["GET", "POST"]);
 
 // Writes a read-only account may still make. None changes stored data:
 // signing in and out, choosing the active organisation (session state),
@@ -165,15 +167,17 @@ export function maskedAuthRead(
 }
 
 /**
- * Better Auth's organisation and admin reads for a read-only account
+ * Better Auth's organisation and admin answers for a read-only account
  * (PRD 114): its members, invitations and organisations hold real people.
  * Better Auth still answers and decides who may read what; this only masks
- * what comes back.
+ * what comes back. That covers the writes a read-only account may make
+ * here too (`allowed` above): choosing the active organisation answers
+ * with the organisation.
  */
 export function readOnlyAuthReads(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
     await next();
-    if (c.req.method !== "GET" || c.res.status !== 200) return;
+    if (!answered.has(c.req.method) || c.res.status !== 200) return;
     if (!c.res.headers.get("content-type")?.includes("application/json"))
       return;
     const session = await requestSession(c, auth);
