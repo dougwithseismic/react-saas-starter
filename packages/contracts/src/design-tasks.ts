@@ -18,7 +18,8 @@ import {
 
 /**
  * What an admin picks in Explore. `fix` is a note's (PRD 111): Fix with
- * agent makes it from the note, never Explore's form.
+ * agent makes it from the note, never Explore's form. `apply` is a code
+ * variant's Apply (part B): the agent makes it the baseline.
  */
 export const designTaskAskPresets = [
   "alternatives",
@@ -30,7 +31,11 @@ export const designTaskAskPresets = [
 ] as const;
 export type DesignTaskAskPreset = (typeof designTaskAskPresets)[number];
 
-export const designTaskPresets = [...designTaskAskPresets, "fix"] as const;
+export const designTaskPresets = [
+  ...designTaskAskPresets,
+  "fix",
+  "apply",
+] as const;
 export type DesignTaskPreset = (typeof designTaskPresets)[number];
 
 export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
@@ -41,6 +46,7 @@ export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
   states: "Show all states",
   feature: "Try a new feature",
   fix: "Fix a note",
+  apply: "Apply a variant",
 };
 
 /** The presets that work from an image the admin adds. */
@@ -139,6 +145,9 @@ export function codeVariantsFolder(file: string): string {
   return `${file.slice(0, slash + 1)}${base}.variants/`;
 }
 
+/** A code variant's slug, its file's name: `compact` in `compact.tsx`. */
+export const codeVariantSlugPattern = /^[a-z0-9][a-z0-9-]{0,59}$/;
+/** The slug, then `.tsx`. */
 const slugFile = /^[a-z0-9][a-z0-9-]{0,59}\.tsx$/;
 
 /** Why a code variant's path can't be attached for this component's file, or null. */
@@ -153,6 +162,49 @@ export function codeVariantPathIssue(
     return `Name each file <slug>.tsx in ${folder}: lower-case letters, digits and dashes`;
   return null;
 }
+
+/**
+ * A code variant file's repo-relative path, as the web app's frames take it
+ * (part B): `<folder>/<name>.variants/<slug>.tsx`, nothing that climbs out.
+ */
+export const codeVariantPathPattern =
+  /^(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_-]+\.variants\/[a-z0-9][a-z0-9-]{0,59}\.tsx$/;
+
+/** Inside a variants folder: an agent's draft, not the product's own code. */
+export const isVariantFile = (path: string) => /\.variants[\\/]/.test(path);
+
+/** A code variant's slug: `compact` for `…/button.variants/compact.tsx`. */
+export const codeVariantSlug = (path: string) =>
+  path.slice(path.lastIndexOf("/") + 1, -".tsx".length);
+
+/**
+ * Where Try a new feature's component may be written (part B): a UI kit
+ * component, or a feature's, outside the design workspace itself.
+ */
+export const newComponentRoots = [
+  "packages/ui/src/components/",
+  "apps/web/src/features/",
+] as const;
+
+const newComponentFile =
+  /^(?:[a-z0-9][a-z0-9-]*\/)*[a-z0-9][a-z0-9-]{0,59}\.tsx$/;
+
+/** Why a new component's path can't be attached to a task, or null. */
+export function newComponentPathIssue(path: string): string | null {
+  const root = newComponentRoots.find((each) => path.startsWith(each));
+  const rest = root ? path.slice(root.length) : "";
+  if (!root || rest.startsWith("design/"))
+    return `Write a new component in ${newComponentRoots.join(" or ")} (not features/design/)`;
+  if (/\.(?:workshop|test)\.tsx$/.test(rest) || !newComponentFile.test(rest))
+    return "Attach the component's own .tsx file (lower-case, dashes), not its workshop or a test";
+  if (root === newComponentRoots[0] && rest.includes("/"))
+    return `A UI kit component goes straight in ${root}`;
+  return null;
+}
+
+/** A new component's workshop file, beside it. */
+export const workshopFileOf = (path: string) =>
+  path.replace(/\.tsx$/, ".workshop.tsx");
 
 const width = z.number().int().min(240).max(2560);
 
@@ -247,8 +299,18 @@ export const designTaskSchema = z.object({
   screenshots: z.array(designTaskImageSchema),
   /** The draft variants the agent saved, by id, for a reusable component. */
   variants: z.array(z.string()),
-  /** The files it attached, for a code component. */
+  /**
+   * The files it attached: a code component's variants, or Try a new
+   * feature's new component.
+   */
   files: z.array(designTaskFileSchema),
+  /**
+   * Variant files an admin discarded (part B): the agent deletes them when
+   * it next picks the task up.
+   */
+  discarded: z.array(z.string()),
+  /** An Apply task's variant file: what the agent makes the baseline. */
+  applyFrom: z.string().nullable(),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -268,6 +330,33 @@ export const designTaskUpdateSchema = z.strictObject({
   status: z.enum(designTaskAdminStatuses),
 });
 export type DesignTaskUpdate = z.infer<typeof designTaskUpdateSchema>;
+
+/**
+ * Apply on a code variant (part B): a follow-up task for the agent to make
+ * the variant the baseline and remove the others.
+ */
+export const designTaskApplySchema = z.strictObject({
+  target: z
+    .string()
+    .regex(designTargetPattern, "Not a component's id")
+    .refine(
+      (target) => designTargetKind(target) !== "component",
+      "A reusable component's variant is applied in place",
+    ),
+  path: z.string().regex(codeVariantPathPattern, "Not a code variant's file"),
+  text: z.string().trim().max(designTaskLimits.text).default(""),
+});
+export type DesignTaskApply = z.input<typeof designTaskApplySchema>;
+
+/**
+ * Discard on a code variant an agent attached (part B), or Keep to take it
+ * back while the file is still there.
+ */
+export const designTaskFileChangeSchema = z.strictObject({
+  path: z.string().regex(codeVariantPathPattern, "Not a code variant's file"),
+  discarded: z.boolean(),
+});
+export type DesignTaskFileChange = z.infer<typeof designTaskFileChangeSchema>;
 
 /* The agent's side ---------------------------------------------------- */
 
@@ -322,7 +411,9 @@ export const saveComponentVariantsSchema = z
       .min(1)
       .max(designTaskLimits.files)
       .optional()
-      .describe("For a code component: the variant files you wrote"),
+      .describe(
+        "For a code component: the variant files you wrote. For a new component (no target): its .tsx file, with name its export",
+      ),
     baseUpdatedAt: z
       .string()
       .datetime({ offset: true })
@@ -368,6 +459,8 @@ function ask(task: Pick<DesignTask, "preset" | "count" | "targetName">) {
       return name ? `try a new feature in ${name}` : "make a new component";
     case "fix":
       return `fix what a note pinned on ${name} asks for`;
+    case "apply":
+      return `make a variant of ${name} its baseline`;
   }
 }
 
@@ -379,14 +472,38 @@ export function designTaskPrompt(
   task: Pick<
     DesignTask,
     "id" | "target" | "targetName" | "preset" | "count" | "text"
-  >,
+  > &
+    Partial<Pick<DesignTask, "applyFrom" | "discarded" | "files" | "status">>,
 ): string {
   const kind = task.target ? designTargetKind(task.target) : null;
+  const discarded = task.discarded ?? [];
+  const files = discarded.map((path) => `\`${path}\``).join(", ");
+  // A closed task comes back only for the files an admin discarded: its
+  // ask is over, so there's nothing to make.
+  if (task.status && !isOpenDesignTask(task.status) && discarded.length)
+    return [
+      `Design task ${task.id} in this site's admin (Design → Explore) is ${designTaskStatusLabels[task.status].toLowerCase()}, but the admin discarded ${discarded.length === 1 ? "a variant" : "variants"} it made: delete ${files} (and the folder, once it's empty), on your branch. Make nothing else for it.`,
+      `Then call update_design_task with taskId "${task.id}" and status done: the task stays ${designTaskStatusLabels[task.status].toLowerCase()}, and the files leave it.`,
+    ].join("\n\n");
   const lines = [
     `Design task ${task.id} in this site's admin (Design → Explore) asks you to ${ask(task)}.`,
-    `Call get_component_context with taskId "${task.id}": it returns the component, its states, the tokens and site styles, where it's used and screenshots.`,
   ];
-  if (task.preset === "fix") {
+  // What an admin threw away comes first: deleting it may be all that's
+  // left to do.
+  if (discarded.length)
+    lines.push(
+      `The admin discarded ${discarded.length === 1 ? "this variant" : "these variants"}: delete ${files} (and the folder, once it's empty). Make nothing in its place.`,
+    );
+  lines.push(
+    `Call get_component_context with taskId "${task.id}": it returns the component, its states, the tokens and site styles, where it's used and screenshots.`,
+  );
+  if (task.preset === "apply") {
+    const from = task.applyFrom ?? "the variant";
+    lines.push(
+      `Make \`${from}\` the baseline: move what it changes into the component's own file, keeping its exports, props and workshop states, then delete the whole variants folder (every variant in it). Do it on your branch; the admin ships it from there.`,
+    );
+    if (task.text) lines.push(`The admin adds: ${task.text}`);
+  } else if (task.preset === "fix") {
     if (task.text) lines.push(`The note says: ${task.text}`);
     lines.push(
       `Call list_annotations with taskId "${task.id}" for the element it's pinned on, at the state and width in view. When it's fixed, call mark_annotation_fixed with the note's id and a line on what you changed: a person reviews it and resolves the note.`,
@@ -396,9 +513,13 @@ export function designTaskPrompt(
     lines.push(
       `Save ${task.count === 1 ? "the variant" : `${task.count} variants`} with save_component_variants, each with a name, a one-line rationale (note) and overrides on the main's layers. They're saved as drafts: nothing on the site changes until an admin applies and publishes one.`,
     );
-  else if (kind)
+  else if (kind && task.preset !== "apply")
     lines.push(
-      "Write each variant as a file in the variants folder get_component_context names, exporting a component with the same props, and never change the original. Then attach them with save_component_variants (files: path, name, rationale).",
+      "Write each variant as a file in the variants folder get_component_context names, exporting a component with the same props under the same name, and never change the original. Then attach them with save_component_variants (files: path, name, rationale).",
+    );
+  else if (!kind)
+    lines.push(
+      `Write it as one .tsx file in ${newComponentRoots[0]} (a UI kit component) or ${newComponentRoots[1]}<area>/ (a feature's), with a .workshop.tsx beside it whose states draw it with sample props, listed in uiWorkshopFiles (packages/ui/src/workshops.ts) or featureWorkshopFiles (apps/web/src/features/design/feature-workshops.ts). Then attach it with save_component_variants (files: its path, its export's name and a one-line note).`,
     );
   lines.push(
     "Set the task in_progress with update_design_task when you start, and done with a note when you finish. If you need something from the admin, set needs_input with your question as the note.",

@@ -422,6 +422,22 @@ export const auditRules: AuditRule[] = [
     action: "design_task.updated",
     target: { type: "design_task", param: "taskId" },
   },
+  // Part B: Apply on a code variant asks the agent in a task of its own,
+  // and Discard or Keep changes the task's files.
+  {
+    method: "POST",
+    path: "/api/admin/design/tasks/apply",
+    action: "design_task.created",
+    target: { type: "design_task", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/design/tasks/{taskId}/files",
+    action: "design_task.updated",
+    target: { type: "design_task", param: "taskId" },
+    routeDetails: true,
+  },
   // Notes on components (PRD 111), each on its note. Fix with agent sends
   // several at once; the tasks it makes are design tasks. An agent's reply
   // and "fixed" are agent_tool.called, with annotation.* beside them.

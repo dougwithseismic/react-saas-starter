@@ -8,7 +8,9 @@
 import {
   type ComponentVariantPatch,
   type DesignTask,
+  type DesignTaskApply,
   type DesignTaskCreate,
+  type DesignTaskFileChange,
   type DesignTaskList,
   type DesignTaskUpdate,
   designTaskListSchema,
@@ -90,6 +92,42 @@ export async function setDesignTaskStatus(
     `/api/admin/design/tasks/${encodeURIComponent(id)}`,
     designTaskSchema,
     { status } satisfies DesignTaskUpdate,
+    "PATCH",
+  );
+  await queryClient.invalidateQueries({ queryKey: designTasksKey });
+  return saved;
+}
+
+/**
+ * Apply on a code variant (PRD 109, part B): a task for the agent to make
+ * the file the component's baseline and remove the other variants.
+ */
+export async function applyCodeVariant(
+  queryClient: QueryClient,
+  apply: DesignTaskApply,
+) {
+  const created = await post(
+    "/api/admin/design/tasks/apply",
+    designTaskSchema,
+    apply,
+  );
+  await queryClient.invalidateQueries({ queryKey: designTasksKey });
+  return created;
+}
+
+/**
+ * Discard on a code variant the agent attached (the agent deletes it when
+ * it next picks the task up), or Keep to take it back.
+ */
+export async function changeTaskFile(
+  queryClient: QueryClient,
+  taskId: string,
+  change: DesignTaskFileChange,
+) {
+  const saved = await post(
+    `/api/admin/design/tasks/${encodeURIComponent(taskId)}/files`,
+    designTaskSchema,
+    change,
     "PATCH",
   );
   await queryClient.invalidateQueries({ queryKey: designTasksKey });

@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isVariantFile } from "@repo/contracts";
 import { WorkshopState } from "@repo/ui/workshop";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -40,9 +41,12 @@ function walk(dir: string): string[] {
 }
 
 const sourceFiles = walk(src).filter((file) => /\.tsx?$/.test(file));
-/** The app's own files, as the manifest counts them: not tests or workshops. */
+/**
+ * The app's own files, as the manifest counts them: not tests, workshops or
+ * an agent's variants (PRD 109, part B).
+ */
 const appFiles = sourceFiles.filter(
-  (file) => !/\.(test|workshop)\.tsx?$/.test(file),
+  (file) => !/\.(test|workshop)\.tsx?$/.test(file) && !isVariantFile(file),
 );
 /** `admin/list` for features/admin/list.tsx. */
 const featurePath = (file: string) =>

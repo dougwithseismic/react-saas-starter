@@ -2,7 +2,9 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type DesignTask,
   type DesignTaskList,
+  designTaskApplySchema,
   designTaskCreateSchema,
+  designTaskFileChangeSchema,
   designTaskListQuerySchema,
   designTaskListSchema,
   designTaskSchema,
@@ -277,6 +279,71 @@ export function designTaskRoutes(auth: Auth, tasks: DesignTasks) {
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/design/tasks/apply",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(designTaskApplySchema) },
+        },
+        responses: {
+          201: {
+            description:
+              "Apply on a code variant: a task for the agent to make the variant the component's baseline and remove the other variants",
+            ...task,
+          },
+          400: errorResponse(
+            "The file isn't in the component's variants folder",
+          ),
+          404: errorResponse("There's no such component"),
+          409: errorResponse("Too many open tasks"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const created = await tasks.apply(actor(c), c.req.valid("json"));
+        c.set("auditDetails", {
+          target: created.target,
+          preset: created.preset,
+          applyFrom: created.applyFrom,
+        });
+        return c.json(created, 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/design/tasks/{taskId}/files",
+        tags,
+        security: signedIn,
+        request: {
+          params,
+          body: { required: true, content: json(designTaskFileChangeSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "A variant file the agent attached, discarded (the agent deletes it when it next picks the task up; a closed task stays closed) or kept",
+            ...task,
+          },
+          404: errorResponse("No such task, or the file isn't attached to it"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { path, discarded } = c.req.valid("json");
+        const saved = await tasks.changeFile(
+          actor(c),
+          c.req.valid("param").taskId,
+          path,
+          discarded,
+        );
+        c.set("auditDetails", { path, discarded });
+        return c.json(saved, 200);
+      },
     )
     .openapi(
       createRoute({

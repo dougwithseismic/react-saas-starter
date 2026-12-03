@@ -240,3 +240,74 @@ What was checked in production, as the read-only demo viewer:
   the Explore panel with Generate alternatives, How many (3) and the screenshots option. At 375 px
   nothing overflows.
 
+
+### Part B (2026-12-03)
+
+Where things live:
+
+- **Contracts** (`packages/contracts/src/design-tasks.ts`): `codeVariantPathPattern` (a slug in a
+  `<name>.variants/` folder, repo-relative), `codeVariantSlug`, `isVariantFile`, the `apply`
+  preset with `designTaskApplySchema`, `designTaskFileChangeSchema`, and `newComponentRoots` with
+  `newComponentPathIssue` for Try a new feature. A task gains `discarded` and `applyFrom`, and
+  `designTaskPrompt` says what to delete first, what to make the baseline, and where a new
+  component and its workshop go.
+- **Database**: migration `0102_design-task-variants` adds `discarded` (jsonb, `[]`) and
+  `apply_from` to `design_tasks`.
+- **Server**: `POST /api/admin/design/tasks/apply` makes an `apply` task from a code component's
+  target and one of its variant files (404 for a component the manifest hasn't got, 400 for a
+  path outside its folder). `PATCH /api/admin/design/tasks/{taskId}/files` discards or keeps an
+  attached file without touching its status; the agent's queue lists a closed task with
+  discarded files only to delete them, and its done drops them and leaves the task closed. Both are audited. `save_component_variants` takes a new component's file for a task
+  with no target and refuses an `apply` task.
+- **Web**: `code-variants.ts` globs the UI kit's and the features' `*.variants/*.tsx` lazily, with
+  a hot-update store so a file added or deleted reaches the view without a reload;
+  `vite.config.ts` watches the UI kit's folder, which Vite didn't. `CodeVariantsRow` draws
+  Current and each file on the component's view; `frame.tsx` draws a file in place of the
+  component (`withComponent` for a workshop, `resolverWith` for a block). Task cards link files
+  to their view or workshop.
+
+Decisions:
+
+- **Apply and Discard are tasks, never file writes.** The server has no repo in production and
+  keeps no code; the agent changes files on its branch, and Ship (PRD 112) takes it from there.
+- **A variant file names the component's export, or default-exports it.** The frame swaps the
+  workshop's component and keeps its states, so a variant is drawn in every state with no
+  workshop of its own.
+- **Variant files are left out of the design manifest**, so they never shift a component's id
+  or ask the coverage test for a workshop.
+- **The row joins the bundle's files with the tasks' attached files.** One that's attached but
+  not built (production, before a merge) is listed with its path; one discarded and already
+  deleted isn't listed.
+- **The cap is locked.** Counting the open tasks and writing the new one happen under
+  `pg_advisory_xact_lock`, and Ask again takes a place the same way.
+- **Discard leaves the status alone.** A done task reopened by Discard would have handed the
+  agent its original ask again once Keep took the discard back, so a closed task stays closed
+  and comes back to the agent only to delete files.
+- **One folder per file.** A file declaring several components (Card, CardHeader, ListRow) has
+  one variants folder: a view lists the files its own tasks attached and any other file that
+  exports its component. A part's variant is swapped in where its owner's states place the part
+  (`withPart`), since a part has no workshop of its own.
+- **Publish from the reusable row** lists draft variants (unticked) and the draft forms the
+  component shows (ticked), as the editor's Publish does, and stays enabled while a draft
+  variant waits; with Current already live and nothing ticked, the dialog's Publish is off, so
+  it never writes a version the same as the last.
+
+Acceptance criteria:
+
+- A code variant file added under `<name>.variants/` in dev shows in the variants row without a
+  restart: e2e (it writes a file into the UI kit with the view open, on desktop and a phone).
+- Apply on a code variant creates a follow-up task for the agent: integration test and e2e.
+- Try a new feature producing a new component with its own workshop file: the prompt, the tool's
+  path checks and the task's workshop link; integration test.
+
+Open items:
+
+- Opening a code variant in Compare (PRD 110) still waits for Compare to take a component pair.
+- A code variant attached to a task older than the component's newest 100 shows without its
+  task (no rationale, Discard or Keep).
+- A part's variant replaces the part's elements in its owner's states and frame, not what a
+  render prop returns.
+- Fix with agent's batch of notes checks the room for all of them before creating them one by
+  one, so a concurrent ask can still fail a batch partway; each create is atomic and the cap is
+  never passed.
+- A note pinned while a code variant is drawn is pinned on the component, not the variant.

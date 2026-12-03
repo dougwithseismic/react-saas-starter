@@ -2,6 +2,33 @@
 
 ## 2026-12-03
 
+### See your agent's code variants beside the component, and apply one (PRD 109, part B) · New
+- A UI kit, site block or feature component's view in **Admin → Design** now shows the variants
+  your agent writes for it, as files beside the component: Current, then each variant, drawn
+  live at the width and state in view, with the agent's one-line reason for it. On your own
+  machine a variant shows a moment after the agent writes it, with no restart.
+- Click a variant's name to see it in every state and at every width, in place of the
+  component. **Back to Current** puts it back.
+- **Apply** asks your agent to make that variant the component and remove the others, on its
+  branch. **Discard** asks it to delete one when it next picks the task up, and **Keep** takes
+  that back. A finished task stays finished either way.
+- A part such as a card's header shows its variants drawn inside the card, and each
+  component in a shared file lists only its own.
+- **Try a new feature** in Design → Explore now has your agent write a new component with its
+  own workshop page, and the task links to it there once it's in your build.
+- Try it: ask your agent for three alternatives of the Button from its view's Explore tab, then
+  watch them appear above its frames.
+
+### Publish from a component's variants row can take draft variants and forms live · Improved
+- Publish in a reusable component's variants row lists its draft variants, to tick any that
+  should go live too, and the draft forms it shows, which go live with it unless you untick
+  them, as Publish in the component editor does. Publish stays available while a draft variant
+  is waiting, and only publishes once there's something new to put live.
+
+### Asking for many design tasks at once never passes the limit · Fixed
+- Two asks for your agent sent at the same moment could both take the last of the 50 open
+  places. They're now counted one at a time, and so is asking again for a closed task.
+
 ### Images in answers load at the right size, and uploads lose hidden details (PRD 75) · Improved
 - Library images in an answer, an Article and a product's or category's description now load at
   the size the reader's screen needs, keep their space while they arrive, show a blurred

@@ -59,6 +59,7 @@ export function LiveFrame({
   path,
   id,
   state,
+  variant,
   width,
   scale,
   theme,
@@ -83,6 +84,8 @@ export function LiveFrame({
   id: string;
   /** One state; every state when left out. */
   state?: string;
+  /** A code variant file drawn in place of the component (PRD 109, part B). */
+  variant?: string;
   /** The frame's width in CSS pixels, before scaling. */
   width: number;
   scale: number;
@@ -122,8 +125,8 @@ export function LiveFrame({
   // The address holds the theme and background it starts with; changes
   // after that go by message.
   const src = useMemo(
-    () => frameSrc({ id, state, ...look.current }, path),
-    [id, state, path],
+    () => frameSrc({ id, state, variant, ...look.current }, path),
+    [id, state, variant, path],
   );
 
   useEffect(() => {

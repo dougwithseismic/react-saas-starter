@@ -8,6 +8,8 @@
  * Part B adds the props and tokens panels and the code dock (live-view.tsx).
  */
 import {
+  codeVariantSlugPattern,
+  codeVariantsFolder,
   componentTargetPrefix,
   type DesignRecord,
   designKindLabels,
@@ -47,6 +49,11 @@ import { siteStylesOptions } from "../site-styles/queries";
 import { useNotes } from "./annotate/use-notes";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
+import {
+  CodeVariantsRow,
+  useCodeVariants,
+  variantName,
+} from "./explore/code-variants-row";
 import { VariantsView } from "./explore/variants-view";
 import { useWide } from "./inspector";
 import { LiveFrame, useAppTheme } from "./live-frame";
@@ -236,6 +243,14 @@ function ComponentView({
   const groups: (string | undefined)[] =
     entry.minHeight && !state ? [...entry.states] : [state];
   const letsGo = groups.length > 1;
+  // A code variant (PRD 109, part B) drawn in every frame in place of the
+  // component, by its file.
+  const variants = useCodeVariants(entry, record?.file);
+  const variant =
+    record && search.variant && codeVariantSlugPattern.test(search.variant)
+      ? `${codeVariantsFolder(record.file)}${search.variant}.tsx`
+      : undefined;
+  const shownVariant = variants.find((each) => each.path === variant);
   const forced = entry.workshop
     ? entry.states.filter(
         (name) => entry.workshop && forcedPseudos(entry.workshop, name).length,
@@ -255,9 +270,10 @@ function ComponentView({
           </figcaption>
           <div className="flex items-stretch">
             <LiveFrame
-              key={`${entry.id}:${shown ?? ""}:${letsGo}`}
+              key={`${entry.id}:${shown ?? ""}:${letsGo}:${variant ?? ""}`}
               id={entry.id}
               state={shown}
+              variant={variant}
               width={value}
               scale={scale}
               theme={theme}
@@ -265,7 +281,7 @@ function ComponentView({
               minHeight={entry.minHeight}
               keepLoaded={!letsGo}
               live={live.live}
-              title={`${entry.name}${shown ? `, ${shown}` : ""} at ${value} px`}
+              title={`${entry.name}${variant ? ` (${search.variant})` : ""}${shown ? `, ${shown}` : ""} at ${value} px`}
               onFocusState={(name) => set({ state: name })}
               overlay={notes.layer({
                 key: `${shown ?? ""}:${value}`,
@@ -395,6 +411,36 @@ function ComponentView({
         className="col-start-1 row-start-2 min-h-0 overflow-auto bg-canvas data-dragging:cursor-ew-resize data-dragging:select-none [&[data-dragging]_iframe]:pointer-events-none"
       >
         <div ref={stage} className="grid gap-6 p-4 sm:p-6">
+          {record && (
+            <CodeVariantsRow
+              entry={entry}
+              variants={variants}
+              state={state ?? entry.states[0] ?? "default"}
+              width={
+                single ??
+                (block ? entry.widths.at(-1) : entry.widths[0]) ??
+                minWidth
+              }
+              theme={theme}
+              bg={bg}
+              selected={search.variant}
+              onSelect={(slug) => set({ variant: slug })}
+            />
+          )}
+          {variant && (
+            <p className="flex flex-wrap items-center gap-2 text-[12px] text-foreground">
+              Showing{" "}
+              {shownVariant ? variantName(shownVariant) : search.variant} in
+              place of {entry.name}.
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => set({ variant: undefined })}
+              >
+                Back to Current
+              </Button>
+            </p>
+          )}
           <p className="text-[12px] text-muted-foreground">
             {state
               ? `The ${state} state${forced.includes(state) ? ", shown forced" : ""}.`

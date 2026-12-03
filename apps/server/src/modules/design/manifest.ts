@@ -56,6 +56,8 @@ function newestChange(dirs: string[]) {
       withFileTypes: true,
     })) {
       if (!entry.isFile() || !/\.(tsx?|json)$/.test(entry.name)) continue;
+      // An agent's variant files (PRD 109, part B) aren't read into it.
+      if (entry.parentPath.endsWith(".variants")) continue;
       const path = join(entry.parentPath, entry.name);
       if (path.includes(`node_modules`)) continue;
       newest = Math.max(newest, statSync(path).mtimeMs);

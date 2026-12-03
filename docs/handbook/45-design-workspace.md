@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore; a code component's view draws the variant files the agent writes beside it (picked up as they're written in development), opens one in every frame, and asks the agent to apply or delete one, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
 area: Platform
 order: 45
 ---
@@ -216,8 +216,11 @@ no model: your agent picks it up over MCP.
   - **Edit**, which opens it in the component editor over a page that uses it;
   - **Discard**, for a draft variant, with Undo.
 
-  **Publish** names the live pages it will change and updates them all. **Versions** restores an
-  earlier main, which publishing then brings back. Nothing on the site changes until you publish.
+  **Publish** names the live pages it will change and updates them all. It lists the draft
+  variants, to tick any that should go live too, and the draft forms the component shows, which
+  go live with it unless unticked, as the component editor's Publish does. **Versions** restores
+  an earlier main, which publishing then brings back. Nothing on the site changes until you
+  publish.
 - **Design → Explore** draws every reusable component live, each opening its variants row, with
   every task asked and a form to ask for a new component.
 - Elsewhere, the tokens panel's **Ask your agent** opens Explore, and a page map card for a
@@ -225,8 +228,28 @@ no model: your agent picks it up over MCP.
 - The read-only demo account can look at all of it, but can't ask, apply, discard or publish. It
   sees who asked for a task by their initials (PRD 114).
 
-Part B adds variants of code components, as files the agent writes beside the component. Today an
-agent attaches the paths of those files to the task, and the task lists them.
+Part B draws variants of code components (a UI kit, block or feature component), which are files
+the agent writes beside the component, in `<name>.variants/<slug>.tsx`:
+
+- The component's view gets a **variants row** above its frames, once it has a variant: Current,
+  then each file, drawn live at the view's width and state, with the agent's one-line rationale.
+  On a development server, a file the agent writes shows within a second or two, and a change
+  to it redraws it, with no restart. A file attached to a task that this build doesn't have
+  (production, before it's merged) is listed with its path.
+- Click a card's name to draw that variant in every frame of the view, in every state
+  (`variant=<slug>` in the URL); **Back to Current** puts the component back.
+- **Apply** asks your agent, in a task of its own, to make that file the component's baseline and
+  remove the other variants. It does it on its branch, and Ship (PRD 112) takes it from there.
+- **Discard** marks a file the agent attached for it to delete when it next picks the task up.
+  A done or cancelled task stays as it is: the agent sees it only to delete the file, so **Keep**
+  takes it back with nothing else changed.
+- A file declaring several components (a card, its header, a list row) has one folder of
+  variants. Each view lists the files its own tasks attached, and any other file in the folder
+  only once it's loaded and found to export that component. A part's variant (a card's header)
+  is drawn in its owner's states, in place of the part wherever they place it.
+- **Try a new feature** asked from Design → Explore, with no component, has the agent write a new
+  component with its own workshop file. The task links to it in the workshop once this build has
+  it.
 
 PRD 108 part C2 adds visual baselines for feature components and shows them on the public
 Components page and in the Map.
@@ -1009,11 +1032,16 @@ the scheme goes as a `view` message).
 - the status: `open`, `in_progress`, `needs_input`, `done` or `cancelled`, with the agent's note
   (up to 500 characters);
 - the images: the reference to match and up to four screenshots;
-- what the agent saved: a reusable component's variant ids, or a code component's file paths.
+- what the agent saved: a reusable component's variant ids, or a code component's file paths
+  (`files`), with the ones an admin discarded (`discarded`) for the agent to delete;
+- for Apply on a code variant (preset `apply`), the variant file to make the baseline
+  (`applyFrom`).
 
 The target is kept as text, so a task outlives a deleted component. At most 50 tasks are open at
-once, so a script can't fill the queue. That count isn't locked, so two requests at the same
-moment can pass it by one.
+once, so a script can't fill the queue. The open tasks are counted and the new one written under
+a transaction-scoped advisory lock (`pg_advisory_xact_lock`), so two asks at the same moment can't
+both take the last place; asking again for a closed task takes a place the same way. Discarding
+a file leaves the task's status alone, so it never needs one.
 
 **The routes** (`apps/server/src/modules/design-tasks/routes.ts`) are under
 `/api/admin/design/tasks`, behind `requireAdmin`. The read-only middleware refuses the demo
@@ -1022,6 +1050,13 @@ account's writes. Every answer is `private, no-store`.
 - `GET` lists the newest 100, or one component's with `?target=`.
 - `GET /{taskId}` reads one task.
 - `PATCH /{taskId}` sets `done`, `cancelled` or `open` (Ask again).
+- `POST /apply` (part B) takes a code component's target and one of its variant files, and makes
+  an `apply` task for the agent: 404 for a component the manifest hasn't got, 400 for a path
+  outside its variants folder.
+- `PATCH /{taskId}/files` (part B) discards an attached file (`discarded: true`) or keeps it
+  again; 404 when the task hasn't got it. The status stays. The agent's queue lists a closed task
+  with discarded files too, with a prompt that only asks it to delete them; when it sets the task
+  done, the discarded files leave the task and a closed one stays closed.
 - `POST` is one multipart request: the task's JSON as `task`, an `image` and a `screenshot` per
   entry in the task's `screenshots`. It skips the app's 1 MB body limit (`isDesignTaskUpload` in
   `app.ts`) for a limit of its own, sized to one image and four screenshots.
@@ -1048,7 +1083,8 @@ goes without it.
 admin audience and refused to viewers:
 
 - `list_design_tasks` returns the open tasks, oldest first, each with `designTaskPrompt`'s
-  instructions.
+  instructions, the files attached, the ones discarded (to delete, which the prompt says first)
+  and, for an `apply` task, the file to make the baseline.
 - `get_component_context` returns a task's component in one call:
   - for a reusable component, its layers, props, variants and each block's props schema;
   - for a code component, its file, line, props and the folder its variants go in
@@ -1066,7 +1102,11 @@ admin audience and refused to viewers:
     every component save is checked. They're drafts, each with its rationale as `note`, and a
     name that's taken gets a number.
   - For a code component, it takes file paths, which must be `<slug>.tsx` inside the component's
-    `<name>.variants/` folder.
+    `<name>.variants/` folder. Attaching a discarded path again keeps it.
+  - For Try a new feature, with no component, it takes the new component's own file, in
+    `packages/ui/src/components/` or `apps/web/src/features/<area>/` (never `features/design/`,
+    a workshop or a test file), named by its export (`newComponentPathIssue`).
+  - An `apply` task takes nothing: the agent makes the change and sets it done.
   - It's audited as `component.variants_saved` or `design_task.updated`, beside
     `agent_tool.called`.
 - `update_design_task` is the other writer. It sets `in_progress`, `needs_input` or `done`, with
@@ -1102,6 +1142,37 @@ publish, and its versions (PRD 81) keep the main it had.
 - A frame that can't draw (the component or variant is gone, or it throws) says why on its card
   (`LiveFrame` takes the frame's `error` message, as the page previews do).
 - `ExploreView` (`explore/explore-view.tsx`) is Design → Explore.
+
+**Code variants, in the web (part B).**
+
+- `code-variants.ts` globs `packages/ui/src/**/*.variants/*.tsx` and
+  `apps/web/src/features/**/*.variants/*.tsx` with `import.meta.glob`, lazily, so each file loads
+  only when drawn and a production build has the ones merged. The module accepts its own hot
+  update and keeps its listeners in `import.meta.hot.data`, so a file added or deleted reaches
+  `useCodeVariantFiles` (a `useSyncExternalStore`) without a reload. Vite watches only the web
+  app's folder, so `vite.config.ts`'s `watchUiKit` adds the UI kit's.
+- The design manifest generator and the feature workshops' coverage test skip variant files
+  (`isVariantFile`), so a variant never shifts a component's id or asks for a workshop, and the
+  server's dev rebuild (`manifest.ts`) ignores a change in a `.variants/` folder.
+- `CodeVariantsRow` (`explore/code-variants-row.tsx`) joins the bundle's files in the component's
+  folder with the files its tasks attached (the newest task's word on each), and draws each
+  through `LiveFrame` with the frame address `variant=<repo path>`. A local file no task of this
+  component attached is listed once `drawsComponent` has loaded it and found its export (one
+  that won't load is listed, so its frame says why). Unlike the reusable row, its
+  cards stay on one line that scrolls sideways (snapping, the next card peeking in), so the
+  component's own frames stay close under it on a phone.
+- The frame (`frame.tsx`'s `CodeVariant`) listens to the bundle's files, loads that file and
+  draws it in place of the component: for a UI kit or feature component, as the workshop's
+  component in the same states (`withComponent` in `@repo/ui/workshop`); for a UI kit part, in
+  its owner's workshop, with the part's elements in the states and frame rebuilt as the variant
+  (`withPart`; a render prop's output keeps the original); for a site block, in the resolver in
+  the block's place, with the block's editor settings (`block-frame.tsx`'s `resolverWith`). A
+  file that isn't in the build, exports neither the component's name nor a default component, or
+  throws as it loads (an agent's half-written file) says so in the frame, and a failed load is
+  tried again once the bundle has the file anew.
+- The task card (`explore-panel.tsx`'s `TaskFile`) links a code variant to its view with
+  `variant=<slug>`, marks a discarded one, and links a new component's file to its workshop entry
+  once the manifest has it.
 
 ### Annotate
 
@@ -1401,6 +1472,17 @@ id.
     view's screenshots) and `queries.ts`;
   - `frame.tsx`'s `capture` and `ComponentFrame` branch, `inspector.tsx`'s tabs, and
     `page-map.tsx`'s Open in Explore.
+- Explore (PRD 109, part B):
+  - `packages/contracts/src/design-tasks.ts`: `codeVariantPathPattern`, `codeVariantSlug`,
+    `isVariantFile`, `newComponentPathIssue`, the `apply` preset and `designTaskApplySchema`,
+    `designTaskFileChangeSchema`;
+  - migration `0102_design-task-variants`: `discarded` and `apply_from` on `design_tasks`;
+  - `apps/server/src/modules/design-tasks/`: `apply`, `changeFile` and the locked cap in
+    `service.ts`, the two routes in `routes.ts`;
+  - `apps/web/src/features/design/code-variants.ts` (the glob), `explore/code-variants-row.tsx`
+    (the row), `frame.tsx`'s `CodeVariant`, `block-frame.tsx`'s `resolverWith`,
+    `component-view.tsx` (the row and `variant`), `apps/web/vite.config.ts`'s `watchUiKit`;
+  - `packages/ui/src/workshop.tsx`: `withComponent`.
 - Annotate (PRD 111):
   - `packages/contracts/src/annotations.ts`: the pin, statuses, filters, limits, the note, the
     inbox, the review path and the three tools' inputs; `compare.ts`: a component's sides;
@@ -1534,17 +1616,16 @@ ids, and resolve them when opened.
    `list_design_tasks` description.
 3. Add it to `tests/unit/design-tasks.test.ts`. The panel's menu lists it with no other change.
 
-### Show a code component's variants (part B)
+### Draw code variants from another folder
 
-Part A takes a code component's variants as paths, which must be inside `<name>.variants/` beside
-the component (`codeVariantsFolder`, `codeVariantPathIssue`), and lists them on the task. Part B
-draws them:
+Code variants are globbed from the UI kit and the web app's features (`code-variants.ts`).
 
-1. Have the frame import the files from that folder in development.
-2. Add each one as a card in the component's view, beside Current, as `VariantsView` does for a
-   reusable component.
-
-The paths already come checked from `save_component_variants`.
+1. Add the folder's glob to `found` and its repo path to `roots`, so `variantRepoPath` maps the
+   glob's keys to the paths tasks name.
+2. If it's outside `apps/web`, watch it in `vite.config.ts` as `watchUiKit` does, or a file added
+   there won't reach the glob until a restart.
+3. Skip its variant files wherever components are listed from the code, as the manifest generator
+   does with `isVariantFile`.
 
 ### Pin notes in another view
 
@@ -1659,7 +1740,10 @@ mistakes there.
 - **An agent's output is untrusted.** Variants go through `applyOverrides` and then the
   components module's own save, with `componentDataSchema` and `unsafeComponentLink`. They're
   drafts, so nothing on the site changes until an admin applies and publishes one. A code
-  variant's path stays inside its `<name>.variants/` folder.
+  variant's path stays inside its `<name>.variants/` folder, and a new component's inside the UI
+  kit or a feature's folder.
+- **The server never writes code.** Apply and Discard on a code variant are tasks for the agent,
+  which changes files on its branch; the frame only draws the files the build has.
 - **A task's images are private.** They're sniffed, only raster images (never an SVG), within the
   size limits, and re-encoded as WebP without metadata. They're kept under `design/`, served only
   to admins with `no-store` and a sandboxing CSP. Add no public path for them.
@@ -1748,6 +1832,22 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
     - Design → Explore opens a component's variants row, where every card draws live, one opens
       large, Edit links to the editor, Apply sends the base, and Publish names the live page;
     - no sideways scroll at 390 px.
+- Explore (PRD 109, part B):
+  - `tests/integration/design-tasks.test.ts`: Discard and Keep on an attached file (401, 403 for
+    a member and the demo account, 404 for a file not attached), a done task opening again and
+    listing the file to delete, done dropping it; Apply on a code variant (404 for a missing
+    component, 400 outside its folder, the audit, `apply` tasks refusing a save); a new
+    component's file attached and bad paths refused; asks arriving at once never passing the cap,
+    and a closed task refused a place when it's full.
+  - `tests/unit/design-tasks.test.ts`: variant paths and slugs, Apply's schema, where a new
+    component may go, and the discard, apply and new-component prompts.
+    `apps/web/tests/code-variants.test.tsx`: glob keys to repo paths, a folder's files, the
+    component a file draws (memo and forwardRef too) and the addresses that name one.
+  - `tests/e2e/design-explore.spec.ts`, on desktop and on a phone: a variant file written into the
+    UI kit while the view is open is drawn in the row with no reload, opens in the view's frame,
+    is discarded and kept, and applied through a task; deleted, it's listed as not in this build.
+    A card header's variant is drawn in the card's states, and the card's view doesn't list it.
+    The reusable row's Publish ticks draft variants to publish with it.
 
 - The Map (PRD 107, part C):
   - `tests/unit/design-manifest.test.ts` checks a route's `links` from this repo (sign-in and

@@ -1,4 +1,4 @@
-import { designKinds } from "@repo/contracts";
+import { codeVariantPathPattern, designKinds } from "@repo/contracts";
 import { z } from "zod";
 import { pagesFolder, pagesLayout } from "../admin/search";
 
@@ -111,10 +111,12 @@ export const workshopSearch = z.object({
   props: workshopEdits,
   tokens: workshopEdits,
   // PRD 109: a reusable component's view (`component:<id>`) selects one of
-  // its variants in the row.
+  // its variants in the row; a code component's (part B), one of its
+  // variant files by its slug (up to 60 characters), which the whole view
+  // then draws.
   variant: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{1,40}$/)
+    .regex(/^[A-Za-z0-9_-]{1,60}$/)
     .optional()
     .catch(undefined),
   // PRD 111: annotate mode (A), and the note open in the Notes panel.
@@ -127,11 +129,19 @@ export type WorkshopSearch = z.infer<typeof workshopSearch>;
  * The frame's address: one state of `id`, or (with no `state`) every state.
  * With `page` (a page's id, PRD 107 part B) it draws that page's draft
  * between the header's and footer's instead, and with `node` as well, only
- * that block of it: an instance, with the props the page gives it.
+ * that block of it: an instance, with the props the page gives it. With
+ * `variant` (PRD 109, part B), a code variant file's repo path, it draws
+ * that file's component in place of the original, in the same states.
  */
 export const workshopFrameSearch = z.object({
   id: z.string().max(200).catch(""),
   state: z.string().max(60).optional().catch(undefined),
+  variant: z
+    .string()
+    .max(300)
+    .regex(codeVariantPathPattern)
+    .optional()
+    .catch(undefined),
   theme: workshopTheme,
   bg: workshopBackground,
   page: z.string().max(100).optional().catch(undefined),

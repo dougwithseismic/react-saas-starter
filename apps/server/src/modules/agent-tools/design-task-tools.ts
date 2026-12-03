@@ -21,6 +21,7 @@ import {
   componentLimits,
   type DesignRecord,
   type DesignTask,
+  type DesignTaskFile,
   designTargetId,
   designTargetKind,
   designTaskIdSchema,
@@ -28,6 +29,7 @@ import {
   designTaskPrompt,
   freeName,
   importBlocks,
+  newComponentPathIssue,
   primitiveNames,
   primitiveTags,
   saveComponentVariantsSchema,
@@ -140,6 +142,11 @@ export function designTaskTools({
     inView: task.view,
     image: Boolean(task.image),
     screenshots: task.screenshots.length,
+    // Part B: what's attached, what the admin discarded (delete it) and
+    // an Apply task's variant.
+    files: task.files.map((file) => file.path),
+    discarded: task.discarded,
+    ...(task.applyFrom ? { applyFrom: task.applyFrom } : {}),
     askedBy: task.createdBy?.name ?? null,
     createdAt: task.createdAt,
   });
@@ -247,6 +254,15 @@ export function designTaskTools({
         moreProps: found.moreProps,
       },
       variantsFolder: codeVariantsFolder(found.file),
+      // Part B: the variants already written for the task, the ones the
+      // admin discarded (delete them), and an Apply task's variant.
+      variants: {
+        attached: task?.files ?? [],
+        discarded: task?.discarded ?? [],
+        ...(task?.applyFrom ? { apply: task.applyFrom } : {}),
+        about:
+          "Each variant file exports a component under the same name as the original (or as its default export), with the same props. The component's view draws them beside Current, through hot reload in development.",
+      },
       states: {
         workshop: task?.view.states ?? [],
         focused: task?.view.state ?? null,
@@ -280,7 +296,9 @@ export function designTaskTools({
                 .filter((each) => each.renders.includes(found.id))
                 .map((each) => each.path ?? each.id),
             },
-      save: `Write each variant as ${codeVariantsFolder(found.file)}<slug>.tsx, exporting a component with the same props, never over the original. Then attach them with save_component_variants (files: path, name, note).`,
+      save: task?.applyFrom
+        ? `Make ${task.applyFrom} the baseline in ${found.file}, keeping its exports, props and workshop states, then delete ${codeVariantsFolder(found.file)} with every variant in it. Set the task done with update_design_task when it's on your branch.`
+        : `Write each variant as ${codeVariantsFolder(found.file)}<slug>.tsx, exporting a component with the same props under the same name (${found.code}), never over the original. Then attach them with save_component_variants (files: path, name, note).`,
     };
   }
 
@@ -289,7 +307,7 @@ export function designTaskTools({
       name: "list_design_tasks",
       title: "List design tasks",
       description:
-        "Lists the design tasks admins asked for in Admin → Design → Explore that are still open (waiting, in progress or needing their input), oldest first: the component (target and name), what's asked (generate alternatives, polish, match a screenshot or a Figma frame, show all states, try a new feature), how many variants, the admin's words and a prompt that says what to do. Read one with get_component_context.",
+        "Lists the design tasks admins asked for in Admin → Design → Explore that are still open (waiting, in progress or needing their input), and closed ones with variant files the admin discarded (only to delete them), oldest first: the component (target and name), what's asked (generate alternatives, polish, match a screenshot or a Figma frame, show all states, try a new feature, apply a code variant as the baseline), how many variants, the admin's words, the files attached and any the admin discarded (delete those), and a prompt that says what to do. Read one with get_component_context.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
@@ -333,7 +351,7 @@ export function designTaskTools({
                     ? (await siteStyles.state()).draft
                     : null,
                 },
-                save: "This task asks for a new component: write it in the repo with a workshop file beside it, then set the task done with update_design_task, naming the file in the note.",
+                save: "This task asks for a new component: write it as one .tsx file in packages/ui/src/components/ or apps/web/src/features/<area>/, with a <name>.workshop.tsx beside it whose states draw it with sample props, listed in uiWorkshopFiles (packages/ui/src/workshops.ts) or featureWorkshopFiles (apps/web/src/features/design/feature-workshops.ts). Attach it with save_component_variants (files: its path, its export's name, a one-line note): the task then opens it in the workshop. Set the task done with update_design_task.",
               }
             : designTargetKind(target) === "component"
               ? await siteComponent(designTargetId(target))
@@ -366,21 +384,76 @@ export function designTaskTools({
       name: "save_component_variants",
       title: "Save component variants",
       description:
-        "Saves what you made for a design task. For a reusable component (target component:<id>): variants, each a name, a one-line rationale (note) and overrides on the main's layers, saved as draft variants beside it; they show in the component's view as Current, 1, 2, 3, and no page changes until an admin applies one and publishes. For a code component: files, the paths of the variant files you wrote in the folder get_component_context names. A name already taken gets a number.",
+        "Saves what you made for a design task. For a reusable component (target component:<id>): variants, each a name, a one-line rationale (note) and overrides on the main's layers, saved as draft variants beside it; they show in the component's view as Current, 1, 2, 3, and no page changes until an admin applies one and publishes. For a code component: files, the paths of the variant files you wrote in the folder get_component_context names, each with a name and a one-line rationale; the view draws them beside Current. For Try a new feature with no component: files with the new component's .tsx path and its export's name. A name already taken gets a number. An Apply task takes nothing here: make the change, then set it done.",
       audience: "admin",
       input: saveComponentVariantsSchema,
       annotations: writes,
       async handler(input, { session, auditAlso }) {
         const task = await service().writable(input.taskId);
-        const kind = task.target ? designTargetKind(task.target) : null;
-        if (!task.target || !kind)
+        const actor = session.user.id;
+        if (task.preset === "apply")
           throw new AgentToolFailure(
             "INVALID_INPUT",
-            "This task asks for a new component: write it in the repo, then set the task done with update_design_task",
+            `This task applies a variant: make ${task.applyFrom ?? "it"} the baseline on your branch, then set the task done with update_design_task`,
+            400,
+          );
+        const attachFiles = async (files: DesignTaskFile[]) => {
+          const saved = await service().attach(actor, task.id, { files });
+          auditAlso({
+            action: "design_task.updated",
+            targetType: "design_task",
+            targetId: task.id,
+            targetLabel: task.targetName || "New component",
+            details: { files: files.map((file) => file.path) },
+          });
+          return {
+            task: { id: saved.id, status: saved.status, files: saved.files },
+            view: viewOf(task.target),
+            message: `Attached ${files.length} file${files.length === 1 ? "" : "s"} to the task. Set it done with update_design_task when you've finished.`,
+          };
+        };
+        const unique = (files: DesignTaskFile[]) => {
+          const paths = new Set<string>();
+          for (const file of files) {
+            if (paths.has(file.path))
+              throw new AgentToolFailure(
+                "INVALID_INPUT",
+                `${file.path} is in the list twice`,
+                400,
+              );
+            paths.add(file.path);
+          }
+        };
+
+        // Try a new feature (part B): the new component's own file.
+        if (!task.target) {
+          if (!input.files)
+            throw new AgentToolFailure(
+              "INVALID_INPUT",
+              "This task asks for a new component: write it in the repo, then send its path as files (path, name: its export, note)",
+              400,
+            );
+          for (const file of input.files) {
+            const issue = newComponentPathIssue(file.path);
+            if (issue) throw new AgentToolFailure("INVALID_INPUT", issue, 400);
+            if (!/^[A-Z][A-Za-z0-9]{0,79}$/.test(file.name))
+              throw new AgentToolFailure(
+                "INVALID_INPUT",
+                `Name ${file.path} by its export, e.g. PlanToggle: the workshop finds it by that name`,
+                400,
+              );
+          }
+          unique(input.files);
+          return attachFiles(input.files);
+        }
+        const kind = designTargetKind(task.target);
+        if (!kind)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            "This task's component can't take variants",
             400,
           );
         const id = designTargetId(task.target);
-        const actor = session.user.id;
 
         if (kind !== "component") {
           if (!input.files)
@@ -396,33 +469,12 @@ export function designTaskTools({
               "The component isn't in the design manifest any more",
               404,
             );
-          const paths = new Set<string>();
           for (const file of input.files) {
             const issue = codeVariantPathIssue(file.path, found.file);
             if (issue) throw new AgentToolFailure("INVALID_INPUT", issue, 400);
-            if (paths.has(file.path))
-              throw new AgentToolFailure(
-                "INVALID_INPUT",
-                `${file.path} is in the list twice`,
-                400,
-              );
-            paths.add(file.path);
           }
-          const saved = await service().attach(actor, task.id, {
-            files: input.files,
-          });
-          auditAlso({
-            action: "design_task.updated",
-            targetType: "design_task",
-            targetId: task.id,
-            targetLabel: task.targetName,
-            details: { files: [...paths] },
-          });
-          return {
-            task: { id: saved.id, status: saved.status, files: saved.files },
-            view: viewOf(task.target),
-            message: `Attached ${input.files.length} file${input.files.length === 1 ? "" : "s"} to the task. Set it done with update_design_task when you've finished.`,
-          };
+          unique(input.files);
+          return attachFiles(input.files);
         }
 
         if (!input.variants)
@@ -515,7 +567,7 @@ export function designTaskTools({
       name: "update_design_task",
       title: "Update a design task",
       description:
-        "Says how a design task is going: in_progress when you start, needs_input with your question as the note when you need something from the admin, done with a note on what you made when you finish. A task the admin closed stays closed.",
+        "Says how a design task is going: in_progress when you start, needs_input with your question as the note when you need something from the admin, done with a note on what you made when you finish (and once you've deleted any files the admin discarded). A closed task stays closed: on one listed for its discarded files, done (once they're deleted) drops them from it.",
       audience: "admin",
       input: updateDesignTaskSchema,
       annotations: writes,

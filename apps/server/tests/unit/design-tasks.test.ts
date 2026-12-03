@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   codeVariantPathIssue,
+  codeVariantPathPattern,
+  codeVariantSlug,
   codeVariantsFolder,
   designTargetKind,
+  designTaskApplySchema,
   designTaskCount,
   designTaskCreateSchema,
+  designTaskFileChangeSchema,
   designTaskPrompt,
+  isVariantFile,
+  newComponentPathIssue,
   saveComponentVariantsSchema,
+  workshopFileOf,
 } from "@repo/contracts";
 import { designTaskFilePattern } from "../../src/modules/design-tasks/service.js";
 
@@ -144,4 +151,128 @@ test("a task's files are its image and numbered screenshots, nothing else", () =
     "original.webp",
   ])
     assert.doesNotMatch(name, designTaskFilePattern);
+});
+
+// Part B: code variants drawn from the files, Apply as a task, and a new
+// component's own file.
+
+test("a code variant's path is a slug in a component's variants folder", () => {
+  const path = "packages/ui/src/components/button.variants/compact.tsx";
+  assert.match(path, codeVariantPathPattern);
+  assert.equal(codeVariantSlug(path), "compact");
+  assert.equal(isVariantFile(path), true);
+  assert.equal(isVariantFile("packages/ui/src/components/button.tsx"), false);
+  for (const each of [
+    "button.variants/compact.tsx",
+    "packages/ui/src/components/button.variants/Compact.tsx",
+    "packages/ui/src/components/button.variants/../x.tsx",
+    "/packages/ui/src/components/button.variants/compact.tsx",
+    "packages/ui/src/components/button.variants/compact.ts",
+  ])
+    assert.doesNotMatch(each, codeVariantPathPattern, each);
+});
+
+test("Apply names a code component and one of its variant files", () => {
+  const apply = (input: Record<string, unknown>) =>
+    designTaskApplySchema.safeParse(input).success;
+  const path = "packages/ui/src/components/button.variants/compact.tsx";
+  assert.equal(apply({ target: "ui:Button", path }), true);
+  assert.equal(
+    apply({ target: "ui:Button", path, text: "Keep the icon" }),
+    true,
+  );
+  assert.equal(
+    apply({ target: "component:abc", path }),
+    false,
+    "a reusable component applies its variants itself",
+  );
+  assert.equal(
+    apply({
+      target: "ui:Button",
+      path: "packages/ui/src/components/button.tsx",
+    }),
+    false,
+  );
+  assert.equal(apply({ target: "ui:Button", path, extra: 1 }), false);
+  assert.equal(
+    designTaskFileChangeSchema.safeParse({ path, discarded: true }).success,
+    true,
+  );
+  assert.equal(designTaskFileChangeSchema.safeParse({ path }).success, false);
+});
+
+test("Try a new feature's component goes in the UI kit or a feature's folder, with its workshop beside it", () => {
+  for (const path of [
+    "packages/ui/src/components/rating.tsx",
+    "apps/web/src/features/billing/plan-meter.tsx",
+  ])
+    assert.equal(newComponentPathIssue(path), null, path);
+  for (const path of [
+    "packages/ui/src/components/nested/rating.tsx",
+    "packages/ui/src/components/Rating.tsx",
+    "packages/ui/src/components/rating.workshop.tsx",
+    "apps/web/src/features/design/new-thing.tsx",
+    "apps/web/src/features/billing/plan.test.tsx",
+    "apps/web/src/features/billing/../x.tsx",
+    "apps/server/src/app.tsx",
+  ])
+    assert.ok(newComponentPathIssue(path), path);
+  assert.equal(
+    workshopFileOf("packages/ui/src/components/rating.tsx"),
+    "packages/ui/src/components/rating.workshop.tsx",
+  );
+});
+
+test("the prompt tells the agent what to delete, what to make the baseline, and where a new component goes", () => {
+  const id = "d".repeat(32);
+  const path = "packages/ui/src/components/button.variants/compact.tsx";
+  const discarded = designTaskPrompt({
+    id,
+    target: "ui:Button",
+    targetName: "Button",
+    preset: "alternatives",
+    count: 3,
+    text: "",
+    discarded: [path],
+  });
+  assert.match(discarded, /discarded/);
+  assert.ok(discarded.includes(path));
+  // A closed task comes back only to delete: its ask is over.
+  const cleanUp = designTaskPrompt({
+    id,
+    target: "ui:Button",
+    targetName: "Button",
+    preset: "alternatives",
+    count: 3,
+    text: "",
+    status: "done",
+    discarded: [path],
+  });
+  assert.ok(cleanUp.includes(path));
+  assert.match(cleanUp, /is done/);
+  assert.match(cleanUp, /Make nothing else/);
+  assert.doesNotMatch(cleanUp, /generate|Write each variant/);
+  const applied = designTaskPrompt({
+    id,
+    target: "ui:Button",
+    targetName: "Button",
+    preset: "apply",
+    count: 1,
+    text: "",
+    applyFrom: path,
+  });
+  assert.ok(applied.includes(`Make \`${path}\` the baseline`));
+  assert.match(applied, /delete the whole variants folder/);
+  assert.doesNotMatch(applied, /Write each variant as a file/);
+  const created = designTaskPrompt({
+    id,
+    target: null,
+    targetName: "",
+    preset: "feature",
+    count: 1,
+    text: "A star rating",
+  });
+  assert.match(created, /\.workshop\.tsx/);
+  assert.match(created, /uiWorkshopFiles/);
+  assert.match(created, /save_component_variants/);
 });
