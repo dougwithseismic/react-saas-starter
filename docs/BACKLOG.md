@@ -433,7 +433,7 @@ so it follows 68.
 
 - [x] Fixed: site addresses with a trailing slash 301 to the address without it (live 2026-11-29,
   f841e24, PR #36)
-- [ ] Fix: the page editor's details save (title, address, SEO) moves the draft's base forward without a check, so a later canvas save from that tab can write over another tab's or an agent's edit without the "changed elsewhere" prompt. Send the base with the details save and move it only on the server's confirmation, as PRD 78 part A's third review did for translations (found 2026-12-03, pre-existing).
+- [~] (building since 2026-12-03, autopilot lead: branch `autopilot/fix-details-base`, no migration) Fix: the page editor's details save (title, address, SEO) moves the draft's base forward without a check, so a later canvas save from that tab can write over another tab's or an agent's edit without the "changed elsewhere" prompt. Send the base with the details save and move it only on the server's confirmation, as PRD 78 part A's third review did for translations (found 2026-12-03, pre-existing).
 - [ ] UX: one currency across the demo site. Store prices show £ while plans show $ (found in the 104A review, 2026-12-02). Pick the site currency in store settings, show sample products and plans in it, and say on checkout which currency is charged.
 
 ## Parking lot
