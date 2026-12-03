@@ -11,6 +11,7 @@ import {
   dateInZone,
   dayNumber,
   defaultNextStep,
+  defaultSiteLanguages,
   type GlossaryCard,
   type GlossaryCreate,
   type GlossaryDraftInput,
@@ -23,6 +24,7 @@ import {
   type GlossaryToday,
   type GlossaryUpdate,
   glossaryDescription,
+  glossaryIndexPath,
   glossaryLetter,
   glossaryLetters,
   glossaryLimits,
@@ -30,15 +32,18 @@ import {
   glossaryPublishIssues,
   glossaryTermPath,
   glossaryText,
+  hreflangLinks,
   isMarkdownFormat,
   type LinkTerm,
   markdownLinkedTerms,
   markdownTermLinks,
   markdownText,
   type NextStep,
+  type PageAlternate,
   pageTermPlan,
   pageText,
   readingMinutes,
+  type SiteLanguagesInput,
   searchGlossary,
   slugFrom,
   slugFromPath,
@@ -73,6 +78,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { fallingPaths } from "../analytics/metrics.js";
 import type { SeoEntry } from "../seo/files.js";
+import { createGlossaryTranslations } from "./translations.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -87,6 +93,7 @@ const {
   authors,
   answers,
   answerTopics,
+  answerTranslations,
   analyticsEvents,
   auditLog,
 } = schema;
@@ -206,11 +213,14 @@ export function createGlossary(
     now = () => new Date(),
     linksTtl = 30_000,
     sources = {},
+    languages = async () => defaultSiteLanguages,
   }: {
     now?: () => Date;
     /** How long the published terms the linker reads are kept. */
     linksTtl?: number;
     sources?: GlossaryLinkSources;
+    /** The site's languages, from Site settings, for translations. */
+    languages?: () => Promise<SiteLanguagesInput>;
   } = {},
 ) {
   const published = eq(glossaryTerms.status, "published");
@@ -218,31 +228,71 @@ export function createGlossary(
   /* The linker's terms, cached ------------------------------------------ */
 
   type Linker = { terms: LinkTerm[]; matcher: TermMatcher };
-  let cache: { at: number; read: Promise<Linker> } | null = null;
-  async function readLinker(): Promise<Linker> {
+  // One per language: "" is the original's.
+  const caches = new Map<string, { at: number; read: Promise<Linker> }>();
+  async function readLinker(language: string | null): Promise<Linker> {
     const terms = (
-      await db.select(linkColumns).from(glossaryTerms).where(published)
+      language
+        ? (await translations.live(language)).map(
+            (item): LinkTerm => ({
+              id: item.termId,
+              slug: item.slug,
+              name: item.words.name,
+              aliases: item.words.aliases,
+              shortDefinition: item.words.shortDefinition,
+              autoLink: item.autoLink,
+              language,
+            }),
+          )
+        : await db.select(linkColumns).from(glossaryTerms).where(published)
     ).sort(byTermName);
     return { terms, matcher: termMatcher(terms) };
   }
   /**
    * Every published term A–Z and the matcher built from them, read at most
    * once every `linksTtl`: the matcher is built once per version of the
-   * terms, not per page.
+   * terms, not per page. With a language, the terms translated into it
+   * (part B), in their translated words.
    */
-  function linkerCached() {
-    if (!cache || Date.now() - cache.at > linksTtl)
-      cache = { at: Date.now(), read: readLinker() };
-    const current = cache;
-    current.read.catch(() => {
-      if (cache === current) cache = null;
+  function linkerCached(language: string | null = null) {
+    const key = language ?? "";
+    let current = caches.get(key);
+    if (!current || Date.now() - current.at > linksTtl) {
+      current = { at: Date.now(), read: readLinker(language) };
+      caches.set(key, current);
+    }
+    const held = current;
+    held.read.catch(() => {
+      if (caches.get(key) === held) caches.delete(key);
     });
-    return current.read;
+    return held.read;
   }
   /** Forgets the cached terms, after a change visitors see. */
   const forget = () => {
-    cache = null;
+    caches.clear();
   };
+  // Translations into the site's other languages (part B).
+  const translations = createGlossaryTranslations(db, {
+    languages,
+    now,
+    changed: forget,
+  });
+  /** The default language's address and each language's, for hreflang. */
+  function alternatesOf(
+    path: (language: string | null) => string,
+    defaultLanguage: string,
+    codes: readonly string[],
+  ): PageAlternate[] {
+    if (codes.length === 0) return [];
+    return [
+      { language: defaultLanguage, path: path(null), isDefault: true },
+      ...codes.map((language) => ({
+        language,
+        path: path(language),
+        isDefault: false,
+      })),
+    ];
+  }
 
   /* Reads ----------------------------------------------------------------- */
 
@@ -285,6 +335,35 @@ export function createGlossary(
       publishedAt: iso(row.publishedAt ?? row.updatedAt),
       updatedAt: iso(row.updatedAt),
     }));
+  }
+
+  /**
+   * Answers with a published translation into a language, in its words,
+   * the order kept: what a translated term page lists (part B).
+   */
+  async function translatedAnswers(rows: AnswerRow[], language: string) {
+    if (rows.length === 0) return [];
+    const copies = await db
+      .select({
+        answerId: answerTranslations.answerId,
+        words: answerTranslations.published,
+      })
+      .from(answerTranslations)
+      .where(
+        and(
+          eq(answerTranslations.language, language),
+          isNotNull(answerTranslations.publishedAt),
+          inArray(
+            answerTranslations.answerId,
+            rows.map((row) => row.id),
+          ),
+        ),
+      );
+    const byAnswer = new Map(copies.map((copy) => [copy.answerId, copy.words]));
+    return rows.flatMap((row) => {
+      const words = byAnswer.get(row.id);
+      return words ? [{ ...row, ...words }] : [];
+    });
   }
 
   /** Answers as the term page lists them, in the order given. */
@@ -575,10 +654,28 @@ export function createGlossary(
       .where(published);
     return (await cardsFor(rows)).sort(byTermName);
   }
+  /** Every term published in a language, in its words, A–Z (part B). */
+  async function translatedCards(language: string) {
+    const live = await translations.live(language);
+    const cards = await cardsFor(
+      live.map((item) => ({
+        id: item.termId,
+        slug: item.slug,
+        name: item.words.name,
+        aliases: item.words.aliases,
+        shortDefinition: item.words.shortDefinition,
+        publishedAt: item.publishedAt,
+        updatedAt: item.publishedAt,
+      })),
+    );
+    return cards.sort(byTermName);
+  }
 
   return {
     /** Forgets the cached terms (tests, and changes made elsewhere). */
     forget,
+    /** A term's translations, for Admin → Glossary and agents (part B). */
+    translations,
 
     /**
      * Runs `work` in one transaction with the editor's own write rules, for
@@ -609,8 +706,8 @@ export function createGlossary(
      * Every published term as the linker and the definition card read it,
      * A–Z, cached for `linksTtl` and forgotten on any change visitors see.
      */
-    async links() {
-      return { terms: (await linkerCached()).terms };
+    async links(language: string | null = null) {
+      return { terms: (await linkerCached(language)).terms };
     },
 
     /**
@@ -618,8 +715,9 @@ export function createGlossary(
      * cards show: what a page sends instead of the whole glossary, so its
      * links and cards match the server's.
      */
-    async termsFor(content: TermContent) {
-      return termsMentioned((await linkerCached()).matcher, {
+    async termsFor(content: TermContent, language: string | null = null) {
+      // A translation links the terms translated into its language.
+      return termsMentioned((await linkerCached(language)).matcher, {
         ...content,
         pages: content.pages as Record<string, TermPlanNode>[] | undefined,
       });
@@ -671,8 +769,24 @@ export function createGlossary(
       return row ?? null;
     },
 
-    async index(query: GlossaryIndexQuery = {}): Promise<GlossaryIndex> {
-      const cards = await publishedCards();
+    /**
+     * The A–Z index, or with a language the terms translated into it (part
+     * B): a 404 when none are, or the site doesn't offer it.
+     */
+    async index(
+      query: GlossaryIndexQuery = {},
+      language: string | null = null,
+    ): Promise<GlossaryIndex> {
+      const [cards, { site, any }] = await Promise.all([
+        language ? translatedCards(language) : publishedCards(),
+        translations.languagesOf(),
+      ]);
+      if (language && cards.length === 0) throw notFound();
+      const alternates = alternatesOf(
+        glossaryIndexPath,
+        site.defaultLanguage,
+        any,
+      );
       const counts = new Map<
         string,
         { slug: string; name: string; count: number }
@@ -694,6 +808,8 @@ export function createGlossary(
           (a, b) => b.count - a.count || a.name.localeCompare(b.name),
         ),
         total: cards.length,
+        ...(language ? { language } : {}),
+        ...(alternates.length ? { alternates } : {}),
       };
     },
 
@@ -702,16 +818,37 @@ export function createGlossary(
      * writer's picks, then the ones its explanation mentions, then terms
      * that share a topic), related answers, and its A–Z neighbours.
      */
-    async term(slug: string): Promise<GlossaryTermPage> {
+    async term(
+      slug: string,
+      language: string | null = null,
+    ): Promise<GlossaryTermPage> {
       const [row] = await db
         .select()
         .from(glossaryTerms)
         .where(and(published, eq(glossaryTerms.slug, slug)));
       if (!row) throw notFound();
+      // A translation (part B): its words over the original's, its links
+      // and related terms within its language, a 404 when there's none.
+      const [{ site, byTerm }, [copy]] = await Promise.all([
+        translations.languagesOf([row.id]),
+        language ? translations.live(language, row.id) : [],
+      ]);
+      if (language && !copy) throw notFound();
+      const words = copy?.words ?? row;
       const [{ terms, matcher }, [card], picked, pickedAnswers, author, filed] =
         await Promise.all([
-          linkerCached(),
-          cardsFor([row]),
+          linkerCached(language),
+          cardsFor([
+            copy
+              ? {
+                  ...row,
+                  name: words.name,
+                  aliases: words.aliases,
+                  shortDefinition: words.shortDefinition,
+                  updatedAt: copy.publishedAt,
+                }
+              : row,
+          ]),
           db
             .select({ id: glossaryRelatedTerms.relatedId })
             .from(glossaryRelatedTerms)
@@ -756,7 +893,7 @@ export function createGlossary(
       for (const { id } of picked) add(id);
       // Mentioned in its explanation: linked by hand, or as the linker
       // would link them.
-      for (const id of markdownLinkedTerms(row.body, matcher, {
+      for (const id of markdownLinkedTerms(words.body, matcher, {
         state: termLinkState({ max: 50, current: row.id }),
       }))
         add(id);
@@ -793,8 +930,24 @@ export function createGlossary(
             .from(glossaryTerms)
             .where(and(published, inArray(glossaryTerms.id, related)))
         : [];
+      // In a translation, each in its translated words.
+      const byId = new Map(terms.map((term) => [term.id, term]));
       const relatedCards = await cardsFor(
-        related.flatMap((id) => relatedRows.filter((item) => item.id === id)),
+        related.flatMap((id) =>
+          relatedRows
+            .filter((item) => item.id === id)
+            .map((item) => {
+              const over = language ? byId.get(id) : undefined;
+              return over
+                ? {
+                    ...item,
+                    name: over.name,
+                    aliases: over.aliases,
+                    shortDefinition: over.shortDefinition,
+                  }
+                : item;
+            }),
+        ),
       );
       // Related answers: the writer's picks, topped up with answers that
       // share a topic, so the page has somewhere to read on.
@@ -822,6 +975,16 @@ export function createGlossary(
               answerRows.push(answer);
         }
       }
+      // In a translation, only answers published in its language, in
+      // their translated words.
+      const shownAnswers = language
+        ? await translatedAnswers(answerRows, language)
+        : answerRows;
+      const alternates = alternatesOf(
+        (code) => glossaryTermPath(row.slug, code),
+        site.defaultLanguage,
+        byTerm.get(row.id) ?? [],
+      );
       // Its A–Z neighbours among the published terms.
       const at = terms.findIndex((term) => term.id === row.id);
       const near = (index: number) => {
@@ -832,7 +995,7 @@ export function createGlossary(
         term: {
           ...card,
           id: row.id,
-          body: row.body,
+          body: words.body,
           author: author
             ? {
                 slug: author.slug,
@@ -852,10 +1015,12 @@ export function createGlossary(
           linkSkips: row.linkSkips,
         },
         related: relatedCards,
-        answers: await answerCards(answerRows),
+        answers: await answerCards(shownAnswers),
         previous: near(at - 1),
         next: near(at + 1),
-        terms: termsMentioned(matcher, { markdown: [row.body] }),
+        terms: termsMentioned(matcher, { markdown: [words.body] }),
+        ...(language ? { language } : {}),
+        ...(alternates.length ? { alternates } : {}),
       };
     },
 
@@ -880,18 +1045,31 @@ export function createGlossary(
         await db.select().from(glossaryTerms).where(published)
       ).sort(byTermName);
       if (rows.length === 0) return [];
-      const newest = iso(
-        new Date(Math.max(...rows.map((row) => row.updatedAt.getTime()))),
-      );
-      return [
+      const newest = (dates: Date[]) =>
+        iso(new Date(Math.max(...dates.map((date) => date.getTime()))));
+      // Each translation (part B) is an entry of its own, every language
+      // listing the others for hreflang, and so is each language's index.
+      const { site, byTerm, any } = await translations.languagesOf();
+      const hreflang = (
+        path: (code: string | null) => string,
+        codes: string[],
+      ) => {
+        const links = hreflangLinks(
+          alternatesOf(path, site.defaultLanguage, codes),
+        );
+        return links.length > 0 ? links : undefined;
+      };
+      const indexAlternates = hreflang(glossaryIndexPath, any);
+      const entries: SeoEntry[] = [
         {
           path: glossaryPath,
           title: "Glossary",
           description: `${rows.length} ${rows.length === 1 ? "term" : "terms"} defined in plain English, A to Z.`,
-          lastmod: newest,
+          lastmod: newest(rows.map((row) => row.updatedAt)),
           text: rows
             .map((row) => `${row.name}: ${row.shortDefinition}`)
             .join("\n"),
+          alternates: indexAlternates,
           hub: true,
         },
         ...rows.map((row) => ({
@@ -900,8 +1078,42 @@ export function createGlossary(
           description: glossaryDescription(row),
           lastmod: iso(row.updatedAt),
           text: glossaryText(row),
+          alternates: hreflang(
+            (code) => glossaryTermPath(row.slug, code),
+            byTerm.get(row.id) ?? [],
+          ),
         })),
       ];
+      for (const language of any) {
+        const live = (await translations.live(language)).sort((a, b) =>
+          byTermName(a.words, b.words),
+        );
+        if (live.length === 0) continue;
+        entries.push({
+          path: glossaryIndexPath(language),
+          title: "Glossary",
+          description: `${live.length} ${live.length === 1 ? "term" : "terms"}, A to Z.`,
+          lastmod: newest(live.map((item) => item.publishedAt)),
+          text: live
+            .map((item) => `${item.words.name}: ${item.words.shortDefinition}`)
+            .join("\n"),
+          alternates: indexAlternates,
+          hub: true,
+        });
+        for (const item of live)
+          entries.push({
+            path: glossaryTermPath(item.slug, language),
+            title: item.words.name,
+            description: glossaryDescription(item.words),
+            lastmod: iso(item.publishedAt),
+            text: glossaryText(item.words),
+            alternates: hreflang(
+              (code) => glossaryTermPath(item.slug, code),
+              byTerm.get(item.termId) ?? [],
+            ),
+          });
+      }
+      return entries;
     },
 
     /* Admin ----------------------------------------------------------------- */

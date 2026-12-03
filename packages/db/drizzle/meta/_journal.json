@@ -673,6 +673,13 @@
       "when": 1796267267209,
       "tag": "0095_design-tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796270058032,
+      "tag": "0096_glossary-translations",
+      "breakpoints": true
     }
   ]
 }

@@ -124,6 +124,7 @@ import { glossaryRoutes } from "../modules/glossary/routes.js";
 import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary, type Glossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
+import { glossaryTranslationRoutes } from "../modules/glossary/translation-routes.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
@@ -276,6 +277,7 @@ export function apiRoutes(
       sources: glossaryLinkSources({
         pages: publishedPages(pages, 0),
       }),
+      languages: () => siteSettings.current(),
     }),
     redirects = publishedRedirects([pages, answers, glossary]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
@@ -709,27 +711,32 @@ export function apiRoutes(
         reader: (c) => readers.holds(c),
         // The glossary terms the page, its tests' variants and its
         // audiences' content mention (PRD 96).
-        terms: async (shown) =>
-          glossary.termsFor({
-            pages: [
-              shown.page.content,
-              ...(shown.experiments?.length || shown.personalised
-                ? await pages.alternateContents(
-                    shown.page.slug,
-                    shown.experiments ?? [],
-                  )
-                : []),
-            ],
-            // A newsletter post's words (PRD 100): the part this visitor
-            // gets.
-            markdown:
-              shown.newsletter?.kind === "post"
-                ? [
-                    shown.newsletter.post.body,
-                    shown.newsletter.post.paidBody ?? "",
-                  ]
-                : [],
-          }),
+        terms: async (shown, language) =>
+          glossary.termsFor(
+            {
+              pages: [
+                shown.page.content,
+                ...(shown.experiments?.length || shown.personalised
+                  ? await pages.alternateContents(
+                      shown.page.slug,
+                      shown.experiments ?? [],
+                    )
+                  : []),
+              ],
+              // A newsletter post's words (PRD 100): the part this visitor
+              // gets.
+              markdown:
+                shown.newsletter?.kind === "post"
+                  ? [
+                      shown.newsletter.post.body,
+                      shown.newsletter.post.paidBody ?? "",
+                    ]
+                  : [],
+            },
+            // A translation links the terms translated into its language
+            // (part B).
+            language,
+          ),
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
@@ -833,7 +840,8 @@ export function apiRoutes(
     .route(
       "/api",
       answerRoutes(auth, answers, {
-        terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+        terms: (markdown, language) =>
+          glossary.termsFor({ markdown: [markdown] }, language),
         // Locks on answers (PRD 94, part B), decided as a page's are.
         reader: (c) => ({
           viewer: (needs) => viewers.of(c, needs),
@@ -848,6 +856,7 @@ export function apiRoutes(
       "/api",
       glossaryImportRoutes(auth, createGlossaryImports(db, glossary)),
     )
+    .route("/api", glossaryTranslationRoutes(auth, glossary.translations))
     .route(
       "/api",
       glossaryEmbedRoutes(glossary, {

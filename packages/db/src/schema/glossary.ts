@@ -11,6 +11,14 @@ import {
 import { answers, authors, topics } from "./answers.js";
 import { user } from "./auth.js";
 
+/** A term's words, as a translation carries them (part B). */
+type GlossaryWords = {
+  name: string;
+  aliases: string[];
+  shortDefinition: string;
+  body: string;
+};
+
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
 // The glossary (PRD 96): one term per page, filed under Answers' topics and
@@ -156,4 +164,55 @@ export const glossaryRedirects = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [index("glossary_redirects_term_idx").on(t.termId)],
+);
+
+// A term's words in one of the site's other languages (PRD 96, part B,
+// following PRD 60's answers): a draft beside the original, with the words
+// visitors see once a person publishes it, at /<language>/glossary/<slug>.
+export const glossaryTermTranslations = pgTable(
+  "glossary_term_translations",
+  {
+    termId: text("term_id")
+      .notNull()
+      .references(() => glossaryTerms.id, { onDelete: "cascade" }),
+    // A code from `siteLanguages`, like "fr" or "pt-br".
+    language: text("language").notNull(),
+    name: text("name").notNull(),
+    aliases: jsonb("aliases").$type<string[]>().default([]).notNull(),
+    shortDefinition: text("short_definition").default("").notNull(),
+    body: text("body").default("").notNull(),
+    published: jsonb("published").$type<GlossaryWords>(),
+    publishedAt: at("published_at"),
+    // The original's words when it was translated, for "Original changed".
+    source: jsonb("source").$type<GlossaryWords>().notNull(),
+    // When an agent last wrote the draft; cleared once a person edits it.
+    agentDraftedAt: at("agent_drafted_at"),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.termId, t.language] }),
+    index("glossary_term_translations_language_idx").on(t.language),
+  ],
+);
+
+// Every translated name and alias, lowercased, per language: as with
+// glossary_names, a mention in that language links to exactly one term.
+// A translation claims its draft's names and its published ones.
+export const glossaryTranslationNames = pgTable(
+  "glossary_translation_names",
+  {
+    language: text("language").notNull(),
+    key: text("key").notNull(),
+    termId: text("term_id")
+      .notNull()
+      .references(() => glossaryTerms.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.language, t.key] }),
+    index("glossary_translation_names_term_idx").on(t.termId, t.language),
+  ],
 );

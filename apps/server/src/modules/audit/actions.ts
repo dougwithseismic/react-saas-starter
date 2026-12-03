@@ -1639,6 +1639,37 @@ export const auditRules: AuditRule[] = [
     action: "glossary.imported",
     routeDetails: true,
   },
+  // A term's translations (PRD 96, part B), each against the term.
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/translations",
+    action: "glossary.translation_created",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/glossary/{termId}/translations/{language}",
+    action: "glossary.translation_updated",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/translations/{language}/publish",
+    action: "glossary.translation_published",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/translations/{language}/unpublish",
+    action: "glossary.translation_unpublished",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/glossary/{termId}/translations/{language}",
+    action: "glossary.translation_deleted",
+    target: { type: "glossary_term", param: "termId" },
+  },
   {
     method: "POST",
     path: "/api/admin/authors",

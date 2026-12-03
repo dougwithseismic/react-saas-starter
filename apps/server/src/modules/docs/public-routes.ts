@@ -34,7 +34,7 @@ export function publicDocsRoutes(
   }: {
     // The glossary terms a doc mentions or links (PRD 96), for its term
     // links and their cards.
-    terms?: (markdown: string) => Promise<LinkTerm[]>;
+    terms?: (markdown: string, language: string | null) => Promise<LinkTerm[]>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -110,9 +110,14 @@ export function publicDocsRoutes(
         });
         if (!page)
           throw new HTTPException(404, { message: "No doc with that slug" });
-        // A translation links no terms yet: they're in the site's language.
-        const mentioned =
-          terms && !isTranslation(page) ? await terms(page.doc.markdown) : [];
+        // A translation links the terms translated into its language
+        // (PRD 96, part B).
+        const mentioned = terms
+          ? await terms(
+              page.doc.markdown,
+              isTranslation(page) ? (page.language ?? null) : null,
+            )
+          : [];
         cached(c);
         return c.json(
           mentioned.length ? { ...page, terms: mentioned } : page,

@@ -13,6 +13,7 @@ import {
   glossaryTermPageSchema,
   glossaryTermPath,
   glossaryUpdateSchema,
+  siteLanguage,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -41,6 +42,21 @@ const termParams = z.object({ termId: z.string().min(1).max(200) });
 function cached(c: Context) {
   c.header("Cache-Control", "public, max-age=60");
 }
+// A translation's language (part B). Anything but one of the languages we
+// offer is a 404, like a language the site doesn't offer or a term that
+// isn't translated into it.
+const languageQuery = z.object({
+  language: z.string().trim().toLowerCase().max(20).optional(),
+});
+function languageOr404(language: string | undefined) {
+  if (!language) return null;
+  const code = siteLanguage(language)?.code;
+  if (!code)
+    throw new HTTPException(404, {
+      message: "The glossary isn't in that language",
+    });
+  return code;
+}
 /** A slug that can't exist is a 404, not a 400: it's an address. */
 function slugOr404(slug: string) {
   const parsed = answerSlugSchema.safeParse(slug);
@@ -65,16 +81,20 @@ export function glossaryRoutes(auth: Auth, glossary: Glossary) {
           method: "get",
           path: "/glossary-links",
           tags,
+          request: { query: languageQuery },
           responses: {
             200: {
               description:
-                "Every published term as the linker reads it (name, aliases, short definition, whether it links automatically), A–Z. Pages fetch it once to link mentions and show definition cards. Public.",
+                "Every published term as the linker reads it (name, aliases, short definition, whether it links automatically), A–Z. Pages fetch it once to link mentions and show definition cards. With `language`, the terms published in that language, in its words (part B). Public.",
               content: json(glossaryLinksSchema),
             },
+            404: errorResponse("Not a language the glossary can be in"),
           },
         }),
         async (c) => {
-          const links = await glossary.links();
+          const links = await glossary.links(
+            languageOr404(c.req.valid("query").language),
+          );
           cached(c);
           return c.json(links, 200);
         },
@@ -84,17 +104,21 @@ export function glossaryRoutes(auth: Auth, glossary: Glossary) {
           method: "get",
           path: "/glossary",
           tags,
-          request: { query: glossaryIndexQuerySchema },
+          request: { query: glossaryIndexQuerySchema.merge(languageQuery) },
           responses: {
             200: {
               description:
-                "Published terms A–Z with their short definitions and topics, every topic with its count, and how many terms there are. `q` searches names, aliases and definitions; `topic` keeps one topic's. Public.",
+                "Published terms A–Z with their short definitions and topics, every topic with its count, and how many terms there are. `q` searches names, aliases and definitions; `topic` keeps one topic's. With `language`, the terms published in that language, in its words, and `alternates` lists every language with translated terms (part B). Public.",
               content: json(glossaryIndexSchema),
             },
+            404: errorResponse(
+              "No term is published in that language, or the site doesn't offer it",
+            ),
           },
         }),
         async (c) => {
-          const index = await glossary.index(c.req.valid("query"));
+          const { language, ...query } = c.req.valid("query");
+          const index = await glossary.index(query, languageOr404(language));
           cached(c);
           return c.json(index, 200);
         },
@@ -104,19 +128,22 @@ export function glossaryRoutes(auth: Auth, glossary: Glossary) {
           method: "get",
           path: "/glossary/{slug}",
           tags,
-          request: { params: slugParams },
+          request: { params: slugParams, query: languageQuery },
           responses: {
             200: {
               description:
-                "A published term with its explanation, author, sources, related terms and answers, next step, and the terms before and after it A–Z. Public.",
+                "A published term with its explanation, author, sources, related terms and answers, next step, and the terms before and after it A–Z. With `language`, its published translation into one of the site's other languages, linking within that language (part B); `alternates` lists every language it's published in. Public.",
               content: json(glossaryTermPageSchema),
             },
-            404: errorResponse("No published term at that address"),
+            404: errorResponse(
+              "No published term at that address, or no published translation into the language",
+            ),
           },
         }),
         async (c) => {
           const page = await glossary.term(
             slugOr404(c.req.valid("param").slug),
+            languageOr404(c.req.valid("query").language),
           );
           cached(c);
           return c.json(page, 200);

@@ -22,8 +22,10 @@ import {
 } from "./answers.js";
 import { isDocVideoLine } from "./doc-video.js";
 import { isMarkdownFormat } from "./inline-markdown.js";
+import { languageTag } from "./languages.js";
 import { isTranslation, type LinkTerm, linkTermSchema } from "./link-term.js";
 import { checkMarkdownLinks, markdownTree } from "./markdown.js";
+import { pageAlternateSchema } from "./pages.js";
 import { resolvePlanTokens } from "./plan-facts.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
@@ -54,7 +56,15 @@ export const glossaryLimits = {
 export const definitionWords = { min: 15, max: 45 } as const;
 
 export const glossaryPath = "/glossary";
-export const glossaryTermPath = (slug: string) => `${glossaryPath}/${slug}`;
+/**
+ * A term's address, or with a language its translation's (part B):
+ * `/glossary/churn-rate`, `/fr/glossary/churn-rate`.
+ */
+export const glossaryTermPath = (slug: string, language?: string | null) =>
+  `${language ? `/${language}` : ""}${glossaryPath}/${slug}`;
+/** The index's address in a language: `/glossary`, `/fr/glossary`. */
+export const glossaryIndexPath = (language?: string | null) =>
+  `${language ? `/${language}` : ""}${glossaryPath}`;
 
 /**
  * Whether a site page's address is the glossary's: /glossary and every
@@ -63,11 +73,15 @@ export const glossaryTermPath = (slug: string) => `${glossaryPath}/${slug}`;
 export const isGlossaryAddress = (slug: string) =>
   slug === "glossary" || slug.startsWith("glossary/");
 
-/** The slug a link to a term page points at, or null. */
+/**
+ * The slug a link to a term page points at, or null: `/glossary/<slug>`, or
+ * a translation's `/<language>/glossary/<slug>` (part B).
+ */
 export function glossarySlugOf(href: string) {
-  const match = /^\/glossary\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?(?:[?#].*)?$/.exec(
-    href,
-  );
+  const match =
+    /^(?:\/[a-z]{2,3}(?:-[a-z0-9]{2,8})?)?\/glossary\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?(?:[?#].*)?$/.exec(
+      href,
+    );
   return match?.[1] ?? null;
 }
 
@@ -214,6 +228,11 @@ export const glossaryIndexSchema = z.object({
   topics: z.array(glossaryTopicCountSchema),
   // Published terms in the whole glossary, before the search.
   total: z.number().int(),
+  // A translated index's language (part B); none for the original.
+  language: z.string().optional(),
+  // Every language with translated terms, the default first, for the
+  // language switcher and hreflang (part B). Empty with one language.
+  alternates: z.array(pageAlternateSchema).optional(),
 });
 export type GlossaryIndex = z.infer<typeof glossaryIndexSchema>;
 
@@ -241,6 +260,10 @@ export const glossaryTermPageSchema = z.object({
   next: termRefSchema.nullable(),
   // The terms its explanation mentions or links, for its links and cards.
   terms: z.array(linkTermSchema).optional(),
+  // A translation's language (part B); none for the original.
+  language: z.string().optional(),
+  // Every language the term is published in, the default first (part B).
+  alternates: z.array(pageAlternateSchema).optional(),
 });
 export type GlossaryTermPage = z.infer<typeof glossaryTermPageSchema>;
 
@@ -575,11 +598,14 @@ export const glossaryDraftInstructions = [
 
 /* Structured data ------------------------------------------------------ */
 
-function definedTermSet(origin: string, name: string) {
+// A translation's (part B) addresses are its language's, and it says
+// which language it's in.
+function definedTermSet(origin: string, name: string, language?: string) {
   return {
     "@type": "DefinedTermSet",
     name,
-    url: absoluteUrl(origin, glossaryPath),
+    url: absoluteUrl(origin, glossaryIndexPath(language)),
+    ...(language ? { inLanguage: languageTag(language) } : {}),
   };
 }
 
@@ -591,6 +617,7 @@ function definedTerm(
     aliases: string[];
     shortDefinition: string;
   },
+  language?: string,
 ) {
   return {
     "@type": "DefinedTerm",
@@ -602,7 +629,8 @@ function definedTerm(
         }
       : {}),
     description: term.shortDefinition,
-    url: absoluteUrl(origin, glossaryTermPath(term.slug)),
+    url: absoluteUrl(origin, glossaryTermPath(term.slug, language)),
+    ...(language ? { inLanguage: languageTag(language) } : {}),
   };
 }
 
@@ -615,8 +643,10 @@ export function glossaryIndexStructuredData(
   return [
     {
       "@context": "https://schema.org",
-      ...definedTermSet(origin, name),
-      hasDefinedTerm: index.terms.map((term) => definedTerm(origin, term)),
+      ...definedTermSet(origin, name, index.language),
+      hasDefinedTerm: index.terms.map((term) =>
+        definedTerm(origin, term, index.language),
+      ),
     },
   ];
 }
@@ -627,16 +657,16 @@ export function glossaryTermStructuredData(
   page: GlossaryTermPage,
   setName: string,
 ) {
-  const { term } = page;
-  const path = glossaryTermPath(term.slug);
+  const { term, language } = page;
+  const path = glossaryTermPath(term.slug, language);
   return [
     {
       "@context": "https://schema.org",
-      ...definedTerm(origin, term),
-      inDefinedTermSet: definedTermSet(origin, setName),
+      ...definedTerm(origin, term, language),
+      inDefinedTermSet: definedTermSet(origin, setName, language),
     },
     breadcrumbs(origin, [
-      { name: setName, path: glossaryPath },
+      { name: setName, path: glossaryIndexPath(language) },
       { name: term.name, path },
     ]),
     {
@@ -1091,7 +1121,7 @@ export function linkTermsInMarkdown(
       found.push(segment.term.id);
       return {
         type: "link",
-        url: glossaryTermPath(segment.term.slug),
+        url: glossaryTermPath(segment.term.slug, segment.term.language),
         title: null,
         data: { hProperties: { dataTerm: segment.term.slug } },
         children: [{ type: "text", value: segment.text }],

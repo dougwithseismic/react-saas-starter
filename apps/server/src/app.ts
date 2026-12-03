@@ -454,6 +454,8 @@ export function createApp(
       pages: () => published(),
       docs: () => publicDocs,
     }),
+    // Its translations follow Site settings' languages (part B).
+    languages: () => siteSettings.current(),
   });
   // Courses (PRD 99), sharing the pages' lesson locks.
   const courses = createCourses(db, {
@@ -721,7 +723,8 @@ export function createApp(
   app.route(
     "/api",
     publicDocsRoutes(publicDocs, {
-      terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+      terms: (markdown, language) =>
+        glossary.termsFor({ markdown: [markdown] }, language),
     }),
   );
   app.route(

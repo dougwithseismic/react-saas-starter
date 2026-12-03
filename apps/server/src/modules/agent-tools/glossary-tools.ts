@@ -1,6 +1,7 @@
 /*
- * The glossary for agents (PRD 96): read the terms, draft one, and find the
- * phrases the site uses without defining. Each calls the glossary service,
+ * The glossary for agents (PRD 96): read the terms, draft one, find the
+ * phrases the site uses without defining, and translate a term into the
+ * site's other languages (part B). Each calls the glossary service,
  * so the admin's rules hold: names and aliases are unique, a published
  * term's redraft waits as a revision, and nothing is published. The write
  * tool is off until an admin turns it on, like every write tool.
@@ -12,8 +13,14 @@ import {
   glossaryDraftInputSchema,
   glossaryDraftInstructions,
   glossaryLimits,
+  glossarySlugOf,
   glossaryTermPath,
+  glossaryTextInputSchema,
+  glossaryTextKeys,
+  glossaryTranslationInstructions,
+  glossaryTranslationSaveSchema,
   glossaryViewSchema,
+  siteLanguage,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Answers } from "../answers/service.js";
@@ -22,6 +29,10 @@ import type { Glossary } from "../glossary/service.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
+const language = (code: string) => ({
+  code,
+  name: siteLanguage(code)?.name ?? code,
+});
 const writes = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -250,6 +261,77 @@ export function glossaryTools({
               : outcome === "redrafted"
                 ? `Redrafted "${term.name}". It's still a draft until a person publishes it.`
                 : `Saved a revision of "${term.name}" beside the live term, which hasn't changed. A person publishes or discards it in the editor.`,
+        };
+      },
+    }),
+    // Agents translate terms (part B) the way they translate answers: read
+    // the words, save the translation's draft; a person publishes it.
+    defineTool({
+      name: "get_glossary_term_text",
+      title: "Get a glossary term's text",
+      description:
+        "Returns a glossary term's words for translating into one of the site's other languages: its name, aliases, short definition and Markdown explanation (key, label, text), with the existing translation's words where there are any, which fields the original changed since they were translated (outdated), the translation's status and baseUpdatedAt to send back with save_glossary_term_translation. Find terms with list_glossary_terms.",
+      audience: "admin",
+      input: glossaryTextInputSchema,
+      annotations: readOnly,
+      async handler(input) {
+        let termId = input.termId;
+        if (!termId && input.path) {
+          const slug = glossarySlugOf(
+            input.path.replace(/^https?:\/\/[^/]+/, ""),
+          );
+          termId = slug
+            ? ((await service().idAt(slug)) ?? undefined)
+            : undefined;
+        }
+        if (!termId)
+          throw new AgentToolFailure("NOT_FOUND", "There's no term there", 404);
+        const [text, list] = await Promise.all([
+          service().translations.text(termId, input.language),
+          service().translations.list(termId),
+        ]);
+        return {
+          term: {
+            id: text.term.id,
+            path: glossaryTermPath(text.term.slug),
+            status: text.term.status,
+          },
+          language: language(input.language),
+          defaultLanguage: language(list.defaultLanguage),
+          siteLanguages: list.languages.map(language),
+          translation: text.translation && {
+            status: text.translation.status,
+            hasUnpublishedChanges: text.translation.hasUnpublishedChanges,
+            outdated: text.translation.outdated,
+            path: text.translation.path,
+            updatedAt: text.translation.updatedAt,
+          },
+          baseUpdatedAt: text.baseUpdatedAt,
+          instructions: glossaryTranslationInstructions,
+          fields: text.fields,
+        };
+      },
+    }),
+    defineTool({
+      name: "save_glossary_term_translation",
+      title: "Save a glossary term's translation",
+      description:
+        "Saves a glossary term's translated name, aliases, short definition or explanation into its draft in one of the site's other languages, starting the translation if there's none. Only words change: a field whose Markdown links, images or web addresses differ from the original's is refused, and so is a name or alias another term already has in that language. Never publishes: a person reviews and publishes it in Admin → Glossary. Refused with CONFLICT when the draft changed since get_glossary_term_text (a person editing wins); read it again and retry.",
+      audience: "admin",
+      input: glossaryTranslationSaveSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const translation = await service().translations.saveText(
+          session.user.id,
+          input,
+        );
+        const saved = glossaryTextKeys.filter(
+          (key) => input[key] !== undefined,
+        );
+        return {
+          translation,
+          editor: `/admin/glossary/${encodeURIComponent(input.termId)}/translations/${input.language}`,
+          message: `Saved ${saved.length} field${saved.length === 1 ? "" : "s"} to the ${language(input.language).name} draft. Nothing is published until a person publishes it in Admin → Glossary.`,
         };
       },
     }),
