@@ -63,6 +63,7 @@ import {
 import { type FormEvent, type ReactNode, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
+import { ExportLink } from "../admin/export-link";
 import {
   EmptyRow,
   Fact,
@@ -256,12 +257,10 @@ function Filter<T extends string>({
 
 function ExportButton({ href }: { href: string }) {
   return (
-    <Button asChild variant="secondary" className="gap-1.5 px-2">
-      <a href={href} download>
-        <FileDown />
-        Export CSV
-      </a>
-    </Button>
+    <ExportLink href={href} buttonClassName="gap-1.5 px-2">
+      <FileDown />
+      Export CSV
+    </ExportLink>
   );
 }
 

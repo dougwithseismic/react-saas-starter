@@ -10,6 +10,7 @@ import {
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -86,7 +87,8 @@ export function courseImportRoutes(auth: Auth, imports: CourseImports) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await imports.check(c.req.valid("json")), 200),
+      async (c) =>
+        c.json(await imports.check(c.req.valid("json"), privacyOf(c)), 200),
     )
     .openapi(
       createRoute({

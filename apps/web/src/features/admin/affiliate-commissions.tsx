@@ -43,7 +43,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Tooltip,
   TooltipProvider,
   toast,
 } from "@repo/ui";
@@ -80,6 +79,7 @@ import {
 } from "../affiliates/queries";
 import { sessionOptions } from "../auth/queries";
 import { downloadText } from "../experiments/export";
+import { ExportLink } from "./export-link";
 import { EmptyRow, Fact, Inspector, Pager, tickState, withIds } from "./list";
 import {
   type AffiliateAdminSearch,
@@ -750,14 +750,13 @@ function Filters({
         </Button>
       )}
       <span className="flex-1" />
-      <Tooltip content="Every commission these filters match, as CSV">
-        <Button asChild variant="secondary">
-          <a href={exportHref} download>
-            <Download />
-            Export
-          </a>
-        </Button>
-      </Tooltip>
+      <ExportLink
+        href={exportHref}
+        hint="Every commission these filters match, as CSV"
+      >
+        <Download />
+        Export
+      </ExportLink>
     </>
   );
 }

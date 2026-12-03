@@ -53,6 +53,8 @@ test("the read-only demo login never shows a real person", {
     payout: `GB29 NWBK 6016 1331 ${tag.slice(0, 4)}`,
     token: `invitetoken${tag}`,
     click: `gclid${tag}`,
+    // Their address on the course they were imported into from Teachable.
+    imported: `mquill.${tag}@oldschool.example`,
   };
   const needles: [string, string][] = [
     ["email", person.email],
@@ -66,6 +68,7 @@ test("the read-only demo login never shows a real person", {
     ["payout details", "NWBK"],
     ["invite token", person.token],
     ["ad click", person.click],
+    ["imported student's address", person.imported],
   ];
   const leaks: string[] = [];
   const found = (text: string) => {
@@ -152,6 +155,8 @@ test("the read-only demo login never shows a real person", {
     order: `order_${tag}`,
     course: `course_${tag}`,
     enrolment: `enrol_${tag}`,
+    importedEnrolment: `enrol_import_${tag}`,
+    courseImport: `import_${tag}`,
     audit: `audit_${tag}`,
     proposal: `proposal_${tag}`,
     toolCall: `call_${tag}`,
@@ -610,6 +615,49 @@ test("the read-only demo login never shows a real person", {
       userId: real.id,
       source: "free",
     });
+    // And the same person imported from Teachable under their old address
+    // (PRD 99, part C2): the account the import made, its enrolment, and
+    // the import, with their row still queued (it holds their name and
+    // address until it's done) and one that failed.
+    const imported = await signup(person.name, person.imported);
+    await db.insert(schema.courseEnrolments).values({
+      id: ids.importedEnrolment,
+      courseId: ids.course,
+      userId: imported.id,
+      source: "import",
+    });
+    await db.insert(schema.courseImports).values({
+      id: ids.courseImport,
+      kind: "students",
+      platform: "teachable",
+      courseId: ids.course,
+      status: "running",
+      total: 2,
+      createdBy: admin.id,
+    });
+    await db.insert(schema.courseImportRows).values([
+      {
+        importId: ids.courseImport,
+        line: 2,
+        status: "queued",
+        data: {
+          email: person.imported,
+          name: person.name,
+          enrolledAt: null,
+          percent: 50,
+          completedAt: null,
+          completed: [],
+        },
+        reason: "Couldn't read a date, so today's is used.",
+      },
+      {
+        importId: ids.courseImport,
+        line: 3,
+        status: "failed",
+        reason:
+          "Their account couldn't be made. Check the address and import the row again.",
+      },
+    ]);
 
     // The audit log, in their workspace too.
     await db.insert(schema.auditLog).values({
@@ -807,6 +855,9 @@ test("the read-only demo login never shows a real person", {
         enquiryId: ids.enquiry,
         recipe: "weekly-report",
         courseId: ids.course,
+        importId: ids.courseImport,
+        // A page's draft beside its live copy: the site's own words.
+        side: "draft",
         eventId: ids.appEvent,
         runId: ids.hookRun,
         orderId: ids.order,
@@ -1048,6 +1099,21 @@ test("the read-only demo login never shows a real person", {
         ) || (await call("GET", path, viewer.cookie)).status === 403,
         `${path} is refused`,
       );
+    // A course import's dry run, which shows students' addresses, is an
+    // admin's POST: refused (and masked by `studentLabel` regardless).
+    const dryRun = await call(
+      "POST",
+      "/api/admin/course-imports/check",
+      viewer.cookie,
+      {
+        platform: "teachable",
+        kind: "students",
+        courseId: ids.course,
+        file: `Email,Name\n${person.imported},${person.name}\n`,
+      },
+    );
+    assert.equal(dryRun.status, 403, await dryRun.clone().text());
+    sweep("POST /api/admin/course-imports/check", await dryRun.text());
     // Opening an answer doesn't mark it read.
     const opened = await ok<{
       status: string;
@@ -1129,6 +1195,15 @@ test("the read-only demo login never shows a real person", {
       assert.equal(response.status, 200, `${path}: ${text}`);
       assert.ok(found(text).length > 0, `an admin sees the person at ${path}`);
     }
+    const students = await call(
+      "GET",
+      `/api/admin/courses/${ids.course}/students`,
+      admin.cookie,
+    );
+    assert.ok(
+      (await students.text()).includes(person.imported),
+      "an admin sees the imported student's address",
+    );
   } finally {
     const by = <T>(rows: T[]) => rows;
     await db
@@ -1189,6 +1264,10 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.webhookEvents)
       .where(eq(schema.webhookEvents.id, ids.webhookEvent))
+      .catch(() => {});
+    await db
+      .delete(schema.courseImports)
+      .where(eq(schema.courseImports.id, ids.courseImport))
       .catch(() => {});
     await db
       .delete(schema.courses)

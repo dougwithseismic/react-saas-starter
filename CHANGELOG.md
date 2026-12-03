@@ -6,14 +6,15 @@
 - Anyone can use the demo login on the sign-in page, so it now shows your real people masked
   everywhere: an email reads `j•••@e•••.com`, a name its initials, and what someone wrote
   "Hidden in the demo". Addresses, phone numbers, IP addresses and browsers aren't shown.
-- That covers users, organisations, subscribers, enquiries, form answers, orders, students,
-  affiliates and payouts, the community, page comments, the audit log, alerts, webhook
+- That covers users, organisations, subscribers, enquiries, form answers, orders, students
+  (imported ones too), affiliates and payouts, the community, page comments, the audit log, alerts, webhook
   deliveries, automation and hook runs, the agent log and proposals, and the agent tools and MCP
   server the demo account can use.
 - Counts, dates, statuses and amounts stay, so every screen still reads as real, and the demo's
   own sample people read in full.
 - A search from the demo account only finds sample people, so typing someone's address confirms
-  nothing. Exports, form files and payout details answer "This account is read-only".
+  nothing. Its export buttons are off, and say why when you point at them, and form files and
+  payout details answer "This account is read-only".
 - Opening a new form answer from the demo account no longer marks it read, and its list of
   signed-in devices shows only its own.
 - You and your other admins see everything as before.

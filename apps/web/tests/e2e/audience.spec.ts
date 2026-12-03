@@ -296,9 +296,8 @@ test.describe("the email links' pages", () => {
   });
 });
 
-test("an admin reads the audience, filters subscribers and works through enquiries", async ({
-  page,
-}) => {
+/** Admin → Audience's session and overview, for an admin or the demo. */
+async function audienceAdmin(page: BrowserPage, role: "admin" | "viewer") {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -316,7 +315,7 @@ test("an admin reads the audience, filters subscribers and works through enquiri
           email: "admin@example.com",
           emailVerified: true,
           onboardedAt: "2026-01-01T00:00:00.000Z",
-          role: "admin",
+          role,
           createdAt: now,
           updatedAt: now,
         },
@@ -369,6 +368,12 @@ test("an admin reads the audience, filters subscribers and works through enquiri
       },
     }),
   );
+}
+
+test("an admin reads the audience, filters subscribers and works through enquiries", async ({
+  page,
+}) => {
+  await audienceAdmin(page, "admin");
   const subscriber = {
     id: "sub_1",
     email: "ada@example.com",
@@ -472,4 +477,32 @@ test("an admin reads the audience, filters subscribers and works through enquiri
     .click();
   await expect(page).toHaveURL(/selected=enq_2/);
   expect(patches).toEqual([{ status: "handled" }]);
+});
+
+test("the read-only demo sees why it can't export the audience", async ({
+  page,
+}) => {
+  await audienceAdmin(page, "viewer");
+  await page.route("**/api/admin/audience/subscribers?*", (route) =>
+    route.fulfill({
+      json: { subscribers: [], total: 0, page: 1, pageSize: 50 },
+    }),
+  );
+  const exports: string[] = [];
+  await page.route("**/api/admin/audience/*/export*", (route) => {
+    exports.push(route.request().url());
+    return route.fulfill({ status: 403, json: {} });
+  });
+
+  await page.goto("/admin/audience");
+  // The server refuses a viewer's export (PRD 114), so there's no download
+  // to follow: a disabled button, and the reason on hover and focus.
+  const button = page.getByRole("button", { name: "Export CSV" });
+  await expect(button).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
+  await page.locator('[data-export="read-only"]').hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Only admins can export: this read-only account shows people masked.",
+  );
+  expect(exports).toEqual([]);
 });

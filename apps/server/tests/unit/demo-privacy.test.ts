@@ -8,6 +8,7 @@ import {
   maskEmailsIn,
   privacyFor,
 } from "../../src/lib/demo-privacy.js";
+import { studentLabel } from "../../src/modules/courses/imports.js";
 
 const viewer = privacyFor({ id: "viewer_1", role: "viewer" });
 
@@ -134,4 +135,11 @@ test("who masks only who did what, never the content", () => {
     updatedBy: { id: "u", name: "J. D.", email: "j•••@e•••.com" },
     author: { id: "sample_user_1", name: "Sam Sample" },
   });
+});
+
+test("an imported student's address is masked for a viewer only", () => {
+  const student = { email: "jane.doe@example.com" };
+  assert.equal(studentLabel(student), "jane.doe@example.com");
+  assert.equal(studentLabel(student, fullView), "jane.doe@example.com");
+  assert.equal(studentLabel(student, viewer), "j•••@e•••.com");
 });

@@ -664,7 +664,15 @@ test("a viewer reads the cards and results, with nothing to change", async ({
     page.getByRole("region", { name: "What opened it" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pause / })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Export CSV/ })).toBeVisible();
+  // The export carries people whole, so the demo gets a disabled button that
+  // says why instead of a download the server refuses (PRD 114).
+  await expect(page.getByRole("link", { name: /Export CSV/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export CSV/ })).toBeDisabled();
+  await expect(
+    page
+      .locator('[data-export="read-only"]')
+      .getByText(/Only admins can export/),
+  ).toBeAttached();
   expect(errors).toEqual([]);
 });
 

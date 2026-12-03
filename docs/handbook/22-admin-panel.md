@@ -152,6 +152,7 @@ its siblings too. What a viewer sees:
 | Form destinations, newsletter test sends and held-back addresses | emails masked, notes and errors hidden or their emails masked |
 | Store orders and Meta events (`store/privacy.ts`, `feeds/routes.ts`) | the buyer to initials, email masked, phone, address, note and tracking hidden, attribution address and browser dropped, emails in errors masked |
 | Course students (`courses/service.ts`) | names to initials, emails masked |
+| Course imports (`courses/imports.ts`) | the dry run is refused, and `studentLabel` masks its addresses regardless; reports show a student by their line |
 | Community (`community/privacy.ts`) | members to initials, what they wrote hidden; the template's posts read in full |
 | Page comments (`pages/comment-routes.ts`) | authors, mentions and resolvers to initials, comments hidden |
 | Pages, versions, edit requests, schedules, previews, media, site status | who edited, published, asked or uploaded, to initials; the content reads in full |
@@ -163,7 +164,10 @@ its siblings too. What a viewer sees:
 A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `sampleRow(column)`
 in the `where`), so typing a real address confirms nothing. Every export, every `.csv` and a
 form's files are refused with the read-only message (`refusedReads` in
-`middleware/read-only.ts`). Agent tools mask in `run()` (`agent-tools/service.ts`), which serves
+`middleware/read-only.ts`). In the web app every export button is an `ExportLink`
+(`apps/web/src/features/admin/export-link.tsx`): for a read-only account it's a disabled button
+that says why on hover, on focus and to a screen reader ("Only admins can export: this
+read-only account shows people masked."), so there's no download to fail. Agent tools mask in `run()` (`agent-tools/service.ts`), which serves
 REST and `/api/mcp` alike: `privacy.people` by default, or `privacy.who` for a tool marked
 `demo: "content"`, which reads the site's own words. A handler whose result holds what people
 wrote masks it itself (`list_form_submissions`, `list_affiliate_applications`,
@@ -790,6 +794,8 @@ wrapped in `AdminGate`.
   store, community, agent tools).
 - `apps/server/src/middleware/read-only.ts`: `readOnlyAccounts` (writes, exports and form files
   refused for viewers) and `readOnlySessions` (a viewer's own session only).
+- `apps/web/src/features/admin/export-link.tsx`: `ExportLink`, every CSV export's button, off
+  for a read-only account, and `useReadOnly`.
 - `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
   `impersonationGuard`.
 - `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
@@ -930,6 +936,7 @@ wrapped in `AdminGate`.
 - Subscriptions are read only. Stripe's webhook is the only writer of subscription state.
 - A new admin read, search, export or agent tool that holds people goes through `privacyOf`
   (or `privacyFor` in a tool) on the server, and reading never changes anything for a viewer.
+  A new export's button is an `ExportLink`.
   Add a real-looking row for it to the seed in `tests/integration/demo-privacy.test.ts`; the
   sweep there calls every admin GET route and every tool as a viewer.
 - Better Auth owns authentication. Don't read cookies or sessions by hand.
@@ -968,7 +975,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   that opening a submission leaves it "new", webhook deliveries, the viewer's own session list,
   a sample row read in full, and that an admin still sees the person. A route with a path
   parameter it doesn't know fails it, so give the parameter a value in its `param` map.
-  `tests/unit/demo-privacy.test.ts` covers the masks themselves.
+  `tests/unit/demo-privacy.test.ts` covers the masks themselves and `studentLabel`.
+  `apps/web/tests/export-link.test.tsx` and the last test in `tests/e2e/audience.spec.ts` check
+  the export button is off, with its reason, for the demo.
 - `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice
   against the test database: the dry run writes nothing, the second apply inserts nothing, no
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also

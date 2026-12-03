@@ -31,6 +31,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
+import { ExportLink } from "../admin/export-link";
 import { useOrganisation } from "./context";
 import { type WorkspaceAuditSearch, workspaceAuditSearch } from "./search";
 
@@ -159,13 +160,12 @@ export default function OrganisationAuditPage() {
                   ))}
                 </select>
               </label>
-              <a
+              <ExportLink
                 className="button secondary"
                 href={`${auditPath(organisationId)}.csv${filterQuery({ ...search, page: undefined })}`}
-                download
               >
                 Export CSV
-              </a>
+              </ExportLink>
             </div>
             {data.entries.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">

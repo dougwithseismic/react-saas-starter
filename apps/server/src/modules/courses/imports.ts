@@ -20,7 +20,7 @@
  *
  * Student addresses leave this module in one place only, `studentLabel`,
  * for the dry run's sample (an admin's POST, refused to the read-only demo
- * viewer): the place to wrap with the demo's masking.
+ * viewer), and it masks them for a read-only account all the same (PRD 114).
  */
 import {
   buildContent,
@@ -63,6 +63,7 @@ import {
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { Auth } from "../auth/auth.js";
 import { recordFirstVersions } from "../pages/versions.js";
@@ -96,11 +97,15 @@ type StudentData = {
 type RowStatus = "queued" | "created" | "unchanged" | "skipped" | "failed";
 
 /**
- * A student as the dry run's sample shows them: their address. The one
- * place an imported person's details are read back out (see the top).
+ * A student as the dry run's sample shows them: their address, masked for
+ * a read-only account (PRD 114). The one place an imported person's
+ * details are read back out (see the top).
  */
-export function studentLabel(student: { email: string }) {
-  return student.email;
+export function studentLabel(
+  student: { email: string },
+  privacy: Privacy = fullView,
+) {
+  return privacy.email(student.email);
 }
 
 /**
@@ -638,6 +643,7 @@ export function createCourseImports(
   async function checkStudents(
     input: CourseImportInput,
     parsed: ReturnType<typeof parseStudentFile>,
+    privacy: Privacy,
   ): Promise<CourseImportCheck> {
     const course = await courseRow(input.courseId as string);
     checkInvite(input, course);
@@ -658,7 +664,7 @@ export function createCourseImports(
         if (sample.length < courseImportLimits.sample)
           sample.push({
             line: student.line,
-            label: studentLabel(student),
+            label: studentLabel(student, privacy),
             action,
             detail,
           });
@@ -1179,12 +1185,18 @@ export function createCourseImports(
   }
 
   return {
-    /** The dry run: what applying would do. Writes nothing. */
-    async check(input: CourseImportInput): Promise<CourseImportCheck> {
+    /**
+     * The dry run: what applying would do. Writes nothing. `privacy` masks
+     * the students' addresses for a read-only account.
+     */
+    async check(
+      input: CourseImportInput,
+      privacy: Privacy = fullView,
+    ): Promise<CourseImportCheck> {
       checkInvite(input);
       const parsed = readFile(input);
       if (parsed.kind === "course") return checkCourses(input.platform, parsed);
-      return checkStudents(input, parsed);
+      return checkStudents(input, parsed, privacy);
     },
 
     /**

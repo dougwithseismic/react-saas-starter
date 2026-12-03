@@ -562,7 +562,8 @@ page preview never loads the app's feature code. Every state draws with no serve
 - a component that reads TanStack Query gets a client of its own, seeded with fixtures for the
   exact keys it asks for, with every fetch turned off (`SeededQueries` in
   `feature-frames.tsx`). The media picker's library is seeded this way, and the frame keeps the
-  files chosen or dropped in it, so nothing uploads;
+  files chosen or dropped in it, so nothing uploads. The export button (`admin/export-link`)
+  seeds the session, an admin's or the read-only demo's, for each state;
 - handlers are no-ops, and anything that would send (the email form) resolves on a timer.
 
 `feature-frames.tsx` also has the frames features need: `inTable` for a table row, `onSite` and
@@ -572,8 +573,8 @@ for something fixed to the screen, such as the admin inspector, held in a box of
 Which components get one: an exported component under `features/` that five or more of the app's
 files import (`featureWorkshopThreshold`), outside `site/` (blocks are drawn from the catalogue),
 `editor/` and `design-system/` (they need the editor's or the design system's whole context) and
-`design/` (the workspace itself). Twenty-six are covered, the latest the translation status
-every Languages panel shows (PRD 96, part B). Four are left out with a reason in
+`design/` (the workspace itself). Twenty-seven are covered, the latest the translation status
+every Languages panel shows (PRD 96, part B) and the CSV export button. Four are left out with a reason in
 `featureWorkshopsLeftOut`: page chrome that reads the published site, two providers, and the
 markdown editor, whose link search, checks and uploads read the server. The coverage test in
 `tests/feature-workshops.test.tsx` counts the imports itself and fails when a component crosses
