@@ -123,8 +123,19 @@ export const siteBlockNames = [
   "AgentSession",
   // The status page (PRD 72, part A)
   "StatusBoard",
+  // Real counts, the newest changelog entry and a plan quiz, for overlays
+  // and pages alike (PRD 95, part B)
+  "SocialProof",
+  "LatestChange",
+  "PlanQuiz",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
+/** The marketing blocks of PRD 95, part B: the editor lists them together. */
+export const growthBlockNames = [
+  "SocialProof",
+  "LatestChange",
+  "PlanQuiz",
+] as const satisfies readonly SiteBlockName[];
 
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and

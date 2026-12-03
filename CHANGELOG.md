@@ -2,6 +2,24 @@
 
 ## 2026-12-04
 
+### Real numbers, the latest news and a plan quiz for your site (PRD 95, part B) · New
+- **Social proof** says how many people use your product, in your own words ("Join {count}
+  people already using it."), from real numbers only: verified sign-ups, or organisations
+  paying for a plan. It rounds down ("1,200+") and says nothing until there are at least 100
+  people or 10 customers, so a new site never shows a small or made-up number. The editor tells
+  you what visitors see.
+- **What's new** shows the newest changelog entry, its date and a link to that day on the
+  changelog, and hides once it's older than you choose (a week to three months, or never).
+- **Plan quiz** asks how many people, how many projects and which features, and recommends the
+  plan that fits, with its price, why it fits, a button to start (with the free trial when there
+  is one) and a link to compare every plan. Past your biggest plan it suggests getting in touch.
+- All three are in the Insert panel's new **Marketing** group, and fit a page or an overlay.
+- Three new overlay starters use them: **Join the others**, a corner for signed-out visitors;
+  **Which plan is right for you?**, on the pricing page; and **What's new**, a corner with your
+  latest news. An overlay with nothing to say yet (no count, old news) isn't shown.
+- Each day on the changelog can now be linked to on its own.
+- Try it: Admin → Overlays → New overlay, search "plan", and use Which plan is right for you?.
+
 ### Components inside components (PRD 78, part B2) · New
 - A component can now hold other components: a button inside a card, a card inside a pricing
   section. Open a component and add one from **Insert → Components**, or paste one in. Edit the

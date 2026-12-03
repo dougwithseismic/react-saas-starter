@@ -341,3 +341,71 @@ rules; B2 is the social proof block, the What's new corner and the plan quiz.
 **In production (2026-12-03).** Live in #189 (c034d80d) with 188, 187 and 192 in one deploy.
 Migration `0107_audience-properties` is applied (109 in all) and `audience_properties` exists,
 empty until visitors answer. No site patch.
+
+### Part B2 (2026-12-03)
+
+**What shipped.**
+- Three site blocks in the Insert panel's new Marketing group (`site/blocks/growth.tsx`), each
+  laid out in the page's column between sections or in the box of the overlay or layer holding
+  it, in that box's colour:
+  - **Social proof** (`social-proof.ts`): the admin's line with `{count}`, for verified sign-ups
+    who aren't banned, or customers (organisations with an active or past-due paid subscription,
+    or a prepaid grant running now), never the sample workspace's. `GET /api/site/proof`
+    (`modules/proof/`, public, five minutes in the server's cache and the browser's) rounds down
+    to two figures and sends null below 100 people or 10 customers; the block's `minimum` can
+    only raise that floor. The editor shows "Visitors see: …" or why they don't yet.
+  - **What's new** (`latestChange` in `changelog.ts`): the newest entry's date, title, first
+    point as plain text and a link to `/changelog#<date>` (each day's `<li>` now has that `id`),
+    hidden once it's older than `within` (7, 14, 30 or 90 days, or 0 for always).
+  - **Plan quiz** (`plan-quiz.ts`): people, projects and features, asked only where the plans
+    differ, then the cheapest plan in `planIds` order that covers every answer, with its price,
+    the reasons, a sign-up button naming the trial and a link to /pricing; past the biggest plan,
+    "comes closest" and a link to /contact. Focus moves to the answer and Start again goes back
+    to the first question. It runs in the browser and records nothing.
+- Starters (54 now): `social-proof` "Join the others" (corner, signed-out visitors, at 30%
+  scroll, once a session), `plan-quiz` "Which plan is right for you?" (modal on /pricing after
+  20 seconds, a sheet on phones, once a week) and `whats-new` "What's new" (corner after 4
+  seconds, once a fortnight).
+- An overlay that would say nothing is left out on the server, as an ended countdown is: the
+  pages service takes `siteFacts` (the changelog's newest date and the counts) and
+  `withoutStaleFacts` drops a carried or in-place overlay whose What's new is past its window or
+  whose Social proof has no count, reading either only when some overlay has that block. The
+  blocks hide themselves for visitors too, for an overlay opened by link.
+- `loadSite` fetches the counts and the changelog with the page when a block on it, or in an
+  in-place overlay, shows them (so the server's HTML holds them), and in the browser for carried
+  overlays.
+- The gallery's cards set `samples` in `SiteContext`, so the growth cards show sample counts and
+  a sample entry instead of asking the site. `{count}` isn't one of the placeholders the publish
+  checks warn about.
+
+**Decisions.**
+- Floors and rounding are fixed in contracts rather than set per site: "never made up" includes
+  never showing a number small enough to put visitors off, and rounding down keeps "1,200+" true
+  as the count moves.
+- The counts are worked out on the server and only the rounded figures leave it, cached for five
+  minutes, so the route is cheap to hit and tells nobody exactly how many accounts there are.
+- The quiz reads `billing.ts`, so a plan's new limit or feature changes the questions and the
+  answer with it; it never asks a question every plan answers the same way.
+- No migration. Template point 54, only because the home page's hero and this site's case study
+  (`customers/this-site`) count the site blocks (94 to 97): the site patch gives an unedited copy
+  the new number, and an edited home's hero keeps its words (new counts alone make no draft).
+  Nothing else on an installed site changes until an admin adds a block or starter. Points 51
+  to 53 came before it: #191's pricing page, #195's Slack page and #196's email wording.
+
+**Acceptance criteria.**
+- Social proof shows real counts only, over a threshold: met (`social-proof` integration test:
+  unverified, banned and sample people and unpaid, cancelled and expired customers don't count;
+  under the floor says nothing; `growth-blocks.test.ts`, `growth-blocks.test.tsx`).
+- What's new reads the latest changelog entry: met (`growth-blocks.test.tsx`,
+  `ssr-growth.test.tsx`, `growth-blocks.spec.ts`).
+- The plan quiz recommends a plan from a few questions: met (`growth-blocks.test.ts`,
+  `growth-blocks.test.tsx`, `growth-blocks.spec.ts`).
+
+**Left for later.**
+- The quiz doesn't record answers or show in Results; a quiz's choice as an audience property
+  (part B1's `audience: true`) would need it to be a form.
+- Social proof counts sign-ups and customers only; reviews or a star rating would need a source
+  of real reviews first.
+- A link to a growth overlay the page leaves out still opens it, by name from
+  `GET /api/site/overlays/{name}`, which doesn't ask `withoutStaleFacts`: an empty card until
+  there's news or a count. Passing the facts to the overlays service would close it.

@@ -4,6 +4,11 @@
  * starters are in their own module beside this one.
  */
 import {
+  type LatestChangeProps,
+  latestChangeBlockName,
+  latestChangeDefaults,
+} from "../changelog.js";
+import {
   type CountdownProps,
   countdownBlockName,
   countdownDefaults,
@@ -29,6 +34,11 @@ import {
   type OverlaySettings,
   overlayCloseHref,
 } from "../overlays.js";
+import {
+  type PlanQuizProps,
+  planQuizBlockName,
+  planQuizDefaults,
+} from "../plan-quiz.js";
 import type { BlockSpec } from "../site-template/build.js";
 import {
   button,
@@ -37,6 +47,11 @@ import {
   sx,
   text,
 } from "../site-template/presets/kit.js";
+import {
+  type SocialProofProps,
+  socialProofBlockName,
+  socialProofDefaults,
+} from "../social-proof.js";
 
 /** Where a starter suits, for the gallery's filter. */
 export const overlayFits = ["any", "pricing", "articles", "signup"] as const;
@@ -364,6 +379,27 @@ export const countdown = (
   block: countdownBlockName,
   name: "Countdown",
   props: { ...countdownDefaults, zone: make.zone, ...props },
+});
+
+/* The growth blocks (PRD 95, part B). */
+export const socialProof = (
+  props: Partial<SocialProofProps> = {},
+): BlockSpec => ({
+  block: socialProofBlockName,
+  name: "Social proof",
+  props: { ...socialProofDefaults, ...props },
+});
+export const latestNews = (
+  props: Partial<LatestChangeProps> = {},
+): BlockSpec => ({
+  block: latestChangeBlockName,
+  name: "What's new",
+  props: { ...latestChangeDefaults, ...props },
+});
+export const planQuiz = (props: Partial<PlanQuizProps> = {}): BlockSpec => ({
+  block: planQuizBlockName,
+  name: "Plan quiz",
+  props: { ...planQuizDefaults, ...props },
 });
 
 /** The Video block (PRD 89), waiting for a link. */

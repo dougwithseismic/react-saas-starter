@@ -113,6 +113,8 @@ function ChangelogFeedView(_: ChangelogFeedProps) {
             {days.map((day, i) => (
               <li
                 key={day.date}
+                // What's new links here (PRD 95, part B).
+                id={day.date}
                 className={cx(
                   "grid grid-cols-(--info-day-cols) gap-x-10 gap-y-5",
                   i > 0 &&

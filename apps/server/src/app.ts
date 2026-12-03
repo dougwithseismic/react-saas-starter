@@ -3,6 +3,7 @@ import {
   answersFeedPath,
   atMembersHome,
   changelogFeedPath,
+  latestChangelogDate,
   newsletterAddress,
   newsletterFeedPath,
   statusFeedPath,
@@ -138,6 +139,8 @@ import {
 } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { createReaders } from "./modules/paywalls/readers.js";
+import { socialProofRoutes } from "./modules/proof/routes.js";
+import { createSocialProof } from "./modules/proof/service.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
@@ -460,10 +463,21 @@ export function createApp(
   // Reusable components (PRD 78): every public answer from pages has their
   // instances expanded into plain layers.
   const components = createComponents(db, { logger });
+  // The changelog and the Social proof counts, also read by pages for the
+  // overlays that show them (PRD 95, part B).
+  const socialProof = createSocialProof(db);
+  const changelog = createChangelog({
+    reload: env.NODE_ENV === "development",
+    logger,
+  });
   const pages = withLiveComponents(
     createPages(db, {
       languages: () => siteSettings.current(),
       onPublished: appEvents.pagePublished,
+      siteFacts: {
+        newestChange: async () => latestChangelogDate(await changelog.get()),
+        socialProof: () => socialProof.get(),
+      },
     }),
     components,
   );
@@ -762,11 +776,8 @@ export function createApp(
     app.route("/api", designSourceRoutes(auth));
     app.route("/api", designMainRoutes(auth));
   }
-  const changelog = createChangelog({
-    reload: env.NODE_ENV === "development",
-    logger,
-  });
   app.route("/api", changelogRoutes(changelog));
+  app.route("/api", socialProofRoutes(socialProof));
   app.route(
     "/api",
     publicDocsRoutes(publicDocs, {

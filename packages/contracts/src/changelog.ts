@@ -106,3 +106,99 @@ export function parseChangelog(source: string): Changelog {
 export function latestChangelogDate(changelog: Changelog) {
   return changelog.days[0]?.date ?? null;
 }
+
+/* What's new (PRD 95, part B) ------------------------------------------- */
+
+/**
+ * The What's new block: the changelog's newest entry, its date and a link
+ * to it on the changelog page. Set to a window, it shows only while that
+ * entry is recent, and an overlay holding it isn't shown otherwise, so a
+ * "What's new" corner never offers month-old news.
+ */
+export const latestChangeBlockName = "LatestChange";
+
+/** How recent the newest entry has to be, in days; 0 is however old. */
+export const latestChangeWindows = [7, 14, 30, 90, 0] as const;
+export const latestChangeWindowLabel = (days: number) =>
+  days > 0 ? `From the last ${days} days` : "However old";
+
+export type LatestChangeProps = {
+  kicker: string;
+  /** Days; 0 shows the newest entry however old it is. */
+  within: number;
+  linkLabel: string;
+};
+
+export const latestChangeDefaults: LatestChangeProps = {
+  kicker: "What's new",
+  within: 30,
+  linkLabel: "Read more",
+};
+
+/** What the new-overlay gallery's cards show in place of the newest entry. */
+export const latestChangeSample: { date: string; entry: ChangelogEntry } = {
+  date: "2026-12-01",
+  entry: {
+    title: "Pick up where you left off",
+    kind: "New",
+    points: [
+      "Your drafts now save as you type, so closing a tab never loses work.",
+    ],
+    tryIt: null,
+  },
+};
+
+/** The changelog page's address for a day's entries. */
+export const changelogDayHref = (date: string) => `/changelog#${date}`;
+
+/** The newest day's first entry, or null for an empty changelog. */
+export function latestChange(changelog: Changelog) {
+  const day = changelog.days[0];
+  const entry = day?.entries[0];
+  return day && entry ? { date: day.date, entry } : null;
+}
+
+/** Whether a day ("2026-12-03") is within `within` days of `now`; 0 always is. */
+export function isRecentChange(
+  date: string,
+  within: number | string,
+  now: Date | number = Date.now(),
+) {
+  // The editor's choice field keeps its value as text.
+  const days = Number(within);
+  if (!(days > 0)) return true;
+  const at = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(at)) return false;
+  return Number(now) - at < (days + 1) * 86_400_000;
+}
+
+/**
+ * The tightest window of the What's new blocks in an overlay's content, or
+ * null when it holds none that has one: the page leaves the overlay out
+ * once the newest entry is older than that.
+ */
+export function overlayNewsWindow(content: unknown): number | null {
+  if (!content || typeof content !== "object") return null;
+  let tightest: number | null = null;
+  for (const node of Object.values(content as Record<string, unknown>)) {
+    const value = node as {
+      type?: { resolvedName?: string };
+      props?: Partial<LatestChangeProps>;
+    } | null;
+    if (value?.type?.resolvedName !== latestChangeBlockName) continue;
+    const within = Number(value.props?.within ?? latestChangeDefaults.within);
+    if (within > 0 && (tightest === null || within < tightest))
+      tightest = within;
+  }
+  return tightest;
+}
+
+/** A bullet's inline Markdown as plain words: code, emphasis and links. */
+export const plainChangelogText = (markdown: string) =>
+  markdown
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])[*_]([^*_]+?)[*_](?![\w*])/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();

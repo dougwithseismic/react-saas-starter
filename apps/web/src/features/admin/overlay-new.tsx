@@ -114,7 +114,7 @@ const StarterPreview = memo(function StarterPreview({
     }),
     [starter],
   );
-  return <OverlayPreview content={content} sample={sample} />;
+  return <OverlayPreview content={content} sample={sample} samples />;
 });
 
 /** One observer per scrolling box, telling each card it watches when it's near. */

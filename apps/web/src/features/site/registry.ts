@@ -22,6 +22,7 @@ import { DemoLibrary, FeatureHero, FeaturePoints } from "./blocks/feature-page";
 import { FeatureBand, FeatureClip, FeatureSections } from "./blocks/features";
 import { Form } from "./blocks/form";
 import { SiteFooter, SiteNav } from "./blocks/global";
+import { LatestChange, PlanQuiz, SocialProof } from "./blocks/growth";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
 import { SiteSearch } from "./blocks/search";
@@ -94,4 +95,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   OwnVsRent: OwnVsRent as UserComponent<never>,
   CostCurve: CostCurve as UserComponent<never>,
   AgentSession: AgentSession as UserComponent<never>,
+  // Social proof, What's new and the plan quiz (PRD 95, part B)
+  SocialProof: SocialProof as UserComponent<never>,
+  LatestChange: LatestChange as UserComponent<never>,
+  PlanQuiz: PlanQuiz as UserComponent<never>,
 };

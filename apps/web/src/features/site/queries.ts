@@ -37,6 +37,7 @@ import {
   uncountedAddress,
 } from "../paywalls/preload";
 import { visitorQuery } from "../site-status/queries";
+import { socialProofOptions } from "../social-proof/queries";
 import { statusOptions, statusSummaryOptions } from "../status/queries";
 import { prefetchStore } from "../store/queries";
 
@@ -212,11 +213,17 @@ export async function loadSite(
       .ensureQueryData(personaliseOptions(data.page.slug))
       .catch(() => undefined);
   // An overlay's form is ready before it opens (PRD 79, part C), without
-  // holding the page for it.
+  // holding the page for it, as are the counts and the news its growth
+  // blocks show (PRD 95, part B).
   if (!preload && !ssrContext())
-    for (const overlay of data?.overlays ?? [])
+    for (const overlay of data?.overlays ?? []) {
       for (const id of formIdsIn(overlay.content))
         void queryClient.prefetchQuery(publicFormOptions(id));
+      if (hasBlock(overlay.content, "SocialProof"))
+        void queryClient.prefetchQuery(socialProofOptions);
+      if (hasBlock(overlay.content, "LatestChange"))
+        void queryClient.prefetchQuery(changelogOptions);
+    }
   // The page's forms render with it, as do those in its in-place overlays
   // (PRD 95), drawn in the page's flow; a missing one leaves its block
   // empty.
@@ -225,22 +232,36 @@ export async function loadSite(
   // categories the store's blocks show (PRD 93), and a searched or filtered
   // newsletter archive (PRD 100).
   const content = data?.page?.content;
+  const shown = [
+    content,
+    ...(data?.inPlace ?? []).map((overlay) => overlay.content),
+  ];
+  // The growth blocks (PRD 95, part B) can sit in the header or footer too.
+  const drawn = [...shown, data?.header?.content, data?.footer?.content];
   await Promise.all([
     ...prefetchStore(content, data?.store, search),
     ...prefetchNewsletter(content, data?.newsletter, search),
     // The member's own home (PRD 101), drawn for them.
     ...prefetchMembersHome(data?.page?.slug, content, preload),
-    ...[content, ...(data?.inPlace ?? []).map((overlay) => overlay.content)]
+    ...shown
       .flatMap((part) => formIdsIn(part))
       .map((id) =>
         queryClient
           .ensureQueryData(publicFormOptions(id))
           .catch(() => undefined),
       ),
-    hasBlock(content, "ChangelogFeed")
+    // What's new and Social proof (PRD 95, part B) render with the page
+    // too, on it, in its in-place overlays or in its header and footer.
+    drawn.some(
+      (part) =>
+        hasBlock(part, "ChangelogFeed") || hasBlock(part, "LatestChange"),
+    )
       ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
       : undefined,
     prefetchStatus(content, data?.footer?.content),
+    drawn.some((part) => hasBlock(part, "SocialProof"))
+      ? queryClient.ensureQueryData(socialProofOptions).catch(() => undefined)
+      : undefined,
     // A Glossary block lists the glossary's terms (PRD 96).
     hasBlock(content, "Glossary")
       ? queryClient

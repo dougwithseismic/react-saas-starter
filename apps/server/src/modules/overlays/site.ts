@@ -6,8 +6,10 @@
  */
 import {
   everyoneViewer,
+  hasSocialProof,
   isOverlaySlug,
   isPopupKind,
+  isRecentChange,
   lockContent,
   overlayCountdownEnded,
   overlayFolder,
@@ -17,6 +19,7 @@ import {
   overlayName,
   overlayNamesAddress,
   overlayNamesIn,
+  overlayNewsWindow,
   overlayPriorityOrder,
   overlaySettingsOf,
   overlaySettingsSchema,
@@ -24,6 +27,8 @@ import {
   overlayWithPause,
   type PageContent,
   type SiteOverlay,
+  type SocialProofCounts,
+  socialProofReady,
 } from "@repo/contracts";
 import {
   and,
@@ -155,6 +160,52 @@ export function overlayByName(
 /** Paused, with links to it set not to open it either. */
 const linksOff = (settings: { paused: boolean; pausedLinks: string }) =>
   settings.paused && settings.pausedLinks === "off";
+
+/**
+ * What decides whether an overlay with a growth block (PRD 95, part B)
+ * shows: the changelog's newest day, for What's new, and the shown counts,
+ * for Social proof.
+ */
+export type SiteFacts = {
+  newestChange?: () => Promise<string | null>;
+  socialProof?: () => Promise<SocialProofCounts>;
+};
+
+/**
+ * The overlays without stale or empty facts: one holding a What's new
+ * block set to a window is left out once the changelog's newest entry is
+ * older than it, and one holding a Social proof block until its count is
+ * there; also when either can't be read. Each is read only when an
+ * overlay asks for it.
+ */
+export async function withoutStaleFacts<
+  T extends { published: { content: unknown } | null },
+>(rows: T[], facts: SiteFacts, now: Date): Promise<T[]> {
+  const { newestChange, socialProof } = facts;
+  const contents = rows.map((row) => row.published?.content);
+  const windows = contents.map((content) =>
+    newestChange ? overlayNewsWindow(content) : null,
+  );
+  const proofs = contents.map(
+    (content) => Boolean(socialProof) && hasSocialProof(content),
+  );
+  const asksNews = windows.some((window) => window !== null);
+  const asksProof = proofs.some(Boolean);
+  if (!asksNews && !asksProof) return rows;
+  const [newest, counts] = await Promise.all([
+    asksNews && newestChange ? newestChange().catch(() => null) : null,
+    asksProof && socialProof ? socialProof().catch(() => null) : null,
+  ]);
+  return rows.filter((_, index) => {
+    const window = windows[index] ?? null;
+    if (
+      window !== null &&
+      (newest === null || !isRecentChange(newest, window, now))
+    )
+      return false;
+    return !proofs[index] || socialProofReady(contents[index], counts);
+  });
+}
 
 /**
  * Which of the published overlays the page with this slug carries, given

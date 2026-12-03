@@ -16,9 +16,11 @@ import {
   heading,
   noThanks,
   onPages,
+  planQuiz,
   returning,
   type Starters,
   signedOut,
+  socialProof,
   tag,
 } from "./kit.js";
 
@@ -177,6 +179,52 @@ export const convertStarters = {
         28,
       ),
     ],
+  },
+  // Social proof and the plan quiz (PRD 95, part B).
+  "social-proof": {
+    name: "Join the others",
+    description:
+      "A small card with how many people have signed up, a real count, and a button to start free. It waits until there are at least 100.",
+    goal: "convert",
+    kind: "corner",
+    fit: ["any"],
+    settings: (base) => ({
+      audience: { match: "all", conditions: [signedOut] },
+      triggers: { ...base.triggers, scroll: 30 },
+      frequency: { ...base.frequency, cap: "session" },
+    }),
+    content: () => [
+      card(
+        "Social proof",
+        [
+          socialProof(),
+          actions([
+            button(
+              { label: "Start free", href: "/sign-up" },
+              { variant: "accent" },
+            ),
+            noThanks("Not now"),
+          ]),
+        ],
+        28,
+      ),
+    ],
+  },
+  "plan-quiz": {
+    name: "Which plan is right for you?",
+    description:
+      "Three quick questions on the pricing page, then the plan that fits and why, worked out from your plans.",
+    goal: "convert",
+    kind: "modal",
+    fit: ["pricing"],
+    settings: (base) => ({
+      width: 560,
+      phone: "sheet",
+      ...onPages("/pricing"),
+      triggers: { ...base.triggers, delay: 20 },
+      frequency: { ...base.frequency, cap: "days", days: 7 },
+    }),
+    content: () => [card("Plan quiz", [planQuiz()])],
   },
   switching: {
     name: "Switching from another tool?",

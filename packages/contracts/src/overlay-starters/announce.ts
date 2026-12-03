@@ -11,6 +11,7 @@ import {
   countdown,
   dark,
   heading,
+  latestNews,
   line,
   noThanks,
   notice,
@@ -98,6 +99,21 @@ export const announceStarters = {
         ]),
       ]),
     ],
+  },
+  // The changelog's newest entry (PRD 95, part B).
+  "whats-new": {
+    name: "What's new",
+    description:
+      "The changelog's newest entry in a small card, with a link to it. It stops showing once the entry is more than 30 days old.",
+    goal: "announce",
+    kind: "corner",
+    fit: ["any", "signup"],
+    settings: (base) => ({
+      width: 360,
+      triggers: { ...base.triggers, delay: 4 },
+      frequency: { ...base.frequency, cap: "days", days: 14 },
+    }),
+    content: () => [card("What's new", [latestNews()], 28)],
   },
   "event-countdown-bar": {
     name: "Event countdown bar",
