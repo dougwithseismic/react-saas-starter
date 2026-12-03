@@ -262,31 +262,37 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
     );
 
     // Their callers are sample people, or visitors with no one behind them.
-    const sessions = await get<McpSessionList>(
-      "/api/admin/mcp-analytics/sessions?range=7d",
-      viewer,
-    );
-    const claude = sessions.sessions.filter(
-      (session) => session.harness === "Claude Code",
-    );
+    // Each client's newest sessions, so other calls in the log (a page is
+    // the newest 50) don't crowd them out.
+    const sessionsOf = async (name: string) =>
+      (
+        await get<McpSessionList>(
+          `/api/admin/mcp-analytics/sessions?range=7d&harness=${encodeURIComponent(name)}`,
+          viewer,
+        )
+      ).sessions;
+    const claude = await sessionsOf("Claude Code");
     assert.ok(claude.length > 0);
     assert.ok(
       claude.some(
         (session) => session.user?.email === "priya@northwind.example",
       ),
     );
-    for (const session of sessions.sessions)
+    const chatGpt = await sessionsOf("ChatGPT");
+    assert.ok(chatGpt.some((session) => session.user === null));
+    const sessions = [
+      ...claude,
+      ...(await sessionsOf("Cursor")),
+      ...(await sessionsOf("VS Code")),
+      ...chatGpt,
+    ];
+    for (const session of sessions)
       if (session.user?.email.endsWith("@northwind.example"))
         assert.match(session.user.id, /^sample_user_/);
-    assert.ok(
-      sessions.sessions.some(
-        (session) => session.harness === "ChatGPT" && session.user === null,
-      ),
-    );
 
     // The read-only demo (PRD 114) masks real callers, but reads sample
     // rows whole: their sessions, people, tools, versions and calls.
-    const samples = sessions.sessions.filter((session) =>
+    const samples = sessions.filter((session) =>
       /^[cd]:sample_/.test(session.key),
     );
     assert.ok(samples.length > 10, `${samples.length} sample sessions`);
@@ -309,39 +315,64 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
     );
     assert.ok(!masked(detail));
     // Every sample tool is one the server has, sent only what it takes, so
-    // none reads "Unknown tool" or "Other keys" (the made-up create_page
-    // aside: it's no tool, so a viewer's Tools table counts it as one).
-    const adminWeek = await get<McpUsage>(
-      "/api/admin/mcp-analytics/usage?range=7d",
-      admin,
+    // a viewer reads each by name with each key it was sent (the made-up
+    // create_page aside: it's no tool, so a viewer's Tools table counts it
+    // as one). Other calls in the log may read masked beside them.
+    const inWeek = and(
+      sampleIds,
+      sql`${calls.createdAt} >= ${new Date(week.from)}`,
+      sql`${calls.createdAt} < ${at}`,
     );
+    const sampleTools = await db
+      .selectDistinct({ tool: calls.tool })
+      .from(calls)
+      .where(inWeek);
+    assert.ok(sampleTools.length > 5, `${sampleTools.length} sample tools`);
     const shown = new Set(week.tools.map((row) => row.tool));
-    for (const { tool } of adminWeek.tools) {
-      if (tool === "create_page" || tool === "app_mcp_probe_samples") continue;
+    for (const { tool } of sampleTools) {
+      if (tool === "create_page") continue;
       assert.ok(shown.has(tool), `${tool} reads whole`);
       const drawer = await get<McpToolDetail>(
         `/api/admin/mcp-analytics/tools/${tool}?range=7d`,
         viewer,
       );
       assert.equal(drawer.tool, tool);
+      const sent = await db
+        .selectDistinct({ key: sql<string>`unnest(${calls.argKeys})` })
+        .from(calls)
+        .where(and(inWeek, eq(calls.tool, tool)));
+      const keys = drawer.parameters.map(({ key }) => key);
+      for (const { key } of sent)
+        assert.ok(keys.includes(key), `${tool}: ${key}`);
+    }
+    // Their clients' names and versions read whole too.
+    const sampleClients = await db
+      .selectDistinct({ harness: calls.harness, version: calls.clientVersion })
+      .from(calls)
+      .where(inWeek);
+    assert.ok(sampleClients.length >= 4, `${sampleClients.length} clients`);
+    for (const { harness, version } of sampleClients)
       assert.ok(
-        drawer.parameters.every(({ key }) => !key.startsWith("Other keys")),
-        `${tool}: ${drawer.parameters.map(({ key }) => key)}`,
+        week.clients.some(
+          (client) =>
+            client.harness === harness && client.clientVersion === version,
+        ),
+        `${harness} ${version}`,
+      );
+    // And Admin → Agents' call log names the sample person behind a call
+    // (a tool at a time, so other calls in the log don't crowd them out).
+    const people: AgentToolCallLogEntry[] = [];
+    for (const tool of ["get_experiments_dashboard", "get_page_text"]) {
+      const log = await get<{ calls: AgentToolCallLogEntry[] }>(
+        `/api/admin/agent-tools/calls?tool=${tool}&limit=100`,
+        viewer,
+      );
+      people.push(
+        ...log.calls.filter(
+          (call) => call.id.startsWith("sample_mcp_") && call.user,
+        ),
       );
     }
-    for (const client of week.clients)
-      if (
-        ["Claude Code", "Cursor", "VS Code", "ChatGPT"].includes(client.harness)
-      )
-        assert.notEqual(client.clientVersion, hiddenInDemo, client.harness);
-    // And Admin → Agents' call log names the sample person behind a call.
-    const log = await get<{ calls: AgentToolCallLogEntry[] }>(
-      "/api/admin/agent-tools/calls?limit=100",
-      viewer,
-    );
-    const people = log.calls.filter(
-      (call) => call.id.startsWith("sample_mcp_") && call.user,
-    );
     assert.ok(people.length > 0);
     for (const call of people)
       assert.match(call.user?.email ?? "", /^[a-z]+@northwind\.example$/);
