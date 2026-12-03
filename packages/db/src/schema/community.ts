@@ -329,7 +329,8 @@ export const communityEmails = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     key: text("key").notNull(),
-    // sent, failed or skipped (nothing to say, or they were active).
+    // sending (claimed), sent, failed or skipped (nothing to say, or they
+    // were active).
     status: text("status").notNull(),
     error: text("error"),
     createdAt: at("created_at").defaultNow().notNull(),

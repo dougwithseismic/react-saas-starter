@@ -1325,9 +1325,11 @@ export function createCommunity(
     { exclude, limit = 5 }: { exclude?: string; limit?: number } = {},
   ) {
     if (!spaceIds.length) return [];
-    const reply = alias(communityPosts, "reply");
-    const replies = sql<number>`(select count(*)::int from ${reply} where ${reply.parentId} = ${communityPosts.id} and ${reply.createdAt} > ${since} and ${reply.hiddenAt} is null and ${reply.deletedAt} is null and ${reply.heldAt} is null)`;
-    const reactions = sql<number>`(select count(*)::int from ${communityReactions} where ${communityReactions.postId} = ${communityPosts.id} and ${communityReactions.createdAt} > ${since})`;
+    // Spelled out with table names: drizzle leaves columns unqualified in a
+    // single-table select list, which would point these at the inner table.
+    const at = since.toISOString();
+    const replies = sql<number>`(select count(*)::int from community_posts reply where reply.parent_id = community_posts.id and reply.created_at > ${at} and reply.hidden_at is null and reply.deleted_at is null and reply.held_at is null)`;
+    const reactions = sql<number>`(select count(*)::int from community_reactions reaction where reaction.post_id = community_posts.id and reaction.created_at > ${at})`;
     const rows = await db
       .select({ post: communityPosts, replies, reactions })
       .from(communityPosts)
@@ -1347,7 +1349,7 @@ export function createCommunity(
       )
       .orderBy(
         desc(
-          sql`${replies} * 2 + ${reactions} + case when ${communityPosts.createdAt} > ${since} then 1 else 0 end`,
+          sql`${replies} * 2 + ${reactions} + case when ${communityPosts.createdAt} > ${at} then 1 else 0 end`,
         ),
         desc(communityPosts.activityAt),
       )
