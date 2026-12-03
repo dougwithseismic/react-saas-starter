@@ -1,21 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { ComponentData, PageContent } from "@repo/contracts";
+import type { PageContent } from "@repo/contracts";
 import {
-  componentInstanceBlock,
-  countInstances,
-  expandInstances,
   pagePath,
-  publishedCopy,
-  sameTree,
-  sampleComponentIds,
   storePageSlugs,
   templateAnswers,
-  templateComponents,
   templateGlossary,
   termKey,
-  withSampleComponents,
 } from "@repo/contracts";
 import {
   and,
@@ -25,10 +16,8 @@ import {
   inArray,
   schema,
 } from "@repo/db";
-import { migrateDatabase } from "@repo/db/migrate";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
-import { sitePatchComponents } from "../../src/modules/components/samples.js";
 import { createGlossary } from "../../src/modules/glossary/service.js";
 import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
@@ -48,6 +37,7 @@ import {
   recordFirstVersions,
   recordVersion,
 } from "../../src/modules/pages/versions.js";
+import { emptyDatabases } from "./databases.js";
 
 type Node = {
   type: { resolvedName: string };
@@ -536,49 +526,6 @@ test("the site patch brings pages up to the template without overwriting anyone'
 // tests' installs in it, and audit entries can't be deleted. The second is
 // a copy of the first, migrated, for a site the Install site template button
 // installed and whose owner then deleted every page of it.
-/**
- * New databases with the migrations run, the rest copied from the first
- * before anything's in it, and a way to drop them all; or null where the
- * test database's user can't create databases.
- */
-async function emptyDatabases(names: string[]) {
-  const base = process.env.TEST_DATABASE_URL ?? "";
-  const urlOf = (name: string) => {
-    const url = new URL(base);
-    url.pathname = `/${name}`;
-    return url.toString();
-  };
-  const server = createDatabase(base);
-  try {
-    await server.pool.query(`CREATE DATABASE "${names[0]}"`);
-  } catch (error) {
-    await server.pool.end();
-    if ((error as { code?: string }).code === "42501") return null;
-    throw error;
-  }
-  const drop = async () => {
-    for (const name of names)
-      await server.pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-    await server.pool.end();
-  };
-  try {
-    await migrateDatabase(
-      urlOf(names[0] as string),
-      fileURLToPath(
-        new URL("../../../../packages/db/drizzle", import.meta.url),
-      ),
-    );
-    for (const name of names.slice(1))
-      await server.pool.query(
-        `CREATE DATABASE "${name}" TEMPLATE "${names[0]}"`,
-      );
-  } catch (error) {
-    await drop();
-    throw error;
-  }
-  return { urls: names.map(urlOf), drop };
-}
-
 test("on a new, empty database the site patch adds every page, and a site that deleted them keeps them deleted", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async (t) => {
@@ -1144,242 +1091,3 @@ test("the site patch adds the store's Product and Category pages to a site from 
 // changed, deleted or had purged is left alone, and the about page then
 // holds instances only of the ones the site has. Its own database, as the
 // components' ids are fixed.
-test("the site patch adds the sample components once, and leaves one an admin changed or deleted alone", {
-  skip: !process.env.TEST_DATABASE_URL,
-}, async (t) => {
-  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-  const made = await emptyDatabases([`site_patch_components_${suffix}`]);
-  if (!made) return t.skip("the test database's user can't create databases");
-  const feature = templateComponents.find(
-    (component) => component.id === sampleComponentIds.featureCard,
-  );
-  const stat = templateComponents.find(
-    (component) => component.id === sampleComponentIds.statCard,
-  );
-  assert.ok(feature && stat);
-  const sampleIds = [feature.id, stat.id];
-  const template = templateRows().find((page) => page.slug === "about");
-  assert.ok(template);
-  const site = createDatabase(made.urls[0] as string);
-  try {
-    const { db } = site;
-    const patch = (options: { apply: boolean; at?: Date }) =>
-      runSitePatch(db, { ...options, components: sitePatchComponents });
-    const components = () =>
-      db
-        .select()
-        .from(schema.siteComponents)
-        .where(inArray(schema.siteComponents.id, sampleIds))
-        .orderBy(schema.siteComponents.id);
-    const versions = async (id: string) =>
-      (
-        await db
-          .select({ number: schema.siteComponentVersions.number })
-          .from(schema.siteComponentVersions)
-          .where(eq(schema.siteComponentVersions.componentId, id))
-          .orderBy(schema.siteComponentVersions.number)
-      ).map((row) => row.number);
-    const entries = async () =>
-      (
-        await db
-          .select({
-            action: schema.auditLog.action,
-            actorId: schema.auditLog.actorId,
-            targetId: schema.auditLog.targetId,
-            details: schema.auditLog.details,
-          })
-          .from(schema.auditLog)
-          .where(eq(schema.auditLog.targetType, "component"))
-          .orderBy(schema.auditLog.createdAt, schema.auditLog.targetId)
-      ).filter((entry) => entry.actorId === sitePatchActor.actorId);
-    const about = async () => {
-      const [row] = await db
-        .select({
-          content: schema.pages.content,
-          published: schema.pages.published,
-        })
-        .from(schema.pages)
-        .where(eq(schema.pages.slug, "about"));
-      assert.ok(row?.published);
-      return {
-        content: row.content as PageContent,
-        published: row.published.content as PageContent,
-      };
-    };
-    const kind = (actions: PatchAction[]) =>
-      actions.find((action) => action.slug === "about")?.kind;
-    const person = async (action: string, id: string) =>
-      db.insert(schema.auditLog).values({
-        id: crypto.randomUUID(),
-        actorId: `admin_${suffix}`,
-        actorEmail: "admin@example.test",
-        action,
-        targetType: "component",
-        targetId: id,
-      });
-
-    // A dry run says it adds both, and writes nothing.
-    const dry = await patch({ apply: false });
-    assert.equal(
-      dry.components,
-      "Components: Adds the sample Feature card and Stat card, published, which the about page's cards are made of. Insert → Components in the page editor shows them.",
-    );
-    assert.equal(kind(dry.actions), "add");
-    assert.deepEqual(await components(), []);
-
-    const at = new Date();
-    const applied = await patch({ apply: true, at });
-    assert.match(
-      describeSitePatch(applied.actions, { apply: true, ...applied }),
-      /\nComponents: Added the sample Feature card and Stat card, published/,
-    );
-    const added = await components();
-    assert.deepEqual(
-      added.map((row) => [row.id, row.name]),
-      [
-        [feature.id, "Feature card"],
-        [stat.id, "Stat card"],
-      ],
-    );
-    for (const row of added) {
-      const sample = templateComponents.find((each) => each.id === row.id);
-      assert.ok(sample);
-      assert.ok(sameTree(row.draft, sample.data), row.name);
-      assert.ok(sameTree(row.published, publishedCopy(sample.data)), row.name);
-      assert.equal(row.publishedAt?.getTime(), at.getTime());
-      assert.equal(row.deletedAt, null);
-      assert.deepEqual(await versions(row.id), [1]);
-    }
-    const created = await entries();
-    assert.deepEqual(
-      created.map((entry) => [entry.action, entry.targetId]),
-      [
-        ["component.created", feature.id],
-        ["component.created", stat.id],
-      ],
-    );
-    assert.deepEqual(created[0]?.details, {
-      sitePatch: true,
-      templatePoint: templateVersions.point,
-      sample: true,
-    });
-    // The about page is their instances, published; live, it draws the
-    // template's cards.
-    const page = await about();
-    assert.equal(countInstances(page.published, feature.id), 8);
-    assert.equal(countInstances(page.published, stat.id), 4);
-    assert.ok(sameTree(page.content, page.published));
-    const live = new Map(
-      added.map((row) => [row.id, row.published as ComponentData]),
-    );
-    const shown = expandInstances(page.published, live, { drafts: false });
-    assert.ok(
-      !Object.values(shown).some(
-        (node) => node.type.resolvedName === componentInstanceBlock,
-      ),
-    );
-    assert.ok(
-      sameTree(
-        shown,
-        expandInstances(
-          template.content,
-          new Map(templateComponents.map((each) => [each.id, each.data])),
-          { drafts: false },
-        ),
-      ),
-    );
-
-    // Again: nothing to do.
-    const again = await patch({ apply: true });
-    assert.equal(
-      again.components,
-      "Components: the sample components are up to date.",
-    );
-    assert.equal(kind(again.actions), "current");
-    assert.equal((await entries()).length, 2);
-    assert.deepEqual(
-      (await components()).map((row) => row.updatedAt.getTime()),
-      added.map((row) => row.updatedAt.getTime()),
-    );
-
-    // An old template's Stat card (no Dark variant) that nobody touched
-    // comes up to the template, with a version; a Feature card an admin
-    // changed stays theirs.
-    const older = {
-      ...stat.data,
-      variants: stat.data.variants.filter((variant) => variant.id !== "dark"),
-    };
-    await db
-      .update(schema.siteComponents)
-      .set({ draft: older, published: older })
-      .where(eq(schema.siteComponents.id, stat.id));
-    const theirs = structuredClone(feature.data);
-    const title = feature.data.props.find((prop) => prop.key === "title");
-    assert.ok(title && theirs.tree[title.layer]);
-    (
-      theirs.tree[title.layer] as { props: Record<string, unknown> }
-    ).props.text = "Their own title";
-    await db
-      .update(schema.siteComponents)
-      .set({ draft: theirs })
-      .where(eq(schema.siteComponents.id, feature.id));
-    await person("component.updated", feature.id);
-    const later = await patch({ apply: true });
-    assert.equal(
-      later.components,
-      "Components: Brought the sample Stat card up to the template, as nobody had changed it; left Feature card alone, because an admin changed it. Insert → Components in the page editor shows them.",
-    );
-    const [kept, brought] = await components();
-    assert.ok(sameTree(kept?.draft, theirs));
-    assert.ok(sameTree(brought?.draft, stat.data));
-    assert.ok(sameTree(brought?.published, publishedCopy(stat.data)));
-    assert.deepEqual(await versions(stat.id), [1, 2]);
-    assert.deepEqual(
-      (await entries()).map((entry) => entry.action),
-      ["component.created", "component.created", "component.published"],
-    );
-    assert.equal(kind(later.actions), "current");
-
-    // An admin deletes the Stat card (its row is kept a week): it isn't
-    // brought back, and the about page, still the template's, is written
-    // with its stats as the plain layers they'd make.
-    await db
-      .update(schema.siteComponents)
-      .set({ deletedAt: new Date() })
-      .where(eq(schema.siteComponents.id, stat.id));
-    await person("component.deleted", stat.id);
-    const deleted = await patch({ apply: true });
-    assert.equal(
-      deleted.components,
-      "Components: Left Feature card alone, because an admin changed it; left Stat card alone, because an admin deleted it.",
-    );
-    assert.equal(kind(deleted.actions), "replace");
-    const without = await about();
-    assert.equal(countInstances(without.published, feature.id), 8);
-    assert.equal(countInstances(without.published, stat.id), 0);
-    assert.ok(
-      sameTree(
-        without.published,
-        withSampleComponents(template.content, new Set([feature.id])),
-      ),
-    );
-    assert.ok((await components())[1]?.deletedAt);
-    assert.equal(kind((await patch({ apply: false })).actions), "current");
-
-    // Purged, its row gone and its entries kept: still not added again.
-    await db
-      .delete(schema.siteComponents)
-      .where(eq(schema.siteComponents.id, stat.id));
-    await person("component.purged", stat.id);
-    const purged = await patch({ apply: true });
-    assert.equal(purged.components, deleted.components);
-    assert.equal(kind(purged.actions), "current");
-    assert.deepEqual(
-      (await components()).map((row) => row.id),
-      [feature.id],
-    );
-  } finally {
-    await site.pool.end();
-    await made.drop();
-  }
-});
