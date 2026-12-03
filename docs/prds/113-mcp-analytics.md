@@ -317,3 +317,26 @@ the Overview.
 - **Rollups re-roll the last two finished days** every run, so late calls are counted.
 - **Listings** are per UTC day, so the 24h Clients table says "since <day>".
 - **`listed()`** isn't waited for, and `X-Agent-Client: admin` is believed only from an admin.
+
+### In production (2026-12-03)
+
+- **Merged** as 4134f405 (#158). Server and web deployed at 01:29Z. Migration 0093 applied: production holds 94 migrations, and the four new tables exist.
+- **Site patch, point 42**, applied by the other lead after a dry run:
+  - it added `/features/mcp-analytics`;
+  - it replaced `/`, `/features`, `/demos` and `/pricing`, all unedited;
+  - it left `/store/product` alone, since that page has unpublished changes;
+  - a second dry run was clean.
+
+  For about 40 seconds after the apply, the HTML route answered 404 while `/api/pages` already had the page: the web's cache of known paths was catching up.
+- **Read-only checks:**
+  - `/features/mcp-analytics` serves the page, and its clip plays with captions.
+  - `/api/admin/mcp-analytics/overview` answers 401 when signed out.
+  - Admin → Agents → Analytics as the demo viewer shows 6 calls in 7 days. They are production's existing rows, logged before the migration, so the harness reads Unknown, with 0 sessions and 0 callers.
+  - The error rate reads 33.3%: two calls to `write_variants`, marked "Not a tool".
+  - Both settings switches are disabled for the viewer, and the PostHog switch says no key is set.
+- **Clip:** `mcp-analytics`, 19.7 s, published 2026-12-03.
+- **Open:**
+  - The demo account sees only production's own calls, so its board is nearly empty. 113A2 adds sample agent activity for the demo account, kept out of real admins' numbers.
+  - The 7-day chart drops toward zero at its right edge, because today isn't over. Draw the current day as in progress (113A2).
+  - Caller emails in Sessions and in a tool's drawer, plus any arguments kept, would reach the read-only demo viewer once real admins call the server. Production has no callers yet. PRD 114A masks them when it rebases onto this.
+

@@ -329,6 +329,36 @@
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
   },
+  "components": {
+    "site": "starter.withseismic.com",
+    "title": "Reusable components",
+    "alt": "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
+    "docs": "reusable-components",
+    "duration": 20.994,
+    "files": {
+      "video": {
+        "id": "f8c64f0f78839f80eccc338297a68b83",
+        "revision": "c7dd3f7c",
+        "bytes": 1932681
+      },
+      "webm": {
+        "id": "fd671e46aa83d51a70314bdf1e8043b4",
+        "revision": "8701a907",
+        "bytes": 1349215
+      },
+      "poster": {
+        "id": "e3d546b5f8007e4002dcbea42eac5f63",
+        "revision": "b492c7e4",
+        "bytes": 79360
+      },
+      "captions": {
+        "id": "9a133a35b38ac359edf8310b1940d02d",
+        "revision": "7da56d8c",
+        "bytes": 292
+      }
+    },
+    "publishedAt": "2026-12-03T00:54:39.372Z"
+  },
   "cookie-banner": {
     "site": "starter.withseismic.com",
     "title": "Cookie banner",
@@ -688,6 +718,36 @@
       }
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "mcp-analytics": {
+    "site": "starter.withseismic.com",
+    "title": "MCP analytics",
+    "alt": "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, and one agent session's calls in order.",
+    "docs": "mcp-analytics",
+    "duration": 19.735,
+    "files": {
+      "video": {
+        "id": "463b4c918fd1f89f6461537ca615dc6e",
+        "revision": "d1d94c42",
+        "bytes": 1168997
+      },
+      "webm": {
+        "id": "7b561c71734150db4203e7a9d6f537a4",
+        "revision": "08d08705",
+        "bytes": 951177
+      },
+      "poster": {
+        "id": "3bd54813704ef9802c1649374639221c",
+        "revision": "dbdc3120",
+        "bytes": 108038
+      },
+      "captions": {
+        "id": "649405a6e870a62608351bb6fdd3a254",
+        "revision": "d25082e0",
+        "bytes": 519
+      }
+    },
+    "publishedAt": "2026-12-03T01:30:57.041Z"
   },
   "media": {
     "site": "starter.withseismic.com",
@@ -1318,35 +1378,5 @@
       }
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
-  },
-  "components": {
-    "site": "starter.withseismic.com",
-    "title": "Reusable components",
-    "alt": "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
-    "docs": "reusable-components",
-    "duration": 20.994,
-    "files": {
-      "video": {
-        "id": "f8c64f0f78839f80eccc338297a68b83",
-        "revision": "c7dd3f7c",
-        "bytes": 1932681
-      },
-      "webm": {
-        "id": "fd671e46aa83d51a70314bdf1e8043b4",
-        "revision": "8701a907",
-        "bytes": 1349215
-      },
-      "poster": {
-        "id": "e3d546b5f8007e4002dcbea42eac5f63",
-        "revision": "b492c7e4",
-        "bytes": 79360
-      },
-      "captions": {
-        "id": "9a133a35b38ac359edf8310b1940d02d",
-        "revision": "7da56d8c",
-        "bytes": 292
-      }
-    },
-    "publishedAt": "2026-12-03T00:54:39.372Z"
   }
 }
