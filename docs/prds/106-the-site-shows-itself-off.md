@@ -154,7 +154,7 @@ experiment and its read-only results, and a decision on what a campaign visitor'
 visitor's details (the launch checklist's and the members' guide's email, the showcases'
 answers): they're template content, and the one thing the code draws by itself, the docs' and
 answers' In place overlays, draws only overlays that name those addresses
-(`showcase-gate.test.ts`). The site patch at template point 46, which brings them, waits until
+(`showcase-gate.test.ts`). The site patch at template point 47, which brings them, waits until
 PRD 114 part A stops the demo's viewers reading real visitors' details.
 
 **What shipped**
