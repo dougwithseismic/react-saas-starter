@@ -2,6 +2,10 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   mcpAnalyticsSettingsSchema,
   mcpAnalyticsSettingsUpdateSchema,
+  mcpCapabilityMarkSchema,
+  mcpCapabilityUpdateSchema,
+  mcpIntentListSchema,
+  mcpMissingListSchema,
   mcpSamplesRemovedSchema,
   mcpSessionDetailSchema,
   mcpSessionListSchema,
@@ -21,9 +25,12 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { AgentToolFailure } from "../agent-tools/registry.js";
 import type { Auth } from "../auth/auth.js";
 import type { McpAnalytics } from "./index.js";
 import {
+  mcpIntentsShown,
+  mcpMissingShown,
   mcpQueryFor,
   mcpSessionShown,
   mcpSessionsShown,
@@ -42,6 +49,8 @@ const adminErrors = {
 // A name an agent called, which may not be a tool.
 const toolParams = z.object({ name: z.string().min(1).max(100) });
 const sessionParams = z.object({ key: z.string().min(1).max(100) });
+// A group in Missing: r:<request id> or tool:<name>.
+const groupParams = z.object({ key: z.string().min(1).max(140) });
 
 /** Agents → Analytics (PRD 113): admins only, checked here. */
 export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
@@ -159,13 +168,104 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
     .openapi(
       createRoute({
         method: "get",
+        path: `${base}/intents`,
+        tags,
+        security: signedIn,
+        request: { query: mcpUsageQuerySchema },
+        responses: {
+          200: {
+            description:
+              "What agents said the people they helped were doing (the `context` argument), worded alike counted together, from the newest calls in the range's last 30 days at most",
+            content: json(mcpIntentListSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const privacy = privacyOf(c);
+        const query = mcpQueryFor(c.req.valid("query"), privacy, tools);
+        return c.json(
+          mcpIntentsShown(await report.intents(query), privacy, tools),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/missing`,
+        tags,
+        security: signedIn,
+        request: { query: mcpUsageQuerySchema },
+        responses: {
+          200: {
+            description:
+              "What agents asked for with request_capability, grouped by wording, and tool names they called that no tool has, most asked first, with agents' ratings and notes",
+            content: json(mcpMissingListSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const privacy = privacyOf(c);
+        const query = mcpQueryFor(c.req.valid("query"), privacy, tools);
+        return c.json(
+          mcpMissingShown(await analytics.missing(query), privacy),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: `${base}/missing/{key}`,
+        tags,
+        security: signedIn,
+        request: {
+          params: groupParams,
+          body: { required: true, content: json(mcpCapabilityUpdateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Marks a group planned, built (with the tool it became) or won't do; open takes the mark away. Audited.",
+            content: json(mcpCapabilityMarkSchema),
+          },
+          400: errorResponse("The change is not valid"),
+          404: errorResponse("No such group"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { key } = c.req.valid("param");
+        const marked = await analytics
+          .updateCapability(key, c.req.valid("json"), c.get("session").user.id)
+          .catch((error: unknown) => {
+            if (error instanceof AgentToolFailure)
+              throw new HTTPException(400, { message: error.message });
+            throw error;
+          });
+        if (!marked) throw new HTTPException(404, { message: "No such group" });
+        c.set("auditDetails", {
+          key,
+          status: marked.status,
+          builtTool: marked.builtTool,
+        });
+        return c.json(marked, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
         path: `${base}/settings`,
         tags,
         security: signedIn,
         responses: {
           200: {
             description:
-              "Whether arguments are captured and whether calls go to PostHog",
+              "Whether arguments are captured, whether calls go to PostHog, and whether tools offer the `context` argument",
             content: json(mcpAnalyticsSettingsSchema),
           },
           ...adminErrors,
@@ -188,7 +288,7 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
         responses: {
           200: {
             description:
-              "Turns full capture (redacted arguments and responses, never for admin tools) or sending to PostHog on or off. Audited.",
+              "Turns full capture (redacted arguments and responses, never for admin tools), sending to PostHog, or the `context` argument on or off. Audited.",
             content: json(mcpAnalyticsSettingsSchema),
           },
           400: errorResponse("The change is not valid"),

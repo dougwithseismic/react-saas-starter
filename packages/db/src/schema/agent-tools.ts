@@ -70,6 +70,12 @@ export const agentToolCalls = pgTable(
     // Full capture only: redacted, at most 2 KB each.
     arguments: text("arguments"),
     response: text("response"),
+    // What the person is trying to do, as the agent put it in the tool's
+    // `context` argument (PRD 113, part B), redacted, at most 300
+    // characters; and where it came from (context_parameter). Never
+    // inferred: empty when the agent sent none.
+    intent: text("intent"),
+    intentSource: text("intent_source"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -88,6 +94,14 @@ export const agentToolCalls = pgTable(
     index("agent_tool_calls_sample_idx")
       .on(t.createdAt)
       .where(sql`${t.id} like 'sample\\_mcp\\_%'`),
+    // Part B: Intents reads only calls that said what they were doing, and
+    // Missing only calls to a name no tool has.
+    index("agent_tool_calls_intent_idx")
+      .on(t.createdAt)
+      .where(sql`${t.intent} is not null`),
+    index("agent_tool_calls_unknown_idx")
+      .on(t.createdAt)
+      .where(sql`${t.errorType} = 'unknown_tool'`),
   ],
 );
 
@@ -150,6 +164,56 @@ export const mcpAnalyticsSettings = pgTable("mcp_analytics_settings", {
   id: text("id").primaryKey(),
   captureArguments: boolean("capture_arguments").notNull().default(false),
   sendToPostHog: boolean("send_to_posthog").notNull().default(true),
+  // Offer every tool a `context` argument for the person's intent (PRD 113,
+  // part B).
+  contextParameter: boolean("context_parameter").notNull().default(true),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// What agents asked for and didn't find (PRD 113, part B), from the
+// request_capability tool: what they were trying to do, what would have
+// helped, and an optional rating and note about the server. Each joins the
+// group of an earlier request worded alike (`group_key`), so Missing counts
+// them together. The caller's text is redacted; kept 90 days, the longest
+// range. Deleting an account nulls its caller key and text.
+export const agentCapabilityRequests = pgTable(
+  "agent_capability_requests",
+  {
+    id: text("id").primaryKey(),
+    groupKey: text("group_key").notNull(),
+    goal: text("goal"),
+    wanted: text("wanted"),
+    // 1 to 5, and a note, when the agent rated the server.
+    rating: integer("rating"),
+    feedback: text("feedback"),
+    // The tools it was pointed to, closest first.
+    suggested: text("suggested").array().notNull(),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    callerKey: text("caller_key"),
+    harness: text("harness"),
+    clientVersion: text("client_version"),
+    sessionKey: text("session_key"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("agent_capability_requests_created_idx").on(t.createdAt),
+    index("agent_capability_requests_group_idx").on(t.groupKey, t.createdAt),
+    index("agent_capability_requests_caller_idx").on(t.callerKey, t.createdAt),
+  ],
+);
+
+// An admin's call on a group in Missing: a group of requests worded alike
+// (its first request's key) or a name no tool has (`tool:<name>`), marked
+// planned, built (with the tool it became) or won't do. No row is open.
+export const agentCapabilityGroups = pgTable("agent_capability_groups", {
+  key: text("key").primaryKey(),
+  status: text("status").notNull(),
+  builtTool: text("built_tool"),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

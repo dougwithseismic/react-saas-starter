@@ -82,11 +82,18 @@ export const adminListSearch = z.object({
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
 
-// Agents → Analytics (PRD 113): the view (Overview unless set), the range
-// (7 days unless set), the harness it's filtered to, the tool in the drawer
-// (or, on Sessions, the tool sessions called), the open session and the
-// Tools table's order (most calls unless set).
-export const agentAnalyticsViews = ["tools", "clients", "sessions"] as const;
+// Agents → Analytics (PRD 113): the view (Overview unless set; Intents and
+// Missing are part B's), the range (7 days unless set), the harness it's
+// filtered to, the tool in the drawer (or, on Sessions, the tool sessions
+// called), the open session and the Tools table's order (most calls unless
+// set).
+export const agentAnalyticsViews = [
+  "tools",
+  "clients",
+  "sessions",
+  "intents",
+  "missing",
+] as const;
 export const mcpToolSorts = ["errors", "p95", "name"] as const;
 export type McpToolSort = (typeof mcpToolSorts)[number];
 export const agentAnalyticsSearch = z.object({

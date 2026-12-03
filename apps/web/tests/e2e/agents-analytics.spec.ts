@@ -1,8 +1,9 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 
 // Admin → Agents → Analytics (PRD 113). The API is stubbed: these runs prove
-// the tab's views, its drawers and that the range, filter, sort and open
-// drawer live in the URL, on a computer and a phone. The numbers, detection,
+// the tab's views (part B's Intents and Missing too), its drawers and that
+// the range, filter, sort and open drawer live in the URL, on a computer and
+// a phone. The numbers, detection,
 // sessions and the 403 for non-admins are tested against a database in
 // apps/server.
 const now = "2026-12-02T10:00:00.000Z";
@@ -21,6 +22,25 @@ test.beforeEach(async ({ page }) => {
     )
       errors.push(message.text());
   });
+});
+
+/** A tool as Admin → Agents lists it. */
+const agentTool = (name: string) => ({
+  name,
+  title: name,
+  description: "",
+  audience: "admin",
+  inputSchema: { type: "object" },
+  annotations: { readOnlyHint: true, destructiveHint: false },
+  enabled: true,
+  mode: "on",
+  writes: false,
+  defaultDescription: "",
+  descriptionOverride: null,
+  calls: 0,
+  errors: 0,
+  lastCalledAt: null,
+  updatedAt: null,
 });
 
 async function signedInAdmin(
@@ -59,7 +79,12 @@ async function signedInAdmin(
   );
   await page.route("**/api/admin/agent-tools", (route) =>
     route.fulfill({
-      json: { tools: [], days: 30, mcpPath: "/api/mcp", mcpUrl: null },
+      json: {
+        tools: [agentTool("create_page"), agentTool("list_site_pages")],
+        days: 30,
+        mcpPath: "/api/mcp",
+        mcpUrl: null,
+      },
     }),
   );
 }
@@ -219,8 +244,12 @@ const call = (
   argKeys: ["experimentId"],
   arguments: null,
   response: null,
+  intent: null,
   ...extra,
 });
+
+const pricingIntent =
+  "Checking which pricing experiment is winning so the team can pick a variant before Friday";
 
 const session = {
   key: "c:conversation-1",
@@ -233,7 +262,40 @@ const session = {
   calls: 3,
   errors: 1,
   tools: ["get_experiment_results", "list_site_pages"],
+  intent: pricingIntent,
 };
+
+/** What agents said they were doing (part B), worded alike together. */
+const intents = (range: string) => ({
+  range,
+  days: 7,
+  calls: 100,
+  withIntent: 64,
+  read: 64,
+  clusters: [
+    {
+      label: pricingIntent,
+      calls: 41,
+      sessions: 9,
+      tools: [
+        { tool: "get_experiment_results", calls: 30 },
+        { tool: "list_site_pages", calls: 11 },
+      ],
+      wordings: ["Seeing which pricing test variant is winning"],
+      sessionKeys: ["c:conversation-1", "c:conversation-2"],
+      lastAt: now,
+    },
+    {
+      label: "Summarising this week's contact form submissions",
+      calls: 23,
+      sessions: 4,
+      tools: [{ tool: "list_site_pages", calls: 23 }],
+      wordings: [],
+      sessionKeys: ["c:conversation-3"],
+      lastAt: now,
+    },
+  ],
+});
 
 /** The Tools and Analytics tabs at the head of Admin → Agents. */
 const agentTabs = (page: BrowserPage) =>
@@ -252,9 +314,72 @@ async function analyticsApi(
   // Sample agent activity (PRD 113, part A2) until an admin removes it.
   let sampleCalls = samples;
   const patches: unknown[] = [];
+  // What agents asked for and the names they tried (part B), and the mark
+  // an admin puts on create_page.
+  let marked = { status: "open", builtTool: null as string | null };
+  const missing = (range: string) => ({
+    range,
+    groups: [
+      {
+        key: "tool:create_page",
+        kind: "unknown_tool",
+        label: "create_page",
+        count: 6,
+        callers: 2,
+        lastAt: now,
+        examples: [
+          {
+            goal: "Adding a landing page for the spring sale",
+            wanted: null,
+            harness: "Cursor",
+            sessionKey: "c:conversation-4",
+            at: now,
+          },
+        ],
+        suggested: [],
+        ...marked,
+        updatedAt: marked.status === "open" ? null : now,
+      },
+      {
+        key: "r:request_1",
+        kind: "request",
+        label: "A tool to schedule a page to publish at a set time",
+        count: 3,
+        callers: 2,
+        lastAt: now,
+        examples: [
+          {
+            goal: "Publishing the launch announcement at 9am on Monday",
+            wanted: "A tool to schedule a page to publish at a set time",
+            harness: "Claude Code",
+            sessionKey: "c:conversation-5",
+            at: now,
+          },
+        ],
+        suggested: ["list_site_pages"],
+        status: "planned",
+        builtTool: null,
+        updatedAt: now,
+      },
+    ],
+    feedback: {
+      ratings: 4,
+      average: 4.3,
+      notes: [
+        {
+          rating: 4,
+          note: "Experiments are clear; page editing needs a way to create pages.",
+          harness: "Claude Code",
+          sessionKey: "c:conversation-5",
+          at: now,
+        },
+      ],
+    },
+  });
   let settings = {
     captureArguments: false,
     sendToPostHog: true,
+    contextParameter: true,
     posthogConfigured: false,
     updatedAt: null as string | null,
   };
@@ -318,8 +443,23 @@ async function analyticsApi(
           ],
           parameters: [{ key: "experimentId", calls: 54 }],
           samples: [],
+          intents: intents(range).clusters.slice(0, 1),
         },
       });
+    if (path === "/intents") return route.fulfill({ json: intents(range) });
+    if (path === "/missing") return route.fulfill({ json: missing(range) });
+    if (
+      path === "/missing/tool%3Acreate_page" &&
+      route.request().method() === "PATCH"
+    ) {
+      const change = route.request().postDataJSON() as {
+        status: string;
+        builtTool?: string | null;
+      };
+      patches.push(change);
+      marked = { ...marked, ...change, builtTool: change.builtTool ?? null };
+      return route.fulfill({ json: { ...marked, updatedAt: now } });
+    }
     if (path === "/sessions")
       return route.fulfill({ json: { days: 7, sessions: [session] } });
     if (path === "/sessions/c%3Aconversation-1")
@@ -327,8 +467,13 @@ async function analyticsApi(
         json: {
           session,
           calls: [
-            call("s1", "list_site_pages", { argKeys: [] }),
-            call("s2", "get_experiment_results"),
+            call("s1", "list_site_pages", {
+              argKeys: [],
+              intent: pricingIntent,
+            }),
+            call("s2", "get_experiment_results", {
+              intent: "Reading the winning variant's numbers",
+            }),
             call("s3", "get_experiment_results", {
               ok: false,
               errorType: "not_found",
@@ -408,7 +553,17 @@ test("an admin reads the overview and the range and harness stay in the URL", as
   ).toBeVisible();
   await capture.click();
   await expect(capture).toBeChecked();
-  expect(patches).toEqual([{ captureArguments: true }]);
+  // Part B: tools offer agents the context argument until it's turned off.
+  const context = settings.getByRole("switch", {
+    name: "Ask agents what they're doing",
+  });
+  await expect(context).toBeChecked();
+  await context.click();
+  await expect(context).not.toBeChecked();
+  expect(patches).toEqual([
+    { captureArguments: true },
+    { contextParameter: false },
+  ]);
 });
 
 test("the tools table sorts, and a tool's drawer opens from the URL", async ({
@@ -453,6 +608,12 @@ test("the tools table sorts, and a tool's drawer opens from the URL", async ({
   await expect(drawer.getByText("No experiment has that id")).toBeVisible();
   await expect(drawer.getByText("2.14 s")).toBeVisible();
   await expect(drawer.getByText("experimentId")).toBeVisible();
+  // What the agents calling it said they were doing (part B), whole.
+  await expect(
+    drawer
+      .getByRole("region", { name: "Top intents" })
+      .getByText(pricingIntent),
+  ).toBeVisible();
 
   // The drawer's address opens it again.
   await page.reload();
@@ -490,6 +651,11 @@ test("clients filter the tab, and a session opens as a timeline", async ({
   const drawer = page.getByRole("complementary", { name: "Details" });
   await expect(drawer.getByText("The client's conversation")).toBeVisible();
   await expect(drawer.getByText("6 min")).toBeVisible();
+  // The session's intent, then each call's only where it changes.
+  await expect(drawer.getByText(pricingIntent)).toHaveCount(1);
+  await expect(
+    drawer.getByText("Reading the winning variant's numbers"),
+  ).toBeVisible();
   await expect(drawer.getByText("No experiment has that id")).toBeVisible();
   if (isMobile) {
     // On a phone the drawer covers the page.
@@ -590,4 +756,96 @@ test("a read-only viewer sees the sample note without the button", async ({
   await expect(
     page.getByRole("button", { name: "Remove sample activity" }),
   ).toHaveCount(0);
+});
+
+test("intents group what agents said, and an admin marks what was missing", async ({
+  page,
+  isMobile,
+}) => {
+  const { requests, patches } = await analyticsApi(page);
+  await page.goto("/admin/agents/analytics");
+  await page
+    .getByRole("radiogroup", { name: "View" })
+    .getByRole("radio", { name: "Intents" })
+    .click();
+  await expect(page).toHaveURL(/view=intents/);
+  const intentsView = page.getByRole("region", { name: "Intents" });
+  await expect(
+    intentsView.getByText(/^64 of 100 calls said what the person was doing/),
+  ).toBeVisible();
+  const top = intentsView.getByRole("listitem").first();
+  await expect(top.getByText(pricingIntent)).toBeVisible();
+  await expect(top.getByText("9 sessions · 41 calls")).toBeVisible();
+  await expect(
+    top.getByText(/Seeing which pricing test variant is winning/),
+  ).toBeVisible();
+  // A session it came from opens beside it.
+  await top.getByRole("button", { name: "Open a session" }).click();
+  await expect(page).toHaveURL(/session=c%3Aconversation-1/);
+  const drawer = page.getByRole("complementary", { name: "Details" });
+  await expect(drawer.getByText("The client's conversation")).toBeVisible();
+  await drawer.getByRole("button", { name: "Close details" }).click();
+  // A tool it used opens that tool's drawer on Tools.
+  await top.getByRole("button", { name: /get_experiment_results/ }).click();
+  await expect(page).toHaveURL(/view=tools/);
+  await expect(page).toHaveURL(/tool=get_experiment_results/);
+  await expect(drawer.getByText("No experiment has that id")).toBeVisible();
+  await drawer.getByRole("button", { name: "Close details" }).click();
+
+  // Missing: a name no tool has and a request, most asked first, and the
+  // agents' ratings.
+  await page.goto("/admin/agents/analytics?view=missing&range=30d");
+  const missingView = page.getByRole("region", { name: "Missing" });
+  const [unknown, asked] = [
+    missingView.getByRole("listitem").filter({ hasText: "No such tool" }),
+    missingView.getByRole("listitem").filter({ hasText: "Asked for" }),
+  ];
+  await expect(unknown.getByText("create_page")).toBeVisible();
+  await expect(
+    unknown.getByText(/^Doing: Adding a landing page for the spring sale/),
+  ).toBeVisible();
+  await expect(
+    asked.locator("[data-slot=badge]").filter({ hasText: "Planned" }),
+  ).toBeVisible();
+  await expect(
+    asked.getByRole("button", { name: "list_site_pages" }),
+  ).toBeVisible();
+  const ratings = page.getByRole("region", { name: "Ratings" });
+  await expect(ratings.getByText(/of 5, from 4 ratings/)).toBeVisible();
+  await expect(ratings.getByText(/page editing needs a way/)).toBeVisible();
+  expect(requests).toContain("/missing?range=30d");
+
+  // Built asks which tool it became; the mark shows once saved.
+  await unknown
+    .getByRole("combobox", { name: "Mark the create_page tool" })
+    .selectOption("built");
+  await unknown
+    .getByRole("combobox", { name: "The tool it became" })
+    .selectOption("create_page");
+  await unknown.getByRole("button", { name: "Save" }).click();
+  await expect(unknown.getByText(/^Built as/)).toBeVisible();
+  expect(patches).toEqual([{ status: "built", builtTool: "create_page" }]);
+  await expect(
+    unknown.getByRole("combobox", { name: "Mark the create_page tool" }),
+  ).toHaveValue("built");
+
+  // Nothing spills sideways on a phone.
+  if (isMobile) {
+    const width = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  }
+});
+
+test("a read-only viewer reads Missing without marking it", async ({
+  page,
+}) => {
+  await analyticsApi(page, { role: "viewer" });
+  await page.goto("/admin/agents/analytics?view=missing");
+  const missingView = page.getByRole("region", { name: "Missing" });
+  await expect(missingView.getByText("create_page")).toBeVisible();
+  await expect(
+    missingView.getByRole("combobox", { name: "Mark the create_page tool" }),
+  ).toBeDisabled();
 });

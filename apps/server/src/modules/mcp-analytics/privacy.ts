@@ -19,6 +19,9 @@ import {
   harnessRules,
   isSampleData,
   type McpCall,
+  type McpIntentCluster,
+  type McpIntentList,
+  type McpMissingList,
   type McpSession,
   type McpSessionDetail,
   type McpSessionList,
@@ -36,6 +39,7 @@ import {
   otherKeys,
   type Privacy,
 } from "../../lib/demo-privacy.js";
+import { busiest } from "./rollups.js";
 
 // The harness names this app gives; any other is a client's own.
 const named = new Set([
@@ -247,6 +251,7 @@ function callShown(call: McpCall, privacy: Privacy, tools: ToolKeys): McpCall {
     clientVersion: versionShown(call.clientVersion),
     arguments: hidden(call.arguments),
     response: hidden(call.response),
+    intent: hidden(call.intent),
   };
 }
 
@@ -287,6 +292,92 @@ export function mcpToolShown(
         ]
       : kept,
     samples: detail.samples.map((call) => callShown(call, privacy, tools)),
+    intents: intentClustersShown(detail.intents, tools),
+  };
+}
+
+/**
+ * Intents as the demo reads them (part B): what the seed's agents said
+ * reads whole (its calls never share a cluster with real ones), a real
+ * agent's (which can say who it helped) "Hidden in the demo", its counts
+ * kept, and a name no tool has among its tools "Unknown tool".
+ */
+function intentClustersShown(clusters: McpIntentCluster[], tools: ToolKeys) {
+  return clusters.map((cluster) => {
+    if (
+      cluster.sessionKeys.length > 0 &&
+      cluster.sessionKeys.every(sampleSession)
+    )
+      return cluster;
+    const shown = new Map<string, number>();
+    for (const each of cluster.tools) {
+      const name = toolShown(each.tool, tools);
+      shown.set(name, (shown.get(name) ?? 0) + each.calls);
+    }
+    return {
+      ...cluster,
+      label: hiddenInDemo,
+      wordings: [],
+      tools: [...shown].sort(busiest).map(([tool, calls]) => ({ tool, calls })),
+      sessionKeys: cluster.sessionKeys.filter(sampleSession),
+    };
+  });
+}
+
+export function mcpIntentsShown(
+  list: McpIntentList,
+  privacy: Privacy,
+  tools: ToolKeys,
+): McpIntentList {
+  if (!privacy.masks) return list;
+  return { ...list, clusters: intentClustersShown(list.clusters, tools) };
+}
+
+/**
+ * Missing as the demo reads it (part B): the sample activity's request
+ * groups (`r:sample_…`, which real requests never join) whole; a real
+ * agent's goal, request, note and client's own name, and a name no tool has
+ * (in its key too), hidden.
+ */
+export function mcpMissingShown(
+  list: McpMissingList,
+  privacy: Privacy,
+): McpMissingList {
+  if (!privacy.masks) return list;
+  const harness = (value: string | null) => value && harnessShown(value);
+  return {
+    ...list,
+    groups: list.groups.map((group, index) =>
+      group.kind === "request" && sampleSession(group.key)
+        ? group
+        : {
+            ...group,
+            key: group.kind === "request" ? group.key : `tool:hidden-${index}`,
+            label: group.kind === "request" ? hiddenInDemo : unknownTool,
+            examples: group.examples.map((example) =>
+              sampleSession(example.sessionKey)
+                ? example
+                : {
+                    ...example,
+                    goal: hidden(example.goal),
+                    wanted: hidden(example.wanted),
+                    harness: harness(example.harness),
+                  },
+            ),
+          },
+    ),
+    feedback: {
+      ...list.feedback,
+      notes: list.feedback.notes.map((note) =>
+        sampleSession(note.sessionKey)
+          ? note
+          : {
+              ...note,
+              note: hiddenInDemo,
+              harness: harness(note.harness),
+            },
+      ),
+    },
   };
 }
 
@@ -303,6 +394,7 @@ function sessionShown(
     clientVersion: versionShown(session.clientVersion),
     user: privacy.person(session.user),
     tools: [...new Set(session.tools.map((tool) => toolShown(tool, tools)))],
+    intent: hidden(session.intent),
   };
 }
 

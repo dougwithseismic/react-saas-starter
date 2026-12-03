@@ -9,6 +9,8 @@ import {
   type McpSessionQuery,
   type McpUsageQuery,
   mcpAnalyticsSettingsSchema,
+  mcpIntentListSchema,
+  mcpMissingListSchema,
   mcpSessionDetailSchema,
   mcpSessionListSchema,
   mcpToolDetailSchema,
@@ -121,6 +123,35 @@ export const mcpSessionOptions = (key: string) =>
         mcpSessionDetailSchema,
         signal,
       ),
+  });
+// What agents said they were doing, and what they didn't find (part B).
+export const mcpIntentsOptions = (query: McpUsageQuery) =>
+  queryOptions({
+    queryKey: [
+      ...mcpAnalyticsKey,
+      "intents",
+      query.range,
+      query.harness ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/intents?${queryString(query)}`,
+        mcpIntentListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+export const mcpMissingKey = [...mcpAnalyticsKey, "missing"] as const;
+export const mcpMissingOptions = (query: McpUsageQuery) =>
+  queryOptions({
+    queryKey: [...mcpMissingKey, query.range, query.harness ?? null],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/missing?${queryString(query)}`,
+        mcpMissingListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
   });
 export const mcpAnalyticsSettingsOptions = queryOptions({
   queryKey: [...mcpAnalyticsKey, "settings"],

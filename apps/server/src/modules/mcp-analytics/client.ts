@@ -39,7 +39,7 @@ export type CallClient = {
 // email or key that straddles the limit goes whole rather than leaving its
 // head.
 /** Caller text cleaned, redacted, then cut to `max`. */
-const scrubbed = (value: unknown, max: number) => {
+export const scrubbed = (value: unknown, max: number) => {
   const text = cleanClientText(value, 2 * (max + margin));
   return text ? redactText(text, max) : null;
 };

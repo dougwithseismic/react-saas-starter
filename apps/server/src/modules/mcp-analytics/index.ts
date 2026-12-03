@@ -14,11 +14,20 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   type AgentToolAudience,
+  type AgentToolDescriptor,
+  type CapabilityRequest,
+  capabilityRequestEmpty,
+  capabilityTool,
+  cutText,
   errorTypeOf,
+  listedToolName,
   type McpAnalyticsSettings,
   type McpAnalyticsSettingsUpdate,
+  type McpCapabilityUpdate,
+  type McpUsageQuery,
   mcpAnalyticsLimits,
   safeToolName,
+  toolOfListedName,
 } from "@repo/contracts";
 import {
   and,
@@ -35,10 +44,15 @@ import { addressBlock } from "../../lib/client-ip.js";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { type McpRequestInfo, serverInfo } from "../agent-tools/mcp.js";
-import { type AgentCaller, audienceOf } from "../agent-tools/registry.js";
+import {
+  type AgentCaller,
+  AgentToolFailure,
+  audienceOf,
+} from "../agent-tools/registry.js";
 import type { AgentToolSource, CallOutcome } from "../agent-tools/service.js";
 import type { AppAnalytics, PostHogEvent } from "../hooks/define.js";
-import { type CallClient, callerKeyOf, clientOf } from "./client.js";
+import { createCapabilities } from "./capabilities.js";
+import { type CallClient, callerKeyOf, clientOf, scrubbed } from "./client.js";
 import { createListingCounts, type ListingRow } from "./listings.js";
 import {
   createPostHogSender,
@@ -51,6 +65,7 @@ import { createReport } from "./report.js";
 import { dayMs, pruneRollups, rollUp } from "./rollups.js";
 import { removeSampleActivity } from "./samples.js";
 import { createSessions, derivedStart } from "./sessions.js";
+import { closestTools } from "./wording.js";
 
 // Calls deleted a statement at a time, so the prune never holds a long lock.
 const deleteBatch = 5000;
@@ -100,6 +115,8 @@ export type CallRecord = {
   outcome: CallOutcome;
   // What the agent sent, for its key names (and full capture).
   input?: unknown;
+  // The `context` argument it sent alongside (part B), not yet cleaned.
+  intent?: string | null;
   // The tool's own audience; null when no tool has the name.
   toolAudience?: AgentToolAudience | null;
 };
@@ -121,13 +138,18 @@ const settingsId = "mcp";
 type Stored = {
   captureArguments: boolean;
   sendToPostHog: boolean;
+  contextParameter: boolean;
   updatedAt: Date | null;
 };
 const defaults: Stored = {
   captureArguments: false,
   sendToPostHog: true,
+  contextParameter: true,
   updatedAt: null,
 };
+
+/** The tools a caller can use, as they're listed to them. */
+type ListTools = (caller: AgentCaller) => Promise<AgentToolDescriptor[]>;
 
 export type McpAnalytics = ReturnType<typeof createMcpAnalytics>;
 
@@ -161,8 +183,16 @@ export function createMcpAnalytics(
     beforeSend: options.beforeSend,
     logger: options.logger,
   });
+  /** Whether calls go to PostHog: set up, and allowed in the settings. */
+  const sendsToPostHog = (settings: Stored) =>
+    posthog.enabled && settings.sendToPostHog;
   let isTool: (name: string) => boolean = () => true;
+  let listTools: ListTools = async () => [];
   const report = createReport(db, { now, isTool: (name) => isTool(name) });
+  const capabilities = createCapabilities(db, {
+    now,
+    isTool: (name) => isTool(name),
+  });
   // The earliest derived session in the log since `since`: what every
   // server reads alike (sessions.ts).
   const sessionFor = createSessions(async (callerKey, harness, since) => {
@@ -204,6 +234,7 @@ export function createMcpAnalytics(
   const settingsOf = (value: Stored): McpAnalyticsSettings => ({
     captureArguments: value.captureArguments,
     sendToPostHog: value.sendToPostHog,
+    contextParameter: value.contextParameter,
     posthogConfigured: posthog.enabled,
     updatedAt: value.updatedAt?.toISOString() ?? null,
   });
@@ -266,8 +297,7 @@ export function createMcpAnalytics(
    * however many are made.
    */
   async function sendListings(rows: ListingRow[]) {
-    if (!posthog.enabled) return;
-    if (!(await stored()).sendToPostHog) return;
+    if (!sendsToPostHog(await stored())) return;
     for (const row of rows)
       posthog.send({
         event:
@@ -298,9 +328,26 @@ export function createMcpAnalytics(
   return {
     report,
     posthog,
-    /** Lets the report tell a tool from a name no tool has. */
-    useTools(check: (name: string) => boolean) {
-      isTool = check;
+    /**
+     * Lets the report tell a tool from a name no tool has, and
+     * request_capability point agents to the tools they can use.
+     */
+    useTools(tools: { has: (name: string) => boolean; list: ListTools }) {
+      isTool = tools.has;
+      listTools = tools.list;
+    },
+
+    /**
+     * What tools/list offers (part B): the `context` argument while the
+     * setting's on, and request_capability as get_more_tools while calls
+     * go to PostHog.
+     */
+    async offer() {
+      const settings = await stored();
+      return {
+        context: settings.contextParameter,
+        postHog: sendsToPostHog(settings),
+      };
     },
 
     /** Writes one call to the log, then (maybe) to PostHog. Never throws. */
@@ -334,6 +381,10 @@ export function createMcpAnalytics(
         // A name no tool has is the caller's text: kept only if it looks
         // like a tool's name.
         const tool = safeToolName(entry.tool);
+        // Kept only while the setting's on; never inferred.
+        const intent = settings.contextParameter
+          ? scrubbed(entry.intent, mcpAnalyticsLimits.intentMax)
+          : null;
         await db.insert(calls).values({
           id: randomUUID(),
           tool,
@@ -354,9 +405,11 @@ export function createMcpAnalytics(
           argKeys,
           arguments: parameters,
           response,
+          intent,
+          intentSource: intent ? "context_parameter" : null,
           createdAt: at,
         });
-        if (!posthog.enabled || !settings.sendToPostHog) return;
+        if (!sendsToPostHog(settings)) return;
         sendWith(client, sessionKey, caller.session, {
           event:
             errorType === "unknown_tool"
@@ -364,7 +417,8 @@ export function createMcpAnalytics(
               : mcpEvents.toolCall,
           distinctId: distinctIdOf(callerKey, caller.session),
           properties: {
-            $mcp_tool_name: tool,
+            // The name it was listed by there.
+            $mcp_tool_name: listedToolName(tool, true),
             $mcp_duration_ms: entry.durationMs,
             $mcp_is_error: !outcome.ok,
             ...(failed
@@ -377,6 +431,9 @@ export function createMcpAnalytics(
             $mcp_input_keys: argKeys,
             ...(parameters ? { $mcp_parameters: parameters } : {}),
             ...(response ? { $mcp_response: response } : {}),
+            ...(intent
+              ? { $mcp_intent: intent, $mcp_intent_source: "context_parameter" }
+              : {}),
             source: entry.source,
           },
         });
@@ -386,6 +443,130 @@ export function createMcpAnalytics(
           "Recording an agent tool call failed",
         );
       }
+    },
+
+    /**
+     * request_capability (part B): stores what the agent asked for (or its
+     * rating) in the group of requests worded alike, sends it to PostHog,
+     * and answers with the tools closest to it that this caller can use.
+     * Twenty an hour from one caller.
+     */
+    async requestCapability(caller: AgentCaller, input: CapabilityRequest) {
+      const client = clientOf(caller.headers, caller.request, caller.client);
+      const callerKey = callerKeyOf(caller.session, caller.ip, secret);
+      const at = now();
+      const { capabilityTextMax, feedbackMax } = mcpAnalyticsLimits;
+      const goal = scrubbed(input.goal, capabilityTextMax);
+      const wanted = scrubbed(input.wanted, capabilityTextMax);
+      const feedback = scrubbed(input.feedback, feedbackMax);
+      const rating = input.rating ?? null;
+      // Text of nothing but control characters cleans away.
+      if (!goal && !wanted && !feedback && rating === null)
+        throw new AgentToolFailure(
+          "INVALID_INPUT",
+          capabilityRequestEmpty,
+          400,
+        );
+      const asked = [goal, wanted].filter(Boolean).join(" ");
+      const [recent, tools, sessionKey, settings] = await Promise.all([
+        capabilities.recentFrom(callerKey, at),
+        asked ? listTools(caller) : [],
+        sessionFor(
+          callerKey,
+          client.harness,
+          client.conversationId,
+          at.getTime(),
+        ),
+        stored(),
+      ]);
+      if (recent >= mcpAnalyticsLimits.capabilityRequestsPerHour)
+        throw new AgentToolFailure(
+          "RATE_LIMITED",
+          `This tool takes ${mcpAnalyticsLimits.capabilityRequestsPerHour} requests an hour from each caller; try again later`,
+          429,
+        );
+      const closest = closestTools(
+        tools.filter(
+          (tool) => toolOfListedName(tool.name) !== capabilityTool.name,
+        ),
+        asked,
+        mcpAnalyticsLimits.closestTools,
+      );
+      const id = randomUUID();
+      await capabilities.store(
+        {
+          id,
+          goal,
+          wanted,
+          rating,
+          feedback,
+          suggested: closest.map((tool) => tool.name),
+          userId: caller.session?.user.id ?? null,
+          callerKey,
+          harness: client.harness,
+          clientVersion: client.clientVersion,
+          sessionKey,
+        },
+        at,
+      );
+      if (sendsToPostHog(settings)) {
+        const distinctId = distinctIdOf(callerKey, caller.session);
+        // Property names past the events' are ours (PRD 113).
+        if (asked)
+          sendWith(client, sessionKey, caller.session, {
+            event: mcpEvents.missingCapability,
+            distinctId,
+            properties: {
+              $mcp_tool_name: capabilityTool.postHogName,
+              goal: goal ?? undefined,
+              wanted: wanted ?? undefined,
+              suggested_tools: closest.map((tool) => tool.name),
+            },
+          });
+        if (rating !== null || feedback)
+          sendWith(client, sessionKey, caller.session, {
+            event: mcpEvents.feedback,
+            distinctId,
+            properties: {
+              rating: rating ?? undefined,
+              feedback: feedback ?? undefined,
+            },
+          });
+      }
+      return {
+        received: true,
+        closestTools: closest.map((tool) => ({
+          name: tool.name,
+          title: tool.title,
+          description: cutText(tool.description, 240),
+        })),
+        note: asked
+          ? closest.length
+            ? "Thanks: the site's owner will see this request. These tools are the closest this server has, and may still help."
+            : "Thanks: the site's owner will see this request. No tool here is close to it."
+          : "Thanks: the site's owner will see your rating.",
+      };
+    },
+
+    /** Agents → Analytics → Missing (part B). */
+    missing: (query: McpUsageQuery) => capabilities.missing(query),
+    /** Marks a group in Missing; null when there's no such group. */
+    async updateCapability(
+      key: string,
+      change: McpCapabilityUpdate,
+      adminId: string,
+    ) {
+      if (
+        change.status === "built" &&
+        change.builtTool &&
+        !isTool(change.builtTool)
+      )
+        throw new AgentToolFailure(
+          "INVALID_INPUT",
+          "No tool has that name",
+          400,
+        );
+      return capabilities.update(key, change, adminId);
     },
 
     /**
@@ -444,6 +625,7 @@ export function createMcpAnalytics(
         if ((gone.rowCount ?? 0) < deleteBatch) break;
       }
       await pruneRollups(db, at);
+      await capabilities.prune(at);
     },
 
     /**
@@ -466,6 +648,7 @@ export function createMcpAnalytics(
       const values = {
         captureArguments: change.captureArguments ?? current.captureArguments,
         sendToPostHog: change.sendToPostHog ?? current.sendToPostHog,
+        contextParameter: change.contextParameter ?? current.contextParameter,
         updatedBy: adminId,
         updatedAt: now(),
       };

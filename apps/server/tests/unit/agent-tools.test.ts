@@ -226,6 +226,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "propose_page_edit",
     "propose_section_test",
     "reply_to_annotation",
+    "request_capability",
     "save_answer_translation",
     "save_component_variants",
     "save_course_translation",
@@ -260,8 +261,14 @@ test("the starting tools are valid, and only the writers are off by default", ()
   // Only a person approves or publishes a review board (PRD 112).
   for (const name of names)
     assert.doesNotMatch(name, /approve|publish_(review|board|ship)|^publish$/);
+  // Every writer is an admin's, but asking for a missing tool (PRD 113,
+  // part B), which writes only to the analytics log.
   for (const name of writers)
-    assert.equal(registry.get(name)?.audience, "admin");
+    assert.equal(
+      registry.get(name)?.audience,
+      name === "request_capability" ? "public" : "admin",
+      name,
+    );
 });
 
 /** A site audit with `pages` pages of `issues` broken links each. */

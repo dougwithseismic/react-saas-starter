@@ -35,7 +35,10 @@ import {
 } from "../../src/modules/mcp-analytics/listings.js";
 import type { PostHogClient } from "../../src/modules/mcp-analytics/posthog.js";
 import { dayOf, rollUp } from "../../src/modules/mcp-analytics/rollups.js";
-import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
+import {
+  forAgents,
+  type partBForAgents,
+} from "../../src/modules/mcp-analytics/tools.js";
 
 // PRD 113, part A: each MCP call is logged with its client, harness and
 // agent session; unknown, forbidden and timed-out calls too; arguments are
@@ -365,6 +368,7 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     assert.deepEqual(await settings.json(), {
       captureArguments: false,
       sendToPostHog: true,
+      contextParameter: true,
       posthogConfigured: true,
       updatedAt: null,
     });
@@ -703,8 +707,23 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     });
     assert.equal(viaTool.status, 200, await viaTool.clone().text());
     const toolUsage = (
-      (await viaTool.json()) as { result: ReturnType<typeof forAgents> }
+      (await viaTool.json()) as {
+        result: ReturnType<typeof forAgents> &
+          ReturnType<typeof partBForAgents>;
+      }
     ).result;
+    // Part B's intents and missing tools come after the totals: the name no
+    // tool has, as its caller's.
+    const {
+      intents: toolIntents,
+      missing: toolMissing,
+      ...toolTotals
+    } = toolUsage;
+    assert.equal(toolIntents.calls, 6);
+    assert.deepEqual(
+      toolMissing.groups.map((group) => [group.kind, group.wanted]),
+      [["unknown_tool", { callerSupplied: missing }]],
+    );
     // The same numbers; only "to" (now) moves on. What a caller chose is
     // marked as theirs.
     const sansNow = <T extends { to: string; comparison: { to: string } }>(
@@ -714,7 +733,7 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
       to: null,
       comparison: { ...value.comparison, to: null },
     });
-    assert.deepEqual(sansNow(toolUsage), sansNow(forAgents(usage)));
+    assert.deepEqual(sansNow(toolTotals), sansNow(forAgents(usage)));
     assert.deepEqual(toolUsage.harness, { callerSupplied: probeHarness });
     const toolNames = toolUsage.tools.map((tool) => tool.tool);
     assert.ok(toolNames.includes(names.echo));

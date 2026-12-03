@@ -2,8 +2,9 @@
  * Admin → Agents → Analytics (PRD 113): what agents do with this app's MCP
  * server. Overview (calls, error rate, p95, sessions and callers against the
  * range before), Tools (a table and a drawer per tool),
- * Clients (harness and version) and Sessions (a timeline per agent session),
- * over 24 hours to 90 days. The view, range, filter, sort and open drawer
+ * Clients (harness and version), Sessions (a timeline per agent session),
+ * and part B's Intents and Missing (agents-intents.tsx), over 24 hours to 90
+ * days. The view, range, filter, sort and open drawer
  * are in the URL. The server checks the admin and works out every number;
  * get_mcp_usage gives agents the same ones.
  */
@@ -69,6 +70,7 @@ import {
   shortDay,
   signedPercent,
 } from "../experiments/queries";
+import { Intents, Missing, type Navigate } from "./agents-intents";
 import { SampleActivityNotice } from "./agents-samples";
 import { AgentsTabs, Connection, when } from "./agents-shared";
 import {
@@ -93,10 +95,9 @@ const viewLabels: Record<
   tools: "Tools",
   clients: "Clients",
   sessions: "Sessions",
+  intents: "Intents",
+  missing: "Missing",
 };
-type Navigate = (
-  change: (prev: AgentAnalyticsSearch) => AgentAnalyticsSearch,
-) => void;
 
 /** 840 ms, 1.24 s, 12.5 s; a dash for nothing. */
 function duration(value: number | null) {
@@ -535,10 +536,13 @@ function List({
   label,
   items,
   empty,
+  wrap,
 }: {
   label: string;
   items: { key: string; label: ReactNode; value: ReactNode }[];
   empty: string;
+  // Long labels wrap instead of being cut.
+  wrap?: boolean;
 }) {
   return (
     <section aria-label={label} className="grid gap-1 px-2.5 pb-3">
@@ -550,9 +554,11 @@ function List({
           {items.map((item) => (
             <li
               key={item.key}
-              className="flex min-h-8 items-center justify-between gap-2.5 px-2.5"
+              className={`flex min-h-8 justify-between gap-2.5 px-2.5 ${wrap ? "items-start py-1.5" : "items-center"}`}
             >
-              <span className="min-w-0 truncate text-foreground">
+              <span
+                className={`min-w-0 text-foreground ${wrap ? "leading-[1.5] break-words" : "truncate"}`}
+              >
                 {item.label}
               </span>
               <span className="shrink-0 text-(--fr-text-muted) tabular-nums">
@@ -689,6 +695,16 @@ function ToolDrawer({
                 key: row.key,
                 label: <code className="font-mono text-[11px]">{row.key}</code>,
                 value: count(row.calls),
+              }))}
+            />
+            <List
+              label="Top intents"
+              empty="No call said what it was for."
+              wrap
+              items={data.intents.map((cluster, index) => ({
+                key: `${index}`,
+                label: cluster.label,
+                value: count(cluster.calls),
               }))}
             />
             {data.samples.length > 0 && (
@@ -856,9 +872,9 @@ function Sessions({
     >
       <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
         <span className="text-(--fr-text-muted)">
-          The latest {mcpAnalyticsLimits.sessionsPageSize}: the client's own
-          conversation, or one caller's calls from one harness less than 30
-          minutes apart
+          The {mcpAnalyticsLimits.sessionsPageSize} with the latest calls: the
+          client's own conversation, or one caller's calls from one harness less
+          than 30 minutes apart
           {search.range === "90d" ? ` (last ${sessions.data.days} days)` : ""}.
         </span>
         {search.tool && (
@@ -878,18 +894,19 @@ function Sessions({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Started</TableHead>
+            <TableHead>Last call</TableHead>
             <TableHead>Harness</TableHead>
             <TableHead className="max-md:hidden">Caller</TableHead>
+            <TableHead className="max-lg:hidden">Intent</TableHead>
             <TableHead className="text-right">Calls</TableHead>
             <TableHead className="text-right max-sm:hidden">Errors</TableHead>
-            <TableHead className="max-lg:hidden">Tools</TableHead>
+            <TableHead className="max-xl:hidden">Tools</TableHead>
             <TableHead className="text-right max-md:hidden">Length</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {sessions.data.sessions.length === 0 && (
-            <EmptyRow columns={7}>No agent sessions in this range.</EmptyRow>
+            <EmptyRow columns={8}>No agent sessions in this range.</EmptyRow>
           )}
           {sessions.data.sessions.map((session) => (
             <SelectableRow
@@ -900,7 +917,7 @@ function Sessions({
               }
             >
               <TableCell className="tabular-nums">
-                {when(session.startedAt)}
+                {when(session.endedAt)}
               </TableCell>
               <TableCell className="max-w-[180px] truncate">
                 {session.harness ?? "Unknown"}
@@ -914,13 +931,21 @@ function Sessions({
               <TableCell className="max-w-[220px] truncate max-md:hidden">
                 {callerOf(session)}
               </TableCell>
+              <TableCell
+                className="max-w-[260px] truncate max-lg:hidden"
+                title={session.intent ?? undefined}
+              >
+                {session.intent ?? (
+                  <span className="text-(--fr-text-muted)">—</span>
+                )}
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {count(session.calls)}
               </TableCell>
               <TableCell className="text-right tabular-nums max-sm:hidden">
                 {session.errors ? count(session.errors) : "—"}
               </TableCell>
-              <TableCell className="max-w-[280px] truncate font-mono text-[11px] max-lg:hidden">
+              <TableCell className="max-w-[220px] truncate font-mono text-[11px] max-xl:hidden">
                 {session.tools.join(", ")}
               </TableCell>
               <TableCell className="text-right tabular-nums max-md:hidden">
@@ -946,6 +971,14 @@ function SessionDrawer({
   const close = () => navigate((prev) => ({ ...prev, session: undefined }));
   const slowest = Math.max(1, ...(data?.calls.map((c) => c.durationMs) ?? []));
   const start = data ? Date.parse(data.session.startedAt) : 0;
+  // What the agent said with each call, where it said something new: the
+  // first intent is the session's, and a call without one changes nothing.
+  let last = data?.session.intent ?? null;
+  const said = (data?.calls ?? []).map((call) => {
+    const changed = call.intent && call.intent !== last ? call.intent : null;
+    last = call.intent ?? last;
+    return changed;
+  });
   return (
     <Inspector
       title="Agent session"
@@ -968,6 +1001,14 @@ function SessionDrawer({
               {data.session.clientVersion && ` ${data.session.clientVersion}`}
             </Fact>
             <Fact label="Caller">{callerOf(data.session)}</Fact>
+            {data.session.intent && (
+              <Fact label="Intent">
+                {/* Wraps: a Fact cuts its value to one line. */}
+                <span className="block whitespace-normal py-2 leading-[1.5] break-words">
+                  {data.session.intent}
+                </span>
+              </Fact>
+            )}
             <Fact label="Started">{when(data.session.startedAt)}</Fact>
             <Fact label="Length">{lengthOf(data.session)}</Fact>
             <Fact label="Grouped by">
@@ -983,7 +1024,7 @@ function SessionDrawer({
                   ` (the first ${data.calls.length})`}
               </h3>
               <ol className="grid">
-                {data.calls.map((call) => {
+                {data.calls.map((call, index) => {
                   const offset = Math.round(
                     (Date.parse(call.at) - start) / 1000,
                   );
@@ -1024,6 +1065,11 @@ function SessionDrawer({
                               {call.errorMessage}
                             </span>
                           )}
+                        </span>
+                      )}
+                      {said[index] && (
+                        <span className="text-muted-foreground leading-[1.5] break-words">
+                          {said[index]}
                         </span>
                       )}
                       {call.argKeys.length > 0 && (
@@ -1142,6 +1188,21 @@ function Settings() {
           </>
         ),
       )}
+      {row(
+        "Ask agents what they're doing",
+        data.contextParameter,
+        false,
+        (contextParameter) => save.mutate({ contextParameter }),
+        <>
+          On: every tool offers agents an optional context argument, a 15 to 25
+          word summary of what the person they're helping is trying to do. Tools
+          never see it; it's kept with the call, cleaned like arguments are, for
+          the Intents view, and goes to PostHog as $mcp_intent when events go
+          there. Nothing is guessed when an agent leaves it out. Off: tools stop
+          offering it and any sent is dropped. Agents see the change when they
+          next list the tools.
+        </>,
+      )}
       <Feedback error={save.error?.message} />
     </section>
   );
@@ -1187,7 +1248,8 @@ export default function AdminAgentAnalyticsPage() {
               type="single"
               aria-label="View"
               value={view}
-              className="w-auto"
+              // Six views fit a phone's width only edge to edge.
+              className="w-auto max-sm:w-full"
               onValueChange={(value) =>
                 value &&
                 navigate((prev) => ({
@@ -1203,7 +1265,7 @@ export default function AdminAgentAnalyticsPage() {
                   <SegmentedItem
                     key={each}
                     value={each}
-                    className="whitespace-nowrap px-2.5"
+                    className="whitespace-nowrap px-2.5 max-sm:flex-auto max-sm:px-1"
                   >
                     {viewLabels[each]}
                   </SegmentedItem>
@@ -1269,6 +1331,10 @@ export default function AdminAgentAnalyticsPage() {
             <EmptyState range={query.range} />
           ) : view === "sessions" ? (
             <Sessions sessions={sessions} search={search} navigate={navigate} />
+          ) : view === "intents" ? (
+            <Intents query={query} navigate={navigate} />
+          ) : view === "missing" ? (
+            <Missing query={query} navigate={navigate} />
           ) : (
             <div
               aria-busy={usage.isPlaceholderData}

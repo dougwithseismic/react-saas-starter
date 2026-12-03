@@ -27,6 +27,20 @@ export const mcpAnalyticsLimits = {
   sessionsPageSize: 50,
   sessionCallsMax: 200,
   slowestCalls: 10,
+  // Intent (part B): the `context` argument's length, how many calls with
+  // one a report clusters (the newest), and how many clusters it lists.
+  intentMax: 300,
+  intentsRead: 5000,
+  intentClusters: 50,
+  toolIntents: 5,
+  // request_capability (part B): its text, the tools it points to, how
+  // often one caller may ask, and how long requests are kept.
+  capabilityTextMax: 500,
+  feedbackMax: 1000,
+  closestTools: 5,
+  capabilityRequestsPerHour: 20,
+  capabilityDays: 90,
+  missingGroups: 100,
 } as const;
 
 /**
@@ -445,6 +459,197 @@ export const mcpUsageSchema = z.object({
 });
 export type McpUsage = z.infer<typeof mcpUsageSchema>;
 
+// ---------------------------------------------------------------- Intent
+
+/**
+ * The argument every tool's input offers (part B) while the setting's on:
+ * the agent's summary of what the person is trying to do. It's taken off
+ * before the tool runs, so no tool sees it.
+ */
+export const contextParameter = {
+  name: "context",
+  description:
+    "Optional: in 15 to 25 words, what the person you're helping is trying to do, so the site's owner can see what agents use this server for. Don't include personal details. The tool doesn't read it.",
+} as const;
+/**
+ * The tool agents ask for what they didn't find with (part B). With PostHog
+ * sending it's listed as `get_more_tools`, the name PostHog's
+ * missing-capability view reads; it answers to both.
+ */
+export const capabilityTool = {
+  name: "request_capability",
+  postHogName: "get_more_tools",
+} as const;
+/** The name a tool is listed by: get_more_tools while calls go to PostHog. */
+export const listedToolName = (name: string, postHog: boolean) =>
+  postHog && name === capabilityTool.name ? capabilityTool.postHogName : name;
+/** The tool a listed name stands for. */
+export const toolOfListedName = (name: string) =>
+  name === capabilityTool.postHogName ? capabilityTool.name : name;
+/** Why a request_capability call that says nothing is refused. */
+export const capabilityRequestEmpty =
+  "Say what you were trying to do, what would have helped, or rate the server";
+
+const capabilityText = (max: number, description: string) =>
+  z.string().trim().min(1).max(max).optional().describe(description);
+/** What request_capability takes: a request, a rating, or both. */
+export const capabilityRequestSchema = z
+  .object({
+    goal: capabilityText(
+      mcpAnalyticsLimits.capabilityTextMax,
+      "What you were trying to do for the person, in a sentence. No personal details.",
+    ),
+    wanted: capabilityText(
+      mcpAnalyticsLimits.capabilityTextMax,
+      "What tool or data would have let you do it.",
+    ),
+    rating: z
+      .number()
+      .int()
+      .min(1)
+      .max(5)
+      .optional()
+      .describe(
+        "Optional: how well this server's tools served you, from 1 (badly) to 5 (well).",
+      ),
+    feedback: capabilityText(
+      mcpAnalyticsLimits.feedbackMax,
+      "Optional: a note about this server's tools for the site's owner.",
+    ),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.goal !== undefined ||
+      value.wanted !== undefined ||
+      value.rating !== undefined ||
+      value.feedback !== undefined,
+    { message: capabilityRequestEmpty },
+  );
+export type CapabilityRequest = z.infer<typeof capabilityRequestSchema>;
+
+/**
+ * Intents worded alike, counted together: `label` is the wording most
+ * calls in it used, `wordings` a few others.
+ */
+export const mcpIntentClusterSchema = z.object({
+  label: z.string(),
+  calls: int,
+  sessions: int,
+  tools: z.array(z.object({ tool: z.string(), calls: int })),
+  wordings: z.array(z.string()),
+  // A few of its sessions, newest first, to open.
+  sessionKeys: z.array(z.string()),
+  lastAt: z.string(),
+});
+export type McpIntentCluster = z.infer<typeof mcpIntentClusterSchema>;
+
+export const mcpIntentListSchema = z.object({
+  range: mcpRangeSchema,
+  // Intents are read from each call, so 90 days shows the 30 still kept.
+  days: int,
+  // Calls in the range, and how many of them gave an intent.
+  calls: int,
+  withIntent: int,
+  // The newest calls with an intent are clustered, at most this many.
+  read: int,
+  clusters: z.array(mcpIntentClusterSchema),
+});
+export type McpIntentList = z.infer<typeof mcpIntentListSchema>;
+
+// --------------------------------------------------------------- Missing
+
+export const mcpCapabilityStatuses = [
+  "open",
+  "planned",
+  "built",
+  "wont_do",
+] as const;
+export const mcpCapabilityStatusSchema = z.enum(mcpCapabilityStatuses);
+export type McpCapabilityStatus = (typeof mcpCapabilityStatuses)[number];
+export const mcpCapabilityStatusLabels: Record<McpCapabilityStatus, string> = {
+  open: "Open",
+  planned: "Planned",
+  built: "Built",
+  wont_do: "Won't do",
+};
+
+/**
+ * Something agents didn't find: requests worded alike (`request`), or a
+ * name no tool has that agents called (`unknown_tool`).
+ */
+export const mcpMissingGroupSchema = z.object({
+  key: z.string(),
+  kind: z.enum(["request", "unknown_tool"]),
+  // What would have helped, as most of its requests put it; or the name.
+  label: z.string(),
+  count: int,
+  callers: int,
+  lastAt: z.string(),
+  // The newest few, with what they were trying to do.
+  examples: z.array(
+    z.object({
+      goal: z.string().nullable(),
+      wanted: z.string().nullable(),
+      harness: z.string().nullable(),
+      sessionKey: z.string().nullable(),
+      at: z.string(),
+    }),
+  ),
+  // The tools agents were pointed to, most often first.
+  suggested: z.array(z.string()),
+  status: mcpCapabilityStatusSchema,
+  builtTool: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type McpMissingGroup = z.infer<typeof mcpMissingGroupSchema>;
+
+export const mcpMissingListSchema = z.object({
+  range: mcpRangeSchema,
+  groups: z.array(mcpMissingGroupSchema),
+  // Agents' ratings of the server (1 to 5) in the range, and their notes.
+  feedback: z.object({
+    ratings: int,
+    average: z.number().nullable(),
+    notes: z.array(
+      z.object({
+        rating: int.nullable(),
+        note: z.string(),
+        harness: z.string().nullable(),
+        sessionKey: z.string().nullable(),
+        at: z.string(),
+      }),
+    ),
+  }),
+});
+export type McpMissingList = z.infer<typeof mcpMissingListSchema>;
+
+export const mcpCapabilityUpdateSchema = z
+  .object({
+    status: mcpCapabilityStatusSchema,
+    // The tool it became, with built.
+    builtTool: z
+      .string()
+      .trim()
+      .min(1)
+      .max(mcpAnalyticsLimits.toolNameMax)
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine((value) => value.status === "built" || !value.builtTool, {
+    message: "Only a built one names its tool",
+    path: ["builtTool"],
+  });
+export type McpCapabilityUpdate = z.infer<typeof mcpCapabilityUpdateSchema>;
+/** A group's mark, as marking it answers. */
+export const mcpCapabilityMarkSchema = mcpMissingGroupSchema.pick({
+  status: true,
+  builtTool: true,
+  updatedAt: true,
+});
+export type McpCapabilityMark = z.infer<typeof mcpCapabilityMarkSchema>;
+
 // ------------------------------------------------------------ Tool drawer
 
 export const mcpCallSchema = z.object({
@@ -463,6 +668,8 @@ export const mcpCallSchema = z.object({
   // Only with full capture on, redacted and cut to 2 KB.
   arguments: z.string().nullable(),
   response: z.string().nullable(),
+  // What the person was trying to do, as the agent said (part B).
+  intent: z.string().nullable(),
 });
 export type McpCall = z.infer<typeof mcpCallSchema>;
 
@@ -486,6 +693,8 @@ export const mcpToolDetailSchema = z.object({
   parameters: z.array(z.object({ key: z.string(), calls: int })),
   // Calls with their arguments, when full capture was on.
   samples: z.array(mcpCallSchema),
+  // What agents were doing when they called it (part B), most calls first.
+  intents: z.array(mcpIntentClusterSchema),
 });
 export type McpToolDetail = z.infer<typeof mcpToolDetailSchema>;
 
@@ -512,6 +721,8 @@ export const mcpSessionSchema = z.object({
   calls: int,
   errors: int,
   tools: z.array(z.string()),
+  // The first intent the agent gave in it (part B).
+  intent: z.string().nullable(),
 });
 export type McpSession = z.infer<typeof mcpSessionSchema>;
 export const mcpSessionListSchema = z.object({
@@ -532,6 +743,8 @@ export const mcpAnalyticsSettingsSchema = z.object({
   captureArguments: z.boolean(),
   // Send each call to PostHog too, when POSTHOG_PROJECT_KEY is set.
   sendToPostHog: z.boolean(),
+  // Offer every tool the `context` argument for the person's intent.
+  contextParameter: z.boolean(),
   posthogConfigured: z.boolean(),
   updatedAt: z.string().nullable(),
 });
@@ -540,13 +753,12 @@ export const mcpAnalyticsSettingsUpdateSchema = z
   .object({
     captureArguments: z.boolean().optional(),
     sendToPostHog: z.boolean().optional(),
+    contextParameter: z.boolean().optional(),
   })
   .strict()
-  .refine(
-    (value) =>
-      value.captureArguments !== undefined || value.sendToPostHog !== undefined,
-    { message: "Change a setting" },
-  );
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    message: "Change a setting",
+  });
 export type McpAnalyticsSettingsUpdate = z.infer<
   typeof mcpAnalyticsSettingsUpdateSchema
 >;

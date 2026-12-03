@@ -6,7 +6,9 @@ import type {
 } from "@repo/contracts";
 import {
   agentToolNameSchema,
+  contextParameter,
   isReadOnly,
+  mcpAnalyticsLimits,
   opensAdmin,
   readOnlyMessage,
   safeKeyName,
@@ -43,6 +45,12 @@ export type AgentToolContext<A extends AgentToolAudience> = {
    * it too. The starter's tools don't read it.
    */
   organizationId?: string | null;
+  /**
+   * Who called, for a tool that keeps it with what it stores
+   * (request_capability, PRD 113 part B): their client, harness and
+   * session come from here. Tools that act for a person read `session`.
+   */
+  caller?: AgentCaller;
 };
 
 export type AgentTool<
@@ -58,6 +66,10 @@ export type AgentTool<
   // Whether viewers may call it; by default, when it only reads. False for a
   // read that costs money.
   viewers?: boolean;
+  // Whether it's on until an admin says otherwise; by default, when it only
+  // reads. True for a write agents need to be able to make, like asking
+  // for a capability.
+  on?: boolean;
   /**
    * What a read-only account gets back (PRD 114). By default its answer
    * has emails, people's names, IP addresses and browsers masked, like the
@@ -197,18 +209,64 @@ export function inputJsonSchema(schema: z.ZodType): Record<string, unknown> {
   return rest;
 }
 
+/**
+ * The tool as callers see it. With `context` (PRD 113, part B) its input
+ * offers the optional `context` argument for the person's intent, which
+ * the call takes off before the tool sees its input.
+ */
 export function describe(
   tool: AgentTool,
   description: string | null,
+  { context = false }: { context?: boolean } = {},
 ): AgentToolDescriptor {
+  const inputSchema = inputJsonSchema(tool.input);
   return {
     name: tool.name,
     title: tool.title,
     description: description || tool.description,
     audience: tool.audience,
-    inputSchema: inputJsonSchema(tool.input),
+    inputSchema: context ? withContext(inputSchema) : inputSchema,
     annotations: tool.annotations,
   };
+}
+
+function withContext(schema: Record<string, unknown>) {
+  const properties = (schema.properties ?? {}) as Record<string, unknown>;
+  return {
+    ...schema,
+    properties: {
+      ...properties,
+      [contextParameter.name]: {
+        type: "string",
+        maxLength: mcpAnalyticsLimits.intentMax,
+        description: contextParameter.description,
+      },
+    },
+  };
+}
+
+/**
+ * The `context` argument taken off a call's input (PRD 113, part B): the
+ * input the tool sees, and the intent as the agent sent it (analytics
+ * cleans, redacts and cuts it), or null. Input that isn't an object, or
+ * has no `context`, goes on as it came.
+ */
+export function takeContext(input: unknown): {
+  input: unknown;
+  intent: string | null;
+} {
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    !Object.hasOwn(input, contextParameter.name)
+  )
+    return { input, intent: null };
+  const { [contextParameter.name]: context, ...rest } = input as Record<
+    string,
+    unknown
+  >;
+  return { input: rest, intent: typeof context === "string" ? context : null };
 }
 
 /** Checks the tools once at start-up: snake_case, unique, object input. */
@@ -219,8 +277,19 @@ export function createRegistry(tools: AgentTool[]) {
       throw new Error(`Agent tool ${tool.name} needs a snake_case name`);
     if (byName.has(tool.name))
       throw new Error(`Agent tool ${tool.name} is defined twice`);
-    if (inputJsonSchema(tool.input).type !== "object")
+    const inputSchema = inputJsonSchema(tool.input);
+    if (inputSchema.type !== "object")
       throw new Error(`Agent tool ${tool.name} needs an object input`);
+    // A call's `context` is the agent's intent (PRD 113), never a tool's.
+    if (
+      Object.hasOwn(
+        (inputSchema.properties ?? {}) as object,
+        contextParameter.name,
+      )
+    )
+      throw new Error(
+        `Agent tool ${tool.name} can't take "${contextParameter.name}": it's the agent's intent`,
+      );
     byName.set(tool.name, tool);
   }
   return {
