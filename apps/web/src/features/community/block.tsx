@@ -19,7 +19,7 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { Bell, Lock, Menu, Search, ShieldCheck, X } from "lucide-react";
+import { Lock, Menu, Search, Settings, ShieldCheck, X } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -515,7 +515,7 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
                 aria-label="Notification settings"
                 title="Notification settings"
               >
-                <Bell size={16} aria-hidden="true" />
+                <Settings size={16} aria-hidden="true" />
               </SiteLink>
             </span>
           )}

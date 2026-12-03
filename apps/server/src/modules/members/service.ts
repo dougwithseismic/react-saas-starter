@@ -528,7 +528,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
         (input.path === community || input.path.startsWith(`${community}/`))
       )
         throw new HTTPException(409, {
-          message: `The community is at ${community}. Pick another address, or move the community in Admin → Community.`,
+          message: `The community is at ${community}. Pick another address, or move the community in Site settings → Community.`,
         });
       if (slug !== homeSlug) {
         const [taken] = await db

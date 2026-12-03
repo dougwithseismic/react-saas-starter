@@ -179,7 +179,7 @@ export function communityTools({
       name: "community_moderation_queue",
       title: "Read the community's moderation queue",
       description:
-        "For a moderator or admin: the reported posts and replies in the spaces they moderate, grouped per post with how many reports, the reasons, reporters' notes (never who reported) and whether it waited past the community's limit; posts held for approval (a new member's first post, when that's on); and who's muted. Act on one with community_moderate.",
+        "For a moderator or admin: the reported posts and replies in the spaces they moderate, grouped per post with how many reports, the reasons, reporters' notes (never who reported) and whether it went to admins (it waited past the community's limit, or its space has no moderator); posts held for approval (a new member's first post, when that's on); and who's muted. Act on one with community_moderate.",
       audience: "user",
       input: noInput,
       annotations: readOnly,
