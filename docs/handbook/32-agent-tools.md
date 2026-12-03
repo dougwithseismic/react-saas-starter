@@ -282,7 +282,10 @@ price?, items }`, each item a `productId` with an optional `variantId`, or a `co
 `store.product_created`) and returns what its items cost bought separately; it takes no status,
 and a nested bundle is refused. `bundle_results` (`{ days?, bundle? }`, read only) returns each
 bundle's status, price, what its items cost separately, paid orders, units, takings by currency
-and orders taken back, and the share of paid orders with a bundle. No store tool publishes,
+and orders taken back, and the share of paid orders with a bundle. Part D2 adds a plan item to
+`create_bundle` (`{ plan, months? }`: months of the plan, or without months its subscription
+started at checkout) and `upgradeFloor` (the fair upgrade price's floor, null for off), and
+each bundle's plan and floor to `bundle_results`. No store tool publishes,
 prices an existing product, grants or takes back what a bundle gave, or refunds, cancels or
 fulfils an order. See [Store](store).
 

@@ -36,6 +36,9 @@ type Context = {
   refundedInvoiceId?: string | null;
   // A paid invoice's promotion codes, looked up before the transaction.
   promotionCodes?: string[];
+  // The first invoice's payment of a store order that started a
+  // subscription (PRD 93, part D2), looked up before the transaction.
+  storePaymentIntentId?: string | null;
   captures: Capture[];
   afterCommit: Array<() => void>;
   hookContext: BillingHookContext;
@@ -58,7 +61,12 @@ export async function applyStripeEvent(
   event: Stripe.Event,
   options: Pick<
     Context,
-    "prices" | "hooks" | "logger" | "refundedInvoiceId" | "promotionCodes"
+    | "prices"
+    | "hooks"
+    | "logger"
+    | "refundedInvoiceId"
+    | "promotionCodes"
+    | "storePaymentIntentId"
   >,
 ): Promise<{
   applied: boolean;
@@ -85,7 +93,12 @@ export async function applyStripeEvent(
     };
     switch (event.type) {
       case "checkout.session.completed":
-        if (!(await storeSession(context, "completed", event.data.object)))
+        // A store bundle that starts a subscription (PRD 93, part D2) is
+        // both: its order is paid, and the workspace has subscribed.
+        if (
+          (await storeSession(context, "completed", event.data.object)) !==
+          "payment"
+        )
           await checkoutCompleted(context, event.data.object);
         break;
       case "checkout.session.async_payment_succeeded":
@@ -190,22 +203,35 @@ async function organizationFor(
   return null;
 }
 
-// A store order's session (PRD 93), told apart from a subscription's by
-// its mode and the order named in its metadata. True when it was one.
+// A store order's session (PRD 93), told apart from a plan's checkout by
+// the order named in its metadata: in payment mode, or in subscription
+// mode for a bundle that starts its plan's subscription (part D2). Its
+// mode when it was one, else false.
 async function storeSession(
   context: Context,
   kind: StoreSessionEvent["kind"],
   session: Stripe.Checkout.Session,
 ) {
-  if (session.mode !== "payment" || !session.metadata?.storeOrderId)
+  if (
+    (session.mode !== "payment" && session.mode !== "subscription") ||
+    !session.metadata?.storeOrderId
+  )
     return false;
+  const paymentIntentId =
+    idOf(session.payment_intent) ?? context.storePaymentIntentId ?? null;
   for (const listener of context.hooks.storeSession ?? [])
     await listener(
-      { eventId: context.event.id, kind, session, at: context.at },
+      {
+        eventId: context.event.id,
+        kind,
+        session,
+        at: context.at,
+        paymentIntentId,
+      },
       context.tx,
       context.hookContext,
     );
-  return true;
+  return session.mode;
 }
 
 async function storeRefunded(
@@ -296,6 +322,8 @@ async function syncSubscription(
     currentPeriodEnd: date(
       item?.current_period_end ?? legacy.current_period_end,
     ),
+    // Started by a store bundle (PRD 93, part D2): no trial was used.
+    storeOrderId: subscription.metadata?.storeOrderId ?? null,
     stripeEventAt: context.at,
   };
   const [row] = await context.tx
@@ -353,6 +381,51 @@ export function invoiceTax(invoice: Stripe.Invoice) {
   return Math.round((taxes * paid) / invoice.total);
 }
 
+// A line's own amount net of its discounts and of tax included in it.
+function lineNet(line: Stripe.InvoiceLineItem) {
+  const discounts = (line.discount_amounts ?? []).reduce(
+    (sum, each) => sum + each.amount,
+    0,
+  );
+  const included = (line.taxes ?? []).reduce(
+    (sum, tax) => sum + (tax.tax_behavior === "inclusive" ? tax.amount : 0),
+    0,
+  );
+  return Math.max(0, line.amount - discounts - included);
+}
+
+// The part of a subscription's first invoice, net of tax, that a store
+// bundle's one-time price paid (PRD 93, part D2). Split by the invoice's
+// own lines: the plan's (a subscription item's) against the one-time ones,
+// each net of its discounts and included tax, so prices with and without
+// tax in them split fairly. When the lines aren't all there, the bundle's
+// share of the subtotal its subscription's metadata names.
+export function storeOneTimeOf(invoice: Stripe.Invoice, net: number) {
+  const metadata = invoice.parent?.subscription_details?.metadata;
+  const oneTime = Number(metadata?.storeOneTime ?? 0);
+  if (
+    !metadata?.storeOrderId ||
+    invoice.billing_reason !== "subscription_create" ||
+    !(oneTime > 0) ||
+    net <= 0
+  )
+    return 0;
+  const lines = invoice.lines?.data ?? [];
+  if (lines.length && !invoice.lines.has_more) {
+    let plan = 0;
+    let once = 0;
+    for (const line of lines)
+      if (line.parent?.type === "subscription_item_details")
+        plan += lineNet(line);
+      else once += lineNet(line);
+    if (plan + once <= 0) return 0;
+    return Math.min(net, Math.round((net * once) / (plan + once)));
+  }
+  if (invoice.subtotal <= 0) return 0;
+  const share = Math.min(oneTime, invoice.subtotal) / invoice.subtotal;
+  return Math.min(net, Math.round(net * share));
+}
+
 async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
   const customerId = idOf(invoice.customer);
   const metadata = invoice.parent?.subscription_details?.metadata;
@@ -381,6 +454,8 @@ async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
       .limit(1);
     plan = row?.plan ?? null;
   }
+  const tax = invoiceTax(invoice);
+  const storeOneTime = storeOneTimeOf(invoice, invoice.amount_paid - tax);
   const paid = {
     eventId: context.event.id,
     invoiceId: invoice.id,
@@ -389,11 +464,12 @@ async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
     subscriptionId,
     plan,
     amountPaid: invoice.amount_paid,
-    tax: invoiceTax(invoice),
+    tax,
     currency: invoice.currency,
     billingReason: invoice.billing_reason ?? null,
     paidAt: date(invoice.status_transitions?.paid_at) ?? context.at,
     promotionCodes: context.promotionCodes ?? [],
+    ...(storeOneTime > 0 ? { storeOneTime } : {}),
   };
   for (const listener of context.hooks.invoicePaid ?? [])
     await listener(paid, context.tx, context.hookContext);
@@ -430,65 +506,65 @@ async function invoiceRefunded(
 // listeners hear about it even when the organisation has been deleted:
 // money paid out on its invoices still has to be taken back.
 async function chargeRefunded(context: Context, charge: Stripe.Charge) {
-  const invoiceId = context.refundedInvoiceId;
-  if (!invoiceId) {
-    // Not an invoice payment: a store order's, if any.
-    const paymentIntentId = idOf(charge.payment_intent);
-    if (paymentIntentId)
-      await storeRefunded(context, {
-        paymentIntentId,
-        reason: "refund",
-        amount: charge.amount,
-        amountRefunded: charge.amount_refunded,
-        currency: charge.currency,
-        fullyRefunded: charge.refunded,
-      });
-    return;
-  }
-  await invoiceRefunded(context, {
-    invoiceId,
-    organizationId: await knownOrganization(context, idOf(charge.customer)),
-    reason: "refund",
-    chargeId: charge.id,
-    amount: charge.amount,
-    amountRefunded: charge.amount_refunded,
-    currency: charge.currency,
-    fullyRefunded: charge.refunded,
-  });
+  const invoiceId = context.refundedInvoiceId ?? null;
+  if (invoiceId)
+    await invoiceRefunded(context, {
+      invoiceId,
+      organizationId: await knownOrganization(context, idOf(charge.customer)),
+      reason: "refund",
+      chargeId: charge.id,
+      amount: charge.amount,
+      amountRefunded: charge.amount_refunded,
+      currency: charge.currency,
+      fullyRefunded: charge.refunded,
+    });
+  // A store order's payment, if any: one that paid no invoice, or the
+  // first invoice of a subscription a bundle started (PRD 93, part D2),
+  // which the store matches by the invoice or skips.
+  const paymentIntentId = idOf(charge.payment_intent);
+  if (paymentIntentId)
+    await storeRefunded(context, {
+      paymentIntentId,
+      invoiceId,
+      reason: "refund",
+      amount: charge.amount,
+      amountRefunded: charge.amount_refunded,
+      currency: charge.currency,
+      fullyRefunded: charge.refunded,
+    });
 }
 
 // A chargeback that closed. Only a lost one takes money back; the disputed
 // amount counts like a refund of that much.
 async function disputeClosed(context: Context, dispute: Stripe.Dispute) {
   if (dispute.status !== "lost") return;
-  const invoiceId = context.refundedInvoiceId;
+  const invoiceId = context.refundedInvoiceId ?? null;
   const charge = typeof dispute.charge === "string" ? null : dispute.charge;
-  if (!invoiceId) {
-    const paymentIntentId = idOf(dispute.payment_intent);
-    if (paymentIntentId)
-      await storeRefunded(context, {
-        paymentIntentId,
-        reason: "chargeback",
-        amount: charge?.amount ?? dispute.amount,
-        amountRefunded: dispute.amount,
-        currency: dispute.currency,
-        fullyRefunded: false,
-      });
-    return;
-  }
-  await invoiceRefunded(context, {
-    invoiceId,
-    organizationId: await knownOrganization(
-      context,
-      idOf(charge?.customer ?? null),
-    ),
-    reason: "chargeback",
-    chargeId: idOf(dispute.charge) ?? "",
-    amount: charge?.amount ?? dispute.amount,
-    amountRefunded: dispute.amount,
-    currency: dispute.currency,
-    fullyRefunded: false,
-  });
+  if (invoiceId)
+    await invoiceRefunded(context, {
+      invoiceId,
+      organizationId: await knownOrganization(
+        context,
+        idOf(charge?.customer ?? null),
+      ),
+      reason: "chargeback",
+      chargeId: idOf(dispute.charge) ?? "",
+      amount: charge?.amount ?? dispute.amount,
+      amountRefunded: dispute.amount,
+      currency: dispute.currency,
+      fullyRefunded: false,
+    });
+  const paymentIntentId = idOf(dispute.payment_intent);
+  if (paymentIntentId)
+    await storeRefunded(context, {
+      paymentIntentId,
+      invoiceId,
+      reason: "chargeback",
+      amount: charge?.amount ?? dispute.amount,
+      amountRefunded: dispute.amount,
+      currency: dispute.currency,
+      fullyRefunded: false,
+    });
 }
 
 async function paymentFailed(context: Context, invoice: Stripe.Invoice) {

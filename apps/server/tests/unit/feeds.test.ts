@@ -1055,7 +1055,86 @@ test("Google leaves out item_group_id for a product with one variant", () => {
     );
 });
 
-test("Meta's order contents leave a bundle's own line out, as the feed does", () => {
+test("bundles go in feeds: their own price, their items' stock and kind (PRD 93, part D2)", () => {
+  const kit = (bundle: CatalogueProduct["bundle"]) =>
+    tee({
+      id: "prod_kit",
+      slug: "starter-kit",
+      title: "Starter kit",
+      kind: "bundle",
+      price: 3900,
+      options: [],
+      trackStock: false,
+      variants: [
+        {
+          ...teeVariant(0),
+          id: "kit_0",
+          sku: "",
+          options: [],
+          price: null,
+          compareAtPrice: null,
+          stock: 0,
+        },
+      ],
+      ...(bundle ? { bundle } : {}),
+    });
+  // A bundle with something to post goes in like a physical product, in
+  // stock while its items are.
+  const posted = buildFeed(
+    feed(),
+    catalogue([kit({ physical: true, units: 3, subscribes: false })]),
+  );
+  assert.equal(posted.rows.length, 1);
+  assert.equal(posted.rows[0]?.id, "kit_0");
+  assert.equal(posted.rows[0]?.price, "39.00 GBP");
+  assert.equal(posted.rows[0]?.availability, "in stock");
+  const soldOut = buildFeed(
+    feed(),
+    catalogue([kit({ physical: true, units: 0, subscribes: false })]),
+  );
+  assert.equal(soldOut.rows[0]?.availability, "out of stock");
+  assert.equal(
+    buildFeed(
+      feed({ rules: feedRulesSchema.parse({ inStockOnly: true }) }),
+      catalogue([kit({ physical: true, units: 0, subscribes: false })]),
+    ).rows.length,
+    0,
+  );
+  // Nothing to post: digital, so opted in and never in Google's.
+  const digital = kit({ physical: false, units: null, subscribes: false });
+  const out = buildFeed(feed(), catalogue([digital]));
+  assert.equal(out.rows.length, 0);
+  assert.match(
+    out.report[0]?.reasons[0] ?? "",
+    /Digital \(a bundle with nothing to post\): left out/,
+  );
+  const digitalOn = feedRulesSchema.parse({ digital: true });
+  assert.equal(
+    buildFeed(
+      feed({ rules: digitalOn }),
+      catalogue([digital], { prod_kit: { allowDigital: true } }),
+    ).rows.length,
+    1,
+  );
+  assert.equal(
+    buildFeed(
+      feed({ destination: "google", rules: digitalOn }),
+      catalogue([digital], { prod_kit: { allowDigital: true } }),
+    ).rows.length,
+    0,
+  );
+  // One that starts a subscription has no one-time price to carry.
+  const subscribes = buildFeed(
+    feed(),
+    catalogue([kit({ physical: false, units: null, subscribes: true })], {
+      prod_kit: { allowDigital: true },
+    }),
+  );
+  assert.equal(subscribes.rows.length, 0);
+  assert.match(subscribes.report[0]?.reasons[0] ?? "", /starts a subscription/);
+});
+
+test("Meta's order contents name a bundle, not what it holds, as the feed does", () => {
   const line = {
     kind: "physical",
     sku: "",
@@ -1104,18 +1183,17 @@ test("Meta's order contents leave a bundle's own line out, as the feed does", ()
     { total: 9800, currency: "gbp" },
   );
   assert.deepEqual(data, {
-    content_ids: ["MUG", "guide_0", "TEE-M"],
+    content_ids: ["MUG", "bundle_0"],
     content_type: "product",
     contents: [
       { id: "MUG", quantity: 2, item_price: 10 },
-      { id: "guide_0", quantity: 2 },
-      { id: "TEE-M", quantity: 2 },
+      { id: "bundle_0", quantity: 2, item_price: 39 },
     ],
     value: 98,
     currency: "GBP",
-    num_items: 6,
+    num_items: 4,
   });
-  // A bundle of courses only names nothing, and still counts its value.
+  // A bundle of courses only is named too (PRD 93, part D2).
   assert.deepEqual(
     orderContentsOf(
       [
@@ -1131,12 +1209,12 @@ test("Meta's order contents leave a bundle's own line out, as the feed does", ()
       { total: 3900, currency: "gbp" },
     ),
     {
-      content_ids: [],
+      content_ids: ["bundle_0"],
       content_type: "product",
-      contents: [],
+      contents: [{ id: "bundle_0", quantity: 1, item_price: 10 }],
       value: 39,
       currency: "GBP",
-      num_items: 0,
+      num_items: 1,
     },
   );
   assert.equal(orderContentsOf([], { total: 0, currency: "gbp" }), null);

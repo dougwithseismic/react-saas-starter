@@ -32,6 +32,7 @@ import {
   referrerSource,
   sitePartSlugs,
   stepMatches,
+  storePageSlugs,
   variantChangesShown,
   variantKeys,
 } from "@repo/contracts";
@@ -225,22 +226,39 @@ const pageTaken = () =>
 /**
  * Running and paused experiments that apply to a published page: page
  * experiments on it, and block experiments whose SplitTest block is in its
- * tree or in the shared header and footer.
+ * tree or in the shared header and footer. The store's product page shown
+ * for one product (`productId`) has that product's own page test (PRD 93,
+ * part D2) in place of one for every product, as two would fight over the
+ * whole tree; any other page has only tests for every visit.
  */
 export async function runningExperimentIds(
   db: Database,
   pageId: string,
   contents: unknown[],
+  productId: string | null = null,
 ) {
   const blockIds = contents.flatMap(splitTestExperimentIds);
   const rows = await db
-    .select({ id: experiments.id })
+    .select({
+      id: experiments.id,
+      kind: experiments.kind,
+      productId: experiments.productId,
+    })
     .from(experiments)
     .where(
       and(
         inArray(experiments.status, live),
         or(
-          and(eq(experiments.kind, "page"), eq(experiments.pageId, pageId)),
+          and(
+            eq(experiments.kind, "page"),
+            eq(experiments.pageId, pageId),
+            productId
+              ? or(
+                  isNull(experiments.productId),
+                  eq(experiments.productId, productId),
+                )
+              : isNull(experiments.productId),
+          ),
           blockIds.length
             ? and(
                 eq(experiments.kind, "block"),
@@ -251,8 +269,12 @@ export async function runningExperimentIds(
       ),
     )
     .orderBy(asc(experiments.createdAt), asc(experiments.id))
-    .limit(experimentLimits.perPage);
-  return rows.map((row) => row.id);
+    .limit(experimentLimits.perPage + 1);
+  const own = rows.some((row) => row.productId);
+  return rows
+    .filter((row) => !own || row.kind !== "page" || row.productId)
+    .slice(0, experimentLimits.perPage)
+    .map((row) => row.id);
 }
 
 export function createExperiments(
@@ -458,6 +480,7 @@ export function createExperiments(
       pageId: row.pageId,
       pageSlug: page.slug,
       pageTitle: page.title,
+      productId: row.productId,
       variantCount,
       visitors: total?.visitors ?? 0,
       conversions: total?.conversions ?? 0,
@@ -1671,6 +1694,24 @@ export function createExperiments(
             };
         }
       }
+      // A test of one product's page (PRD 93, part D2): a page test of the
+      // store's product page, for a product there is.
+      const productId = input.productId ?? null;
+      if (productId) {
+        if (page.slug !== storePageSlugs.product || kind !== "page")
+          throw new HTTPException(400, {
+            message:
+              "Only a page test of the store's Product page can be for one product",
+          });
+        const [product] = await db
+          .select({ id: schema.storeProducts.id })
+          .from(schema.storeProducts)
+          .where(eq(schema.storeProducts.id, productId));
+        if (!product)
+          throw new HTTPException(404, {
+            message: "That product doesn't exist",
+          });
+      }
       // Variant B is written as a page: the template's words in it, and the
       // page's own links, are checked as any save of the page would be.
       refuseUnsafeLinks(variantContent);
@@ -1693,6 +1734,7 @@ export function createExperiments(
           context: input.context,
           goal,
           pageId: page.id,
+          productId,
           ...schedule,
           createdBy: actorId,
           createdAt: at,
@@ -1908,6 +1950,8 @@ export function createExperiments(
           if (!page.published || !page.publishedAt)
             throw conflict("Publish the page before starting the test");
           if (experiment.kind === "page") {
+            // One per page, or per product on the store's product page
+            // (PRD 93, part D2).
             const [other] = await db
               .select({ id: experiments.id })
               .from(experiments)
@@ -1916,6 +1960,9 @@ export function createExperiments(
                   eq(experiments.pageId, page.id),
                   eq(experiments.kind, "page"),
                   inArray(experiments.status, live),
+                  experiment.productId
+                    ? eq(experiments.productId, experiment.productId)
+                    : isNull(experiments.productId),
                 ),
               )
               .limit(1);

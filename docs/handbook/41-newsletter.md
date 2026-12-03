@@ -209,8 +209,9 @@ in capitals, with repeated `!` or `$`, or longer than inboxes show.
 ### Sell a paid newsletter
 
 A paid subscription is a plan; there's no second subscription system. Add a "Supporter" plan
-(see [Billing](billing)), then lock each paid post with `{ "plans": ["supporter"] }`, or with
-`{ "paid": true }` to let every paid plan read. Readers who don't pass get the paywall at the
+(see [Billing](billing)), ranked below Pro, then lock each paid post with
+`{ "plans": ["supporter", "pro", "team"] }`, or with `{ "paid": true }` to let every paid plan
+read. Readers who don't pass get the paywall at the
 break, on the web and in their email, and its button opens Checkout.
 
 ### Add a spam phrase or a pre-send check

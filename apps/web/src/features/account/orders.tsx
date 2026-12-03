@@ -8,6 +8,7 @@
 import {
   type AccountOrder,
   type AccountOrderRow,
+  firstPeriodTitle,
   formatPrice,
   type OrderStage,
   orderStageLabels,
@@ -268,6 +269,11 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                       {part.variantTitle ? `, ${part.variantTitle}` : ""}
                       {part.kind === "course" ? " · Course" : ""}
                       {part.kind === "digital" ? " · Download" : ""}
+                      {part.kind === "plan" && !part.revoked
+                        ? part.endsAt
+                          ? ` · Until ${day(part.endsAt)}`
+                          : " · On your workspace"
+                        : ""}
                       {part.revoked ? " · Taken back" : ""}
                     </li>
                   ))}
@@ -281,6 +287,12 @@ function OrderDetails({ order }: { order: AccountOrder }) {
         ))}
       </ul>
       <div className="grid gap-1.5 border-(--fr-card-border) border-t pt-4">
+        {order.firstPeriod && (
+          <Row
+            label={firstPeriodTitle(order.firstPeriod.plan)}
+            value={money(order.firstPeriod.amount)}
+          />
+        )}
         <Row label="Subtotal" value={money(order.subtotal)} />
         {order.shipping > 0 && (
           <Row label="Shipping" value={money(order.shipping)} />

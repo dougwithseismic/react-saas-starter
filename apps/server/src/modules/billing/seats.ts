@@ -5,7 +5,6 @@ import {
   isPerSeat,
   type PlanId,
   plans,
-  resolvePlan,
   type SeatChangeReason,
   type SeatChangeState,
   type SeatSummary,
@@ -141,9 +140,7 @@ export function createSeats(
   const sending = () => enabled && Boolean(gateway?.updateSeats);
 
   async function planOf(organizationId: string): Promise<PlanId> {
-    return resolvePlan(
-      (await organizationSubscriptions(db, organizationId)).current,
-    );
+    return (await organizationSubscriptions(db, organizationId)).plan;
   }
 
   // The quantity an organisation's subscriptions should have: the members on

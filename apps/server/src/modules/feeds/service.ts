@@ -58,6 +58,11 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import {
+  bestUnits,
+  loadBundles,
+  startsSubscription,
+} from "../store/bundles.js";
+import {
   buildFeed,
   type Catalogue,
   type CatalogueCategory,
@@ -382,6 +387,14 @@ export function createFeeds(
         ...(inCategories.get(link.productId) ?? []),
         link.categoryId,
       ]);
+    // A bundle's price is its own; its stock and kind come from its items
+    // (PRD 93, part D2).
+    const bundles = await loadBundles(
+      db,
+      productRows.flatMap((product) =>
+        product.kind === "bundle" ? [product.id] : [],
+      ),
+    );
     const sales = new Map<number, Map<string, number>>();
     for (const days of new Set(salesDays)) {
       const since = new Date(now().getTime() - days * 24 * 60 * 60 * 1000);
@@ -409,11 +422,25 @@ export function createFeeds(
       );
     }
     return {
-      products: productRows.map((product) => ({
-        ...product,
-        variants: byProduct.get(product.id) ?? [],
-        categoryIds: inCategories.get(product.id) ?? [],
-      })),
+      products: productRows.map((product) => {
+        const items = bundles.get(product.id) ?? [];
+        return {
+          ...product,
+          variants: byProduct.get(product.id) ?? [],
+          categoryIds: inCategories.get(product.id) ?? [],
+          ...(product.kind === "bundle"
+            ? {
+                bundle: {
+                  physical: items.some(
+                    (loaded) => loaded.product?.kind === "physical",
+                  ),
+                  units: items.length ? bestUnits(items) : 0,
+                  subscribes: startsSubscription(items),
+                },
+              }
+            : {}),
+        };
+      }),
       categories: new Map(
         categoryRows.map((category): [string, CatalogueCategory] => [
           category.id,

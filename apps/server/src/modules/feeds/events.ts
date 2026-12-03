@@ -149,11 +149,9 @@ export function userData(input: {
 }
 
 /**
- * An order's lines as Meta's custom data, by the feed's ids. A bundle's
- * own line is left out, as the feed leaves bundles out (PRD 93, part D1);
- * the products it held go in at their quantities, with no price of their
- * own (the order's value carries what was paid). A bundle of courses
- * names nothing, and still counts with its value.
+ * An order's lines as Meta's custom data, by the feed's ids. A bundle is
+ * its own line at its price, as the feed carries bundles (PRD 93, part
+ * D2); what it held is in it, so isn't named again.
  */
 export function orderContentsOf(
   items: Pick<
@@ -163,13 +161,11 @@ export function orderContentsOf(
   order: { total: number; currency: string },
 ): MetaCustomData | null {
   const contents = items
-    .filter((item) => item.variantId && item.kind !== "bundle")
+    .filter((item) => item.variantId && !item.bundleLineId)
     .map((item) => ({
       id: feedItemId({ sku: item.sku, id: item.variantId ?? "" }),
       quantity: item.quantity,
-      ...(item.bundleLineId
-        ? {}
-        : { item_price: majorUnits(item.unitPrice, order.currency) }),
+      item_price: majorUnits(item.unitPrice, order.currency),
     }));
   if (!items.length) return null;
   return {

@@ -220,6 +220,9 @@ export const developersSearch = z.object({
 export const newExperimentSearch = z.object({
   template: experimentTemplateIdSchema.optional().catch(undefined),
   pageId: z.string().max(200).optional().catch(undefined),
+  /** A test of one product's store page (PRD 93, part D2), and its slug. */
+  productId: z.string().max(100).optional().catch(undefined),
+  product: z.string().max(200).optional().catch(undefined),
 });
 
 /** An experiment's page: which audience split the results show (PRD 44). */

@@ -2,6 +2,39 @@
 
 ## 2026-12-02
 
+### Sell your plan in a bundle, and a fair price for buyers who own part of it (PRD 93, part D2) · New
+- A bundle can now include a plan. Pick **Add a plan** in its editor, then a term: **Months,
+  prepaid** (1 to 36), which simply ends on its date, or **Starts the subscription**, where
+  checkout bills the bundle together with the plan's first month and the plan renews until the
+  buyer cancels.
+- The plan goes to the buyer's workspace once Stripe confirms the payment, never before. Months
+  bought back to back add up. Members' home shows "Pro prepaid until …" with its end date, and
+  the order, receipt email and the admin's order list the plan.
+- Refund a bundle in full, lose a chargeback on it, or cancel the order, and the plan comes back
+  too: months end at once, and a subscription the bundle started is cancelled at Stripe straight
+  away. If Stripe can't be reached, the order says to cancel it in Stripe.
+- Turn on **Fair upgrade price** on a bundle and a signed-in buyer who already owns some of its
+  downloads or courses pays the bundle's price less what they paid for them (after any discount
+  code or refund), never below the floor you set. The bundle's page and cart show their price
+  and why. Two bundles in one cart holding the same item take it off once.
+- Bundles now go in your product feeds at their own price (not one that starts a subscription,
+  since feeds take one-time prices only).
+- **A/B test its page** on a bundle's editor starts a page test for that bundle's page only.
+- Agents can add a plan and a fair upgrade price with `create_bundle`, and see them in
+  `bundle_results`.
+- Months that end early (a refund, a cancel or a lost chargeback) move any months bought after
+  them up, so the workspace has no gap.
+- Nobody pays twice: while prepaid months of a plan run, the workspace can't subscribe to that
+  plan or a lower one ("Pro is prepaid until 2 Mar 2027"), from the billing page or a bundle.
+  A higher plan is still on offer.
+- A bundle that starts Team (or another per-seat plan) charges a seat per member, as the
+  billing page does.
+- A bundle with a plan needs the buyer signed in with a workspace they manage, and a plan's
+  months can't go to a workspace that already has a subscription. A bundle that starts a
+  subscription can't hold anything to post.
+- Try it: Admin → Store → Products, open a bundle, choose **Add a plan**, set Months to 3, save,
+  then buy it signed in and open your members' home.
+
 ### Bring your courses over from Kajabi or Teachable, and teach them in more languages (PRD 99, part C2) · New
 - **Admin → Courses → Import** brings a course, or its students, over from Kajabi or Teachable.
   Choose the export file (or paste the lessons' video links, one per line) and press **Check**

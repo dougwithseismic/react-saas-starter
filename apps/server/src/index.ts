@@ -187,6 +187,11 @@ const billing = createBilling(db, env, {
           appEvents.courseMoment(moment, userId, properties),
       }),
       db,
+      // A refund or lost chargeback of a bundle that started a subscription
+      // (part D2) ends it at Stripe, after the webhook's transaction.
+      cancelSubscription: (input): Promise<void> =>
+        billing.storeGateway?.cancelSubscription?.(input) ??
+        Promise.reject(new Error("Stripe isn't set up")),
     }),
     // Commissions on courses sold alone (PRD 99, part C1), from the order
     // the writer above has just marked paid or refunded.

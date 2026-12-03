@@ -73,7 +73,12 @@ import type {
 } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import type { Media } from "../media/service.js";
-import { grantLine, grantText, revokeGrants } from "./bundles.js";
+import {
+  endSubscription,
+  grantLine,
+  grantText,
+  revokeGrants,
+} from "./bundles.js";
 import { readDownloadToken } from "./downloads.js";
 import { downloadsEmail, shippedEmail } from "./order-emails.js";
 import {
@@ -82,6 +87,7 @@ import {
   downloadableItems,
   downloadLinks,
   orderUrlFor,
+  planEnds,
   publicOrder,
 } from "./orders.js";
 import { recordOrderEvent, recordRefundRequest } from "./timeline.js";
@@ -279,6 +285,20 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     return result;
   }
 
+  /** Ends at Stripe the subscription a taken-back bundle started (part D2). */
+  function endPlan(orderId: string, subscriptionId: string) {
+    const gateway = deps.gateway;
+    return endSubscription(
+      {
+        cancel: gateway?.cancelSubscription?.bind(gateway) ?? null,
+        db,
+        logger: deps.logger,
+      },
+      orderId,
+      subscriptionId,
+    );
+  }
+
   async function row(id: string) {
     const [found] = await db.select().from(orders).where(eq(orders.id, id));
     if (!found || abandoned.includes(found.status as OrderStatus))
@@ -425,7 +445,8 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     ]);
     const files = await downloadableItems(db, items);
     const withFile = new Set(files.map((each) => each.item.id));
-    const shown = publicOrder(order, items, includeTax);
+    const ends = await planEnds(db, items);
+    const shown = publicOrder(order, items, includeTax, undefined, ends);
     const charged = chargedLines(items);
     // What a bundle's line granted, each revocable (part D1); a course's
     // own line is its one grant (PRD 99, part C1).
@@ -452,6 +473,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
             files.some((each) => each.item.productId === part.productId),
           stockTaken: part.tracked ? part.stockTaken : null,
           revokedAt: iso(part.revokedAt),
+          ...(ends.has(part.id)
+            ? { endsAt: iso(ends.get(part.id) ?? null) }
+            : {}),
         }));
     const intent = order.stripePaymentIntentId;
     return {
@@ -477,6 +501,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       discount: order.discount,
       tax: order.tax,
       total: order.total,
+      ...(shown.firstPeriod ? { firstPeriod: shown.firstPeriod } : {}),
       amountRefunded: order.amountRefunded,
       amountDisputed: order.amountDisputed,
       refundPending: pending,
@@ -759,8 +784,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         if (!order) throw notFound();
         const at = claimedAt;
         // What its bundles granted is taken back; their stock goes back
-        // with the rest below, when chosen.
-        const { revoked } = await revokeGrants(tx, {
+        // with the rest below, when chosen. A subscription one started
+        // (part D2) is ended at Stripe once this commits.
+        const { revoked, cancel } = await revokeGrants(tx, {
           orderId: id,
           ids: null,
           why: "Cancelled",
@@ -829,8 +855,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           },
           context,
         );
-        return { order, revoked: revoked.length };
+        return { order, revoked: revoked.length, cancel };
       });
+      if (done.cancel) await endPlan(id, done.cancel);
       return {
         order: await adminOrder(done.order),
         revoked: done.revoked,
@@ -895,7 +922,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       const made = await stripeRefund(order, input.amount, input.reason, key);
       // Taken back once Stripe has the refund: never for one it refused.
       // Stock stays, as for a plain line (a cancel puts it back).
-      const { revoked } = revoke.length
+      const { revoked, cancel } = revoke.length
         ? await db.transaction((tx) =>
             revokeGrants(tx, {
               orderId: id,
@@ -904,7 +931,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
               actorId,
             }),
           )
-        : { revoked: [] };
+        : { revoked: [], cancel: null };
+      // A subscription the bundle started (part D2) ends now at Stripe.
+      if (cancel) await endPlan(id, cancel);
       const added = await recordRefundRequest(db, {
         orderId: id,
         refundId: made.id,
@@ -1043,6 +1072,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         items,
         await pricesIncludeTax(),
         open ? await courseLinks(db, items) : undefined,
+        await planEnds(db, items),
       );
       const files = open ? await downloadableItems(db, items) : [];
       return {

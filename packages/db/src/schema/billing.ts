@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -50,6 +51,9 @@ export const subscriptions = pgTable(
     currentPeriodEnd: at("current_period_end"),
     // Set by invoice.payment_failed, cleared by invoice.paid.
     paymentFailedAt: at("payment_failed_at"),
+    // A store order's bundle started it (PRD 93, part D2), from the
+    // subscription's metadata: it doesn't use up the buyer's trial.
+    storeOrderId: text("store_order_id"),
     // Creation time of the last Stripe event applied. Stripe does not promise
     // order, so an older event never overwrites a newer one.
     stripeEventAt: at("stripe_event_at").notNull(),
@@ -95,4 +99,31 @@ export const seatChanges = pgTable(
     createdAt: at("created_at").default(sql`clock_timestamp()`).notNull(),
   },
   (t) => [index("seat_changes_org_idx").on(t.organizationId, t.createdAt)],
+);
+
+// Prepaid plan terms (PRD 93, part D2): "N months of the plan" in a paid
+// store bundle. Only the store's order writer, in Stripe's paid webhook,
+// adds one; a refund or cancel ends it (revoked_at). While one runs, the
+// organisation has at least its plan. Terms of one plan for one
+// organisation run back to back.
+export const planGrants = pgTable(
+  "plan_grants",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    plan: text("plan").notNull(),
+    startsAt: at("starts_at").notNull(),
+    endsAt: at("ends_at").notNull(),
+    // The store order line that granted it: one grant per line.
+    orderId: text("order_id").notNull(),
+    orderItemId: text("order_item_id").notNull().unique(),
+    revokedAt: at("revoked_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("plan_grants_org_idx").on(t.organizationId, t.endsAt),
+    check("plan_grants_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
 );

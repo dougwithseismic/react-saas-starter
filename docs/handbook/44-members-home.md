@@ -26,7 +26,10 @@ Members see, each section only when it has something in it:
   renews, ends or the trial ends, and a payment that failed. Owners and admins of the workspace
   get **Manage billing** (Stripe's portal, coming back to members' home) and **Cancel
   membership**, which asks first ("Keep it" or "Continue to cancel") and then opens Stripe's own
-  cancel step. With nothing open, the plans they can buy, through the paywall's checkout;
+  cancel step. With nothing open, the plans they can buy, through the paywall's checkout. A
+  plan a store bundle gave for some months (PRD 93, part D2) shows with its end ("Pro prepaid
+  until 2 Mar 2027, from a bundle. It won't renew."); a subscription a bundle started shows as
+  any subscription;
 - **Orders**: their last ten orders with where each stands, opened in place for its items,
   totals and tracking, and a link to the full receipt in Account → Orders;
 - **Email**: their newsletter subscription by their account's address: every issue or only some
@@ -120,12 +123,16 @@ It only reads them; the newsletter choices go through the audience's own functio
   `downloadLinks`, signed with `BETTER_AUTH_SECRET` and expiring after `orderLimits.downloadDays`.
   Gated downloads by their verified address, from the audience's requests.
 - Membership from billing's `summary`. The workspace is the first one with an open subscription
-  that they own or administer, else any with an open subscription. Without one, it's the
+  that they own or administer, else any with an open subscription; then one with a running
+  prepaid term from a store bundle (`runningGrants`), theirs to manage first, whose plan and end
+  come back as `prepaid`. Without one, it's the
   workspace a paywall's checkout would bill (the paywalls' `payer`: one they manage without an
   open subscription, their active one first), so Upgrade bills the workspace the card names.
   Failing that, their first. On Free with nothing to buy, the section is hidden. `manage` needs billing
   switched on, owner or admin, and a Stripe customer; `cancel` also needs an open subscription
-  that isn't already ending. Upgrades show only with nothing open.
+  that isn't already ending. Upgrades show only with nothing open, and leave out any plan a
+  running prepaid term already gives (its plan and those before it: `prepaidCovers`), since
+  billing would refuse it.
 - Orders from the store's buyer orders, the newest ten.
 - Email from the audience's subscriber row for their address, only once it's verified, and the
   newsletter's topics.

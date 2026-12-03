@@ -18,6 +18,7 @@ import {
   type CategoryCard,
   type categoryInputSchema,
   categoryPath,
+  fairUpgradePrice,
   type MediaManifest,
   mediaIdsIn,
   mergeVariants,
@@ -78,6 +79,7 @@ import {
   type LoadedItem,
   loadBundles,
   ownedOf,
+  paidForOwned,
   publicBundle,
   publicVariantOf,
   resolveItem,
@@ -270,6 +272,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       sellWhenOut: row.sellWhenOut,
       categoryIds,
       download: row.download,
+      upgradeFloor: row.upgradeFloor,
       suggestion:
         row.suggestedDescription !== null && row.suggestedAt
           ? {
@@ -855,6 +858,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         tags: string[];
         /** A bundle's items (part D1), checked as the editor's are. */
         bundleItems?: BundleItemInput[];
+        /** A bundle's fair upgrade price floor (part D2); null is off. */
+        upgradeFloor?: number | null;
       },
     ) {
       const id = crypto.randomUUID();
@@ -869,6 +874,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             kind: input.kind,
             price: input.price,
             tags: [...new Set(input.tags)],
+            upgradeFloor:
+              input.kind === "bundle" ? (input.upgradeFloor ?? null) : null,
             createdBy: actorId,
             updatedBy: actorId,
             createdAt: at,
@@ -1100,6 +1107,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               ...(input.download === undefined
                 ? {}
                 : { download: input.download }),
+              // A bundle's fair upgrade price (part D2): only a bundle's.
+              ...(input.upgradeFloor === undefined && bundle
+                ? {}
+                : {
+                    upgradeFloor: bundle ? (input.upgradeFloor ?? null) : null,
+                  }),
               // Using an agent's suggested description settles it.
               ...(existing.suggestedDescription !== null &&
               input.description === existing.suggestedDescription
@@ -1235,7 +1248,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
     /**
      * What a signed-in buyer already has of an active bundle's items (part
-     * D1): courses they can open, downloads they bought.
+     * D1): courses they can open, downloads they bought. With its fair
+     * upgrade price on (part D2), what they'd pay for it, when that's less.
      */
     async owned(ref: string, userId: string) {
       const [row] = await db
@@ -1251,7 +1265,20 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       if (!row) throw notFound("product");
       if (row.kind !== "bundle") return { owned: [] };
       const items = (await loadBundles(db, [row.id])).get(row.id) ?? [];
-      return { owned: await ownedOf(db, userId, items) };
+      const floor = row.upgradeFloor;
+      const full = row.price;
+      if (floor === null || full === null)
+        return { owned: await ownedOf(db, userId, items) };
+      const [owned, { paid }] = await Promise.all([
+        ownedOf(db, userId, items),
+        settings().then(({ currency }) =>
+          paidForOwned(db, userId, items, currency),
+        ),
+      ]);
+      const price = fairUpgradePrice(full, paid, floor);
+      return price < full
+        ? { owned, upgrade: { price, was: full } }
+        : { owned };
     },
 
     /**

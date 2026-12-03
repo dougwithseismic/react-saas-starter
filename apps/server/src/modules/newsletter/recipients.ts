@@ -3,7 +3,8 @@
  * suppressed addresses, narrowed by topic, then split by whether they pass
  * the post's lock. A subscriber passes as the member with their address
  * would: a verified account whose workspaces' plans open it (PRD 94's
- * rules, as `plansOf` reads them). Without an account they're free.
+ * rules, as `plansOf` reads them, prepaid terms included). Without an
+ * account they're free.
  */
 import {
   type AccessRule,
@@ -24,6 +25,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import { runningGrants, withGrant } from "../billing/plan-grants.js";
 
 const { subscribers, newsletterSuppressions: suppressions } = schema;
 
@@ -73,13 +75,17 @@ export async function viewersByEmail(
     organizations.set(row.organizationId, list);
     byUser.set(row.userId, organizations);
   }
+  const grants = await runningGrants(
+    db,
+    rows.map((row) => row.organizationId),
+  );
   for (const user of users) {
     const organizations = byUser.get(user.id);
     const plans: PlanId[] = organizations
       ? [
           ...new Set(
-            [...organizations.values()].map((list) =>
-              planOfSubscriptions(list),
+            [...organizations].map(([organizationId, list]) =>
+              withGrant(planOfSubscriptions(list), grants.get(organizationId)),
             ),
           ),
         ]

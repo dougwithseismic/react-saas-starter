@@ -37,6 +37,7 @@ import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../../lib/context.js";
 import { requestSession } from "../../lib/request-session.js";
 import type { Auth } from "../auth/auth.js";
+import { runningGrants, withGrant } from "../billing/plan-grants.js";
 
 const { pageFolderAccess, pages } = schema;
 
@@ -184,7 +185,8 @@ export async function renameFolderAccess(
 /**
  * The plans of every organisation a person belongs to: each one's live
  * subscription's (active, trialing, or past due while Stripe retries),
- * else Free. Someone in no organisation is on Free.
+ * raised by a prepaid term a store bundle granted (PRD 93, part D2), else
+ * Free. Someone in no organisation is on Free.
  */
 export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
   const rows = await db
@@ -209,9 +211,12 @@ export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
     if (row.status) list.push({ plan: row.plan, status: row.status });
     byOrganization.set(row.organizationId, list);
   }
+  const grants = await runningGrants(db, [...byOrganization.keys()]);
   return [
     ...new Set(
-      [...byOrganization.values()].map((list) => planOfSubscriptions(list)),
+      [...byOrganization].map(([organizationId, list]) =>
+        withGrant(planOfSubscriptions(list), grants.get(organizationId)),
+      ),
     ),
   ];
 }

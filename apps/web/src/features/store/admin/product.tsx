@@ -50,7 +50,13 @@ import {
   useNavigate,
   useParams,
 } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, FileDown, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ExternalLink,
+  FileDown,
+  FlaskConical,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
@@ -110,6 +116,8 @@ type Draft = {
   download: string;
   /** A bundle's items, as its editor shows them (part D1). */
   bundleItems: AdminBundleItem[];
+  /** A bundle's fair upgrade price floor (part D2); null is off. */
+  upgradeFloor: number | null;
 };
 
 /** Options with values make combinations; one still being typed doesn't yet. */
@@ -144,6 +152,7 @@ function fromProduct(product: AdminProduct): Draft {
     categoryIds: product.categoryIds,
     download: product.download,
     bundleItems: product.bundle?.items ?? [],
+    upgradeFloor: product.upgradeFloor ?? null,
   };
 }
 
@@ -160,14 +169,17 @@ function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
     compareAtPrice: bundle ? null : draft.compareAtPrice,
     bundleItems: bundle
       ? draft.bundleItems.map(
-          ({ productId, variantId, courseId, quantity }) => ({
+          ({ productId, variantId, courseId, quantity, plan, months }) => ({
             productId,
             variantId,
             courseId,
             quantity,
+            plan: plan ?? null,
+            months: plan ? (months ?? null) : null,
           }),
         )
       : undefined,
+    upgradeFloor: bundle ? draft.upgradeFloor : null,
     categoryIds: categories
       ? draft.categoryIds.filter((id) =>
           categories.some((category) => category.id === id),
@@ -339,6 +351,8 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
     sellOut: useId(),
     seoTitle: useId(),
     seoDescription: useId(),
+    upgrade: useId(),
+    floor: useId(),
   };
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => fromProduct(initial));
@@ -593,6 +607,17 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
         </h1>
         <ProductStatusBadge status={saved.status} />
         <span className="flex-1" />
+        {saved.kind === "bundle" && !readOnly && (
+          <Button asChild variant="ghost" size="sm">
+            <Link
+              to="/admin/experiments/new"
+              search={{ productId: saved.id, product: saved.slug }}
+            >
+              <FlaskConical />
+              <span className="max-sm:hidden">A/B test its page</span>
+            </Link>
+          </Button>
+        )}
         <Button asChild variant="ghost" size="sm">
           <a href={productPath(saved.slug)} target="_blank" rel="noreferrer">
             <ExternalLink />
@@ -779,6 +804,48 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   disabled={readOnly}
                   error={issue("bundleItems")}
                 />
+              </SettingsCard>
+            )}
+
+            {bundle && (
+              <SettingsCard
+                title="Fair upgrade price"
+                description="A signed-in buyer who already owns some of its courses or downloads pays the bundle's price less what they paid for them. Their cart says so."
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <label htmlFor={ids.upgrade} className="grid gap-0.5">
+                    <span className="text-foreground">
+                      Take off what they paid
+                    </span>
+                    <span className="text-muted-foreground">
+                      Only what they paid counts: an item they got free, in a
+                      plan or another bundle, takes nothing off.
+                    </span>
+                  </label>
+                  <Switch
+                    id={ids.upgrade}
+                    checked={draft.upgradeFloor !== null}
+                    disabled={readOnly}
+                    onCheckedChange={(on) => set("upgradeFloor", on ? 0 : null)}
+                  />
+                </div>
+                {draft.upgradeFloor !== null && (
+                  <Field
+                    label="Never below"
+                    htmlFor={ids.floor}
+                    hint="However much they own, the bundle costs at least this."
+                    error={moneyError("floor") ?? issue("upgradeFloor")}
+                  >
+                    <MoneyInput
+                      id={ids.floor}
+                      currency={currency}
+                      value={draft.upgradeFloor}
+                      disabled={readOnly}
+                      onChange={(value) => set("upgradeFloor", value ?? 0)}
+                      onValidity={validity("floor")}
+                    />
+                  </Field>
+                )}
               </SettingsCard>
             )}
 

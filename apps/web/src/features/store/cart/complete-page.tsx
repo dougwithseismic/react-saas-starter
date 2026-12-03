@@ -5,6 +5,7 @@
  */
 import {
   addressLines,
+  firstPeriodTitle,
   formatPrice,
   orderPaid,
   shopPath,
@@ -139,9 +140,11 @@ export default function CompletePage() {
                       .map((part) =>
                         part.kind === "course"
                           ? `${part.title} (on your account)`
-                          : part.variantTitle
-                            ? `${part.title}, ${part.variantTitle}`
-                            : part.title,
+                          : part.kind === "plan"
+                            ? `${part.title} (on your workspace)`
+                            : part.variantTitle
+                              ? `${part.title}, ${part.variantTitle}`
+                              : part.title,
                       )
                       .join("; ")}
                   </span>
@@ -152,6 +155,12 @@ export default function CompletePage() {
           ))}
         </ul>
         <div className="ct-totals">
+          {data.firstPeriod && (
+            <p className="ct-row">
+              <span>{firstPeriodTitle(data.firstPeriod.plan)}</span>
+              <span>{formatPrice(data.firstPeriod.amount, data.currency)}</span>
+            </p>
+          )}
           <p className="ct-row">
             <span>Subtotal</span>
             <span>{formatPrice(data.subtotal, data.currency)}</span>

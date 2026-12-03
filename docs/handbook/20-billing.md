@@ -15,6 +15,10 @@ or administers another organisation that has (`hadSubscription` in `billing/quer
 deleted organisation's history goes with it). Every member sees the plan, its limits and any failed payment; only owners and
 admins can change it or see invoices.
 
+A store bundle can also give a plan (PRD 93, part D2): months of it, prepaid, or its
+subscription started at the bundle's checkout. See Plans from the store below and the
+[Store](store) page.
+
 Billing is optional. Without Stripe keys every organisation is on Free and the billing page
 says billing is switched off.
 
@@ -23,7 +27,10 @@ says billing is switched off.
 **Plans and entitlements** are in `packages/contracts/src/billing.ts`, read by both the API and
 the web app:
 
-- `planIds` (`free`, `pro`, `team`) and `paidPlanIds` (`pro`, `team`).
+- `planIds` (`free`, `pro`, `team`) and `paidPlanIds` (`pro`, `team`). **Their order is a
+  ranking:** each plan must include everything the plans before it give, because `higherPlan`
+  picks the later of two plans, and a prepaid term from the store covers its own plan and every
+  plan before it (`prepaidCovers`). Put a new plan where it ranks, not at the end.
 - `plans`: each plan's `name`, `description`, `pricing` (`flat` or `perSeat`), display `price`
   (a label only; Checkout shows the real amount), `trialDays` and `entitlements`.
 - `entitlements`: `seats` and `projects` (`null` means no limit) and `features` from
@@ -156,7 +163,10 @@ anywhere else. Nothing opens from the browser: back on the page, it asks
 Who passes a members-only rule is read from the same table: `plansOf` in
 `modules/paywalls/access.ts` takes every organisation the visitor belongs to and its plan by
 `planOfSubscriptions`, so `entitledStatuses` (`active`, `trialing`, `past_due`) decide access to
-pages as they do entitlements.
+pages as they do entitlements. A running prepaid term from a store bundle raises that plan
+(`runningGrants` and `withGrant` in `plan-grants.ts`), so three months of Pro open Pro's pages,
+courses and newsletter posts as a Pro subscription does; the newsletter's `viewersByEmail`
+reads plans the same way.
 
 **The webhook is the only writer of subscription state.** `receiveWebhook` verifies the
 signature on the raw body with the Stripe SDK. `applyStripeEvent` in `webhook.ts` then runs one
@@ -167,14 +177,14 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 
 | Stripe event | Effect |
 | --- | --- |
-| `checkout.session.completed` | a store order (payment mode, `metadata.storeOrderId`): run `storeSession`, which marks it paid; otherwise `billing.subscribed` analytics |
+| `checkout.session.completed` | a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid; a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
 | `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | run `storeSession` for a store order (paid, failed, expired) |
 | `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
-| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent |
-| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`), or `storeRefunded` for a store charge |
+| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent, and one with an invoice runs it too (with the invoice), which a store order paid by that invoice picks up and any other ignores |
+| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`), and `storeRefunded` for a store charge, as for `charge.refunded` |
 
 The server's Stripe SDK uses API version `2026-10-28.endive`; a hosted endpoint should use it
 and send exactly the events above.
@@ -183,7 +193,11 @@ and send exactly the events above.
 `BillingHooks` has `invoicePaid` (gets `InvoicePaid`: organisation, subscription, plan,
 `amountPaid`, `tax`, currency, billing reason, paid time, and the Stripe promotion code ids the
 invoice used, `promotionCodes`) and `invoiceRefunded` (gets
-`InvoiceRefunded`; `organizationId` is null if the organisation was deleted). Listeners run
+`InvoiceRefunded`; `organizationId` is null if the organisation was deleted). A subscription's
+first invoice that a store bundle shared (PRD 93, part D2) carries `storeOneTime` on
+`InvoicePaid`: the bundle's part of `amountPaid − tax` (`storeOneTimeOf`, from
+`storeOneTime` in the subscription's metadata), which the affiliate listener takes off so only
+the plan's share earns. Listeners run
 inside the webhook transaction with a `tx` and a `context.afterCommit(task)` for side effects.
 A listener that throws rolls the whole event back. `combineHooks` joins several modules' sets;
 `apps/server/src/index.ts` passes `combineHooks(affiliates.hooks, experiments.hooks, …)` to
@@ -199,6 +213,40 @@ raise `invoice.paid`, `payment.first`, `payment.failed` and, from `planChanged`,
 nudge the hooks worker after commit; see [Hooks and guards](hooks). When Stripe sends an invoice's discounts as bare ids, the service fetches
 the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`) before opening
 the transaction; affiliate coupon codes use it (see the affiliates page).
+
+**Plans from the store** (PRD 93, part D2). A store bundle's plan item is one of two kinds:
+
+- **N months of the plan**: when the order is paid, the store's order writer calls `grantPlan`
+  (`billing/plan-grants.ts`) in the webhook's transaction. It writes a `plan_grants` row for the
+  workspace (unique per order line, so a redelivery grants nothing more), starting when that
+  workspace's last running term of the plan ends, or now. `organizationSubscriptions` puts the
+  best running term on top of the subscription's plan (`runningGrants`, `withGrant`), so
+  entitlements, paywall access and seats follow it, and it simply ends on its date. A refund,
+  a lost chargeback or a cancel revokes it (`revokePlanGrants`, `revoked_at`), and the terms
+  queued behind it move up (`rechain`): each that hadn't started begins when the one before it
+  ends, or now, and lasts its months again, so the workspace has no gap. Grants and revokes of
+  one workspace's plan take a transaction-scoped advisory lock first (`lockChain`), so two paid
+  webhooks at once queue one after the other instead of overlapping. `plan_grants` has a CHECK
+  that a term ends after it starts. A workspace with an open subscription can't buy one (409
+  `ALREADY_SUBSCRIBED`).
+- **Never paid twice.** While a prepaid term runs, the workspace can't subscribe to its plan or
+  any plan before it, from billing's checkout (`startCheckout`) or from a bundle that starts
+  one (`storeSubscription`): both answer 409 `PREPAID`, "Pro is prepaid until 2 Mar 2027.
+  Subscribe to Pro once it ends, or choose a higher plan." (`refusePrepaid`, `prepaidMessage`).
+  A higher plan is allowed. The billing page shows that line instead of the plan's button, and
+  members' home leaves covered plans out of its upgrades.
+- **Starts the subscription**: the store's checkout asks billing for the workspace's customer
+  and the plan's price (`storeSubscription`: `ensureCustomer`, and `startingSeats`, which is
+  one for a flat plan and the workspace's member count for a per-seat one, as billing's own
+  checkout charges) and opens Stripe's
+  subscription mode with the bundle on the first invoice, no trial (the once-per-buyer trial
+  stays unused) and no coupon. The subscription's metadata names the workspace, the plan, the
+  order (`storeOrderId`) and the bundle's part (`storeOneTime`). The subscription itself is
+  written by `customer.subscription.created` like any other, with `subscriptions.store_order_id`.
+  When the order is refunded in full, lost to a chargeback or cancelled, the store asks Stripe
+  (`StoreCheckoutGateway.cancelSubscription`, idempotency key
+  `store-subscription-cancel-<id>`) to cancel it at once, after the webhook's commit;
+  `customer.subscription.deleted` records the end. It never writes `subscriptions` itself.
 
 **Web**: the Billing tab of organisation settings, `/organisation/billing`
 (`features/billing/page.tsx`, PRD 90), shows the active organisation's plan, plan cards, Manage
@@ -224,10 +272,12 @@ admins of the active organisation a failed-payment banner on other pages.
 - `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
   `planForPrice`, `priceRole`, `planItem`.
 - `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`.
+- `apps/server/src/modules/billing/plan-grants.ts`: prepaid terms from store bundles
+  (`grantPlan`, `revokePlanGrants`, `runningGrants`, `withGrant`, `lineGrants`).
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
-  `seat_changes`.
+  `seat_changes`, `plan_grants`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/server/tests/fixtures/stripe/`: hand-written event fixtures.
 
@@ -246,7 +296,8 @@ admins of the active organisation a failed-payment banner on other pages.
 ### Add a plan
 
 1. In `packages/contracts/src/billing.ts`, add the id to `planIds` (and `paidPlanIds` if paid)
-   and an entry in `plans`.
+   where it ranks: after every plan it includes, before every plan that includes it. Then an
+   entry in `plans`.
 2. In `apps/server/src/config/env.ts`, add `STRIPE_PRICE_<PLAN>: priceIds`.
 3. In `apps/server/src/modules/billing/config.ts`, add it to `planPrices`.
 4. Add the variable to `apps/server/.env.example`, `deploy/.env.example`,
@@ -260,14 +311,17 @@ admins of the active organisation a failed-payment banner on other pages.
 A paid newsletter subscription is a plan like any other; the [Newsletter](newsletter) reads it
 through post locks. To sell one called Supporter:
 
-1. Follow "Add a plan" above with the id `supporter`: add it to `planIds` and `paidPlanIds`,
-   and an entry in `plans` such as
-   `{ id: "supporter", name: "Supporter", description: "Every post, in full.", pricing: "flat", price: "$5 a month", trialDays: 0, entitlements: { seats: 1, projects: 1, features: [] } }`.
+1. Follow "Add a plan" above with the id `supporter`. It gives less than Pro, so it ranks
+   below it: `planIds` becomes `["free", "supporter", "pro", "team"]` and `paidPlanIds`
+   `["supporter", "pro", "team"]` (Pro and Team must then read every Supporter post too). Add
+   an entry in `plans` such as
+   `{ id: "supporter", name: "Supporter", description: "Every post, in full.", pricing: "flat", price: "$5 a month", trialDays: 0, entitlements: { seats: 1, projects: 3, features: [] } }`, with at least Free's entitlements.
 2. Create its monthly price in Stripe, set `STRIPE_PRICE_SUPPORTER` and add it to
    `planPrices`, the env files and `turbo.json` as that recipe says.
-3. Lock each paid post with `{ "plans": ["supporter"] }` (or `{ "paid": true }` to let every
-   paid plan read), and put the paywall break where the free part ends. The paywall's button
-   opens Checkout for the plan.
+3. Lock each paid post with `{ "plans": ["supporter", "pro", "team"] }` (or `{ "paid": true }`,
+   which lets every paid plan read), and put the paywall break where the free part ends.
+   Locking to `["supporter"]` alone would shut Pro and Team out of a post a plan below them
+   reads. The paywall's button opens Checkout for the plan.
 4. Paid subscribers get the whole post by email and on the web; everyone else's copy stops at
    the break. Send to the paid segment for a members-only issue.
 
@@ -301,6 +355,9 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
 ## Rules
 
 - Stripe's webhook is the only writer of `subscriptions`. Never set a plan from a request.
+  A store bundle's prepaid term (`plan_grants`) is written only by the order writer inside the
+  webhook's transaction; a subscription a bundle started is ended by asking Stripe, never by
+  writing the row.
 - Record the event id and its effects in one transaction; keep the stale-event guard.
 - Listeners do side effects through `context.afterCommit`, and must not throw unless the whole
   event should retry.
@@ -334,6 +391,19 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
   `gaveUp`, a grandfathered invitation accepted, a simultaneous invitation cancelled by the
   confirm that ran first, invitations cancelled when the plan drops to Free, a capped Checkout;
   and keys unset with a gateway present (changes recorded, the gateway never called).
+- `tests/integration/store-bundle-plans.test.ts` checks plans from the store against the fake
+  gateways and signed fixtures: months granted once on the paid webhook, stacked, and revoked
+  by a full refund, an admin's cancel and a lost chargeback, with the terms queued behind a
+  revoked one moving up; no subscription (billing's or a bundle's) to a plan a running term
+  gives, while a higher one is allowed; two grants racing for one workspace queuing one after
+  the other, and the CHECK; a subscription checkout (the price, one seat, the metadata, no
+  coupon), and Team's at a seat per member; paid by its first invoice, its commission on the
+  plan's share only, a partial refund's clawback, and a full refund asking Stripe once to
+  cancel it while the row stays as Stripe last said; a refund that arrives before the payment,
+  and a delayed first payment that fails, each ending the subscription.
+  `tests/unit/store-bundle-plans.test.ts` covers `planTermEnd`, `storeOneTimeOf` (by the
+  invoice's lines, with tax in some prices and added to others), the subscription checkout's
+  `customer_update` under Stripe Tax, `prepaidCovers` and the fair upgrade price.
 - `tests/integration/paywalls.test.ts` checks a paywall's checkout (the organisation, the return
   address, the metadata and the trial once per buyer, against the fake gateway), both 409s and
   the webhook's `paywall_converted`; `tests/unit/paywalls.test.ts` covers `monthlyAmount` and

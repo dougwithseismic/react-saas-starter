@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads and courses as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission.
 area: Product
 order: 39
 ---
@@ -710,8 +710,8 @@ nothing and `--remove` deletes them. Without the sample products there are no or
 Part D1 of PRD 93 sells several things as one. A bundle is a product of kind `bundle`, with its
 own title, address, images, description, price and page, and a list of what's included: whole
 products (the buyer picks the variant), one variant of a product, digital downloads and
-courses, each with a quantity. Plan items and a fair upgrade price are part D2; D1 never touches
-billing's entitlements or subscriptions.
+courses, each with a quantity. Plan items and the fair upgrade price are part D2 (see Plans in
+bundles below).
 
 **Storage** (migration `0084_store-bundles.sql`):
 
@@ -756,7 +756,7 @@ the buyer must sign in to check out. A signed-in buyer who already has some of i
 they can open in any way, a download from an order that stands) sees "You already have: …"
 from `GET /api/store/products/{ref}/owned` (`private, no-store`); it's a note and never stops a
 sale. Any other product's page offers **Get it in a bundle** with the active bundles that hold
-it (`inBundles`). Feeds leave bundles out for now.
+it (`inBundles`). Feeds carry bundles at their own price (part D2, below).
 
 **Cart and checkout.** A bundle goes in the cart with its picks (`choices` on `POST
 /api/store/cart/items`, and on `PATCH …/items/{variantId}` to change them in the drawer or on
@@ -767,8 +767,8 @@ answers 401 for a signed-out buyer, checked on the cart and again in the transac
 prices the order. At checkout the bundle is one line on Stripe's form at its
 own price, its items named in the description; the order gets the bundle's line and a line of
 its own under it for each item, priced at 0, so holds and stock work per item. Meta's
-InitiateCheckout and Purchase name the items' variants (as the feed lists them), without a
-price of their own, and leave the bundle's line out; the order's value is what was paid. A
+InitiateCheckout and Purchase name the bundle's own line at its price, as the feed carries it,
+and not its items again; the order's value is what was paid. A
 failed bank payment puts the bundle back in the cart with its picks (a fixed item's line is
 matched first, so a pick of the same product comes back as picked).
 
@@ -822,6 +822,121 @@ template's (each guide an untouched sample, the course published with the templa
 address and summary); otherwise it's added as a draft, so nothing an admin made their own is
 sold in it until they publish it. Removing samples removes an untouched bundle, and a sample
 that a kept bundle holds stays (a draft bundle counts as the admin's).
+
+## Plans in bundles
+
+Part D2 of PRD 93 lets a bundle give a plan, and lets the owner price a bundle fairly for buyers
+who own some of it. Billing still owns plans: the store grants only what Stripe's webhook says
+was paid, through the order writer in the webhook's transaction, and Stripe's subscription
+webhook stays the only writer of subscriptions (see [Billing](billing)).
+
+**Storage** (migration `0091_store-bundle-plans.sql`, renumbered if another lands first):
+`store_bundle_items.plan` and `months` (a plan item: `pro` or `team`, with months or null);
+the same two on `store_order_items` (the plan's line under its bundle); `store_orders`
+`organization_id` (the workspace a plan goes to), `stripe_subscription_id` and
+`stripe_invoice_id` (a subscription checkout's); `store_products.upgrade_floor`; billing's
+`plan_grants` and `subscriptions.store_order_id`; and `experiments.product_id` (below).
+
+**Two kinds of plan item.** A bundle holds one plan at most, at quantity 1:
+
+- **N months of the plan** (`{ plan, months }`, 1 to 36, "3 months of Pro"): a prepaid term. It
+  ships with anything else: the checkout is an ordinary payment.
+- **Starts the subscription** (`{ plan }` with no months, "Pro membership"): checkout opens in
+  Stripe's subscription mode. The plan's recurring price comes first, at one seat for a flat
+  plan and at the workspace's member count for a per-seat one such as Team (`startingSeats`,
+  as billing's own checkout charges), and the
+  bundle's lines go on the first invoice only, so the buyer pays the bundle plus the plan's
+  first period at once. There's no trial (and the workspace's once-only trial isn't used up)
+  and no discount code: a code in the cart is left out with "Your plan's subscription starts
+  here". It can't hold anything to post: the editor refuses it (400), and so does checkout
+  (409) for a bundle saved before. With Stripe Tax on, the session sets
+  `customer_update: { address: "auto" }`: the workspace's customer may have no address, and
+  Stripe won't work out tax for an existing customer unless Checkout may save the one the
+  buyer types.
+
+**Who can buy.** A plan goes to the workspace billing's paywall checkout would bill
+(`payingWorkspace`: the active one if they manage it, else the first they manage without an
+open subscription). Checkout answers 401 for a signed-out buyer, and 409 with `NO_WORKSPACE`
+when there's none, or `ALREADY_SUBSCRIBED` when it has an open subscription (months too: a
+term can't run beside a subscription). A bundle that starts a subscription to a plan a running
+prepaid term already gives (the term's plan or one before it) answers 409 `PREPAID`, "Pro is
+prepaid until 2 Mar 2027. Subscribe to Pro once it ends, or choose a higher plan.", as
+billing's own checkout does; a higher plan is allowed. It also answers 409 for two plans in one cart, or one
+plan twice ("One plan per checkout"), and for a subscription priced in another currency than
+the shop's, naming both (`priceCurrency` asks Stripe for the price's currency). The cart's
+plan is checked again in the transaction that prices the order.
+
+**Granting.** On the paid webhook:
+
+- months: `grantPlan` writes a `plan_grants` row (one per order line, unique, so a redelivery
+  grants nothing more) from now, or from when the workspace's last running term of that plan
+  ends, so terms bought back to back add up. `planTermEnd` gives the same day N months on, or
+  the month's last day. Two paid webhooks granting the same workspace's plan at once take
+  turns (`lockChain`, a transaction-scoped advisory lock), so the second queues after the
+  first. While a term runs, billing's `organizationSubscriptions` gives the
+  workspace at least that plan (`runningGrants`, `withGrant`), so its entitlements, paywalls and
+  seats follow.
+- starts the subscription: `checkout.session.completed` in subscription mode has no payment
+  intent, so the webhook asks Stripe for the first invoice's payment
+  (`findPaymentForInvoice`) before its transaction, and the order is paid with it, the
+  subscription and the invoice. `customer.subscription.created` then writes the subscription
+  (its metadata names the order: `subscriptions.store_order_id`). Nothing else in the store
+  writes a plan.
+
+Courses and downloads in the bundle open as in part D1. An order with only plans, downloads and
+courses is fulfilled when it's paid. Account → Orders, the completion page, the confirmation
+email and the admin's order show the plan ("3 months of Pro", until its date; "Pro membership",
+on the workspace), and a subscription's order adds the plan's first period ("Pro, first
+period") above its subtotal.
+
+**Taking back.** A full refund (also of the first invoice's charge), a lost chargeback for the
+whole payment, an admin's cancel (an unfulfilled order) and a partial refund with the plan
+picked in the dialog revoke it: `revokeGrants` ends a running term now (`revoked_at`), the
+terms queued behind it move up (each starts when the one before it ends, or now, and lasts its
+months again), and a
+subscription the order started is cancelled at Stripe at once (not at period end, as the
+period was refunded) after the webhook's commit, with the idempotency key
+`store-subscription-cancel-<subscription id>`. Stripe's `customer.subscription.deleted`
+updates the subscription as it always does. If Stripe refuses, the server logs it and the
+order's timeline says to cancel it in Stripe. A partial refund that doesn't pick the plan
+leaves it. A refund of the first invoice's charge that arrives before the paid event is kept
+by its payment intent, like a one-time order's, so the late paid event opens nothing and ends
+the subscription with the same key. A delayed first payment that fails
+(`checkout.session.async_payment_failed`) fails the order and ends the subscription too, so
+Stripe's retries can't charge for a bundle that never opened.
+
+**The fair upgrade price.** Off by default. In the product editor a bundle's **Fair upgrade
+price** card turns it on with a floor. A signed-in buyer who owns some of its downloads or
+courses (`paidForOwned`: the most one unit really cost them, bought on its own in this
+currency, on an order that stands, with the line not taken back: its price less its share of
+the order's discount code and of what's been refunded or lost to a chargeback since; free,
+plan or bundle access counts 0) pays `fairUpgradePrice(price, paid, floor)`: the price less
+what they paid, never below the floor nor above the price. An owned item comes off once per
+cart: with two bundles holding it, the first gets the credit (`creditOf`). It applies to one
+at a time (two are both at the full price), shows on the
+bundle's page ("Your price is £31.00: its £40.00 less what you paid for them") and the cart line,
+and is what checkout charges. It isn't a price change, so the line shows no "was" price.
+
+**Feeds.** Bundles go in feeds at their own price: in stock while every item is (`bestUnits`),
+digital when nothing in them ships (so digital's rules apply, and never Google). A bundle that
+starts a subscription stays out ("feeds carry one-time prices only").
+
+**A/B testing its page.** A bundle's editor has **A/B test its page**, which opens a new page
+test of the store's product page for that product only (`productId` on the experiment; one live
+per product, beside the page's tests for every product). On that product's page, its own test
+runs in place of one for every product.
+
+**Members' home** lists a running term on the Membership card ("Pro prepaid until 2 Mar 2027,
+from a bundle. It won't renew."); a subscription the bundle started shows as any subscription.
+
+**Agent tools.** `create_bundle` takes a plan item (`{ plan, months? }`) and `upgradeFloor`;
+`bundle_results` returns each bundle's plan and floor. Neither grants nor revokes.
+
+**Affiliates.** A subscription's first invoice carries the bundle's one-time part
+(`storeOneTime` in its metadata), which billing passes on `InvoicePaid` and affiliates take
+off: only the plan's share earns, at the subscription rate. A course sold alone in the same
+cart earns as in PRD 99 part C1. The bundle itself, its course and download included, earns
+nothing (part D1). Refunds claw back both in proportion.
 
 ## Courses sold alone
 

@@ -200,6 +200,8 @@ export const adminOrderGrantSchema = z.object({
   /** The stock paying took for it, which revoking puts back. */
   stockTaken: z.number().int().nullable(),
   revokedAt: z.string().nullable(),
+  /** A prepaid plan term's end (part D2), once it's granted. */
+  endsAt: z.string().nullable().optional(),
 });
 export type AdminOrderGrant = z.infer<typeof adminOrderGrantSchema>;
 
@@ -227,6 +229,8 @@ export const adminOrderSchema = z.object({
   discount: z.number().int(),
   tax: z.number().int(),
   total: z.number().int(),
+  /** The plan's first period a bundle's subscription charged with it (part D2). */
+  firstPeriod: publicOrderSchema.shape.firstPeriod,
   amountRefunded: z.number().int(),
   amountDisputed: z.number().int(),
   /**
@@ -399,6 +403,13 @@ export type AccountOrder = z.infer<typeof accountOrderSchema>;
 export const bundleOwnedSchema = z.object({
   /** The items they have: a course they can open, or a download they bought. */
   owned: z.array(z.object({ id: z.string(), title: z.string() })),
+  /**
+   * The bundle's fair upgrade price for them (part D2), when it's on and
+   * takes something off: what they'd pay, and the bundle's own price.
+   */
+  upgrade: z
+    .object({ price: z.number().int(), was: z.number().int() })
+    .optional(),
 });
 export type BundleOwned = z.infer<typeof bundleOwnedSchema>;
 

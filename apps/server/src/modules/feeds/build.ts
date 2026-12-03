@@ -53,6 +53,13 @@ export type CatalogueProduct = {
   variants: CatalogueVariant[];
   /** In the product's own order. */
   categoryIds: string[];
+  /**
+   * A bundle's items as a feed needs them (PRD 93, part D2): whether one
+   * is posted (else the bundle is digital), how many could be bought with
+   * the best picks (null: no limit; 0 when an item is off sale), and
+   * whether it starts a subscription.
+   */
+  bundle?: { physical: boolean; units: number | null; subscribes: boolean };
 };
 export type CatalogueCategory = {
   id: string;
@@ -291,6 +298,17 @@ function labelFor(
 
 // --- Rules --------------------------------------------------------------
 
+/** Digital as feeds count it: a bundle is when it has nothing to post. */
+const isDigital = (product: CatalogueProduct) =>
+  product.kind === "digital" ||
+  (product.kind === "bundle" && !product.bundle?.physical);
+
+/** In stock: a bundle while its items are (part D2). */
+const inStock = (product: CatalogueProduct, variant: CatalogueVariant) =>
+  product.kind === "bundle"
+    ? (product.bundle?.units ?? null) !== 0
+    : variantInStock(product, variant);
+
 /** Why a rule leaves the product out, or null when the rules let it in. */
 function ruledOut(
   product: CatalogueProduct,
@@ -300,13 +318,17 @@ function ruledOut(
   spec: DestinationSpec,
 ) {
   if (product.status === "draft") return "A draft: it isn't on sale yet";
-  if (product.kind === "bundle")
-    return "A bundle: feeds leave bundles out for now (its price and stock come from its items)";
-  if (product.kind === "digital") {
+  if (product.kind === "bundle" && product.bundle?.subscribes)
+    return "A bundle that starts a subscription: feeds carry one-time prices only";
+  if (isDigital(product)) {
+    const what =
+      product.kind === "bundle"
+        ? "Digital (a bundle with nothing to post)"
+        : "Digital";
     if (!feedTakesDigital(spec.destination))
-      return "Digital: Google's Shopping policy doesn't allow it, so it never goes in a Google feed";
+      return `${what}: Google's Shopping policy doesn't allow it, so it never goes in a Google feed`;
     if (!details.allowDigital)
-      return "Digital: left out of feeds unless you opt it in on the product";
+      return `${what}: left out of feeds unless you opt it in on the product`;
     if (!rules.digital) return "Digital products are off in this feed's rules";
   }
   if (rules.categories.length) {
@@ -372,7 +394,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       continue;
     }
     // Opted in: Pinterest and TikTok publish no rule either way.
-    if (product.kind === "digital" && spec.destination !== "meta")
+    if (isDigital(product) && spec.destination !== "meta")
       report.warnings.push(
         `Digital: ${spec.name} doesn't say whether its catalogue takes digital products, so check its diagnostics after its next fetch`,
       );
@@ -387,7 +409,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       if (dropsStopped && (archived || !variant.available)) return false;
       if (
         rules.inStockOnly &&
-        (archived || !variant.available || !variantInStock(product, variant))
+        (archived || !variant.available || !inStock(product, variant))
       )
         return false;
       return true;
@@ -487,7 +509,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       link.searchParams.set("utm_campaign", campaign);
 
       const stopped = archived || !variant.available;
-      const inStock = !stopped && variantInStock(product, variant);
+      const stocked = !stopped && inStock(product, variant);
       const identifiers = details.identifiers[variant.id];
       const gtin = identifiers?.gtin ?? "";
       const mpn = identifiers?.mpn ?? "";
@@ -499,7 +521,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
           : {}),
         title,
         description: text,
-        availability: inStock ? "in stock" : "out of stock",
+        availability: stocked ? "in stock" : "out of stock",
         condition: details.condition,
         price: metaPrice(was ?? selling ?? 0, currency),
         link: link.href,

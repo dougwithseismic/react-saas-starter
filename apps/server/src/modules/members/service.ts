@@ -31,12 +31,14 @@ import {
   type PaidPlanId,
   type PublicCourse,
   paidPlanIds,
+  prepaidCovers,
   productPath,
 } from "@repo/contracts";
 import { and, asc, type Database, desc, eq, isNotNull, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Session } from "../../lib/context.js";
 import type { Audience } from "../audience/service.js";
+import { runningGrants } from "../billing/plan-grants.js";
 import type { Billing } from "../billing/service.js";
 import type { Courses } from "../courses/service.js";
 import type { NewsletterPosts } from "../newsletter/service.js";
@@ -258,10 +260,11 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
 
   /**
    * The workspace their membership is billed to: one with a live
-   * subscription, theirs to manage first. Without one, the workspace a
-   * paywall's checkout would bill (by its own rule: one they manage, their
-   * active one first), so Upgrade pays for the workspace the card names;
-   * else their first.
+   * subscription, theirs to manage first; then one with a prepaid term
+   * from a store bundle (PRD 93, part D2), the same way. Without one, the
+   * workspace a paywall's checkout would bill (by its own rule: one they
+   * manage, their active one first), so Upgrade pays for the workspace the
+   * card names; else their first.
    */
   async function billedWorkspace(session: Session) {
     const rows = await db
@@ -283,6 +286,13 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
     const live = rows.filter((row) => row.status && isOpen(row.status));
     const paying = live.find((row) => manages(row.role)) ?? live[0];
     if (paying) return paying.organizationId;
+    const grants = await runningGrants(
+      db,
+      rows.map((row) => row.organizationId),
+    );
+    const granted = rows.filter((row) => grants.has(row.organizationId));
+    const prepaid = granted.find((row) => manages(row.role)) ?? granted[0];
+    if (prepaid) return prepaid.organizationId;
     const payer = await deps.paywalls.payer(session);
     return payer.workspace?.id ?? rows[0]?.organizationId ?? null;
   }
@@ -300,8 +310,15 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
     const endsAt = open ? subscription.cancelAt : null;
     const manage =
       summary.enabled && summary.canManage && summary.hasBillingAccount;
+    // Not a plan a prepaid term already gives (PRD 93, part D2): only a
+    // higher one, which checkout allows.
+    const prepaid = summary.prepaid ?? null;
     const upgrades: PaidPlanId[] =
-      summary.enabled && summary.canManage && !open ? summary.purchasable : [];
+      summary.enabled && summary.canManage && !open
+        ? summary.purchasable.filter(
+            (id) => !prepaid || !prepaidCovers(prepaid.plan, id),
+          )
+        : [];
     const plan = summary.plan;
     // On Free with nothing to buy, there's nothing to show.
     if (plan === "free" && !subscription && !upgrades.length) return null;
@@ -329,6 +346,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
       manage,
       cancel: manage && open && !endsAt,
       upgrades: paidPlanIds.filter((id) => upgrades.includes(id)),
+      prepaid,
     };
   }
 

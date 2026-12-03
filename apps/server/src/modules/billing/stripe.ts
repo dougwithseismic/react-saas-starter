@@ -42,6 +42,11 @@ export interface BillingGateway {
   // The invoice a payment intent paid, or null for a payment that wasn't
   // for an invoice. Used to match refunds to invoices.
   findInvoiceForPayment(paymentIntentId: string): Promise<string | null>;
+  // The payment intent that paid an invoice, or null: a store order that
+  // started a subscription (PRD 93, part D2) is paid by its first invoice,
+  // and its refunds are matched by that payment. Optional so a fake
+  // without it leaves such an order without one.
+  findPaymentForInvoice?(invoiceId: string): Promise<string | null>;
   // The promotion codes behind an invoice's discounts (PRD 45). Webhook
   // payloads carry only the discounts' ids.
   invoicePromotionCodes(invoiceId: string): Promise<string[]>;
@@ -179,6 +184,18 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
           : [],
       );
     },
+    async findPaymentForInvoice(invoiceId) {
+      const payments = await stripe.invoicePayments.list({
+        invoice: invoiceId,
+        status: "paid",
+        limit: 1,
+      });
+      const paymentIntent = payments.data[0]?.payment.payment_intent;
+      if (!paymentIntent) return null;
+      return typeof paymentIntent === "string"
+        ? paymentIntent
+        : paymentIntent.id;
+    },
     async findInvoiceForPayment(paymentIntentId) {
       const payments = await stripe.invoicePayments.list({
         payment: { type: "payment_intent", payment_intent: paymentIntentId },
@@ -299,6 +316,19 @@ export type StoreSessionInput = {
    */
   coupon: string | null;
   phone: boolean;
+  /**
+   * A bundle that starts its plan's subscription (PRD 93, part D2): the
+   * session runs in subscription mode for the workspace's customer, the
+   * plan's price first and the lines on its first invoice. It posts
+   * nothing and takes no coupon.
+   */
+  subscription?: {
+    customerId: string;
+    priceId: string;
+    quantity: number;
+    /** On the session and the subscription: the order, workspace and plan. */
+    metadata: Record<string, string>;
+  };
   /** The site's name and look, so the form matches the page around it. */
   branding: {
     displayName: string;
@@ -355,46 +385,91 @@ export interface StoreCheckoutGateway {
     reason: "requested_by_customer" | "duplicate" | "fraudulent";
     idempotencyKey: string;
   }): Promise<{ id: string; status: string | null; amount: number }>;
+  /**
+   * Asks Stripe to end a subscription a store bundle started (PRD 93, part
+   * D2), now: its order was refunded or cancelled. It changes nothing here:
+   * Stripe's `customer.subscription.deleted` webhook records the end. One
+   * already ended counts as done. Optional so a fake can leave it out.
+   */
+  cancelSubscription?(input: {
+    subscriptionId: string;
+    idempotencyKey: string;
+  }): Promise<void>;
+  /** A plan price's currency (part D2), to check it's the store's. */
+  priceCurrency?(priceId: string): Promise<string>;
 }
 
 export function createStripeStoreCheckout(
   stripe: Stripe,
 ): StoreCheckoutGateway {
+  // A price's currency never changes, so each is asked of Stripe once.
+  const currencies = new Map<string, Promise<string>>();
   return {
     async createSession(input) {
       const taxBehavior = input.pricesIncludeTax ? "inclusive" : "exclusive";
       const currency = input.currency.toLowerCase();
+      const metadata = {
+        storeOrderId: input.orderId,
+        storeOrderNumber: String(input.orderNumber),
+      };
+      // The bundle's lines, one-time prices: in subscription mode they go
+      // on the first invoice only.
+      const lines = input.lines.map((line) => ({
+        quantity: line.quantity,
+        price_data: {
+          currency,
+          unit_amount: line.unitAmount,
+          ...(input.automaticTax ? { tax_behavior: taxBehavior } : {}),
+          product_data: {
+            name: line.name,
+            ...(line.description ? { description: line.description } : {}),
+            ...(line.image ? { images: [line.image] } : {}),
+          },
+        },
+      }));
+      const subscription = input.subscription;
+      const subscriptionMetadata = { ...subscription?.metadata, ...metadata };
       const session = await stripe.checkout.sessions.create(
         {
-          mode: "payment",
           ui_mode: "embedded_page",
           return_url: input.returnUrl,
           client_reference_id: input.orderId,
-          metadata: {
-            storeOrderId: input.orderId,
-            storeOrderNumber: String(input.orderNumber),
-          },
-          payment_intent_data: {
-            metadata: { storeOrderId: input.orderId },
-            description: `Order #${input.orderNumber}`,
-          },
           expires_at: Math.floor(input.expiresAt.getTime() / 1000),
-          line_items: input.lines.map((line) => ({
-            quantity: line.quantity,
-            price_data: {
-              currency,
-              unit_amount: line.unitAmount,
-              ...(input.automaticTax ? { tax_behavior: taxBehavior } : {}),
-              product_data: {
-                name: line.name,
-                ...(line.description ? { description: line.description } : {}),
-                ...(line.image ? { images: [line.image] } : {}),
-              },
-            },
-          })),
-          ...(input.email ? { customer_email: input.email } : {}),
-          customer_creation: "if_required",
-          ...(input.shipping
+          ...(subscription
+            ? {
+                mode: "subscription" as const,
+                customer: subscription.customerId,
+                // Stripe's tax needs the customer's address, and refuses an
+                // existing customer without one unless Checkout may save
+                // what the buyer types.
+                ...(input.automaticTax
+                  ? { customer_update: { address: "auto" as const } }
+                  : {}),
+                metadata: subscriptionMetadata,
+                subscription_data: {
+                  metadata: subscriptionMetadata,
+                  description: `Order #${input.orderNumber}`,
+                },
+                line_items: [
+                  {
+                    price: subscription.priceId,
+                    quantity: subscription.quantity,
+                  },
+                  ...lines,
+                ],
+              }
+            : {
+                mode: "payment" as const,
+                metadata,
+                payment_intent_data: {
+                  metadata: { storeOrderId: input.orderId },
+                  description: `Order #${input.orderNumber}`,
+                },
+                line_items: lines,
+                ...(input.email ? { customer_email: input.email } : {}),
+                customer_creation: "if_required" as const,
+              }),
+          ...(input.shipping && !subscription
             ? {
                 shipping_address_collection: {
                   allowed_countries: input.shipping
@@ -419,7 +494,9 @@ export function createStripeStoreCheckout(
           ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
           // Only the code the server checked, as its coupon: no field in
           // Stripe's form, so affiliate and plan codes never work here.
-          ...(input.coupon ? { discounts: [{ coupon: input.coupon }] } : {}),
+          ...(input.coupon && !subscription
+            ? { discounts: [{ coupon: input.coupon }] }
+            : {}),
           ...(input.phone
             ? { phone_number_collection: { enabled: true } }
             : {}),
@@ -487,6 +564,33 @@ export function createStripeStoreCheckout(
         { idempotencyKey: input.idempotencyKey },
       );
       return { id: refund.id, status: refund.status, amount: refund.amount };
+    },
+    async cancelSubscription({ subscriptionId, idempotencyKey }) {
+      try {
+        await stripe.subscriptions.cancel(
+          subscriptionId,
+          {},
+          { idempotencyKey },
+        );
+      } catch (error) {
+        // Only a live subscription can be cancelled: see what it is now.
+        if (!(error instanceof Stripe.errors.StripeInvalidRequestError))
+          throw error;
+        const subscription =
+          await stripe.subscriptions.retrieve(subscriptionId);
+        if (subscription.status !== "canceled") throw error;
+      }
+    },
+    priceCurrency(priceId) {
+      let currency = currencies.get(priceId);
+      if (!currency) {
+        currency = stripe.prices
+          .retrieve(priceId)
+          .then((price) => price.currency);
+        currencies.set(priceId, currency);
+        currency.catch(() => currencies.delete(priceId));
+      }
+      return currency;
     },
   };
 }

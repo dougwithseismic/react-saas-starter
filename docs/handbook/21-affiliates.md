@@ -233,7 +233,15 @@ null and `store_order_id` set.
   `modules/store/course-sales.ts`): their share of the subtotal, applied to what was paid less
   shipping, and to the tax less shipping's tax (`shipping_cost.amount_tax` on the paid
   session). A bundle earns nothing, even one holding courses, and neither do physical or
-  digital products.
+  digital products. A bundle that starts a subscription (store PRD 93, part D2) is paid by the
+  subscription's first invoice: that invoice's commission is on the plan's share only
+  (`amountPaid − tax − storeOneTime`, which billing passes on `InvoicePaid`), at the
+  subscription rate. Billing splits the invoice by its own lines (`storeOneTimeOf`): the
+  subscription item's line against the one-time lines, each net of its discounts and of any
+  tax inside its price, so prices with tax in them and prices with tax added split fairly; an
+  invoice whose lines didn't all come with it falls back to the bundle's share of the subtotal, and a course sold alone in the same cart earns here as above, keyed by
+  the invoice's payment. Refunds of that payment claw back both in proportion, the course's
+  part last as above. Months of a plan in a bundle earn nothing.
 - What comes back (refunds and lost chargebacks, which the order counts together) comes off the
   rest of the order first: refunding a mug or the shipping leaves the commission alone, and only
   what is left over comes off the courses' part. Once every course line sold alone is taken

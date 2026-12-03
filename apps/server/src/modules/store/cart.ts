@@ -12,6 +12,9 @@
  * A bundle (part D1) is one line, with the buyer's picks for its items;
  * its stock is its items'. Lines take stock in the order they were added,
  * so a bundle and a line of one of its items never both count the last one.
+ * A bundle with a plan (part D2) is bought one at a time, and one with its
+ * fair upgrade price on costs a signed-in buyer less what they paid for the
+ * items they have, at a quantity of one.
  */
 import {
   type BundleChoices,
@@ -22,8 +25,10 @@ import {
   type CartIssue,
   type CartLine,
   cartLimits,
+  fairUpgradePrice,
   formatPrice,
   type ProductKind,
+  planItemTitle,
   type StoreSettings,
   variantPrice,
 } from "@repo/contracts";
@@ -44,10 +49,15 @@ import {
   bundleUnits,
   type Component,
   cleanChoices,
+  creditOf,
   type LoadedItem,
   loadBundles,
+  type OwnedPart,
+  paidForOwned,
   perBundle,
+  planOf,
   resolveBundle,
+  startsSubscription,
 } from "./bundles.js";
 
 const {
@@ -226,19 +236,27 @@ export type PricedRow = {
     issue: CartIssue | null;
   };
   bundle: { items: LoadedItem[]; components: Component[] } | null;
+  /** A bundle at its fair upgrade price (part D2): its own price, and what took it down. */
+  upgrade?: { price: number; owned: string[] };
 };
+
+/** A bundle with a plan is bought one at a time (part D2). */
+const oneAtATime = (items: LoadedItem[], units: number | null) =>
+  items.some((loaded) => !!loaded.item.plan) ? Math.min(units ?? 1, 1) : units;
 
 /**
  * Prices a cart's lines now, in the order they were added: each takes its
  * stock from what's left after other carts' holds and the lines before it.
  * A bundle sells while its own variant is on sale and every item is (a
  * course on the site, a product on sale as its picked variant); it's as
- * short as its scarcest item.
+ * short as its scarcest item. `buyer`: the signed-in buyer, for a bundle's
+ * fair upgrade price (part D2), and the store's currency.
  */
 export async function priceRows(
   executor: Executor,
   rows: CartRows,
   cartId: string | null,
+  buyer?: { userId: string | null; currency: string },
 ) {
   const bundles = await loadBundles(
     executor,
@@ -261,6 +279,31 @@ export async function priceRows(
   const taken = (id: string) => (held.get(id) ?? 0) + (used.get(id) ?? 0);
   const take = (id: string, quantity: number) =>
     used.set(id, (used.get(id) ?? 0) + quantity);
+  // What the buyer paid for each bundle's items they have, for its fair
+  // upgrade price (part D2): only a bundle with one on, bought one at once.
+  const upgrades = new Map<string, OwnedPart[]>();
+  if (buyer?.userId)
+    for (const { item, product } of rows)
+      if (
+        product?.kind === "bundle" &&
+        product.upgradeFloor !== null &&
+        item.quantity === 1 &&
+        !upgrades.has(product.id)
+      )
+        upgrades.set(
+          product.id,
+          (
+            await paidForOwned(
+              executor,
+              buyer.userId,
+              bundles.get(product.id) ?? [],
+              buyer.currency,
+            )
+          ).parts,
+        );
+  // An owned item takes its price off once per cart: the first bundle in
+  // the cart that holds it gets the credit, not every one.
+  const credited = new Set<string>();
   const lines = rows.map((row): PricedRow => {
     const { item, variant, product } = row;
     if (product?.kind !== "bundle") {
@@ -286,7 +329,10 @@ export async function priceRows(
         each.variant ? [[each.variant.id, each.variant.stock] as const] : [],
       ),
     );
-    const units = bundleUnits(components, (id) => stock.get(id) ?? 0, taken);
+    const units = oneAtATime(
+      loaded,
+      bundleUnits(components, (id) => stock.get(id) ?? 0, taken),
+    );
     const issue: CartIssue | null =
       own.issue === "unavailable" ||
       !loaded.length ||
@@ -302,16 +348,27 @@ export async function priceRows(
     const buyable =
       issue === null ? item.quantity : issue === "short" ? (units ?? 0) : 0;
     for (const [id, need] of perBundle(components)) take(id, need * buyable);
+    const parts = item.quantity === 1 ? upgrades.get(product.id) : undefined;
+    const paid = parts ? creditOf(parts, credited) : undefined;
+    const fair =
+      paid && product.upgradeFloor !== null
+        ? fairUpgradePrice(own.price, paid.paid, product.upgradeFloor)
+        : own.price;
+    if (paid && fair < own.price)
+      for (const part of paid.parts) credited.add(part.key);
     return {
       row,
       priced: {
-        price: own.price,
+        price: fair,
         available: issue === "unavailable" ? null : units,
         issue,
         wasPrice: issue === "unavailable" ? null : own.wasPrice,
         buyable,
       },
       bundle: { items: loaded, components },
+      ...(paid && fair < own.price
+        ? { upgrade: { price: own.price, owned: paid.owned } }
+        : {}),
     };
   });
   return { lines, held };
@@ -327,10 +384,13 @@ function bundleItemsOf(
     const counted = !!product?.trackStock && !product.sellWhenOut;
     const free = (id: string, stock: number) =>
       !counted || stock - (held.get(id) ?? 0) >= item.quantity;
+    const plan = planOf(item);
     return {
       id: item.id,
-      kind: item.courseId ? "course" : "product",
-      title: course?.title ?? product?.title ?? "An item no longer sold",
+      kind: item.courseId ? "course" : plan ? "plan" : "product",
+      title: plan
+        ? planItemTitle(plan.plan, plan.months)
+        : (course?.title ?? product?.title ?? "An item no longer sold"),
       quantity: item.quantity,
       variantTitle: variant ? variantTitle(variant) : "",
       variantId: variant?.id ?? null,
@@ -602,11 +662,12 @@ export function createCart(db: Database, deps: CartDeps) {
       db,
       await rowsOf(db, cart.id),
       cart.id,
+      { userId: cart.userId, currency: saved.currency },
     );
     const lines: CartLine[] = [];
     let subtotal = 0;
     let shipping = false;
-    for (const { row, priced, bundle } of pricedRows) {
+    for (const { row, priced, bundle, upgrade } of pricedRows) {
       const { item, variant, product } = row;
       subtotal += priced.price * priced.buyable;
       if (priced.issue !== "unavailable")
@@ -634,11 +695,15 @@ export function createCart(db: Database, deps: CartDeps) {
               bundle: {
                 items: bundleItemsOf(bundle.components, held),
                 needsAccount: bundle.items.some(
-                  (loaded) => !!loaded.item.courseId,
+                  (loaded) => !!loaded.item.courseId || !!loaded.item.plan,
                 ),
+                ...(startsSubscription(bundle.items)
+                  ? { startsSubscription: true }
+                  : {}),
               },
             }
           : {}),
+        ...(upgrade ? { upgrade } : {}),
       });
     }
     return {
@@ -690,10 +755,13 @@ export function createCart(db: Database, deps: CartDeps) {
       return {
         ...row,
         price: priced.price,
-        available: bundleUnits(
-          components,
-          (id) => stock.get(id) ?? 0,
-          (id) => held.get(id) ?? 0,
+        available: oneAtATime(
+          loaded,
+          bundleUnits(
+            components,
+            (id) => stock.get(id) ?? 0,
+            (id) => held.get(id) ?? 0,
+          ),
         ),
         choices: kept,
       };

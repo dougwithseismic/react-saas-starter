@@ -342,7 +342,14 @@ export function commissionHooks({
           }),
         );
     }
-    const base = Math.max(0, event.amountPaid - event.tax);
+    // A store bundle that started this subscription (PRD 93, part D2) paid
+    // its one-time part on this invoice: the store's own rules decide what
+    // that earns (a course sold alone, through the course sale listeners),
+    // so only the plan's share earns here.
+    const base = Math.max(
+      0,
+      event.amountPaid - event.tax - (event.storeOneTime ?? 0),
+    );
     // Every payment of a referred organisation counts as referred revenue,
     // whether or not it earns.
     await tx
