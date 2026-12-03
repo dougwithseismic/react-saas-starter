@@ -335,7 +335,7 @@ starter threads, once, to a community with no spaces. They never come back after
 
 ### Part A2 (the community runs itself: emails, the digest and moderation)
 
-Built 2026-12-03 on `autopilot/102a2-community-run`. Migration `0102_community-run` (renumbered
+Built 2026-12-03 on `autopilot/102a2-community-run`. Migration `0105_community-run` (renumbered
 at merge): `community_member_settings`, `community_space_settings`, `community_reports`,
 `community_mutes`, `community_bans`, `community_drafts`, `community_emails`; `held_at` on posts,
 `slow_mode_seconds` on spaces, `escalate_hours` and `hold_first_posts` on the settings, `detail`

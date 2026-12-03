@@ -295,7 +295,7 @@ reactions, 30 images and 200 moderation actions per 10 minutes. The Mention box'
 every write from the demo account, and the queue, reports and mutes it reads are masked like
 everything else it reads (`communityView(...).queue`).
 
-**Part A2's tables** (migration `0102_community-run`): `community_member_settings` (digest,
+**Part A2's tables** (migration `0105_community-run`): `community_member_settings` (digest,
 mention and reply emails), `community_space_settings` (each member's app and email level per
 space), `community_reports`, `community_mutes`, `community_bans`, `community_drafts` and
 `community_emails`; with `held_at` on posts, `slow_mode_seconds` on spaces, `escalate_hours`
@@ -326,7 +326,7 @@ only, since every agent write here is an admin's). See [Agent tools](agent-tools
 - `apps/server/src/modules/community/mail.ts`: instant emails, digests, report alerts and the
   one-click tokens; `analytics.ts`: Analytics → Community; ticked from `src/index.ts`.
 - `apps/server/src/modules/agent-tools/community-tools.ts`: the four agent tools.
-- `packages/db/drizzle/0102_community-run.sql`: part A2's tables and columns.
+- `packages/db/drizzle/0105_community-run.sql`: part A2's tables and columns.
 - `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
   site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
   `scripts/demos-stage.ts` call it.
