@@ -75,6 +75,13 @@ export const auditActions = {
   "component.version_restored": "Restored a component version to the draft",
   // A deleted one nothing holds any more, gone for good with its versions.
   "component.purged": "Purged a deleted component and its versions",
+  // Explore (PRD 109): an agent's variants saved as drafts, and one applied
+  // to the main's draft (publishing it is component.published).
+  "component.variants_saved": "Saved an agent's variants as drafts",
+  "component.variant_applied": "Applied a variant to a component's main",
+  // Design tasks an admin asks their agent for, and their status changes.
+  "design_task.created": "Asked an agent for designs",
+  "design_task.updated": "Changed a design task's status",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",
@@ -381,6 +388,8 @@ export const auditTargetTypes = [
   "page",
   // Reusable components (PRD 78).
   "component",
+  // Explore's design tasks (PRD 109).
+  "design_task",
   "experiment",
   "affiliate",
   "affiliate_flag",

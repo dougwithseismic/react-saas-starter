@@ -415,6 +415,11 @@ export const componentPublishSchema = z.strictObject({
 });
 export type ComponentPublish = z.infer<typeof componentPublishSchema>;
 
+/** Apply (PRD 109): a variant becomes the draft's main. */
+export const componentApplySchema = z.strictObject({
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+});
+
 /** What Detach all and delete changed. */
 export const componentDeletedSchema = z.object({
   pages: z.array(z.object({ id: z.string(), title: z.string() })),
@@ -673,6 +678,46 @@ export function variantTree(
   );
   return applyOverrides(data.tree, [...defaults, ...(variant?.overrides ?? [])])
     .tree;
+}
+
+/**
+ * A draft with one variant made the main (PRD 109's Apply): its overrides
+ * written into the main's layers, and a prop whose setting it changes
+ * defaulting to the variant's value, so Default looks as the variant did.
+ * A draft variant goes, as it's the main now; a published one stays, since
+ * live pages may show it. Null when the draft has no such variant.
+ */
+export function applyVariant(
+  data: ComponentData,
+  variantId: string,
+): ComponentData | null {
+  const variant = data.variants.find((each) => each.id === variantId);
+  if (!variant) return null;
+  const { tree, dropped, refused } = applyOverrides(
+    data.tree,
+    variant.overrides,
+  );
+  const applied = new Map(
+    variant.overrides
+      .filter((each) => !dropped.includes(each) && !refused.includes(each))
+      .map((each) => [`${each.layer} ${each.prop}`, each.value]),
+  );
+  const props = data.props.map((prop) => {
+    const key = `${prop.layer} ${prop.prop}`;
+    if (!applied.has(key) || prop.default === undefined) return prop;
+    const value = applied.get(key);
+    const { default: _, ...rest } = prop;
+    return value !== null && valueFits(prop, value)
+      ? { ...rest, default: value }
+      : rest;
+  });
+  return {
+    tree,
+    props,
+    variants: variant.draft
+      ? data.variants.filter((each) => each.id !== variantId)
+      : data.variants,
+  };
 }
 
 export type Resolved = Applied & {

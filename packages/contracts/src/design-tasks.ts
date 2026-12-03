@@ -1,0 +1,369 @@
+/*
+ * Explore (PRD 109): design tasks an admin asks for on a component's view,
+ * which the admin's own agent picks up over MCP and answers with variants.
+ * The server keeps the tasks and what the agent saved; it calls no model.
+ *
+ * A task's target is a component view's id: `component:<id>` for a
+ * reusable component (PRD 78), whose variants are data the agent saves as
+ * draft variants, or a code component's design record (`ui:Button`,
+ * `block:PricingPlans`, `feature:admin.Tile`), whose variants are files the
+ * agent writes beside it in `<name>.variants/` and attaches by path. A task
+ * with no target asks for a new component.
+ */
+import { z } from "zod";
+import {
+  componentLimits,
+  componentOverrideSchema,
+} from "./component-instance.js";
+
+export const designTaskPresets = [
+  "alternatives",
+  "polish",
+  "screenshot",
+  "figma",
+  "states",
+  "feature",
+] as const;
+export type DesignTaskPreset = (typeof designTaskPresets)[number];
+
+export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
+  alternatives: "Generate alternatives",
+  polish: "Polish",
+  screenshot: "Match a screenshot",
+  figma: "Match a Figma frame",
+  states: "Show all states",
+  feature: "Try a new feature",
+};
+
+/** The presets that work from an image the admin adds. */
+export const designTaskImagePresets: readonly DesignTaskPreset[] = [
+  "screenshot",
+  "figma",
+];
+
+export const designTaskStatuses = [
+  "open",
+  "in_progress",
+  "needs_input",
+  "done",
+  "cancelled",
+] as const;
+export type DesignTaskStatus = (typeof designTaskStatuses)[number];
+
+export const designTaskStatusLabels: Record<DesignTaskStatus, string> = {
+  open: "Waiting for an agent",
+  in_progress: "In progress",
+  needs_input: "Needs your input",
+  done: "Done",
+  cancelled: "Cancelled",
+};
+
+/** What an agent sets with update_design_task. */
+export const designTaskAgentStatuses = [
+  "in_progress",
+  "needs_input",
+  "done",
+] as const;
+/** What an admin sets: closes it, or asks again. */
+export const designTaskAdminStatuses = ["open", "done", "cancelled"] as const;
+
+/** Still waiting on the agent or the admin. */
+export const isOpenDesignTask = (status: DesignTaskStatus) =>
+  status === "open" || status === "in_progress" || status === "needs_input";
+
+export const designTaskLimits = {
+  count: { least: 1, default: 3, most: 6 },
+  text: 2000,
+  note: 500,
+  widths: 4,
+  screenshots: 4,
+  /** One screenshot of a frame, as the view sends it. */
+  screenshotBytes: 4 * 1024 * 1024,
+  /** Images are kept as WebP no wider than this. */
+  imageWidth: 1600,
+  /** Code variant files one task attaches. */
+  files: 6,
+  /** Tasks a list returns, newest first. */
+  list: 100,
+  /** Open tasks at once, so a script can't fill the queue. */
+  open: 50,
+} as const;
+
+/** A task's target: a component view's id. */
+export const designTargetPattern =
+  /^(?:component|block|ui|feature):[A-Za-z0-9_.-]{1,100}$/;
+export type DesignTargetKind = "component" | "block" | "ui" | "feature";
+
+export function designTargetKind(target: string): DesignTargetKind | null {
+  if (!designTargetPattern.test(target)) return null;
+  return target.slice(0, target.indexOf(":")) as DesignTargetKind;
+}
+
+/**
+ * Where a code component's variants go: beside its file, in a folder named
+ * after it (`packages/ui/src/button.tsx` → `packages/ui/src/button.variants/`).
+ */
+export function codeVariantsFolder(file: string): string {
+  const slash = file.lastIndexOf("/");
+  const base = file.slice(slash + 1).replace(/\.[^.]+$/, "");
+  return `${file.slice(0, slash + 1)}${base}.variants/`;
+}
+
+const slugFile = /^[a-z0-9][a-z0-9-]{0,59}\.tsx$/;
+
+/** Why a code variant's path can't be attached for this component's file, or null. */
+export function codeVariantPathIssue(
+  path: string,
+  file: string,
+): string | null {
+  const folder = codeVariantsFolder(file);
+  if (!path.startsWith(folder))
+    return `Write variants in ${folder}, beside the component, never over it`;
+  if (!slugFile.test(path.slice(folder.length)))
+    return `Name each file <slug>.tsx in ${folder}: lower-case letters, digits and dashes`;
+  return null;
+}
+
+const width = z.number().int().min(240).max(2560);
+
+/**
+ * What was in view when the task was asked: the widths, the state focused
+ * (or null for all of them) and the theme, with the workshop's states, which
+ * only the app's own code knows.
+ */
+export const designTaskViewSchema = z.strictObject({
+  widths: z.array(width).max(designTaskLimits.widths),
+  state: z.string().max(60).nullable(),
+  states: z.array(z.string().max(60)).max(60).default([]),
+  theme: z.enum(["light", "dark"]),
+});
+export type DesignTaskView = z.infer<typeof designTaskViewSchema>;
+
+/**
+ * A new task: the JSON part of the request, beside the image (`image`) and
+ * the view's screenshots (`screenshot`, once per entry in `screenshots`,
+ * in the same order).
+ */
+export const designTaskCreateSchema = z
+  .strictObject({
+    target: z
+      .string()
+      .regex(designTargetPattern, "Not a component's id")
+      .nullable(),
+    preset: z.enum(designTaskPresets),
+    count: z
+      .number()
+      .int()
+      .min(designTaskLimits.count.least)
+      .max(designTaskLimits.count.most)
+      .optional(),
+    text: z.string().trim().max(designTaskLimits.text).default(""),
+    view: designTaskViewSchema,
+    screenshots: z
+      .array(
+        z.strictObject({
+          label: z.string().trim().min(1).max(80),
+          width,
+        }),
+      )
+      .max(designTaskLimits.screenshots)
+      .default([]),
+  })
+  .refine(
+    (task) => task.target !== null || task.preset === "feature",
+    "Pick a component, or ask for a new feature",
+  );
+export type DesignTaskCreate = z.input<typeof designTaskCreateSchema>;
+
+/** The variants a task asks for. */
+export const designTaskCount = (
+  task: Pick<z.output<typeof designTaskCreateSchema>, "preset" | "count">,
+) =>
+  task.count ??
+  (task.preset === "alternatives" ? designTaskLimits.count.default : 1);
+
+/** An image kept with a task: the reference the admin added, or a screenshot. */
+export const designTaskImageSchema = z.object({
+  label: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+  /** Admins only: the task's files are never public. */
+  url: z.string(),
+});
+export type DesignTaskImage = z.infer<typeof designTaskImageSchema>;
+
+/** A code variant the agent wrote and attached. */
+export const designTaskFileSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  note: z.string(),
+});
+export type DesignTaskFile = z.infer<typeof designTaskFileSchema>;
+
+export const designTaskSchema = z.object({
+  id: z.string(),
+  target: z.string().nullable(),
+  /** The component's name when it was asked. */
+  targetName: z.string(),
+  preset: z.enum(designTaskPresets),
+  count: z.number().int(),
+  text: z.string(),
+  view: designTaskViewSchema,
+  status: z.enum(designTaskStatuses),
+  /** The agent's last word: what it made, or what it needs. */
+  note: z.string().nullable(),
+  image: designTaskImageSchema.nullable(),
+  screenshots: z.array(designTaskImageSchema),
+  /** The draft variants the agent saved, by id, for a reusable component. */
+  variants: z.array(z.string()),
+  /** The files it attached, for a code component. */
+  files: z.array(designTaskFileSchema),
+  createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type DesignTask = z.infer<typeof designTaskSchema>;
+
+export const designTaskListSchema = z.object({
+  tasks: z.array(designTaskSchema),
+});
+export type DesignTaskList = z.infer<typeof designTaskListSchema>;
+
+export const designTaskListQuerySchema = z.object({
+  target: z.string().regex(designTargetPattern).optional(),
+});
+
+export const designTaskUpdateSchema = z.strictObject({
+  status: z.enum(designTaskAdminStatuses),
+});
+export type DesignTaskUpdate = z.infer<typeof designTaskUpdateSchema>;
+
+/* The agent's side ---------------------------------------------------- */
+
+export const designTaskIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{32}$/, "A task's id, from list_design_tasks");
+
+const variantName = z.string().trim().min(1).max(componentLimits.name);
+const rationale = z
+  .string()
+  .trim()
+  .min(1, "Say in a line why this variant")
+  .max(componentLimits.note);
+
+/** A reusable component's variant, as an agent saves it. */
+export const designVariantInputSchema = z.strictObject({
+  name: variantName.describe("What the admin sees it called, e.g. Compact"),
+  note: rationale.describe(
+    "The one-line rationale shown under it: what it tries and why",
+  ),
+  overrides: z
+    .array(componentOverrideSchema)
+    .min(1)
+    .max(componentLimits.overrides)
+    .describe(
+      "Settings it changes on the main's layers: { layer, prop, value }, where layer is a layer id from the main's tree and prop a path in its props (text, style.desktop.color) or hidden",
+    ),
+});
+
+export const codeVariantInputSchema = z.strictObject({
+  path: z
+    .string()
+    .max(300)
+    .describe(
+      "Repo-relative path of the file you wrote, in the folder get_component_context names",
+    ),
+  name: variantName,
+  note: rationale,
+});
+
+export const saveComponentVariantsSchema = z
+  .strictObject({
+    taskId: designTaskIdSchema,
+    variants: z
+      .array(designVariantInputSchema)
+      .min(1)
+      .max(designTaskLimits.count.most)
+      .optional()
+      .describe("For a reusable component (target component:<id>)"),
+    files: z
+      .array(codeVariantInputSchema)
+      .min(1)
+      .max(designTaskLimits.files)
+      .optional()
+      .describe("For a code component: the variant files you wrote"),
+    baseUpdatedAt: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "The component's updatedAt from get_component_context: refused with CONFLICT if it changed since",
+      ),
+  })
+  .refine(
+    (input) => Boolean(input.variants) !== Boolean(input.files),
+    "Send variants for a reusable component or files for a code component",
+  );
+
+export const updateDesignTaskSchema = z.strictObject({
+  taskId: designTaskIdSchema,
+  status: z.enum(designTaskAgentStatuses),
+  note: z
+    .string()
+    .trim()
+    .max(designTaskLimits.note)
+    .optional()
+    .describe(
+      "What you made, or the question the admin should answer (shown on the task)",
+    ),
+});
+
+/* The prompt ------------------------------------------------------------ */
+
+function ask(task: Pick<DesignTask, "preset" | "count" | "targetName">) {
+  const name = task.targetName;
+  switch (task.preset) {
+    case "alternatives":
+      return `make ${task.count} alternative${task.count === 1 ? "" : "s"} of ${name}`;
+    case "polish":
+      return `polish ${name}: spacing, type, alignment and states, keeping what it does`;
+    case "screenshot":
+      return `make ${name} match the screenshot the admin attached`;
+    case "figma":
+      return `make ${name} match the Figma frame the admin attached`;
+    case "states":
+      return `show every state ${name} is missing (empty, loading, error, long text and the like)`;
+    case "feature":
+      return name ? `try a new feature in ${name}` : "make a new component";
+  }
+}
+
+/**
+ * The task as a prompt for the admin's agent: what Explore shows to copy
+ * when no agent is connected, and what list_design_tasks returns.
+ */
+export function designTaskPrompt(
+  task: Pick<
+    DesignTask,
+    "id" | "target" | "targetName" | "preset" | "count" | "text"
+  >,
+): string {
+  const kind = task.target ? designTargetKind(task.target) : null;
+  const lines = [
+    `Design task ${task.id} in this site's admin (Design → Explore) asks you to ${ask(task)}.`,
+    `Call get_component_context with taskId "${task.id}": it returns the component, its states, the tokens and site styles, where it's used and screenshots.`,
+  ];
+  if (task.text) lines.push(`The admin adds: ${task.text}`);
+  if (kind === "component")
+    lines.push(
+      `Save ${task.count === 1 ? "the variant" : `${task.count} variants`} with save_component_variants, each with a name, a one-line rationale (note) and overrides on the main's layers. They're saved as drafts: nothing on the site changes until an admin applies and publishes one.`,
+    );
+  else if (kind)
+    lines.push(
+      "Write each variant as a file in the variants folder get_component_context names, exporting a component with the same props, and never change the original. Then attach them with save_component_variants (files: path, name, rationale).",
+    );
+  lines.push(
+    "Set the task in_progress with update_design_task when you start, and done with a note when you finish. If you need something from the admin, set needs_input with your question as the note.",
+  );
+  return lines.join("\n\n");
+}

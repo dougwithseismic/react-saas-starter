@@ -29,11 +29,12 @@ export type MediaStorage = {
 };
 
 // Library files at the root, form uploads under forms/, organisation logos
-// (PRD 90) under logos/.
+// (PRD 90) under logos/, and Explore's design task images (PRD 109) under
+// design/. Only library files are ever public.
 const keyPattern =
-  /^(?:forms\/|logos\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+  /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
 
-const folderPattern = /^(?:forms\/|logos\/)?[0-9a-f]{32}\/$/;
+const folderPattern = /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/$/;
 
 export class MediaKeyError extends Error {}
 export function checkKey(key: string) {

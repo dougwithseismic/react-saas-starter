@@ -8,6 +8,7 @@
  * set, so an instance met later still has layers to become (settle.ts).
  */
 import {
+  applyVariant,
   type ComponentCreate,
   type ComponentData,
   type ComponentDeleted,
@@ -844,6 +845,48 @@ export function createComponents(
           return saved;
         }),
       );
+      if (!row) throw notFound();
+      return shown(row);
+    },
+
+    /**
+     * Makes a variant the draft's main (PRD 109's Apply): live pages change
+     * only once the component is published, and its versions keep the main
+     * it had. `baseUpdatedAt` works as an update's does.
+     */
+    async applyVariant(
+      actorId: string,
+      id: string,
+      variantId: string,
+      baseUpdatedAt?: string,
+    ) {
+      const row = await db.transaction(async (tx) => {
+        const before = await find(id, tx, true);
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This component changed elsewhere since you opened it. Reload to see it.",
+            cause: { code: "CONFLICT" },
+          });
+        const next = applyVariant(before.draft as ComponentData, variantId);
+        if (!next)
+          throw new HTTPException(404, {
+            message: "That variant isn't on the component any more",
+          });
+        const [saved] = await tx
+          .update(components)
+          .set({
+            draft: checked(next, "That variant can't be applied"),
+            updatedBy: actorId,
+            updatedAt: now(),
+          })
+          .where(eq(components.id, id))
+          .returning();
+        return saved;
+      });
       if (!row) throw notFound();
       return shown(row);
     },

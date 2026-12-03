@@ -399,6 +399,29 @@ export const auditRules: AuditRule[] = [
     action: "component.version_restored",
     target: { type: "component", param: "componentId" },
   },
+  // Explore (PRD 109): Apply makes a variant the main's draft, and a design
+  // task is asked for or closed. An agent's writes are agent_tool.called,
+  // with component.variants_saved or design_task.updated beside them.
+  {
+    method: "POST",
+    path: "/api/admin/components/{componentId}/variants/{variantId}/apply",
+    action: "component.variant_applied",
+    target: { type: "component", param: "componentId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/tasks",
+    action: "design_task.created",
+    target: { type: "design_task", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/design/tasks/{taskId}",
+    action: "design_task.updated",
+    target: { type: "design_task", param: "taskId" },
+  },
   // Preview links and scheduling (PRD 81, part B). The token is never
   // recorded; a scheduled publish is recorded as it runs.
   {

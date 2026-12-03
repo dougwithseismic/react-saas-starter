@@ -8,6 +8,8 @@ import {
   auditActionLabel,
   automationRecipes,
   communityExcerpt,
+  type DesignTaskPreset,
+  designTaskPresetLabels,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -68,6 +70,7 @@ export function createAudit(
     invitation,
     pages,
     siteComponents,
+    designTasks,
     experiments,
     affiliates,
     affiliateGroups,
@@ -135,6 +138,22 @@ export function createAudit(
           ? {
               label: row.name,
               state: { published: row.publishedAt?.toISOString() ?? null },
+            }
+          : null;
+      }
+      case "design_task": {
+        const [row] = await db
+          .select({
+            name: designTasks.targetName,
+            preset: designTasks.preset,
+            status: designTasks.status,
+          })
+          .from(designTasks)
+          .where(eq(designTasks.id, id));
+        return row
+          ? {
+              label: `${designTaskPresetLabels[row.preset as DesignTaskPreset] ?? row.preset}${row.name ? `: ${row.name}` : ""}`,
+              state: { status: row.status },
             }
           : null;
       }
