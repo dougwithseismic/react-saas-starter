@@ -9,6 +9,7 @@ import {
   overlayAnchorSchema,
   overlayAudienceSchema,
   overlayConditionsOf,
+  overlayPageMatches,
   overlayPathCovers,
   overlayRuleLimits,
   overlayRuleOnPage,
@@ -976,6 +977,38 @@ export function overlayTargets(settings: OverlaySettings) {
 /** Whether a page ("/pricing") or folder ("/blog/*") target covers a page's slug. */
 export function overlayTargetCovers(target: string, slug: string) {
   return overlayPathCovers(target, pagePath(slug));
+}
+
+/**
+ * Whether an overlay names an address the site's own pages don't answer,
+ * like a doc or an answer (PRD 106): a page or folder in that address's
+ * own first folder, in its page list or in a page condition of its rule
+ * (not an "is not"). "/docs/*" names /docs/forms; "/*" and every page
+ * don't. Only an overlay that names one is drawn there, so a site's own
+ * overlays, and the forms in them, reach its docs and answers only once
+ * someone sends them there.
+ */
+export function overlayNamesAddress(settings: OverlaySettings, slug: string) {
+  const path = pagePath(slug);
+  const folder = (value: string) =>
+    value.toLowerCase().replace(/^\/+/, "").split("/")[0] ?? "";
+  const own = folder(path);
+  const names = (value: string) => own !== "" && folder(value) === own;
+  const listed =
+    settings.pages.show === "only" &&
+    settings.pages.include.some(
+      (target) => names(target) && overlayTargetCovers(target, slug),
+    );
+  return (
+    listed ||
+    overlayConditionsOf(settings.audience).some(
+      (condition) =>
+        condition.type === "page" &&
+        !condition.not &&
+        condition.values.some(names) &&
+        overlayPageMatches(condition, path),
+    )
+  );
 }
 
 /**

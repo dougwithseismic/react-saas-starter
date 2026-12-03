@@ -949,7 +949,9 @@ export function createOverlays(
      */
     async inPlaceAt(path: string, language?: string): Promise<SiteOverlay[]> {
       const [rows, saved] = await live(language);
-      return inPlaceOverlays(rows, slugFromPath(path), saved);
+      // Only those that name it: a doc or an answer isn't one of the
+      // site's pages, so an overlay set for every page isn't drawn there.
+      return inPlaceOverlays(rows, slugFromPath(path), saved, { named: true });
     },
 
     /**

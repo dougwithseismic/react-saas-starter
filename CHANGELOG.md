@@ -59,7 +59,8 @@
   no visitor's IP address or device. Search engines don't follow these links.
 - Forms can send visitors to a page by their answers: Settings → After sending → **By their
   answer**. The first match wins, and with none the form does what After sending says.
-- In place overlays now show on the docs and answers too, after the text.
+- In place overlays now show on the docs and answers too, after the text, when a page condition
+  names them, like "in /docs". One set for every page stays on your pages.
 
 ### A top banner that makes room no longer moves or slows the page as it opens · Fixed
 - A top banner set to make room and scroll away with the page now keeps its room from the first

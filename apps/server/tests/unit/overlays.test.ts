@@ -21,6 +21,7 @@ import {
   overlayIssue,
   overlayName,
   overlayNameFromHref,
+  overlayNamesAddress,
   overlayNamesIn,
   overlayOftenSummary,
   overlayOpensOnlyOnLoad,
@@ -49,7 +50,10 @@ import {
   stepMatches,
 } from "@repo/contracts";
 import { missingTargets } from "../../src/modules/overlays/service.js";
-import { carriedOverlays } from "../../src/modules/overlays/site.js";
+import {
+  carriedOverlays,
+  inPlaceOverlays,
+} from "../../src/modules/overlays/site.js";
 
 // Overlays (PRD 79, part C): the rules the editor, server and site share.
 
@@ -214,6 +218,70 @@ test("automatic triggers run on chosen pages and folders, never on parts", () =>
   );
   assert.ok(overlayTargetCovers("/", "home"));
   assert.ok(overlayTargetCovers("/blog/*", "blog"));
+});
+
+test("a doc or an answer draws only the in-place overlays that name it", () => {
+  // PRD 106: docs and answers aren't the site's pages, so an overlay set
+  // for every page (and any form in it) stays on the site's pages until
+  // someone sends it to them, as the template's Was this helpful? does.
+  const only = (include: string[]) => ({
+    pages: { show: "only", include, exclude: [] },
+  });
+  const page = (op: string, values: string[], not = false) => ({
+    audience: { conditions: [{ type: "page", op, values, not }] },
+  });
+  const row = (name: string, input: object) => ({
+    id: `id-${name}`,
+    slug: `overlays/${name}`,
+    published: {
+      title: name,
+      description: "",
+      content: {
+        ROOT: {
+          type: { resolvedName: "Page" },
+          props: { overlay: settings({ kind: "inline", ...input }) },
+          nodes: [],
+          linkedNodes: {},
+        },
+      },
+    },
+  });
+  const rows = [
+    row("everywhere", {}),
+    row("listed", only(["/docs/*", "/answers/*"])),
+    row("anywhere", page("starts", ["/"])),
+    row("ruled", page("folder", ["/answers"])),
+    row("not-old", page("is", ["/docs/old"], true)),
+    row("site-only", only(["/pricing"])),
+  ];
+  const at = (slug: string, named: boolean) =>
+    inPlaceOverlays(rows, slug, [], { named })
+      .map((overlay) => overlay.name)
+      .sort();
+  // On the site's pages, as before.
+  assert.deepEqual(at("about", false), ["anywhere", "everywhere", "not-old"]);
+  // A doc or an answer: only what names its folder.
+  assert.deepEqual(at("docs/forms", true), ["listed"]);
+  assert.deepEqual(at("answers/what-is-mrr", true), ["listed", "ruled"]);
+  // "Is not /docs/old" mentions it, but doesn't send anything there.
+  assert.deepEqual(at("docs/old", true), ["listed"]);
+  assert.deepEqual(at("pricing", true), ["site-only"]);
+  assert.deepEqual(inPlaceOverlays([], "docs/forms", [], { named: true }), []);
+
+  const names = (input: object, slug: string) =>
+    overlayNamesAddress(settings({ kind: "inline", ...input }), slug);
+  assert.ok(!names({}, "docs/forms"));
+  assert.ok(names(only(["/docs/forms"]), "docs/forms"));
+  assert.ok(!names(only(["/docs/other"]), "docs/forms"));
+  // A page list "all pages" ignores doesn't name anything.
+  assert.ok(
+    !names(
+      { pages: { show: "all", include: ["/docs/*"], exclude: [] } },
+      "docs/forms",
+    ),
+  );
+  assert.ok(names(page("starts", ["/docs/"]), "docs/forms"));
+  assert.ok(!names(page("is", ["/docs/*"], true), "answers/x"));
 });
 
 test("frequency caps: every time, once a visit, every N days, once ever", () => {

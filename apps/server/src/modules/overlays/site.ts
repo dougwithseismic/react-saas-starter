@@ -15,6 +15,7 @@ import {
   overlayInPlacePerPage,
   overlayLimits,
   overlayName,
+  overlayNamesAddress,
   overlayNamesIn,
   overlayPriorityOrder,
   overlaySettingsOf,
@@ -212,12 +213,15 @@ export function carriedOverlays(
 /**
  * The in-place overlays (PRD 95) the page with this slug shows, highest
  * priority first: published, not paused, set for this page, and not
- * stopped by a countdown that has ended.
+ * stopped by a countdown that has ended. With `named`, for an address the
+ * site's own pages don't answer (a doc or an answer, PRD 106), only those
+ * that name it: one set for every page stays on the site's pages.
  */
 export function inPlaceOverlays(
   rows: OverlayRow[],
   slug: string,
   order: readonly string[] = [],
+  { named = false }: { named?: boolean } = {},
 ): SiteOverlay[] {
   if (!rows.length) return [];
   const placed: SiteOverlay[] = [];
@@ -229,6 +233,7 @@ export function inPlaceOverlays(
       settings?.kind !== "inline" ||
       settings.paused ||
       !overlayShowsOn(settings, slug) ||
+      (named && !overlayNamesAddress(settings, slug)) ||
       overlayCountdownEnded(row.published.content, Date.now())
     )
       continue;

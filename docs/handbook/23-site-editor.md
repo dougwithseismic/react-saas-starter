@@ -1113,7 +1113,13 @@ inside its pages once published.
 
 The docs and the answers aren't site pages, so they get theirs from `GET /api/site/in-place?path=`
 (and `language`; public, cached for a minute; `overlays.inPlaceAt`), the same choice for an
-address no page answers. Their routes' loaders fetch it and its forms with the page
+address no page answers, less any overlay that doesn't name it: `inPlaceOverlays(..., { named:
+true })` keeps one only if `overlayNamesAddress` finds a page or folder in the address's own
+first folder in its page list (Only these pages) or in a page condition that isn't "is not"
+("/docs/*" or "in /docs" names /docs/forms). One set for every page stays on the site's
+pages, so deploying this drew none of a site's own overlays, or the forms in them, on its docs
+and answers; the template's Was this helpful?, which names both, comes with the site patch
+(`showcase-gate.test.ts`). Their routes' loaders fetch it and its forms with the page
 (`ensureInPlaceAt` in `features/site/overlays/in-place-queries.ts`) and `InPlaceAt`
 (`in-place-at.tsx`) draws them after the text, so they're whole in the server's HTML too (PRD
 106). `hydration.spec.ts` checks both: the guide's launch checklist and an answer's Was this

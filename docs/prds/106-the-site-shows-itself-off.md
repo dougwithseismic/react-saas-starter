@@ -150,6 +150,13 @@ Part A is split in two. A1 is all of Part A except the hero A/B test and the per
 (returning visitors' and campaign visitors' headlines), which are **A2**: they need the
 experiment and its read-only results, and a decision on what a campaign visitor's headline says.
 
+**Shipping order.** The code deploys first and shows none of A1's new places that take a
+visitor's details (the launch checklist's and the members' guide's email, the showcases'
+answers): they're template content, and the one thing the code draws by itself, the docs' and
+answers' In place overlays, draws only overlays that name those addresses
+(`showcase-gate.test.ts`). The site patch at template point 43, which brings them, waits until
+PRD 114 part A stops the demo's viewers reading real visitors' details.
+
 **What shipped**
 
 - **Showcases are template content** (`packages/contracts/src/site-template/showcases.ts`),
@@ -197,7 +204,9 @@ experiment and its read-only results, and a decision on what a campaign visitor'
   shows the server's own "This is a read-only demo…" message.
 - **In place on the docs and answers**: `GET /api/site/in-place?path=` returns the In place
   overlays for an address the site's pages don't answer, fetched with the page so they're in
-  the server's HTML.
+  the server's HTML. Only those that name it (a page list or page condition in /docs or
+  /answers): one set for every page stays on the site's pages, so the code alone shows no form
+  there that wasn't before.
 
 **Decisions**
 
