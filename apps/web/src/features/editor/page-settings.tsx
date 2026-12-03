@@ -37,7 +37,7 @@ import { SaveTemplateDialog } from "../admin/page-templates";
 import { adminKey, pageOptions } from "../admin/queries";
 import { PageTermLinks } from "../glossary/page-setting";
 import { MediaPicker } from "../media/picker";
-import { noteDraft, trackSettingsSave } from "./autosave";
+import { saveDraft, trackSettingsSave } from "./autosave";
 
 type Change = Omit<PageUpdate, "baseUpdatedAt">;
 
@@ -48,13 +48,7 @@ function usePageSave(page: Page, onError?: () => void) {
     mutationFn: (change: Change) =>
       trackSettingsSave(
         (async () => {
-          const saved = await post(
-            `/api/admin/pages/${encodeURIComponent(page.id)}`,
-            pageSchema,
-            change,
-            "PATCH",
-          );
-          noteDraft(saved);
+          const saved = await saveDraft(page.id, change);
           queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
         })(),
       ),

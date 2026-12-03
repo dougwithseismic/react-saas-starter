@@ -136,9 +136,9 @@ import {
   type Changes,
   inOverlay,
   isTyping,
-  noteDraft,
   type Persist,
   SaveStatus,
+  saveDraft,
   settingsSaved,
   trackSettingsSave,
   useAutosave,
@@ -405,13 +405,7 @@ function useDetailsSave(
       trackSettingsSave(
         (async () => {
           if (save) return save(input);
-          const saved = await post(
-            `/api/admin/pages/${encodeURIComponent(page.id)}`,
-            pageSchema,
-            input,
-            "PATCH",
-          );
-          noteDraft(saved);
+          const saved = await saveDraft(page.id, input);
           queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
         })(),
       ),
