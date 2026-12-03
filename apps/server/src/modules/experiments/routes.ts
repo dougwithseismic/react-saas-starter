@@ -360,7 +360,7 @@ export function experimentRoutes(
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such experiment"),
           409: errorResponse(
-            "The test has started, so that is locked, or a variant holds an instance of a component deleted for good since",
+            "The test has started, so that is locked, or a variant holds an instance of a component that no longer exists",
           ),
           ...adminErrors,
         },
@@ -399,7 +399,7 @@ export function experimentRoutes(
           ),
           404: errorResponse("No such experiment or variant"),
           409: errorResponse(
-            "The test has started, so variants are locked, or the tree holds an instance of a component deleted for good since",
+            "The test has started, so variants are locked, or the tree holds an instance of a component that no longer exists",
           ),
           ...adminErrors,
         },

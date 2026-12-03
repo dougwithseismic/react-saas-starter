@@ -697,7 +697,7 @@ export function pageRoutes(
             400: errorResponse("The change is not valid"),
             404: errorResponse("No such page"),
             409: errorResponse(
-              "Another page uses that address, or the draft changed since baseUpdatedAt, or it holds an instance of a component deleted for good since (both CONFLICT)",
+              "Another page uses that address, or the draft changed since baseUpdatedAt, or it holds an instance of a component that no longer exists (both CONFLICT)",
             ),
             ...adminErrors,
           },

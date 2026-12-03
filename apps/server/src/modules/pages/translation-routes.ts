@@ -133,7 +133,7 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such translation"),
           409: errorResponse(
-            "The draft changed since `baseUpdatedAt`, or it holds an instance of a component deleted for good since (both code CONFLICT)",
+            "The draft changed since `baseUpdatedAt`, or it holds an instance of a component that no longer exists (both code CONFLICT)",
           ),
           ...adminErrors,
         },

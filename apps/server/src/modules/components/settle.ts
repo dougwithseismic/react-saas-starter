@@ -9,7 +9,8 @@
  * its row is purged (the service's `purge`). A save that brings back an
  * instance of one purged since is refused (an editor tab open since before
  * the purge): its layers are gone, and dropping the instance would drop
- * them from the page too.
+ * them from the page too. One naming a component that never existed (an
+ * agent's mistyped id) is refused the same way; both name the id.
  */
 import { type ComponentData, componentDataSchema } from "@repo/contracts";
 import {
@@ -33,8 +34,15 @@ export function dataOf(value: unknown): ComponentData | null {
 /** The presence tab a save that met a deleted component's instance notes. */
 export const savedTab = "save";
 
-export const componentGoneMessage =
-  "A component on it has been deleted for good since you opened it. Reload to get what's saved, then make your change again.";
+/**
+ * What a save naming components that have no row is told, naming them: each
+ * was deleted for good (purged since an editor tab opened), or never existed
+ * (an agent's mistyped id).
+ */
+export const componentGoneMessage = (ids: readonly string[]) =>
+  ids.length === 1
+    ? `There's no component ${ids[0]}: it was deleted for good, or never existed. Reload to get what's saved and make your change again, or take out its instance.`
+    : `There are no components ${ids.join(", ")}: they were deleted for good, or never existed. Reload to get what's saved and make your change again, or take out their instances.`;
 
 export type SettleOptions = {
   /**
@@ -46,9 +54,10 @@ export type SettleOptions = {
   update?: Iterable<string>;
   /**
    * The user saving content sent from outside (an editor tab, an agent):
-   * an instance of a component that's gone for good is refused with
-   * CONFLICT rather than dropped, and one of a deleted component counts as
-   * their presence on it, which holds off its purge for a week.
+   * an instance of a component with no row (gone for good, or never
+   * there) is refused with CONFLICT, naming it, rather than dropped, and
+   * one of a deleted component counts as their presence on it, which
+   * holds off its purge for a week.
    */
   savedBy?: string;
 };
@@ -120,7 +129,7 @@ export async function settleDeleted<T>(
   const purged = [...ids].filter((id) => !found.some((row) => row.id === id));
   if (savedBy && purged.length > 0)
     throw new HTTPException(409, {
-      message: componentGoneMessage,
+      message: componentGoneMessage(purged),
       cause: { code: "CONFLICT" },
     });
   if (rows.length === 0 && purged.length === 0) return value;

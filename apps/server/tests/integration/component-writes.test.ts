@@ -926,7 +926,28 @@ test("component writes from several places stay consistent", {
       (await refusedSave.json()) as { error: { code: string; message: string } }
     ).error;
     assert.equal(lateError.code, "CONFLICT");
-    assert.match(lateError.message, /deleted for good.*Reload/);
+    assert.equal(
+      lateError.message,
+      `There's no component ${old.id}: it was deleted for good, or never existed. Reload to get what's saved and make your change again, or take out its instance.`,
+    );
+    assert.deepEqual((await storedPage(late.id)).content, before.content);
+    // S4: one that never existed (an agent's mistyped id) is refused the
+    // same way, named, and not told it was there when the tab opened.
+    const madeUp = [crypto.randomUUID(), crypto.randomUUID()];
+    const madeUpError = (
+      (await (
+        await call("PATCH", `/api/admin/pages/${late.id}`, cookie, {
+          content: pair(madeUp[0] as string, madeUp[1] as string),
+        })
+      ).json()) as { error: { code: string; message: string } }
+    ).error;
+    assert.equal(madeUpError.code, "CONFLICT");
+    assert.match(
+      madeUpError.message,
+      /^There are no components \S+, \S+: they were deleted for good, or never existed\./,
+    );
+    for (const id of madeUp) assert.ok(madeUpError.message.includes(id), id);
+    assert.doesNotMatch(madeUpError.message, /since you opened/);
     assert.deepEqual((await storedPage(late.id)).content, before.content);
     await assert.rejects(
       translations.update(adminId, roomy.id, "fr", {
