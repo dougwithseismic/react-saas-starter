@@ -4,7 +4,8 @@
  * and its sample course, signs up an admin and the demo account (Jordan
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
  * organisation's sample data (PRD 56 and 85), the store's sample
- * products (PRD 93) and the community's sample spaces and posts (PRD 102).
+ * products (PRD 93) and the community's sample spaces and posts (PRD 102)
+ * with the community clip's thread, report and held post.
  * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
@@ -42,6 +43,7 @@ import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
+import { stageCommunityClip } from "./demos-stage-community.js";
 import { stageSite } from "./demos-stage-site.js";
 
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -186,6 +188,12 @@ try {
       actorId: ids.admin ?? "",
       actorEmail: demoAccounts.admin.email,
     },
+  });
+  // A thread with replies, a report and a held post, for the community clip.
+  await stageCommunityClip(db, {
+    adminId: ids.admin ?? "",
+    demoId: ids.demo ?? "",
+    now: new Date(),
   });
   await stageSite(db, ids.admin ?? "");
   await stageBusinessClips(db, { adminId: ids.admin ?? "" });

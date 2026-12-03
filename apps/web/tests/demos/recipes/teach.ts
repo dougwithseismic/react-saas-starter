@@ -115,8 +115,10 @@ export const teachRecipes: Recipe[] = [
     as: "admin",
     async run(d) {
       const { page } = d;
+      // Demo staging's question, with its replies and answer
+      // (demos-stage-community.ts).
       const thread = page.getByRole("link", {
-        name: "How to ask a question that gets answered",
+        name: "Can a lesson open a week after someone enrols?",
       });
       await d.open("/community", thread.first());
       await revealed(d);
@@ -132,7 +134,7 @@ export const teachRecipes: Recipe[] = [
       await d.waitFor(
         page.getByRole("heading", {
           level: 1,
-          name: "How to ask a question that gets answered",
+          name: "Can a lesson open a week after someone enrols?",
         }),
       );
       await revealed(d, 600);
@@ -155,6 +157,15 @@ export const teachRecipes: Recipe[] = [
       await d.click(page.getByRole("link", { name: /^Moderation/ }).first());
       await d.waitFor(
         page.getByRole("heading", { level: 1, name: "Moderation" }),
+      );
+      await d.hold(1400);
+      // Both kinds: a reported reply, then a first post held for approval.
+      await d.scrollTo(
+        page.getByRole("heading", { level: 2, name: "Reported" }),
+        "start",
+      );
+      await d.point(
+        page.getByRole("heading", { level: 2, name: "Waiting for approval" }),
       );
       await d.hold(2200);
     },

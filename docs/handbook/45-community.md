@@ -330,6 +330,11 @@ only, since every agent write here is an admin's). See [Agent tools](agent-tools
 - `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
   site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
   `scripts/demos-stage.ts` call it.
+- `apps/server/scripts/demos-stage-community.ts`: the community clip's activity, on demo
+  staging only: a question by the sample people with replies, reactions, a mention and its
+  answer marked; a reply Jordan reported; and a first post held for approval, so the clip's
+  thread and queue aren't empty. The `community` recipe in `apps/web/tests/demos/recipes/teach.ts`
+  opens that question by name.
 - `apps/server/src/modules/pages/routes.ts`: the community hook in the pages API;
   `pages/service.ts`: `checkCommunityBase`, no page at or under the base.
 - `apps/server/src/modules/audit/actions.ts`: the `community.*` audit rules.
