@@ -82,8 +82,9 @@ export const siteBlockNames = [
   "ProductGrid",
   "ProductDetails",
   "CategoryList",
-  // The glossary (PRD 96)
+  // The glossary (PRD 96), and its term of the day (part B)
   "Glossary",
+  "TermOfTheDay",
   // Courses (PRD 99, part A)
   "CourseHero",
   "CourseOutcomes",

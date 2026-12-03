@@ -743,10 +743,10 @@ const featureCopy: Record<string, FeatureCopy> = {
       "Define the words you use, and link every mention to its definition.",
     pages: [],
     points: [
-      "An A–Z glossary with search, and a page for every term.",
-      "Mentions across answers, docs and pages link to their term.",
-      "A definition card on hover, tap or keyboard focus.",
-      "Terms an agent drafts, and the ones visitors searched for.",
+      "An A–Z glossary with search, and a page for every term, in every language you offer.",
+      "Mentions across answers, docs and pages link to their term, with a definition card.",
+      "Import terms from a CSV, Framer or Webflow, with a preview before anything is saved.",
+      "A Term of the day block, and a definition card partners embed on their own sites.",
     ],
     steps: [
       {

@@ -1,6 +1,6 @@
 ---
 title: Glossary
-summary: A page per term at /glossary/<slug>, an A–Z index with search, and the first mention of each term linked across answers, docs and site pages, rendered on the server, with a definition card on hover, tap and focus.
+summary: A page per term at /glossary/<slug>, an A–Z index with search, and the first mention of each term linked across answers, docs and site pages, rendered on the server, with a definition card on hover, tap and focus. Terms translate into the site's other languages, import from CSV, Framer or Webflow, and show as a Term of the day or an embed on partners' sites.
 area: Product
 order: 39
 ---
@@ -20,9 +20,8 @@ own.
 The point of it is the linking. The first mention of each published term, or one of its
 aliases, links to its page wherever the site's words are: answers, other terms' explanations,
 public docs, and site pages' Text blocks and articles. The links are in the server's HTML.
-Translations into the site's other languages link nothing yet: the terms are written in its
-default language. A
-link has a dotted underline; hovering it, tapping it (the first tap opens the card, a second
+A page in another of the site's languages links the terms translated into that language, to
+their pages in it (part B). A link has a dotted underline; hovering it, tapping it (the first tap opens the card, a second
 follows the link) or tabbing to it opens a card with the short definition and "Read the full
 definition",
 which stays in the viewport, never covers the link and shifts nothing. Esc closes it.
@@ -37,6 +36,18 @@ what at least three different visitors searched the glossary for and didn't find
 
 The site template ships 20 terms across four topics, written against this handbook.
 
+**Part B** adds four things:
+
+- **Translations**, following [PRD 60's answers](answers): a term published in French
+  reads at `/fr/glossary/<slug>`, the French index at `/fr/glossary` lists the terms translated
+  into French, and everything on those pages (mentions, related terms, the pager, topics,
+  answers) links within French. hreflang, the sitemap and the llms files list every language.
+- **Import** from a CSV, or a Framer or Webflow CMS export, with a preview of what each row
+  would do before anything is saved, and **Export CSV** back out.
+- The **Term of the day** block.
+- An **embed** for partners: an `<iframe>` snippet that shows a term's definition card on
+  their site, linking back.
+
 ## How it works
 
 **Data** (`packages/db/src/schema/glossary.ts`, migration `0069_glossary.sql`, which also
@@ -49,6 +60,8 @@ indexes every foreign key the tables are read by and `glossary_terms.status`):
 | `glossary_term_topics` | Which answer topics a term is filed under, in order |
 | `glossary_related_terms`, `glossary_related_answers` | The related terms and answers picked in the editor, in order |
 | `glossary_redirects` | A published term's old address, pointing at the term |
+| `glossary_term_translations` | A term's translation into one language (part B, migration `0096_glossary-translations.sql`): the draft's name, aliases, short definition and body; `published` (the live words, JSON) and `published_at`; `source` (the original's words when it was last translated, for "Original changed"); `agent_drafted_at`. Keyed by term and language, deleted with the term |
+| `glossary_translation_names` | One row per name and alias a translation claims, keyed by language and `termKey`, so a name is unique within each language |
 
 The same migration adds `term_links` (on by default) and `term_link_skips` to `answers`.
 A site page keeps its switches on the Craft ROOT node's props (`termLinks`, `termLinkSkips`),
@@ -59,32 +72,42 @@ minute on success):
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/glossary-links` | Every published term as the linker reads it (id, slug, name, aliases, short definition, `autoLink`), A–Z, for the editors. Public pages never load it: each comes with the terms it mentions |
-| `GET /api/glossary?q=&topic=` | Published terms A–Z as cards, topics with counts, the total |
-| `GET /api/glossary/{slug}` | A published term with everything its page shows, and its neighbours A–Z |
+| `GET /api/glossary-links?language=` | Every published term as the linker reads it (id, slug, name, aliases, short definition, `autoLink`), A–Z, for the editors. Public pages never load it: each comes with the terms it mentions |
+| `GET /api/glossary?q=&topic=&language=` | Published terms A–Z as cards, topics with counts, the total, and `alternates` (every language with a translated term) |
+| `GET /api/glossary/{slug}?language=` | A published term with everything its page shows, its neighbours A–Z, and `alternates` (every language it's published in) |
+| `GET /api/glossary-today?topic=` | Term of the day (part B), cached 5 minutes |
+| `GET /api/embed/glossary/{slug}?theme=dark` | A published term's embeddable card as HTML (part B, below) |
+
+With `language`, the three reads answer in that language (part B): the terms translated into
+it, in its words, with links within it. A language the site doesn't offer, or one the term (or
+any term, for the index) isn't published in, is a 404; a code that isn't a language at all is a
+404 too.
 
 A draft's address is a 404. Search (`searchGlossary` in contracts, shared with the index's search as
 you type) needs every word somewhere in the names, aliases or short definition, and ranks names
 that start with the search first, then names and aliases containing it, then the rest, each A–Z.
 
 The published terms and their matcher are built once and cached in the server for 30 seconds
-(`linkerCached`), and forgotten on any change visitors see. Every page read uses that one
-matcher.
+(`linkerCached`), one per language, and forgotten on any change visitors see. Every page read
+uses that one matcher.
 
 **Terms with the page.** A public page's response carries `terms`: only the published terms
 its text mentions or links to by hand (`termsMentioned` in contracts, run by
 `glossary.termsFor`). The site page (`/api/pages`, its tests' variants and audiences' content
 included, none while it's locked), a preview, an answer, a doc and a term page all have it, so
 the server's HTML and the first client render link the same mentions without shipping the
-whole glossary. Translations (`isTranslation`, or a page served under a language prefix) get
-none.
+whole glossary. A translation (`isTranslation`, or a page served under a language prefix)
+gets the terms translated into its language, each with `language` set, so its links go to
+`/<code>/glossary/<slug>`.
 
 **Admin** (`/api/admin/glossary`) is behind `requireAdmin`: admins write, viewers read, anyone
 else gets a 403. Every write has an audit rule (`glossary.created`, `.updated`, `.published`,
 `.unpublished`, `.deleted`, `.revision_published`, `.revision_discarded`), and a slug change on a
 published term is also recorded as `glossary.renamed`. Routes: list (`?q=&status=&show=&letter=`),
 `missing`, create, get, `results`, `PATCH`, `publish` (optional `baseUpdatedAt`), `unpublish`,
-`revision/publish`, `DELETE revision` and `DELETE`.
+`revision/publish`, `DELETE revision` and `DELETE`. Part B adds the translation routes,
+`import/preview`, `import` (audited `glossary.imported`, with counts only) and `export.csv`,
+below.
 
 - **Names are unique ignoring case.** Saving claims every name and alias in `glossary_names`
   in the same transaction. A clash is a 409 with the code `NAME_TAKEN` whose message names the
@@ -113,6 +136,88 @@ published term is also recorded as `glossary.renamed`. Routes: list (`?q=&status
   or a phone number. `list_glossary_terms` marks the list as visitors' input, and the
   copyable "Draft with an agent" prompt quotes a search as a JSON string to treat as data.
 
+**Translations (part B)** live in `apps/server/src/modules/glossary/translations.ts`, inside
+the glossary service, with their routes in `translation-routes.ts` under
+`/api/admin/glossary/{termId}/translations`: list, create (`{language}`, a copy of the
+original), get, `PATCH` (`name`, `aliases`, `shortDefinition`, `body`, `upToDate`,
+`baseUpdatedAt`), `publish` (optional `baseUpdatedAt`), `unpublish` and `DELETE`. All are behind
+`requireAdmin`, and each write is audited (`glossary.translation_created`, `_updated`,
+`_published`, `_unpublished`, `_deleted`, with the term as the target).
+
+- Only a language the site offers (Site settings → Languages) can be started.
+- A translation's names and aliases are claimed in `glossary_translation_names`, draft and live
+  both, so no two terms share a name within a language; a clash is a 409 `NAME_TAKEN` naming the
+  owner. A name may repeat another language's.
+- **Publishing** needs the term itself published, a name and a short definition, no alias that
+  repeats the name, and words that differ from the original. It's refused for an agent's draft
+  unless it carries the `baseUpdatedAt` the editor showed.
+- `source` keeps the original's words as they were translated; `outdated` lists the fields the
+  original changed since, until **Mark as up to date** (`upToDate`).
+- Publishing, unpublishing or deleting a translation forgets the cached linkers. A translated
+  term disappears with its original: unpublishing the term takes every translation off.
+- A translated page's related terms, mentions and A–Z neighbours are the terms translated into
+  its language; its answers are those with a translation published in it, in their words. Its
+  topics, author and next step are the original's.
+
+In Admin → Glossary, a term's editor ends with a Languages panel: one row per language the
+site offers, with the translation's status, "Original changed" when the original's name,
+aliases, short definition or explanation changed since it was translated, and an Agent badge
+for an agent's draft. Translate starts a draft and opens it at
+`/admin/glossary/<termId>/translations/<language>`: a full-window editor with the original
+folded above each field and a preview of the page in that language. The draft saves itself; a
+name or alias another term's translation already has in that language is refused on that
+field. Publish sends the version on screen, so an agent's later save isn't published unseen. The
+editor also gives the prompt and connection command for an agent to translate through
+`get_glossary_term_text` and `save_glossary_term_translation`. Read-only accounts see the editor
+without its save, publish or delete actions.
+
+**Import and export (part B).** Admins import terms from Admin → Glossary → Import
+(`/admin/glossary/import?source=csv|framer|webflow`). The file is read in the browser (up to
+2 MB and 2,000 rows; the server's body limit answers a larger request with a 413) and previewed
+first (`POST /api/admin/glossary/import/preview`): each row is shown as Add, Update, Unchanged
+or Skip, with a reason, up to 500 rows listed and the rest counted. Nothing is written until
+"Import N terms" (`POST /api/admin/glossary/import`), which plans the file again in one
+transaction.
+
+- Rows match an existing term by slug, then by name or alias. An update changes only the
+  columns the file has (a blank cell leaves a field alone) and keeps the term's address and
+  status; a live term must still pass the publish checks.
+- New terms are drafts unless "Publish new terms" is ticked, and then only those ready to
+  publish go live. Webflow's Archived rows are left out and its Drafts stay drafts.
+- Rich text from Framer or Webflow is converted to Markdown by the course import's converter
+  (`htmlToMarkdown`), never stored as HTML. Links go through the same unsafe-link check as the
+  editor.
+- Aliases split on `;`, `|` or new lines, and on commas only when none of those appear.
+- Name clashes, repeated rows, unsafe links and old redirected addresses are skipped with a
+  reason. Re-importing the same file changes nothing.
+- **Export CSV** on the list (`GET /api/admin/glossary/export.csv`) downloads every term (Name,
+  Slug, Aliases, Short definition, Body, Topics, Status). A cell that starts with `=`, `+`, `-`
+  or `@` gets a leading `'`, so spreadsheets don't run it, and the import strips it again, so
+  the file imports back unchanged.
+
+The parsing and limits are pure, in `packages/contracts/src/glossary-import.ts`; the plan and
+apply are in `modules/glossary/imports.ts` and `import-routes.ts`. Nothing logs a row.
+
+**Term of the day and the embed (part B).** The `TermOfTheDay` block shows one published term
+a day. It is picked by `termOfTheDay` in `packages/contracts/src/glossary-today.ts`: each term
+gets a fixed shuffled position from a stable hash of its id, and the term shown is the day
+number since 1970 mod the count, so every term shows once before any repeats. The day turns
+over at midnight in the site's time zone (UTC if unset or unknown). An optional topic limits the
+pick to that topic's terms. The server works it out at `GET /api/glossary-today?topic=`
+(public, cached 5 minutes), so the server's HTML and the browser agree. For visitors the block
+draws nothing when there's no term; in the editor it says why.
+
+Partners embed a published term with the term editor's **Embed** button, which gives a
+copyable `<iframe>` snippet for `GET /api/embed/glossary/{slug}`: a self-contained card with no
+script and inline CSS (`?theme=dark` for dark sites), linking back to the term page. An iframe
+rather than a script tag: nothing of ours runs on the partner's page, nothing of theirs can
+reach our app or a visitor's session, and it works under a strict Content Security Policy. That
+route is the only address other origins may frame (`frame-ancestors *`, no X-Frame-Options,
+`Cross-Origin-Resource-Policy: cross-origin`, `isGlossaryEmbed` in `modules/glossary/embed.ts`);
+everything else keeps `SAMEORIGIN`. The card's own CSP allows no script, form or base URL. It is
+rate-limited to 120 requests a minute per address, cached 5 minutes, marked `noindex`, and a
+404 for a draft or an unknown slug, so unpublishing a term removes its embed within the cache.
+
 **The linker** is pure and lives in `packages/contracts/src/glossary.ts`, so the server and
 the browser make the same links:
 
@@ -133,8 +238,10 @@ the browser make the same links:
 - `parseMarkdown` parses Markdown the way the site renders it (GitHub's extensions), and
   `linkTermsInMarkdown` links that tree, never inside headings, links, images, code, raw HTML
   or definitions, nor a docs `::video` line. A link someone wrote to `/glossary/<slug>`, inline
-  or by reference, counts as that term's mention. The server, the renderer and the page plan
-  read the same walk.
+  or by reference, counts as that term's mention, and so does one to its translation at
+  `/<code>/glossary/<slug>` (`glossarySlugOf`). A term with `language` links to its page in that
+  language (`glossaryTermPath(slug, language)`). The server, the renderer and the page plan read
+  the same walk.
 - `pageTermPlan(nodes, matcher, settings)` decides, for a Craft page, which Text block and
   which article gets which term, in reading order, body text only (headings, buttons and links
   are never linked). A Text with formatting (`format: "markdown"`, PRD 97 part B) isn't linked:
@@ -175,11 +282,15 @@ has skips but no switch.
 contracts. The index is a `DefinedTermSet` listing its terms; a term page has a `DefinedTerm`
 (in the set), a `BreadcrumbList` and a `FAQPage` with "What is <term>?" answered by the short
 definition. A search (`?q=`) is marked `noindex`. A missing term throws `notFound()`, so the
-response is a 404.
+response is a 404. A translation's head has its own canonical, `og:locale`, an hreflang link per
+language (with `x-default` on the original) and JSON-LD at its addresses with `inLanguage`. The
+routes are `/$lang/glossary` and `/$lang/glossary/$slug`, which match only a language code, so
+any other address falls through to the site's pages.
 
 **SEO sources.** `glossarySource` (`apps/server/src/modules/glossary/seo.ts`) lists `/glossary`
 and every published term for the sitemap, `llms.txt`, `llms-full.txt` (the term's text from
-`glossaryText`), share cards and the site's search.
+`glossaryText`), share cards and the site's search. Each language's index and each published
+translation is an entry of its own, every language listing the others for hreflang.
 
 **Blocks and links in the site editor.** The `Glossary` block (`block.tsx`) shows a few terms as
 cards (the latest, one topic's, or picked) with a link to `/glossary`, or every term A–Z in two
@@ -193,6 +304,16 @@ whose link box lists published terms by name or alias (`termLinks` in
 or inserts the term's name, as `[words](/glossary/<slug>)`. A link field's **A glossary term** kind points a button
 or link at a term.
 
+The blocks, for the block reference:
+
+- `Glossary`: a few terms as cards, or every term A–Z; props kicker, title, show (cards or
+  list), pick (latest, topic or picked), topic, count, terms and link.
+- `TermOfTheDay` (part B, `today-block.tsx`): the day's glossary term as a card linking to its
+  page; props kicker, title, topic (blank for every term), link label; shows nothing to visitors
+  when no published term matches.
+
+Both read the default language: on a translated page they show the original terms.
+
 **Agents** (`apps/server/src/modules/agent-tools/glossary-tools.ts`):
 
 | Tool | Does |
@@ -201,6 +322,8 @@ or link at a term.
 | `get_glossary_term` | One term, draft or published, by id or address, with its body, topics, sources, staleness, any waiting revision and the `updatedAt` to send back. Read only |
 | `draft_glossary_term` | Creates a draft term, or redrafts one given its id and `updatedAt`, with the same clash rules as the editor and the link guard (`refusedLinks`). On a published term it stores `agent_revision` and leaves the live term alone; one revision waits at a time. Never publishes. Off by default like every write tool |
 | `find_missing_terms` | Phrases the published pages, answers, terms and docs use that no term defines (`missing.ts`): acronyms, capitalised names and repeated two- or three-word phrases, minus stopwords and every existing name and alias, each with counts, where it appears and an example sentence. Read only |
+| `get_glossary_term_text` | A term's name, aliases, short definition and explanation for translating into one of the site's languages (part B), by id or address (a translated address works), with the translation's words, `outdated` fields and the `baseUpdatedAt` to send back. Read only |
+| `save_glossary_term_translation` | Saves translated fields into the language's draft, starting it if there's none. Refused when a field's links or images differ from the original's, an in-page anchor misses a translated heading, a name is another term's in that language, or the draft changed since the read (CONFLICT). Never publishes. Off by default |
 
 **The template's terms** (`packages/contracts/src/site-template/glossary.ts`) install with the
 template and with `scripts/site-reset.ts`, in one transaction: a term is left out when its
@@ -224,16 +347,22 @@ this address; rename or delete this page."
 | Path | Holds |
 | --- | --- |
 | `packages/contracts/src/glossary.ts` | Limits, schemas, `termKey`, letters, search, word counts, clash messages, `glossaryPublishIssues`, JSON-LD builders, the linker and the page plan |
+| `packages/contracts/src/glossary-translations.ts`, `glossary-import.ts`, `glossary-today.ts` | Part B: translation schemas, outdated and publish checks; the import's parser, columns and limits; Term of the day |
 | `packages/contracts/src/site-template/glossary.ts` | The template's 20 terms and their topics |
-| `packages/db/src/schema/glossary.ts` | The six tables |
+| `packages/db/src/schema/glossary.ts` | The eight tables |
 | `apps/server/src/modules/glossary/service.ts` | Reads, writes, clashes, redirects, results, missing searches, agent drafts and the template install |
 | `apps/server/src/modules/glossary/routes.ts` | Public and admin routes |
+| `apps/server/src/modules/glossary/translations.ts`, `translation-routes.ts` | Translations and their admin routes |
+| `apps/server/src/modules/glossary/imports.ts`, `import-routes.ts` | The import's plan and apply, and the export |
+| `apps/server/src/modules/glossary/embed.ts` | The embed card and its framing headers |
 | `apps/server/src/modules/glossary/seo.ts`, `sources.ts`, `missing.ts` | The SEO source; the pages and docs results read; the missing-terms heuristic |
-| `apps/server/src/modules/agent-tools/glossary-tools.ts` | The four agent tools |
-| `apps/web/src/features/glossary/` | The index and term pages, head tags, the linker plumbing and card (`links.tsx`, `page-plan.tsx`), the Glossary block, `TermSelect` |
-| `apps/web/src/features/glossary/admin/` | The list, editor, autosave, aliases and pickers, the off switches and the agent prompts |
+| `apps/server/src/modules/agent-tools/glossary-tools.ts` | The six agent tools |
+| `apps/web/src/features/glossary/` | The index and term pages (both languages; `paths.ts` builds their links), head tags, the linker plumbing and card (`links.tsx`, `page-plan.tsx`), the Glossary and Term of the day blocks, `TermSelect` |
+| `apps/web/src/features/glossary/admin/` | The list, editor, autosave, aliases and pickers, the off switches, the agent prompts, the Languages panel and translation editor, the import and the Embed button |
 | `apps/server/tests/unit/glossary.test.ts`, `apps/server/tests/integration/glossary.test.ts` | The linker (with its speed guard), search, clashes, structured data, the template and the missing heuristic; roles, clashes, redirects, the terms each page carries, the reserved address, missing searches, SEO sources, agent tools and audit against a database |
+| `apps/server/tests/integration/glossary-translations.test.ts`, `glossary-import.test.ts`, `glossary-embed.test.ts`; `apps/server/tests/unit/glossary-import.test.ts`, `glossary-today.test.ts` | Part B against a database: translations (roles, clashes per language, publishing rules, public reads, linking within a language, sitemap, agent tools, audit); the import's preview, apply, limits and refusals; Term of the day and the embed's headers, 404s and rate limit |
 | `apps/web/tests/e2e/glossary.spec.ts` | The index, a term page, the card on hover, tap and keyboard, the editor and an answer with links, on desktop and phone, with public pages never loading every term; `hydration.spec.ts` serves each page its terms; `page-folders.spec.ts` checks the reserved address in Admin → Pages |
+| `apps/web/tests/e2e/glossary-languages.spec.ts`, `glossary-translations-admin.spec.ts`, `glossary-import.spec.ts`, `glossary-today-embed.spec.ts` | Part B: a translated term and index, the translation editor, the import and the Term of the day block with the Embed button |
 
 ## Change it
 
@@ -267,11 +396,28 @@ Turn off **Link automatically** in its editor. Use it for terms that are also ev
 3. Copy the prompt under Draft with an agent (or Refresh with an agent on a stale term). Its
    drafts and revisions wait for you to publish.
 
+### Translate a term
+
+1. Add the language in Admin → Site settings → Languages.
+2. Open the term in Admin → Glossary and choose Translate on its row in the Languages panel.
+3. Translate the name, aliases, short definition and explanation; keep every link's address as
+   it is. Publish once the term itself is published.
+
+Or turn on `save_glossary_term_translation` in Admin → Agents and copy the editor's agent
+prompt; the agent's draft waits for you to review and publish.
+
+### Import terms from another site
+
+1. Export the collection as CSV from Framer or Webflow, or make a CSV with a Name column (and
+   any of Slug, Aliases, Short definition, Body, Topics, Status).
+2. Admin → Glossary → Import, pick the source and the file, and read the preview's reasons.
+3. Choose Import. Running it again changes nothing.
+
 ### Link terms in a new renderer
 
-1. Have its API response carry `terms` from `glossary.termsFor(...)` (none for a
-   translation), and render inside `<GlossaryTerms terms={data.terms}>`. In an editor, give it
-   `"all"` instead.
+1. Have its API response carry `terms` from `glossary.termsFor(content, language)` (the
+   translation's language, or `null` for the original), and render inside
+   `<GlossaryTerms terms={data.terms}>`. In an editor, give it `"all"` instead.
 2. If it renders Markdown, pass `termLinks={useMarkdownTermLinks()}` to `AnswerMarkdown`.
 3. If it renders Craft content, render inside `TermPlanProvider` and read the block's terms
    from `useTermPlan`.
@@ -287,11 +433,16 @@ Turn off **Link automatically** in its editor. Use it for terms that are also ev
   agent reads them.
 - Never link inside headings, links, buttons, code or form fields, or a term on its own page.
   At most 10 automatic links a page, first mention only.
-- Names and aliases are unique ignoring case through `glossary_names`; don't check uniqueness
-  in application code alone.
+- Names and aliases are unique ignoring case through `glossary_names`, and within each language
+  through `glossary_translation_names`; don't check uniqueness in application code alone.
+- A translated page links only terms translated into its language, never the original's pages.
+- Only `/api/embed/glossary/{slug}` may be framed by other origins, and it never runs script.
+  Every other address keeps `SAMEORIGIN`.
+- An import is untrusted: keep its size and row limits, convert CMS HTML to Markdown, never
+  store it raw, and keep exported formula cells defused.
 - Admin routes check `role` on the server, and every admin write needs an audit rule.
-- Agents never publish. `draft_glossary_term` writes drafts and revisions only, through the
-  link guard.
+- Agents never publish. `draft_glossary_term` and `save_glossary_term_translation` write
+  drafts and revisions only, through the link guard.
 - The template install and the site patch never overwrite a term, name or redirect that exists.
 - Nothing else may live at `/glossary` or under it.
 
@@ -302,13 +453,14 @@ pnpm --filter @repo/server exec tsx --test tests/unit/glossary.test.ts
 ```
 
 ```bash
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/glossary.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/glossary.test.ts tests/integration/glossary-translations.test.ts tests/integration/glossary-import.test.ts tests/integration/glossary-embed.test.ts
 ```
 
 ```bash
 cd apps/web && npx vitest run tests/glossary.test.tsx
-cd apps/web && npx playwright test tests/e2e/glossary.spec.ts tests/e2e/hydration.spec.ts
+cd apps/web && npx playwright test tests/e2e/glossary.spec.ts tests/e2e/hydration.spec.ts tests/e2e/glossary-languages.spec.ts tests/e2e/glossary-translations-admin.spec.ts tests/e2e/glossary-import.spec.ts tests/e2e/glossary-today-embed.spec.ts
 ```
 
 Then open `/glossary`, search for "mrr", open a term, and hover a dotted link on an answer.
-In Admin → Glossary, edit a term and watch the preview and the word count.
+In Admin → Glossary, edit a term and watch the preview and the word count. With French added
+under Site settings → Languages, translate a term, publish it and open `/fr/glossary`.

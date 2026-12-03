@@ -82,7 +82,7 @@ function emptyReason(total: number, props: GlossaryBlockProps) {
 
 function GlossaryBlockView(props: GlossaryBlockProps) {
   const editing = useEditing();
-  const { data, isPending, isError } = useQuery(glossaryIndexOptions({}));
+  const { data, isPending, isError } = useQuery(glossaryIndexOptions());
   const all = data?.terms ?? [];
   const terms = blockTerms(all, props);
   // Loading, failed or empty, visitors see no section at all.

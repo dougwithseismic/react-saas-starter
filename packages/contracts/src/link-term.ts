@@ -13,12 +13,16 @@ export const linkTermSchema = z.object({
   shortDefinition: z.string(),
   // Off for terms that are also everyday words: only Term links show them.
   autoLink: z.boolean(),
+  // A translation's language (part B): its words are the translation's and
+  // its links go to /<language>/glossary/<slug>. None for the original.
+  language: z.string().optional(),
 });
 export type LinkTerm = z.infer<typeof linkTermSchema>;
 
 /**
- * Whether a page is a translation, by the languages it lists. Term links
- * wait for translated terms (PRD 96, part B), so a translation has none.
+ * Whether a page is a translation, by the languages it lists. A
+ * translation links the terms translated into its language (PRD 96,
+ * part B), never the original's.
  */
 export const isTranslation = (page: {
   language?: string;

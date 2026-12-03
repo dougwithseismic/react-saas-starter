@@ -7,6 +7,7 @@ import {
   glossaryIndexSchema,
   glossaryLinksSchema,
   glossaryTermPageSchema,
+  glossaryTodaySchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -21,28 +22,65 @@ export const glossaryLinksOptions = queryOptions({
   staleTime: 60_000,
 });
 
-export const glossaryIndexOptions = (search: { q?: string; topic?: string }) =>
+/**
+ * The whole index, or with a language the terms translated into it (part
+ * B): a 404 when there are none. Search and topics filter it in the page.
+ */
+export const glossaryIndexOptions = (language?: string | null) =>
   queryOptions({
-    queryKey: [...glossaryKey, "index", search.q ?? "", search.topic ?? ""],
+    queryKey: [...glossaryKey, "index", language ?? ""],
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams();
-      if (search.q) params.set("q", search.q);
-      if (search.topic) params.set("topic", search.topic);
-      const query = params.size ? `?${params}` : "";
+      const query = language ? `?${new URLSearchParams({ language })}` : "";
       return api(`/api/glossary${query}`, glossaryIndexSchema, signal);
     },
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
 
-export const glossaryTermOptions = (slug: string) =>
+/** A term, or with a language its published translation: a 404 when none. */
+export const glossaryTermOptions = (slug: string, language?: string | null) =>
   queryOptions({
-    queryKey: [...glossaryKey, "term", slug],
-    queryFn: ({ signal }) =>
-      api(
-        `/api/glossary/${encodeURIComponent(slug)}`,
+    queryKey: [...glossaryKey, "term", slug, language ?? ""],
+    queryFn: ({ signal }) => {
+      const query = language ? `?${new URLSearchParams({ language })}` : "";
+      return api(
+        `/api/glossary/${encodeURIComponent(slug)}${query}`,
         glossaryTermPageSchema,
         signal,
-      ),
+      );
+    },
     staleTime: 60_000,
   });
+
+/**
+ * Term of the day (part B), picked on the server in the site's time zone,
+ * so the server's HTML and hydration show the same term. `topic` is a
+ * topic's address; blank is every term.
+ */
+export const glossaryTodayOptions = (topic = "") => {
+  const wanted = topic.trim();
+  return queryOptions({
+    queryKey: [...glossaryKey, "today", wanted],
+    queryFn: ({ signal }) => {
+      const query = wanted ? `?${new URLSearchParams({ topic: wanted })}` : "";
+      return api(`/api/glossary-today${query}`, glossaryTodaySchema, signal);
+    },
+    staleTime: 5 * 60_000,
+  });
+};
+
+/** The topics a page's Term of the day blocks ask for, once each. */
+export function todayTopicsIn(content: unknown): string[] {
+  if (!content || typeof content !== "object") return [];
+  const topics = new Set<string>();
+  for (const node of Object.values(content as Record<string, unknown>)) {
+    const block = node as {
+      type?: { resolvedName?: string };
+      props?: { topic?: unknown };
+    } | null;
+    if (block?.type?.resolvedName !== "TermOfTheDay") continue;
+    const topic = block.props?.topic;
+    topics.add(typeof topic === "string" ? topic.trim() : "");
+  }
+  return [...topics];
+}

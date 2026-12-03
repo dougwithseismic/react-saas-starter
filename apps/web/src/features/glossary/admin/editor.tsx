@@ -52,14 +52,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Monitor, Smartphone } from "lucide-react";
-import {
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
@@ -71,6 +64,7 @@ import {
   adminAuthorsOptions,
   adminTopicsOptions,
 } from "../../answers/admin/queries";
+import { stayInEditor } from "../../answers/admin/translation-parts";
 import { answerOptions } from "../../answers/queries";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
@@ -78,6 +72,7 @@ import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
 import { type TermDraft, useTermDraft } from "./draft";
+import { EmbedTerm } from "./embed";
 import {
   AliasesField,
   DefinitionCount,
@@ -92,6 +87,7 @@ import {
   termPath,
 } from "./queries";
 import { TermLinkSettings } from "./term-links";
+import { TermLanguages } from "./translations";
 import { RefreshTermWithAgent } from "./with-agent";
 
 const NO_AUTHOR = "none";
@@ -207,13 +203,6 @@ function withRevision(draft: TermDraft, term: AdminGlossaryTerm): TermDraft {
     topicIds: revision.topicIds,
     sources: revision.sources,
   };
-}
-
-/** Links in the preview don't leave the editor; anchors still scroll. */
-function stayInEditor(event: MouseEvent) {
-  const link = (event.target as Element).closest("a");
-  if (link && !link.getAttribute("href")?.startsWith("#"))
-    event.preventDefault();
 }
 
 function Fields({
@@ -687,6 +676,7 @@ function Editor({
                   </a>
                 </Button>
               )}
+              <EmbedTerm term={term} published={live} />
               {live ? (
                 <>
                   <Button
@@ -786,6 +776,10 @@ function Editor({
               terms={terms}
               answers={answers}
             />
+            {/* Its translations (part B), each in its own editor. */}
+            <div className="px-2.5">
+              <TermLanguages term={term} />
+            </div>
             <div className="border-border border-t px-5 py-4">
               <ConfirmAction
                 title={`Delete "${draft.name || "this term"}"?`}

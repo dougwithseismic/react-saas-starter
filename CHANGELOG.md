@@ -2,6 +2,35 @@
 
 ## 2026-12-03
 
+### Your glossary in every language, imported from your old site, and on your partners' sites (PRD 96, part B) · New
+- A term's editor in Admin → Glossary ends with a **Languages** panel, one row per language your
+  site offers. **Translate** opens a full-window editor with the original above each field and
+  a preview of the page in that language. It saves as you type, and **Publish** puts it at
+  `/fr/glossary/<term>`. `/fr/glossary` lists every term you've translated into French.
+- On a translated page, mentions of other terms link to their translations, and related terms,
+  the previous and next terms and related answers stay in that language. Translated answers,
+  docs and pages link terms in their language too.
+- Search engines are told about each language a term is in, and the sitemap and llms files list
+  every translation. A row says **Original changed** when you edit the original after
+  translating it, until you choose **Mark as up to date**.
+- Each name belongs to one term per language, so two French translations can't share a name.
+  Agents can read a term and save a translation as a draft for you to publish.
+- **Admin → Glossary → Import** brings terms over from a CSV, or a Framer or Webflow CMS
+  export. Before anything is saved, the preview shows every row as Add, Update, Unchanged or
+  Skip, and why it's skipped. Rich text comes over as formatted text, new terms arrive as drafts
+  unless you tick **Publish new terms**, and importing the same file again changes nothing. A
+  file can be up to 2 MB and 2,000 terms.
+- **Export CSV** downloads every term in the same columns, ready to edit and import back.
+- The **Term of the day** block shows one term a day as a card that leads to its page. Everyone
+  sees the same term that day, the day turns at midnight in your site's time zone, and every
+  term takes its turn before any repeats.
+- **Embed** in a term's editor gives partners a snippet that shows its definition card on their
+  site, linking back to you. It's an `<iframe>` with no script, so nothing of yours runs on
+  their page and nothing of theirs can reach your site. Only published terms can be embedded,
+  and only that card can be shown inside another site.
+- Try it: in Admin → Site settings → Languages add French, open a term in Admin → Glossary,
+  choose Translate under Languages, then Publish and open `/fr/glossary`.
+
 ### Renaming a page no longer lets you save over someone else's edit · Fixed
 - If an agent or another tab saved the page while you had it open, changing its title, address,
   description, sharing or custom code now says the page changed elsewhere and offers Reload, as

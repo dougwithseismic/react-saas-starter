@@ -189,9 +189,10 @@ export function pageRoutes(
     // Whether the request carries a reader's own cookies (free reads, an
     // address given), so a locked page's answer is theirs alone.
     reader?: (c: Context<AppEnv>) => boolean;
-    // The glossary terms a page in the site's own language mentions or
-    // links (PRD 96), for its term links and their cards.
-    terms?: (site: SitePage) => Promise<LinkTerm[]>;
+    // The glossary terms a page mentions or links (PRD 96), for its term
+    // links and their cards; a translation's are those translated into its
+    // language (part B).
+    terms?: (site: SitePage, language: string | null) => Promise<LinkTerm[]>;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -365,9 +366,9 @@ export function pageRoutes(
                     : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
-            // A translation links no terms yet: the terms are in the
-            // site's own language.
-            terms && !at.language && !page.locked ? terms(page) : undefined,
+            // A translation links the terms translated into its language
+            // (PRD 96, part B).
+            terms && !page.locked ? terms(page, at.language) : undefined,
           ]);
           // Members-only content (PRD 94): a signed-in visitor's answer is
           // theirs alone, as is one with a free read or an address given

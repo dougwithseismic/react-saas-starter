@@ -40,6 +40,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { analytics } from "../../lib/analytics";
+import { termLink } from "./paths";
 import { glossaryLinksOptions } from "./queries";
 import "./links.css";
 
@@ -338,8 +339,7 @@ export function TermLink({
               )
             ) : (
               <Link
-                to="/glossary/$slug"
-                params={{ slug: term.slug }}
+                {...termLink(term.slug, term.language)}
                 className="term-card-more"
                 // The term link itself goes there for keyboards.
                 tabIndex={-1}
@@ -381,8 +381,8 @@ export function TermLink({
         ref={(element) => {
           linkRef.current = element;
         }}
-        to="/glossary/$slug"
-        params={{ slug: term.slug }}
+        // On a translated page, the term's translation (part B).
+        {...termLink(term.slug, term.language)}
         className="term-link"
         data-term={term.slug}
         aria-describedby={open ? id : undefined}
@@ -533,7 +533,8 @@ export function MarkdownTermLink({
   const options = useContext(MarkdownTermContext);
   const slug = glossarySlugOf(href);
   const term = slug ? options?.matcher.bySlug.get(slug) : undefined;
-  if (!term || href !== glossaryTermPath(term.slug)) return <>{fallback}</>;
+  if (!term || href !== glossaryTermPath(term.slug, term.language))
+    return <>{fallback}</>;
   const onSkip = options?.onSkip;
   return (
     <TermLink

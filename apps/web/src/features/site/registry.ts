@@ -8,6 +8,7 @@ import { AnswerCards } from "../answers/block";
 import { communityBlocks } from "../community";
 import { courseBlocks } from "../courses/blocks";
 import { GlossaryBlock } from "../glossary/block";
+import { TermOfTheDay } from "../glossary/today-block";
 import { membersBlocks } from "../members";
 import { newsletterBlocks } from "../newsletter/blocks";
 import { storeBlocks } from "../store/blocks";
@@ -72,8 +73,9 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   Maintenance: Maintenance as UserComponent<never>,
   // The store's catalogue (PRD 93, part A)
   ...storeBlocks,
-  // The glossary (PRD 96)
+  // The glossary (PRD 96), and its term of the day (part B)
   Glossary: GlossaryBlock as UserComponent<never>,
+  TermOfTheDay: TermOfTheDay as UserComponent<never>,
   // Courses (PRD 99, part A)
   ...courseBlocks,
   // The newsletter's post and archive (PRD 100, part A)

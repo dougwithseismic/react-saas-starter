@@ -98,6 +98,8 @@ import {
   signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
+import { isGlossaryEmbed } from "./modules/glossary/embed.js";
+import { isGlossaryImportUpload } from "./modules/glossary/import-routes.js";
 import { glossarySource } from "./modules/glossary/seo.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { glossaryLinkSources } from "./modules/glossary/sources.js";
@@ -322,8 +324,20 @@ export function createApp(
   const mediaHeaders = secureHeaders({
     crossOriginResourcePolicy: "cross-origin",
   });
+  // A glossary term's embed card (PRD 96, part B) is made for an iframe on
+  // a partner's site: the one address other origins may frame. It has no
+  // script, forms or session. Everything else keeps SAMEORIGIN.
+  const glossaryEmbedHeaders = secureHeaders({
+    xFrameOptions: false,
+    crossOriginResourcePolicy: "cross-origin",
+    referrerPolicy: "strict-origin-when-cross-origin",
+  });
   app.use("*", (c, next) =>
-    (isMediaFile(c.req.path) ? mediaHeaders : pageHeaders)(c, next),
+    (isGlossaryEmbed(c.req.path)
+      ? glossaryEmbedHeaders
+      : isMediaFile(c.req.path)
+        ? mediaHeaders
+        : pageHeaders)(c, next),
   );
   app.use(
     "*",
@@ -352,14 +366,15 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images, course imports' export files, and design tasks' images (PRD
-  // 109), carry their own, larger limits.
+  // images, course and glossary imports' files, and design tasks' images
+  // (PRD 109), carry their own, larger limits.
   app.use("*", (c, next) =>
     isUpload(c.req.method, c.req.path) ||
     isFormUpload(c.req.method, c.req.path) ||
     isCommunityUpload(c.req.method, c.req.path) ||
     isCourseImportUpload(c.req.method, c.req.path) ||
-    isDesignTaskUpload(c.req.method, c.req.path)
+    isDesignTaskUpload(c.req.method, c.req.path) ||
+    isGlossaryImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );
@@ -439,6 +454,8 @@ export function createApp(
       pages: () => published(),
       docs: () => publicDocs,
     }),
+    // Its translations follow Site settings' languages (part B).
+    languages: () => siteSettings.current(),
   });
   // Courses (PRD 99), sharing the pages' lesson locks.
   const courses = createCourses(db, {
@@ -706,7 +723,8 @@ export function createApp(
   app.route(
     "/api",
     publicDocsRoutes(publicDocs, {
-      terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+      terms: (markdown, language) =>
+        glossary.termsFor({ markdown: [markdown] }, language),
     }),
   );
   app.route(

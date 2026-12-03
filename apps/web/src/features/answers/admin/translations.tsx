@@ -37,12 +37,19 @@ import {
 /** "Original changed": the original's fields edited since it was translated. */
 export function OutdatedBadge({
   translation,
+  labels = answerTextLabels,
 }: {
-  translation: Pick<AnswerTranslationSummary, "outdated">;
+  translation:
+    | Pick<AnswerTranslationSummary, "outdated">
+    | {
+        outdated: readonly string[];
+      };
+  /** The fields' names: an answer's by default. */
+  labels?: Readonly<Record<string, string>>;
 }) {
   if (translation.outdated.length === 0) return null;
   const fields = translation.outdated
-    .map((key) => answerTextLabels[key].split(" (")[0]?.toLowerCase())
+    .map((key) => labels[key]?.split(" (")[0]?.toLowerCase())
     .join(", ");
   return (
     <Badge

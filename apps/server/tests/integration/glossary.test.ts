@@ -4,8 +4,9 @@
  * stay private; a published term is in the sitemap, the llms files and site
  * search; a renamed one keeps its old address as a 301; other terms'
  * mentions show up as the pages that link to it; searches that found
- * nothing are listed; a page comes with the terms it mentions (none for a
- * translation yet); /glossary is reserved; agents draft, never publish, and
+ * nothing are listed; a page comes with the terms it mentions (a
+ * translation only those translated into its language: see
+ * glossary-translations.test.ts); /glossary is reserved; agents draft, never publish, and
  * a redraft of a live term waits as a revision; and every write is in the
  * audit log.
  */
@@ -338,8 +339,8 @@ test("admins write the glossary and visitors read it", {
       "the site page's terms",
     );
 
-    // A translation links nothing yet: the terms are in the site's own
-    // language.
+    // A translation links only the terms translated into its language:
+    // this one isn't, so its English name stays plain on a French page.
     await db.delete(schema.siteSettings);
     await ok(
       await call("PUT", "/api/admin/site/languages", cookie, {
@@ -371,7 +372,7 @@ test("admins write the glossary and visitors read it", {
     );
     assert.equal(translated.language, "fr");
     assert.match(translated.answer.body, new RegExp(name, "i"));
-    assert.equal(translated.terms, undefined, "no terms on a translation");
+    assert.equal(translated.terms, undefined, "no French terms yet");
     await db.delete(schema.siteSettings);
     if (settings.length) await db.insert(schema.siteSettings).values(settings);
 

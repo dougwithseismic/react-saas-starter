@@ -117,10 +117,14 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
+import { glossaryEmbedRoutes } from "../modules/glossary/embed.js";
+import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
+import { createGlossaryImports } from "../modules/glossary/imports.js";
 import { glossaryRoutes } from "../modules/glossary/routes.js";
 import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary, type Glossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
+import { glossaryTranslationRoutes } from "../modules/glossary/translation-routes.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
@@ -273,6 +277,7 @@ export function apiRoutes(
       sources: glossaryLinkSources({
         pages: publishedPages(pages, 0),
       }),
+      languages: () => siteSettings.current(),
     }),
     redirects = publishedRedirects([pages, answers, glossary]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
@@ -602,6 +607,19 @@ export function apiRoutes(
     origin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
   });
+  // Term of the day and the embed card (PRD 96, part B) read the site's
+  // name, time zone and language.
+  const glossaryEmbedSite = async () => {
+    const [saved, identity] = await Promise.all([
+      siteSettings.current(),
+      site.identity(),
+    ]);
+    return {
+      name: identity.name,
+      timeZone: saved.timeZone,
+      language: saved.defaultLanguage,
+    };
+  };
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -693,27 +711,32 @@ export function apiRoutes(
         reader: (c) => readers.holds(c),
         // The glossary terms the page, its tests' variants and its
         // audiences' content mention (PRD 96).
-        terms: async (shown) =>
-          glossary.termsFor({
-            pages: [
-              shown.page.content,
-              ...(shown.experiments?.length || shown.personalised
-                ? await pages.alternateContents(
-                    shown.page.slug,
-                    shown.experiments ?? [],
-                  )
-                : []),
-            ],
-            // A newsletter post's words (PRD 100): the part this visitor
-            // gets.
-            markdown:
-              shown.newsletter?.kind === "post"
-                ? [
-                    shown.newsletter.post.body,
-                    shown.newsletter.post.paidBody ?? "",
-                  ]
-                : [],
-          }),
+        terms: async (shown, language) =>
+          glossary.termsFor(
+            {
+              pages: [
+                shown.page.content,
+                ...(shown.experiments?.length || shown.personalised
+                  ? await pages.alternateContents(
+                      shown.page.slug,
+                      shown.experiments ?? [],
+                    )
+                  : []),
+              ],
+              // A newsletter post's words (PRD 100): the part this visitor
+              // gets.
+              markdown:
+                shown.newsletter?.kind === "post"
+                  ? [
+                      shown.newsletter.post.body,
+                      shown.newsletter.post.paidBody ?? "",
+                    ]
+                  : [],
+            },
+            // A translation links the terms translated into its language
+            // (part B).
+            language,
+          ),
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
@@ -817,7 +840,8 @@ export function apiRoutes(
     .route(
       "/api",
       answerRoutes(auth, answers, {
-        terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+        terms: (markdown, language) =>
+          glossary.termsFor({ markdown: [markdown] }, language),
         // Locks on answers (PRD 94, part B), decided as a page's are.
         reader: (c) => ({
           viewer: (needs) => viewers.of(c, needs),
@@ -826,6 +850,18 @@ export function apiRoutes(
         }),
         personal: async (c) =>
           readers.holds(c) || (await requestSession(c, auth)) !== null,
+      }),
+    )
+    .route(
+      "/api",
+      glossaryImportRoutes(auth, createGlossaryImports(db, glossary)),
+    )
+    .route("/api", glossaryTranslationRoutes(auth, glossary.translations))
+    .route(
+      "/api",
+      glossaryEmbedRoutes(glossary, {
+        origin: env.APP_ORIGIN,
+        site: glossaryEmbedSite,
       }),
     )
     .route("/api", glossaryRoutes(auth, glossary))

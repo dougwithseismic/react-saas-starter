@@ -5,11 +5,18 @@
  * out, then every term under its letter with its short definition; with a
  * search, the best matches first instead. The whole glossary is loaded
  * once; search and topics filter it in the page with the server's own
- * rules, so aliases match ("MRR" finds its term).
+ * rules, so aliases match ("MRR" finds its term). At /<code>/glossary
+ * (part B) it lists the terms translated into that language, linking to
+ * their translations.
  */
 import { searchGlossary, termKey } from "@repo/contracts";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { analytics } from "../../lib/analytics";
 import { plural } from "../answers/format";
@@ -17,15 +24,17 @@ import { SearchBox } from "../answers/library-view";
 import { AnswersFrame } from "../answers/site-frame";
 import { AnswersHero, contactHref, Roll, searchWords } from "../answers/ui";
 import { glossaryCopy, glossaryIntro } from "./copy";
+import { glossaryLink } from "./paths";
 import { glossaryIndexOptions } from "./queries";
+import { glossarySearch } from "./search";
 import { GlossaryTopicChips, LetterBar, TermRow, TermsByLetter } from "./ui";
 
-const route = getRouteApi("/glossary");
-
 export default function GlossaryIndexPage() {
-  const { q, topic } = route.useSearch();
-  const navigate = route.useNavigate();
-  const index = useSuspenseQuery(glossaryIndexOptions({})).data;
+  // Either /glossary or /$lang/glossary: both read ?q= and ?topic=.
+  const language = useParams({ strict: false }).lang ?? null;
+  const { q, topic } = glossarySearch.parse(useSearch({ strict: false }));
+  const navigate = useNavigate();
+  const index = useSuspenseQuery(glossaryIndexOptions(language)).data;
   // Whether this visitor typed a search: one that came in the address (a
   // shared link, back) isn't theirs.
   const typed = useRef(false);
@@ -33,7 +42,11 @@ export default function GlossaryIndexPage() {
     (next: string | undefined) => {
       typed.current = true;
       void navigate({
-        search: (search) => ({ ...search, q: next }),
+        to: ".",
+        search: ((search: Record<string, unknown>) => ({
+          ...search,
+          q: next,
+        })) as never,
         replace: true,
       });
     },
@@ -74,7 +87,7 @@ export default function GlossaryIndexPage() {
   }, [q]);
 
   return (
-    <AnswersFrame>
+    <AnswersFrame language={language} alternates={index.alternates}>
       <div className="glossary">
         <AnswersHero
           crumbs={<p className="mk-crumbs">{glossaryCopy.kicker}</p>}
@@ -116,6 +129,7 @@ export default function GlossaryIndexPage() {
                   total={index.total}
                   current={known ? topic : undefined}
                   q={q}
+                  language={language}
                 />
                 {!searching && <LetterBar terms={terms} />}
                 <p className="answers-tally" aria-live="polite">
@@ -137,7 +151,7 @@ export default function GlossaryIndexPage() {
                     </div>
                     <div>
                       <Link
-                        to="/glossary"
+                        {...glossaryLink(language)}
                         className="site-btn mk-btn"
                         data-variant="accent"
                       >
@@ -157,11 +171,20 @@ export default function GlossaryIndexPage() {
                   // names that hold it, then the rest.
                   <ul className="glossary-rows" aria-label="Matching terms">
                     {terms.map((term) => (
-                      <TermRow key={term.slug} term={term} words={words} />
+                      <TermRow
+                        key={term.slug}
+                        term={term}
+                        words={words}
+                        language={language}
+                      />
                     ))}
                   </ul>
                 ) : (
-                  <TermsByLetter terms={terms} words={words} />
+                  <TermsByLetter
+                    terms={terms}
+                    words={words}
+                    language={language}
+                  />
                 )}
               </>
             )}

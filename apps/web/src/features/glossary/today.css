@@ -1,0 +1,79 @@
+/*
+ * Term of the day (PRD 96, part B) on the site template's tokens, in the
+ * glossary's cards' language: one wide card, the name over its definition,
+ * and a link whose target covers the card. Scoped to .site so the editor's
+ * preview looks the same.
+ */
+@layer components {
+  .site .glossary-today {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 24px 48px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 48px;
+    color: var(--neutral);
+    transition: background-color 0.3s var(--ease-out-quad);
+  }
+  .site .glossary-today:has(a.glossary-today-link:hover) {
+    background: var(--peach);
+  }
+  .site .glossary-today-body {
+    display: flex;
+    max-width: 760px;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .site .glossary-today-date {
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 20px;
+    letter-spacing: 0.02em;
+    color: var(--primary);
+  }
+  .site .glossary-today-name,
+  .site .glossary-today-text {
+    overflow-wrap: anywhere;
+  }
+  .site .glossary-today-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--neutral);
+    white-space: nowrap;
+  }
+  /* The whole card is the link's target. */
+  .site a.glossary-today-link::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+  .site a.glossary-today-link:focus-visible {
+    outline: none;
+  }
+  .site a.glossary-today-link:focus-visible::after {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .site .glossary-today-link svg {
+    flex: none;
+    transition: transform 0.4s var(--ease-out-quad);
+  }
+  .site a.glossary-today-link:hover svg {
+    transform: rotate(45deg);
+  }
+
+  @container page (max-width: 767.98px) {
+    .site .glossary-today {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 24px;
+    }
+    .site .glossary-today-link {
+      white-space: normal;
+    }
+  }
+}

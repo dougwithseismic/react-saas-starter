@@ -22,7 +22,11 @@ import {
   referrerHost,
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
-import { glossaryIndexOptions } from "../glossary/queries";
+import {
+  glossaryIndexOptions,
+  glossaryTodayOptions,
+  todayTopicsIn,
+} from "../glossary/queries";
 import { prefetchMembersHome } from "../members/queries";
 import { prefetchNewsletter } from "../newsletter/blocks/data";
 import {
@@ -211,9 +215,16 @@ export async function loadSite(
     // A Glossary block lists the glossary's terms (PRD 96).
     hasBlock(content, "Glossary")
       ? queryClient
-          .ensureQueryData(glossaryIndexOptions({}))
+          .ensureQueryData(glossaryIndexOptions())
           .catch(() => undefined)
       : undefined,
+    // A Term of the day block shows the day's term (part B): one read per
+    // topic the page's blocks ask for, none without one.
+    ...todayTopicsIn(content).map((topic) =>
+      queryClient
+        .ensureQueryData(glossaryTodayOptions(topic))
+        .catch(() => undefined),
+    ),
   ]);
   return data;
 }

@@ -6,7 +6,11 @@
  * the author, the next step, and the terms before and after it A–Z. The
  * editor's preview renders this same view from the draft.
  */
-import { answerOutline, type GlossaryTermPage } from "@repo/contracts";
+import {
+  answerOutline,
+  type GlossaryTermPage,
+  glossaryIndexPath,
+} from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { formatDay, updatedLater } from "../answers/format";
@@ -21,9 +25,8 @@ import {
 } from "../answers/ui";
 import { ShortText } from "../markdown/short-text";
 import { useMarkdownTermLinks } from "./links";
+import { glossaryLink, termLink } from "./paths";
 import { TermRow } from "./ui";
-
-const glossaryCrumb = { name: "Glossary", to: "/glossary" };
 
 export function TermView({
   page,
@@ -40,6 +43,9 @@ export function TermView({
   onSkipTerm?: (termId: string) => void;
 }) {
   const { term, related, answers, previous, next } = page;
+  // A translation (part B) links within its language: the index, topics,
+  // related terms, answers and the pager.
+  const language = page.language ?? null;
   const outline = answerOutline(term.body);
   const aside = outline.length > 1;
   const author = term.author;
@@ -54,7 +60,11 @@ export function TermView({
     <article className="glossary">
       <AnswersHero
         flat={preview}
-        crumbs={<HeroCrumbs trail={[glossaryCrumb]} />}
+        crumbs={
+          <HeroCrumbs
+            trail={[{ name: "Glossary", to: glossaryIndexPath(language) }]}
+          />
+        }
         title={term.name || "Untitled term"}
         titleClass="t-h2"
       >
@@ -138,7 +148,7 @@ export function TermView({
                 {term.topics.map((item) => (
                   <Link
                     key={item.slug}
-                    to="/glossary"
+                    {...glossaryLink(language)}
                     search={{ topic: item.slug }}
                     className="answers-chip"
                   >
@@ -154,7 +164,7 @@ export function TermView({
                 </h2>
                 <ul className="glossary-rows">
                   {related.map((item) => (
-                    <TermRow key={item.slug} term={item} />
+                    <TermRow key={item.slug} term={item} language={language} />
                   ))}
                 </ul>
               </section>
@@ -167,7 +177,7 @@ export function TermView({
                 <h2 id="related-answers" className="t-h4 mb-4 text-(--neutral)">
                   Related answers
                 </h2>
-                <AnswerList answers={answers} />
+                <AnswerList answers={answers} language={language} />
               </section>
             )}
             <div className="answers-gap">
@@ -198,8 +208,7 @@ export function TermView({
               <nav aria-label="Terms A to Z" className="glossary-pager">
                 {previous ? (
                   <Link
-                    to="/glossary/$slug"
-                    params={{ slug: previous.slug }}
+                    {...termLink(previous.slug, language)}
                     className="glossary-pager-link"
                     rel="prev"
                   >
@@ -213,8 +222,7 @@ export function TermView({
                 )}
                 {next && (
                   <Link
-                    to="/glossary/$slug"
-                    params={{ slug: next.slug }}
+                    {...termLink(next.slug, language)}
                     className="glossary-pager-link"
                     data-next
                     rel="next"

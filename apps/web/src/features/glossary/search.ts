@@ -1,4 +1,5 @@
 import {
+  glossaryImportSourceSchema,
   glossaryLetters,
   glossaryLimits,
   glossaryStatusSchema,
@@ -22,3 +23,8 @@ export const adminGlossarySearch = z.object({
   selected: z.string().max(200).optional().catch(undefined),
 });
 export type AdminGlossarySearch = z.infer<typeof adminGlossarySearch>;
+
+// Admin → Glossary → Import (part B): where the file comes from.
+export const glossaryImportSearch = z.object({
+  source: glossaryImportSourceSchema.optional().catch(undefined),
+});

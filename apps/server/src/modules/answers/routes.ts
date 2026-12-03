@@ -74,7 +74,7 @@ export function answerRoutes(
   }: {
     // The glossary terms an answer's explanation mentions or links (PRD 96),
     // for its term links and their cards.
-    terms?: (markdown: string) => Promise<LinkTerm[]>;
+    terms?: (markdown: string, language: string | null) => Promise<LinkTerm[]>;
     // Who's reading a locked answer (PRD 94, part B): their access, free
     // reads and the paywall. Without it, a locked answer is sealed for all.
     reader?: (c: Context<AppEnv>) => AnswerReader;
@@ -138,10 +138,14 @@ export function answerRoutes(
             slugOr404(c.req.valid("param").slug, "answer"),
             { language, reader: reader?.(c) },
           );
-          // A translation links no terms yet: they're in the site's language.
+          // A translation links the terms translated into its language
+          // (PRD 96, part B).
           const mentioned =
-            terms && !isTranslation(page) && page.answer.body
-              ? await terms(page.answer.body)
+            terms && page.answer.body
+              ? await terms(
+                  page.answer.body,
+                  isTranslation(page) ? (page.language ?? null) : null,
+                )
               : [];
           // A locked answer (PRD 94, part B) differs by visitor: a reader's
           // own is kept by no one, and the sealed one everyone signed out

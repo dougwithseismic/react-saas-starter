@@ -236,7 +236,13 @@ const CheckoutCompletePage = closedOr(
   SiteView,
 );
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
+const AdminGlossaryImportPage = lazy(
+  () => import("../features/glossary/admin/import"),
+);
 const GlossaryEditor = lazy(() => import("../features/glossary/admin/editor"));
+const GlossaryTranslationEditor = lazy(
+  () => import("../features/glossary/admin/translation-editor"),
+);
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
 const AnswerTranslationEditor = lazy(
@@ -335,6 +341,7 @@ import {
 } from "../features/glossary/routes";
 import {
   adminGlossarySearch,
+  glossaryImportSearch,
   glossarySearch,
 } from "../features/glossary/search";
 import {
@@ -831,6 +838,31 @@ const glossaryTerm = createRoute({
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? glossaryTermHead(loaderData),
 });
+// The glossary in a language the site offers (part B): its translated
+// terms, a 404 when none is; a term with no translation into it is a 404.
+const translatedGlossaryIndex = createRoute({
+  ...glossaryCommon,
+  path: "/$lang/glossary",
+  params: { parse: (params) => knownLanguage(params) },
+  component: GlossaryIndexPage,
+  validateSearch: (search) => glossarySearch.parse(search),
+  loader: ({ context, location, params }) =>
+    context.siteClosed
+      ? undefined
+      : loadGlossary(glossarySearch.parse(location.search), params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryIndexHead(loaderData),
+});
+const translatedGlossaryTerm = createRoute({
+  ...glossaryCommon,
+  path: "/$lang/glossary/$slug",
+  params: { parse: (params) => knownLanguage(params) },
+  component: GlossaryTermPage,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadGlossaryTerm(params.slug, params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryTermHead(loaderData),
+});
 // Public docs (PRD 40): the index with its search, and a doc.
 const docsCommon = {
   getParentRoute: () => root,
@@ -1298,6 +1330,13 @@ const adminGlossary = createRoute({
   component: AdminGlossaryPage,
   validateSearch: (search) => adminGlossarySearch.parse(search),
 });
+// Import from a CSV, Framer or Webflow (part B).
+const adminGlossaryImport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "glossary/import",
+  component: AdminGlossaryImportPage,
+  validateSearch: (search) => glossaryImportSearch.parse(search),
+});
 const adminAudience = createRoute({
   getParentRoute: () => adminRoute,
   path: "audience",
@@ -1678,6 +1717,19 @@ const glossaryEditor = createRoute({
     await requireSession(location);
   },
 });
+// A term's translation (PRD 96, part B), full window beside its original.
+const glossaryTranslationEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/glossary/$termId/translations/$language",
+  component: () => (
+    <AdminGate>
+      <GlossaryTranslationEditor />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // An answer's translation (PRD 60), full window beside its original.
 const answerTranslationEditor = createRoute({
   getParentRoute: () => root,
@@ -1738,6 +1790,8 @@ const routeTree = root.addChildren([
   answersAuthor,
   glossaryIndex,
   glossaryTerm,
+  translatedGlossaryIndex,
+  translatedGlossaryTerm,
   docsIndex,
   docRoute,
   translatedDoc,
@@ -1805,6 +1859,7 @@ const routeTree = root.addChildren([
     adminSiteCommunity,
     adminAnswers,
     adminGlossary,
+    adminGlossaryImport,
     adminAudience,
     adminPaywalls,
     adminForms,
@@ -1838,6 +1893,7 @@ const routeTree = root.addChildren([
   answerEditor,
   answerTranslationEditor,
   glossaryEditor,
+  glossaryTranslationEditor,
 ]);
 /**
  * One router per browser tab, or per request when the server renders a page

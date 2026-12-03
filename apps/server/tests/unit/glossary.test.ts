@@ -14,9 +14,11 @@ import {
   countWords,
   definitionLength,
   definitionWords,
+  glossaryIndexPath,
   glossaryIndexStructuredData,
   glossaryLetter,
   glossarySlugOf,
+  glossaryTermPath,
   glossaryTermStructuredData,
   isGlossaryAddress,
   isTranslation,
@@ -239,6 +241,36 @@ test("a link to a term page counts as the term's mention", () => {
   );
   assert.equal(glossarySlugOf("/glossary/churn-rate?x=1"), "churn-rate");
   assert.equal(glossarySlugOf("/answers/churn-rate"), null);
+});
+
+test("a translated term links to its page in its language (part B)", () => {
+  assert.equal(glossaryTermPath("churn"), "/glossary/churn");
+  assert.equal(glossaryTermPath("churn", "fr"), "/fr/glossary/churn");
+  assert.equal(glossaryIndexPath("pt-br"), "/pt-br/glossary");
+  assert.equal(glossaryIndexPath(null), "/glossary");
+  // A language's prefix is still the term's address; nothing deeper is.
+  assert.equal(glossarySlugOf("/fr/glossary/churn-rate"), "churn-rate");
+  assert.equal(glossarySlugOf("/pt-br/glossary/churn-rate#how"), "churn-rate");
+  assert.equal(glossarySlugOf("/fr/fr/glossary/churn-rate"), null);
+  assert.equal(glossarySlugOf("/answers/glossary/churn-rate"), null);
+
+  const french = termMatcher([
+    { ...churnRate, name: "Taux d'attrition", aliases: [], language: "fr" },
+  ]);
+  const tree = parseMarkdown("Le taux d'attrition monte.");
+  linkTermsInMarkdown(tree, french, termLinkState(), "");
+  const urls: string[] = [];
+  const walk = (node: { type: string; url?: string; children?: unknown[] }) => {
+    if (node.type === "link" && node.url) urls.push(node.url);
+    for (const child of node.children ?? []) walk(child as typeof node);
+  };
+  walk(tree);
+  assert.deepEqual(urls, ["/fr/glossary/churn-rate"]);
+  // A written link to the translation counts as its mention.
+  assert.deepEqual(
+    [...markdownTermLinks("[Le taux](/fr/glossary/churn-rate) monte.")],
+    ["churn-rate"],
+  );
 });
 
 /** Text and its links, as one string: `[words→slug]` for each link. */
@@ -497,6 +529,49 @@ test("structured data: a DefinedTermSet, and a DefinedTerm with breadcrumbs and 
   assert.equal(
     (faq as { mainEntity: { name: string }[] }).mainEntity[0]?.name,
     "What is monthly recurring revenue?",
+  );
+
+  // A translation (part B): its language's addresses, and its language.
+  const [frenchSet] = glossaryIndexStructuredData(
+    "https://example.com",
+    { terms: [card], topics: [], total: 1, language: "fr" },
+    "Glossaire",
+  );
+  assert.equal(frenchSet?.url, "https://example.com/fr/glossary");
+  assert.equal(frenchSet?.inLanguage, "fr");
+  assert.equal(
+    frenchSet?.hasDefinedTerm[0]?.url,
+    "https://example.com/fr/glossary/monthly-recurring-revenue",
+  );
+  const [frenchTerm, frenchCrumbs] = glossaryTermStructuredData(
+    "https://example.com",
+    {
+      term: {
+        ...card,
+        id: "t",
+        body: "",
+        author: null,
+        nextStep: { label: "See pricing", href: "/pricing", text: "" },
+        sources: [],
+        linkSkips: [],
+      },
+      related: [],
+      answers: [],
+      previous: null,
+      next: null,
+      language: "fr",
+    },
+    "Glossaire",
+  );
+  assert.equal(
+    (frenchTerm as { url: string }).url,
+    "https://example.com/fr/glossary/monthly-recurring-revenue",
+  );
+  assert.equal((frenchTerm as { inLanguage: string }).inLanguage, "fr");
+  assert.equal(
+    (frenchCrumbs as { itemListElement: { item: string }[] }).itemListElement[0]
+      ?.item,
+    "https://example.com/fr/glossary",
   );
 });
 

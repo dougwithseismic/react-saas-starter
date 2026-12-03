@@ -535,7 +535,8 @@ for something fixed to the screen, such as the admin inspector, held in a box of
 Which components get one: an exported component under `features/` that five or more of the app's
 files import (`featureWorkshopThreshold`), outside `site/` (blocks are drawn from the catalogue),
 `editor/` and `design-system/` (they need the editor's or the design system's whole context) and
-`design/` (the workspace itself). Twenty-five are covered. Four are left out with a reason in
+`design/` (the workspace itself). Twenty-six are covered, the latest the translation status
+every Languages panel shows (PRD 96, part B). Four are left out with a reason in
 `featureWorkshopsLeftOut`: page chrome that reads the published site, two providers, and the
 markdown editor, whose link search, checks and uploads read the server. The coverage test in
 `tests/feature-workshops.test.tsx` counts the imports itself and fails when a component crosses

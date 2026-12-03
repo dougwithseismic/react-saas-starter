@@ -12,6 +12,7 @@ import {
   siteTemplate,
 } from "@repo/contracts";
 import { glossaryBlockDefaults } from "../glossary/block";
+import { termOfTheDayDefaults } from "../glossary/today-block";
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
   for (const spec of specs) {
@@ -35,6 +36,7 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       text: "A few questions, and we'll come back to you within a working day.",
     };
   if (name === "Glossary") return structuredClone(glossaryBlockDefaults);
+  if (name === "TermOfTheDay") return structuredClone(termOfTheDayDefaults);
   if (name === "SiteSearch")
     return {
       tone: "light",
