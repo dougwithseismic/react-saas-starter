@@ -2063,7 +2063,10 @@ app event `page.published` in the same transaction (`onPublished`, by `site-patc
 buyer's hooks and the publish notification hear of it (see [Hooks](hooks)). It knows an older template's page by fingerprint (`pageFingerprint`,
 a hash of title, description and content with keys sorted): `template-versions.json` holds every
 version from git history. Refresh it with `pnpm --filter @repo/server site:versions` whenever
-template pages change, and commit it; the patch warns when it's behind. A dry run by default:
+template pages change, and commit it; the patch warns when it's behind. The script imports the
+contracts of every commit that touched them, so it runs with tsx's cache off
+(`TSX_DISABLE_CACHE=1`): the cache keeps a file open per module, and past about 140 commits that
+went over macOS's 10,240 open files and failed with `spawnSync git EBADF`. A dry run by default:
 
 ```bash
 pnpm --filter @repo/server site:patch                 # what it would do, page by page
