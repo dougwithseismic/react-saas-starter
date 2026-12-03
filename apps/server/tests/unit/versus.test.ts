@@ -114,6 +114,56 @@ test("the yearly difference is said in words, against one platform or several", 
   );
 });
 
+test("the yearly difference is the bars' difference, each cost rounded once", () => {
+  // $462.20 a month apart unrounded, $463 apart as the bars show them.
+  const rows = costRows(
+    [
+      { ...ourCost, monthly: 680.4, percent: 0, perOrder: 0 },
+      platform({ name: "Other", monthly: 1142.6 }),
+    ],
+    10000,
+    10,
+  );
+  assert.deepEqual(
+    rows.map((row) => formatMoney(row.cost)),
+    ["$680", "$1,143"],
+  );
+  assert.equal(
+    yearlyDifference({
+      platforms: rows.map((row) => row.platform),
+      revenue: 10000,
+      averageOrder: 10,
+    }),
+    "At $10,000 a month in sales, you'd pay $5,556 a year less here than on Other.",
+  );
+  // And so on every page's chart, at sales across the slider.
+  for (const entry of competitors) {
+    const theirs = (entry.cost ?? []).map((plan) => ({
+      ...plan,
+      name: plan.name ?? entry.name,
+    }));
+    if (!theirs.length) continue;
+    for (const revenue of [1000, 2500, 10000, 25000, 50000]) {
+      const bars = costRows([ourCost, ...theirs], revenue, 10);
+      const ours = bars.find((row) => row.platform.us);
+      const dearest = bars.filter((row) => !row.platform.us).at(-1);
+      assert.ok(ours && dearest);
+      for (const row of bars) assert.ok(Number.isInteger(row.cost));
+      const yearly = Math.abs(dearest.cost - ours.cost) * 12;
+      const sentence = yearlyDifference({
+        platforms: [ourCost, ...theirs],
+        revenue,
+        averageOrder: 10,
+      });
+      if (yearly)
+        assert.ok(
+          sentence.includes(`${formatMoney(yearly)} a year`),
+          `${entry.key} at ${revenue}: ${sentence}`,
+        );
+    }
+  }
+});
+
 test("money and percentages read the same on the server and in every browser", () => {
   assert.equal(formatMoney(1716), "$1,716");
   assert.equal(formatMoney(0.3, "USD", true), "$0.30");

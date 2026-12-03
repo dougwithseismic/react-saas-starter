@@ -72,7 +72,11 @@ export function platformCost(
 
 export type CostRow = { index: number; platform: CostPlatform; cost: number };
 
-/** Every platform's cost at `revenue`, cheapest first (ties keep their order). */
+/**
+ * Every platform's cost at `revenue`, cheapest first (ties keep their
+ * order). Each is rounded to a whole unit once, here, as its bar shows it,
+ * so the yearly difference in words is the bars' difference.
+ */
 export function costRows(
   platforms: CostPlatform[],
   revenue: number,
@@ -82,7 +86,7 @@ export function costRows(
     .map((platform, index) => ({
       index,
       platform,
-      cost: platformCost(platform, revenue, averageOrder),
+      cost: Math.round(platformCost(platform, revenue, averageOrder)),
     }))
     .sort((a, b) => a.cost - b.cost || a.index - b.index);
 }
@@ -142,7 +146,8 @@ export function yearlyDifference({
   const name = (row: CostRow) => row.platform.name?.trim() || "the other";
   /** "$1,476 a year less here than on Kajabi" */
   const versus = (row: CostRow, here: boolean) => {
-    const yearly = Math.round((row.cost - ours.cost) * 12);
+    // The bars' costs, whole already: twelve times their difference.
+    const yearly = (row.cost - ours.cost) * 12;
     if (yearly === 0)
       return `the same${here ? " here" : ""} as on ${name(row)}`;
     return `${money(Math.abs(yearly))}${here ? " a year" : ""} ${yearly > 0 ? "less" : "more"}${here ? " here" : ""} than on ${name(row)}`;

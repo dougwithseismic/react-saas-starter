@@ -36,6 +36,7 @@ import {
   pageFingerprint,
   runSitePatch,
   sectionFingerprint,
+  sectionWordsKey,
   sitePatchActor,
   type TemplatePageRow,
   templatePoint,
@@ -1534,7 +1535,11 @@ test("a showcase whose form can't be added is left out, and a moved one still ge
 // The header's Get started goes to a showcase page (PRD 106). On a site
 // that can't have that page yet (a form of its own is at its form's
 // address), the header's update waits with it rather than publish a link
-// to a missing page. Once the address is free, both come.
+// to a missing page. The run says what it held back in its audit details,
+// so once the address is free both come, though the site has reached the
+// point Get started came in at and this release's template counts it as
+// an earlier release's page: held back, it was never here, so it isn't
+// taken for deleted.
 test("the header's update waits for a Get started page that can't be added", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async (t) => {
@@ -1547,7 +1552,9 @@ test("the header's update waits for a Get started page that can't be added", {
     (item) => item.id === showcaseFormIds.getStarted,
   );
   const getStarted = rows.find((page) => page.slug === form?.usedBy);
-  assert.ok(header && form && getStarted);
+  // A page the first run adds, so it writes to the audit log.
+  const hub = rows.find((page) => page.slug === "compare");
+  assert.ok(header && form && getStarted && hub);
   const path = pagePath(getStarted.slug);
   // The header as the release before had it: Get started went to sign-up.
   const old = {
@@ -1562,14 +1569,11 @@ test("the header's update waits for a Get started page that can't be added", {
   };
   assert.notEqual(pageFingerprint(old), pageFingerprint(header));
   const options = {
-    template: [header, getStarted],
+    template: [header, getStarted, hub],
     known: {
       [header.slug]: [pageFingerprint(old)],
       [getStarted.slug]: [pageFingerprint(getStarted)],
     },
-    // The release before had the header and no Get started page, whichever
-    // point the template is at now.
-    earlier: [header.slug],
     forms: ((tx, options) =>
       installShowcaseForms(tx, options)) satisfies Parameters<
       typeof runSitePatch
@@ -1596,6 +1600,13 @@ test("the header's update waits for a Get started page that can't be added", {
       slug: form.slug,
       draft: form.definition,
     });
+    // The first run is the release Get started came in at; this one is
+    // later, and has it among the earlier releases' pages.
+    const cameIn = (templateVersions.since as Record<string, number>)[
+      getStarted.slug
+    ];
+    assert.ok(cameIn !== undefined && cameIn < templatePoint);
+    assert.ok((templateVersions.earlier as string[]).includes(getStarted.slug));
     const published = async () => {
       const [row] = await db
         .select({ published: schema.pages.published })
@@ -1604,7 +1615,11 @@ test("the header's update waits for a Get started page that can't be added", {
       return JSON.stringify(row?.published?.content);
     };
 
-    const dry = await runSitePatch(db, { apply: false, ...options });
+    const dry = await runSitePatch(db, {
+      apply: false,
+      ...options,
+      point: cameIn,
+    });
     const left = new Map(
       dry.actions.flatMap((action) =>
         action.kind === "leave" ? [[action.slug, action.reason]] : [],
@@ -1620,19 +1635,34 @@ test("the header's update waits for a Get started page that can't be added", {
         `^it links to ${path}, which can't be added yet, so it waits for it: another form is at its form's address`,
       ),
     );
-    await runSitePatch(db, { apply: true, ...options });
+    await runSitePatch(db, { apply: true, ...options, point: cameIn });
     assert.ok(!(await published()).includes(JSON.stringify(path)));
     assert.ok((await published()).includes(JSON.stringify("/sign-up")));
+    const [entry] = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.actorId, sitePatchActor.actorId),
+          eq(schema.auditLog.targetLabel, pagePath(hub.slug)),
+        ),
+      );
+    assert.equal(entry?.details.templatePoint, cameIn);
+    assert.deepEqual(entry?.details.held, [getStarted.slug]);
 
     // The site's own form goes: Get started is added, and the header with
     // it.
     await db.delete(schema.forms).where(eq(schema.forms.id, `own_${suffix}`));
     const next = await runSitePatch(db, { apply: false, ...options });
+    // The site has reached Get started's point (the hub's copy is a later
+    // one's), which alone would make a missing Get started a deleted one.
+    assert.ok((next.reached ?? 0) >= cameIn);
     assert.deepEqual(
       next.actions.map((action) => [action.slug, action.kind]),
       [
         [header.slug, "replace"],
         [getStarted.slug, "add"],
+        [hub.slug, "current"],
       ],
     );
     await runSitePatch(db, { apply: true, ...options });
@@ -1859,7 +1889,7 @@ test("the comparison pages come to a site from the release before, and an edited
         );
       assert.equal(entries.length, 1);
       assert.deepEqual(entries[0]?.details.sections, [
-        `HomeHero:words:${sectionFingerprint(heroNow)}`,
+        sectionWordsKey(heroNow),
       ]);
       // The owner throws the draft away: the words aren't offered again.
       await db

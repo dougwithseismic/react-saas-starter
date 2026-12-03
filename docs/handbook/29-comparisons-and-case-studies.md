@@ -83,8 +83,10 @@ shown and no caret. The server draws that end state too, so the page reads witho
 
 **The cost chart's sums.** `packages/contracts/src/versus.ts`: `platformCost` is the plan's price
 a month, plus `sales × percent ÷ 100`, plus `(sales ÷ average order) × fee per order`.
-`costRows` sorts the bars cheapest first (ties keep their order), `yearlyDifference` writes the
-sentence (against one platform, or against the dearest and the cheapest of several), and
+`costRows` rounds each cost to a whole unit once, as its bar shows it, and sorts the bars
+cheapest first (ties keep their order). `yearlyDifference` writes the sentence from those same
+costs (against one platform, or against the dearest and the cheapest of several), so its yearly
+figure is always twelve times the difference the bars show, and
 `formatMoney` and `formatPercent` format the same way on the server and in every browser. The
 server draws the bars as a real table at the default sales; the slider appears once the page is
 running. Our bar (`ourCost` in `versus/pages.ts`) is $20 a month of hosting, Railway Pro's
@@ -144,7 +146,9 @@ the tests and the server before it can reach a page:
 versus page a site doesn't have, and never overwrites one an admin has edited. The same point
 gives the footer its Compare column and changes the home page's hero: an unedited `/` is
 replaced, and an edited one whose hero is still a released template copy gets a draft with the
-hero's new words, offered once. A hero a person rewrote keeps its words.
+hero's new words, offered once: the offer is known by the hero's words alone, so a later
+release that only recounts its counters doesn't make it again. A hero a person rewrote keeps
+its words.
 
 **The approval check.** `storiesAwaitingApproval(content)` in `packages/contracts/src/site.ts`
 counts CustomerStory nodes whose `approved` prop isn't `true`. `pages.publish` in

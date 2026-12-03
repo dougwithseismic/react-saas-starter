@@ -57,7 +57,11 @@
  * forms they use come with them (installShowcaseForms), each in the audit
  * log; a showcase whose form can't be added (a person deleted it or its
  * download, or another form has its address) is left out
- * (showcasePagesHeld) rather than added with an empty form.
+ * (showcasePagesHeld) rather than added with an empty form. The pages a
+ * run holds back are in its audit details (`held`), as Install site
+ * template's are in its own, so a later run knows one was never here: it's
+ * added once its form can be, though the site reached the point it came
+ * in at, rather than taken for deleted.
  *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
@@ -141,6 +145,36 @@ const newSectionBlocks = new Set([
  * person changed.
  */
 export const refreshedSectionBlocks = new Set(["HomeHero"]);
+
+/**
+ * Each refreshed block's words: the props a release rewrites, which are
+ * what makes it new and what its offer is known by. The rest of the hero
+ * (its counters, counted from what's live, and its badges) changes with
+ * nearly every release, so new counts alone aren't new words, and an offer
+ * the owner turned down isn't made again when they change.
+ */
+export const refreshedSectionWords: Record<string, readonly string[]> = {
+  HomeHero: ["title", "accent", "titleEnd", "text"],
+};
+
+/** A refreshed section's words, as the offer's key and the refresh compare them. */
+const wordsOf = (block: string, node: Pick<Node, "props">) => {
+  const props = node.props ?? {};
+  return Object.fromEntries(
+    (refreshedSectionWords[block] ?? []).flatMap((key) =>
+      props[key] === undefined ? [] : [[key, props[key]]],
+    ),
+  );
+};
+
+/**
+ * The audit key a refreshed section's new words are offered under, as
+ * `HomeHero:words:<fingerprint of its words>`.
+ */
+export const sectionWordsKey = (node: Pick<Node, "type" | "props">) => {
+  const block = node.type?.resolvedName ?? "";
+  return `${block}:words:${componentFingerprint(wordsOf(block, node))}`;
+};
 
 /** A section's props as a short hash, as template-versions.json `sections` holds them. */
 export const sectionFingerprint = (node: { props?: Record<string, unknown> }) =>
@@ -419,9 +453,12 @@ export function withNewSections(
  * The template's new words for the page's refreshed sections (the home
  * page's hero), in a copy of its tree: a section's props become the
  * template's where they're still a released template's copy (`released`)
- * and differ from the template's now. One a person rewrote is named in
- * `kept`; one the page doesn't have isn't added; new words offered before
- * aren't offered again, so a person who put their old ones back keeps them.
+ * and its words (`refreshedSectionWords`) differ from the template's now.
+ * One a person rewrote is named in `kept`; one the page doesn't have isn't
+ * added; new words offered before aren't offered again, so a person who
+ * turned them down, or put their old ones back, keeps theirs. The offer's
+ * key is the words' fingerprint, so a later release that only recounts the
+ * hero's counters doesn't make it again.
  */
 export function withRefreshedSections(
   stored: PageContent,
@@ -450,8 +487,9 @@ export function withRefreshedSections(
     const own = placed.get(id);
     const mine = own ? content[own] : undefined;
     if (!theirs || !mine || !refreshedSectionBlocks.has(block)) continue;
-    if (canonical(mine.props ?? {}) === canonical(theirs.props ?? {})) continue;
-    const key = `${block}:words:${sectionFingerprint(theirs)}`;
+    if (canonical(wordsOf(block, mine)) === canonical(wordsOf(block, theirs)))
+      continue;
+    const key = sectionWordsKey(theirs);
     if (skip.has(key)) continue;
     if (!(released[block] ?? []).includes(sectionFingerprint(mine))) {
       kept.push(mine.custom?.displayName || block);
@@ -544,6 +582,13 @@ export type Gone = {
    */
   removed?: Iterable<string>;
   /**
+   * Slugs an earlier run or install held back (their audit details'
+   * `held`): never here, though the site reached the point they came in
+   * at, so a missing one is added unless the audit log shows a person
+   * deleted it.
+   */
+  heldBefore?: Iterable<string>;
+  /**
    * Why a page can't be added now, by slug: a showcase whose form can't
    * be (PRD 106), so its overlay would show an empty form. An update to a
    * template page that links to one the site doesn't have waits with it
@@ -598,6 +643,7 @@ export function planSitePatch({
   const earlier = new Set(installed ? gone.earlier : []);
   const deleted = new Set(installed ? gone.deleted : []);
   const removed = new Set(gone.removed);
+  const heldBefore = new Set(gone.heldBefore);
   const { since = {}, reached = null, moved = {}, held = {} } = gone;
   const skipped = new Set(skip);
   const replacing = new Set(replace);
@@ -652,12 +698,15 @@ export function planSitePatch({
           "it's missing, and its address redirects to another page, so it was renamed",
         );
       if (!earlier.has(page.slug)) return { kind: "add", slug: page.slug };
-      if (reached === null)
+      // Held back before: never here, whatever point the site reached, so
+      // only the audit log (below) can say it was deleted.
+      const exact = heldBefore.has(page.slug);
+      if (!exact && reached === null)
         return leave(
           "it's missing, and an earlier release's template had it, so it counts as deleted",
         );
       // Unknown means before anything on record: deleted, to be safe.
-      if ((since[page.slug] ?? 0) <= reached)
+      if (!exact && (since[page.slug] ?? 0) <= (reached ?? 0))
         return leave(
           "it's missing, and this site's template had it, so it was deleted",
         );
@@ -665,7 +714,9 @@ export function planSitePatch({
         return leave(
           "it's missing, and the audit log shows its page was deleted",
         );
-      return { kind: "add", slug: page.slug, later: true };
+      return newSince(page.slug)
+        ? { kind: "add", slug: page.slug, later: true }
+        : { kind: "add", slug: page.slug };
     }
     const draft = {
       title: row.title,
@@ -1077,6 +1128,37 @@ export async function templateReach(
   return { installed, reached };
 }
 
+/**
+ * The template slugs a run of the patch or Install site template held
+ * back (PRD 106), from their audit details' `held`: pages never added
+ * then, however far the site's template got.
+ */
+async function heldBack(db: Database | Transaction): Promise<string[]> {
+  const rows = await db
+    .select({ details: schema.auditLog.details })
+    .from(schema.auditLog)
+    .where(
+      and(
+        or(
+          eq(schema.auditLog.action, "page.template_installed"),
+          eq(schema.auditLog.actorId, sitePatchActor.actorId),
+        ),
+        sql`jsonb_typeof(${schema.auditLog.details}->'held') = 'array'`,
+      ),
+    );
+  return [
+    ...new Set(
+      rows.flatMap((row) =>
+        Array.isArray(row.details.held)
+          ? row.details.held.filter(
+              (slug): slug is string => typeof slug === "string",
+            )
+          : [],
+      ),
+    ),
+  ];
+}
+
 /** The template slugs whose page a person deleted, by the audit log. */
 async function deletedSlugs(
   db: Database | Transaction,
@@ -1392,6 +1474,7 @@ export async function runSitePatch(
     const holding = Object.fromEntries(
       ((await held?.(tx)) ?? []).map((page) => [page.slug, page.reason]),
     );
+    const heldBefore = await heldBack(tx);
     const plan = (pages: TemplatePageRow[]) =>
       planSitePatch({
         template: pages,
@@ -1406,6 +1489,7 @@ export async function runSitePatch(
           deleted,
           moved,
           removed,
+          heldBefore,
           held: holding,
         },
         skip,
@@ -1479,12 +1563,26 @@ export async function runSitePatch(
     const withForms = reach ? forms : undefined;
     // And the sample agent activity.
     const withAgents = reach ? agents : undefined;
+    // What every entry it writes says of the run: the template's point and
+    // the pages it held back, which a later run reads (heldBack).
+    const holds = actions.flatMap((action) =>
+      action.kind === "leave" &&
+      !present.has(action.slug) &&
+      holding[action.slug]
+        ? [action.slug]
+        : [],
+    );
+    const run = {
+      sitePatch: true,
+      templatePoint: point,
+      ...(holds.length ? { held: holds } : {}),
+    };
     const formOptions = {
       apply,
       at,
       adding,
       actor: sitePatchActor,
-      details: { sitePatch: true, templatePoint: point },
+      details: run,
     };
     if (!apply)
       return {
@@ -1525,7 +1623,7 @@ export async function runSitePatch(
         targetType: "page",
         targetId: page.id,
         targetLabel: pagePath(page.slug),
-        details: { sitePatch: true, templatePoint: point, ...details },
+        details: { ...run, ...details },
       });
 
     const adds = actions
@@ -1640,7 +1738,7 @@ export async function runSitePatch(
           targetType: "course",
           targetId: sampleCourseId,
           targetLabel: path,
-          details: { sitePatch: true, templatePoint: point, sample: true },
+          details: { ...run, sample: true },
         })),
       );
     return {

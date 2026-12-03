@@ -17,6 +17,7 @@ import {
   planSitePatch,
   type StoredPage,
   sectionFingerprint,
+  sectionWordsKey,
   type TemplatePageRow,
   templatePoint,
   templateRows,
@@ -1005,8 +1006,9 @@ test("an edited home whose hero a release wrote gets the template's new words in
   assert.deepEqual(action.added, []);
   assert.deepEqual(action.refreshed, ["HomeHero"]);
   assert.deepEqual(action.keys, [
-    `HomeHero:words:${sectionFingerprint(heroOf(home.content) as Node)}`,
+    sectionWordsKey(heroOf(home.content) as Node),
   ]);
+  assert.match(action.keys[0] ?? "", /^HomeHero:words:[0-9a-f]{16}$/);
   // The hero is the template's now; everything else is the page's own.
   assert.deepEqual(heroOf(action.content)?.props, heroOf(home.content)?.props);
   assert.deepEqual(sections(action.content), sections(stored.content));
@@ -1048,7 +1050,7 @@ test("a hero a person rewrote keeps its words, and new words offered before aren
     /a person rewrote its HomeHero/,
   );
 
-  const key = `HomeHero:words:${sectionFingerprint(heroOf(home.content) as Node)}`;
+  const key = sectionWordsKey(heroOf(home.content) as Node);
   const offered = planSitePatch({
     template: [home],
     stored: [edited(older.page, "Our home")].map((page) => ({
@@ -1072,5 +1074,147 @@ test("a hero a person rewrote keeps its words, and new words offered before aren
       HomeHero: [older.print],
     }).refreshed,
     [],
+  );
+});
+
+/** The home page as the next release would have it: one more feature live, so the hero counts one more. */
+function oneMoreFeature(page: TemplatePageRow): TemplatePageRow {
+  const content = structuredClone(page.content) as Record<string, Node>;
+  const hero = heroOf(content) as Node;
+  const stats = hero.props.stats as { value: string; label: string }[];
+  hero.props = {
+    ...hero.props,
+    stats: stats.map((stat) =>
+      stat.label === "Features"
+        ? { ...stat, value: String(Number(stat.value) + 1) }
+        : stat,
+    ),
+  };
+  return { ...page, content: content as PageContent };
+}
+
+test("new hero words turned down aren't offered again when a later release only recounts the hero", () => {
+  const home = row("home");
+  const older = olderHero("Words an older release had");
+  // This release offered its words, and the owner discarded the draft.
+  const offeredNow = planSitePatch({
+    template: [home],
+    stored: [edited(older.page, "Our home")],
+    known: {},
+    installed: true,
+    sections: { HomeHero: [older.print] },
+  })[0] as Extract<PatchAction, { kind: "draft" }>;
+  assert.equal(offeredNow.kind, "draft");
+  const turnedDown = offeredNow.keys;
+  // The next release counts one more live feature, with the same words.
+  const next = oneMoreFeature(home);
+  assert.notEqual(
+    sectionFingerprint(heroOf(next.content) as Node),
+    sectionFingerprint(heroOf(home.content) as Node),
+  );
+  assert.deepEqual([sectionWordsKey(heroOf(next.content) as Node)], turnedDown);
+  const again = planSitePatch({
+    template: [next],
+    stored: [{ ...edited(older.page, "Our home"), offered: turnedDown }],
+    known: {},
+    installed: true,
+    sections: {
+      HomeHero: [older.print, sectionFingerprint(heroOf(home.content) as Node)],
+    },
+  })[0];
+  assert.deepEqual(again, {
+    kind: "leave",
+    slug: "home",
+    reason:
+      "it's been edited, and the template's new sections were offered to it before",
+  });
+  // A hero with the template's words already, its counts from an earlier
+  // release, isn't offered a draft for new counts alone.
+  const sameWords = planSitePatch({
+    template: [next],
+    stored: [edited(home, "Our home")],
+    known: {},
+    installed: true,
+    sections: { HomeHero: [sectionFingerprint(heroOf(home.content) as Node)] },
+  })[0];
+  assert.deepEqual(sameWords, {
+    kind: "leave",
+    slug: "home",
+    reason: "it's been edited, and the template has no new sections for it",
+  });
+});
+
+test("a showcase held back when it came is added once it can be, though the site reached its point", () => {
+  // Get started and the overlays came in at point 47. This site ran the
+  // patch at 47, when Get started's and the sandbox overlay's forms
+  // couldn't be added, so it held both back (its audit details say so);
+  // now the template is at 48, and they can be.
+  const getStarted = row("get-started");
+  const sandbox = row("overlays/try-a-form");
+  const whatsNew = row("overlays/whats-new");
+  assert.ok(sandbox.id && whatsNew.id);
+  const template = [getStarted, sandbox, whatsNew];
+  const gone = {
+    earlier: template.map((page) => page.slug),
+    since: Object.fromEntries(template.map((page) => [page.slug, 47])),
+    reached: 47,
+    heldBefore: [getStarted.slug, sandbox.slug],
+  };
+  const actions = planSitePatch({
+    template,
+    stored: [],
+    known: {},
+    installed: true,
+    gone,
+  });
+  assert.deepEqual(actions, [
+    { kind: "add", slug: getStarted.slug },
+    { kind: "add", slug: sandbox.slug },
+    // Not held: the site had it, so it was deleted.
+    {
+      kind: "leave",
+      slug: whatsNew.slug,
+      reason:
+        "it's missing, and this site's template had it, so it was deleted",
+    },
+  ]);
+  // One the audit log shows a person deleted since stays deleted: by its
+  // address, or, with a fixed id, by that.
+  assert.deepEqual(
+    planSitePatch({
+      template,
+      stored: [],
+      known: {},
+      installed: true,
+      gone: { ...gone, deleted: [getStarted.slug], removed: [sandbox.slug] },
+    }).map((action) => action.kind),
+    ["leave", "leave", "leave"],
+  );
+  // With nothing to tell which template the site has, held ones still come.
+  assert.deepEqual(
+    planSitePatch({
+      template,
+      stored: [],
+      known: {},
+      installed: true,
+      gone: { ...gone, reached: null },
+    }).map((action) => action.kind),
+    ["add", "add", "leave"],
+  );
+  // Still held now: it waits.
+  assert.match(
+    (
+      planSitePatch({
+        template: [getStarted],
+        stored: [],
+        known: {},
+        installed: true,
+        gone: {
+          ...gone,
+          held: { [getStarted.slug]: "its form can't be added" },
+        },
+      })[0] as { reason?: string }
+    ).reason ?? "",
+    /can't be added: its form can't be added/,
   );
 });
