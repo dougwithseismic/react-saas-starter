@@ -13,12 +13,14 @@
 import {
   type ComponentVariant,
   componentTarget,
+  formIdsIn,
   isReadOnly,
   type SiteComponent,
 } from "@repo/contracts";
 import {
   Badge,
   Button,
+  CheckboxField,
   cn,
   Dialog,
   DialogContent,
@@ -44,6 +46,7 @@ import {
   publishComponent,
   restoreComponentVersion,
 } from "../../editor/components/queries";
+import { formsOptions } from "../../forms/api";
 import { siteStylesOptions } from "../../site-styles/queries";
 import { useNotes } from "../annotate/use-notes";
 import { useRoom } from "../frames";
@@ -156,6 +159,10 @@ function Variants({
     ? component.variants.find((each) => each.id === search.variant)
     : undefined;
   const [publishing, setPublishing] = useState(false);
+  // A draft variant can go live on its own, after the main is published.
+  const publishable =
+    component.hasUnpublishedChanges ||
+    component.variants.some((each) => each.draft);
   const [history, setHistory] = useState(false);
 
   // The page the editor opens it over: one that uses it, or else any page.
@@ -344,10 +351,10 @@ function Variants({
           </Button>
           <Button
             size="sm"
-            disabled={readOnly || !component.hasUnpublishedChanges}
+            disabled={readOnly || !publishable}
             onClick={() => setPublishing(true)}
           >
-            {component.hasUnpublishedChanges ? "Publish" : "Published"}
+            {publishable ? "Publish" : "Published"}
           </Button>
         </div>
       </div>
@@ -629,14 +636,32 @@ function PublishDialog({
   const usage =
     list.data?.components.find((each) => each.id === component.id)?.usage ?? [];
   const live = usage.filter((page) => page.live);
-  const drafts = component.variants.filter((each) => each.draft).length;
+  // Draft variants go live only if ticked; draft forms it shows go live
+  // with it unless unticked (PRD 88), as in the component editor.
+  const drafts = component.variants.filter((each) => each.draft);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const formList = useQuery(formsOptions);
+  const draftForms = useMemo(() => {
+    const ids = formIdsIn([component.tree]);
+    return (formList.data?.forms ?? []).filter(
+      (form) => ids.has(form.id) && form.status === "draft",
+    );
+  }, [component.tree, formList.data]);
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const forms = draftForms
+    .filter((form) => !unticked.has(form.id))
+    .map((form) => form.id);
+  // Current already live and nothing ticked: a publish would only add a
+  // version the same as the last.
+  const nothing =
+    !component.hasUnpublishedChanges && !chosen.length && !forms.length;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const publish = async () => {
     setPending(true);
     setError(null);
     try {
-      await publishComponent(queryClient, component.id, []);
+      await publishComponent(queryClient, component.id, chosen, forms);
       onClose();
       toast.success(
         live.length
@@ -661,11 +686,11 @@ function PublishDialog({
         <div className="grid gap-1">
           <DialogTitle>Publish {component.name}</DialogTitle>
           <DialogDescription>
-            {live.length
-              ? `Updates ${plural(live.length, "live page")} to show Current as it is now.`
-              : "No live page shows it yet, so nothing on the site changes now."}
-            {drafts > 0 &&
-              ` ${plural(drafts, "draft variant")} ${drafts === 1 ? "stays a draft" : "stay drafts"}; publish from the editor to put one live too.`}
+            {!component.hasUnpublishedChanges
+              ? "Current is live as it is. Tick a draft variant to put it live too."
+              : live.length
+                ? `Updates ${plural(live.length, "live page")} to show Current as it is now.`
+                : "No live page shows it yet, so nothing on the site changes now."}
           </DialogDescription>
         </div>
         {live.length > 0 && (
@@ -688,12 +713,68 @@ function PublishDialog({
             ))}
           </ul>
         )}
+        {drafts.length > 0 && (
+          <fieldset className="grid gap-2">
+            <legend className="pb-1.5 font-[550] text-foreground">
+              Draft variants
+            </legend>
+            <p className="-mt-1 text-(--fr-text-muted) leading-[1.5]">
+              Live pages show Current instead of these. Tick one to publish it
+              too.
+            </p>
+            {drafts.map((each) => (
+              <CheckboxField
+                key={each.id}
+                label={each.name}
+                description={each.note || undefined}
+                checked={chosen.includes(each.id)}
+                onCheckedChange={(on) =>
+                  setChosen((before) =>
+                    on
+                      ? [...before, each.id]
+                      : before.filter((id) => id !== each.id),
+                  )
+                }
+              />
+            ))}
+          </fieldset>
+        )}
+        {draftForms.length > 0 && (
+          <fieldset className="grid gap-2">
+            <legend className="pb-1.5 font-[550] text-foreground">
+              Draft forms
+            </legend>
+            <p className="-mt-1 text-(--fr-text-muted) leading-[1.5]">
+              It shows these forms, which can't take answers until they're
+              published. Ticked ones go live with it.
+            </p>
+            {draftForms.map((form) => (
+              <CheckboxField
+                key={form.id}
+                label={form.name}
+                checked={!unticked.has(form.id)}
+                onCheckedChange={(on) =>
+                  setUnticked((before) => {
+                    const next = new Set(before);
+                    if (on) next.delete(form.id);
+                    else next.add(form.id);
+                    return next;
+                  })
+                }
+              />
+            ))}
+          </fieldset>
+        )}
         {error && <Feedback error={error} />}
         <DialogFooter>
           <Button variant="secondary" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button loading={pending} onClick={() => void publish()}>
+          <Button
+            loading={pending}
+            disabled={nothing}
+            onClick={() => void publish()}
+          >
             {live.length
               ? `Update ${plural(live.length, "live page")}`
               : "Publish"}

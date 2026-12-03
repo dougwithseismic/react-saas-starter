@@ -4,13 +4,23 @@ import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type {
-  DesignManifest,
-  DesignTask,
-  PageContent,
-  SiteComponent,
+import {
+  type DesignManifest,
+  type DesignTask,
+  designTaskLimits,
+  designTaskOpenStatuses,
+  type PageContent,
+  type SiteComponent,
 } from "@repo/contracts";
-import { and, createDatabase, desc, eq, inArray, schema } from "@repo/db";
+import {
+  and,
+  count,
+  createDatabase,
+  desc,
+  eq,
+  inArray,
+  schema,
+} from "@repo/db";
 import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -794,6 +804,295 @@ test("design tasks: admins ask, their agent saves draft variants, Apply and Publ
         note: "Rounder and quieter",
       },
     ]);
+
+    // Part B. Discard marks an attached file for the agent to delete; a
+    // done task stays done, listed to the agent only for that. Keep takes
+    // it back; the agent's done drops what was discarded.
+    const soft = "packages/ui/src/components/button.variants/soft.tsx";
+    const filesPath = `/api/admin/design/tasks/${button.id}/files`;
+    const discard = { path: soft, discarded: true };
+    assert.equal(
+      (await call("PATCH", filesPath, undefined, discard)).status,
+      401,
+    );
+    assert.equal(
+      (await call("PATCH", filesPath, member.cookie, discard)).status,
+      403,
+    );
+    assert.equal(
+      (await call("PATCH", filesPath, viewer.cookie, discard)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call("PATCH", filesPath, admin.cookie, {
+          path: "packages/ui/src/components/button.variants/other.tsx",
+          discarded: true,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await run(
+          "update_design_task",
+          { taskId: button.id, status: "done", note: "Soft is in" },
+          admin.cookie,
+        )
+      ).status,
+      200,
+    );
+    const discarded = await ok<DesignTask>(
+      await call("PATCH", filesPath, admin.cookie, discard),
+    );
+    assert.deepEqual(discarded.discarded, [soft]);
+    assert.equal(discarded.status, "done");
+    assert.deepEqual(
+      discarded.files.map((each) => each.path),
+      [soft],
+    );
+    assert.deepEqual(
+      (await lastAudit("design_task.updated", button.id))?.details,
+      { path: soft, discarded: true },
+    );
+    const toDelete = (
+      await run("list_design_tasks", {}, admin.cookie)
+    ).body.result.tasks.find((each: { id: string }) => each.id === button.id);
+    assert.deepEqual(toDelete.discarded, [soft]);
+    assert.ok(toDelete.prompt.includes(soft), toDelete.prompt);
+    assert.match(toDelete.prompt, /Make nothing else/);
+    // Its ask is over: the agent can only say the files are gone.
+    assert.equal(
+      (
+        await run(
+          "update_design_task",
+          { taskId: button.id, status: "in_progress" },
+          admin.cookie,
+        )
+      ).status,
+      409,
+    );
+    const kept = await ok<DesignTask>(
+      await call("PATCH", filesPath, admin.cookie, {
+        path: soft,
+        discarded: false,
+      }),
+    );
+    assert.deepEqual(kept.discarded, []);
+    assert.equal(kept.status, "done");
+    assert.equal(
+      (await run("list_design_tasks", {}, admin.cookie)).body.result.tasks.some(
+        (each: { id: string }) => each.id === button.id,
+      ),
+      false,
+    );
+    await ok(await call("PATCH", filesPath, admin.cookie, discard));
+    const cleared = await run(
+      "update_design_task",
+      { taskId: button.id, status: "done", note: "Deleted soft" },
+      admin.cookie,
+    );
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+    const afterDone = await ok<DesignTask>(
+      await call("GET", `/api/admin/design/tasks/${button.id}`, admin.cookie),
+    );
+    assert.deepEqual(afterDone.files, []);
+    assert.deepEqual(afterDone.discarded, []);
+    assert.equal(afterDone.status, "done");
+    assert.equal(afterDone.note, "Soft is in");
+
+    // Apply on a code variant is a task of its own for the agent.
+    const applyCode = (body: unknown, cookie?: string) =>
+      call("POST", "/api/admin/design/tasks/apply", cookie, body);
+    const ringed = "packages/ui/src/components/button.variants/ringed.tsx";
+    assert.equal(
+      (await applyCode({ target: "ui:Button", path: ringed })).status,
+      401,
+    );
+    assert.equal(
+      (await applyCode({ target: "ui:Button", path: ringed }, member.cookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await applyCode({ target: "ui:Button", path: ringed }, viewer.cookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await applyCode({ target: "ui:Missing", path: ringed }, admin.cookie))
+        .status,
+      404,
+    );
+    assert.equal(
+      (
+        await applyCode(
+          {
+            target: "ui:Button",
+            path: "packages/ui/src/components/card.variants/ringed.tsx",
+          },
+          admin.cookie,
+        )
+      ).status,
+      400,
+    );
+    const applyTask = await ok<DesignTask>(
+      await applyCode(
+        { target: "ui:Button", path: ringed, text: "Keep the icon gap" },
+        admin.cookie,
+      ),
+      201,
+    );
+    taskIds.push(applyTask.id);
+    assert.equal(applyTask.preset, "apply");
+    assert.equal(applyTask.applyFrom, ringed);
+    assert.equal(applyTask.text, "Apply ringed. Keep the icon gap");
+    assert.deepEqual(
+      (await lastAudit("design_task.created", applyTask.id))?.details,
+      { target: "ui:Button", preset: "apply", applyFrom: ringed },
+    );
+    const applyContext = await run(
+      "get_component_context",
+      { taskId: applyTask.id },
+      admin.cookie,
+    );
+    assert.equal(applyContext.status, 200, JSON.stringify(applyContext.body));
+    assert.match(applyContext.body.result.save, /the baseline/);
+    assert.equal(
+      (
+        await run(
+          "save_component_variants",
+          {
+            taskId: applyTask.id,
+            files: [{ path: ringed, name: "Ringed", note: "x" }],
+          },
+          admin.cookie,
+        )
+      ).status,
+      400,
+    );
+    await ok(
+      await call(
+        "PATCH",
+        `/api/admin/design/tasks/${applyTask.id}`,
+        admin.cookie,
+        {
+          status: "cancelled",
+        },
+      ),
+    );
+
+    // Try a new feature: the agent attaches the new component's own file.
+    const feature = await ok<DesignTask>(
+      await ask(
+        {
+          target: null,
+          preset: "feature",
+          text: "A star rating",
+          view,
+          screenshots: [],
+        },
+        admin.cookie,
+      ),
+      201,
+    );
+    taskIds.push(feature.id);
+    for (const path of [
+      "apps/web/src/features/design/rating.tsx",
+      "packages/ui/src/components/rating.workshop.tsx",
+      "packages/ui/src/components/button.variants/rating.tsx",
+    ])
+      assert.equal(
+        (
+          await run(
+            "save_component_variants",
+            {
+              taskId: feature.id,
+              files: [{ path, name: "Rating", note: "x" }],
+            },
+            admin.cookie,
+          )
+        ).status,
+        400,
+        path,
+      );
+    const newFile = await run(
+      "save_component_variants",
+      {
+        taskId: feature.id,
+        files: [
+          {
+            path: "packages/ui/src/components/rating.tsx",
+            name: "Rating",
+            note: "Five stars, keyboard friendly",
+          },
+        ],
+      },
+      admin.cookie,
+    );
+    assert.equal(newFile.status, 200, JSON.stringify(newFile.body));
+    assert.deepEqual(
+      newFile.body.result.task.files.map((each: { path: string }) => each.path),
+      ["packages/ui/src/components/rating.tsx"],
+    );
+    await ok(
+      await call(
+        "PATCH",
+        `/api/admin/design/tasks/${feature.id}`,
+        admin.cookie,
+        {
+          status: "cancelled",
+        },
+      ),
+    );
+
+    // The queue's cap holds when asks arrive at the same moment: the open
+    // tasks are counted and written under one lock.
+    const [{ value: openNow } = { value: 0 }] = await db
+      .select({ value: count() })
+      .from(schema.designTasks)
+      .where(inArray(schema.designTasks.status, [...designTaskOpenStatuses]));
+    const room = designTaskLimits.open - openNow;
+    const rushed: string[] = [];
+    try {
+      const rush = await Promise.all(
+        Array.from({ length: room + 4 }, () =>
+          ask(
+            { target: "ui:Button", preset: "polish", view, screenshots: [] },
+            admin.cookie,
+          ),
+        ),
+      );
+      for (const reply of rush)
+        if (reply.status === 201)
+          rushed.push(((await reply.clone().json()) as DesignTask).id);
+      assert.deepEqual(rush.map((reply) => reply.status).sort(), [
+        ...Array(room).fill(201),
+        ...Array(4).fill(409),
+      ]);
+      // A closed task asked again needs a place too.
+      assert.equal(
+        (
+          await call(
+            "PATCH",
+            `/api/admin/design/tasks/${feature.id}`,
+            admin.cookie,
+            {
+              status: "open",
+            },
+          )
+        ).status,
+        409,
+      );
+    } finally {
+      // Closed whatever happened, so a failure here doesn't fill the queue
+      // for every ask after it.
+      taskIds.push(...rushed);
+      await db
+        .update(schema.designTasks)
+        .set({ status: "cancelled" })
+        .where(inArray(schema.designTasks.id, taskIds));
+    }
 
     // Apply: Calm becomes the draft's main and leaves the variants. Still
     // no page changes until the component is published.

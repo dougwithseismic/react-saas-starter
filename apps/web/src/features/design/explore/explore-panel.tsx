@@ -6,8 +6,10 @@
  * that connects Claude Code.
  */
 import {
+  codeVariantSlug,
   type DesignTask,
   type DesignTaskAskPreset,
+  type DesignTaskFile,
   type DesignTaskView,
   designTaskAskPresets,
   designTaskImagePresets,
@@ -18,6 +20,7 @@ import {
   designTaskStatusLabels,
   isOpenDesignTask,
   isReadOnly,
+  isVariantFile,
 } from "@repo/contracts";
 import {
   Badge,
@@ -46,6 +49,7 @@ import {
 } from "../../agent-tools/agent-handoff";
 import { sessionOptions } from "../../auth/queries";
 import { plural } from "../layout";
+import { designManifestOptions } from "../queries";
 import {
   createDesignTask,
   designTasksOptions,
@@ -496,16 +500,15 @@ function TaskCard({
           {task.variants.length === 1 ? "" : "s"} saved as drafts.
         </p>
       )}
+      {task.applyFrom && (
+        <p className="truncate font-mono text-(--fr-text-muted)">
+          {task.applyFrom}
+        </p>
+      )}
       {task.files.length > 0 && (
-        <ul className="grid gap-0.5">
+        <ul className="grid gap-1">
           {task.files.map((file) => (
-            <li key={file.path} className="grid">
-              <span className="text-foreground">{file.name}</span>
-              <span className="truncate font-mono text-(--fr-text-muted)">
-                {file.path}
-              </span>
-              <span className="text-muted-foreground">{file.note}</span>
-            </li>
+            <TaskFile key={file.path} task={task} file={file} />
           ))}
         </ul>
       )}
@@ -549,5 +552,57 @@ function TaskCard({
         )}
       </div>
     </article>
+  );
+}
+
+/**
+ * A file the agent attached (PRD 109, part B): a code variant opens in its
+ * component's view; a new component's file opens its workshop entry once
+ * the design manifest has it, that is once this build has the file.
+ */
+function TaskFile({ task, file }: { task: DesignTask; file: DesignTaskFile }) {
+  const variant = isVariantFile(file.path);
+  const manifest = useQuery({ ...designManifestOptions, enabled: !variant });
+  const record = variant
+    ? undefined
+    : manifest.data?.records.find(
+        (each) => each.file === file.path && each.name === file.name,
+      );
+  const discarded = task.discarded.includes(file.path);
+  const link =
+    variant && task.target ? (
+      <Link
+        to="/admin/design/c/$id"
+        params={{ id: task.target }}
+        search={{ variant: codeVariantSlug(file.path) }}
+        className="text-foreground hover:underline"
+      >
+        {file.name}
+      </Link>
+    ) : record ? (
+      <Link
+        to="/admin/design/c/$id"
+        params={{ id: record.id }}
+        className="text-foreground hover:underline"
+      >
+        {file.name}
+      </Link>
+    ) : (
+      <span className="text-foreground">{file.name}</span>
+    );
+  return (
+    <li className="grid">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {link}
+        {discarded && <Badge variant="neutral">Discarded</Badge>}
+        {!variant && !record && manifest.isSuccess && (
+          <span className="text-(--fr-text-muted)">Not in this build yet</span>
+        )}
+      </span>
+      <span className="truncate font-mono text-(--fr-text-muted)">
+        {file.path}
+      </span>
+      {file.note && <span className="text-muted-foreground">{file.note}</span>}
+    </li>
   );
 }

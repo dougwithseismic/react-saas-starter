@@ -10,11 +10,22 @@
  * nothing (the root route leaves it untracked). Admins only, as every admin
  * route: the route is behind the admin gate.
  */
-import { componentTargetPrefix, designTargetId } from "@repo/contracts";
-import { forcePseudoStates, WorkshopState } from "@repo/ui/workshop";
+import {
+  codeVariantSlug,
+  componentTargetPrefix,
+  designTargetId,
+} from "@repo/contracts";
+import * as kit from "@repo/ui";
+import {
+  forcePseudoStates,
+  WorkshopState,
+  withComponent,
+  withPart,
+} from "@repo/ui/workshop";
 import { useSearch } from "@tanstack/react-router";
 import {
   Component,
+  type ComponentType,
   lazy,
   type ReactNode,
   Suspense,
@@ -25,6 +36,11 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  loadCodeVariant,
+  useCodeVariantFiles,
+  variantComponent,
+} from "./code-variants";
 import {
   livePatch,
   liveTokensCss,
@@ -39,8 +55,12 @@ import {
   isWorkshopMessage,
   type LiveMessage,
   type ViewMessage,
+  type WorkshopEntry,
   workshopEntry,
 } from "./workshop";
+
+/** The UI kit's exports by name: a part's original, for its variant to replace. */
+const uiKit = kit as Record<string, unknown>;
 
 const BlockStates = lazy(() => import("./block-frame"));
 const DraftFrame = lazy(() => import("./draft-frame"));
@@ -373,34 +393,141 @@ export function WorkshopFrame({
           <p className="p-6 text-muted-foreground">
             {search.id || "This"} has no workshop.
           </p>
-        ) : block ? (
-          <BlockStates
-            name={entry.name}
-            states={states}
-            background={view.bg ?? "#ffffff"}
-            cell={cell}
-            edits={live?.props}
-            styles={live?.site}
-          />
         ) : (
-          workshop &&
-          states.map((state) => {
-            const patch = edited(state);
-            return cell(
-              state,
-              <WorkshopState
-                entry={workshop}
-                state={state}
-                props={patch && { ...workshop.states[state], ...patch }}
-              />,
-            );
-          })
+          <CodeVariant entry={entry} path={search.variant}>
+            {(variant) => {
+              if (block)
+                return (
+                  <BlockStates
+                    name={entry.name}
+                    states={states}
+                    background={view.bg ?? "#ffffff"}
+                    cell={cell}
+                    edits={live?.props}
+                    styles={live?.site}
+                    variant={variant}
+                  />
+                );
+              if (!workshop) return null;
+              // A part's variant is swapped in where its owner's states
+              // place the part; anything else's replaces the component.
+              const drawn = !variant
+                ? workshop
+                : entry.owner
+                  ? withPart(workshop, uiKit[entry.name], variant)
+                  : withComponent(workshop, variant);
+              return states.map((state) => {
+                const patch = edited(state);
+                return cell(
+                  state,
+                  <WorkshopState
+                    entry={drawn}
+                    state={state}
+                    props={patch && { ...drawn.states[state], ...patch }}
+                  />,
+                );
+              });
+            }}
+          </CodeVariant>
         )}
         {/* Commits with the states, so only once nothing beside it suspends. */}
         <Drawn onDrawn={setDrawn} />
       </Suspense>
     </main>
   );
+}
+
+type VariantProps = {
+  entry: WorkshopEntry;
+  path: string | undefined;
+  children: (variant: ComponentType | undefined) => ReactNode;
+};
+
+/**
+ * A code variant file (PRD 109, part B) loaded for the states to draw in
+ * the component's place: its export under the component's name (a part's
+ * own, for a part), or its default export. One that isn't in this build,
+ * exports neither or fails to load says so in the frame and to the view.
+ * The bundle's files are listened to, so one written while the frame is
+ * open is drawn, and a fixed one is tried again.
+ */
+function CodeVariant(props: VariantProps) {
+  const files = useCodeVariantFiles();
+  const load = props.path ? files.get(props.path) : undefined;
+  return (
+    <VariantBoundary path={props.path} retry={load}>
+      <LoadedVariant {...props} />
+    </VariantBoundary>
+  );
+}
+
+function LoadedVariant({ entry, path, children }: VariantProps) {
+  const load = path ? loadCodeVariant(path) : null;
+  const module = load ? use(load) : null;
+  if (!path) return children(undefined);
+  const slug = codeVariantSlug(path);
+  if (!module)
+    return (
+      <VariantProblem
+        problem={`${slug} isn't in this build: it shows once it's merged, or in development.`}
+      />
+    );
+  const variant = variantComponent(module, entry.name) as ComponentType | null;
+  if (!variant)
+    return (
+      <VariantProblem
+        problem={`${slug} exports no ${entry.name} and no default component.`}
+      />
+    );
+  if (entry.owner && !uiKit[entry.name])
+    return (
+      <VariantProblem
+        problem={`${entry.name} isn't in the UI kit, so ${slug} can't stand in for it.`}
+      />
+    );
+  return children(variant);
+}
+
+function VariantProblem({ problem }: { problem: string }) {
+  useEffect(() => {
+    tell({ source: "workshop", type: "error", message: problem });
+  }, [problem]);
+  return (
+    <p role="alert" className="p-6 text-destructive">
+      {problem}
+    </p>
+  );
+}
+
+/**
+ * A variant file that throws as it loads (an agent's half-written file)
+ * says so in the frame; it's tried again once the bundle has it anew.
+ */
+class VariantBoundary extends Component<
+  { path: string | undefined; retry: unknown; children: ReactNode },
+  { error: string | null; retry: unknown }
+> {
+  state = { error: null as string | null, retry: this.props.retry };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  static getDerivedStateFromProps(
+    props: { retry: unknown },
+    state: { retry: unknown },
+  ) {
+    return props.retry === state.retry
+      ? null
+      : { error: null, retry: props.retry };
+  }
+  render() {
+    return this.state.error !== null ? (
+      <VariantProblem
+        problem={`${codeVariantSlug(this.props.path ?? "")} couldn't be loaded: ${this.state.error}`}
+      />
+    ) : (
+      this.props.children
+    );
+  }
 }
 
 /** Says the states beside it have drawn: a Suspense boundary commits them together. */

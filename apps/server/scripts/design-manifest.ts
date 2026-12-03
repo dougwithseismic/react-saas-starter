@@ -22,6 +22,7 @@ import {
   type DesignRecord,
   experimentBlockNames,
   importBlocks,
+  isVariantFile,
   layoutBlockNames,
   lockBlockNames,
   sitePartBlockNames,
@@ -589,12 +590,17 @@ class Reader {
     );
   }
 
-  /** The web app's own files: not its tests or workshop files. */
+  /**
+   * The web app's own files: not its tests, workshop files or an agent's
+   * variants (PRD 109, part B), which are drafts beside a component rather
+   * than the product, and would otherwise change its feature id.
+   */
   private appFiles() {
     return [...this.files].filter(
       (file) =>
         file.startsWith(`${this.webSrc}/`) &&
-        !/\.(test|workshop)\.tsx?$/.test(file),
+        !/\.(test|workshop)\.tsx?$/.test(file) &&
+        !isVariantFile(file),
     );
   }
 

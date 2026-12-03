@@ -362,12 +362,15 @@ variant it doesn't have, an unknown prop or a value of the wrong kind with a 400
 placed in the editor. Agents can't make, publish or delete a component. They can add draft
 variants to one for a design task (below), and nothing else.
 
-**Explore's design tasks (PRD 109, part A)** (`modules/agent-tools/design-task-tools.ts`). An
+**Explore's design tasks (PRD 109)** (`modules/agent-tools/design-task-tools.ts`). An
 admin asks for variants of a component in Admin → Design → Explore, and their own agent does the
 work; the server calls no model. All four tools are admin-only and refuse viewers too.
 
-- `list_design_tasks` (reads) returns the open tasks, oldest first. Each has its component
+- `list_design_tasks` (reads) returns the open tasks, oldest first, and closed ones with files
+  the admin discarded, whose prompt only asks the agent to delete them. Each has its component
   (`target`, name), the preset, the count, the admin's words and a prompt that says what to do.
+  Part B adds the files attached, the ones the admin discarded (the prompt says to delete them
+  first) and, for an `apply` task, the variant file to make the baseline (`applyFrom`).
 - `get_component_context` (`{ taskId }`, or `{ target }` without a task; reads) returns everything
   about the component in one call:
   - a reusable component's layers, props, variants and each block's props schema;
@@ -387,11 +390,21 @@ work; the server calls no model. All four tools are admin-only and refuse viewer
     wrong kind, a style the editor can't draw or a refused link is a 400 that saves nothing. A
     name that's taken gets a number.
   - For a code component, it saves files: paths of `<slug>.tsx` files inside the component's
-    variants folder, attached to the task.
+    variants folder, attached to the task. The component's view draws them beside Current (part
+    B).
+  - For Try a new feature with no component (part B), it saves the new component's own file:
+    one `.tsx` in `packages/ui/src/components/` or `apps/web/src/features/<area>/` (not
+    `features/design/`, a workshop or a test), named by its export. Its workshop file goes beside
+    it, listed in `uiWorkshopFiles` or `featureWorkshopFiles`, and the task links to it in the
+    workshop once the build has it.
+  - An `apply` task (an admin's Apply on a code variant, part B) takes nothing: the agent makes
+    the file the baseline on its branch, deletes the variants folder and sets the task done.
   - No page changes until an admin applies a variant and publishes it. Audited as
     `component.variants_saved` (or `design_task.updated` for files).
 - `update_design_task` (`{ taskId, status, note? }`, writes) sets `in_progress`, `needs_input`
-  (with the agent's question as the note) or `done`. A task the admin closed answers 409.
+  (with the agent's question as the note) or `done`. A task the admin closed answers 409, except
+  `done` on one listed for its discarded files, which drops them and leaves it closed. Done
+  drops the files the admin discarded from the task.
 
 See [Design workspace](design-workspace).
 

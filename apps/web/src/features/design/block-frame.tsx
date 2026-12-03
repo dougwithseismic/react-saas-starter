@@ -11,7 +11,7 @@ import {
   type PageContent,
   type SiteStyles,
 } from "@repo/contracts";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { type ComponentType, Fragment, type ReactNode, useMemo } from "react";
 import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "../site/kit/editable";
 import { MediaContext } from "../site/kit/media";
@@ -105,18 +105,38 @@ export function blockContent(
   };
 }
 
+/**
+ * The resolver with a code variant (PRD 109, part B) in the block's place:
+ * the variant's component, with the block's editor settings, so a page
+ * names it as it names the block.
+ */
+function resolverWith(name: PageComponentName, variant?: ComponentType) {
+  if (!variant) return resolver;
+  const block = (resolver as Record<string, Described | undefined>)[name];
+  const drawn = (props: Record<string, unknown>) => {
+    const Variant = variant as ComponentType<Record<string, unknown>>;
+    return <Variant {...props} />;
+  };
+  Object.assign(drawn, { craft: block?.craft, schema: block?.schema });
+  return { ...resolver, [name]: drawn };
+}
+
 function BlockState({
   name,
   state,
   background,
   patch,
+  variant,
 }: {
   name: PageComponentName;
   state: string;
   background: string;
   /** Props changed in the view (PRD 108, part B), over the state's. */
   patch?: Record<string, unknown>;
+  /** A code variant drawn in the block's place. */
+  variant?: ComponentType;
 }) {
+  const resolved = useMemo(() => resolverWith(name, variant), [name, variant]);
   const data = useMemo(() => {
     const own = blockProps(name, state);
     const content = upgradeContent(
@@ -132,7 +152,7 @@ function BlockState({
     return JSON.stringify(content);
   }, [name, state, background, patch]);
   return (
-    <Editor resolver={resolver} enabled={false}>
+    <Editor resolver={resolved} enabled={false}>
       <Frame data={data} />
     </Editor>
   );
@@ -146,6 +166,7 @@ export default function BlockStates({
   cell,
   edits,
   styles,
+  variant,
 }: {
   name: string;
   states: readonly string[];
@@ -156,6 +177,8 @@ export default function BlockStates({
   edits?: { state: string; patch: Record<string, unknown> };
   /** The site's styles with the view's token edits, in place of the draft. */
   styles?: SiteStyles;
+  /** A code variant drawn in the block's place (PRD 109, part B). */
+  variant?: ComponentType;
 }) {
   if (!isBlockName(name)) return null;
   return (
@@ -175,6 +198,7 @@ export default function BlockStates({
                     state={state}
                     background={background}
                     patch={edits?.state === state ? edits.patch : undefined}
+                    variant={variant}
                   />,
                 )}
               </Fragment>

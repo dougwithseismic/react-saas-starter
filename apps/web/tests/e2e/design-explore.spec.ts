@@ -1,3 +1,5 @@
+import { mkdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import {
   applyVariant,
@@ -55,7 +57,11 @@ const record = (id: string, file: string): DesignRecord => {
 const manifest: DesignManifest = {
   version: 1,
   generatedAt: now,
-  records: [record("ui:Button", "packages/ui/src/components/button.tsx")],
+  records: [
+    record("ui:Button", "packages/ui/src/components/button.tsx"),
+    record("ui:Card", "packages/ui/src/components/card.tsx"),
+    record("ui:CardHeader", "packages/ui/src/components/card.tsx"),
+  ],
 };
 
 type Node = PageContent[string];
@@ -145,6 +151,35 @@ function readCreate(body: Buffer | null) {
     image: count("image"),
   };
 }
+
+const noView: DesignTask["view"] = {
+  widths: [],
+  state: null,
+  states: [],
+  theme: "light",
+};
+
+/** A new open task for `target`, as the stub keeps it. */
+const taskFor = (number: number, target: string | null): DesignTask => ({
+  id: `task_${number}`,
+  target,
+  targetName: target === "ui:Button" ? "Button" : "",
+  preset: "alternatives",
+  count: 1,
+  text: "",
+  view: noView,
+  status: "open",
+  note: null,
+  image: null,
+  screenshots: [],
+  variants: [],
+  files: [],
+  discarded: [],
+  applyFrom: null,
+  createdBy: { id: "user_e2e", name: "Grace" },
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
 
 /**
  * Signed in as an admin, with Stat card and the design tasks kept in
@@ -287,32 +322,46 @@ async function signedIn(page: Page) {
     const request = route.request();
     const url = new URL(request.url());
     const id = url.pathname.split("/")[5];
+    if (request.method() === "POST" && id === "apply") {
+      const asked = request.postDataJSON() as {
+        target: string;
+        path: string;
+      };
+      const task: DesignTask = {
+        ...taskFor(tasks.length + 1, asked.target),
+        preset: "apply",
+        text: `Apply ${asked.path
+          .split("/")
+          .at(-1)
+          ?.replace(/\.tsx$/, "")}.`,
+        applyFrom: asked.path,
+      };
+      tasks.unshift(task);
+      return route.fulfill({ status: 201, json: task });
+    }
+    if (request.method() === "PATCH" && url.pathname.endsWith("/files")) {
+      const task = tasks.find((each) => each.id === id);
+      const change = request.postDataJSON() as {
+        path: string;
+        discarded: boolean;
+      };
+      if (!task) return route.fulfill({ status: 404, json: { error: "No" } });
+      task.discarded = change.discarded
+        ? [...task.discarded, change.path]
+        : task.discarded.filter((path) => path !== change.path);
+      if (change.discarded) task.status = "open";
+      return route.fulfill({ json: task });
+    }
     if (request.method() === "POST" && !id) {
       const create = readCreate(request.postDataBuffer());
       creates.push(create);
       const asked = (create.task ?? {}) as Partial<DesignTask>;
       const task: DesignTask = {
-        id: `task_${tasks.length + 1}`,
-        target: asked.target ?? null,
-        targetName: asked.target === "ui:Button" ? "Button" : "",
+        ...taskFor(tasks.length + 1, asked.target ?? null),
         preset: asked.preset ?? "alternatives",
         count: asked.count ?? 1,
         text: asked.text ?? "",
-        view: asked.view ?? {
-          widths: [],
-          state: null,
-          states: [],
-          theme: "light",
-        },
-        status: "open",
-        note: null,
-        image: null,
-        screenshots: [],
-        variants: [],
-        files: [],
-        createdBy: { id: "user_e2e", name: "Grace" },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        view: asked.view ?? noView,
       };
       tasks.unshift(task);
       return route.fulfill({ status: 201, json: task });
@@ -379,10 +428,19 @@ async function signedIn(page: Page) {
         json: saved({ ...next, hasUnpublishedChanges: true }),
       });
     }
-    if (request.method() === "POST" && path.endsWith("/publish"))
+    if (request.method() === "POST" && path.endsWith("/publish")) {
+      const chosen =
+        (request.postDataJSON() as { variants?: string[] }).variants ?? [];
       return route.fulfill({
-        json: saved({ hasUnpublishedChanges: false, publishedAt: now }),
+        json: saved({
+          hasUnpublishedChanges: false,
+          publishedAt: now,
+          variants: component.variants.map((each) =>
+            chosen.includes(each.id) ? { ...each, draft: false } : each,
+          ),
+        }),
       });
+    }
     if (request.method() === "PATCH") {
       const change = request.postDataJSON() as {
         variant: ComponentVariantPatch;
@@ -627,6 +685,11 @@ test("a reusable component's variants row draws Current and each variant live wi
   await expect(
     dialog.getByRole("list", { name: "Live pages it updates" }),
   ).toContainText("Pricing");
+  // The draft variants left stay drafts unless ticked: both go live too.
+  const drafts = dialog.getByRole("group", { name: "Draft variants" });
+  await expect(drafts.getByRole("checkbox")).toHaveCount(2);
+  await drafts.getByRole("checkbox", { name: "Bold" }).check();
+  await drafts.getByRole("checkbox", { name: "Plain" }).check();
   await dialog.getByRole("button", { name: "Update 1 live page" }).click();
   await expect(page.getByText("Stat card is live on 1 page")).toBeVisible();
   await expect(
@@ -636,6 +699,191 @@ test("a reusable component's variants row draws Current and each variant live wi
     stub.writes
       .filter((write) => write.url.endsWith("/publish"))
       .map((write) => write.body),
-  ).toEqual([{}]);
+  ).toEqual([{ variants: ["bold", "plain"] }]);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+// Part B: a code component's variants are files an agent writes beside it.
+// The test writes one into the UI kit while the view is open, as an agent
+// would, and removes it after.
+const buttonVariants = fileURLToPath(
+  new URL(
+    "../../../../packages/ui/src/components/button.variants/",
+    import.meta.url,
+  ),
+);
+const ringedSource = `import type { ComponentProps } from "react";
+import { Button as Base } from "../button";
+
+export function Button(props: ComponentProps<typeof Base>) {
+  return <Base {...props} data-e2e-variant="" className="ring-2 ring-tint" />;
+}
+`;
+
+test("a code component's variant file shows in its view as the agent writes it: drawn live in the row, opened in every frame, discarded, kept and applied through the agent", async ({
+  page,
+}, testInfo) => {
+  const slug = `e2e-${testInfo.project.name}-${Date.now().toString(36)}`;
+  const file = `${buttonVariants}${slug}.tsx`;
+  const path = `packages/ui/src/components/button.variants/${slug}.tsx`;
+  const stub = await signedIn(page);
+  // The agent attached it to its task, with what it's for.
+  stub.tasks.push({
+    ...taskFor(1, "ui:Button"),
+    status: "done",
+    files: [
+      { path, name: "Ringed", note: "A ring, so it reads as the main action." },
+    ],
+  });
+  await page.goto("/admin/design/c/ui:Button?state=default&width=390");
+  await expect(
+    page.locator('iframe[title="Button, default at 390 px"]'),
+  ).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  const row = page.getByRole("list", { name: "Variants of the component" });
+  const card = row.getByRole("listitem", { name: "Ringed" });
+  // Attached but not in this build: listed with its path.
+  await expect(card).toContainText("Not in this build yet");
+  await expect(card).toContainText(path);
+
+  try {
+    // The agent writes the file: the row draws it, with no reload.
+    mkdirSync(buttonVariants, { recursive: true });
+    writeFileSync(file, ringedSource);
+    const drawn = page.frameLocator('iframe[title="Button, Ringed at 390 px"]');
+    await expect(drawn.locator("[data-e2e-variant]").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(card).toContainText("A ring, so it reads as the main action.");
+    await expect(card.getByText("Agent")).toBeVisible();
+    await expect(row.getByRole("listitem", { name: "Current" })).toBeVisible();
+
+    // Opened, it's drawn in the view's frames in place of Button.
+    await card
+      .getByRole("button", { name: "Show Ringed in every state" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`variant=${slug}`));
+    await expect(
+      page.getByText("Showing Ringed in place of Button."),
+    ).toBeVisible();
+    // On a phone the frame is under the row: it loads once in view.
+    await page
+      .getByRole("region", { name: "default" })
+      .scrollIntoViewIfNeeded();
+    const main = page.frameLocator(
+      `iframe[title="Button (${slug}), default at 390 px"]`,
+    );
+    await expect(main.locator("[data-e2e-variant]").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.getByRole("button", { name: "Back to Current" }).click();
+    await expect(page).not.toHaveURL(/variant=/);
+
+    // Discard marks it for the agent to delete; Keep takes that back.
+    await card.getByRole("button", { name: "Discard Ringed" }).click();
+    await expect(card.getByText("Discarded", { exact: true })).toBeVisible();
+    await card.getByRole("button", { name: "Keep Ringed" }).click();
+    await expect(card.getByText("Agent")).toBeVisible();
+    expect(
+      stub.writes
+        .filter((write) => write.url.endsWith("/files"))
+        .map((write) => write.body),
+    ).toEqual([
+      { path, discarded: true },
+      { path, discarded: false },
+    ]);
+
+    // Apply asks the agent, in a task of its own.
+    await card.getByRole("button", { name: "Apply" }).click();
+    await expect(
+      page.getByText("Asked your agent to make Ringed the baseline"),
+    ).toBeVisible();
+    expect(
+      stub.writes
+        .filter((write) => write.url.endsWith("/apply"))
+        .map((write) => write.body),
+    ).toEqual([{ target: "ui:Button", path }]);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  } finally {
+    rmSync(file, { force: true });
+    try {
+      rmdirSync(buttonVariants);
+    } catch {
+      // Another run's file is still there.
+    }
+  }
+  // Deleted, it's back to being listed only.
+  await expect(card).toContainText("Not in this build yet", {
+    timeout: 30_000,
+  });
+});
+
+// A part (a card's header) is drawn in its owner's workshop: its variant
+// is swapped in where the card's states place the header, and the card's
+// own view, sharing the file's folder, doesn't list it.
+const cardVariants = fileURLToPath(
+  new URL(
+    "../../../../packages/ui/src/components/card.variants/",
+    import.meta.url,
+  ),
+);
+const tightHeaderSource = `import type { ComponentProps } from "react";
+import { CardHeader as Base } from "../card";
+
+export function CardHeader(props: ComponentProps<typeof Base>) {
+  return (
+    <div data-e2e-variant="">
+      <Base {...props} />
+    </div>
+  );
+}
+`;
+
+test("a part's variant file is drawn in its owner's states, and only the part's view lists it", async ({
+  page,
+}, testInfo) => {
+  const slug = `e2e-${testInfo.project.name}-${Date.now().toString(36)}`;
+  const file = `${cardVariants}${slug}.tsx`;
+  await signedIn(page);
+  try {
+    mkdirSync(cardVariants, { recursive: true });
+    writeFileSync(file, tightHeaderSource);
+    await page.goto("/admin/design/c/ui:CardHeader?state=default&width=390");
+    const card = page
+      .getByRole("list", { name: "Variants of the component" })
+      .getByRole("listitem", { name: slug });
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(card).toContainText(
+      "Written without a task, so there's no rationale.",
+    );
+    await card
+      .getByRole("button", { name: `Show ${slug} in every state` })
+      .click();
+    await page
+      .getByRole("region", { name: "default" })
+      .scrollIntoViewIfNeeded();
+    const main = page.frameLocator(
+      `iframe[title="CardHeader (${slug}), default at 390 px"]`,
+    );
+    await expect(main.locator("[data-e2e-variant]").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    // The card's body still draws around it.
+    await expect(
+      main.getByText("Your plan, invoices and payment method.").first(),
+    ).toBeVisible();
+
+    await page.goto("/admin/design/c/ui:Card?state=default&width=390");
+    await expect(
+      page.locator('iframe[title="Card, default at 390 px"]'),
+    ).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+    await expect(page.getByRole("listitem", { name: slug })).toHaveCount(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  } finally {
+    rmSync(file, { force: true });
+    try {
+      rmdirSync(cardVariants);
+    } catch {
+      // Another run's file is still in it.
+    }
+  }
 });

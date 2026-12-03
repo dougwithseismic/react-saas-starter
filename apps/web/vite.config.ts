@@ -1,10 +1,28 @@
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+
+/**
+ * Code variants (PRD 109, part B) in development: Vite watches the app's
+ * own folder, so a file an agent adds to the UI kit's `<name>.variants/`
+ * reaches the glob in features/design/code-variants.ts only once the UI
+ * kit's folder is watched too.
+ */
+function watchUiKit(): Plugin {
+  return {
+    name: "watch-ui-kit",
+    apply: "serve",
+    configureServer(server) {
+      server.watcher.add(resolve(import.meta.dirname, "../../packages/ui/src"));
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), watchUiKit()],
     server: {
       host: "127.0.0.1",
       // WEB_PORT lets parallel worktrees run side by side.

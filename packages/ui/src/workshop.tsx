@@ -11,7 +11,12 @@
  * state's wrapper (`forcePseudoStates`), so no component needs a special
  * attribute for it. `force` forces them for other states too.
  */
-import type { ComponentType, ReactNode } from "react";
+import {
+  type ComponentType,
+  createElement,
+  isValidElement,
+  type ReactNode,
+} from "react";
 
 /** A phone's, a tablet's and a desktop's width, in CSS pixels. */
 export const workshopWidths = [390, 768, 1280] as const;
@@ -65,6 +70,70 @@ export function workshop<P extends object>(
     force: options.force ?? {},
     widths: options.widths ?? workshopWidths,
     minHeight: options.minHeight,
+  };
+}
+
+/**
+ * The same workshop drawing another component with the same props: a code
+ * variant an agent wrote beside it (PRD 109, part B), in every state, frame
+ * and width the original has.
+ */
+export function withComponent<P extends object>(
+  entry: Workshop,
+  component: ComponentType<P>,
+): Workshop {
+  return {
+    ...entry,
+    component: component as unknown as Workshop["component"],
+  };
+}
+
+/**
+ * The same workshop with one of its parts (a card's header) drawn by
+ * another component, wherever its states and frame place the original:
+ * a code variant of the part (PRD 109, part B). The states' elements are
+ * rebuilt with the part's type swapped; a render prop's output isn't.
+ */
+export function withPart<P extends object>(
+  entry: Workshop,
+  part: unknown,
+  component: ComponentType<P>,
+): Workshop {
+  const swap = (value: unknown, depth: number): unknown => {
+    if (depth > 40) return value;
+    if (Array.isArray(value)) return value.map((each) => swap(each, depth + 1));
+    if (!isValidElement(value)) return value;
+    const { children, ...props } = swapProps(
+      value.props as Record<string, unknown>,
+      depth + 1,
+    );
+    const type = (value.type === part ? component : value.type) as
+      | string
+      | ComponentType<Record<string, unknown>>;
+    const own = { ...props, key: value.key };
+    // Children go back as arguments, so a static list stays static.
+    return children === undefined
+      ? createElement(type, own)
+      : Array.isArray(children)
+        ? createElement(type, own, ...(children as ReactNode[]))
+        : createElement(type, own, children as ReactNode);
+  };
+  const swapProps = (props: Record<string, unknown>, depth: number) =>
+    Object.fromEntries(
+      Object.entries(props).map(([key, value]) => [key, swap(value, depth)]),
+    );
+  const frame = entry.frame;
+  return {
+    ...entry,
+    states: Object.fromEntries(
+      Object.entries(entry.states).map(([name, props]) => [
+        name,
+        swapProps(props as Record<string, unknown>, 0),
+      ]),
+    ),
+    frame: frame
+      ? (children, state) => swap(frame(children, state), 0) as ReactNode
+      : undefined,
   };
 }
 

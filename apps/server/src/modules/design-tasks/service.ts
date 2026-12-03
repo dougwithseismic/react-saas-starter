@@ -8,7 +8,10 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  codeVariantPathIssue,
+  codeVariantSlug,
   type DesignTask,
+  type DesignTaskApply,
   type DesignTaskFile,
   type DesignTaskImage,
   type DesignTaskList,
@@ -18,6 +21,7 @@ import {
   designTargetKind,
   type designTaskAdminStatuses,
   type designTaskAgentStatuses,
+  designTaskApplySchema,
   designTaskCount,
   type designTaskCreateSchema,
   designTaskImagePresets,
@@ -28,7 +32,18 @@ import {
   mediaErrorCodes,
   mediaLimits,
 } from "@repo/contracts";
-import { asc, count, type Database, desc, eq, inArray, schema } from "@repo/db";
+import {
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  or,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Components } from "../components/service.js";
@@ -47,7 +62,11 @@ type Stored = NonNullable<Row["image"]>;
 export type DesignTaskInput = Omit<
   z.output<typeof designTaskCreateSchema>,
   "preset"
-> & { preset: DesignTaskPreset };
+> & {
+  preset: DesignTaskPreset;
+  /** An Apply task's variant file (part B). */
+  applyFrom?: string;
+};
 /** The images sent with a new task, as bytes. */
 export type DesignTaskUploads = {
   image: Uint8Array | null;
@@ -56,6 +75,12 @@ export type DesignTaskUploads = {
 
 const notFound = () =>
   new HTTPException(404, { message: "That design task doesn't exist" });
+/**
+ * The open tasks' count is read and written under this lock, so two asks at
+ * the same moment can't both take the queue's last place.
+ */
+const openTasksLock = sql`select pg_advisory_xact_lock(hashtext('design_tasks:open'))`;
+
 /** The agent's queue is full: as many open tasks as it takes. */
 export const queueFull = () =>
   new HTTPException(409, {
@@ -98,6 +123,8 @@ function shown(row: Row, names: ReadonlyMap<string, string>): DesignTask {
     ),
     variants: row.variants,
     files: row.files,
+    discarded: row.discarded,
+    applyFrom: row.applyFrom,
     createdBy: row.createdBy
       ? { id: row.createdBy, name: names.get(row.createdBy) ?? "" }
       : null,
@@ -173,7 +200,25 @@ export function createDesignTasks(
     );
   }
 
-  /** Changes a task under a row lock; `change` sees it as it is now. */
+  /** How many more open tasks the queue takes, as `tx` sees it. */
+  async function roomIn(tx: Database | Transaction) {
+    const [open] = await tx
+      .select({ value: count() })
+      .from(designTasks)
+      .where(inArray(designTasks.status, designTaskOpenStatuses));
+    return designTaskLimits.open - (open?.value ?? 0);
+  }
+
+  /** Takes the queue's lock and refuses when it has no room left. */
+  async function claimPlace(tx: Transaction) {
+    await tx.execute(openTasksLock);
+    if ((await roomIn(tx)) <= 0) throw queueFull();
+  }
+
+  /**
+   * Changes a task under a row lock; `change` sees it as it is now. One
+   * that opens a closed task takes a place in the queue.
+   */
   async function change(
     id: string,
     update: (row: Row) => Partial<typeof designTasks.$inferInsert>,
@@ -185,9 +230,16 @@ export function createDesignTasks(
         .where(eq(designTasks.id, id))
         .for("update");
       if (!before) throw notFound();
+      const next = update(before);
+      if (
+        next.status &&
+        isOpenDesignTask(next.status as DesignTaskStatus) &&
+        !isOpenDesignTask(before.status as DesignTaskStatus)
+      )
+        await claimPlace(tx);
       const [saved] = await tx
         .update(designTasks)
-        .set({ ...update(before), updatedAt: now() })
+        .set({ ...next, updatedAt: now() })
         .where(eq(designTasks.id, id))
         .returning();
       return saved;
@@ -203,15 +255,9 @@ export function createDesignTasks(
   }
 
   /** How many more open tasks the queue takes. */
-  async function room() {
-    const [open] = await db
-      .select({ value: count() })
-      .from(designTasks)
-      .where(inArray(designTasks.status, designTaskOpenStatuses));
-    return designTaskLimits.open - (open?.value ?? 0);
-  }
+  const room = () => roomIn(db);
 
-  return {
+  const tasks = {
     targetName,
     room,
 
@@ -258,12 +304,20 @@ export function createDesignTasks(
       return { tasks: await showAll(rows) };
     },
 
-    /** The tasks an agent should pick up: still open, oldest first. */
+    /**
+     * The tasks an agent should pick up, oldest first: still open, or
+     * closed with files an admin discarded, for it to delete (part B).
+     */
     async open(): Promise<DesignTask[]> {
       const rows = await db
         .select()
         .from(designTasks)
-        .where(inArray(designTasks.status, designTaskOpenStatuses))
+        .where(
+          or(
+            inArray(designTasks.status, designTaskOpenStatuses),
+            sql`jsonb_array_length(${designTasks.discarded}) > 0`,
+          ),
+        )
         .orderBy(asc(designTasks.createdAt))
         .limit(designTaskLimits.list);
       return showAll(rows);
@@ -341,24 +395,30 @@ export function createDesignTasks(
             await keep(shot, input.screenshots[index]?.label ?? "Screenshot"),
           );
         const at = now();
-        const [row] = await db
-          .insert(designTasks)
-          .values({
-            id,
-            target: input.target,
-            targetName: name,
-            preset: input.preset,
-            count: designTaskCount(input),
-            text: input.text,
-            view: input.view,
-            image: storedImage,
-            screenshots: storedShots,
-            createdBy: actorId,
-            updatedBy: actorId,
-            createdAt: at,
-            updatedAt: at,
-          })
-          .returning();
+        // Counted again under the lock: the check above only fails fast.
+        const row = await db.transaction(async (tx) => {
+          await claimPlace(tx);
+          const [inserted] = await tx
+            .insert(designTasks)
+            .values({
+              id,
+              target: input.target,
+              targetName: name,
+              preset: input.preset,
+              count: designTaskCount(input),
+              text: input.text,
+              view: input.view,
+              image: storedImage,
+              screenshots: storedShots,
+              applyFrom: input.applyFrom ?? null,
+              createdBy: actorId,
+              updatedBy: actorId,
+              createdAt: at,
+              updatedAt: at,
+            })
+            .returning();
+          return inserted;
+        });
         if (!row) throw new Error("The task wasn't saved");
         return await showOne(row);
       } catch (error) {
@@ -376,7 +436,68 @@ export function createDesignTasks(
       return change(id, () => ({ status: next, updatedBy: actorId }));
     },
 
-    /** The agent says how it's going; a closed task stays closed. */
+    /**
+     * Apply on a code variant (part B): a follow-up task asking the agent
+     * to make the variant the baseline and remove the rest. The file must
+     * be in the component's own variants folder.
+     */
+    async apply(actorId: string, given: DesignTaskApply): Promise<DesignTask> {
+      const input = designTaskApplySchema.parse(given);
+      const manifest = await design?.manifest();
+      const found = manifest?.records.find(
+        (record) => record.id === input.target,
+      );
+      if (manifest && !found)
+        throw new HTTPException(404, {
+          message: "There's no such component to apply a variant to",
+        });
+      const issue = found ? codeVariantPathIssue(input.path, found.file) : null;
+      if (issue)
+        throw new HTTPException(400, {
+          message: issue,
+          cause: { code: "INVALID_REQUEST" },
+        });
+      const words = `Apply ${codeVariantSlug(input.path)}.${input.text ? ` ${input.text}` : ""}`;
+      return tasks.create(
+        actorId,
+        {
+          target: input.target,
+          preset: "apply",
+          text: words.slice(0, designTaskLimits.text),
+          view: { widths: [], state: null, states: [], theme: "light" },
+          screenshots: [],
+          applyFrom: input.path,
+        },
+        { image: null, screenshots: [] },
+      );
+    },
+
+    /**
+     * Discard on a variant file the agent attached (part B): the agent
+     * deletes it when it next picks the task up. A closed task stays
+     * closed, listed to the agent only to delete the file, so Keep (which
+     * takes it back while the file is still there) leaves the task as it
+     * was. The file stays attached until the agent says it's done.
+     */
+    changeFile(actorId: string, id: string, path: string, discard: boolean) {
+      return change(id, (row) => {
+        if (!row.files.some((file) => file.path === path))
+          throw new HTTPException(404, {
+            message: "That file isn't attached to this task",
+          });
+        const others = row.discarded.filter((each) => each !== path);
+        return {
+          discarded: discard ? [...others, path] : others,
+          updatedBy: actorId,
+        };
+      });
+    },
+
+    /**
+     * The agent says how it's going; a closed task stays closed. Done
+     * means the discarded files are gone too, and is the one word a closed
+     * task with discarded files takes (it stays done or cancelled).
+     */
     agentUpdate(
       actorId: string,
       id: string,
@@ -384,10 +505,21 @@ export function createDesignTasks(
       note: string | undefined,
     ) {
       return change(id, (row) => {
-        stillOpen(row);
+        const cleanUp = next === "done" && row.discarded.length > 0;
+        if (!cleanUp) stillOpen(row);
+        const open = isOpenDesignTask(row.status as DesignTaskStatus);
         return {
-          status: next,
-          ...(note !== undefined ? { note: note || null } : {}),
+          // An open task takes the word and the note; a closed one neither.
+          ...(open && {
+            status: next,
+            ...(note !== undefined && { note: note || null }),
+          }),
+          ...(cleanUp && {
+            files: row.files.filter(
+              (file) => !row.discarded.includes(file.path),
+            ),
+            discarded: [],
+          }),
           updatedBy: actorId,
         };
       });
@@ -424,6 +556,11 @@ export function createDesignTasks(
               ...saved.files,
             ]
           : row.files,
+        discarded: saved.files
+          ? row.discarded.filter(
+              (path) => !saved.files?.some((each) => each.path === path),
+            )
+          : row.discarded,
         status: row.status === "open" ? "in_progress" : row.status,
         updatedBy: actorId,
       }));
@@ -477,6 +614,7 @@ export function createDesignTasks(
       return out;
     },
   };
+  return tasks;
 }
 export type DesignTasks = ReturnType<typeof createDesignTasks>;
 

@@ -44,6 +44,10 @@ export const designTasks = pgTable(
       .$type<{ path: string; name: string; note: string }[]>()
       .notNull()
       .default([]),
+    // Part B: variant files an admin discarded, which the agent deletes when
+    // it next picks the task up, and an Apply task's variant file.
+    discarded: jsonb("discarded").$type<string[]>().notNull().default([]),
+    applyFrom: text("apply_from"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
