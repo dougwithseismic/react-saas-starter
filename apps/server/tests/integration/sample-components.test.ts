@@ -75,6 +75,16 @@ if (!aboutTemplate) throw new Error("The template has no about page");
 const newerTemplate: TemplatePageRow[] = templateRows().map((page) =>
   page.slug === "about" ? { ...page, title: `${page.title} today` } : page,
 );
+/** Every background a tree's layers have, sorted: the stats' variants show here. */
+const fills = (content: PageContent) =>
+  Object.values(content)
+    .map(
+      (node) =>
+        (node.props.style as { desktop?: { background?: unknown } } | undefined)
+          ?.desktop?.background,
+    )
+    .filter((fill): fill is string => typeof fill === "string")
+    .sort();
 /** Every text a tree draws, sorted: the about page's 8 cards' and 4 stats'. */
 const texts = (content: PageContent) =>
   Object.values(content)
@@ -999,6 +1009,65 @@ test("a server that read the components before the patch still draws the new abo
     const looked = await served.live(undefined, dangling);
     assert.notEqual(looked, read);
     assert.equal(await served.live(undefined, dangling), looked);
+    // Nor are two met in turn (two pages, or a page and an overlay, each
+    // holding one): each read looks for every one met before.
+    const other = new Set(["no_such_component_either"]);
+    const both = await served.live(undefined, other);
+    assert.notEqual(both, looked);
+    assert.equal(await served.live(undefined, dangling), both);
+    assert.equal(await served.live(undefined, other), both);
+
+    // A later patch brings an older Stat card (without Mint) up to the
+    // template in the transaction that replaces about. The kept copies have
+    // every id about holds, but about was published after they were read:
+    // they're read again, once, and its mint stats are drawn as Mint.
+    const older = {
+      ...stat.data,
+      variants: stat.data.variants.filter((variant) => variant.id !== "mint"),
+    };
+    await server.db
+      .update(schema.siteComponents)
+      .set({ draft: older, published: older })
+      .where(eq(schema.siteComponents.id, stat.id));
+    served.forget();
+    const before = await served.live();
+    const second = createDatabase(url);
+    try {
+      const patched = await runSitePatch(second.db, {
+        apply: true,
+        template: newerTemplate,
+        components: (tx, options) =>
+          sitePatchComponents(tx, {
+            ...options,
+            known: { [stat.id]: [componentFingerprint(older)] },
+          }),
+      });
+      assert.match(
+        patched.components ?? "",
+        /^Components: Brought the sample Stat card up to the template/,
+      );
+      assert.equal(aboutKind(patched.actions), "replace");
+    } finally {
+      await second.pool.end();
+    }
+    assert.equal(await served.live(), before);
+    const { page: replaced } = await visitors.site("about");
+    const [stored] = await server.db
+      .select({ published: schema.pages.published })
+      .from(schema.pages)
+      .where(eq(schema.pages.slug, "about"));
+    assert.ok(stored?.published);
+    const drawn = fills(
+      expandInstances(stored.published.content as PageContent, templateData, {
+        drafts: false,
+      }),
+    );
+    assert.ok(drawn.includes("var(--mint)"));
+    assert.deepEqual(fills(replaced.content as PageContent), drawn);
+    const reread = await served.live();
+    assert.notEqual(reread, before);
+    await visitors.site("about");
+    assert.equal(await served.live(), reread);
   } finally {
     await server.pool.end();
   }
