@@ -22,6 +22,7 @@ import {
   showcasePagesHeld,
 } from "../../src/modules/forms/showcases.js";
 import { runSitePatch } from "../../src/modules/pages/template-patch.js";
+import { dropDatabase } from "./databases.js";
 
 // PRD 106's places that take a visitor's details (the launch checklist's
 // email, the members' guide's email, the showcases' answers) are template
@@ -268,7 +269,7 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
     );
   } finally {
     await site.pool.end();
-    await server.pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await dropDatabase(server.pool, name);
     await server.pool.end();
   }
 });

@@ -13,6 +13,18 @@ export async function dropDatabase(
   const client = await pool.connect();
   try {
     await client.query("SET statement_timeout = 0");
+    // A pool's end doesn't wait for its connections to close: wait for
+    // them first (see store-samples.test.ts), or the drop ends one still
+    // closing, whose error nothing hears. FORCE is only for one that never
+    // does.
+    for (let tries = 0; tries < 100; tries++) {
+      const { rows } = await client.query<{ open: number }>(
+        "select count(*)::int as open from pg_stat_activity where datname = $1",
+        [name],
+      );
+      if (!rows[0]?.open) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     // pg reads a query's own `query_timeout`; its types don't list it.
     const drop = {
       text: `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`,
