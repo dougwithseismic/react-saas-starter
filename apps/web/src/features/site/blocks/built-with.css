@@ -33,3 +33,7 @@
   padding-bottom: 24px;
   margin-top: calc(var(--section-gap) * -0.5);
 }
+/* Under a section that shows nothing (NothingShown): gone with it. */
+[data-nothing-shown] + .site-built-with-band {
+  display: none;
+}

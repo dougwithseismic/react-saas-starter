@@ -662,13 +662,10 @@ export const homeShowcases: Partial<Record<FeatureGroup, BlockSpec[]>> = {
       name: "From the shop",
       props: {
         heading: "From the shop on this site",
-        source: "picked",
-        products: [
-          "sample_product_fit_for_business",
-          "sample_product_fit_for_business_bundle",
-          "sample_product_pricing_playbook",
-          "sample_product_founders_notebook",
-        ],
+        // The shop's newest, whatever it sells: the sample products on a
+        // site that took them, its own on one that has them. With none,
+        // the grid and the mark under it show nothing.
+        source: "all",
         limit: 4,
         columns: 4,
         columnsTablet: 2,

@@ -56,7 +56,7 @@ rules. Where a feature isn't live yet, its slot waits and fills when it ships, w
 | A/B and bandit tests | A real test on the home hero's headline, reported honestly. The demo account's read-only admin shows its results |
 | Audiences and personalisation | Returning visitors see "Continue the tour". Visitors from a campaign see a matching headline |
 | Members-only content | A members-only guide (e.g. a Fit for Business chapter) behind the paywall: Free with your email and, once PRD 94B ships, a monthly free-read meter |
-| Store | Shop in the main navigation. The home page's Sell band shows real product cards from the store, led by Fit for Business. The basket and inline checkout work, as a preview while Stripe isn't connected (PRD 104B) |
+| Store | Shop in the main navigation. The home page's Sell band shows real product cards from the store: its four newest. The basket and inline checkout work, as a preview while Stripe isn't connected (PRD 104B) |
 | Courses | Courses in the navigation. The sample course "Zero to One Growth for Challenger Brands" is on the home page, with a free preview lesson one click away |
 | Glossary, Answers, comparisons, free tools, affiliates | Linked where they help: term links in copy, Answers and Glossary in the footer and resources menu, the affiliate programme page |
 | Search, languages, cookie banner | Search in the header (⌘K). The language switcher wherever a page has a translation |
@@ -178,8 +178,9 @@ experiment and its read-only results, and a decision on what a campaign visitor'
   the launch checklist download after `download.deleted`. A showcase whose form can't be added
   for one of those reasons is left out too (`showcasePagesHeld`), by the patch, Install site
   template and `site:reset`, rather than added with an empty form.
-- **Home**: the shop's products (led by Fit for Business, with the bundle) under Sell, and the
-  sample course with "Start the free lesson" under Teach (`homeShowcases`).
+- **Home**: the shop's four newest products under Sell (the sample products, or a site's own;
+  with none, the grid and its "Built with" mark show nothing), and the sample course with
+  "Start the free lesson" under Teach (`homeShowcases`).
 - **Header**: Shop, Courses, and Community with `whenLive: "community"`, which stays hidden until
   the feature index lists `community` as live; Get started goes to `/get-started`.
 - **Built with** (`BuiltWith` block): "Built with Overlays →", linking to the feature's page, on

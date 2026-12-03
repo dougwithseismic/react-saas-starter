@@ -1,5 +1,6 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
+  liveSummary,
   type ProductList,
   type ProductSummary,
   type PublicProduct,
@@ -130,7 +131,10 @@ const catalogue: ProductSummary[] = Array.from({ length: 14 }, (_, index) =>
 );
 
 /** The visitor's stubbed site and the store's public lists. */
-async function visit(page: BrowserPage) {
+async function visit(
+  page: BrowserPage,
+  { products = catalogue }: { products?: ProductSummary[] } = {},
+) {
   const asked: URLSearchParams[] = [];
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
@@ -143,6 +147,8 @@ async function visit(page: BrowserPage) {
     (route) => {
       const path = new URL(route.request().url()).searchParams.get("path");
       const base = { header: null, footer: null, experiments: [] };
+      if (path === "/")
+        return route.fulfill({ json: { ...base, page: stored("home"), path } });
       if (path === "/products/linen-tee")
         return route.fulfill({
           json: {
@@ -197,7 +203,7 @@ async function visit(page: BrowserPage) {
       asked.push(params);
       const offset = Number(params.get("offset") ?? 0);
       const limit = Number(params.get("limit") ?? 12);
-      let items = catalogue;
+      let items = products;
       if (params.get("stock") === "in")
         items = items.filter((item) => !item.soldOut);
       if (params.get("sort") === "price-desc")
@@ -375,4 +381,40 @@ test("a category's page: filters, sort and Load more, by keyboard", async ({
   await page.getByRole("button", { name: "Clear filters" }).first().click();
   await expect(page).not.toHaveURL(/stock=in/);
   expect(await noSideScroll(page)).toBe(true);
+});
+
+test("the home page shows the shop's newest products, and nothing of the shop, its Built with mark included, while it has none", async ({
+  page,
+}) => {
+  const store = liveSummary("store");
+  test.skip(!store, "The catalogue lists the store as live");
+  const asked = await visit(page);
+  await page.goto("/");
+  const heading = page.getByRole("heading", {
+    name: "From the shop on this site",
+  });
+  const mark = page.getByRole("link", {
+    name: `Built with ${store?.name}`,
+    exact: true,
+  });
+  await expect(heading).toBeVisible();
+  await expect(page.locator(".st-grid .st-card")).toHaveCount(4);
+  await expect(mark).toBeVisible();
+  // Whatever the shop sells, newest first: no products named in advance.
+  expect(
+    asked.some(
+      (params) => params.get("source") === "all" && !params.get("ids"),
+    ),
+  ).toBe(true);
+
+  // A shop with nothing in it: the page draws (another feature's mark is
+  // there), with neither the grid nor its mark.
+  await page.unrouteAll({ behavior: "wait" });
+  await visit(page, { products: [] });
+  await page.goto("/");
+  await expect(
+    page.locator(".site-built-with a:visible").first(),
+  ).toBeVisible();
+  await expect(heading).toHaveCount(0);
+  await expect(mark).toBeHidden();
 });

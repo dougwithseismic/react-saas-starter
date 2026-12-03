@@ -2240,8 +2240,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   (`showcasePagesHeld`): when a person deleted it (`form.deleted`), another form has its address,
   or a person deleted the download it sends (`download.deleted`), the installs leave that page
   out (the patch says why), so no overlay shows an empty form.
-- **The home page**: under the Sell band a `ProductGrid` of the shop's products led by Fit for
-  Business, and under Teach the sample course with its free lesson one click away
+- **The home page**: under the Sell band a `ProductGrid` of the shop's four newest products
+  (`source: "all"`: the sample products on a site that took them, its own on one that has some),
+  and under Teach the sample course with its free lesson one click away
   (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
   "Start the free lesson" comes before the home page's "Let's talk", but the experiments' button
   template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
@@ -2253,7 +2254,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   `align`): a quiet "Built with Overlays →" that links to the feature's page, in the type and
   colour around it. Between sections it sits in the page's column like a footnote; in an overlay
   or a layout it's just the line. A feature that isn't live draws nothing (the editor says why).
-  Every showcase carries one.
+  Every showcase carries one. A section that shows visitors nothing (a shop's grid with no
+  products) draws `NothingShown`, a hidden marker, and a band right under it is hidden too, so
+  no mark (or Feature spotting outline) names a feature over empty space.
 - **Feature spotting** (`features/site/spotting/`). `?spot=1` turns it on (`useSpotting` in
   `state.ts`; turning it on or off replaces the history entry and keeps the scroll and the other
   params), as do the footer's "What's built in?" switch and the Features menu's (`SpotSwitch` in

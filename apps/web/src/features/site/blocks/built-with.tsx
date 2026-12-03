@@ -42,6 +42,16 @@ function Mark({ feature, align }: BuiltWithProps) {
   );
 }
 
+/**
+ * What a section draws for visitors when it has nothing to show (a shop's
+ * grid with no products): nothing they see, but a "Built with" band under
+ * it goes too, so no mark names a feature over empty space, and Feature
+ * spotting outlines nothing.
+ */
+export function NothingShown() {
+  return <div hidden data-nothing-shown="" />;
+}
+
 function BuiltWithView(props: BuiltWithProps) {
   const { overlay } = useSite();
   const top = useNode((node) => node.data.parent === "ROOT");
