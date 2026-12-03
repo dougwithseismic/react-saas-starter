@@ -191,12 +191,18 @@ its siblings too. What a viewer sees:
 | Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample. Choosing the active workspace (`POST /api/auth/organization/set-active`), a write a viewer may make, answers with the workspace, so it's masked too |
 
 A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `sampleRow(column)`
-in the `where`), so typing a real address confirms nothing. Every export, every `.csv` and a
-form's files are refused with the read-only message (`refusedReads` in
-`middleware/read-only.ts`). In the web app every export button is an `ExportLink`
-(`apps/web/src/features/admin/export-link.tsx`): for a read-only account it's a disabled button
-that says why on hover, on focus and to a screen reader ("Only admins can export: this
-read-only account shows people masked."), so there's no download to fail. Agent tools mask in `run()` (`agent-tools/service.ts`), which serves
+in the `where`), so typing a real address confirms nothing. A CSV is read whole, so masking
+can't reach it: every export is declared in `csvExports` (`packages/contracts/src/admin.ts`) as
+carrying people (subscribers, enquiries, form answers, affiliate commissions and statements, a
+workspace's audit log) or not (the glossary, an overlay's daily counts). An export of people
+and a form's files are refused with the read-only message (`refusedRead` in
+`middleware/read-only.ts`, through `exportsPeople`); an export of content or counts is a read
+like any other. Add a new export to one list or the other: the demo privacy sweep fails on a
+route shaped like an export, or answering CSV in the OpenAPI document, that's in neither. In
+the web app every export button is an `ExportLink` (`apps/web/src/features/admin/export-link.tsx`):
+for a read-only account and an export of people it's a disabled button that says why on hover,
+on focus and to a screen reader ("Only admins can export: this read-only account shows people
+masked."), so there's no download to fail; any other export downloads. Agent tools mask in `run()` (`agent-tools/service.ts`), which serves
 REST and `/api/mcp` alike: `privacy.people` by default, or `privacy.who` for a tool marked
 `demo: "content"`, which reads the site's own words. A handler whose result holds what people
 wrote masks it itself (`list_form_submissions`, `list_affiliate_applications`,
@@ -821,11 +827,12 @@ wrapped in `AdminGate`.
 - `apps/server/src/lib/demo-privacy.ts`: what a viewer sees of people (`privacyOf`,
   `maskedJson`, `sampleRow`); each module's own walk is in its `privacy.ts` (affiliates, forms,
   store, community, agent tools).
-- `apps/server/src/middleware/read-only.ts`: `readOnlyAccounts` (writes, exports and form files
-  refused for viewers), `readOnlySessions` (a viewer's own session only) and
+- `apps/server/src/middleware/read-only.ts`: `readOnlyAccounts` (writes, exports of people and
+  form files refused for viewers; `csvExports` in `packages/contracts/src/admin.ts` says which
+  exports carry people), `readOnlySessions` (a viewer's own session only) and
   `readOnlyAuthReads` (Better Auth's organisation and admin reads masked).
 - `apps/web/src/features/admin/export-link.tsx`: `ExportLink`, every CSV export's button, off
-  for a read-only account, and `useReadOnly`.
+  for a read-only account when the export carries people, and `useReadOnly`.
 - `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
   `impersonationGuard`.
 - `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
@@ -1009,7 +1016,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   searches and every agent tool a viewer can list (and one through `/api/mcp`) as a viewer, and
   fails on any of their details in an answer: email, full, first or last name, phone however
   it's written, address, IP, browser, payout details, invite token or their words. It also
-  checks the refused exports, files and payout details, that opening a submission leaves it
+  checks the refused exports, files and payout details, that every CSV route is declared in
+  `csvExports` (an export of people refused, the glossary's read), that opening a submission leaves it
   "new", webhook deliveries, the viewer's own session list, a sample row read in full, the
   audit filters finding nothing for a real person, the media library leaving the upload out,
   and that an admin still sees the person. A route with a path parameter it doesn't know fails
@@ -1017,7 +1025,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   covers the masks themselves, the details allowlist, `maskedAuthRead`, `readsWhole`,
   `scoredAnswersShown` and `studentLabel`.
   `apps/web/tests/export-link.test.tsx` and the last test in `tests/e2e/audience.spec.ts` check
-  the export button is off, with its reason, for the demo.
+  the export button is off, with its reason, for the demo on an export of people, and downloads
+  on one of counts.
 - `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice
   against the test database: the dry run writes nothing, the second apply inserts nothing, no
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also

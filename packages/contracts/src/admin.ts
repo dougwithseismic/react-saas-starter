@@ -35,6 +35,45 @@ export const readOnlyMessage =
   "This account is read-only, so it can look around but not change anything";
 
 /**
+ * Every CSV export, by whether it carries people (PRD 114). A file is read
+ * whole, so the masking every other read gets can't reach it: an export of
+ * people's details (subscribers, form answers, affiliates, an audit log) is
+ * refused to a read-only account, and its button is off for one. One of the
+ * site's own content or counts (the glossary, an overlay's daily results)
+ * is a read like any page. Declare a new export here, under one or the
+ * other; the demo privacy sweep fails on one that's in neither.
+ */
+export const csvExports = {
+  people: [
+    "/api/admin/audience/subscribers/export",
+    "/api/admin/audience/enquiries/export",
+    "/api/admin/forms/{formId}/submissions/export",
+    "/api/admin/affiliates/commissions/export",
+    "/api/admin/affiliates/statements/{month}/export",
+    "/api/organizations/{organizationId}/audit.csv",
+  ],
+  content: [
+    "/api/admin/glossary/export.csv",
+    "/api/admin/overlays/{pageId}/results/export",
+  ],
+} as const;
+
+const exportPattern = (path: string) =>
+  new RegExp(
+    `^${path
+      .split(/\{[^}]+\}/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[^/]+")}$`,
+  );
+const peopleExports = csvExports.people.map(exportPattern);
+
+/** Whether a path (or a link's href, query and all) is an export of people. */
+export function exportsPeople(href: string): boolean {
+  const path = href.split(/[?#]/)[0] ?? "";
+  return peopleExports.some((pattern) => pattern.test(path));
+}
+
+/**
  * Admin changes need a passkey sign-in this recent. Better Auth marks the
  * session a passkey opens (`session.passkeyVerifiedAt`); the server refuses
  * admin writes from an older one.

@@ -1,10 +1,12 @@
 /*
- * A CSV export's download link (PRD 114). An export carries people's details
- * whole, so the server refuses it to a read-only account; for one, the link
- * is a disabled button that says why, on hover, focus and to a screen
- * reader, instead of a download that fails. Admins get the link as before.
+ * A CSV export's download link (PRD 114). An export of people's details
+ * (`csvExports.people` in the contracts) carries them whole, so the server
+ * refuses it to a read-only account; for one, the link is a disabled button
+ * that says why, on hover, focus and to a screen reader, instead of a
+ * download that fails. An export of content or counts downloads for it as
+ * for an admin, and admins get every link as before.
  */
-import { isReadOnly } from "@repo/contracts";
+import { exportsPeople, isReadOnly } from "@repo/contracts";
 import { Button, Tooltip, TooltipProvider } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -40,8 +42,8 @@ export function ExportLink({
   /** Extra classes for the UI kit's Button. */
   buttonClassName?: string;
 }) {
-  const readOnly = useReadOnly();
-  if (readOnly)
+  const refused = useReadOnly() && exportsPeople(href);
+  if (refused)
     return (
       <TooltipProvider delayDuration={300}>
         <Tooltip content={readOnlyExportHint}>

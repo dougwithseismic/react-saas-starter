@@ -19,6 +19,7 @@ import test from "node:test";
 import {
   type AgentToolDescriptor,
   appEventNames,
+  csvExports,
   type FormDetail,
   formFields,
   sampleMcpClient,
@@ -2146,6 +2147,43 @@ test("the read-only demo login never shows a real person", {
         ) || (await call("GET", path, viewer.cookie)).status === 403,
         `${path} is refused`,
       );
+    // Every CSV the API serves is declared as carrying people or not: the
+    // routes shaped like an export and those the OpenAPI document says
+    // answer CSV. An export of people is refused; one of the site's own
+    // content or counts (the glossary) reads like any page, and the sweep
+    // above found no one in it.
+    const spec = await ok<{
+      paths: Record<
+        string,
+        { get?: { responses?: Record<string, { content?: object }> } }
+      >;
+    }>(await call("GET", "/openapi.json"));
+    const asDeclared = (path: string) =>
+      path.replace(/:(\w+)/g, "{$1}").replace(/^(?!\/api\/)/, "/api");
+    const csvRoutes = new Set([
+      ...paths.filter((path) => /\/export$|\.csv$/.test(path)).map(asDeclared),
+      ...Object.entries(spec.paths)
+        .filter(([, item]) =>
+          Object.values(item.get?.responses ?? {}).some(
+            (response) => response.content && "text/csv" in response.content,
+          ),
+        )
+        .map(([path]) => asDeclared(path)),
+    ]);
+    const people: readonly string[] = csvExports.people;
+    const content: readonly string[] = csvExports.content;
+    assert.ok(csvRoutes.has("/api/admin/glossary/export.csv"));
+    for (const path of csvRoutes) {
+      assert.ok(
+        people.includes(path) !== content.includes(path),
+        `${path} is declared in csvExports as carrying people or not, once`,
+      );
+      const status = answered.get(path.replace(/\{(\w+)\}/g, ":$1"));
+      if (people.includes(path))
+        assert.equal(status, 403, `${path} is refused to the viewer`);
+      else assert.notEqual(status, 403, `${path} reads for the viewer`);
+    }
+    assert.equal(answered.get("/api/admin/glossary/export.csv"), 200);
     // A course import's dry run, which shows students' addresses, is an
     // admin's POST: refused (and masked by `studentLabel` regardless).
     const dryRun = await call(

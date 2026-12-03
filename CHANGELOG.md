@@ -18,8 +18,10 @@
   workspace's name), members and invitations in a workspace the demo account belongs to, and
   pictures and avatars members uploaded, which the media library leaves out for it.
 - A search or filter from the demo account only finds sample people, so typing someone's address
-  confirms nothing. Its export buttons are off, and say why when you point at them, and form
-  files and payout details answer "This account is read-only".
+  confirms nothing. Its buttons for exports of people (subscribers, form answers, affiliates, an
+  audit log) are off, and say why when you point at them, and form files and payout details
+  answer "This account is read-only". Exports with no one in them, like the glossary and an
+  overlay's results, still download.
 - Opening a new form answer from the demo account no longer marks it read, and its list of
   signed-in devices shows only its own.
 - A note's part and state only take the names the app gives them ("Menu item", `hover`), since

@@ -1,8 +1,8 @@
 /*
  * The CSV exports for the read-only demo account (PRD 114): the server
- * refuses them, so the screen offers no download, only a disabled button
- * that says why. Admins get the download link as before. The session is
- * stubbed.
+ * refuses an export of people, so the screen offers no download, only a
+ * disabled button that says why; an export of content or counts downloads.
+ * Admins get the download link as before. The session is stubbed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
@@ -21,7 +21,9 @@ vi.mock("../src/features/auth/queries", () => ({
   },
 }));
 
-function draw(props: { className?: string; hint?: string } = {}) {
+function draw(
+  props: { className?: string; hint?: string; href?: string } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -76,6 +78,16 @@ describe("ExportLink", () => {
     expect(
       await screen.findByRole("tooltip", { name: readOnlyExportHint }),
     ).toBeInTheDocument();
+  });
+
+  it("downloads an export with no one in it for the read-only demo", async () => {
+    role = "viewer";
+    const href = "/api/admin/overlays/page_1/results/export?days=30";
+    draw({ href });
+    const link = await screen.findByRole("link", { name: "Export CSV" });
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveAttribute("download");
+    expect(screen.queryByText(readOnlyExportHint)).toBeNull();
   });
 
   it("keeps a screen's own button classes for the read-only demo", async () => {

@@ -1023,7 +1023,8 @@ priority order. The card's Results link, its Pause/Resume button and the menu
   empty or has a split test already (`overlay.test_created`; the experiment's own history has
   it too);
 - `GET .../results?days=7|30|90` and `.../results/export` (CSV, `overlayResultsCsv`): see the
-  results page below.
+  results page below. The CSV is counts with no one in it, so viewers download it too
+  (`csvExports.content`, PRD 114).
 
 Every write is admin only and audited; viewers see the cards, the results and a menu with Open
 in the editor, See results and Copy link only.

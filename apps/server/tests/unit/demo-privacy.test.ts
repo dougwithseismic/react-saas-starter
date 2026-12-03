@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readsWhole } from "@repo/contracts";
+import { csvExports, exportsPeople, readsWhole } from "@repo/contracts";
 import {
   fullView,
   hiddenInDemo,
@@ -1020,4 +1020,22 @@ test("a form's scores count real answers without what people typed", () => {
     scoredAnswersShown(answers, "sub_real", fields, fullView),
     answers,
   );
+});
+
+test("an export of people is told from one of content or counts by its declaration", () => {
+  for (const href of [
+    "/api/admin/audience/subscribers/export?q=margot",
+    "/api/admin/forms/form_1/submissions/export",
+    "/api/admin/affiliates/statements/2026-11/export",
+    "/api/organizations/org%201/audit.csv?actor=u",
+  ])
+    assert.ok(exportsPeople(href), href);
+  for (const href of [
+    ...csvExports.content,
+    "/api/admin/glossary/export.csv?x=1",
+    "/api/admin/overlays/page_1/results/export?days=30",
+    "/api/admin/forms/a/b/submissions/export",
+    "/api/admin/audience/subscribers/export/more",
+  ])
+    assert.equal(exportsPeople(href), false, href);
 });

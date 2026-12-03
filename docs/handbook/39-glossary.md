@@ -193,7 +193,8 @@ transaction.
 - **Export CSV** on the list (`GET /api/admin/glossary/export.csv`) downloads every term (Name,
   Slug, Aliases, Short definition, Body, Topics, Status). A cell that starts with `=`, `+`, `-`
   or `@` gets a leading `'`, so spreadsheets don't run it, and the import strips it again, so
-  the file imports back unchanged.
+  the file imports back unchanged. It's the site's own content, with no one in it, so the
+  read-only demo account can download it too (`csvExports.content`, PRD 114).
 
 The parsing and limits are pure, in `packages/contracts/src/glossary-import.ts`; the plan and
 apply are in `modules/glossary/imports.ts` and `import-routes.ts`. Nothing logs a row.

@@ -1,4 +1,9 @@
-import { isReadOnly, isSampleData, readOnlyMessage } from "@repo/contracts";
+import {
+  exportsPeople,
+  isReadOnly,
+  isSampleData,
+  readOnlyMessage,
+} from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
@@ -44,14 +49,14 @@ const allowed = [
   /^\/api\/agent\/tools\/[^/]+$/,
 ];
 
-// Reads a read-only account may not make (PRD 114): exports, which carry
-// people's details whole, and the files visitors send with a form. Every
-// other read masks real people for them instead.
-const refusedReads = [
-  /^\/api\/.+\/export$/,
-  /^\/api\/.+\.csv$/,
-  /^\/api\/admin\/forms\/[^/]+\/files\/[^/]+$/,
-];
+// Reads a read-only account may not make (PRD 114): the exports that carry
+// people's details whole (`csvExports.people` in the contracts; an export of
+// content, like the glossary, is a read like any other), and the files
+// visitors send with a form. Every other read masks real people for them
+// instead.
+const formFile = /^\/api\/admin\/forms\/[^/]+\/files\/[^/]+$/;
+const refusedRead = (path: string) =>
+  exportsPeople(path) || formFile.test(path);
 
 /**
  * Refuses every other write from a read-only account ("viewer"), and the
@@ -62,7 +67,7 @@ export function readOnlyAccounts(auth: Auth) {
     if (!c.req.header("cookie")) return next();
     const path = c.req.path;
     if (safeMethods.has(c.req.method)) {
-      if (!refusedReads.some((pattern) => pattern.test(path))) return next();
+      if (!refusedRead(path)) return next();
     } else if (allowed.some((pattern) => pattern.test(path))) return next();
     const session = await requestSession(c, auth);
     if (!isReadOnly(session?.user.role)) return next();
