@@ -323,7 +323,7 @@ a cut."
   - Part C: imports from Substack (reattaching Stripe subscriptions), beehiiv, Ghost and Kit;
     translations; recommendations.
   - (User ask 2026-12-01. Needs you: the sender's key and the `news.` DNS records.)
-- [~] PRD 101 (part A1 LIVE 2026-12-02 f6d58abb (#139, migration 0086_members-home; site patch added the members' home page at `account/members-home`, template point 39): `/home` in the site's look with Continue, Courses, Downloads, Membership, Orders and Email, and members land there after sign-in once its page is published, staff always in the app; part A2 (profiles and `/members/<handle>`) next) — Members' home:
+- [~] PRD 101 (part A1 LIVE 2026-12-02 f6d58abb (#139, migration 0086_members-home; site patch added the members' home page at `account/members-home`, template point 39): `/home` in the site's look with Continue, Courses, Downloads, Membership, Orders and Email, and members land there after sign-in once its page is published, staff always in the app; part A2 (profiles and `/members/<handle>`) building since 2026-12-03, autopilot builder: ports 8690/8691, test DBs starter_gate_101a2/starter_dev_101a2, branch `autopilot/101a2-profiles`, migration and template point numbered at merge) — Members' home:
   - Part A: `/home` in the site's look (Continue, courses, downloads, membership with plain
     cancel, orders, email) and member profiles.
   - Part B: comments on lessons and posts, with held first comments, reports, Admin → Comments
