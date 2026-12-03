@@ -3,7 +3,9 @@
  * page keeps only a reference ({ component, variant, values, overrides });
  * the server expands it into plain layers for visitors, so this block draws
  * only in the editors: the main with its variant, values and overrides
- * applied, read-only, as one layer. It holds no layers of its own.
+ * applied, read-only, as one layer. It holds no layers of its own. The main
+ * may hold instances of other components (part B2), drawn the same way: one
+ * inside itself, or deeper than `componentLimits.depth`, draws as a note.
  */
 import {
   Editor,
@@ -15,6 +17,7 @@ import {
 } from "@craftjs/core";
 import {
   type ComponentData,
+  componentLimits,
   type ComponentInstance as InstanceProps,
   instanceLayers,
   type PageContent,
@@ -40,12 +43,17 @@ export type EditorComponentsValue = {
   version: unknown;
   /** Opens the component's main (a double-click on an instance). */
   edit?: (componentId: string, variant: string | null) => void;
+  /** The component whose main the canvas is (its own editor), if any. */
+  within?: string;
 };
 
 /** The components an editor draws its instances from; none on the live site. */
 export const EditorComponents = createContext<EditorComponentsValue | null>(
   null,
 );
+
+/** The components an instance draws inside, outermost first (part B2). */
+const DrawnInside = createContext<readonly string[]>([]);
 
 /**
  * The tree an instance draws: its layers rooted at the main, with the
@@ -120,7 +128,17 @@ export const ComponentInstance: UserComponent<
   const editing = useEditing();
   const { query } = useEditor();
   const context = useContext(EditorComponents);
-  const drawn = context?.get(component);
+  const outer = useContext(DrawnInside);
+  // On a component's own canvas, its instances draw inside it.
+  const within = context?.within;
+  const inside = useMemo(
+    () => (outer.length === 0 && within ? [within] : outer),
+    [outer, within],
+  );
+  const looped =
+    inside.includes(component) || inside.length >= componentLimits.depth;
+  const chain = useMemo(() => [...inside, component], [inside, component]);
+  const drawn = looped ? undefined : context?.get(component);
   const tree = useMemo(
     () =>
       drawn
@@ -143,7 +161,11 @@ export const ComponentInstance: UserComponent<
         }}
         className="grid min-h-16 place-content-center rounded-md border border-dashed border-current/30 p-4 text-center text-sm opacity-70"
       >
-        This component isn't on this site. Detach it or delete it.
+        {!looped
+          ? "This component isn't on this site. Detach it or delete it."
+          : inside.includes(component)
+            ? "This component would draw inside itself, so it isn't shown. Delete this instance."
+            : `Components go ${componentLimits.depth} deep at most, so this one isn't shown. Detach it or delete it.`}
       </div>
     );
   return (
@@ -160,7 +182,9 @@ export const ComponentInstance: UserComponent<
     >
       {/* Its main draws read-only, so its motion would play: held while editing. */}
       <StillMotion still={editing}>
-        <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+        <DrawnInside.Provider value={chain}>
+          <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+        </DrawnInside.Provider>
       </StillMotion>
     </div>
   );

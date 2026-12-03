@@ -27,6 +27,7 @@ import {
   type ComponentUpdate,
   type ComponentVariant,
   type ComponentVariantPatch,
+  componentIdsIn,
   componentLimits,
   componentRefusedBlocks,
   componentTreeIssue,
@@ -123,6 +124,7 @@ import { relativeTime } from "../../account/shared";
 import { pageOptions } from "../../admin/queries";
 import { plural } from "../../experiments/queries";
 import { formsOptions } from "../../forms/api";
+import { listOf } from "../../organisations/invite";
 import { upgradeContent } from "../../site/primitives";
 import { noteDraft, type Persist } from "../autosave";
 import { EditorShell, useVariantChrome, type VariantMode } from "../editor";
@@ -132,7 +134,13 @@ import { resolver } from "../panels";
 import { patchEditorSearch } from "../search";
 import { type EditState, useStyleState, wholeStates } from "../style-state";
 import { Thumbnail } from "./insert-group";
-import { elsewhereWords, type KnownComponent, mainBlockOf } from "./known";
+import {
+  elsewhereWords,
+  holdIssue,
+  type KnownComponent,
+  knownComponent,
+  mainBlockOf,
+} from "./known";
 import { InlineButton, mainLayerName, Note } from "./panel";
 import {
   componentPresencePath,
@@ -229,6 +237,8 @@ type Editing = {
   open: (variant: string | null) => void;
   /** Back to the page (or another one, at a layer), the component closed. */
   leave: (pageId?: string, node?: string) => Promise<void>;
+  /** Opens another component on its canvas (one that holds this one). */
+  openComponent: (id: string) => Promise<void>;
   /** Set while it's being deleted: the editor stays until it's left. */
   deleting: RefObject<boolean>;
   /** The variant whose chip is being renamed, kept as its canvas opens. */
@@ -396,12 +406,19 @@ function ComponentCanvas({
       void patchEditorSearch(navigate, { variant: next ?? undefined }),
     [navigate],
   );
+  const openComponent = useCallback(
+    (id: string) =>
+      patchEditorSearch(navigate, { component: id, variant: undefined }),
+    [navigate],
+  );
 
   const persist = useCallback<Persist>(
     async (content) => {
       const tree = content as Tree;
       if (shownId === null) {
-        const issue = componentTreeIssue(tree);
+        const issue =
+          componentTreeIssue(tree) ??
+          holdIssue(component.id, [], componentIdsIn(tree));
         if (issue) throw new Error(`${issue}. Undo the last change to save.`);
         await writes.write({ tree });
         return;
@@ -428,7 +445,7 @@ function ComponentCanvas({
         };
       });
     },
-    [shownId, writes],
+    [shownId, writes, component.id],
   );
 
   // The draft as it is on the server, for the canvas (the soft lock's view
@@ -453,11 +470,22 @@ function ComponentCanvas({
       writes,
       open,
       leave,
+      openComponent,
       deleting,
       renaming,
       rename: setRenaming,
     }),
-    [component, variant, page, writes, open, leave, deleting, renaming],
+    [
+      component,
+      variant,
+      page,
+      writes,
+      open,
+      leave,
+      openComponent,
+      deleting,
+      renaming,
+    ],
   );
 
   const mode: VariantMode = {
@@ -491,12 +519,19 @@ function ComponentCanvas({
     main: pageLevel.has(mainBlockOf(component) ?? "")
       ? undefined
       : { width: componentWidth(component.tree) },
-    components: false,
+    // Other components go inside it, not what holds it (part B2).
+    components: { within: component.id, variant: variant?.name ?? null },
     // A variant saves settings, not names or locks.
     fixedLayers: variant
       ? `${variant.name} is a variant: it changes settings only. Rename or lock layers on Default.`
       : undefined,
-    inside: <TreeGuard base={guardBase} variant={variant} />,
+    inside: (
+      <TreeGuard
+        base={guardBase}
+        variant={variant}
+        componentId={component.id}
+      />
+    ),
     componentStates: true,
   };
 
@@ -547,15 +582,18 @@ function shapeOf(nodes: Nodes): string {
 
 /**
  * Undoes a change the component can't keep, with why: on Default, a second
- * top-level layer or a block it can't hold; on a variant, any added, moved
- * or removed layer.
+ * top-level layer, a block it can't hold, or an instance of a component
+ * that holds it (or nests too deep); on a variant, any added, moved or
+ * removed layer.
  */
 function TreeGuard({
   base,
   variant,
+  componentId,
 }: {
   base: RefObject<Tree | null>;
   variant: ComponentVariant | null;
+  componentId: string;
 }) {
   const { actions, query, shape } = useEditor((state) => ({
     shape: shapeOf(state.nodes),
@@ -577,12 +615,15 @@ function TreeGuard({
           (tree.ROOT.nodes.length ?? 0) > 1 && main
             ? `A component is one layer with what's inside it. Put new layers inside ${mainLayerName(tree[main])}.`
             : `${found}.`;
+      } else {
+        const nested = holdIssue(componentId, [], componentIdsIn(tree));
+        if (nested) issue = `${nested}.`;
       }
     }
     if (!issue) return;
     if (query.history.canUndo()) actions.history.undo();
     toast.error(issue, { id: "layers" });
-  }, [shape, query, actions, base, variant]);
+  }, [shape, query, actions, base, variant, componentId]);
   return null;
 }
 
@@ -872,7 +913,7 @@ function ComponentUsage({
   variant?: string;
   onClose: () => void;
 }) {
-  const { component, page, leave } = useEditing();
+  const { component, page, leave, openComponent } = useEditing();
   const chrome = useVariantChrome();
   return (
     <UsageDialog
@@ -884,6 +925,11 @@ function ComponentUsage({
         onClose();
         await chrome.save().catch(() => undefined);
         await leave(pageId, node);
+      }}
+      onOpen={async (id) => {
+        onClose();
+        await chrome.save().catch(() => undefined);
+        await openComponent(id);
       }}
     />
   );
@@ -1091,6 +1137,21 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const live = component.usage.filter((page) => page.live);
   const drafted = component.usage.length - live.length;
+  // Components whose published copies hold it change where they're live.
+  const holders = component.inside
+    .filter((each) => each.live)
+    .map((each) => each.name);
+  // The components inside it go live only when they're published (part B2).
+  const inner = [...componentIdsIn(component.tree)].flatMap((id) => {
+    const each = knownComponent(id);
+    return each ? [each] : [];
+  });
+  const unpublished = inner
+    .filter((each) => !each.publishedAt)
+    .map((each) => each.name);
+  const changed = inner
+    .filter((each) => each.publishedAt && each.hasUnpublishedChanges)
+    .map((each) => each.name);
   const drafts = component.variants.filter((each) => each.draft);
   const [chosen, setChosen] = useState<string[]>([]);
   // Draft forms its layers show go live with it unless unticked (PRD 88).
@@ -1153,6 +1214,12 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
               ` ${plural(drafted, "more page")} ${drafted === 1 ? "uses" : "use"} it in ${drafted === 1 ? "its draft" : "their drafts"}.`}
             {also &&
               ` It's also in ${also}: the ones visitors see change now too.`}
+            {holders.length > 0 &&
+              ` ${listOf(holders)} ${holders.length === 1 ? "holds" : "hold"} it too: wherever ${holders.length === 1 ? "that's" : "they're"} live, it changes now.`}
+            {unpublished.length > 0 &&
+              ` ${listOf(unpublished)}, inside it, ${unpublished.length === 1 ? "isn't" : "aren't"} published yet: live, ${unpublished.length === 1 ? "it's" : "they're"} left out until ${unpublished.length === 1 ? "it is" : "they are"}.`}
+            {changed.length > 0 &&
+              ` ${listOf(changed)}, inside it, ${changed.length === 1 ? "has" : "have"} unpublished changes: live, ${changed.length === 1 ? "it shows" : "they show"} as last published.`}
           </DialogDescription>
         </div>
         {live.length > 0 && (
@@ -1440,7 +1507,8 @@ const kindIcons = {
 } satisfies Record<ComponentProp["kind"], unknown>;
 
 function ComponentSettings() {
-  const { component, variant, page, writes, leave, deleting } = useEditing();
+  const { component, variant, page, writes, leave, openComponent, deleting } =
+    useEditing();
   const chrome = useVariantChrome();
   const failed = useFailed();
   const queryClient = useQueryClient();
@@ -1486,13 +1554,18 @@ function ComponentSettings() {
       await leave();
       const titles = deleted.pages.map((each) => each.title);
       const also = elsewhereWords(deleted.elsewhere);
+      const inside = deleted.inside.map((each) => each.name);
       toast.success(`Deleted ${component.name}`, {
         id: "component",
         description: `${
           deleted.instances > 0
             ? `${plural(deleted.instances, "instance")} became plain layers on ${titles.length > 3 ? `${titles.slice(0, 3).join(", ")} and ${titles.length - 3} more` : titles.join(", ")}.`
             : "No page used it."
-        }${also ? ` Its instances in ${also} did too.` : ""}`,
+        }${also ? ` Its instances in ${also} did too.` : ""}${
+          inside.length > 0
+            ? ` So did its instances inside ${listOf(inside)}.`
+            : ""
+        }`,
       });
     } catch (cause) {
       deleting.current = false;
@@ -1618,7 +1691,7 @@ function ComponentSettings() {
       <PanelSection
         title="Used on"
         action={
-          component.usage.length > 0 && (
+          (component.usage.length > 0 || component.inside.length > 0) && (
             <Button
               variant="ghost"
               size="sm"
@@ -1630,7 +1703,7 @@ function ComponentSettings() {
           )
         }
       >
-        {component.usage.length === 0 ? (
+        {component.usage.length === 0 && component.inside.length === 0 ? (
           <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
             No page uses it yet. Add it from Insert → Components on any page.
           </p>
@@ -1663,6 +1736,31 @@ function ComponentSettings() {
                 </button>
               </li>
             ))}
+            {component.inside.map((each) => (
+              <li key={each.id}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await chrome.save().catch(() => undefined);
+                    await openComponent(each.id);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-1.25 py-1.5 text-left hover:bg-button"
+                >
+                  <ComponentIcon className="size-3 shrink-0 text-(--fr-component)" />
+                  <span className="min-w-0 flex-1 truncate text-foreground">
+                    {each.name}
+                  </span>
+                  <span className="shrink-0 text-(--fr-text-muted)">
+                    {each.instances > 1 ? `×${each.instances}` : ""}
+                  </span>
+                  {each.live && (
+                    <Tooltip content="Its published copy holds it">
+                      <span className="size-1.5 shrink-0 rounded-full bg-success" />
+                    </Tooltip>
+                  )}
+                </button>
+              </li>
+            ))}
           </ul>
         )}
       </PanelSection>
@@ -1683,6 +1781,7 @@ function ComponentSettings() {
               instances={instances}
               pages={component.usage.length}
               also={elsewhereWords(component.elsewhere)}
+              inside={component.inside.map((each) => each.name)}
               onConfirm={() => void remove()}
             />
           </AlertDialog>
@@ -1698,6 +1797,7 @@ function DeleteConfirm({
   instances,
   pages,
   also,
+  inside,
   onConfirm,
 }: {
   name: string;
@@ -1705,9 +1805,11 @@ function DeleteConfirm({
   pages: number;
   /** Where else it's used, in words ("1 draft split test"), or "". */
   also: string;
+  /** The components that hold it, by name. */
+  inside: string[];
   onConfirm: () => void;
 }) {
-  const detaches = instances > 0 || also !== "";
+  const detaches = instances > 0 || also !== "" || inside.length > 0;
   return (
     <AlertDialogContent>
       <AlertDialogTitle>Detach all and delete {name}?</AlertDialogTitle>
@@ -1716,7 +1818,9 @@ function DeleteConfirm({
           ? `Its ${plural(instances, "instance")} on ${plural(pages, "page")} become plain layers that look just as they do now, in drafts and on live pages.`
           : "No page uses it."}
         {also &&
-          ` In ${also}, its instances become plain layers too: drafts as they look in the editor, what visitors see as it's live.`}{" "}
+          ` In ${also}, its instances become plain layers too: drafts as they look in the editor, what visitors see as it's live.`}
+        {inside.length > 0 &&
+          ` Inside ${listOf(inside)}, its instances become plain layers too, in drafts and published copies.`}{" "}
         {`${name} is deleted, with its variants and history. This can't be undone.`}
       </AlertDialogDescription>
       <div className="flex justify-end gap-2.5">

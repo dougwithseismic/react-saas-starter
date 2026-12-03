@@ -38,7 +38,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { Audit } from "../audit/service.js";
-import { type Components, partsShownOn } from "../components/service.js";
+import type { Components } from "../components/service.js";
 import { dataOf } from "../components/settle.js";
 import type { Pages } from "./service.js";
 
@@ -159,7 +159,7 @@ export function createPageSchedules(
   }: {
     pages: Pick<Pages, "publish" | "unpublish">;
     /** Publishes the components a scheduled publish chose (PRD 78). */
-    components?: Pick<Components, "publishWithin">;
+    components?: Pick<Components, "publishWithin" | "usedOn">;
     audit?: Pick<Audit, "record">;
     logger?: Pick<Logger, "info" | "warn">;
     now?: () => Date;
@@ -279,9 +279,13 @@ export function createPageSchedules(
               alongside: async (tx, content) => {
                 // The chosen components still on the page and not deleted,
                 // each with the draft variants its instances there show.
-                const used = componentIdsIn(content);
-                const chosen = components
-                  ? schedule.components.filter((id) => used.has(id))
+                // Inside its components too (PRD 78 part B2).
+                const on =
+                  components && schedule.components.length
+                    ? await components.usedOn(content, tx)
+                    : null;
+                const chosen = on
+                  ? schedule.components.filter((id) => on.used.has(id))
                   : [];
                 const ready = chosen.length
                   ? await tx
@@ -300,12 +304,12 @@ export function createPageSchedules(
                 // whose layer is gone stay in the draft (an undo in the
                 // editor can still bring them back); a publish someone
                 // clicks drops them and says so.
-                if (components && publishing.size)
+                if (components && on && publishing.size)
                   shared.push(
                     ...(await components.publishWithin(
                       tx,
                       actor.id,
-                      partsShownOn(content, publishing),
+                      on.parts(publishing),
                       { tidy: false },
                     )),
                   );

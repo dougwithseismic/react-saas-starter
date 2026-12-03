@@ -8,6 +8,7 @@ import {
   type ComponentData,
   compileStyles,
   componentDataSchema,
+  componentLimits,
   componentStates,
   componentTreeFrom,
   componentTreeIssue,
@@ -20,6 +21,8 @@ import {
   instanceLayers,
   instancesIn,
   layerSettings,
+  nestingIssue,
+  nestingOf,
   type PageContent,
   pageContentSchema,
   pageTextFields,
@@ -35,6 +38,7 @@ import {
   swapInstance,
   tidyComponent,
   valueFits,
+  withNested,
 } from "@repo/contracts";
 
 // Reusable components (PRD 78): what an instance shows, built from the main,
@@ -273,18 +277,31 @@ test("a page holds an instance as a leaf with valid props", () => {
   );
 });
 
-test("a component's tree is one layer, with no header, test, lock or instance", () => {
+test("a component's tree is one layer, with no header, test or lock; its main isn't an instance", () => {
   assert.equal(componentTreeIssue(card().tree), null);
   const two = card().tree;
   two.ROOT = { ...two.ROOT, nodes: ["card", "extra"] } as never;
   assert.match(componentTreeIssue(two) ?? "", /one layer/);
+  // Part B2: a layer inside may be another component's instance.
   const nested = card().tree;
   nested.title = node(
     "ComponentInstance",
     { component: "c2", variant: null, values: {}, overrides: [] },
     "card",
   );
-  assert.match(componentTreeIssue(nested) ?? "", /another component/);
+  assert.equal(componentTreeIssue(nested), null);
+  const main = card().tree;
+  main.card = node(
+    "ComponentInstance",
+    { component: "c2", variant: null, values: {}, overrides: [] },
+    "ROOT",
+  );
+  delete main.title;
+  delete main.cta;
+  assert.match(
+    componentTreeIssue(main) ?? "",
+    /main can't be another component/,
+  );
   assert.equal(componentDataSchema.safeParse(card()).success, true);
   const clash = card();
   clash.variants.push({ ...clash.variants[0], id: "x" } as never);
@@ -933,4 +950,190 @@ test("a page's instances of a component come in its order, with their variants, 
     instancesIn(page, "comp_1", 2).map((each) => each.id),
     ["one", "two"],
   );
+});
+
+/* Components inside components (part B2) ---------------------------------- */
+
+const instanceOf = (component: string, parent: string) =>
+  node(
+    "ComponentInstance",
+    { component, variant: null, values: {}, overrides: [] },
+    parent,
+  );
+
+/** A component whose main is a stack holding an instance of each of `holds`. */
+const holder = (...holds: string[]): ComponentData => ({
+  tree: {
+    ROOT: node("Page", {}, null, ["box"]),
+    box: node(
+      "Stack",
+      {},
+      "ROOT",
+      holds.map((_, index) => `in${index}`),
+    ),
+    ...Object.fromEntries(
+      holds.map((id, index) => [`in${index}`, instanceOf(id, "box")]),
+    ),
+  },
+  props: [],
+  variants: [],
+});
+
+const pageWith = (component: string): PageContent => ({
+  ROOT: node("Page", {}, null, ["inst"]),
+  inst: instanceOf(component, "ROOT"),
+});
+
+const instancesLeft = (tree: PageContent) =>
+  Object.values(tree).filter(
+    (each) => each.type.resolvedName === "ComponentInstance",
+  ).length;
+
+test("an instance inside a component expands too, its layers' ids under the outer instance's", () => {
+  const out = expandInstances(
+    pageWith("outer"),
+    new Map([
+      ["outer", holder("c1")],
+      ["c1", card()],
+    ]),
+    { drafts: false },
+  );
+  assert.equal(out.inst?.type.resolvedName, "Stack");
+  assert.deepEqual(out.inst?.nodes, ["inst--in0"]);
+  assert.equal(out["inst--in0"]?.type.resolvedName, "Stack");
+  assert.equal(out["inst--in0"]?.parent, "inst");
+  assert.deepEqual(out["inst--in0"]?.nodes, [
+    "inst--in0--title",
+    "inst--in0--cta",
+  ]);
+  assert.equal(out["inst--in0--title"]?.props.text, "Starter");
+  assert.equal(instancesLeft(out), 0);
+  assert.equal(pageContentSchema.safeParse(out).success, true);
+});
+
+test("a component met again inside itself, or nested too deep, is left out", () => {
+  // A cycle the checks never let through, from data written some other way.
+  const looped = expandInstances(
+    pageWith("a"),
+    new Map([
+      ["a", holder("b")],
+      ["b", holder("a")],
+    ]),
+    { drafts: false },
+  );
+  assert.equal(instancesLeft(looped), 0);
+  assert.deepEqual(looped["inst--in0"]?.nodes, [], "the inner a goes");
+  // c0 holds c1 holds … c7: five deep are drawn, the rest go.
+  const chain = new Map(
+    Array.from({ length: 8 }, (_, index) => [
+      `c${index}`,
+      holder(`c${index + 1}`),
+    ]),
+  );
+  const deep = expandInstances(pageWith("c0"), chain, { drafts: false });
+  const stacks = Object.values(deep).filter(
+    (each) => each.type.resolvedName === "Stack",
+  ).length;
+  assert.equal(stacks, componentLimits.depth);
+  assert.equal(instancesLeft(deep), 0);
+});
+
+test("past the limit of layers in all, an instance is left out", () => {
+  const many = Math.ceil(componentLimits.expanded / 2) + 10;
+  const big: ComponentData = {
+    tree: {
+      ROOT: node("Page", {}, null, ["box"]),
+      box: node(
+        "Stack",
+        {},
+        "ROOT",
+        Array.from({ length: many }, (_, index) => `t${index}`),
+      ),
+      ...Object.fromEntries(
+        Array.from({ length: many }, (_, index) => [
+          `t${index}`,
+          node("Text", { text: "x" }, "box"),
+        ]),
+      ),
+    },
+    props: [],
+    variants: [],
+  };
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["one", "two"]),
+    one: instanceOf("big", "ROOT"),
+    two: instanceOf("big", "ROOT"),
+  };
+  const out = expandInstances(page, new Map([["big", big]]), {
+    drafts: false,
+  });
+  assert.equal(out.one?.type.resolvedName, "Stack");
+  assert.equal(out.two, undefined);
+  assert.deepEqual(out.ROOT?.nodes, ["one"]);
+});
+
+test("an instance inside offers only whether it shows as a prop", () => {
+  const inside = holder("c1").tree.in0;
+  assert.ok(inside);
+  assert.deepEqual(
+    layerSettings(inside).map((each) => each.prop),
+    ["hidden"],
+  );
+});
+
+test("a variant can't swap which component a layer inside is an instance of", () => {
+  const { tree, refused } = applyOverrides(holder("c1").tree, [
+    { layer: "in0", prop: "component", value: "other" },
+    { layer: "in0", prop: "variant", value: "secondary" },
+  ]);
+  assert.equal(tree.in0?.props.component, "c1");
+  assert.equal(tree.in0?.props.variant, "secondary");
+  assert.deepEqual(refused, [
+    { layer: "in0", prop: "component", value: "other" },
+  ]);
+});
+
+test("what holds what, and a set with all inside it through any chain", () => {
+  const nesting = nestingOf([
+    ["page-hero", [holder("button").tree, holder("badge").tree]],
+    ["button", [holder("icon").tree]],
+    ["badge", [null]],
+    ["icon", [card().tree]],
+  ]);
+  assert.deepEqual(nesting.get("page-hero"), new Set(["button", "badge"]));
+  assert.deepEqual(
+    withNested(["page-hero"], (id) => nesting.get(id)),
+    new Set(["page-hero", "button", "badge", "icon"]),
+  );
+});
+
+test("a component can't hold itself, what holds it, or a chain deeper than the limit", () => {
+  const nesting = nestingOf([
+    ["a", [holder("b").tree]],
+    ["b", [holder("c").tree]],
+    ["c", [card().tree]],
+    ["d", [card().tree]],
+  ]);
+  const names = (id: string) => id.toUpperCase();
+  assert.match(nestingIssue("c", new Set(["c"]), nesting) ?? "", /itself/);
+  assert.equal(
+    nestingIssue("b", new Set(["a"]), nesting, names),
+    "A holds B, so B can't hold it",
+  );
+  assert.equal(
+    nestingIssue("c", new Set(["a"]), nesting, names),
+    "A holds C inside another component, so C can't hold it",
+  );
+  assert.equal(nestingIssue("c", new Set(["d"]), nesting), null);
+  // a → b → c → d is four deep; two more below d is six.
+  const deeper = new Map(nesting);
+  deeper.set("d", new Set(["e"]));
+  deeper.set("e", new Set(["f"]));
+  deeper.set("f", new Set());
+  assert.match(
+    nestingIssue("c", new Set(["d"]), deeper) ?? "",
+    /5 deep at most.*would make 6/,
+  );
+  // Taking an instance out is always fine.
+  assert.equal(nestingIssue("a", new Set(), nesting), null);
 });

@@ -1,7 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type AccessViewer,
-  componentIdsIn,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
@@ -46,7 +45,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { type Components, partsShownOn } from "../components/service.js";
+import type { Components } from "../components/service.js";
 import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import { modePageAnswer, type SiteGate } from "../site-status/gate.js";
@@ -121,7 +120,10 @@ export function pageRoutes(
     // Draft forms that publish with a page or overlay (PRD 88, part A).
     forms?: Pick<Forms, "publishWithin">;
     // Components whose changes publish with a page (PRD 78).
-    components?: Pick<Components, "publishWithin" | "drafts" | "live">;
+    components?: Pick<
+      Components,
+      "publishWithin" | "drafts" | "live" | "usedOn"
+    >;
     // Coming soon and maintenance mode (PRD 92): what this visitor sees
     // while the site isn't live.
     siteGate?: Pick<SiteGate, "viewOf">;
@@ -808,8 +810,12 @@ export function pageRoutes(
             alongside:
               wanted.length || parts.length
                 ? async (tx, content) => {
-                    const used = componentIdsIn(content);
-                    if (parts.some((id) => !components || !used.has(id)))
+                    // Inside its components too (PRD 78 part B2).
+                    const on = components
+                      ? await components.usedOn(content, tx)
+                      : null;
+                    const used = on?.used ?? new Set<string>();
+                    if (parts.some((id) => !used.has(id)))
                       throw new HTTPException(400, {
                         message:
                           "A component to publish with it isn't on it any more. Reload, then publish again.",
@@ -818,10 +824,7 @@ export function pageRoutes(
                     // in the transaction: as it sees them, and on its
                     // connection, not more of the pool's while it holds
                     // the page.
-                    const drafts =
-                      components && used.size
-                        ? await components.drafts(used, tx)
-                        : new Map();
+                    const drafts = on?.drafts ?? new Map();
                     const live =
                       components && used.size
                         ? await components.live(tx)
@@ -845,12 +848,12 @@ export function pageRoutes(
                       );
                     // Each with the draft variants the page's instances
                     // show, so they look live as they do in the editor.
-                    if (components && parts.length)
+                    if (components && on && parts.length)
                       shared.push(
                         ...(await components.publishWithin(
                           tx,
                           actor(c),
-                          partsShownOn(content, parts),
+                          on.parts(parts),
                         )),
                       );
                   }

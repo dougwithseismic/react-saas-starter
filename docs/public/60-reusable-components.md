@@ -17,7 +17,7 @@ A component is a layer, or a group of layers, that you design once and use on as
 
 The layer on the canvas becomes the first instance, looking exactly as it did. It shows the component's colour in **Layers**, and the panel on the right now shows the component.
 
-Some layers can't be in a component: the header and footer, a split test, members-only content, an overlay's spot, and another component's instance.
+Some layers can't be in a component: the header and footer, a split test, members-only content and an overlay's spot. Other components' instances can be, as long as the component's top layer isn't one itself.
 
 ## Use it on a page
 
@@ -60,6 +60,15 @@ A variant is a named version of a component: Primary and Secondary, or Default a
 
 When an instance is drawn, the component comes first, then its variant, then the instance's props and overrides.
 
+## Components inside components
+
+A component can hold other components: a button inside a card, a card inside a pricing section. Open a component and add another from **Insert → Components**, or paste one in, as on a page. Edit the inner one once, and it changes everywhere, including inside every component that holds it. **Edit component** on an instance inside opens that component.
+
+- A component can't hold itself, or a component that holds it, however many steps away: it would draw inside itself for ever. **Insert** leaves those out and says how many, **Swap** doesn't offer them, and dragging or pasting one in is undone with a message. Pasted, such an instance arrives as plain layers.
+- Components go five deep at most, one inside another.
+- A variant changes settings only, so it can't add, detach or swap the components inside. Do that on **Default**.
+- A component inside another goes live when it's published itself. The outer component's **Publish** names any inside it that aren't published yet (live, they're left out until they are) or have changes that aren't.
+
 ## Hover and Pressed
 
 A component can change when someone points at it or presses it: a card that lifts and darkens its title, a button whose arrow slides along.
@@ -71,15 +80,15 @@ A component can change when someone points at it or presses it: a card that lift
 
 ## Where it's used
 
-Open it from the instances count under an instance's name, from **Shown by** in the variants bar, or from **See all** in the component's settings. It lists every page with an instance, whether the page is live, and each instance in the page's order with its variant. Filter by variant to find, say, every Secondary. **Show** opens that page with the instance selected, saving your work first.
+Open it from the instances count under an instance's name, from **Shown by** in the variants bar, or from **See all** in the component's settings. It lists every page with an instance, whether the page is live, and each instance in the page's order with its variant. Filter by variant to find, say, every Secondary. **Show** opens that page with the instance selected, saving your work first. It also lists the components that hold it, and **Open** takes you to one.
 
 ## Publish
 
-A component has its own **Publish** button. It tells you how many live pages it will update and lists them. Only published changes reach visitors.
+A component has its own **Publish** button. It tells you how many live pages it will update and lists them, and which components hold it: wherever they're live, it changes too. Only published changes reach visitors.
 
 When you publish a page that uses a component with unpublished changes, you're asked whether to publish the component too:
 
-- **Publish page and [component]** puts both live, so every live page that uses the component changes.
+- **Publish page and [component]** puts both live, so every live page that uses the component changes. Components inside the page's components are asked about too.
 - **Page only** publishes just the page. Its instances keep showing the component as last published. If the component has never been published, the page leaves it out until it is.
 
 **Schedule** asks the same question, and does what you chose when the page goes live.
@@ -93,12 +102,12 @@ Every publish of a component is kept as a version. Click the clock in the compon
 ## Detach and delete
 
 - **Detach** (**⌥⌘B**, or **Alt+Ctrl+B** on Windows) turns an instance back into plain layers on that page, looking exactly as it did. It no longer follows the component. **⌘Z** undoes it.
-- **Detach all and delete**, in a component's settings, turns every instance on every page into plain layers, in drafts and on live pages alike, and in split tests, audiences and page templates too, then deletes the component. It tells you how many instances and pages first, and it can't be undone. It's recorded in **Admin → Audit**.
+- **Detach all and delete**, in a component's settings, turns every instance on every page into plain layers, in drafts and on live pages alike, and in split tests, audiences, page templates and the components that hold it too, then deletes the component. It tells you how many instances and pages first, and it can't be undone. It's recorded in **Admin → Audit**.
 - Anyone with the page open at the time is asked to reload before they save, so the instance isn't put back. An instance of a deleted component that turns up later, in an old version you preview or restore or a page scheduled before the delete, arrives as plain layers looking as the component last did when published.
 
 ## Copy and paste
 
-Copy an instance and paste it on another page of the same site: it stays an instance. Pasted into a site that doesn't have the component, or into a component (which can't hold another's instance), it arrives as the plain layers it looked like when you copied it.
+Copy an instance and paste it on another page of the same site, or into another component: it stays an instance. Pasted into a site that doesn't have the component, or into a component it holds, it arrives as the plain layers it looked like when you copied it.
 
 ## Agents
 

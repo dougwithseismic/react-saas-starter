@@ -41,6 +41,18 @@ export type ComponentTools = {
    * others that sit where it does (a section's for a section's).
    */
   swapsFor: (componentId: string) => KnownComponent[];
+  /**
+   * Why an instance of the component can't go on this canvas (on a
+   * component's own: it holds that component, or nests too deep), or null.
+   */
+  placeIssue: (componentId: string) => string | null;
+  /**
+   * Why no component can go on this canvas (a component's variant changes
+   * settings only), or null.
+   */
+  refusedHere: () => string | null;
+  /** The component whose own canvas this is, or null on a page's. */
+  within: () => string | null;
   /** The page the editor is on, marked in a component's usage. */
   pageId: string;
   /** Selects a layer on this page, or saves and opens another page at one. */

@@ -318,6 +318,10 @@ export function InstancePanel() {
               setUsage(false);
               tools.show(pageId, node);
             }}
+            onOpen={(id) => {
+              setUsage(false);
+              tools.edit(id, null);
+            }}
             onClose={() => setUsage(false)}
           />
         )}

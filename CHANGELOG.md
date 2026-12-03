@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-04
+
+### Components inside components (PRD 78, part B2) · New
+- A component can now hold other components: a button inside a card, a card inside a pricing
+  section. Open a component and add one from **Insert → Components**, or paste one in. Edit the
+  inner component once and it changes everywhere, inside every component that holds it too.
+- Loops are refused: a component can't hold itself or anything that holds it, and components
+  go five deep at most. **Insert** and **Swap** leave those out and say why.
+- **Where it's used** and the component's settings list the components that hold it, with
+  **Open**. Publishing a page asks about the components inside its components too, a
+  component's **Publish** names any inside it that aren't published yet, and
+  **Detach all and delete** turns the instances inside other components into plain layers so
+  live pages look the same.
+- Try it: open a card component, add a button component inside it from **Insert →
+  Components**, publish both, and see the button on every page that shows the card.
+
 ## 2026-12-03
 
 ### Every email goes through one provider, with its templates in the code (PRD 116, part A) · Improved

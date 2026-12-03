@@ -64,6 +64,7 @@ import {
   shipSides,
   shipWidths,
   sitePartSlugs,
+  variantsShownIn,
   withoutEditorKeys,
 } from "@repo/contracts";
 import {
@@ -87,7 +88,6 @@ import { HTTPException } from "hono/http-exception";
 import {
   type Components,
   changed as componentChanged,
-  partsShownOn,
 } from "../components/service.js";
 import { type TaskImageData, taskImage } from "../design-tasks/images.js";
 import type { DesignTasks } from "../design-tasks/service.js";
@@ -123,7 +123,10 @@ type Current = {
   pending: boolean;
   scheduledAt: string | null;
   updatedAt: string | null;
-  /** A page's content as publishing it would put it live. */
+  /**
+   * A page's content, or a component's tree, as publishing it would put it
+   * live.
+   */
   content?: PageContent;
 };
 
@@ -407,6 +410,7 @@ export function createShip(
         pending: componentChanged(row),
         scheduledAt: null,
         updatedAt: row.updatedAt.toISOString(),
+        content: copy.tree as PageContent,
       });
     }
     if (state)
@@ -1184,21 +1188,16 @@ export function createShip(
             );
         }
         // A component goes live with the draft variants the pages publishing
-        // with it show, as the editor's Publish sends them with a page, so
-        // those pages look live as they were drawn.
-        const pagesGoing = planned.flatMap((each) => {
-          const content =
-            each.kind === "page" ? current.get(each.ref)?.content : undefined;
+        // with it show, and the components publishing with it (an instance
+        // inside one, PRD 78 part B2), as the editor's Publish sends them
+        // with a page, so those look live as they were drawn.
+        const treesGoing = planned.flatMap((each) => {
+          const content = current.get(each.ref)?.content;
           return content ? [content] : [];
         });
+        const shown = variantsShownIn(treesGoing);
         const variantsShown = (componentId: string) => [
-          ...new Set(
-            pagesGoing.flatMap((content) =>
-              partsShownOn(content, [componentId]).flatMap(
-                (part) => part.variants ?? [],
-              ),
-            ),
-          ),
+          ...(shown.get(componentId) ?? []),
         ];
         const attempted: BoardChange[] = [];
         const done: BoardChange[] = [];

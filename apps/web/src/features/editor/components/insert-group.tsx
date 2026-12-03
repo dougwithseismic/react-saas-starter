@@ -47,7 +47,18 @@ export function ComponentsGroup() {
   const list = useQuery(componentsOptions);
   const [search, setSearch] = useState("");
   if (!tools) return null;
-  const all = list.data?.components ?? [];
+  // On a component's own canvas, not itself or the ones that hold it
+  // (part B2).
+  const within = tools.within();
+  const listed = (list.data?.components ?? []).filter(
+    (each) => each.id !== within,
+  );
+  // On a component's variant, none (it changes settings only).
+  const refused = tools.refusedHere();
+  const all = refused
+    ? []
+    : listed.filter((each) => !tools.placeIssue(each.id));
+  const held = listed.length - all.length;
   const words = search.trim().toLowerCase();
   const shown = words
     ? all.filter((each) => each.name.toLowerCase().includes(words))
@@ -77,7 +88,9 @@ export function ComponentsGroup() {
       </div>
       {list.isPending ? (
         <p className="px-2.5 text-(--fr-text-muted)">Loading components…</p>
-      ) : all.length === 0 ? (
+      ) : refused ? (
+        <p className="px-2.5 text-(--fr-text-muted) leading-[1.5]">{refused}</p>
+      ) : listed.length === 0 ? (
         <div className="mx-2.5 grid justify-items-center gap-1.5 rounded-lg border border-border border-dashed px-3 py-4 text-center">
           <span className="flex size-7 items-center justify-center rounded-md bg-(--fr-component)/10 text-(--fr-component)">
             <ComponentIcon className="size-4" />
@@ -103,7 +116,9 @@ export function ComponentsGroup() {
           )}
           {shown.length === 0 ? (
             <p className="px-2.5 text-(--fr-text-muted)">
-              No component's name has “{search.trim()}”.
+              {words
+                ? `No component's name has “${search.trim()}”.`
+                : "No other component can go inside this one."}
             </p>
           ) : (
             <ul className="grid grid-cols-2 gap-2 px-2.5">
@@ -116,6 +131,13 @@ export function ComponentsGroup() {
                 </li>
               ))}
             </ul>
+          )}
+          {held > 0 && (
+            <p className="px-2.5 pt-2 text-(--fr-text-muted) text-[11px] leading-[1.5]">
+              {held === 1
+                ? "1 component isn't listed: it holds this one, or would nest too deep."
+                : `${held} components aren't listed: they hold this one, or would nest too deep.`}
+            </p>
           )}
         </>
       )}

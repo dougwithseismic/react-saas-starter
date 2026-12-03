@@ -126,7 +126,6 @@ const refusedBlocks: ReadonlyMap<string, string> = new Map([
   ...experimentBlockNames.map((name) => [name, "a split test"] as const),
   ...lockBlockNames.map((name) => [name, "members-only content"] as const),
   ["InPlaceOverlay", "an overlay's spot"],
-  [componentInstanceBlock, "another component"],
 ]);
 
 /** The blocks a component can't hold (the editor's Insert leaves them out). */
@@ -136,8 +135,9 @@ export const componentRefusedBlocks: ReadonlySet<string> = new Set(
 
 /**
  * Why a tree can't be a component's, or null. Its ROOT is a Page holding one
- * layer, the main, and none of its layers is a header, footer, split test,
- * members-only block, overlay spot or another component's instance.
+ * layer, the main, which isn't another component's instance (one can be
+ * inside it, part B2), and none of its layers is a header, footer, split
+ * test, members-only block or overlay spot.
  */
 export function componentTreeIssue(
   tree: Record<string, { type: { resolvedName: string }; nodes: string[] }>,
@@ -147,6 +147,10 @@ export function componentTreeIssue(
     return "A component is one layer, with what's inside it";
   if (Object.keys(tree).length > componentLimits.nodes)
     return `A component can hold up to ${componentLimits.nodes} layers`;
+  if (
+    tree[root.nodes[0] as string]?.type.resolvedName === componentInstanceBlock
+  )
+    return "A component's main can't be another component. Put the instance inside a layer";
   for (const node of Object.values(tree)) {
     const refused = refusedBlocks.get(node.type.resolvedName);
     if (refused) return `A component can't hold ${refused}`;
@@ -305,11 +309,26 @@ export const nothingElsewhere: ComponentElsewhere = Object.freeze({
   templates: 0,
 });
 
+/**
+ * A component whose main holds an instance of this one (part B2): in its
+ * draft (`instances` of them) or only in its published copy (none).
+ */
+export const componentInsideSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  instances: z.number().int(),
+  /** Its published copy holds one, so live pages showing it show this. */
+  live: z.boolean(),
+});
+export type ComponentInside = z.infer<typeof componentInsideSchema>;
+
 export const componentListSchema = z.object({
   components: z.array(
     siteComponentSchema.extend({
       usage: z.array(componentUsageSchema),
       elsewhere: componentElsewhereSchema,
+      /** The components it's inside, by name. */
+      inside: z.array(componentInsideSchema).default([]),
     }),
   ),
 });
@@ -442,6 +461,8 @@ export const componentDeletedSchema = z.object({
   instances: z.number().int(),
   /** Split tests, audiences and templates whose copies were detached too. */
   elsewhere: componentElsewhereSchema,
+  /** Components whose mains held one, detached in them too (part B2). */
+  inside: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
 });
 export type ComponentDeleted = z.infer<typeof componentDeletedSchema>;
 
@@ -601,6 +622,16 @@ export function applyOverrides(
     const node = out[override.layer];
     if (!node || override.layer === "ROOT" || !isOverridePath(override.prop)) {
       dropped.push(override);
+      continue;
+    }
+    // Which component a layer inside is an instance of is the main's own:
+    // swapped by an override, it could hold what the nesting check never
+    // saw (part B2).
+    if (
+      node.type.resolvedName === componentInstanceBlock &&
+      override.prop.split(".")[0] === "component"
+    ) {
+      refused.push(override);
       continue;
     }
     let next: TreeNode | null = null;
@@ -1037,6 +1068,32 @@ export function instancesByVariant(
 }
 
 /**
+ * The variants each component's instances in `trees` show, read in one
+ * pass: on a page, or inside another component's tree.
+ */
+export function variantsShownIn(
+  trees: Iterable<
+    Record<string, { type: { resolvedName: string }; props: unknown }>
+  >,
+): Map<string, Set<string>> {
+  const shown = new Map<string, Set<string>>();
+  for (const tree of trees)
+    for (const node of Object.values(tree)) {
+      if (node.type.resolvedName !== componentInstanceBlock) continue;
+      const { component, variant } = node.props as {
+        component?: unknown;
+        variant?: unknown;
+      };
+      if (typeof component !== "string" || typeof variant !== "string")
+        continue;
+      const variants = shown.get(component);
+      if (variants) variants.add(variant);
+      else shown.set(component, new Set([variant]));
+    }
+  return shown;
+}
+
+/**
  * A page's instances of the component in its order (layers, then slots,
  * from ROOT down), up to `limit`: each one's id and variant.
  */
@@ -1079,35 +1136,53 @@ export function instancesIn(
 
 /**
  * A page's tree with its instances turned into plain layers, as visitors
- * get it. An instance whose component is gone (or not in `only`, when it's
- * given) is left out, or kept, as `only` says: `detach` expands just those
- * components' instances and keeps the rest.
+ * get it, the instances inside components too (part B2). An instance whose
+ * component is gone (or not in `only`, when it's given) is left out, or
+ * kept, as `only` says: `detach` expands just those components' instances
+ * and keeps the rest. One inside its own component (a cycle the checks
+ * never let through), nested deeper than `componentLimits.depth`, or past
+ * `componentLimits.expanded` layers in all is left out.
  */
 export function expandInstances(
   content: Tree,
   components: ReadonlyMap<string, ComponentData>,
   options: { drafts: boolean; only?: ReadonlySet<string> },
 ): Tree {
-  const instances = Object.entries(content).filter(
-    ([, node]) => node.type.resolvedName === componentInstanceBlock,
-  );
-  if (instances.length === 0) return content;
+  const isInstance = (node: TreeNode) =>
+    node.type.resolvedName === componentInstanceBlock;
+  // Each instance with the components it's inside, outermost first.
+  const queue: [string, readonly string[]][] = Object.entries(content)
+    .filter(([, node]) => isInstance(node))
+    .map(([id]) => [id, []]);
+  if (queue.length === 0) return content;
   const out: Tree = { ...content };
   const removed = new Set<string>();
-  for (const [id, node] of instances) {
+  let added = 0;
+  for (const [id, within] of queue) {
+    const node = out[id];
+    if (!node) continue;
     const componentId = (node.props as { component?: unknown }).component;
     if (options.only && !options.only.has(componentId as string)) continue;
     const data =
-      typeof componentId === "string" ? components.get(componentId) : undefined;
+      typeof componentId === "string" &&
+      !within.includes(componentId) &&
+      within.length < componentLimits.depth
+        ? components.get(componentId)
+        : undefined;
     const layers = data && instanceLayers(data, id, node, options);
+    const size = layers ? Object.keys(layers.nodes).length : 0;
     delete out[id];
-    if (!layers) {
+    if (!layers || added + size > componentLimits.expanded) {
       removed.add(id);
       continue;
     }
+    added += size;
+    const inside = [...within, componentId as string];
     for (const [layerId, layer] of Object.entries(layers.nodes))
-      if (layerId === id || !Object.hasOwn(content, layerId))
+      if (layerId === id || !Object.hasOwn(out, layerId)) {
         out[layerId] = layer;
+        if (isInstance(layer)) queue.push([layerId, inside]);
+      }
   }
   if (removed.size > 0)
     for (const [id, node] of Object.entries(out)) {
@@ -1126,6 +1201,101 @@ export function expandInstances(
       };
     }
   return out;
+}
+
+/* Components inside components (part B2) ---------------------------------- */
+
+/** What each component holds: the components its trees' instances are of. */
+export type Nesting = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * The nesting of components, from each one's trees (its draft's and its
+ * published copy's, say: what either holds counts).
+ */
+export function nestingOf(
+  components: Iterable<readonly [string, readonly (Tree | null | undefined)[]]>,
+): Map<string, Set<string>> {
+  const nesting = new Map<string, Set<string>>();
+  for (const [id, trees] of components) {
+    const held = new Set<string>();
+    for (const tree of trees)
+      if (tree) for (const each of componentIdsIn(tree)) held.add(each);
+    nesting.set(id, held);
+  }
+  return nesting;
+}
+
+/** The components holding each one: `nesting` the other way round. */
+function heldBy(nesting: Nesting): Map<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const [holder, held] of nesting)
+    for (const each of held) {
+      const holders = by.get(each);
+      if (holders) holders.push(holder);
+      else by.set(each, [holder]);
+    }
+  return by;
+}
+
+/** `ids` and every component inside them, through any chain. */
+export function withNested(
+  ids: Iterable<string>,
+  holds: (id: string) => Iterable<string> | undefined,
+): Set<string> {
+  const found = new Set(ids);
+  const stack = [...found];
+  while (stack.length > 0)
+    for (const held of holds(stack.pop() as string) ?? [])
+      if (!found.has(held)) {
+        found.add(held);
+        stack.push(held);
+      }
+  return found;
+}
+
+/**
+ * Why component `id` can't hold the components in `holds`, or null: one is
+ * `id` itself or holds it, through any chain (it would draw inside itself
+ * for ever), or the longest chain through it would nest deeper than
+ * `componentLimits.depth`. `nesting` is what every component holds now;
+ * `holds` stands in for `id`'s own.
+ */
+export function nestingIssue(
+  id: string,
+  holds: ReadonlySet<string>,
+  nesting: Nesting,
+  nameOf: (id: string) => string = () => "That component",
+): string | null {
+  if (holds.has(id)) return "A component can't hold itself";
+  const next = new Map(nesting);
+  next.set(id, holds);
+  const by = heldBy(next);
+  const above = withNested([id], (at) => by.get(at));
+  for (const held of holds)
+    if (above.has(held))
+      return `${nameOf(held)} holds ${nameOf(id)}${
+        nesting.get(held)?.has(id) ? "" : " inside another component"
+      }, so ${nameOf(id)} can't hold it`;
+  // The longest chains below and above it, each component's worked out
+  // once (one met again on its own way counts no deeper).
+  const longest = (next: (at: string) => Iterable<string>) => {
+    const known = new Map<string, number>();
+    const walk = (at: string): number => {
+      const found = known.get(at);
+      if (found !== undefined) return found;
+      known.set(at, 1);
+      let deepest = 0;
+      for (const each of next(at)) deepest = Math.max(deepest, walk(each));
+      known.set(at, deepest + 1);
+      return deepest + 1;
+    };
+    return walk(id);
+  };
+  const chain =
+    longest((at) => next.get(at) ?? []) + longest((at) => by.get(at) ?? []) - 1;
+  return chain > componentLimits.depth
+    ? `Components go ${componentLimits.depth} deep at most, one inside another, and this would make ${chain}`
+    : null;
 }
 
 /* Editing a component ------------------------------------------------------ */
@@ -1376,7 +1546,10 @@ export function layerSettings(node: TreeNode): ExposableSetting[] {
     );
   } else if (name === "Icon") {
     colour("color");
-  } else sectionSettings(node.props, [], settings);
+  } else if (name !== componentInstanceBlock)
+    // An instance inside offers only whether it shows: which component it
+    // is, and its own settings, are the main's (part B2).
+    sectionSettings(node.props, [], settings);
   settings.push({ kind: "toggle", prop: "hidden", label: "Visible" });
   return settings;
 }
