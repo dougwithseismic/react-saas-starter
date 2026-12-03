@@ -601,7 +601,14 @@ async function tickNewsletter() {
   newsletterTicking = true;
   try {
     const done = await newsletter.sending.tick();
-    if (done.published || done.started || done.sent || done.finished)
+    if (
+      done.published ||
+      done.started ||
+      done.sent ||
+      done.finished ||
+      done.decided ||
+      done.late
+    )
       logger.info(done, "Newsletter queue ran");
   } catch (error) {
     logger.warn(

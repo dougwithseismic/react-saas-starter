@@ -630,7 +630,7 @@ test("an admin filters the gallery by its URL and starts from a card, at any wid
   await page.getByRole("link", { name: "Show them all" }).click();
   await expect(page).toHaveURL(/\/admin\/overlays\/new$/);
   await kind.getByRole("link", { name: /^Corner/ }).click();
-  await expect(cards).toHaveCount(16);
+  await expect(cards).toHaveCount(17);
 
   // The keyboard reaches Use this, and Enter makes it.
   const use = page.getByRole("button", { name: "Use this: Pricing nudge" });

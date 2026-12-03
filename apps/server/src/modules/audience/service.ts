@@ -362,6 +362,10 @@ export function createAudience(
       // The contact first, so the event finds it with its source.
       await sync(row.email, true, row.source);
       await subscribed(row.email, row.source);
+      for (const listener of confirmListeners)
+        await Promise.resolve(
+          listener({ id: row.id, email: row.email, at }),
+        ).catch(() => undefined);
       return true;
     }
     return false;
@@ -455,6 +459,22 @@ export function createAudience(
   const unsubscribeListeners: Array<
     (left: { id: string; email: string; at: Date }) => unknown
   > = [];
+  // Told about each signup waiting on its confirmation (newsletter
+  // referrals, PRD 100 part B). `fresh`: the address never consented
+  // before. Must not throw.
+  const subscribeListeners: Array<
+    (signup: {
+      id: string;
+      email: string;
+      fresh: boolean;
+      referral: string | null;
+    }) => unknown
+  > = [];
+  // Told when an address confirms (welcome emails and referrals, PRD 100
+  // part B); must not throw.
+  const confirmListeners: Array<
+    (confirmed: { id: string; email: string; at: Date }) => unknown
+  > = [];
   // Whether a paywall link went unsent for want of its template: said once.
   let warnedOpenLink = false;
   // Asked, when a confirm link carries `open`, whether it opened the
@@ -474,6 +494,12 @@ export function createAudience(
       listener: (left: { id: string; email: string; at: Date }) => unknown,
     ) {
       unsubscribeListeners.push(listener);
+    },
+    onSubscribed(listener: (typeof subscribeListeners)[number]) {
+      subscribeListeners.push(listener);
+    },
+    onConfirmed(listener: (typeof confirmListeners)[number]) {
+      confirmListeners.push(listener);
     },
     onOpen(
       listener: (
@@ -513,6 +539,7 @@ export function createAudience(
       if (row.status === "confirmed")
         return { result: "already", joined: false, emailed: false };
       const at = now();
+      const fresh = !row.consentAt;
       // A pending signup isn't emailed again within the resend window. The
       // send is claimed in the UPDATE, so two quick signups send one email.
       const waiting = row.status === "pending" && row.consentAt !== null;
@@ -544,6 +571,15 @@ export function createAudience(
           updatedAt: at,
         })
         .where(eq(subscribers.id, row.id));
+      for (const listener of subscribeListeners)
+        await Promise.resolve(
+          listener({
+            id: row.id,
+            email: row.email,
+            fresh,
+            referral: input.referral || null,
+          }),
+        ).catch(() => undefined);
       const emailed =
         !!claimed &&
         (await deliver({

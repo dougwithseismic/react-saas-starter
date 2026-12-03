@@ -313,6 +313,22 @@ page, with the product, the variant in the address and its price), then `store.a
 refunds, by currency) come from `store_orders` paid in the window, so they count buyers analytics
 didn't. The products table is the ten most viewed, with how often each was added, and units sold
 from paid orders less cancelled ones. A bad `days` reads as 30, as everywhere else here.
+
+### Revenue per newsletter post (PRD 100, part B)
+
+Admin → Analytics → Newsletter (`features/admin/newsletter-report.tsx`, `view=newsletter` with
+the same `days`, and `touch=first` for first touch; last touch is the default) reads `GET
+/api/admin/newsletter/revenue?days=` (1 to 365, 30 by default; the view sends its window;
+`newsletter/revenue.ts`, admin and viewer, counts and sums only). A newsletter link to this site carries `utm_source=newsletter` and the post's
+slug (or `welcome:<n>` for a welcome email) as `utm_campaign`; the event store hands each such
+`page_viewed` to the newsletter, which keeps it in `newsletter_visits` (a campaign holding an
+email address is dropped, as first touch drops it). A post's row counts its visits and
+visitors, sign-ups and first paid plans (from `first_touches`), invoices (`paid_invoices`, which
+billing's invoice listener writes) and paid store orders, with revenue by currency. Last touch
+credits the newsletter visit nearest before the conversion, within 30 days
+(`newsletterAttributionDays`); first touch credits the post the visitor first arrived from.
+Visits are recorded only where Analytics is allowed (cookie consent), and invoice revenue is
+before refunds. Nothing reads Stripe.
 - **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
   (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the
   server's renderer does (`composePage` and `stylesFor`) from the built `apps/web/dist/index.html`
@@ -343,6 +359,7 @@ from paid orders less cancelled ones. A bad `days` reads as 30, as everywhere el
   `apps/web/src/lib/consent.ts`, `apps/web/src/features/site/consent/banner.tsx`,
   `apps/web/src/features/admin/site-consent.tsx`.
 - `apps/server/src/modules/analytics/store-funnel.ts` and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
+- `apps/server/src/modules/newsletter/revenue.ts` and `apps/web/src/features/admin/newsletter-report.tsx`: revenue per newsletter post (PRD 100, part B).
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
   `features/analytics/queries.ts`.
 

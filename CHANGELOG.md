@@ -2,6 +2,33 @@
 
 ## 2026-12-03
 
+### Grow your newsletter: welcome emails, referrals, subject tests and revenue per post (PRD 100, part B) · New
+- **Welcome emails.** Admin → Newsletter → Grow holds up to three emails that go after someone
+  confirms (straight away or a few days later) and three more for members who upgrade to a paid
+  plan. Write them in the same editor as posts, send yourself a test, and see how many went,
+  how many are waiting, and who clicked, opened or unsubscribed, as counts. They follow the
+  same sending rules as posts: your domain's checks, warm-up, suppressions and one-click
+  unsubscribe. While sending isn't set up, Grow says so and nothing piles up.
+- **Referrals.** Turn them on and every email gets a "Refer a friend" link. It opens the reader's
+  own page with their referral link, how many friends have confirmed, and the milestones
+  they've reached. You choose the milestones and what each unlocks: a download, a course, a
+  promotion code you made in Stripe (like a month of Pro), or a thank-you.
+- Only friends who confirm their email count. Signing yourself up, under any spelling of your
+  own address, doesn't count, and throwaway inboxes are refused. Each reward is given once and
+  recorded in the audit log. Referrals are separate from affiliates and never earn commission.
+- **Subject line tests.** Give a post a second subject and choose how much of your list to test
+  on and how long to wait. Each subject goes to half the sample, and the one more readers click
+  goes to everyone else. The post's results show both subjects and the winner.
+- **Revenue per post.** Each post's results now show what its readers went on to do: visits from
+  the email, sign-ups, first paid plans, store orders and the revenue. Admin → Analytics →
+  Newsletter compares every post and welcome email, by last or first touch.
+- **"Sent by a friend" overlay.** A new starter in Admin → Overlays → New greets visitors who
+  arrive on a subscriber's referral link and signs them up. When they confirm, it counts for
+  their friend. Signups through your other forms and overlays count for the friend too.
+- The demo login sees Grow and the revenue report as counts, with coupon codes hidden.
+- Try it: open Admin → Newsletter → Grow, write the first welcome email, and add a milestone at
+  three referrals.
+
 ### Member profiles and a page for each member (PRD 101, part A2) · New
 - Members' home has a **Profile** section. Members add a photo, a display name, a handle, a
   short bio, where they are and up to five links, and choose who sees it: other members (the

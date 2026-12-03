@@ -5,6 +5,8 @@
  * paused, with where to fix it.
  */
 import {
+  formatPrice,
+  type MoneyTotals,
   newsletterPageSlugList,
   newsletterPageSlugs,
   type PostStatus,
@@ -30,10 +32,12 @@ import { refreshNewsletter, sendingOptions } from "../queries";
 const tabs = [
   { to: "/admin/newsletter", label: "Posts" },
   { to: "/admin/newsletter/sending", label: "Sending" },
+  // Welcome emails and referrals (part B).
+  { to: "/admin/newsletter/grow", label: "Grow" },
 ] as const;
 export type NewsletterTab = (typeof tabs)[number]["to"];
 
-/** Posts and Sending, as links (each has its own address). */
+/** Posts, Sending and Grow, as links (each has its own address). */
 export function NewsletterTabs({ current }: { current: NewsletterTab }) {
   return (
     <nav aria-label="Newsletter" className="flex items-center gap-0.5">
@@ -75,9 +79,18 @@ export function PostStatusBadge({ status }: { status: PostStatus }) {
 /** A count as people read it: "1,204". */
 export const count = (value: number) => value.toLocaleString("en-GB");
 
+/** A field's length against its limit: "42 / 120". */
+export const counter = (text: string, max: number) => `${text.length} / ${max}`;
+
 /** "1 person", "1,204 people". */
 export const people = (value: number) =>
   `${count(value)} ${value === 1 ? "person" : "people"}`;
+
+/** Money totals as people read them: "£19.00", or "£19.00 + $5.00". */
+export const money = (totals: MoneyTotals) =>
+  totals.length === 0
+    ? "—"
+    : totals.map((sum) => formatPrice(sum.amount, sum.currency)).join(" + ");
 
 /** A rate as a percentage, to two places: "0.12%". */
 export const percent = (rate: number) => `${(rate * 100).toFixed(2)}%`;

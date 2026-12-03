@@ -85,7 +85,13 @@ import {
   sendingOptions,
 } from "../queries";
 import type { NewsletterPostSearch, PostPanel } from "../search";
-import { AuthorsPicker, CoverField, LockPicker, SegmentFields } from "./fields";
+import {
+  AuthorsPicker,
+  CoverField,
+  LockPicker,
+  SegmentFields,
+  SubjectTestFields,
+} from "./fields";
 import { EmailPreview, WebPreview } from "./preview";
 import { PostResults } from "./results";
 import {
@@ -97,6 +103,7 @@ import {
   scheduledLine,
 } from "./send-dialog";
 import {
+  counter,
   finalSlug,
   GroupField,
   PostStatusBadge,
@@ -108,7 +115,6 @@ import {
 
 const staleMessage =
   "Someone else saved this post. Reload to see their changes.";
-const counter = (text: string, max: number) => `${text.length} / ${max}`;
 
 function fromPost(saved: AdminPost): PostInput {
   return {
@@ -123,6 +129,8 @@ function fromPost(saved: AdminPost): PostInput {
     topicIds: saved.topicIds,
     delivery: saved.delivery,
     subject: saved.subject,
+    subjectB: saved.subjectB,
+    subjectTest: saved.subjectTest,
     preheader: saved.preheader,
     seoTitle: saved.seoTitle,
     seoDescription: saved.seoDescription,
@@ -917,6 +925,17 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                           }
                         />
                       </Field>
+                      <SubjectTestFields
+                        test={draft.subjectTest}
+                        subjectB={draft.subjectB}
+                        first={draft.subject.trim() || draft.title.trim()}
+                        disabled={Boolean(saved.send)}
+                        error={issue("subjectB")}
+                        onChange={(next) => {
+                          setDraft((current) => ({ ...current, ...next }));
+                          setServerError(null);
+                        }}
+                      />
                       <Field
                         label="Preview line"
                         htmlFor={ids.preheader}

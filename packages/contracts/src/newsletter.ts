@@ -110,6 +110,34 @@ export const segmentSchema = z.strictObject({
 export type Segment = z.infer<typeof segmentSchema>;
 export const everyoneSegment: Segment = { audience: "all", topics: [] };
 
+/**
+ * A subject line test (part B): both subjects go to a sample of the list,
+ * split evenly, and after `waitHours` the subject with more clickers (not
+ * opens) goes to everyone else. A tie keeps the first subject.
+ */
+export const subjectTestLimits = {
+  sample: { min: 10, max: 50, default: 20 },
+  waitHours: { min: 1, max: 72, default: 4 },
+} as const;
+export const subjectTestSchema = z.strictObject({
+  /** The percent of the list both subjects go to, half each. */
+  sample: z
+    .number()
+    .int()
+    .min(subjectTestLimits.sample.min)
+    .max(subjectTestLimits.sample.max)
+    .default(subjectTestLimits.sample.default),
+  waitHours: z
+    .number()
+    .int()
+    .min(subjectTestLimits.waitHours.min)
+    .max(subjectTestLimits.waitHours.max)
+    .default(subjectTestLimits.waitHours.default),
+});
+export type SubjectTest = z.infer<typeof subjectTestSchema>;
+export const subjectVariants = ["a", "b"] as const;
+export type SubjectVariant = (typeof subjectVariants)[number];
+
 export const postInputSchema = z.strictObject({
   title: z
     .string()
@@ -135,6 +163,10 @@ export const postInputSchema = z.strictObject({
   delivery: z.enum(postDeliveries).default("both"),
   /** The email's subject; empty uses the title. */
   subject: z.string().trim().max(newsletterLimits.subject).default(""),
+  /** A subject line test's second subject (part B). */
+  subjectB: z.string().trim().max(newsletterLimits.subject).default(""),
+  /** The subject line test; null sends the one subject to everyone. */
+  subjectTest: subjectTestSchema.nullable().default(null),
   /** The inbox's preview line; empty uses the subtitle. */
   preheader: z.string().trim().max(newsletterLimits.preheader).default(""),
   seoTitle: z.string().trim().max(newsletterLimits.seoTitle).default(""),
@@ -187,18 +219,32 @@ export const postUpdateSchema = z
   .partial();
 export type PostUpdate = z.infer<typeof postUpdateSchema>;
 
-/** Why a post can't go out, or null. A paid part needs a lock, and back. */
+/**
+ * Why a post can't go out, or null. A paid part needs a lock, and back; a
+ * subject line test needs a second subject that differs from the first.
+ */
 export function postIssues(post: {
   title: string;
   body: string;
   paidBody: string;
   access: PostAccess | null;
+  subject?: string;
+  subjectB?: string;
+  subjectTest?: SubjectTest | null;
 }): string | null {
   if (!post.title.trim()) return "Give the post a title before publishing.";
   if (!post.body.trim() && !post.paidBody.trim())
     return "Write the post before publishing.";
   if (post.access && !post.paidBody.trim())
     return "Write something below the paywall break, or remove the break.";
+  if (post.subjectTest) {
+    const second = post.subjectB?.trim() ?? "";
+    if (!second)
+      return "Write the second subject line, or turn off the subject test.";
+    const first = subjectOf({ subject: post.subject ?? "", title: post.title });
+    if (second.toLowerCase() === first.trim().toLowerCase())
+      return "The two subject lines are the same. Change one, or turn off the subject test.";
+  }
   return null;
 }
 
@@ -347,6 +393,72 @@ export const testSendResultSchema = z.object({
 /** Opens never decide anything; clicks do. */
 export const opensLabel = "Opens (includes Apple Mail privacy opens)";
 
+/** A subject line test as it ran, for the post's results. */
+export const subjectTestResultsSchema = z.object({
+  sample: z.number().int(),
+  waitHours: z.number().int(),
+  arms: z.array(
+    z.object({
+      variant: z.enum(subjectVariants),
+      subject: z.string(),
+      sent: z.number().int(),
+      /** Recipients who clicked, scanners left out: what decides. */
+      clickers: z.number().int(),
+      opens: z.number().int(),
+    }),
+  ),
+  /** Recipients waiting for the winner. */
+  held: z.number().int(),
+  decideAt: z.string().nullable(),
+  winner: z.enum(subjectVariants).nullable(),
+  decidedAt: z.string().nullable(),
+  /** Why it didn't run: the list was too small to split. */
+  skipped: z.string().nullable(),
+});
+export type SubjectTestResults = z.infer<typeof subjectTestResultsSchema>;
+
+/**
+ * Money in the currency's smallest unit, one entry per currency (most
+ * sites have one).
+ */
+export const moneyTotalsSchema = z.array(
+  z.object({ currency: z.string(), amount: z.number().int() }),
+);
+export type MoneyTotals = z.infer<typeof moneyTotalsSchema>;
+
+/**
+ * What a post brought, by touch. Last touch: the post was the newsletter
+ * visit nearest before the sign-up or payment (within the attribution
+ * window). First touch: the visitor's first visit to the site came from
+ * the post.
+ */
+export const touchResultsSchema = z.object({
+  /** Accounts created. */
+  signups: z.number().int(),
+  /** Organisations whose first paid invoice followed. */
+  paid: z.number().int(),
+  /** Paid store orders. */
+  orders: z.number().int(),
+  /**
+   * Those organisations' paid invoices net of tax to date, before refunds,
+   * plus the orders' totals less what was refunded.
+   */
+  revenue: moneyTotalsSchema,
+});
+export type TouchResults = z.infer<typeof touchResultsSchema>;
+
+/** Days a newsletter visit counts toward a last-touch sign-up or payment. */
+export const newsletterAttributionDays = 30;
+
+export const postRevenueSchema = z.object({
+  /** Page views tagged with the post, and the visitors behind them. */
+  visits: z.number().int(),
+  visitors: z.number().int(),
+  lastTouch: touchResultsSchema,
+  firstTouch: touchResultsSchema,
+});
+export type PostRevenue = z.infer<typeof postRevenueSchema>;
+
 export const postResultsSchema = z.object({
   send: sendSummarySchema.nullable(),
   delivered: z.number().int(),
@@ -374,6 +486,8 @@ export const postResultsSchema = z.object({
   }),
   /** Subscribers who signed up from a click in this post. */
   newSubscribers: z.number().int(),
+  subjectTest: subjectTestResultsSchema.nullable(),
+  revenue: postRevenueSchema,
 });
 export type PostResults = z.infer<typeof postResultsSchema>;
 

@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES, from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES, from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post.
 area: Product
 order: 41
 ---
@@ -8,8 +8,9 @@ order: 41
 ## What it does
 
 The newsletter is the site's own Substack, on the business's domain and Stripe account. Part
-A of PRD 100 is writing, publishing and sending. Welcome emails, referrals, subject line tests
-and revenue per post come in part B; importing from Substack, beehiiv, Ghost and Kit in part C.
+A of PRD 100 is writing, publishing and sending. Part B grows it: welcome emails, referrals with
+milestone rewards, subject line tests, revenue per post in Analytics and a "Sent by a friend"
+overlay starter. Importing from Substack, beehiiv, Ghost and Kit comes in part C.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -23,12 +24,38 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
   free subscribers, paid ones (whose plan passes the lock) and topics they chose. The exact
   count shows before it goes;
 - set the email's subject and preview line, and how the post looks in search and when shared;
+- **test two subject lines**: add a second subject, the share of the list to test on (10 to
+  50%, half each) and when to pick the winner (1 to 72 hours). The subject whose readers click
+  more goes to everyone else; the send dialog says how the list is split;
 - run the **pre-send check** and send a **test** to themselves and the test list, in both
   copies (the whole post, and the free copy that stops at the break);
 - publish now, or schedule it, and cancel or resume a send part way through;
 - read each post's **results**: delivered, bounces, complaints and their rate, unsubscribes,
   clicks per link, and opens labelled "Opens (includes Apple Mail privacy opens)" with the
-  ones that look automatic counted apart. Judge posts by clicks.
+  ones that look automatic counted apart. Judge posts by clicks. A post with a subject test
+  shows each subject's sends and clickers and the winner, and **What it brought** shows the
+  visits, sign-ups, first paid plans, orders and revenue its readers brought, first and last
+  touch.
+
+Admin → Newsletter → **Grow** (`/admin/newsletter/grow`) holds:
+
+- **Welcome emails**: up to three after a subscriber confirms ("Straight after they confirm",
+  or a number of days after), and up to three after a member upgrades to a paid plan. Each is
+  written in the formatted text editor with a subject and preview line, sent as a test to the
+  admin and the test list, and shows how many it has sent, how many are waiting, and its
+  clickers, opens and unsubscribes. The
+  email open in the editor is in the address (`?email=welcome-2`). While sending is blocked
+  the section says "Welcome emails aren't sending" and why, and nothing is queued.
+- **Referrals**: a switch, and counts only: referrers with a confirmed referral, confirmed,
+  waiting (not confirmed yet), refused (self or throwaway) and rewards granted. There is no list
+  of who referred whom.
+- **Milestones**: up to ten, each a number of confirmed referrals and a reward: a download, a
+  course, a promotion code made in Stripe (such as a month of Pro), or a thank-you message.
+  Each shows how many subscribers have unlocked it.
+
+Admin → Analytics → **Newsletter** (`view=newsletter`, `touch=first` for first touch) lists
+every post and welcome email by what its readers brought: visits from email links, sign-ups,
+first paid plans, orders and revenue by currency, over the window.
 
 Admin → Newsletter → Sending holds the sender: the from name (blank uses `APP_NAME`, which the emails and the editor's preview both show) and address, reply-to, the
 sending domain (a `news.` subdomain, so the newsletter's reputation is kept apart from sign-in
@@ -53,7 +80,16 @@ Visitors get:
   Newsletter;
 - in every email, a one-click unsubscribe (in the mail client's own button and in the footer)
   and "Manage what you get", which opens `/email/preferences` to choose topics or unsubscribe,
-  with no sign-in.
+  with no sign-in;
+- while referrals are on, "Refer a friend" in every email's footer, which opens
+  `/email/referrals?token=…` with no sign-in: the subscriber's own link
+  (`/newsletter?friend=<code>`) with a copy button, their count of confirmed and waiting
+  referrals, and each milestone, locked or with its reward (the download's link, the promotion
+  code, the message, or a button to claim the course, which enrols them once they have a
+  verified account with the same address);
+- the **Sent by a friend** overlay starter (Admin → Overlays → New, goal list, a corner), which
+  shows only to visitors whose address has `?friend=`, says a friend sent them, and signs them up
+  to the newsletter. It's in the library, never published by itself.
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
@@ -141,6 +177,65 @@ and warnings: images without alt text, links to pages that don't exist on the si
 against Gmail's ~102 KB clip, fewer than 60 words an image, spam-trigger phrases, and a subject
 in capitals, with repeated `!` or `$`, or longer than inboxes show.
 
+**Welcome emails** (`welcome.ts`, part B). The six emails (`welcome-1` to `-3`, `paid-1` to
+`-3`) are rows of `newsletter_welcome_emails`. One that's on has one open send of kind
+`welcome` (no post), and each new subscriber gets a delivery on it due at their confirmation
+plus the delay. The audience's `onSubscribed` listener enrols a subscriber when they confirm;
+billing's `planChanged` hook enrols an organisation's confirmed-subscriber members, after the
+webhook commits, when it goes from the free plan to a paid one. Deliveries go through the same
+tick as broadcasts, so the provider adapter, warm-up caps, the complaint pause, suppressions,
+unsubscribes, tracked links and `List-Unsubscribe` all apply. Welcome deliveries are claimed
+before a broadcast's, so a big send under warm-up caps doesn't hold them past their time, and a
+welcome send's complaints can pause sending only once it has gone to 200 people (one complaint
+from the first reader would otherwise be 100%). Links carry
+`utm_campaign=welcome:<n>` (or `paid:<n>`). Nothing is queued while `sending.block()` refuses,
+so a site with no provider key builds up no backlog, and a delivery that couldn't go within two
+days of its time (`welcomeLateDays`) is skipped rather than sent late. Turning an email off
+skips what it hasn't sent.
+
+**Referrals** (`referrals.ts`, part B). A confirmed subscriber's code
+(`newsletter_referral_codes`) is made the first time they open their page while referrals are
+on. `rememberFriend()` keeps `?friend=` in session storage (the latest link followed wins),
+and the newsletter signup, the `NewsletterSignup` block
+and any form with the newsletter as a destination (overlays too) send it as `referral`; the
+audience hands it to `onSubscribed`. A referral (`newsletter_referrals`) is refused when the
+newcomer's mailbox is the referrer's (`mailboxOf`: lower case, `+tags` off, Gmail's dots off)
+or its domain is a throwaway one (`isDisposableEmail`, subdomains too), and counts only once
+the newcomer confirms. A link only counts while its referrer is still subscribed. Each
+confirmation (and opening the page) checks the referrer's milestones, and a reward they've
+reached is granted once (`newsletter_referral_grants`, unique per subscriber and reward) and
+audited as `newsletter.reward_granted`. While referrals are off, signups through a link still
+count but no reward is granted until they're on again. Claiming a course reward enrols the
+subscriber's verified account (an enrolment they already have, bought or granted, is kept as
+it is) and is audited as `newsletter.reward_claimed`. Referrals never touch the affiliate `ref` cookie,
+commissions or payouts. The page's token is the subscriber's unsubscribe token, as
+`/email/preferences` uses, and it shows only that subscriber's own numbers.
+
+**Subject tests** (`subject-test.ts`, part B). When a post with `subjectB` and a
+`subjectTest` is published, each recipient is put in a group by a hash of the send's id and
+their address: `sample`% of the list split evenly between the two subjects, the rest held. The
+split is the same however the list is ordered, and a list too small to give each subject one
+reader isn't tested. After `waitHours` the tick counts each subject's human clickers
+(machine clicks left out), the one with more wins (a tie keeps the first), and the held
+deliveries are queued with the winner. The decision is audited as
+`newsletter.subject_test_decided`.
+
+**Revenue per post** (`revenue.ts`, part B). Analytics' event store hands each stored
+`page_viewed` tagged `utm_source=newsletter` to the newsletter, which keeps it in
+`newsletter_visits` with its campaign (the post's slug or a welcome email's). Conversions come
+from what's already stored: sign-ups and first payments on `first_touches` (PRD 38), invoices
+on `paid_invoices` (billing's invoice listener writes them) and paid store orders. Last touch
+credits the newsletter visit nearest before the conversion within 30 days; first touch credits
+the post when the visitor's first visit to the site came from it. `GET
+/api/admin/newsletter/revenue?days=` feeds the Analytics view, and a post's results carry its
+own. Nothing reads Stripe.
+
+**What the demo login sees** (PRD 114). Grow, the Analytics view and a post's results are
+counts, sums and the creator's own words, so a viewer reads them as they are. The one value
+masked is a coupon milestone's promotion code, which works for whoever reads it: a viewer gets
+"Hidden in the demo" (`privacyOf`). The test list on Sending and the suppressions are masked as
+PRD 114 set out.
+
 ### Environment
 
 | Variable | What it does |
@@ -160,7 +255,12 @@ in capitals, with repeated `!` or `$`, or longer than inboxes show.
 | `packages/contracts/src/newsletter-email.ts` | The email's HTML and text, the free copy at the break, slots per recipient, `presendIssues` and the spam phrases. |
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
-| `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row. |
+| `packages/contracts/src/newsletter-grow.ts` | Part B: welcome email ids, campaigns and input; referral codes, rewards, limits, `mailboxOf`, `isDisposableEmail`; the Grow overview and referral page shapes. Subject tests, post revenue and the revenue report are in `newsletter.ts`. |
+| `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`. |
+| `apps/server/src/modules/newsletter/welcome.ts` | Welcome emails: saves, tests, enrolling at confirmation and on a paid plan, skipping late ones. |
+| `apps/server/src/modules/newsletter/referrals.ts` | Referral codes, counting and refusing referrals, milestones, grants and the subscriber's page. |
+| `apps/server/src/modules/newsletter/subject-test.ts` | The split, the winner and sending it to the rest. |
+| `apps/server/src/modules/newsletter/revenue.ts` | Newsletter visits, and revenue per post and welcome email, first and last touch. |
 | `apps/server/src/modules/newsletter/service.ts` | Posts: saves, publishing, scheduling, the archive and what a reader sees. |
 | `apps/server/src/modules/newsletter/sending.ts` | The block, settings, the queue, tests, webhooks' effects, tracking, results, health and suppressions. |
 | `apps/server/src/modules/newsletter/recipients.ts` | Who a segment emails, and which copy each gets. |
@@ -170,7 +270,10 @@ in capitals, with repeated `!` or `$`, or longer than inboxes show.
 | `apps/server/src/modules/newsletter/routes.ts` | Admin, public, webhook and `/l/` routes, and the page API's hook. |
 | `apps/server/src/modules/newsletter/rss.ts`, `sources.ts` | The feed, and the posts in the sitemap, llms files and search. |
 | `apps/server/src/modules/agent-tools/newsletter-tools.ts` | `draft_post`, `update_post`, `schedule_post`, `post_results`, `newsletter_health`. |
-| `apps/web/src/features/newsletter/admin/` | Admin → Newsletter: posts, the editor, Sending. |
+| `apps/web/src/features/newsletter/admin/` | Admin → Newsletter: posts, the editor (with the subject test), results, Sending and Grow (`grow.tsx`). |
+| `apps/web/src/features/newsletter/referrals.tsx` | `/email/referrals`, the subscriber's referral page. |
+| `apps/web/src/features/admin/newsletter-report.tsx` | Admin → Analytics → Newsletter. |
+| `packages/contracts/src/overlay-starters/list.ts` | The "Sent by a friend" starter (`sent-by-a-friend`). |
 | `apps/web/src/features/newsletter/blocks/` | The post and archive blocks the system pages use, and the signup block any page can hold (`signup.tsx`). |
 | `apps/web/src/features/newsletter/preferences.tsx` | `/email/preferences`. |
 | `packages/contracts/src/feature-catalogue.ts`, `site-template/pages/features.ts` | The Newsletter entry (group grow) and its page, `/features/newsletter`. |
@@ -236,7 +339,13 @@ warning is the writer's call.
   rendered HTML, the RSS feed, search, the llms files, an agent's read or the free copy.
 - Tests use the fake transport and a DNS table. They never call Resend, SES or a resolver.
 - Agents never send or schedule. `schedule_post` only asks.
-- Report opens as including privacy opens. Compare posts by clicks.
+- Report opens as including privacy opens. Compare posts by clicks, and pick a subject test's
+  winner by clicks too.
+- Welcome emails go through the same queue and block as broadcasts. Don't send them another way.
+- Referrals are not affiliates: they never write commissions, payouts or the `ref` cookie. Only
+  confirmed double opt-ins count, and each reward is granted once and audited.
+- A subscriber sees only their own referrals. Admin shows referral counts, not who referred whom.
+- Revenue per post reads what Analytics and billing stored. It never calls Stripe.
 
 ## Check it
 
@@ -263,7 +372,24 @@ WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/newslette
 
 The server render test checks a sealed post, the head and the archive; the Playwright spec
 drives the archive's search, a post's signup, `/email/preferences` and Admin → Newsletter
-against a stubbed API.
+against a stubbed API, including a subject test and a sent post's results.
+
+Part B:
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/newsletter-grow.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/newsletter-grow.test.ts tests/integration/form-destinations.test.ts
+WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/newsletter-grow.spec.ts
+```
+
+The unit test covers the subject test's split and winner, `mailboxOf`, throwaway domains, the
+schemas, welcome campaigns, the friend starter and the footer's "Refer a friend". The
+integration test sends welcome emails through the fake transport (none while blocked, none
+after an unsubscribe, the paid welcome on an upgrade), counts and refuses referrals, grants a
+milestone once, shows a viewer totals only, runs a subject test to its winner and, with
+Stripe's signed fixtures, traces a click to a sign-up and the plan it paid for. The
+Playwright spec drives Grow as an admin and a viewer, the referral page, the Analytics view
+and the friend overlay.
 
 In the app: set the domain to one you control, check the records, send a test to yourself,
 then open `/newsletter` signed out and signed in as a member.
