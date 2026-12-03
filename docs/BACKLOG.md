@@ -413,7 +413,7 @@ so it follows 68.
 - [x] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard (live c077478, PR #55, migration 0042; verified 2026-11-29)
 - [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only) (queued behind the Framer parity wave)
 - [ ] PRD 71 — Export your data (account and workspace), after 68
-- [ ] PRD 72 — Public status page with incidents
+- [~] PRD 72 (part A building since 2026-12-03, lead: branch `autopilot/72a-status`, ports 8600/8601, test DBs starter_gate_72/starter_dev_72, migration and template point numbered at merge) — Public status page with incidents
 
 ### Wave: complete everything written (planned 2026-12-03, user's call: "lets complete everything currently written with /autopilot - you can generate sub sessions")
 
