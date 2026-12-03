@@ -71,8 +71,12 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   LLM tools, wanting "a best-practise codebase that they know is going to scale with them and
   whatever teammates that they bring on", while owners who don't code still "feel like they're in
   control of their website and they're not held hostage by a custom build at all". Named
-  comparisons are approved for the comparison pages; the home headline stays as above until the
-  user says otherwise.
+  comparisons are approved for the comparison pages.
+- Home message (user, 2026-12-03, "do it all"): the home page takes the same message, replacing
+  the 2026-12-01 headline. The hero reads "The platform / you own / down to the code", and the
+  subline says the site, newsletter, store, courses and community are one best-practice
+  codebase you extend with Claude Code, take new features into when you want them, and run from
+  the editor. Competitor names still stay off the home page. Ships with PRD 115 part A.
 - Code first (user, 2026-12-01): "We're aiming for the all-in-one starter for anyone that wants to
   launch a business of some type (but also remember its code first, too, so we should also include
   things like hooks for our own code that gets registered and run like onSignUp". The buyer's own

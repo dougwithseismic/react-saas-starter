@@ -337,8 +337,9 @@ a cut."
     unlocks and a leaderboard.
   - Part D: the installable web app with offline and web push.
   - (User ask 2026-12-01; after 101.)
-- [ ] Reposition the site as "The creator platform you own." once PRDs 99A, 100A, 101A and 102A
-  are live.
+- [~] Reposition the site: folded into PRD 115 part A (user 2026-12-03, "do it all"). The home hero
+  becomes "The platform you own, down to the code." (see `docs/DECISIONS.md`); the original plan:
+  "The creator platform you own." once PRDs 99A, 100A, 101A and 102A are live.
   - The subline: "Your site, newsletter, store, courses and community in one codebase, with
     growth tools that measure every step to revenue."
   - "Everything you'd stitch together from Framer, Substack, Kajabi and Skool." goes only on the
