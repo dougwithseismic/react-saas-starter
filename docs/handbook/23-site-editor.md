@@ -1117,7 +1117,12 @@ address no page answers. Their routes' loaders fetch it and its forms with the p
 (`ensureInPlaceAt` in `features/site/overlays/in-place-queries.ts`) and `InPlaceAt`
 (`in-place-at.tsx`) draws them after the text, so they're whole in the server's HTML too (PRD
 106). `hydration.spec.ts` checks both: the guide's launch checklist and an answer's Was this
-helpful?.
+helpful?. A crawl of the docs asks for one address after another, so the service reads the
+published overlays (`live`, which `GET /api/site/overlays/{name}` uses too) at most once every
+ten seconds per language, and forgets them after any change to the site: its own writes, and
+`clearSite` in `app.ts` (each admin or agent change, a scheduled publish), which `apiRoutes`
+hands `overlays.forget` through `onSiteChange`. An overlay written straight to the database (a
+script, the site patch from the command line) shows within the ten seconds.
 
 *Countdown (PRD 95).* The Countdown block (`site/blocks/countdown.tsx`, settings in
 `features/editor/countdown-block.tsx`, rules in `packages/contracts/src/countdown.ts`) counts to

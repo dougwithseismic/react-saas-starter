@@ -525,7 +525,11 @@ export function createApp(
     address: pages.address,
     secure: env.NODE_ENV === "production",
   });
+  // Caches inside the API's routes (the overlays visitors are shown),
+  // cleared with the rest.
+  const siteCaches: (() => void)[] = [];
   const clearSite = () => {
+    for (const clear of siteCaches) clear();
     renderer.clear();
     published.clear();
     redirects.clear();
@@ -703,6 +707,7 @@ export function createApp(
       feeds: givenFeeds,
       readers,
       mcpAnalytics: givenMcpAnalytics,
+      onSiteChange: (clear) => siteCaches.push(clear),
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.

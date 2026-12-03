@@ -394,6 +394,7 @@ export function apiRoutes(
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
+    onSiteChange,
   }: {
     // Reusable components (PRD 78); `pages` expands their instances.
     components?: Components;
@@ -476,6 +477,9 @@ export function apiRoutes(
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
+    // Hears of caches in here to clear with the rendered pages after a
+    // change to the site (the overlays visitors are shown).
+    onSiteChange?: (clear: () => void) => void;
   } = {},
 ) {
   const gate =
@@ -554,6 +558,7 @@ export function apiRoutes(
     experiments,
     destinations,
   });
+  onSiteChange?.(overlays.forget);
   // What to test next (PRD 65): one service for the admin route and the
   // agent tool, so both return the same list.
   const opportunities = createOpportunities(db);
