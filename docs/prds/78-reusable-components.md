@@ -399,7 +399,9 @@ components").
     variant kept, a published change kept with the next about drawn as layers, a delete and a
     purge staying gone, Install as the admin, the viewer's reads, an older copy on record
     brought up, no room, a name taken mid-run, the skip, and a server's cached components.
-    Each was checked by breaking the behaviour it covers and watching it fail.
+    Each was checked by breaking the behaviour it covers and watching it fail. Notes pinned on
+    the samples (PRD 111) stay on them through an update to the template's copy and the demo's
+    site patch.
   - The install assertions in `tests/integration/admin.test.ts`, now unconditional.
   - `apps/web/tests/e2e/sample-components.spec.ts`: the demo viewer finds both in Insert and
     opens one, and nothing is written.

@@ -3516,9 +3516,10 @@ pnpm --filter @repo/server site:reset
   is kept and the next release's about draws that sample's cards as layers; a delete through
   the route and a purge stay deleted for the patch and Install; Install adds them as the admin,
   and the read-only viewer reads but can't change them; only an older copy on record is brought
-  up, with the admin's entry; no room, a name taken mid-run and `--skip sample-components` (the
-  script itself) each leave samples out with about still whole; `site:reset` and `demos:stage`
-  (the scripts) build about from them; and a server that read the components before the patch
+  up, with the admin's entry, keeping the notes pinned on it (PRD 111); no room, a name taken
+  mid-run and `--skip sample-components` (the script itself) each leave samples out with about
+  still whole; `site:reset` and `demos:stage` (the scripts) build about from them, and an admin
+  on the demo can pin notes on both; and a server that read the components before the patch
   still draws the new about's cards. `tests/integration/admin.test.ts` checks Install leaves
   both current and `/about` drawing them on the shared database;
   `apps/web/tests/e2e/sample-components.spec.ts` (the read-only demo viewer sees both in Insert →
