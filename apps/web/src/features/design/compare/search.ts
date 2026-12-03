@@ -1,8 +1,10 @@
 import {
   type CompareShareSlot,
+  compareComponentIdSchema,
   comparePageSideSchema,
   compareShareFramePath,
   compareShareSlotSchema,
+  variantIdPattern,
 } from "@repo/contracts";
 import { defaultStringifySearch } from "@tanstack/react-router";
 import { z } from "zod";
@@ -37,18 +39,29 @@ export type CompareState = (typeof compareStates)[number];
 
 /** A page's id, as the pages API makes them. */
 const pageId = z.string().regex(/^[\w-]{1,100}$/);
+/** A reusable component's variant (PRD 109), as the workshop's URL names it. */
+const componentVariant = z
+  .string()
+  .regex(variantIdPattern)
+  .optional()
+  .catch(undefined);
 const percent = z.coerce.number().min(0).max(100);
 
 export const designCompareSearch = z.object({
   // What's compared: a site page's two sides, or (on a local checkout
   // only, part B) a component on this branch against the same one on main,
-  // by its workshop id. A component pair (PRD 109) will be another kind.
+  // by its workshop id. A reusable component (`component:<id>`) compares
+  // one of its variants (PRD 109) against Current or another variant:
+  // `variant` is the after side (its newest when left out), `base` the
+  // before (Current when left out). PRD 111.
   page: pageId.optional().catch(undefined),
   component: z
     .string()
     .regex(/^[\w:.@/-]{1,200}$/)
     .optional()
     .catch(undefined),
+  variant: componentVariant,
+  base: componentVariant,
   before: comparePageSideSchema.optional().catch(undefined),
   after: comparePageSideSchema.optional().catch(undefined),
   mode: z.enum(compareModes).optional().catch(undefined),
@@ -72,19 +85,29 @@ export const designCompareSearch = z.object({
     .catch(undefined),
   // Difference: unchanged pixels go black.
   diff: z.boolean().optional().catch(undefined),
+  // A reusable component's notes (PRD 111): the panel, annotate mode and
+  // the note open.
+  notes: z.boolean().optional().catch(undefined),
+  annotate: z.boolean().optional().catch(undefined),
+  note: z.uuid().optional().catch(undefined),
 });
 export type CompareSearch = z.infer<typeof designCompareSearch>;
 
-/** A frame's address: one side of a page, in a state. */
+/**
+ * A frame's address: one side of a page, in a state; or with `component`,
+ * a reusable component's Current or one of its variants (PRD 111).
+ */
 export const compareFrameSearch = z.object({
   page: pageId.catch(""),
   side: comparePageSideSchema.catch("draft"),
   state: z.enum(compareStates).catch("light"),
+  component: compareComponentIdSchema.optional().catch(undefined),
+  variant: componentVariant,
 });
 type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
 
 /** A frame's src, written the way the router writes its URLs. */
-export function compareFrameSrc(search: CompareFrameSearch) {
+export function compareFrameSrc(search: Partial<CompareFrameSearch>) {
   return `${compareFramePath}${defaultStringifySearch(search)}`;
 }
 

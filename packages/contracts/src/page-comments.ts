@@ -291,3 +291,7 @@ export const pagesPresenceSchema = z.object({
   ),
 });
 export type PagesPresence = z.infer<typeof pagesPresenceSchema>;
+
+/** A page's comment, open in the page editor. */
+export const pageCommentPath = (pageId: string, threadId: string) =>
+  `/admin/pages/${encodeURIComponent(pageId)}/edit?comment=${encodeURIComponent(threadId)}`;

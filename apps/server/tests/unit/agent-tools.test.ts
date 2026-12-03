@@ -188,6 +188,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_component_context",
     "save_component_variants",
     "update_design_task",
+    "list_annotations",
+    "reply_to_annotation",
+    "mark_annotation_fixed",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -208,8 +211,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_post",
     "draft_product",
     "import_page",
+    "mark_annotation_fixed",
     "propose_page_edit",
     "propose_section_test",
+    "reply_to_annotation",
     "save_answer_translation",
     "save_component_variants",
     "save_course_translation",
@@ -237,6 +242,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
       name,
       /refund|cancel|fulfil|publish_product|set_product_status|grant|revoke/,
     );
+  // Only a person resolves or deletes a note (PRD 111).
+  for (const name of names)
+    assert.doesNotMatch(name, /(resolve|delete|remove)_annotation/);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
 });

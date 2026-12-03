@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header.
 area: Platform
 order: 45
 ---
@@ -182,6 +182,11 @@ Part B adds more sides, share links and main:
 - Compare variants (`/admin/experiments/<id>/compare`) now uses Compare's widths (390, 768,
   1280 or typed) and its scroll link. Older links with `device=mobile` open at 390.
 
+PRD 111 part A adds a reusable component's variants as sides. `/admin/design/compare?component=
+component:<id>` draws a variant (the newest, unless `variant=` names one) against Current, or
+against another variant (`base=`), each picked from a menu. It's for admins only and has no
+share link. A note that's ready to review links here.
+
 **Explore** (PRD 109, part A) asks your own coding agent, such as Claude Code, for variants of a
 component, and draws them live next to the one you have. The server keeps the request and calls
 no model: your agent picks it up over MCP.
@@ -223,6 +228,38 @@ agent attaches the paths of those files to the task, and the task lists them.
 
 PRD 108 part C2 adds visual baselines for feature components and shows them on the public
 Components page and in the Map.
+
+**Annotate** (PRD 111, part A) pins notes on any part of a component and hands them to your
+agent.
+
+- **Annotate** in a component's view, or the `A` key, turns annotate mode on. The part under the
+  pointer is outlined and named. Click it (tap it on a phone) and type the note. The pin snaps
+  to the nearest component around what you clicked, such as a button, a card or a heading, and
+  keeps its name, the state, the width and the scheme. Escape drops the note you're writing,
+  then leaves annotate mode.
+- It works the same on a reusable component's variant drawn large, and in compare (on both
+  sides side by side, on the after side in the slider and the overlay).
+- The **Notes** tab lists the component's notes, grouped by the part they're on, each group with
+  its count and **On screen** while one of its pins is in view. Each note shows its number, when
+  it was written, the text, **Reply** and **Resolve**. The top says how many are open and
+  resolved. The filters are All, Mine, Open, Waiting for agent, Ready to review and Resolved.
+- Opening a note from the panel or a link (`?note=`) brings back the width, state and scheme it
+  was pinned at.
+- **Fix with agent** on a note, or **Fix all with agent** for the notes you tick (or every open
+  note shown, up to 20), makes a design task in Explore's queue for each one. The task carries
+  the note's text, the part, the state and the width. The note then shows **Waiting for agent**,
+  **In progress** once the agent picks it up, and **Ready to review** once the agent saves a
+  variant or says it's fixed.
+- **Ready to review** opens compare: on a reusable component, the variant the agent made against
+  Current (or against the variant the note was on); on a code component, its compare with main.
+- Only a person resolves a note, which closes its task. An agent can reply and mark a note fixed;
+  it can't resolve or delete one.
+- The **inbox** in the admin header counts design tasks waiting for an agent, notes ready to
+  review and comments that mention you that you haven't read, and lists the last two kinds with
+  links. On Admin → Design it names each count.
+- The read-only demo account sees the notes but can't pin, reply, resolve or send them.
+
+Part B adds pins on app pages and the Map, Clear resolved, and email digests.
 
 ## How it works
 
@@ -980,6 +1017,88 @@ publish, and its versions (PRD 81) keep the main it had.
   (`LiveFrame` takes the frame's `error` message, as the page previews do).
 - `ExploreView` (`explore/explore-view.tsx`) is Design → Explore.
 
+### Annotate
+
+**A note** is a PRD 83 comment thread (`page_comment_threads`, see
+[Site editor](site-editor)) with a component as its target instead of a page. Its `page_id` is
+null, and it has:
+
+- `component`: the workshop's id (`ui:Button`, `block:PricingPlans`, `component:<id>`), checked
+  against `designTargetPattern` and against the manifest or the components table;
+- `variant`: a reusable component's variant, when it was pinned on one;
+- `pin` (jsonb, `annotationPinSchema` in `packages/contracts/src/annotations.ts`): the state,
+  width and theme; the part it snapped to, as its name and a path of child indexes from the
+  state's root (`0.0.0.1.0`); where in the part, as fractions; where in the frame, in pixels, for
+  when the part has gone; and the view, workshop or compare;
+- `design_task_id` (set to null if the task goes) and `fixed_at`.
+
+Migration `0097_annotations` adds those columns and an index on `(component, last_activity_at)`.
+Replies, mentions and their emails, unread and edits are the threads' own (`pages/comments.ts`),
+and authors show through the same author helpers. The status is worked out, never stored
+(`annotationStatus`):
+
+- resolved, once a person resolves it;
+- ready, once it's marked fixed, or its task is done or has saved something;
+- open, with no task or a cancelled one;
+- waiting while the task is open, in progress while the agent has it.
+
+**The routes** (`apps/server/src/modules/annotations/routes.ts`) are under
+`/api/admin/design/annotations`, behind `requireAdmin`. The read-only middleware refuses the demo
+account's writes, and every answer is `private, no-store`.
+
+- `GET ?component=` lists a component's notes: every open one, then the newest resolved, up to
+  400, with the open and resolved counts.
+- `POST` pins one. A component holds up to 200 open notes.
+- `POST /{noteId}/replies`, `/resolve` and `/reopen`; `PATCH` and `DELETE
+  /{noteId}/comments/{commentId}` (as on a page); `POST /read`.
+- `POST /fix` takes up to 20 ids. It makes a design task (`preset: "fix"`) for each note
+  without an open one, with the note's text and where it was pinned. A note already with the
+  agent makes none, and a queue without room for them all refuses the lot before any is made.
+- `GET /api/admin/design/inbox` counts the design tasks waiting for an agent (the queue is
+  shared), notes ready to
+  review and unread mentions (on pages and components), and lists up to 20 of each of the last
+  two. Items say where, never who.
+
+Audit records `annotation.added`, `fix_requested`, `replied`, `edited`, `deleted`, `resolved`,
+`reopened` and `marked_fixed`.
+
+**The agent's side** (`agent-tools/annotation-tools.ts`). There are three tools, admin-only and
+refused to viewers:
+
+- `list_annotations` (reads) lists the notes that aren't resolved, or one component's, one
+  status, or the note a task was made for (`taskId`). Each has its part, state, width, words and
+  replies, without names (a mention reads "@someone"), and links to it and to its review.
+- `reply_to_annotation` and `mark_annotation_fixed` write, and are off until an admin turns them
+  on (or sets Approval). Marking fixed sets `fixed_at`, posts the agent's note as a reply and
+  makes the note ready to review.
+- There's no tool that resolves or deletes. A resolve flag on `mark_annotation_fixed` is refused,
+  and an agent's token never reaches the panel's routes (401).
+
+**The compare source.** `GET /api/admin/compare/components/{componentId}/{side}` (`main` or
+`c.<variantId>`, `compareComponentSideSchema`) returns a reusable component's draft main or one
+of its variants as a page side: `variantTree` with no header or footer, in the draft styles,
+behind `requireAdmin`. `VariantCompare` (`compare/view.tsx`) names the sides in its address;
+its frames (`/admin/design/compare/frame?component=…&variant=…`) read them through that route,
+so what's drawn never comes from the URL.
+
+**The web** (`apps/web/src/features/design/annotate/`):
+
+- `use-notes.tsx` (`useNotes`) gives a view the layer for each frame, the Notes panel, the box a
+  note is typed in and the Annotate button, and handles `A` and Escape. The view keeps
+  `annotate` and `note` in its address.
+- `layer.tsx` (`NoteLayer`) sits over a frame. The frame is on the app's own origin, so it reads
+  where things are directly: pins are placed on their part by its path, again as the frame
+  scrolls, resizes or redraws. In annotate mode it outlines and names the part under the
+  pointer; a tap is a press that moved under 8 px. Over compare's frames, which scroll inside,
+  a drag or the wheel scrolls the frame. A pin is a 44 px target around a numbered dot.
+- `snap.ts` finds the part: the nearest element with a name (a `data-slot`, a button class, a
+  role, a tag, or a block's part class such as `pages-price-card`), its state's root and its
+  path. Paths skip `<style>` and the state's label, so the workshop's frame and compare's find
+  the same element.
+- `panel.tsx` is the Notes panel; `inbox.tsx` the inbox; `queries.ts` the notes (checked again
+  every 30 seconds) and the inbox (every 60).
+- `LiveFrame` and compare's `SideFrame` take an `overlay`; the inspector has a `notes` tab.
+
 ## Where it lives
 
 - `packages/contracts/src/design.ts`: the kinds and their labels, the record, manifest and page
@@ -1087,6 +1206,17 @@ publish, and its versions (PRD 81) keep the main it had.
     view's screenshots) and `queries.ts`;
   - `frame.tsx`'s `capture` and `ComponentFrame` branch, `inspector.tsx`'s tabs, and
     `page-map.tsx`'s Open in Explore.
+- Annotate (PRD 111):
+  - `packages/contracts/src/annotations.ts`: the pin, statuses, filters, limits, the note, the
+    inbox, the review path and the three tools' inputs; `compare.ts`: a component's sides;
+  - `packages/db/src/schema/page-comments.ts` and migration `0097_annotations`;
+  - `apps/server/src/modules/annotations/` (`service.ts`, `routes.ts`), on top of
+    `modules/pages/comments.ts`;
+  - `apps/server/src/modules/agent-tools/annotation-tools.ts`;
+  - `apps/server/src/modules/compare/`: `componentSide` and its route;
+  - `apps/web/src/features/design/annotate/`: `use-notes.tsx`, `layer.tsx`, `snap.ts`,
+    `panel.tsx`, `inbox.tsx` and `queries.ts`; `compare/view.tsx`'s `VariantCompare`; the inbox
+    in `admin/shell.tsx` and `design/shell.tsx`.
 - `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`,
   `designCompare`, `designCompareFrame`, `sharedCompare`, `sharedCompareFrame`) and
   `apps/web/src/features/admin/nav.ts` (Design, under Site).
@@ -1209,6 +1339,17 @@ draws them:
 
 The paths already come checked from `save_component_variants`.
 
+### Pin notes in another view
+
+1. Call `useNotes` with the component's id and name, and keep `annotate` and `note` in the view's
+   address.
+2. Pass `notes.layer({ key, state, width, theme, variant, view })` as each frame's `overlay`
+   (`LiveFrame` and `SideFrame` take one), with `scrollsInside` if the frame scrolls inside.
+3. Put `notes.button` in the toolbar, `notes.panel` in a panel and `notes.box` anywhere.
+
+A frame whose markup differs needs `snap.ts`'s `stateRoot` to find its root, or paths won't
+match between views.
+
 ### Add a page to the router
 
 Nothing to do: the next build (or the dev server's next check) adds the route's record. If the
@@ -1304,6 +1445,13 @@ mistakes there.
   to admins with `no-store` and a sandboxing CSP. Add no public path for them.
 - **Screenshots check both ends.** The view and the frame check `event.origin` and `event.source`
   on every capture message.
+- **Only a person resolves a note.** Agents read, reply and mark fixed. Add no tool that resolves
+  or deletes a note, and keep the panel's routes behind `requireAdmin` with a session.
+- **Notes name nobody to an agent or in the inbox.** Authors show only through the comment
+  author helpers; the tools and the inbox say where, never who.
+- **Compare's component sides are read on the server.** The address names a component and a
+  variant; what's drawn comes from the admin route, never from the URL, and there's no share
+  link for them.
 
 ## Check it
 
@@ -1313,6 +1461,9 @@ pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts te
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts tests/integration/compare-sources.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design-tasks.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/annotations.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/annotations.test.ts
+pnpm --filter @repo/web exec vitest run tests/annotate.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/design-tasks.test.ts tests/unit/components.test.ts tests/unit/agent-tools.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts tests/e2e/design-explore.spec.ts
@@ -1514,4 +1665,15 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
     branch's, and the component view's link once it's built (desktop).
 - `tests/e2e/experiments.spec.ts` checks Compare variants' widths (an older `device=mobile` link
   too) and its link to Compare, and the experiment's **Compare with control**.
+- `tests/integration/annotations.test.ts`: notes pinned on a code component and a reusable
+  component's variant, refused targets and pins, replies and mentions, Fix all making one task
+  per note, the agent's tools (off until turned on, then reply and mark fixed), the agent's
+  resolve and delete refused, the inbox, a person's resolve, the compare source's sides and
+  refusals, and members and signed-out callers refused everywhere.
+- `tests/unit/annotations.test.ts`: statuses, the review path, the pin and target checks and the
+  fix task's prompt. `apps/web/tests/annotate.test.ts`: snapping, names and paths.
+- `tests/e2e/design-annotate.spec.ts`, on desktop and on a phone: a note pinned on the Pricing
+  card's button at 390 px, listed under Button, On screen as it scrolls, and opened again at its
+  width and state; three notes sent with Fix all and one resolved; a ready note's inbox item and
+  its compare of the variant against Current; and a note pinned in compare (desktop).
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.

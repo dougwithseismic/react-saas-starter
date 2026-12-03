@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { variantIdPattern } from "./components.js";
 import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import {
@@ -14,8 +15,9 @@ import { siteStylesSchema } from "./site-styles.js";
  * Compare (PRD 110): two versions of something drawn live, side by side, as
  * a slider or as an overlay. A site page's sides are its draft, what's live
  * and any saved version (part A), an agent's suggested edit and an
- * experiment's variants (part B). A component's baseline and variants
- * (PRD 109) will be another kind of pair; each kind names its own sides.
+ * experiment's variants (part B). A reusable component's main and its
+ * variants (PRD 109) are another kind of pair (PRD 111, part A); each kind
+ * names its own sides.
  */
 
 /** A saved version's side: `v.<versionId>` (PRD 81). */
@@ -119,6 +121,41 @@ export const comparePageSideDataSchema = z.object({
   paywalls: z.array(sitePaywallSchema).optional(),
 });
 export type ComparePageSideData = z.infer<typeof comparePageSideDataSchema>;
+
+/* A reusable component's sides (PRD 109's variants) ---------------------- */
+
+/*
+ * A reusable component (PRD 78) against one of its variants, which an
+ * agent saved for a design task (PRD 109) or an admin made: where a note's
+ * Ready to review leads (PRD 111). Its main as the draft has it
+ * ("Current"), or one of its variants on that main, read through the
+ * admin API and drawn by the same frame a page's side is, as a page whose
+ * content is the component: no header or footer, in the draft styles.
+ * Admins only; a share link names a page's sides, never a component's.
+ */
+
+/** A reusable component's id, as the components API makes them. */
+export const compareComponentIdSchema = z.string().regex(/^[\w-]{1,100}$/);
+/** A variant's side: `c.<variantId>`, the id as components keep it. */
+const componentVariantSidePattern = new RegExp(
+  `^c\\.${variantIdPattern.source.slice(1)}`,
+);
+
+/** The component's main as the draft has it, or one of its variants. */
+export const compareComponentSideSchema = z.union([
+  z.literal("main"),
+  z.string().regex(componentVariantSidePattern),
+]);
+export type CompareComponentSide = z.infer<typeof compareComponentSideSchema>;
+
+/** The side that draws one of a component's variants. */
+export const componentVariantSide = (variantId: string): CompareComponentSide =>
+  `c.${variantId}`;
+
+/** The variant a component's side draws, or null for its main. */
+export function componentVariantOf(side: CompareComponentSide): string | null {
+  return componentVariantSidePattern.test(side) ? side.slice(2) : null;
+}
 
 /* Share links (PRD 110, part B) ------------------------------------------- */
 

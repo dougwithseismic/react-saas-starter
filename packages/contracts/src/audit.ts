@@ -82,6 +82,16 @@ export const auditActions = {
   // Design tasks an admin asks their agent for, and their status changes.
   "design_task.created": "Asked an agent for designs",
   "design_task.updated": "Changed a design task's status",
+  // Notes pinned on components (PRD 111), and sending them to the agent.
+  // An agent replies or says one is fixed; only a person resolves one.
+  "annotation.added": "Pinned a note on a component",
+  "annotation.replied": "Replied to a note",
+  "annotation.edited": "Edited a note",
+  "annotation.deleted": "Deleted a note",
+  "annotation.resolved": "Resolved a note",
+  "annotation.reopened": "Reopened a note",
+  "annotation.fix_requested": "Sent notes to the agent to fix",
+  "annotation.marked_fixed": "Marked a note fixed",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",
@@ -397,6 +407,8 @@ export const auditTargetTypes = [
   "component",
   // Explore's design tasks (PRD 109).
   "design_task",
+  // Notes pinned on components (PRD 111).
+  "annotation",
   "experiment",
   "affiliate",
   "affiliate_flag",

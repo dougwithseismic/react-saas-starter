@@ -1,5 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  compareComponentIdSchema,
+  compareComponentSideSchema,
   compareLinkCreatedSchema,
   compareLinkCreateSchema,
   comparePageSideDataSchema,
@@ -92,6 +94,35 @@ export function compareRoutes(
       async (c) => {
         const { pageId, side } = c.req.valid("param");
         const data = await compare.pageSide(pageId, side);
+        c.header("cache-control", "private, no-store");
+        return c.json(data, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/compare/components/{componentId}/{side}",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({
+            componentId: compareComponentIdSchema,
+            side: compareComponentSideSchema,
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "One side of a reusable component for the compare view (PRD 111, part A): its main as the draft has it (`main`) or one of its variants on that main (`c.<variantId>`), as a page whose content is the component, in the draft styles. Admins and the read-only account only; no share link names one. Never cached.",
+            content: json(comparePageSideDataSchema),
+          },
+          404: errorResponse("No such component, or no such variant on it"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { componentId, side } = c.req.valid("param");
+        const data = await compare.componentSide(componentId, side);
         c.header("cache-control", "private, no-store");
         return c.json(data, 200);
       },

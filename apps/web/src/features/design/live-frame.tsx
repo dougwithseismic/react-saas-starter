@@ -7,7 +7,7 @@
  * page background reach a loaded frame by message, without loading it again.
  */
 import { Button, cn } from "@repo/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useUiStore } from "../../stores/ui-store";
 import {
   frameLoads,
@@ -48,6 +48,13 @@ export function useAppTheme(): "light" | "dark" {
 
 /* The frame ------------------------------------------------------------ */
 
+/** Drawn over a frame (notes, PRD 111), told where its iframe is. */
+export type FrameOverlay = (
+  frame: HTMLIFrameElement | null,
+  ready: boolean,
+  scale: number,
+) => ReactNode;
+
 export function LiveFrame({
   path,
   id,
@@ -64,7 +71,10 @@ export function LiveFrame({
   onFocusState,
   className,
   live,
+  overlay,
 }: {
+  /** Drawn over the frame (notes, PRD 111). */
+  overlay?: FrameOverlay;
   /** Props and tokens edited in the view (PRD 108, part B). */
   live?: Omit<LiveMessage, "source" | "type">;
   /** The frame's route: the workshop's, or the UI kit's public one. */
@@ -234,6 +244,7 @@ export function LiveFrame({
           style={{ width, height, transform: `scale(${scale})` }}
         />
       )}
+      {overlay?.(frame.current, ready && shown && wanted, scale)}
     </div>
   );
 }

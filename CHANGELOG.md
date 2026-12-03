@@ -2,6 +2,25 @@
 
 ## 2026-12-03
 
+### Pin notes on any component and send them to your agent (PRD 111, part A) · New
+- Press **Annotate** (or A) in a component's view in Admin → Design, click any part of it and
+  type a note. The pin snaps to the button, card or heading you clicked and names it, and
+  remembers the width, state and theme you were looking at.
+- The **Notes** tab groups notes by the part they're on, says which ones are on screen, and
+  shows how many are open and resolved. Filter by yours, open, waiting for your agent or ready
+  to review. Reply, mention someone, or resolve a note there.
+- **Fix with agent** sends a note to your own coding agent as a design task, with your words
+  and where it's pinned. Tick a few and **Fix all with agent** sends them at once.
+- Each note follows its task: waiting for your agent, in progress, then ready to review.
+  **Ready to review** opens a side-by-side compare of what your agent made against the
+  current version. Your agent can reply and mark a note fixed, but only you resolve it.
+- Compare now shows a reusable component's variants against Current, or against each other.
+- A new inbox in the admin header counts requests waiting for your agent, notes ready to
+  review and mentions you haven't read, and links to each.
+- On a phone, you pin with a tap, type in a sheet at the bottom of the screen, and every pin
+  is big enough for your thumb.
+- Try it: open a component in Admin → Design, press A, click its button and pin a note.
+
 ### Your glossary in every language, imported from your old site, and on your partners' sites (PRD 96, part B) · New
 - A term's editor in Admin → Glossary ends with a **Languages** panel, one row per language your
   site offers. **Translate** opens a full-window editor with the original above each field and

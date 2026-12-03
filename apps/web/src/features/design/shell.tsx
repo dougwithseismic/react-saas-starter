@@ -5,6 +5,7 @@
 import { Segmented, SegmentedItem } from "@repo/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { InboxButton } from "./annotate/inbox";
 import type { DesignView } from "./search";
 
 export function Problem({ children }: { children: ReactNode }) {
@@ -89,6 +90,8 @@ export function Shell({
           </SegmentedItem>
         </Segmented>
         <div className="flex-1 max-sm:hidden" />
+        {/* What's waiting on an agent, and on you (PRD 111). */}
+        <InboxButton detailed />
         {controls}
       </div>
       {children}

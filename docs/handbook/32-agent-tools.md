@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -35,7 +35,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
-`set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`) are off until an admin
+`set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
+`reply_to_annotation`, `mark_annotation_fixed`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -393,6 +394,21 @@ work; the server calls no model. All four tools are admin-only and refuse viewer
   (with the agent's question as the note) or `done`. A task the admin closed answers 409.
 
 See [Design workspace](design-workspace).
+
+**Notes on components (PRD 111, part A)** (`modules/agent-tools/annotation-tools.ts`). Admins pin
+notes on components in Admin → Design, and **Fix with agent** turns each into a design task
+(`preset: "fix"`) that names its note. All three tools are admin-only and refuse viewers too.
+
+- `list_annotations` (`{ component?, status?, taskId? }`, reads) lists the notes that aren't
+  resolved, or those in one status, on one component, or made into one task. Each has the part
+  it's pinned on, the state, width and theme, the words and replies (a mention reads
+  "@someone"), its status and links to the note and, once ready, its review.
+- `reply_to_annotation` (`{ annotationId, text }`, writes) replies as the admin whose token it is.
+- `mark_annotation_fixed` (`{ annotationId, note? }`, writes) says it's fixed: the note shows
+  Ready to review and stays open, and the note is posted as a reply.
+- Agents can't resolve or delete a note. There's no such tool, a `resolved` field is refused
+  (400), and an agent's token can't reach the panel's routes (401). Audited as
+  `annotation.replied` and `annotation.marked_fixed`, beside `agent_tool.called`.
 
 An imported page's old address can redirect to it in one step: `POST
 /api/admin/pages/{pageId}/import-redirect` (admin, audited as `page.import_redirected`) adds
@@ -994,6 +1010,7 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `apps/server/src/modules/agent-tools/component-tools.ts`: `list_components`, `get_component` and
   `checkPlacedInstances` (PRD 78); `instanceIssue` in `packages/contracts/src/components.ts`.
 - `apps/server/src/modules/agent-tools/design-task-tools.ts`: Explore's four tools (PRD 109);
+  `annotation-tools.ts`: the three notes tools (PRD 111);
   `tool-images.ts`: images on a result; `packages/contracts/src/design-tasks.ts`: their input
   schemas and `designTaskPrompt`; `apps/server/src/modules/design-tasks/`: the tasks.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,

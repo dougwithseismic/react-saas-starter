@@ -48,6 +48,7 @@ import {
 } from "react";
 import { Loading } from "../../../components/query-state";
 import { frameLoads, lendsSession } from "../frames";
+import type { FrameOverlay } from "../live-frame";
 import {
   type FrameMessage,
   isWorkshopMessage,
@@ -208,7 +209,9 @@ const SideFrame = memo(function SideFrame({
   onFrame,
   onLoad,
   onReady,
+  overlay,
 }: {
+  overlay?: FrameOverlay;
   index: 0 | 1;
   src: string;
   protocol: FrameProtocol;
@@ -328,6 +331,7 @@ const SideFrame = memo(function SideFrame({
           }}
         />
       )}
+      {overlay?.(frame.current, status === "ready", scale)}
       {status === "loading" && (
         <div
           role="status"
@@ -427,7 +431,13 @@ export function CompareStage({
   before,
   after,
   pending = false,
+  overlay,
+  aside,
 }: {
+  /** Drawn over each side's frame. */
+  overlay?: (index: 0 | 1) => FrameOverlay | undefined;
+  /** Beside the stage: a panel of the caller's. */
+  aside?: ReactNode;
   view: CompareView;
   /**
    * Changes the URL, worked out from the URL as it is now rather than as
@@ -717,70 +727,77 @@ export function CompareStage({
             </div>
           </div>
         )}
-        <main
-          id="main-content"
-          ref={measure}
-          aria-label={`${before.label} and ${after.label}`}
-          // Isolated, so Difference blends the two frames and nothing else.
-          className="relative isolate min-h-0 flex-1 overflow-hidden bg-canvas"
-        >
-          {size.width > 0 && size.height > 0 && (
-            <>
-              <SideFrame
-                key={before.key}
-                index={0}
-                src={before.src}
-                protocol={before.protocol ?? "compare"}
-                title={`Before: ${before.label}`}
-                box={layout.before}
-                {...frameProps}
-              />
-              <SideFrame
-                key={after.key}
-                index={1}
-                src={after.src}
-                protocol={after.protocol ?? "compare"}
-                title={`After: ${after.label}`}
-                box={layout.after}
-                style={afterStyle}
-                {...frameProps}
-              />
-              {view.mode === "slider" && (
-                <SliderHandle
-                  box={layout.after}
-                  split={split}
-                  phone={phone}
-                  beforeLabel={before.label}
-                  afterLabel={after.label}
-                  onStart={(event) => {
-                    if (event.button !== 0) return;
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    setDragging(true);
-                    moveSplit(splitAt(event));
-                  }}
-                  onDrag={(event) => {
-                    if (event.currentTarget.hasPointerCapture(event.pointerId))
-                      moveSplit(splitAt(event));
-                  }}
-                  onEnd={(event) => {
-                    const held = event.currentTarget.hasPointerCapture(
-                      event.pointerId,
-                    );
-                    setDragging(false);
-                    if (held) moveSplit(splitAt(event), true);
-                  }}
-                  onLost={() => setDragging(false)}
-                  onKey={(value) => moveSplit(value)}
+        <div className="flex min-h-0 flex-1">
+          <main
+            id="main-content"
+            ref={measure}
+            aria-label={`${before.label} and ${after.label}`}
+            // Isolated, so Difference blends the two frames and nothing else.
+            className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-canvas"
+          >
+            {size.width > 0 && size.height > 0 && (
+              <>
+                <SideFrame
+                  key={before.key}
+                  index={0}
+                  src={before.src}
+                  protocol={before.protocol ?? "compare"}
+                  title={`Before: ${before.label}`}
+                  box={layout.before}
+                  overlay={overlay?.(0)}
+                  {...frameProps}
                 />
-              )}
-            </>
-          )}
-          {pending && (
-            <div className="absolute inset-x-0 top-0">
-              <Loading />
-            </div>
-          )}
-        </main>
+                <SideFrame
+                  key={after.key}
+                  index={1}
+                  src={after.src}
+                  protocol={after.protocol ?? "compare"}
+                  title={`After: ${after.label}`}
+                  box={layout.after}
+                  style={afterStyle}
+                  overlay={overlay?.(1)}
+                  {...frameProps}
+                />
+                {view.mode === "slider" && (
+                  <SliderHandle
+                    box={layout.after}
+                    split={split}
+                    phone={phone}
+                    beforeLabel={before.label}
+                    afterLabel={after.label}
+                    onStart={(event) => {
+                      if (event.button !== 0) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      setDragging(true);
+                      moveSplit(splitAt(event));
+                    }}
+                    onDrag={(event) => {
+                      if (
+                        event.currentTarget.hasPointerCapture(event.pointerId)
+                      )
+                        moveSplit(splitAt(event));
+                    }}
+                    onEnd={(event) => {
+                      const held = event.currentTarget.hasPointerCapture(
+                        event.pointerId,
+                      );
+                      setDragging(false);
+                      if (held) moveSplit(splitAt(event), true);
+                    }}
+                    onLost={() => setDragging(false)}
+                    onKey={(value) => moveSplit(value)}
+                  />
+                )}
+              </>
+            )}
+            {pending && (
+              <div className="absolute inset-x-0 top-0">
+                <Loading />
+              </div>
+            )}
+          </main>
+          {aside}
+        </div>
       </div>
     </TooltipProvider>
   );

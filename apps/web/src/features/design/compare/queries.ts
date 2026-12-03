@@ -1,4 +1,5 @@
 import {
+  type CompareComponentSide,
   type ComparePageSide,
   type CompareShareSlot,
   comparePageSideDataSchema,
@@ -23,6 +24,27 @@ export const compareSideOptions = (pageId: string, side: ComparePageSide) =>
     // A saved version never changes; the draft and the live page are read
     // fresh each time a frame opens, and not again while it's open.
     staleTime: versionIdOf(side) ? Number.POSITIVE_INFINITY : 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+/**
+ * One side of a reusable component (PRD 111): Current as the draft has it,
+ * or one of its variants (`c.<id>`).
+ */
+export const compareComponentSideOptions = (
+  componentId: string,
+  side: CompareComponentSide,
+) =>
+  queryOptions({
+    queryKey: ["admin", "compare", "components", componentId, side],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/compare/components/${encodeURIComponent(componentId)}/${encodeURIComponent(side)}`,
+        comparePageSideDataSchema,
+        signal,
+      ),
+    staleTime: 0,
     refetchOnWindowFocus: false,
     retry: false,
   });

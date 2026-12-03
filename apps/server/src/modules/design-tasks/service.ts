@@ -12,6 +12,7 @@ import {
   type DesignTaskFile,
   type DesignTaskImage,
   type DesignTaskList,
+  type DesignTaskPreset,
   type DesignTaskStatus,
   designTargetId,
   designTargetKind,
@@ -39,7 +40,14 @@ const { designTasks, user } = schema;
 type Row = typeof designTasks.$inferSelect;
 type Stored = NonNullable<Row["image"]>;
 
-export type DesignTaskInput = z.output<typeof designTaskCreateSchema>;
+/**
+ * A new task: what Explore's form sends, or a note's Fix with agent (PRD
+ * 111), which asks with the `fix` preset the form doesn't offer.
+ */
+export type DesignTaskInput = Omit<
+  z.output<typeof designTaskCreateSchema>,
+  "preset"
+> & { preset: DesignTaskPreset };
 /** The images sent with a new task, as bytes. */
 export type DesignTaskUploads = {
   image: Uint8Array | null;
@@ -48,6 +56,12 @@ export type DesignTaskUploads = {
 
 const notFound = () =>
   new HTTPException(404, { message: "That design task doesn't exist" });
+/** The agent's queue is full: as many open tasks as it takes. */
+export const queueFull = () =>
+  new HTTPException(409, {
+    message: `There are ${designTaskLimits.open} open tasks already: close some in Explore first.`,
+    cause: { code: "CONFLICT" },
+  });
 const closed = (status: DesignTaskStatus) =>
   new HTTPException(409, {
     message: `This task is ${status === "done" ? "done" : "cancelled"}: an admin can ask again from Explore.`,
@@ -188,8 +202,50 @@ export function createDesignTasks(
     if (!isOpenDesignTask(current)) throw closed(current);
   }
 
+  /** How many more open tasks the queue takes. */
+  async function room() {
+    const [open] = await db
+      .select({ value: count() })
+      .from(designTasks)
+      .where(inArray(designTasks.status, designTaskOpenStatuses));
+    return designTaskLimits.open - (open?.value ?? 0);
+  }
+
   return {
     targetName,
+    room,
+
+    /** Tasks no agent has picked up yet. */
+    async waiting(): Promise<number> {
+      const [open] = await db
+        .select({ value: count() })
+        .from(designTasks)
+        .where(eq(designTasks.status, "open"));
+      return open?.value ?? 0;
+    },
+
+    /** Where some tasks are, by id: notes (PRD 111) follow theirs. */
+    async states(ids: readonly string[]) {
+      const unique = [...new Set(ids)];
+      const found = unique.length
+        ? await db
+            .select({
+              id: designTasks.id,
+              status: designTasks.status,
+              variants: designTasks.variants,
+              files: designTasks.files,
+              note: designTasks.note,
+            })
+            .from(designTasks)
+            .where(inArray(designTasks.id, unique))
+        : [];
+      return new Map(
+        found.map((task) => [
+          task.id,
+          { ...task, status: task.status as DesignTaskStatus },
+        ]),
+      );
+    },
 
     /** The newest tasks, all of them or one component's. */
     async list(target?: string): Promise<DesignTaskList> {
@@ -245,15 +301,7 @@ export function createDesignTasks(
         throw new HTTPException(404, {
           message: "There's no such component to ask about",
         });
-      const [waiting] = await db
-        .select({ value: count() })
-        .from(designTasks)
-        .where(inArray(designTasks.status, designTaskOpenStatuses));
-      if ((waiting?.value ?? 0) >= designTaskLimits.open)
-        throw new HTTPException(409, {
-          message: `There are ${designTaskLimits.open} open tasks already: close some in Explore first.`,
-          cause: { code: "CONFLICT" },
-        });
+      if ((await room()) <= 0) throw queueFull();
 
       // Read and re-encoded before anything is kept.
       const image = uploads.image

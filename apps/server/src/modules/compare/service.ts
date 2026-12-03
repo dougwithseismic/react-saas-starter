@@ -10,11 +10,13 @@
  *   styles, as visitors see them today.
  */
 import {
+  type CompareComponentSide,
   type ComparePageSide,
   type ComparePageSideData,
   type CompareShare,
   type CompareSideKind,
   compareSideKind,
+  componentVariantOf,
   controlKey,
   editIdOf,
   type LinkTerm,
@@ -27,10 +29,12 @@ import {
   siteParts,
   type TextTree,
   variantOf,
+  variantTree,
   versionIdOf,
 } from "@repo/contracts";
 import { and, type Database, eq, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { Components } from "../components/service.js";
 import { textAt } from "../pages/edits.js";
 import { draftOf } from "../pages/preview-links.js";
 import type { PageVersions } from "../pages/versions.js";
@@ -74,6 +78,7 @@ export function createCompare(
     media,
     terms,
     expand,
+    components,
   }: {
     versions: Pick<PageVersions, "get">;
     styles: Pick<SiteStylesStore, "state">;
@@ -85,6 +90,8 @@ export function createCompare(
     // components' drafts (as a preview link shows it), the live copy or a
     // version with what's published. The site renderer draws no instance.
     expand?: <T>(value: T, drafts: boolean) => Promise<T>;
+    // Reusable components (PRD 78), for a component's sides.
+    components?: Pick<Components, "get">;
   },
 ) {
   /** An agent's edit of this page, while it's waiting for a decision. */
@@ -280,6 +287,52 @@ export function createCompare(
     },
 
     describe,
+
+    /**
+     * One side of a reusable component (PRD 111, part A): its main as the
+     * draft has it, or one of its variants on that main (PRD 109), drawn
+     * as a page whose content is the component, in the draft styles. A
+     * component that doesn't exist, or a variant it doesn't have, is 404.
+     */
+    async componentSide(
+      componentId: string,
+      side: CompareComponentSide,
+    ): Promise<ComparePageSideData> {
+      if (!components) throw notFound("Components aren't available here");
+      const [component, state] = await Promise.all([
+        components.get(componentId),
+        styles.state(),
+      ]);
+      const variantId = componentVariantOf(side);
+      const variant = variantId
+        ? component.variants.find((each) => each.id === variantId)
+        : null;
+      if (variantId && !variant)
+        throw notFound("That variant isn't on this component any more");
+      const drawn = {
+        page: {
+          slug: "",
+          title: variant
+            ? `${component.name}: ${variant.name}`
+            : component.name,
+          description: "",
+          content: variantTree(component, variant ?? null) as PageContent,
+          publishedAt: component.updatedAt,
+          noindex: true,
+        },
+        header: null,
+        footer: null,
+      };
+      // Any instance of another component in it, as its draft.
+      const site = expand ? await expand(drawn, true) : drawn;
+      const assets = media ? await media(site) : {};
+      return {
+        kind: variant ? "variant" : "draft",
+        ...site,
+        styles: state.draft,
+        ...(Object.keys(assets).length ? { media: assets } : {}),
+      };
+    },
 
     /**
      * What a share link opens before its sides: their names, and whether

@@ -5,6 +5,7 @@ import {
   type AuditListQuery,
   type AuditTargetType,
   type AutomationRecipe,
+  annotationLabel,
   auditActionLabel,
   automationRecipes,
   communityExcerpt,
@@ -79,6 +80,7 @@ export function createAudit(
     authors,
     topics,
     glossaryTerms,
+    pageCommentThreads,
   } = schema;
 
   async function snapshot(
@@ -154,6 +156,21 @@ export function createAudit(
           ? {
               label: `${designTaskPresetLabels[row.preset as DesignTaskPreset] ?? row.preset}${row.name ? `: ${row.name}` : ""}`,
               state: { status: row.status },
+            }
+          : null;
+      }
+      case "annotation": {
+        const [row] = await db
+          .select({
+            pin: pageCommentThreads.pin,
+            resolvedAt: pageCommentThreads.resolvedAt,
+          })
+          .from(pageCommentThreads)
+          .where(eq(pageCommentThreads.id, id));
+        return row?.pin
+          ? {
+              label: annotationLabel(row.pin.element.name, row.pin.name),
+              state: { resolved: Boolean(row.resolvedAt) },
             }
           : null;
       }

@@ -8,11 +8,17 @@
  * On a local checkout only, it also draws a component on this branch
  * against the same component on main, from a build of main that
  * `pnpm design:main` makes (part B).
+ *
+ * A reusable component's variant (PRD 109) against Current or another of
+ * its variants is where a note's Ready to review leads (PRD 111, part A),
+ * with the component's notes beside it.
  */
 import {
   type ComparePageSide,
   compareSideKind,
+  componentTargetPrefix,
   designMainFramePath,
+  designTargetId,
   type Experiment,
   editIdOf,
   editSide,
@@ -48,8 +54,11 @@ import { PageLoading, QueryError } from "../../../components/query-state";
 import { ShareDialog } from "../../admin/page-share";
 import { pageOptions, pageVersionsOptions } from "../../admin/queries";
 import { sessionOptions } from "../../auth/queries";
+import { componentOptions } from "../../editor/components/queries";
 import { experimentOptions } from "../../experiments/queries";
 import { siteStylesOptions } from "../../site-styles/queries";
+import { useNotes } from "../annotate/use-notes";
+import { Inspector, useWide } from "../inspector";
 import { frameSrc } from "../workshop";
 import { designMainOptions } from "./queries";
 import {
@@ -423,10 +432,223 @@ function ComponentCompare({ id }: { id: string }): ReactNode {
   );
 }
 
+/** Current in a reusable component's pickers: no variant id looks like it. */
+const current = "@current";
+
+/**
+ * A reusable component's variant against Current or another of its
+ * variants (PRD 111, part A). Both sides are read through the admin API;
+ * the address only names them. Its notes are beside it, and pinned here
+ * on whichever side they're on.
+ */
+function VariantCompare({ target }: { target: string }): ReactNode {
+  const id = designTargetId(target);
+  const phone = usePhone();
+  const wide = useWide();
+  const { search, navigate, update, view } = useCompareUrl(phone);
+  const component = useQuery(componentOptions(id));
+  const styles = useQuery(siteStylesOptions);
+  useEffect(() => {
+    if (search.mode && search.width) return;
+    void update(({ mode, width }) => ({ mode, width }));
+  }, [search.mode, search.width, update]);
+  const back = useBack(
+    () => void navigate({ to: "/admin/design/c/$id", params: { id: target } }),
+  );
+  const variants = component.data?.variants ?? [];
+  // The newest variant unless one is named; Current unless another is.
+  const after = search.variant ?? variants.at(-1)?.id;
+  const before = search.base;
+  const name = (variantId: string | undefined) =>
+    !variantId
+      ? "Current"
+      : (variants.find((each) => each.id === variantId)?.name ??
+        (component.data ? "A variant no longer there" : "Variant"));
+  const notes = useNotes({
+    component: target,
+    name: component.data?.name ?? "Component",
+    annotating: Boolean(search.annotate),
+    noteId: search.note,
+    onAnnotating: (on) =>
+      void update(() => ({
+        annotate: on || undefined,
+        ...(on && !wide ? { notes: undefined } : {}),
+      })),
+    onNote: (note) =>
+      void update(() => ({ note, notes: note ? true : search.notes })),
+    // A note opens at its width and scheme, on a side that shows what it
+    // was pinned on.
+    onRestore: (note) =>
+      void update(() => ({
+        note: note.id,
+        notes: true,
+        width: note.pin.width,
+        state: note.pin.theme === "dark" ? "dark" : undefined,
+        ...(note.variant === (after ?? null) ||
+        note.variant === (before ?? null)
+          ? {}
+          : note.variant
+            ? { variant: note.variant }
+            : { base: undefined }),
+      })),
+  });
+
+  if (component.isError && !component.data)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-content-center gap-2.5 bg-panel p-6"
+      >
+        <QueryError error={component.error} retry={() => component.refetch()} />
+      </main>
+    );
+  if (component.data && !after)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-items-center bg-panel p-6"
+      >
+        <EmptyState
+          icon={<GitCompareArrows />}
+          title="No variants to compare yet"
+          description="Ask your agent for some in Explore, or send it a note: what it makes shows here against Current."
+          action={
+            <Button asChild>
+              <Link to="/admin/design/c/$id" params={{ id: target }}>
+                Open {component.data.name}
+              </Link>
+            </Button>
+          }
+        />
+      </main>
+    );
+
+  const side = (slot: "before" | "after", variantId: string | undefined) => ({
+    key: `${slot}-${id}-${variantId ?? "main"}`,
+    src: compareFrameSrc({
+      component: id,
+      variant: variantId,
+      state: view.state,
+    }),
+    label: name(variantId),
+  });
+  const picker = (
+    label: "Before" | "After",
+    value: string | undefined,
+    onChange: (variantId: string | undefined) => void,
+  ) => (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="shrink-0 text-(--fr-text-muted) max-sm:sr-only">
+        {label}
+      </span>
+      <Select
+        value={value ?? current}
+        onValueChange={(next) => onChange(next === current ? undefined : next)}
+      >
+        <SelectTrigger aria-label={label} className="w-44 max-sm:w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {/* The after side is always a variant: Current is the baseline. */}
+          {label === "Before" && (
+            <SelectItem value={current}>Current</SelectItem>
+          )}
+          {variants.map((each) => (
+            <SelectItem key={each.id} value={each.id}>
+              {each.name}
+            </SelectItem>
+          ))}
+          {value && !variants.some((each) => each.id === value) && (
+            <SelectItem value={value} disabled>
+              {name(value)}
+            </SelectItem>
+          )}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  return (
+    <>
+      <CompareStage
+        view={view}
+        update={update}
+        phone={phone}
+        title={component.data?.name}
+        onBack={back}
+        darkMode={Boolean(styles.data?.draft.dark)}
+        pending={component.isPending}
+        actions={
+          <>
+            {notes.button}
+            <Button
+              size="sm"
+              variant={search.notes ? "tinted" : "secondary"}
+              aria-pressed={Boolean(search.notes)}
+              onClick={() =>
+                void update(() => ({ notes: search.notes ? undefined : true }))
+              }
+            >
+              Notes
+              {notes.open > 0 && (
+                <span className="tabular-nums">{notes.open}</span>
+              )}
+            </Button>
+          </>
+        }
+        sides={
+          <>
+            {picker("Before", before, (base) => void update(() => ({ base })))}
+            <span />
+            <div className="flex min-w-0 justify-end">
+              {picker(
+                "After",
+                after,
+                (variant) => void update(() => ({ variant })),
+              )}
+            </div>
+          </>
+        }
+        before={side("before", before)}
+        after={side("after", after)}
+        // Pins on both sides side by side; on top of each other, the
+        // after side's.
+        overlay={(index) =>
+          index === 0 && view.mode !== "side"
+            ? undefined
+            : notes.layer({
+                key: `${index}:${(index ? after : before) ?? "main"}`,
+                width: view.width,
+                theme: view.state,
+                variant: (index ? after : before) ?? null,
+                view: "compare",
+                scrollsInside: true,
+              })
+        }
+        aside={
+          search.notes ? (
+            <Inspector
+              className="min-h-0"
+              wide={wide}
+              panel="notes"
+              onPanel={() => {}}
+              onClose={() => void update(() => ({ notes: undefined }))}
+              tabs={{ notes: notes.panel }}
+            />
+          ) : null
+        }
+      />
+      {notes.box}
+    </>
+  );
+}
+
 // The return type is written out: inferring it reads the router's types,
 // which include this page.
 export default function CompareView(): ReactNode {
   const search = useSearch({ from: comparePath });
+  if (search.component?.startsWith(componentTargetPrefix))
+    return <VariantCompare target={search.component} />;
   if (search.component) return <ComponentCompare id={search.component} />;
   if (search.page) return <PageCompare pageId={search.page} />;
   return (

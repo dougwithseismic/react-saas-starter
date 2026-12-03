@@ -7,17 +7,23 @@
  * mentions an admin emails them once, after the response, through the
  * notice template; never the author, and nobody who isn't an admin or is
  * banned.
+ *
+ * Notes on components (PRD 111) are the same threads with no page: the
+ * annotations module works them through `threads` below, with a place of
+ * its own, so authors, mentions, unread and resolve behave the same.
  */
 import {
   type CommentPeople,
   commentLimits,
   commentText,
   mentionedIds,
+  type PageComment,
   type PageCommentInput,
   type PageCommentList,
   type PageCommentRead,
   type PageCommentThread,
   type PageCommentThreadInput,
+  pageCommentPath,
 } from "@repo/contracts";
 import {
   and,
@@ -28,6 +34,7 @@ import {
   eq,
   inArray,
   isNull,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
@@ -47,6 +54,27 @@ const { pages, pageCommentThreads, pageComments, pageCommentReads, user } =
 export type CommentActor = { id: string; name: string };
 /** Who is reading: viewers have no unread state, since they can't mark it. */
 export type CommentViewer = { id: string; canWrite: boolean };
+
+export type CommentThreadRow = typeof pageCommentThreads.$inferSelect;
+
+/**
+ * Where threads are: one page's, or every note on a component. `where`
+ * picks its threads; a mention email names a thread with `title` and links
+ * to `link`.
+ */
+export type CommentPlace = {
+  where: SQL;
+  title: (thread: CommentThreadRow) => string;
+  link: (thread: CommentThreadRow) => string;
+};
+
+/** A thread as the caller sees it, before its place shapes it. */
+export type CommentDiscussion = {
+  row: CommentThreadRow;
+  comments: PageComment[];
+  resolvedBy: PageCommentThread["resolvedBy"];
+  unread: boolean;
+};
 
 export type PageCommentsDeps = {
   sendEmail?: (message: TransactionalEmail) => Promise<void>;
@@ -73,81 +101,71 @@ export function createPageComments(
   // Mention emails go after the response; tests wait for them with flush().
   const pending = new Set<Promise<void>>();
 
-  async function pageOf(pageId: string) {
+  /** A page's threads, as a place; 404 when there's no such page. */
+  async function pagePlace(pageId: string): Promise<CommentPlace> {
     const [page] = await db
       .select({ id: pages.id, title: pages.title })
       .from(pages)
       .where(eq(pages.id, pageId));
     if (!page) throw notFound("No such page");
-    return page;
+    return {
+      where: eq(pageCommentThreads.pageId, pageId),
+      title: () => page.title.trim() || "a page",
+      link: (thread) => pageCommentPath(page.id, thread.id),
+    };
   }
 
-  async function threadOf(pageId: string, threadId: string) {
+  async function threadIn(place: CommentPlace, threadId: string) {
     const [thread] = await db
       .select()
       .from(pageCommentThreads)
-      .where(
-        and(
-          eq(pageCommentThreads.id, threadId),
-          eq(pageCommentThreads.pageId, pageId),
-        ),
-      );
+      .where(and(eq(pageCommentThreads.id, threadId), place.where));
     if (!thread) throw notFound("No such comment");
     return thread;
   }
 
-  /** The threads of a page (or some of them) as the caller sees them. */
-  async function threads(
-    pageId: string,
+  /**
+   * Threads as the caller sees them: their comments with authors and
+   * mentions by current name, who resolved them, and whether someone
+   * else wrote since the caller last read them. A thread without comments
+   * is mid-delete and left out.
+   */
+  async function discussions(
+    rows: CommentThreadRow[],
     viewer: CommentViewer,
-    only?: string[],
-  ): Promise<PageCommentThread[]> {
-    const viewerId = viewer.id;
-    // Every open thread (there are at most threadsPerPage), then the
-    // newest resolved ones.
-    const rows = await db
-      .select()
-      .from(pageCommentThreads)
-      .where(
-        and(
-          eq(pageCommentThreads.pageId, pageId),
-          only ? inArray(pageCommentThreads.id, only) : undefined,
-        ),
-      )
-      .orderBy(
-        sql`${pageCommentThreads.resolvedAt} is null desc`,
-        desc(pageCommentThreads.lastActivityAt),
-      )
-      .limit(commentLimits.threadsPerPage * 2);
+  ): Promise<CommentDiscussion[]> {
     if (!rows.length) return [];
+    const viewerId = viewer.id;
     const ids = rows.map((row) => row.id);
-    const comments = await db
-      .select({
-        id: pageComments.id,
-        threadId: pageComments.threadId,
-        body: pageComments.body,
-        createdAt: pageComments.createdAt,
-        editedAt: pageComments.editedAt,
-        authorId: pageComments.authorId,
-        authorName: user.name,
-        authorImage: user.image,
-      })
-      .from(pageComments)
-      .leftJoin(user, eq(user.id, pageComments.authorId))
-      .where(inArray(pageComments.threadId, ids))
-      .orderBy(asc(pageComments.createdAt), asc(pageComments.id));
-    const reads = await db
-      .select({
-        threadId: pageCommentReads.threadId,
-        readAt: pageCommentReads.readAt,
-      })
-      .from(pageCommentReads)
-      .where(
-        and(
-          inArray(pageCommentReads.threadId, ids),
-          eq(pageCommentReads.userId, viewerId),
+    const [comments, reads] = await Promise.all([
+      db
+        .select({
+          id: pageComments.id,
+          threadId: pageComments.threadId,
+          body: pageComments.body,
+          createdAt: pageComments.createdAt,
+          editedAt: pageComments.editedAt,
+          authorId: pageComments.authorId,
+          authorName: user.name,
+          authorImage: user.image,
+        })
+        .from(pageComments)
+        .leftJoin(user, eq(user.id, pageComments.authorId))
+        .where(inArray(pageComments.threadId, ids))
+        .orderBy(asc(pageComments.createdAt), asc(pageComments.id)),
+      db
+        .select({
+          threadId: pageCommentReads.threadId,
+          readAt: pageCommentReads.readAt,
+        })
+        .from(pageCommentReads)
+        .where(
+          and(
+            inArray(pageCommentReads.threadId, ids),
+            eq(pageCommentReads.userId, viewerId),
+          ),
         ),
-      );
+    ]);
     const readAt = new Map(reads.map((row) => [row.threadId, row.readAt]));
     // Everyone a comment names or who resolved a thread, by current name.
     const named = new Set<string>();
@@ -175,22 +193,12 @@ export function createPageComments(
     }
     return rows.flatMap((row) => {
       const list = byThread.get(row.id) ?? [];
-      // A thread without comments is mid-delete; leave it out.
       if (!list.length) return [];
       const seen = readAt.get(row.id);
+      const resolver = row.resolvedBy ? person.get(row.resolvedBy) : undefined;
       return [
         {
-          id: row.id,
-          pageId: row.pageId,
-          anchor: {
-            nodeId: row.nodeId,
-            x: row.x,
-            y: row.y,
-            pageX: row.pageX,
-            pageY: row.pageY,
-            breakpoint:
-              row.breakpoint as PageCommentThread["anchor"]["breakpoint"],
-          },
+          row,
           comments: list.map((comment) => ({
             id: comment.id,
             author:
@@ -211,14 +219,8 @@ export function createPageComments(
             createdAt: comment.createdAt.toISOString(),
             editedAt: comment.editedAt?.toISOString() ?? null,
           })),
-          resolvedAt: row.resolvedAt?.toISOString() ?? null,
-          resolvedBy: row.resolvedBy
-            ? (() => {
-                const found = person.get(row.resolvedBy);
-                return found
-                  ? { id: found.id, name: found.name, image: found.image }
-                  : null;
-              })()
+          resolvedBy: resolver
+            ? { id: resolver.id, name: resolver.name, image: resolver.image }
             : null,
           unread:
             viewer.canWrite &&
@@ -227,18 +229,63 @@ export function createPageComments(
                 comment.authorId !== viewerId &&
                 (!seen || comment.createdAt > seen),
             ),
-          createdAt: row.createdAt.toISOString(),
-          lastActivityAt: row.lastActivityAt.toISOString(),
         },
       ];
     });
   }
 
+  /** The threads of a page (or some of them) as the caller sees them. */
+  async function pageThreads(
+    pageId: string,
+    viewer: CommentViewer,
+    only?: string[],
+  ): Promise<PageCommentThread[]> {
+    // Every open thread (there are at most threadsPerPage), then the
+    // newest resolved ones.
+    const rows = await db
+      .select()
+      .from(pageCommentThreads)
+      .where(
+        and(
+          eq(pageCommentThreads.pageId, pageId),
+          only ? inArray(pageCommentThreads.id, only) : undefined,
+        ),
+      )
+      .orderBy(
+        sql`${pageCommentThreads.resolvedAt} is null desc`,
+        desc(pageCommentThreads.lastActivityAt),
+      )
+      .limit(commentLimits.threadsPerPage * 2);
+    return (await discussions(rows, viewer)).map(
+      ({ row, comments, resolvedBy, unread }) => ({
+        id: row.id,
+        pageId,
+        anchor: {
+          nodeId: row.nodeId,
+          x: row.x,
+          y: row.y,
+          pageX: row.pageX,
+          pageY: row.pageY,
+          breakpoint:
+            row.breakpoint as PageCommentThread["anchor"]["breakpoint"],
+        },
+        comments,
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+        resolvedBy,
+        unread,
+        createdAt: row.createdAt.toISOString(),
+        lastActivityAt: row.lastActivityAt.toISOString(),
+      }),
+    );
+  }
+
   // Only writers act on a thread, so the answer is a writer's view.
   async function one(pageId: string, threadId: string, actorId: string) {
-    const [thread] = await threads(pageId, { id: actorId, canWrite: true }, [
-      threadId,
-    ]);
+    const [thread] = await pageThreads(
+      pageId,
+      { id: actorId, canWrite: true },
+      [threadId],
+    );
     if (!thread) throw notFound("No such comment");
     return thread;
   }
@@ -269,8 +316,8 @@ export function createPageComments(
    */
   function mention(
     actor: CommentActor,
-    page: { id: string; title: string },
-    threadId: string,
+    place: CommentPlace,
+    thread: CommentThreadRow,
     body: string,
     before = "",
   ) {
@@ -314,11 +361,8 @@ export function createPageComments(
         ),
         600,
       );
-      const url = new URL(
-        `/admin/pages/${encodeURIComponent(page.id)}/edit?comment=${encodeURIComponent(threadId)}`,
-        env.APP_ORIGIN,
-      ).toString();
-      const title = page.title.trim() || "a page";
+      const url = new URL(place.link(thread), env.APP_ORIGIN).toString();
+      const title = place.title(thread);
       for (const person of people) {
         try {
           await sendEmail({
@@ -346,13 +390,237 @@ export function createPageComments(
     void work.finally(() => pending.delete(work));
   }
 
+  /*
+   * What a thread takes anywhere: started with its first comment, replied
+   * to, a comment edited or deleted, resolved or reopened, read. The place
+   * checks the thread is its own.
+   */
+
+  /** A new thread with its first comment; `cap` open ones at most. */
+  async function startIn(
+    place: CommentPlace,
+    actor: CommentActor,
+    values: Omit<
+      typeof pageCommentThreads.$inferInsert,
+      "id" | "createdAt" | "lastActivityAt"
+    >,
+    body: string,
+    cap: { most: number; message: string },
+  ) {
+    // Only open threads count, so resolving makes room.
+    const [row] = await db
+      .select({ n: count() })
+      .from(pageCommentThreads)
+      .where(and(place.where, isNull(pageCommentThreads.resolvedAt)));
+    if ((row?.n ?? 0) >= cap.most)
+      throw new HTTPException(409, { message: cap.message });
+    const at = now();
+    const threadId = crypto.randomUUID();
+    const thread = await db.transaction(async (tx) => {
+      const [made] = await tx
+        .insert(pageCommentThreads)
+        .values({ ...values, id: threadId, createdAt: at, lastActivityAt: at })
+        .returning();
+      await tx.insert(pageComments).values({
+        id: crypto.randomUUID(),
+        threadId,
+        authorId: actor.id,
+        body,
+        createdAt: at,
+      });
+      return made;
+    });
+    if (!thread) throw new Error("The comment wasn't saved");
+    await markRead([{ threadId, at }], actor.id);
+    mention(actor, place, thread, body);
+    return thread;
+  }
+
+  async function replyIn(
+    place: CommentPlace,
+    actor: CommentActor,
+    threadId: string,
+    body: string,
+  ) {
+    const thread = await threadIn(place, threadId);
+    const [row] = await db
+      .select({ n: count() })
+      .from(pageComments)
+      .where(eq(pageComments.threadId, threadId));
+    if ((row?.n ?? 0) >= commentLimits.commentsPerThread)
+      throw new HTTPException(409, {
+        message: "This thread is full. Start a new comment instead.",
+      });
+    const at = now();
+    await db.transaction(async (tx) => {
+      await tx.insert(pageComments).values({
+        id: crypto.randomUUID(),
+        threadId,
+        authorId: actor.id,
+        body,
+        createdAt: at,
+      });
+      await tx
+        .update(pageCommentThreads)
+        .set({ lastActivityAt: at })
+        .where(eq(pageCommentThreads.id, threadId));
+    });
+    await markRead([{ threadId, at }], actor.id);
+    mention(actor, place, thread, body);
+  }
+
+  /** Changes the text of one of the actor's own comments. */
+  async function editIn(
+    place: CommentPlace,
+    actor: CommentActor,
+    threadId: string,
+    commentId: string,
+    body: string,
+  ) {
+    const thread = await threadIn(place, threadId);
+    const [comment] = await db
+      .select()
+      .from(pageComments)
+      .where(
+        and(
+          eq(pageComments.id, commentId),
+          eq(pageComments.threadId, threadId),
+        ),
+      );
+    if (!comment) throw notFound("No such comment");
+    if (comment.authorId !== actor.id)
+      throw new HTTPException(403, {
+        message: "Only the person who wrote a comment can edit it",
+      });
+    if (comment.body !== body) {
+      await db
+        .update(pageComments)
+        .set({ body, editedAt: now() })
+        .where(eq(pageComments.id, commentId));
+      mention(actor, place, thread, body, comment.body);
+    }
+  }
+
+  /**
+   * Deletes one of the actor's own comments. The first comment takes its
+   * thread with it (true then). Any admin may delete a whole thread
+   * (through its first comment) once it's resolved or its author can't
+   * answer any more, so no thread is stuck.
+   */
+  async function removeIn(
+    place: CommentPlace,
+    actor: CommentActor,
+    threadId: string,
+    commentId: string,
+  ): Promise<boolean> {
+    const thread = await threadIn(place, threadId);
+    const list = await db
+      .select({
+        id: pageComments.id,
+        authorId: pageComments.authorId,
+        role: user.role,
+        banned: user.banned,
+      })
+      .from(pageComments)
+      .leftJoin(user, eq(user.id, pageComments.authorId))
+      .where(eq(pageComments.threadId, threadId))
+      .orderBy(asc(pageComments.createdAt), asc(pageComments.id));
+    const index = list.findIndex((entry) => entry.id === commentId);
+    const comment = list[index];
+    if (!comment) throw notFound("No such comment");
+    const orphaned = !comment.authorId || !canMention(comment);
+    if (
+      comment.authorId !== actor.id &&
+      !(index === 0 && (thread.resolvedAt || orphaned))
+    )
+      throw new HTTPException(403, {
+        message:
+          index === 0
+            ? "Only the person who wrote a comment can delete it, until the thread is resolved"
+            : "Only the person who wrote a reply can delete it",
+      });
+    if (index === 0) {
+      await db
+        .delete(pageCommentThreads)
+        .where(eq(pageCommentThreads.id, threadId));
+      return true;
+    }
+    await db.delete(pageComments).where(eq(pageComments.id, commentId));
+    return false;
+  }
+
+  /** Resolves or reopens a thread; the row as it was before. */
+  async function resolveIn(
+    place: CommentPlace,
+    actor: CommentActor,
+    threadId: string,
+    resolved: boolean,
+  ) {
+    const thread = await threadIn(place, threadId);
+    if (!!thread.resolvedAt !== resolved) {
+      const at = now();
+      await db
+        .update(pageCommentThreads)
+        .set(
+          resolved
+            ? { resolvedAt: at, resolvedBy: actor.id, lastActivityAt: at }
+            : { resolvedAt: null, resolvedBy: null, lastActivityAt: at },
+        )
+        .where(eq(pageCommentThreads.id, threadId));
+    }
+    return thread;
+  }
+
+  /**
+   * Marks the place's threads read for the actor, each up to the newest
+   * comment they were shown (never later than now), so a reply that came
+   * in after stays unread.
+   */
+  async function readIn(
+    place: CommentPlace,
+    actorId: string,
+    reads: PageCommentRead["threads"],
+  ) {
+    const found = await db
+      .select({ id: pageCommentThreads.id })
+      .from(pageCommentThreads)
+      .where(
+        and(
+          place.where,
+          inArray(
+            pageCommentThreads.id,
+            reads.map((entry) => entry.id),
+          ),
+        ),
+      );
+    const known = new Set(found.map((row) => row.id));
+    const at = now().getTime();
+    const seen = new Map<string, number>();
+    for (const entry of reads)
+      if (known.has(entry.id))
+        seen.set(
+          entry.id,
+          Math.max(
+            seen.get(entry.id) ?? 0,
+            Math.min(Date.parse(entry.seen), at),
+          ),
+        );
+    await markRead(
+      [...seen].map(([threadId, time]) => ({
+        threadId,
+        at: new Date(time),
+      })),
+      actorId,
+    );
+  }
+
   return {
     async list(
       pageId: string,
       viewer: CommentViewer,
     ): Promise<PageCommentList> {
-      await pageOf(pageId);
-      return { threads: await threads(pageId, viewer) };
+      await pagePlace(pageId);
+      return { threads: await pageThreads(pageId, viewer) };
     },
 
     /** The admins a comment can mention: admins who aren't banned. */
@@ -371,42 +639,18 @@ export function createPageComments(
       pageId: string,
       input: PageCommentThreadInput,
     ): Promise<PageCommentThread> {
-      const page = await pageOf(pageId);
-      // Only open threads count, so resolving makes room.
-      const [row] = await db
-        .select({ n: count() })
-        .from(pageCommentThreads)
-        .where(
-          and(
-            eq(pageCommentThreads.pageId, pageId),
-            isNull(pageCommentThreads.resolvedAt),
-          ),
-        );
-      if ((row?.n ?? 0) >= commentLimits.threadsPerPage)
-        throw new HTTPException(409, {
+      const place = await pagePlace(pageId);
+      const thread = await startIn(
+        place,
+        actor,
+        { pageId, ...input.anchor },
+        input.body,
+        {
+          most: commentLimits.threadsPerPage,
           message: `This page has ${commentLimits.threadsPerPage} open comments. Resolve some first.`,
-        });
-      const at = now();
-      const threadId = crypto.randomUUID();
-      await db.transaction(async (tx) => {
-        await tx.insert(pageCommentThreads).values({
-          id: threadId,
-          pageId,
-          ...input.anchor,
-          createdAt: at,
-          lastActivityAt: at,
-        });
-        await tx.insert(pageComments).values({
-          id: crypto.randomUUID(),
-          threadId,
-          authorId: actor.id,
-          body: input.body,
-          createdAt: at,
-        });
-      });
-      await markRead([{ threadId, at }], actor.id);
-      mention(actor, page, threadId, input.body);
-      return one(pageId, threadId, actor.id);
+        },
+      );
+      return one(pageId, thread.id, actor.id);
     },
 
     async reply(
@@ -415,32 +659,7 @@ export function createPageComments(
       threadId: string,
       input: PageCommentInput,
     ): Promise<PageCommentThread> {
-      const page = await pageOf(pageId);
-      await threadOf(pageId, threadId);
-      const [row] = await db
-        .select({ n: count() })
-        .from(pageComments)
-        .where(eq(pageComments.threadId, threadId));
-      if ((row?.n ?? 0) >= commentLimits.commentsPerThread)
-        throw new HTTPException(409, {
-          message: "This thread is full. Start a new comment instead.",
-        });
-      const at = now();
-      await db.transaction(async (tx) => {
-        await tx.insert(pageComments).values({
-          id: crypto.randomUUID(),
-          threadId,
-          authorId: actor.id,
-          body: input.body,
-          createdAt: at,
-        });
-        await tx
-          .update(pageCommentThreads)
-          .set({ lastActivityAt: at })
-          .where(eq(pageCommentThreads.id, threadId));
-      });
-      await markRead([{ threadId, at }], actor.id);
-      mention(actor, page, threadId, input.body);
+      await replyIn(await pagePlace(pageId), actor, threadId, input.body);
       return one(pageId, threadId, actor.id);
     },
 
@@ -452,37 +671,19 @@ export function createPageComments(
       commentId: string,
       input: PageCommentInput,
     ): Promise<PageCommentThread> {
-      const page = await pageOf(pageId);
-      await threadOf(pageId, threadId);
-      const [comment] = await db
-        .select()
-        .from(pageComments)
-        .where(
-          and(
-            eq(pageComments.id, commentId),
-            eq(pageComments.threadId, threadId),
-          ),
-        );
-      if (!comment) throw notFound("No such comment");
-      if (comment.authorId !== actor.id)
-        throw new HTTPException(403, {
-          message: "Only the person who wrote a comment can edit it",
-        });
-      if (comment.body !== input.body) {
-        await db
-          .update(pageComments)
-          .set({ body: input.body, editedAt: now() })
-          .where(eq(pageComments.id, commentId));
-        mention(actor, page, threadId, input.body, comment.body);
-      }
+      await editIn(
+        await pagePlace(pageId),
+        actor,
+        threadId,
+        commentId,
+        input.body,
+      );
       return one(pageId, threadId, actor.id);
     },
 
     /**
-     * Deletes one of the actor's own comments. The first comment takes its
-     * thread with it; null then. Any admin may delete a whole thread
-     * (through its first comment) once it's resolved or its author can't
-     * answer any more, so no thread is stuck on the page.
+     * Deletes one of the actor's own comments; the first takes its thread
+     * with it, and null comes back.
      */
     async remove(
       actor: CommentActor,
@@ -490,41 +691,13 @@ export function createPageComments(
       threadId: string,
       commentId: string,
     ): Promise<PageCommentThread | null> {
-      await pageOf(pageId);
-      const thread = await threadOf(pageId, threadId);
-      const list = await db
-        .select({
-          id: pageComments.id,
-          authorId: pageComments.authorId,
-          role: user.role,
-          banned: user.banned,
-        })
-        .from(pageComments)
-        .leftJoin(user, eq(user.id, pageComments.authorId))
-        .where(eq(pageComments.threadId, threadId))
-        .orderBy(asc(pageComments.createdAt), asc(pageComments.id));
-      const index = list.findIndex((entry) => entry.id === commentId);
-      const comment = list[index];
-      if (!comment) throw notFound("No such comment");
-      const orphaned = !comment.authorId || !canMention(comment);
-      if (
-        comment.authorId !== actor.id &&
-        !(index === 0 && (thread.resolvedAt || orphaned))
-      )
-        throw new HTTPException(403, {
-          message:
-            index === 0
-              ? "Only the person who wrote a comment can delete it, until the thread is resolved"
-              : "Only the person who wrote a reply can delete it",
-        });
-      if (index === 0) {
-        await db
-          .delete(pageCommentThreads)
-          .where(eq(pageCommentThreads.id, threadId));
-        return null;
-      }
-      await db.delete(pageComments).where(eq(pageComments.id, commentId));
-      return one(pageId, threadId, actor.id);
+      const gone = await removeIn(
+        await pagePlace(pageId),
+        actor,
+        threadId,
+        commentId,
+      );
+      return gone ? null : one(pageId, threadId, actor.id);
     },
 
     async resolve(
@@ -533,68 +706,32 @@ export function createPageComments(
       threadId: string,
       resolved: boolean,
     ): Promise<PageCommentThread> {
-      const thread = await threadOf(pageId, threadId);
-      if (!!thread.resolvedAt !== resolved) {
-        const at = now();
-        await db
-          .update(pageCommentThreads)
-          .set(
-            resolved
-              ? { resolvedAt: at, resolvedBy: actor.id, lastActivityAt: at }
-              : { resolvedAt: null, resolvedBy: null, lastActivityAt: at },
-          )
-          .where(eq(pageCommentThreads.id, threadId));
-      }
+      await resolveIn(await pagePlace(pageId), actor, threadId, resolved);
       return one(pageId, threadId, actor.id);
     },
 
-    /**
-     * Marks threads of the page read for the actor, each up to the newest
-     * comment they were shown (never later than now), so a reply that came
-     * in after stays unread.
-     */
     async read(
       actorId: string,
       pageId: string,
       reads: PageCommentRead["threads"],
     ) {
-      await pageOf(pageId);
-      const found = await db
-        .select({ id: pageCommentThreads.id })
-        .from(pageCommentThreads)
-        .where(
-          and(
-            eq(pageCommentThreads.pageId, pageId),
-            inArray(
-              pageCommentThreads.id,
-              reads.map((entry) => entry.id),
-            ),
-          ),
-        );
-      const known = new Set(found.map((row) => row.id));
-      const at = now().getTime();
-      const seen = new Map<string, number>();
-      for (const entry of reads)
-        if (known.has(entry.id))
-          seen.set(
-            entry.id,
-            Math.max(
-              seen.get(entry.id) ?? 0,
-              Math.min(Date.parse(entry.seen), at),
-            ),
-          );
-      await markRead(
-        [...seen].map(([threadId, time]) => ({
-          threadId,
-          at: new Date(time),
-        })),
-        actorId,
-      );
+      await readIn(await pagePlace(pageId), actorId, reads);
     },
 
     /** Resolves once every mention email in flight has been tried. */
     async flush() {
       await Promise.allSettled([...pending]);
+    },
+
+    /** Threads in a place of the caller's own: notes on components (PRD 111). */
+    threads: {
+      discussions,
+      start: startIn,
+      reply: replyIn,
+      edit: editIn,
+      remove: removeIn,
+      resolve: resolveIn,
+      read: readIn,
     },
   };
 }

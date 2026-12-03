@@ -45,6 +45,7 @@ export * from "./agent-drafts.js";
 export * from "./agent-tools.js";
 export * from "./alerts.js";
 export * from "./analytics.js";
+export * from "./annotations.js";
 export * from "./answer-translations.js";
 export * from "./answers.js";
 export * from "./app-events.js";

@@ -45,6 +45,7 @@ import {
   restoreComponentVersion,
 } from "../../editor/components/queries";
 import { siteStylesOptions } from "../../site-styles/queries";
+import { useNotes } from "../annotate/use-notes";
 import { useRoom } from "../frames";
 import { Inspector, panelLabels, useWide } from "../inspector";
 import { fitCards, plural } from "../layout";
@@ -193,11 +194,41 @@ function Variants({
   );
   const shown: (ComponentVariant | null)[] = [null, ...component.variants];
 
+  // Notes pinned on it, or on one of its variants (PRD 111), on the large
+  // frame: a note opens on the variant, at the width, it was pinned at.
+  const notes = useNotes({
+    component: target,
+    name: component.name,
+    annotating: Boolean(search.annotate),
+    noteId: search.note,
+    onAnnotating: (on) =>
+      set(
+        {
+          annotate: on || undefined,
+          ...(on && !wide ? { panel: undefined } : {}),
+        },
+        true,
+      ),
+    onNote: (note) => set({ note, panel: note ? "notes" : search.panel }, true),
+    onRestore: (note) =>
+      set({
+        note: note.id,
+        panel: "notes",
+        width: note.pin.width === defaultWidth ? undefined : note.pin.width,
+        theme: note.pin.theme,
+        variant: note.variant ?? undefined,
+      }),
+  });
+  const panel =
+    search.panel === "explore" || search.panel === "notes"
+      ? search.panel
+      : undefined;
+
   const inspector = (
     <Inspector
       className="col-start-2 row-span-2 row-start-2 min-h-0"
       wide={wide}
-      panel={search.panel === "explore" ? "explore" : undefined}
+      panel={panel}
       onPanel={(next) => set({ panel: next }, true)}
       onClose={() => set({ panel: undefined }, true)}
       tabs={{
@@ -214,6 +245,7 @@ function Variants({
             capture={() => captureFrames(row.current)}
           />
         ),
+        notes: notes.panel,
       }}
     />
   );
@@ -287,23 +319,21 @@ function Variants({
               </SegmentedItem>
             </Segmented>
           )}
-          {!wide && (
-            <Button
-              size="sm"
-              variant={search.panel === "explore" ? "tinted" : "secondary"}
-              aria-pressed={search.panel === "explore"}
-              onClick={() =>
-                set(
-                  {
-                    panel: search.panel === "explore" ? undefined : "explore",
-                  },
-                  true,
-                )
-              }
-            >
-              {panelLabels.explore}
-            </Button>
-          )}
+          {notes.button}
+          {!wide &&
+            (["explore", "notes"] as const).map((name) => (
+              <Button
+                key={name}
+                size="sm"
+                variant={panel === name ? "tinted" : "secondary"}
+                aria-pressed={panel === name}
+                onClick={() =>
+                  set({ panel: panel === name ? undefined : name }, true)
+                }
+              >
+                {panelLabels[name]}
+              </Button>
+            ))}
           <Button
             variant="ghost"
             size="icon"
@@ -382,12 +412,20 @@ function Variants({
               theme={theme}
               bg={bg}
               title={`${component.name}, ${selected ? selected.name : "Current"}, large`}
+              overlay={notes.layer({
+                key: `big:${selected?.id ?? ""}`,
+                width,
+                theme,
+                variant: selected?.id ?? null,
+                view: "workshop",
+              })}
               className="rounded-md shadow-card ring-1 ring-(--fr-card-border)"
             />
           </section>
         </div>
       </div>
       {inspector}
+      {notes.box}
       {publishing && (
         <PublishDialog
           component={component}
