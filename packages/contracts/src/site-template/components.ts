@@ -398,12 +398,15 @@ const instanceOf = (
  * page draws it, and a page hero with only a title and an intro (its words
  * as the instance's values). Anything else stays as it is: a hero with
  * crumbs or buttons, or a Let's talk with other words, has nothing to show
- * for it the samples' props can set. Only the template's pages are built
+ * for it the samples' props can set, nor does a section with a layer name
+ * or layers of its own. Only the template's pages are built
  * this way (templateContent); a section added from Insert, or a page an
  * agent builds, stays plain.
  */
 export function withSampleSections(sections: BlockSpec[]): BlockSpec[] {
   return sections.map((section) => {
+    // A layer name or layers inside would be lost in an instance.
+    if (section.name || section.children || section.instances) return section;
     if (
       section.block === "LetsTalk" &&
       sameTree(section.props, letsTalkMain.props)

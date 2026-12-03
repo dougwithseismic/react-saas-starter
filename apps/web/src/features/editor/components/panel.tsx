@@ -711,7 +711,13 @@ export function ValueRow({
         id={id}
         value={set ? shown(value) : ""}
         placeholder={shown(placeholder) || "Empty"}
-        multiline={setting.kind === "richtext"}
+        // A one-line field would drop a title's line break ("Behind The\n
+        // Starter") on blur, so text that has one gets a box.
+        multiline={
+          setting.kind === "richtext" ||
+          (setting.kind === "text" &&
+            shown(set ? value : placeholder).includes("\n"))
+        }
         colour={setting.kind === "colour"}
         validate={check}
         // Empty gives the component's value back.

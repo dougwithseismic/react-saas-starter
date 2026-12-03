@@ -221,6 +221,14 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await expect(variants).toBeHidden();
   await expect(canvas.getByText("Typed end to end")).toBeVisible();
 
+  // The hero is an instance too, and its two-line title shows with its
+  // line break, in a box a blur can't flatten.
+  await canvas.getByText("Behind The Starter").click();
+  await expect(panel.getByText("Page hero")).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue(
+    "The Story\nBehind The Starter",
+  );
+
   // Looking around wrote nothing.
   expect(writes).toEqual([]);
 });

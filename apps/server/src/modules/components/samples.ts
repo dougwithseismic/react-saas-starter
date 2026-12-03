@@ -525,22 +525,25 @@ export async function readySampleComponents(
   );
 }
 
+/** "it" or "them". */
+const them = (many: boolean) => (many ? "them" : "it");
+
 /** Why one or more were left alone or out, in the report's words. */
 const reasons: Record<
   Exclude<SampleKept, "used">,
   (many: boolean) => string
 > = {
-  deleted: (many) => `an admin deleted ${many ? "them" : "it"}`,
+  deleted: (many) => `an admin deleted ${them(many)}`,
   changed: (many) =>
-    `an admin changed ${many ? "them" : "it"}, so the template's pages draw ${many ? "them" : "it"} as plain layers instead`,
+    `an admin changed ${them(many)}, so the template's pages draw ${them(many)} as plain layers instead`,
   draft: (many) =>
     many
       ? "they have unpublished changes (their live copies are still the template's, so pages keep using them)"
       : "it has unpublished changes (its live copy is still the template's, so pages keep using it)",
   full: (many) =>
-    `the site has ${componentLimits.components} components, the most it can, so the template's pages draw ${many ? "them" : "it"} as plain layers`,
+    `the site has ${componentLimits.components} components, the most it can, so the template's pages draw ${them(many)} as plain layers`,
   name: (many) =>
-    `${many ? "components took their names" : "a component took its name"} while the patch ran, so the template's pages draw ${many ? "them" : "it"} as plain layers`,
+    `${many ? "components took their names" : "a component took its name"} while the patch ran, so the template's pages draw ${them(many)} as plain layers`,
 };
 
 /** Names in a sentence: "a", "a and b", "a, b and c". */

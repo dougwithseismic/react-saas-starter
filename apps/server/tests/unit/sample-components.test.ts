@@ -222,6 +222,7 @@ test("withSampleSections leaves what the samples' props can't set as it is", () 
     { block: "LetsTalk", props: structuredClone(main) },
     { block: "LetsTalk", props: { ...main, joined: true } },
     { block: "LetsTalk", props: { ...main, title: "Other words" } },
+    { block: "LetsTalk", name: "Closing", props: structuredClone(main) },
     { block: "PageHero", props: { title: "A title", text: "An intro" } },
     { block: "PageHero", props: { title: "A title", text: "" } },
     { block: "PageHero", props: { title: "A title" } },
@@ -240,6 +241,7 @@ test("withSampleSections leaves what the samples' props can't set as it is", () 
     ),
     [
       { component: letsTalk.id, variant: null, values: {}, overrides: [] },
+      "LetsTalk",
       "LetsTalk",
       "LetsTalk",
       {
