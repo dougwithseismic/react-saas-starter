@@ -53,11 +53,21 @@ export function siteColor(styles: SiteStyles | null, id: string) {
   return value.length === 9 ? value.slice(0, 7) : value;
 }
 
-/** A home screen's label: the name, or its first word when it's long. */
+/**
+ * A home screen's label: the name before any tagline ("Name: the tagline"),
+ * then as many whole words as fit in 12 characters, or the first word cut.
+ */
 export function shortName(name: string) {
-  const trimmed = name.trim();
-  if (trimmed.length <= 12) return trimmed;
-  return trimmed.split(/\s+/)[0]?.slice(0, 12) ?? trimmed.slice(0, 12);
+  const title = name.split(/\s*(?::|\||\s[-–—])\s/)[0]?.trim() || name.trim();
+  if (title.length <= 12) return title;
+  const words = title.split(/\s+/);
+  let label = "";
+  for (const word of words) {
+    const next = label ? `${label} ${word}` : word;
+    if (next.length > 12) break;
+    label = next;
+  }
+  return label || (words[0] ?? title).slice(0, 12);
 }
 
 export function webManifest({
