@@ -464,7 +464,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
 - [~] PRD 118 (part A building since 2026-12-04, side session creator lane: test DBs starter_gate_118a and starter_dev_118a, migration and template point numbered at merge) — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
   with an embedded stream, live chat and Q&A (C, a go from the user 2026-12-04); real time from
   our own server, no third-party chat
-- [ ] PRD 124 — Questions before joining with approval, and profile fields owners choose
+- [~] PRD 124 (part A building since 2026-12-04, side session design lane: ports 8590/8591, test DB starter_gate_124a, migration and template point numbered at merge) — Questions before joining with approval, and profile fields owners choose
 - [ ] PRD 120 — Polls in community posts and newsletter posts, one-click voting from emails
 - [ ] PRD 121 — Gift a membership: a prepaid term bought once, sent on a date, redeemed by link
 - [~] PRD 122 (part A building since 2026-12-04, side session commerce lane: branch `autopilot/122a-podcasts`, ports 8660/8661, test DBs starter_gate_122a and starter_dev_122a, migration and template point numbered at merge) — Podcasts: episodes as posts with audio, public and private per-member feeds
