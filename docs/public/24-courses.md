@@ -56,7 +56,7 @@ You design the course page and the course list once in the editor, and every cou
 
 ## Comments under lessons
 
-Each lesson has a **Comments** section under it. Learners who can open the lesson ask questions and say what helped, reply one level deep, and heart the comments that helped them. Your teachers' comments are marked **Teacher**, and you can pin one to the top. A member's first comment waits for your approval, and you see what waits in **Admin → Comments**, with one-key actions to approve, hide or delete and a way to mute someone. Turn comments off for a course in its **Details** tab, or for the whole site in **Admin → Comments → Settings**. Nothing is deleted when you do.
+Each lesson has a **Comments** section under it. Learners who can open the lesson ask questions and say what helped, reply one level deep, and heart the comments that helped them. Your teachers' comments are marked **Teacher**, and you can pin one to the top. A member's first comment waits for your approval, and you see what waits in **Admin → Comments**, with one-key actions to approve, hide or delete and a way to mute someone. Turn comments off for a course in its **Details** tab, or for the whole site in **Admin → Comments → Settings**. Nothing is deleted when you do. See [Comments on lessons and posts](/docs/comments) for who can comment, what waits for approval and how to moderate.
 
 ## Agents
 

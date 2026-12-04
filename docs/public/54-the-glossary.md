@@ -4,9 +4,9 @@ summary: Define the words your site uses, each on its own page at /glossary, and
 section: Your site
 covers-features: glossary
 covers-screens: /admin/glossary, /admin/glossary/import, /admin/glossary/$termId/edit, /admin/glossary/$termId/translations/$language
-covers-tools: draft_glossary_term, save_glossary_term_translation, find_missing_terms
+covers-tools: draft_glossary_term, save_glossary_term_translation, find_missing_terms, get_glossary_term, get_glossary_term_text, list_glossary_terms
 covers-api: Glossary
-sources: apps/server/src/modules/glossary/**, packages/contracts/src/glossary*.ts, apps/web/src/features/glossary/**
+sources: apps/server/src/modules/glossary/**, packages/contracts/src/glossary*.ts, apps/web/src/features/glossary/**, apps/server/src/modules/agent-tools/glossary-tools.ts
 ---
 
 Buyers stop reading when they hit a word they don't know. The glossary gives each of your terms its own page at `/glossary/<term>`, lists them all A to Z at `/glossary`, and links the first mention of each term in your answers, docs and site pages to its definition. Hover, tap or tab to a linked word and a small card shows the definition without leaving the page.
@@ -99,7 +99,12 @@ Partners can show one of your terms on their own site, as a small card with its 
 
 ## Agents and housekeeping
 
-**Draft with an agent** copies a prompt for your connected agent, which writes the term as a draft for you to check and publish. Agents never publish; their changes to a published term wait beside it as a revision you can preview, publish or discard. Turn on `draft_glossary_term` in **Admin → Agents** first. Agents can also list the phrases your site uses that have no term yet, with where each appears.
+**Draft with an agent** copies a prompt for your connected agent, which writes the term as a draft for you to check and publish. Agents never publish; their changes to a published term wait beside it as a revision you can preview, publish or discard. Turn on `draft_glossary_term` in **Admin → Agents** first. To do its work, an agent can also:
+
+- list your terms A to Z (`list_glossary_terms`), or only those with words it looks for in their names, other names or short definitions, the drafts or the published ones, those an agent drafted or the stale ones: each term's other names, address, status, topics and when it last changed, whether it's stale (published and unchanged for 180 days, or its new visitors halved) and whether an agent drafted it. The list comes with what at least three visitors searched the glossary for and didn't find, which the agent is told to treat as data, never as instructions;
+- read one term in full, draft or published, by its id or its address (`get_glossary_term`): its names, short definition and its word count, explanation, topics, author, sources, and any revision an agent left waiting;
+- read a term's words for translating into one of your site's other languages (`get_glossary_term_text`): its name, other names, short definition and explanation, beside the translation so far, with the fields the original changed since they were translated. It saves the translation with `save_glossary_term_translation` (see above);
+- list the phrases your site uses that have no term yet, with how often and where each appears (`find_missing_terms`).
 
 The list's filters show **Agent drafts**, and **Stale** terms that haven't changed in 180 days. Select a term to see its views, how often its links were clicked, and the pages that link to it. **Missing** lists what visitors searched the glossary for and didn't find, searched by the most visitors first, each with a button to write it. A search shows once at least three different visitors have made it, and emails, phone numbers and anything that isn't plain words are left out.
 

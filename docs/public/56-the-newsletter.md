@@ -5,9 +5,9 @@ section: Growth
 covers-features: newsletter
 covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/podcast, /admin/newsletter/$postId
 covers-settings: newsletter
-covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health
+covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health, get_post_text, save_post_translation
 covers-api: Newsletter
-sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, apps/web/src/features/newsletter/**
+sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, apps/web/src/features/newsletter/**, apps/server/src/modules/agent-tools/post-translation-tools.ts
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
@@ -117,5 +117,12 @@ A paid newsletter is a plan, like any other. Add a plan for it (a "Supporter" pl
 ## Agents
 
 Your connected agent can draft posts and edit drafts, read a post's results and check sending health. It never sends: when it suggests a time, the post stays a draft until an admin confirms the schedule in the editor. Turn on `draft_post`, `update_post` and `schedule_post` in **Admin → Agents** first.
+
+It can also translate a post into your site's other languages, for the web:
+
+- it reads the post's words with `get_post_text`, field by field: the title, subtitle, body, the part below the paywall break, and the search title and description, each beside the translation so far, with the fields whose original changed since they were translated;
+- it saves its translation with `save_post_translation`, into that language's draft. Every link, image and web address has to stay exactly as in the original, or the save is refused: only the words change.
+
+Nothing is published. The draft waits in the post's **Translations** tab in **Admin → Newsletter**: open its language with **Edit**, where it's marked **Agent**, check it and choose **Publish**. Once the post is published, the translation reads at `/<language>/newsletter/<post>`. Emails still go out in your site's default language. The **Translations** tab has a prompt to copy under **Ask your agent**, and `save_post_translation` is off until you turn it on in **Admin → Agents**.
 
 Only admins can write and send; viewers can look.

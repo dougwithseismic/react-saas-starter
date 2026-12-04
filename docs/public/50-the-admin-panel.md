@@ -7,7 +7,7 @@ covers-screens: /admin, /admin/setup, /admin/users, /admin/organisations, /admin
 covers-settings: alert
 covers-api: Admin
 covers-env: ADMIN_PASSKEY_STEP_UP, DEMO_EMAIL, DEMO_PASSWORD
-sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/**, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx
+sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.

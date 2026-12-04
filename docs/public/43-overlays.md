@@ -5,8 +5,9 @@ section: Your site
 covers-features: overlays
 covers-screens: /admin/overlays, /admin/overlays/new, /admin/overlays/$overlayId
 covers-settings: overlay
+covers-tools: create_overlay, list_overlays, update_overlay_settings
 covers-api: Overlays
-sources: apps/server/src/modules/overlays/**, packages/contracts/src/overlay*.ts, apps/web/src/features/site/overlays/**, apps/web/src/features/admin/overlay*.tsx, apps/web/src/features/editor/overlay*.tsx
+sources: apps/server/src/modules/overlays/**, packages/contracts/src/overlay*.ts, apps/web/src/features/site/overlays/**, apps/web/src/features/admin/overlay*.tsx, apps/web/src/features/editor/overlay*.tsx, apps/server/src/modules/agent-tools/overlay-tools.ts
 ---
 
 An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. An **In place** overlay sits inside the page instead, after an article say. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
@@ -245,3 +246,13 @@ To test two versions of an overlay, choose **Test it…** from its menu. Its lay
 - A link from another page, like `/pricing#overlay-newsletter` or `/pricing?overlay=newsletter`, opens the overlay on that page, whether or not the page has it.
 - Overlays translate like pages: open one in the editor and add a language from the language menu at the top. A translation changes the words and pictures (the teaser's too), never when it opens or who sees it. Visitors on a French page get the French overlay, or the original where there's no French one yet.
 - A page shows up to 10 overlays.
+
+## Agents
+
+An [agent connected to your site](/docs/agents-and-the-api) can work on your overlays with you, as an admin. It never publishes an overlay, and never pauses or resumes one: that changes the live site at once, so it stays with a person in **Admin → Overlays**. It can:
+
+- list your overlays in priority order, highest first (`list_overlays`): each one's link, status (**Live**, **Draft**, **Scheduled** or **Paused**), goal, a plain summary of how it looks and what opens it, its shows, conversions and rate over the last 7 days, and its settings;
+- start a draft overlay from a gallery starter, or a blank of any kind, with the starter's layers, look and settings (`create_overlay`). It takes the starter's name unless the agent gives it one. For a starter with a form, it shows a form the agent names, or a draft form made for it. The draft opens nothing on your site until you check it and publish it in the editor, so fill in any words still in braces first;
+- change a draft's settings (`update_overlay_settings`): its kind, place and size, what opens it, who sees it, how often, how it closes, its teaser and the rest, checked as the editor checks them. Only the draft changes, so visitors see the change once you publish. When the agent sends the version of the draft it read, and the draft has changed since, the change is refused.
+
+An overlay is a page, so the agent reads its words, suggests changes to them and translates them with the tools for pages (`get_page_text`, `propose_page_edit` and `save_page_translation`). `create_overlay` and `update_overlay_settings` change things, so they're off until an admin turns them on in **Admin → Agents**.
