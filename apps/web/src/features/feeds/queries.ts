@@ -1,13 +1,14 @@
 /*
- * Admin → Store → Feeds' reads (PRD 103, part A): the feeds with Meta's
- * connection, one feed's health and preview, a product's and the
- * categories' feed details, and Meta's events.
+ * Admin → Store → Feeds' reads (PRD 103, parts A and C2): the feeds with
+ * Meta's and Google's connections, one feed's health and preview, a
+ * product's and the categories' feed details, and the ad platforms' events.
  */
 import {
   feedCategoriesSchema,
   feedDetailSchema,
   feedProductSchema,
   feedSchema,
+  merchantStatusSchema,
   metaEventsSchema,
   metaStatusSchema,
 } from "@repo/contracts";
@@ -19,6 +20,7 @@ import { queryClient } from "../../lib/query-client";
 export const feedListSchema = z.object({
   feeds: z.array(feedSchema),
   meta: metaStatusSchema,
+  merchant: merchantStatusSchema,
 });
 
 export const feedsOptions = queryOptions({

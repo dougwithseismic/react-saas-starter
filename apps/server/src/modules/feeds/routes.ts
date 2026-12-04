@@ -1,5 +1,8 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  eventPlatformSettingsInputSchema,
+  eventPlatformStatusSchema,
+  eventPlatforms,
   type FeedFormat,
   feedCategoriesInputSchema,
   feedCategoriesSchema,
@@ -10,6 +13,7 @@ import {
   feedSchema,
   feedUpdateSchema,
   type MetaEvents,
+  merchantStatusSchema,
   metaEventsSchema,
   metaPixelEventSchema,
   metaPixelSchema,
@@ -42,6 +46,7 @@ import type { Feeds } from "./service.js";
 const tags = ["Store"];
 const feedParams = z.object({ feedId: z.string().min(1).max(100) });
 const productParams = z.object({ productId: z.string().min(1).max(100) });
+const platformParams = z.object({ platform: z.enum(eventPlatforms) });
 const noStore = "private, no-store";
 const unauthorised = errorResponse("Sign in to continue");
 const forbidden = errorResponse("Only admins can open the admin panel");
@@ -50,7 +55,7 @@ const reveal = (c: Context<AppEnv>) => ({
   reveal: c.get("session").user.role === "admin",
 });
 
-/** Who sent a browser event, as Meta's events need them. */
+/** Who sent a browser event, as the platforms' events need them. */
 async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
   const userAgent = c.req.header("user-agent") ?? null;
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
@@ -64,15 +69,19 @@ async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
     userAgent,
     fbp: getCookie(c, "_fbp") || null,
     fbc: getCookie(c, "_fbc") || null,
+    // Pinterest's and TikTok's click ids, kept by the browser after the yes.
+    epik: getCookie(c, "_epik")?.slice(0, 500) || null,
+    ttclid: getCookie(c, "_ttclid")?.slice(0, 500) || null,
     visitorId: visitorId(c.req.header("cookie")),
     email: session?.user.email ?? null,
   };
 }
 
 /**
- * Admin → Store → Feeds (PRD 103, part A): feeds, their health and preview,
- * what feeds need from products and categories, and Meta's event settings.
- * Plus the browser's side of Meta's events: the pixel's id, and what it saw.
+ * Admin → Store → Feeds (PRD 103, parts A and C2): feeds, their health and
+ * preview, what feeds need from products and categories, and the event
+ * settings for Meta, Pinterest and TikTok. Plus the browser's side of the
+ * events: Meta's pixel id, and what the browser saw.
  */
 export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
   const app = new OpenAPIHono<AppEnv>({
@@ -124,11 +133,12 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Every feed, with its destination, its private addresses (masked for a viewer), last build and counts; whether Meta's ids are set (never the token), the cookie banner's mode Meta depends on, and whether pushing to Meta's catalogue is available",
+              "Every feed, with its destination, its private addresses (masked for a viewer), last build and counts; whether Meta's ids are set (never the token), the cookie banner's mode Meta depends on, and whether pushing to Meta's catalogue and to Google's Merchant API is available",
             content: json(
               z.object({
                 feeds: z.array(feedSchema),
                 meta: metaStatusSchema,
+                merchant: merchantStatusSchema,
               }),
             ),
           },
@@ -142,7 +152,10 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
           feeds.list(reveal(c)),
           meta.status(),
         ]);
-        return c.json({ feeds: list, meta: status }, 200);
+        return c.json(
+          { feeds: list, meta: status, merchant: feeds.merchant },
+          200,
+        );
       },
     )
     .openapi(
@@ -155,10 +168,12 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           201: {
             description:
-              "A new feed for one destination (Meta, Google Merchant Center, Pinterest or TikTok) at a new private address, built at once, in that destination's format and fields. Digital products stay out until opted in, and never go to Google. Only a Meta feed sends changes to Meta's catalogue, and only when `push` is given.",
+              "A new feed for one destination (Meta, Google Merchant Center, Pinterest or TikTok) at a new private address, built at once, in that destination's format and fields. Digital products stay out until opted in, and never go to Google. Only a Meta feed (to Meta's catalogue) or a Google feed (through the Merchant API) sends its changes, and only when `push` is given.",
             content: json(feedSchema),
           },
-          400: errorResponse("Only a Meta feed sends to a catalogue"),
+          400: errorResponse(
+            "Only Meta's and Google's feeds send their changes",
+          ),
           401: unauthorised,
           403: forbidden,
           409: errorResponse("The store has as many feeds as it can"),
@@ -209,15 +224,17 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Changed and built again. A new destination keeps the address; a feed leaving Meta drops its catalogue push state.",
+              "Changed and built again. A new destination keeps the address; a feed leaving Meta or Google drops its push state.",
             content: json(feedSchema),
           },
-          400: errorResponse("Only a Meta feed sends to a catalogue"),
+          400: errorResponse(
+            "Only Meta's and Google's feeds send their changes",
+          ),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),
           409: errorResponse(
-            "Switch sending off first: a feed sending to Meta's catalogue can't change destination",
+            "Switch sending off first: a feed sending its changes to Meta or Google can't change destination",
           ),
         },
       }),
@@ -287,10 +304,12 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Sends to Meta's catalogue again after it stopped: once Meta's refusal is fixed, or with the large archive it held checked and agreed to (that many rows, for the next push). An admin's call only; no agent tool does this.",
+              "Sends the feed's changes again after it stopped: once Meta's or Google's refusal is fixed, or with the large archive (Meta) or removal (Google) it held checked and agreed to (that many rows, for the next push). An admin's call only; no agent tool does this.",
             content: json(feedSchema),
           },
-          400: errorResponse("Only a Meta feed sends to a catalogue"),
+          400: errorResponse(
+            "Only Meta's and Google's feeds send their changes",
+          ),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),
@@ -398,7 +417,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Whether the pixel, the Conversions API and the catalogue are connected (by which variables are set, never their values), the test-event code, Limited Data Use, and the last 50 events with their status",
+              "Whether Meta's pixel, Conversions API and catalogue, Pinterest's Conversions API and TikTok's Events API are connected (by which variables are set, never their values), their test codes, Limited Data Use, each platform's counts and pause, and the last 50 events with their platform and status",
             content: json(metaEventsSchema),
           },
           401: unauthorised,
@@ -458,13 +477,66 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
     )
     .openapi(
       createRoute({
+        method: "put",
+        path: "/admin/store/meta/platforms/{platform}",
+        tags,
+        security: signedIn,
+        request: {
+          params: platformParams,
+          body: {
+            required: true,
+            content: json(eventPlatformSettingsInputSchema),
+          },
+        },
+        responses: {
+          200: {
+            description:
+              "Saved. TikTok's test event code shows new events in its Events Manager's test events; Pinterest's \"test\" checks events without counting them. Take it off when you're done.",
+            content: json(eventPlatformStatusSchema),
+          },
+          401: unauthorised,
+          403: forbidden,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await meta.savePlatform(
+            c.get("session").user.id,
+            c.req.valid("param").platform,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/store/meta/platforms/{platform}/resume",
+        tags,
+        security: signedIn,
+        request: { params: platformParams },
+        responses: {
+          200: {
+            description:
+              "Sends Pinterest's or TikTok's waiting events now, after it refused the token and sending paused (it resumes on its own when the pause runs out or the token changes). Nothing was lost while it waited.",
+            content: json(eventPlatformStatusSchema),
+          },
+          401: unauthorised,
+          403: forbidden,
+        },
+      }),
+      async (c) =>
+        c.json(await meta.resumePlatform(c.req.valid("param").platform), 200),
+    )
+    .openapi(
+      createRoute({
         method: "get",
         path: "/store/meta/pixel",
         tags,
         responses: {
           200: {
             description:
-              "Meta's pixel id (null while it isn't set, or while the cookie banner isn't set to ask for consent) and Limited Data Use. The pixel loads only after the visitor says yes.",
+              "Meta's pixel id (null while it isn't set, or while the cookie banner isn't set to ask for consent), Limited Data Use, and whether Pinterest's or TikTok's server events want the browser's events. The pixel loads, and events go, only after the visitor says yes.",
             content: json(metaPixelSchema),
           },
         },
@@ -483,7 +555,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "What the pixel sends for what the browser saw, worked out on the server, with the server's copy queued under the same event id; null when nothing is sent (no yes to the opt-in cookie banner, a bot, the site's staff, Meta not set up, or nothing found). Purchase is never asked for here.",
+              "What Meta's pixel sends for what the browser saw, worked out on the server, with each connected platform's server copy (Meta, Pinterest, TikTok) queued under the same event id; null when the pixel sends nothing (no yes to the opt-in cookie banner, a bot, the site's staff, Meta's pixel not set up, or nothing found). Purchase is never asked for here.",
             content: json(metaPixelEventSchema),
           },
           429: errorResponse("Too many events"),

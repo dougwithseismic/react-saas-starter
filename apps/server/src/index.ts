@@ -51,8 +51,17 @@ import { createDesignTasks } from "./modules/design-tasks/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
+import {
+  merchantConfig,
+  missingMerchantSettings,
+} from "./modules/feeds/google.js";
 import { feedsFor, metaEventsFromEnv } from "./modules/feeds/index.js";
 import { metaConfig, missingMetaSettings } from "./modules/feeds/meta.js";
+import {
+  missingPinterestSettings,
+  pinterestConfig,
+} from "./modules/feeds/pinterest.js";
+import { missingTiktokSettings, tiktokConfig } from "./modules/feeds/tiktok.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import {
   createFormFiles,
@@ -836,6 +845,22 @@ if (missingMeta.length)
     { missing: missingMeta },
     "Meta isn't fully set up; the pixel, Conversions API events or catalogue pushes stay off until these are set (product feeds still serve)",
   );
+// Pinterest, TikTok and Google (PRD 103, part C2): said only when some of a
+// platform's variables are set and some aren't, as that one stays off.
+for (const [name, missing, all] of [
+  [
+    "Pinterest's Conversions API",
+    missingPinterestSettings(pinterestConfig(env)),
+    2,
+  ],
+  ["TikTok's Events API", missingTiktokSettings(tiktokConfig(env)), 2],
+  ["Google's Merchant API", missingMerchantSettings(merchantConfig(env)), 4],
+] as const)
+  if (missing.length && missing.length < all)
+    logger.info(
+      { missing },
+      `${name} isn't fully set up; it stays off until these are set`,
+    );
 // Product feeds (PRD 103): built every two minutes when the catalogue
 // changed (an unchanged feed's time moves on hourly), pushing changed rows
 // to Meta's catalogue when it's connected. Meta's queued events go every

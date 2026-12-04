@@ -896,6 +896,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       assert.deepEqual(await pixelNow(), {
         pixelId: null,
         limitedDataUse: true,
+        serverEvents: false,
       });
       const shownMode = await ok<MetaEvents>(
         await call("GET", "/api/admin/store/meta", { cookie: viewer.cookie }),
@@ -906,6 +907,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     assert.deepEqual(await pixelNow(), {
       pixelId: "1234567890123",
       limitedDataUse: true,
+      serverEvents: false,
     });
 
     // --- Meta needs the banner to ask, and a yes ---------------------------

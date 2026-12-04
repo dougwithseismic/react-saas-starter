@@ -5,6 +5,7 @@ import {
   test,
 } from "@playwright/test";
 import {
+  type EventPlatformStatus,
   emptyFeedLabels,
   type Feed,
   type FeedDestination,
@@ -12,6 +13,7 @@ import {
   type FeedProduct,
   feedDestinationFormats,
   feedIdField,
+  type MerchantStatus,
   type MetaEvents,
   type MetaStatus,
   type SiteConsentInput,
@@ -20,18 +22,20 @@ import {
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Admin → Store → Feeds and Meta's pixel (PRD 103, parts A and C1): a first
-// feed made from the empty state, a Google and a TikTok feed picked when
-// made (their addresses, their platform's setup steps and rows in its
-// words), its rows previewed, a product held back with
-// its reason and fixed in Feed details, the builder's templates and labels
-// saved, a push held for an admin to send, the Events page naming the
-// server's missing variables (and saying Meta stays off until the banner
-// asks, and when Meta refused the token), a viewer reading without changing
-// or seeing the private address, and the pixel loading only after a yes in
+// Admin → Store → Feeds and Meta's pixel (PRD 103, parts A, C1 and C2): a
+// first feed made from the empty state, a Google and a TikTok feed picked
+// when made (their addresses, their platform's setup steps and rows in its
+// words), its rows previewed, a product held back with its reason and
+// fixed in Feed details, the builder's templates and labels saved, a push
+// held for an admin to send (Meta's, and Google's through the Merchant
+// API), the Events page naming the server's missing variables (and saying
+// the platforms stay off until the banner asks, and when a platform
+// refused its token), Pinterest's test mode and TikTok's test code, a
+// viewer reading without changing or seeing the private address, and the
+// pixel (with Pinterest's and TikTok's click ids) only after a yes in
 // opt-in, never with the banner off or a notice, and never for the site's
 // staff. The API is stubbed; the feed's rows, its validation, the
-// Conversions API and who may call what are tested against a database in
+// platforms' APIs and who may call what are tested against a database in
 // apps/server.
 const now = "2026-12-02T10:00:00.000Z";
 const errorsOf = new WeakMap<BrowserPage, string[]>();
@@ -138,6 +142,31 @@ const status = (changes: Partial<MetaStatus> = {}): MetaStatus => ({
   paused: null,
   ...changes,
 });
+
+const platformStatus = (
+  platform: EventPlatformStatus["platform"],
+  changes: Partial<EventPlatformStatus> = {},
+): EventPlatformStatus => ({
+  platform,
+  connected: false,
+  missing:
+    platform === "pinterest"
+      ? ["PINTEREST_AD_ACCOUNT_ID", "PINTEREST_CONVERSIONS_TOKEN"]
+      : ["TIKTOK_PIXEL_CODE", "TIKTOK_EVENTS_ACCESS_TOKEN"],
+  testEventCode: "",
+  paused: null,
+  counts: { queued: 0, sent: 0, failed: 0 },
+  ...changes,
+});
+const merchantOff: MerchantStatus = {
+  connected: false,
+  missing: [
+    "GOOGLE_MERCHANT_ACCOUNT_ID",
+    "GOOGLE_MERCHANT_DATA_SOURCE_ID",
+    "GOOGLE_MERCHANT_SERVICE_ACCOUNT",
+    "GOOGLE_MERCHANT_FEED_LABEL",
+  ],
+};
 
 const feed = (changes: Partial<Feed> = {}): Feed => ({
   id: "feed_1",
@@ -254,11 +283,17 @@ type Sent = { method: string; path: string; body: unknown };
 /** The feeds' admin API as the stub keeps it. */
 async function stubFeeds(
   page: BrowserPage,
-  { start = [] as Feed[], connected = status() } = {},
+  {
+    start = [] as Feed[],
+    connected = status(),
+    merchant = merchantOff,
+    others = [platformStatus("pinterest"), platformStatus("tiktok")],
+  } = {},
 ) {
   const sent: Sent[] = [];
   let feeds = start;
   let meta = connected;
+  let platforms = others;
   const record = (route: Route) => {
     const request = route.request();
     if (request.method() !== "GET")
@@ -284,7 +319,7 @@ async function stubFeeds(
       feeds = [...feeds, made];
       return route.fulfill({ status: 201, json: made });
     }
-    return route.fulfill({ json: { feeds, meta } });
+    return route.fulfill({ json: { feeds, meta, merchant } });
   });
   await page.route("**/api/admin/store/feeds/feed_1", (route) => {
     const request = record(route);
@@ -315,6 +350,25 @@ async function stubFeeds(
     record(route);
     meta = { ...meta, paused: null };
     return route.fulfill({ json: meta });
+  });
+  await page.route("**/api/admin/store/meta/platforms/**", (route) => {
+    const request = record(route);
+    const [, platform, resume] =
+      /platforms\/(\w+)(\/resume)?$/.exec(new URL(request.url()).pathname) ??
+      [];
+    platforms = platforms.map((each) =>
+      each.platform !== platform
+        ? each
+        : resume
+          ? { ...each, paused: null }
+          : {
+              ...each,
+              ...(request.postDataJSON() as { testEventCode: string }),
+            },
+    );
+    return route.fulfill({
+      json: platforms.find((each) => each.platform === platform),
+    });
   });
   await page.route("**/api/admin/store/feed-products/prod_bare", (route) => {
     const request = record(route);
@@ -348,9 +402,26 @@ async function stubFeeds(
     const events: MetaEvents = {
       status: meta,
       counts: { queued: 0, sent: 1, failed: 0 },
+      platforms,
       events: [
         {
+          id: "mev_2",
+          platform: "tiktok",
+          eventName: "Purchase",
+          eventId: "fedcba9876543210",
+          status: "queued",
+          attempts: 0,
+          lastError: null,
+          test: false,
+          contentIds: ["TEE-M"],
+          value: 50,
+          currency: "GBP",
+          createdAt: now,
+          sentAt: null,
+        },
+        {
           id: "mev_1",
+          platform: "meta",
           eventName: "AddToCart",
           eventId: "0123456789abcdef",
           status: "sent",
@@ -507,6 +578,13 @@ test("a Google feed: picked when made, its two addresses, Merchant Center's step
     page.getByRole("switch", { name: /Send changes to Meta/ }),
   ).toHaveCount(0);
   await expect(page.getByText("Meta isn't connected yet")).toHaveCount(0);
+  // Sending to Google waits for the Merchant API's variables.
+  await expect(
+    page.getByRole("switch", { name: /Send changes to Google/ }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText(/Needs GOOGLE_MERCHANT_ACCOUNT_ID, .* on the server/),
+  ).toBeVisible();
   // Digital products never go to Google: the switch says why, and is off.
   const digital = page.getByRole("switch", { name: /Digital products/ });
   await expect(digital).toBeDisabled();
@@ -615,20 +693,22 @@ test("Events: Meta waits for the banner to ask, and a refused token pauses sendi
   });
   await page.goto("/admin/store/feeds/events");
   await expect(
-    page.getByText("Meta stays off until the cookie banner asks for consent"),
+    page.getByText(
+      "The ad platforms stay off until the cookie banner asks for consent",
+    ),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Cookie banner settings" }),
   ).toHaveAttribute("href", "/admin/site/cookies");
   await expect(
-    page.getByText("Meta refused the token, so sending is paused"),
+    page.getByText("Meta refused the token, so sending to Meta is paused"),
   ).toBeVisible();
   await expect(
     page.getByText(/Error validating access token \(190\)/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Try again now" }).click();
   await expect(
-    page.getByText("Meta refused the token, so sending is paused"),
+    page.getByText("Meta refused the token, so sending to Meta is paused"),
   ).toHaveCount(0);
   expect(sent.at(-1)?.path).toBe("/api/admin/store/meta/resume");
   expect(await noSideScroll(page)).toBe(true);
@@ -640,24 +720,26 @@ test("Events: what's connected, the variables still to set, a test code and the 
   await signedIn(page, "admin");
   const { sent } = await stubFeeds(page, { start: [feed()] });
   await page.goto("/admin/store/feeds");
-  await page.getByRole("link", { name: "Meta's events" }).click();
+  await page.getByRole("link", { name: "Ad platforms' events" }).click();
   await expect(page).toHaveURL(/\/admin\/store\/feeds\/events$/);
   await expect(
-    page.getByText("Meta stays off until the cookie banner asks for consent"),
+    page.getByText(
+      "The ad platforms stay off until the cookie banner asks for consent",
+    ),
   ).toHaveCount(0);
   await expect(page.getByText("Pixel: off")).toBeVisible();
   await expect(page.getByText("Conversions API: off")).toBeVisible();
   await expect(page.getByText("META_CAPI_ACCESS_TOKEN").first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "AddToCart" })).toBeVisible();
 
-  await page.getByLabel("Test event code").fill("TEST 1");
+  await page.getByLabel(/^Test event code/).fill("TEST 1");
   await expect(
     page.getByText("Paste the code from Events Manager"),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
-  await page.getByLabel("Test event code").fill("TEST12345");
+  await page.getByLabel(/^Test event code/).fill("TEST12345");
   await page.getByRole("switch", { name: /Limited Data Use/ }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
@@ -667,6 +749,139 @@ test("Events: what's connected, the variables still to set, a test code and the 
       limitedDataUse: true,
     });
   expect(await noSideScroll(page)).toBe(true);
+});
+
+test("Events: Pinterest's test mode, TikTok's test code and paused token, and every platform's rows", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page, {
+    start: [feed()],
+    others: [
+      platformStatus("pinterest", {
+        connected: true,
+        missing: [],
+        counts: { queued: 0, sent: 4, failed: 1 },
+      }),
+      platformStatus("tiktok", {
+        connected: true,
+        missing: [],
+        paused: {
+          until: "2026-12-02T16:00:00.000Z",
+          reason: "Access token is invalid (40105)",
+        },
+        counts: { queued: 1, sent: 0, failed: 0 },
+      }),
+    ],
+  });
+  await page.goto("/admin/store/feeds/events");
+  // Every platform's counts, together: Meta's 1 sent and Pinterest's 4.
+  await expect(page.getByText("4 sent, 0 waiting, 1 failed")).toBeVisible();
+  await expect(page.getByText("Server events: on")).toHaveCount(2);
+  await expect(page.getByRole("cell", { name: "TikTok" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Purchase" })).toBeVisible();
+
+  // TikTok refused its token: Meta and Pinterest keep sending.
+  await expect(
+    page.getByText("TikTok refused the token, so sending to TikTok is paused"),
+  ).toBeVisible();
+  await expect(page.getByText("TIKTOK_EVENTS_ACCESS_TOKEN")).toBeVisible();
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(
+    page.getByText("TikTok refused the token, so sending to TikTok is paused"),
+  ).toHaveCount(0);
+  expect(sent.at(-1)?.path).toBe(
+    "/api/admin/store/meta/platforms/tiktok/resume",
+  );
+
+  // Pinterest's test mode is a switch; TikTok's is the code it gives.
+  await page.getByRole("switch", { name: /Test mode/ }).click();
+  await expect
+    .poll(() => sent.at(-1))
+    .toEqual({
+      method: "PUT",
+      path: "/api/admin/store/meta/platforms/pinterest",
+      body: { testEventCode: "test" },
+    });
+  await expect(page.getByRole("switch", { name: /Test mode/ })).toBeChecked();
+  const code = page.getByRole("textbox", {
+    name: /^TikTok's test event code/,
+  });
+  const save = page.getByRole("button", {
+    name: "Save TikTok's test event code",
+  });
+  await code.fill("TEST 1");
+  await expect(save).toBeDisabled();
+  await code.fill("TEST98765");
+  await save.click();
+  await expect
+    .poll(() => sent.at(-1))
+    .toEqual({
+      method: "PUT",
+      path: "/api/admin/store/meta/platforms/tiktok",
+      body: { testEventCode: "TEST98765" },
+    });
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a Google feed sends its changes through the Merchant API once it's connected", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const google = (changes: Partial<Feed> = {}) =>
+    feed({
+      name: "Google Merchant Center",
+      destination: "google",
+      urls: urlsOf("google"),
+      ...changes,
+    });
+  const { sent } = await stubFeeds(page, {
+    start: [google()],
+    merchant: { connected: true, missing: [] },
+  });
+  await page.goto("/admin/store/feeds/feed_1");
+  await expect(page.getByText("Google's Merchant API")).toBeVisible();
+  await expect(
+    page.getByText(/take the scheduled fetch of this address out/),
+  ).toBeVisible();
+  await page.getByRole("switch", { name: /Send changes to Google/ }).click();
+  await page.getByRole("button", { name: "Save and build" }).click();
+  await expect.poll(() => sent.at(-1)?.body).toMatchObject({ push: true });
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a Google push held back names Merchant Center, and an admin sends it", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page, {
+    start: [
+      feed({
+        name: "Google Merchant Center",
+        destination: "google",
+        urls: urlsOf("google"),
+        push: true,
+        pushHold: { kind: "archive", archive: 30, of: 100 },
+        pushStatus: "Held: this would remove 30 of the 100 rows Google has.",
+      }),
+    ],
+    merchant: { connected: true, missing: [] },
+  });
+  await page.goto("/admin/store/feeds/feed_1");
+  await expect(
+    page.getByText("This would remove 30 of the 100 rows Google has"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove and send" }).click();
+  await expect(
+    page.getByText("Remove 30 rows from Merchant Center?"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove 30 and send" }).click();
+  await expect
+    .poll(() => sent.at(-1)?.path)
+    .toBe("/api/admin/store/feeds/feed_1/push");
+  await expect(
+    page.getByText("This would remove 30 of the 100 rows Google has"),
+  ).toHaveCount(0);
 });
 
 test("a viewer reads a feed without changing it or seeing its address", async ({
@@ -761,7 +976,13 @@ async function site(
     route.fulfill({ json: { assignments: {} } }),
   );
   await page.route("**/api/store/meta/pixel", (route) =>
-    route.fulfill({ json: { pixelId: "1234567890123", limitedDataUse: true } }),
+    route.fulfill({
+      json: {
+        pixelId: "1234567890123",
+        limitedDataUse: true,
+        serverEvents: true,
+      },
+    }),
   );
   await page.route("**/api/site/consent", async (route) => {
     if (route.request().method() === "POST") {
@@ -814,11 +1035,18 @@ const fbqCalls = (page: BrowserPage) =>
       ) ?? null,
   );
 
+const clickIdCookies = async (page: BrowserPage) =>
+  (await page.context().cookies())
+    .filter((cookie) => ["_epik", "_ttclid"].includes(cookie.name))
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .sort();
+
 test("Meta's pixel loads only after a yes, with Limited Data Use, and sends the page view", async ({
   page,
 }) => {
   const { loads } = await site(page);
-  await page.goto("/pricing");
+  // From a Pinterest or TikTok ad: their click ids wait for the yes too.
+  await page.goto("/pricing?epik=dj0yJnU9abc&ttclid=E.C.P.tt456");
   const banner = page.getByRole("region", { name: "Cookies" });
   await expect(banner).toBeVisible();
   await expect(
@@ -827,9 +1055,13 @@ test("Meta's pixel loads only after a yes, with Limited Data Use, and sends the 
   await page.waitForTimeout(300);
   expect(loads).toEqual([]);
   expect(await fbqCalls(page)).toBeNull();
+  expect(await clickIdCookies(page)).toEqual([]);
 
   await banner.getByRole("button", { name: "Accept" }).click();
   await expect.poll(() => loads.length).toBe(1);
+  await expect
+    .poll(() => clickIdCookies(page))
+    .toEqual(["_epik=dj0yJnU9abc", "_ttclid=E.C.P.tt456"]);
   await expect
     .poll(() => fbqCalls(page))
     .toEqual([
@@ -875,11 +1107,12 @@ test("the site's own staff never load the pixel, even after a yes", async ({
   page,
 }) => {
   const { loads } = await site(page, { role: "admin" });
-  await page.goto("/pricing");
+  await page.goto("/pricing?epik=dj0yJnU9abc");
   const banner = page.getByRole("region", { name: "Cookies" });
   await banner.getByRole("button", { name: "Accept" }).click();
   await expect(banner).toBeHidden();
   await page.waitForTimeout(500);
   expect(loads).toEqual([]);
   expect(await fbqCalls(page)).toBeNull();
+  expect(await clickIdCookies(page)).toEqual([]);
 });

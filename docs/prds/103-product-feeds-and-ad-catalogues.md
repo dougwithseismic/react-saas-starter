@@ -215,7 +215,10 @@ Detail and sources are in `docs/MARKET.md`. The facts that shape this PRD:
   Merchant API. Each needs the user's keys.
 
 Needs you: the Meta dataset id, Conversions API access token, catalogue id and (part B) an
-`ads_read` token, set as environment variables on Railway.
+`ads_read` token, set as environment variables on Railway; for part C2, Pinterest's ad account
+id and Conversions API token, TikTok's pixel code and Events API token, and Google's Merchant
+Center account, API data source, service account key and feed label, with the Cloud project
+registered to the Merchant Center account.
 
 ## Implementation Notes
 
@@ -451,3 +454,56 @@ Live in #210 (093cf433); server and web deployed with #211 and #209.
 - No template point: the site patch had nothing of this part's.
 - Production has no `META_AD_ACCOUNT_ID` or `META_ADS_ACCESS_TOKEN`, so nothing imports yet
   (BACKLOG, Needs you).
+
+### Part C2 (2026-12-04)
+
+Checked against each platform's own docs on 2026-12-03 and 2026-12-04 (Pinterest's v5
+Conversions API, TikTok's Events API 2.0, Google's Merchant API `products/v1` and its developer
+registration).
+
+- One queue for every platform: `meta_events` gains `platform` (migration `0119_ad-platforms`,
+  numbered at merge), unique per platform, event name and id. `createEventQueue` (`queue.ts`)
+  is Meta's queue made general: claim with `for update skip locked`, backoff 1, 5, 30, 120 and
+  360 minutes, a batch halved on a bad event, a seven-day limit, and the visitor's details
+  scrubbed once sent or failed. A refused token pauses that platform alone, on its own
+  `meta_settings` row (keyed by the platform), with the token's short hash so a new token sends
+  at once.
+- One neutral `ServerEvent` (`person.ts`) per report or Purchase; each connected platform's
+  `payloadFor` writes its copy, with the same event id and the feed ids. Pinterest's names are
+  its own (`page_visit`, `add_to_cart`, `initiate_checkout`, `checkout`), money goes as strings
+  and Limited Data Use as `opt_out_type: "ldp"`; TikTok keeps Meta's names, hashes the phone as
+  `+digits`, sends `limited_data_use` and always a page (the site's origin when there's none).
+  Meta's Limited Data Use setting stands for the store on every platform.
+- Errors by kind: TikTok answers most errors with HTTP 200 and a code, so its code is read first
+  (40001, 40102, 40104 and 40105 are the token; 40016, 40100, 40132 and 40133 and anything from
+  50000 are busy; other 4xxxx codes are one bad event; 0 and 20001, partly taken, are success).
+  Pinterest's 401, 403 and 404 are the token, 400 and 422 a bad event, and it says which events
+  in a batch it refused, so only those fail.
+- Click ids: the browser keeps `epik` and `ttclid` from the landing page's address as `_epik`
+  and `_ttclid` (a year, first-party, `SameSite=Lax`) only after a marketing yes and only while
+  Pinterest's or TikTok's events are on (`serverEvents` on the public pixel config). The track
+  route reads them (each copy falls back to the page's own parameters, as Meta's fbc does to
+  `fbclid`), checkout's attribution keeps them for Purchase, and a withdrawn yes deletes them
+  with Meta's.
+- Test modes: Pinterest's is `?test=true` (events checked, not recorded), saved as "test";
+  TikTok's is the test event code from its Events Manager. Admin routes `PUT` and `POST …/resume`
+  under `/api/admin/store/meta/platforms/{platform}`, admins only, audited
+  (`store.ad_platform_settings_updated`, `store.ad_platform_resumed`); `events_status` adds
+  each platform's status and the events' platform.
+- Google: the Google feed pushes too (`feedPushes`). Changed rows are inserted whole into an API
+  data source (insert replaces), rows that left the feed are deleted (Google's feed has no
+  archived state), 300 a run and five at once, continuing on the next runs. A refused row is
+  named and kept as sent until it changes; the key or `GCP_NOT_REGISTERED` (401) stops the push
+  for an admin; busy backs off as Meta's push does; the archive guard holds a large removal. The
+  service account signs its own JWT (no SDK); the token is kept for its hour, less two minutes,
+  and fetched again once on a 401. Google's stable `REASON` is the error's code.
+- Open: Google's developer registration is a one-time call the store owner makes (documented in
+  `deploy/RAILWAY.md`); a test Merchant Center account can't register, so the push can't be tried
+  on one. If Merchant Center keeps fetching the feed's address as well, the two product sources
+  overwrite each other; the card and the setup say to remove the fetch. Moving **Send changes**
+  to another Google feed leaves the old feed's rows in Merchant Center, as with Meta.
+- Unconfirmed (no official page states it): Pinterest's numeric error codes per cause and the
+  oldest event it takes; the oldest event TikTok takes (both get the same seven days as Meta);
+  whether Google's Merchant API answers a missing permission with 403 (it's treated as the key,
+  like 401); which of Google's checks only show later as item issues rather than at insert; and
+  when Google made developer registration mandatory.

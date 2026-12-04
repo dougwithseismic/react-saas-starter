@@ -338,12 +338,15 @@ export const storeOrders = pgTable(
     // Its stock is held until then while it's pending.
     reservedUntil: at("reserved_until"),
     // The browser that opened checkout, for a server-side Purchase event
-    // (PRD 103): Meta's fbp and fbc cookies, IP, user agent, page and the
-    // cookie banner's answer, and whether that answer allowed tracking
-    // (orders from before it was kept send no Purchase).
+    // (PRD 103): Meta's fbp and fbc cookies, Pinterest's and TikTok's click
+    // ids (part C2), IP, user agent, page and the cookie banner's answer,
+    // and whether that answer allowed tracking (orders from before it was
+    // kept send no Purchase).
     attribution: jsonb("attribution").$type<{
       fbp: string | null;
       fbc: string | null;
+      epik?: string | null;
+      ttclid?: string | null;
       ip: string | null;
       userAgent: string | null;
       pageUrl: string | null;

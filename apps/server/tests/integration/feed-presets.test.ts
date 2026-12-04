@@ -348,7 +348,7 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
       404,
     );
 
-    // --- Only Meta's feed sends to a catalogue ------------------------------
+    // --- Only Meta's and Google's feeds send their changes ------------------
     assert.equal(
       (
         await call("POST", "/api/admin/store/feeds", {
@@ -358,14 +358,19 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
       ).status,
       400,
     );
-    assert.equal(
-      (
-        await call("PUT", `/api/admin/store/feeds/${googleFeed.id}`, {
-          cookie: admin.cookie,
-          body: { push: true },
-        })
-      ).status,
-      400,
+    // Google's can be switched on (it goes once Google's keys are set).
+    const googlePushes = await ok<Feed>(
+      await call("PUT", `/api/admin/store/feeds/${googleFeed.id}`, {
+        cookie: admin.cookie,
+        body: { push: true },
+      }),
+    );
+    assert.equal(googlePushes.push, true);
+    await ok(
+      await call("PUT", `/api/admin/store/feeds/${googleFeed.id}`, {
+        cookie: admin.cookie,
+        body: { push: false },
+      }),
     );
     const metaFeed = await ok<Feed>(
       await call("POST", "/api/admin/store/feeds", {
@@ -464,14 +469,14 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
       await (await call("GET", pathOf(moved.urls.csv))).text(),
       /^sku_id,/,
     );
-    // Push state on a feed that isn't Meta's (left by an older build) is
+    // Push state on a feed that doesn't send (left by an older build) is
     // never shown, and it can't be sent again.
     await db
       .update(schema.storeFeeds)
       .set({ ...pushState, push: true })
-      .where(eq(schema.storeFeeds.id, googleFeed.id));
+      .where(eq(schema.storeFeeds.id, pinterestFeed.id));
     const { feed: leftover } = await ok<FeedDetail>(
-      await call("GET", `/api/admin/store/feeds/${googleFeed.id}`, {
+      await call("GET", `/api/admin/store/feeds/${pinterestFeed.id}`, {
         cookie: admin.cookie,
       }),
     );
@@ -489,16 +494,16 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
       await call("GET", "/api/admin/store/feeds", { cookie: admin.cookie }),
     );
     assert.equal(
-      listed.feeds.find((each) => each.id === googleFeed.id)?.pushHold,
+      listed.feeds.find((each) => each.id === pinterestFeed.id)?.pushHold,
       null,
     );
     const resumed = await call(
       "POST",
-      `/api/admin/store/feeds/${googleFeed.id}/push`,
+      `/api/admin/store/feeds/${pinterestFeed.id}/push`,
       { cookie: admin.cookie },
     );
     assert.equal(resumed.status, 400);
-    assert.match(await resumed.text(), /Only a Meta feed/);
+    assert.match(await resumed.text(), /Only Meta's and Google's feeds/);
     // Changing anything else keeps the destination.
     const renamed = await ok<Feed>(
       await call("PUT", `/api/admin/store/feeds/${googleFeed.id}`, {

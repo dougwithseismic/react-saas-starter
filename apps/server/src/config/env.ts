@@ -232,6 +232,75 @@ export const environmentSchema = z.object({
       .regex(/^v\d+\.\d+$/, "Use a Graph API version like v27.0")
       .default("v27.0"),
   ),
+  // Pinterest's Conversions API (PRD 103, part C2): with both set, the
+  // store's events go to the ad account from the server, behind the same
+  // consent as Meta's. Unset, nothing goes to Pinterest.
+  PINTEREST_AD_ACCOUNT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^\d{5,30}$/, "Use the ad account id: digits only")
+      .optional(),
+  ),
+  PINTEREST_CONVERSIONS_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(20).optional(),
+  ),
+  // TikTok's Events API (part C2): the pixel's code and an Events API
+  // access token, both from Events Manager. Unset, nothing goes to TikTok.
+  TIKTOK_PIXEL_CODE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(
+        /^[A-Z0-9]{8,40}$/,
+        "Use the pixel code from TikTok Events Manager",
+      )
+      .optional(),
+  ),
+  TIKTOK_EVENTS_ACCESS_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(20).optional(),
+  ),
+  // Google's Merchant API (part C2): with the Merchant Center account, an
+  // API data source and a service account's JSON key (added to the account
+  // as a user), the Google feed marked to push sends its changed rows to
+  // Merchant Center in minutes instead of waiting for the next fetch.
+  GOOGLE_MERCHANT_ACCOUNT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^\d{5,30}$/, "Use the Merchant Center account id: digits only")
+      .optional(),
+  ),
+  GOOGLE_MERCHANT_DATA_SOURCE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^\d{3,30}$/, "Use the API data source's id: digits only")
+      .optional(),
+  ),
+  // The service account's JSON key as it downloads, or base64 of it.
+  GOOGLE_MERCHANT_SERVICE_ACCOUNT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(100).optional(),
+  ),
+  // The data source's feed label (usually the country, like GB) and
+  // language: every product pushed goes under them.
+  GOOGLE_MERCHANT_FEED_LABEL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Z0-9_-]{1,20}$/, "Use the data source's feed label, like GB")
+      .optional(),
+  ),
+  GOOGLE_MERCHANT_LANGUAGE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[a-z]{2}$/, "Use a two-letter language code, like en")
+      .default("en"),
+  ),
   // Bearer token for the read-only affiliate reports (for an agent or a
   // script). The reports refuse every token while it is unset.
   AFFILIATES_READ_TOKEN: z.preprocess(

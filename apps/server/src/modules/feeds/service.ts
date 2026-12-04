@@ -1,12 +1,14 @@
 /*
- * Product feeds (PRD 103, parts A and C1): the feeds admins set up, each for
- * one destination (Meta, Google Merchant Center, Pinterest or TikTok), built
- * from the catalogue on a schedule and kept whole in the database, so the
- * platform's fetch only reads a file. The schedule skips a build when
+ * Product feeds (PRD 103, parts A, C1 and C2): the feeds admins set up, each
+ * for one destination (Meta, Google Merchant Center, Pinterest or TikTok),
+ * built from the catalogue on a schedule and kept whole in the database, so
+ * the platform's fetch only reads a file. The schedule skips a build when
  * nothing it reads has moved; a build that changes nothing writes nothing
  * but the time. With Meta's catalogue id and token set, the one Meta feed
  * marked to push sends its changed rows to the catalogue (items_batch),
- * archives the rows that left, and reads back what Meta made of them. One
+ * archives the rows that left, and reads back what Meta made of them. With
+ * Google's Merchant API set up, the one Google feed marked to push inserts
+ * its changed rows and deletes those that left, a few hundred a run. One
  * replica builds and pushes at a time, under a lease it renews before each
  * feed and each push.
  */
@@ -38,6 +40,7 @@ import {
   feedPath,
   feedProductDetailsSchema,
   feedProductReportSchema,
+  feedPushes,
   feedPushHoldSchema,
   feedRulesSchema,
   storeSettingsDefaults,
@@ -76,11 +79,17 @@ import {
 } from "./build.js";
 import { destinations } from "./destinations.js";
 import {
+  type MerchantApi,
+  type MerchantConfig,
+  productInputOf,
+} from "./google.js";
+import {
   type CatalogBatchStatus,
   type CatalogRequest,
   type MetaGraph,
   MetaGraphError,
 } from "./meta.js";
+import { kindOf } from "./queue.js";
 
 const {
   storeFeeds: feeds,
@@ -142,8 +151,13 @@ const pushChunk = 1000;
 // another replica's, and two replicas never push the same change.
 const leaseName = "feeds:build";
 const leaseMs = 90_000;
-// Minutes before the next push after Meta was busy, one failure after another.
+// Minutes before the next push after the platform was busy, one failure
+// after another.
 const pushBackoffMinutes = [2, 5, 15, 60, 180, 360];
+// Google takes one row a call: this many a run, this many at once. The
+// rest go on the schedule's next runs, two minutes apart.
+const googleRowsPerRun = 300;
+const googleAtOnce = 5;
 // A batch Meta hasn't finished with in a day is given up on.
 const batchMaxAgeMs = 24 * 60 * 60 * 1000;
 // A queued build waits this long for another replica's lease, a few times.
@@ -157,10 +171,13 @@ const active = (mark: string | undefined) =>
   mark !== undefined && !mark.startsWith(archivedPrefix);
 
 const notFound = () => new HTTPException(404, { message: "No such feed" });
-const metaOnly = () =>
+const pushesNot = () =>
   new HTTPException(400, {
-    message: "Only a Meta feed sends to a catalogue: the others are fetched",
+    message:
+      "Only Meta's and Google's feeds send their changes: the others are fetched",
   });
+const platformOf = (destination: FeedDestination) =>
+  destination === "google" ? "Google" : "Meta";
 
 function parsed<S extends z.ZodType>(
   schema: S,
@@ -174,8 +191,9 @@ const destinationOf = (row: Pick<FeedSummary, "destination">) =>
   (feedDestinations as readonly string[]).includes(row.destination)
     ? (row.destination as FeedDestination)
     : "meta";
-/** Only Meta's feed sends to a catalogue; the others are only fetched. */
-const pushing = (row: FeedSummary) => row.push && destinationOf(row) === "meta";
+/** Only Meta's and Google's feeds send changes; the others are only fetched. */
+const pushing = (row: FeedSummary) =>
+  row.push && feedPushes(destinationOf(row));
 const rulesOf = (row: FeedSummary): FeedRules =>
   parsed(feedRulesSchema, row.rules, feedRulesSchema.parse({}));
 const labelsOf = (row: FeedSummary): FeedLabel[] =>
@@ -218,6 +236,11 @@ type Deps = {
   graph?: MetaGraph | null;
   /** Whether the catalogue id is set (and the token): pushes go. */
   catalog?: boolean;
+  /** Google's Merchant API (part C2): a Google feed's pushes go. */
+  merchant?: MerchantApi | null;
+  merchantConfig?: Pick<MerchantConfig, "feedLabel" | "language">;
+  /** Google's variables still unset, by name, for Admin. */
+  merchantMissing?: string[];
   logger?: Pick<Logger, "warn">;
   now?: () => Date;
 };
@@ -231,11 +254,19 @@ export function createFeeds(
     origin,
     graph = null,
     catalog = false,
+    merchant = null,
+    merchantConfig = { feedLabel: null, language: "en" },
+    merchantMissing = [],
     logger,
     now = () => new Date(),
   }: Deps,
 ) {
-  const pushOn = Boolean(catalog && graph);
+  // Whether each destination's pushes can go.
+  const pushOn = { meta: Boolean(catalog && graph), google: Boolean(merchant) };
+  const canPush = (destination: FeedDestination) =>
+    feedPushes(destination) && pushOn[destination];
+  const pushReady = (row: FeedSummary) =>
+    pushing(row) && canPush(destinationOf(row));
 
   async function lastFetches(ids: string[]) {
     if (!ids.length) return new Map<string, Date>();
@@ -263,8 +294,8 @@ export function createFeeds(
   ): Feed {
     const token = reveal ? row.token : "•".repeat(8);
     const destination = destinationOf(row);
-    // Pushing is Meta's alone: another destination's feed has no push state.
-    const meta = destination === "meta";
+    // Only Meta's and Google's feeds push: the others have no push state.
+    const pushes = feedPushes(destination);
     const urls = Object.fromEntries(
       feedDestinationFormats[destination].map((format) => [
         format,
@@ -279,16 +310,16 @@ export function createFeeds(
       titleTemplate: row.titleTemplate,
       descriptionTemplate: row.descriptionTemplate,
       labels: labelsOf(row),
-      push: meta && row.push,
+      push: pushes && row.push,
       urls: { ...urls, hidden: !reveal },
       builtAt: row.builtAt?.toISOString() ?? null,
       rows: row.rowCount,
       held: row.heldCount,
       excluded: row.excludedCount,
-      pushedAt: meta ? (row.pushedAt?.toISOString() ?? null) : null,
-      pushStatus: meta ? row.pushStatus : null,
-      pushHold: meta ? holdOf(row) : null,
-      pushRetryAt: meta ? (row.pushRetryAt?.toISOString() ?? null) : null,
+      pushedAt: pushes ? (row.pushedAt?.toISOString() ?? null) : null,
+      pushStatus: pushes ? row.pushStatus : null,
+      pushHold: pushes ? holdOf(row) : null,
+      pushRetryAt: pushes ? (row.pushRetryAt?.toISOString() ?? null) : null,
       lastFetchedAt: lastFetch?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -552,9 +583,7 @@ export function createFeeds(
       feed.builtAt !== null &&
       at.getTime() - feed.builtAt.getTime() < refreshMs;
     const pushes = (feed: FeedSummary) =>
-      Boolean(
-        lease && pushing(feed) && pushOn && holdOf(feed)?.kind !== "refused",
-      );
+      Boolean(lease && pushReady(feed) && holdOf(feed)?.kind !== "refused");
     const due = rows.filter(
       (feed) =>
         force ||
@@ -596,7 +625,7 @@ export function createFeeds(
       const hash = hashOf(`${xml ?? text}\n${JSON.stringify(built.report)}`);
       // A pushing feed's stamp is kept once its push is done: an admin's
       // build (or a push cut short) leaves it for the schedule.
-      const willPush = pushing(feed) && pushOn;
+      const willPush = pushReady(feed);
       const sourceStamp = willPush ? null : stampOf(stamp, feed);
       // Written only while the feed still has the settings this build read:
       // a build that started before an admin's change never overwrites the
@@ -638,7 +667,13 @@ export function createFeeds(
           .from(feeds)
           .where(unchanged);
         if (!current) continue;
-        if (pushes(feed)) await push(feed, built.rows, at, lease);
+        if (pushes(feed))
+          await (destinationOf(feed) === "google" ? pushGoogle : push)(
+            feed,
+            built.rows,
+            at,
+            lease,
+          );
         await db
           .update(feeds)
           .set({ sourceStamp: stampOf(stamp, feed) })
@@ -794,57 +829,206 @@ export function createFeeds(
         await db.update(feeds).set(progress).where(eq(feeds.id, feed.id));
         throw error;
       }
-      const kind = error instanceof MetaGraphError ? error.kind : "transient";
-      const said =
-        error instanceof MetaGraphError ? error.message : "Couldn't reach Meta";
-      logger?.warn(
-        {
-          feedId: feed.id,
-          errorName: error instanceof Error ? error.name : "Error",
-          kind,
-        },
-        kind === "transient"
-          ? "Meta was busy for the catalogue push; it waits and tries again"
-          : "Meta refused the catalogue push; pushing waits for an admin",
-      );
-      if (kind === "transient") {
-        const failures = feed.pushFailures + 1;
-        const minutes =
-          pushBackoffMinutes[
-            Math.min(failures, pushBackoffMinutes.length) - 1
-          ] ?? 360;
+      await stopped(feed, at, error, progress);
+    }
+  }
+
+  // --- Pushing to Google's Merchant API --------------------------------------
+
+  /**
+   * Sends what changed since the last push, a few hundred rows a run (the
+   * schedule's next runs send the rest): changed rows inserted whole, and
+   * rows that left the feed deleted, as Google's feed leaves stopped
+   * variants out. A row Google refuses is noted and not sent again until
+   * it changes. Waits after Google was busy, stops when it refuses the key
+   * (until an admin sends again), and holds a push that would remove a
+   * large share of the rows until an admin confirms it.
+   */
+  async function pushGoogle(
+    feed: FeedSummary,
+    rows: BuiltRow[],
+    at: Date,
+    lease: Lease,
+  ) {
+    if (!merchant) return;
+    if (holdOf(feed)?.kind === "refused") return;
+    if (feed.pushRetryAt && feed.pushRetryAt > at) return;
+    const [record] = await db
+      .select({ pushedRows: feeds.pushedRows })
+      .from(feeds)
+      .where(eq(feeds.id, feed.id));
+    const before = record?.pushedRows ?? {};
+    const next = rowHashes(rows);
+    const changed = rows.filter(
+      (each) => before[each.id ?? ""] !== next[each.id ?? ""],
+    );
+    const leaving = Object.keys(before).filter((id) => !(id in next));
+    const shown = Object.keys(before).length;
+    const guarded =
+      leaving.length >= feedArchiveGuard.min &&
+      leaving.length > shown * feedArchiveGuard.share &&
+      leaving.length > (feed.pushArchiveOk ?? -1);
+    if (guarded) {
+      const hold: FeedPushHold = {
+        kind: "archive",
+        archive: leaving.length,
+        of: shown,
+      };
+      await db
+        .update(feeds)
+        .set({
+          pushHold: hold,
+          pushStatus: `Held: this would remove ${leaving.length} of the ${plural(shown, "row")} Google has from this feed. Check the feed, then send it from here.`,
+        })
+        .where(eq(feeds.id, feed.id));
+      return;
+    }
+    if (!changed.length && !leaving.length) {
+      if (holdOf(feed))
         await db
           .update(feeds)
-          .set({
-            ...progress,
-            pushFailures: failures,
-            pushRetryAt: new Date(at.getTime() + minutes * 60_000),
-            pushStatus:
-              `Meta is busy (${said}); trying again in ${plural(minutes, "minute")}`.slice(
-                0,
-                500,
-              ),
-          })
+          .set({ pushHold: null, pushArchiveOk: null })
           .where(eq(feeds.id, feed.id));
-        return;
+      return;
+    }
+    const work = [
+      ...changed.map((each) => ({ id: each.id ?? "", row: each })),
+      ...leaving.map((id) => ({ id, row: null })),
+    ];
+    const batch = work.slice(0, googleRowsPerRun);
+    const more = work.length - batch.length;
+    // What Google has been sent so far, row by row.
+    const applied = { ...before };
+    const refused: string[] = [];
+    try {
+      for (let i = 0; i < batch.length; i += googleAtOnce) {
+        // Still this replica's turn, right before anything goes.
+        await renew(lease);
+        const slice = batch.slice(i, i + googleAtOnce);
+        const results = await Promise.allSettled(
+          slice.map((each) =>
+            each.row
+              ? merchant.insert(productInputOf(each.row, merchantConfig))
+              : merchant.remove(each.id),
+          ),
+        );
+        let stop: unknown = null;
+        for (const [index, result] of results.entries()) {
+          const each = slice[index];
+          if (!each) continue;
+          const kind =
+            result.status === "rejected" ? kindOf(result.reason) : null;
+          // The key or Google being busy: nothing more this run.
+          if (kind === "auth" || kind === "transient") {
+            stop ??= result.status === "rejected" ? result.reason : null;
+            continue;
+          }
+          if (result.status === "rejected")
+            refused.push(
+              `${each.id}: ${result.reason instanceof Error ? result.reason.message : "refused"}`,
+            );
+          // Sent, or refused as it is: not sent again until it changes.
+          if (each.row) applied[each.id] = next[each.id] ?? "";
+          else delete applied[each.id];
+        }
+        if (stop) throw stop;
       }
-      const message =
-        kind === "auth" ? `Meta refused the token: ${said}` : said;
-      const hold: FeedPushHold = { kind: "refused", message };
+      const sent = batch.length - refused.length;
+      const status = [
+        `Sent ${plural(sent, "change")} to Google`,
+        refused.length
+          ? `; Google refused ${refused.length}: ${refused.slice(0, 3).join("; ")}${refused.length > 3 ? `; and ${refused.length - 3} more` : ""}`
+          : "",
+        more ? `; the other ${more} go in the next few minutes` : "",
+      ].join("");
+      await db
+        .update(feeds)
+        .set({
+          pushedRows: applied,
+          pushedAt: at,
+          pushFailures: 0,
+          // The rest go on the schedule's next run.
+          pushRetryAt: more ? at : null,
+          pushHold: null,
+          // An agreed removal holds until the last of it has gone.
+          ...(more ? {} : { pushArchiveOk: null }),
+          pushStatus: status.slice(0, 500),
+        })
+        .where(eq(feeds.id, feed.id));
+    } catch (error) {
+      if (error instanceof LeaseLost) {
+        await db
+          .update(feeds)
+          .set({ pushedRows: applied })
+          .where(eq(feeds.id, feed.id));
+        throw error;
+      }
+      await stopped(feed, at, error, { pushedRows: applied });
+    }
+  }
+
+  /**
+   * A push the platform turned down: busy waits and tries again with
+   * backoff; anything else holds the feed until an admin sends again.
+   */
+  async function stopped(
+    feed: FeedSummary,
+    at: Date,
+    error: unknown,
+    progress: Partial<typeof feeds.$inferInsert>,
+  ) {
+    const platform = platformOf(destinationOf(feed));
+    const kind = kindOf(error);
+    const said =
+      error instanceof Error && "kind" in error
+        ? error.message
+        : `Couldn't reach ${platform}`;
+    logger?.warn(
+      {
+        feedId: feed.id,
+        errorName: error instanceof Error ? error.name : "Error",
+        kind,
+      },
+      kind === "transient"
+        ? `${platform} was busy for the feed's push; it waits and tries again`
+        : `${platform} refused the feed's push; pushing waits for an admin`,
+    );
+    if (kind === "transient") {
+      const failures = feed.pushFailures + 1;
+      const minutes =
+        pushBackoffMinutes[Math.min(failures, pushBackoffMinutes.length) - 1] ??
+        360;
       await db
         .update(feeds)
         .set({
           ...progress,
-          pushHold: hold,
-          pushRetryAt: null,
+          pushFailures: failures,
+          pushRetryAt: new Date(at.getTime() + minutes * 60_000),
           pushStatus:
-            `Stopped: Meta refused the changes (${message}). Fix it, then send again from here.`.slice(
+            `${platform} is busy (${said}); trying again in ${plural(minutes, "minute")}`.slice(
               0,
               500,
             ),
         })
         .where(eq(feeds.id, feed.id));
+      return;
     }
+    const message =
+      kind === "auth" ? `${platform} refused the token: ${said}` : said;
+    const hold: FeedPushHold = { kind: "refused", message };
+    await db
+      .update(feeds)
+      .set({
+        ...progress,
+        pushHold: hold,
+        pushRetryAt: null,
+        pushStatus:
+          `Stopped: ${platform} refused the changes (${message}). Fix it, then send again from here.`.slice(
+            0,
+            500,
+          ),
+      })
+      .where(eq(feeds.id, feed.id));
   }
 
   /**
@@ -852,7 +1036,7 @@ export function createFeeds(
    * each, so the feed says how many changes Meta took and which it refused.
    */
   async function pollBatches(lease: Lease) {
-    if (!graph || !pushOn) return;
+    if (!graph || !pushOn.meta) return;
     const waiting = await db
       .select({ id: feeds.id, pushBatches: feeds.pushBatches })
       .from(feeds)
@@ -999,7 +1183,10 @@ export function createFeeds(
   }
 
   return {
+    /** Whether each destination's pushes can go. */
     pushAvailable: pushOn,
+    /** Google's Merchant API: set up, or which variables are missing. */
+    merchant: { connected: pushOn.google, missing: merchantMissing },
 
     async list(options: { reveal?: boolean } = {}): Promise<Feed[]> {
       const rows = await db
@@ -1062,12 +1249,12 @@ export function createFeeds(
     },
 
     /**
-     * A new feed, built at once. It never sends to Meta's catalogue on its
-     * own: an admin switches that on, on the feed's page.
+     * A new feed, built at once. It never sends its changes on its own: an
+     * admin switches that on, on the feed's page.
      */
     async create(actorId: string, input: FeedInput): Promise<Feed> {
       const data = feedInputSchema.parse(input);
-      if (data.push && data.destination !== "meta") throw metaOnly();
+      if (data.push && !feedPushes(data.destination)) throw pushesNot();
       const [{ count = 0 } = {}] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(feeds);
@@ -1077,7 +1264,12 @@ export function createFeeds(
         });
       const id = randomUUID();
       await db.transaction(async (tx) => {
-        if (data.push) await tx.update(feeds).set({ push: false });
+        // One feed per destination sends.
+        if (data.push)
+          await tx
+            .update(feeds)
+            .set({ push: false })
+            .where(eq(feeds.destination, data.destination));
         await tx.insert(feeds).values({
           id,
           name: data.name,
@@ -1093,7 +1285,7 @@ export function createFeeds(
         });
       });
       await buildNow(id);
-      if (data.push && pushOn) void queue();
+      if (data.push && canPush(data.destination)) void queue();
       return one(id);
     },
 
@@ -1114,25 +1306,30 @@ export function createFeeds(
       };
       const data = feedInputSchema.parse({ ...current, ...input });
       const moves = data.destination !== current.destination;
-      // What a sending feed sent stays in Meta's catalogue: an admin
+      // What a sending feed sent stays with the platform: an admin
       // switches sending off, knowingly, before the feed goes elsewhere.
       if (moves && current.push)
         throw new HTTPException(409, {
-          message:
-            "Switch sending off first: this feed sends changes to Meta's catalogue",
+          message: `Switch sending off first: this feed sends its changes to ${platformOf(current.destination)}`,
         });
-      if (data.destination !== "meta" && data.push) throw metaOnly();
-      const leavesMeta = moves && current.destination === "meta";
+      if (!feedPushes(data.destination) && data.push) throw pushesNot();
+      const leavesPusher = moves && feedPushes(current.destination);
       const startsPushing = data.push && !before.push;
       await db.transaction(async (tx) => {
-        if (startsPushing) await tx.update(feeds).set({ push: false });
+        // One feed per destination sends.
+        if (startsPushing)
+          await tx
+            .update(feeds)
+            .set({ push: false })
+            .where(eq(feeds.destination, data.destination));
         await tx
           .update(feeds)
           .set({
             ...data,
             // A feed newly pushing starts from nothing sent, and nothing
-            // left over from before; a feed leaving Meta keeps none of it.
-            ...(startsPushing || leavesMeta
+            // left over from before; a feed leaving a pushing destination
+            // keeps none of it.
+            ...(startsPushing || leavesPusher
               ? {
                   pushedRows: {},
                   pushHold: null,
@@ -1142,14 +1339,14 @@ export function createFeeds(
                   pushBatches: [],
                 }
               : {}),
-            ...(leavesMeta ? { pushedAt: null, pushStatus: null } : {}),
+            ...(leavesPusher ? { pushedAt: null, pushStatus: null } : {}),
             updatedBy: actorId,
             updatedAt: now(),
           })
           .where(eq(feeds.id, id));
       });
       await buildNow(id);
-      if (data.push && pushOn) void queue();
+      if (data.push && canPush(data.destination)) void queue();
       return one(id);
     },
 
@@ -1170,13 +1367,13 @@ export function createFeeds(
     },
 
     /**
-     * Sends again after a hold: Meta's refusal fixed, or the large archive
-     * checked and agreed to (that many, for the next push). The schedule's
-     * build sends it straight away.
+     * Sends again after a hold: the platform's refusal fixed, or the large
+     * archive (or removal) checked and agreed to (that many, for the next
+     * push). The schedule's build sends it straight away.
      */
     async resumePush(id: string): Promise<Feed> {
       const found = await row(id);
-      if (destinationOf(found) !== "meta") throw metaOnly();
+      if (!feedPushes(destinationOf(found))) throw pushesNot();
       const hold = holdOf(found);
       if (!hold)
         throw new HTTPException(409, {
@@ -1193,11 +1390,11 @@ export function createFeeds(
           sourceStamp: null,
           pushStatus:
             hold.kind === "archive"
-              ? `Sending, with the ${plural(hold.archive, "archive")} you agreed to`
+              ? `Sending, with the ${plural(hold.archive, destinationOf(found) === "google" ? "removal" : "archive")} you agreed to`
               : "Sending again",
         })
         .where(eq(feeds.id, id));
-      if (pushOn) void queue();
+      if (pushReady(found)) void queue();
       return one(id);
     },
 

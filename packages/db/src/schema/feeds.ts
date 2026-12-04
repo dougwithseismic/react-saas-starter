@@ -126,13 +126,18 @@ export const storeFeedCategories = pgTable("store_feed_categories", {
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
-// Conversions API events waiting to go to Meta, sent, or given up on. One
-// per event name and id, so a retried webhook queues its Purchase once. The
+// Server events waiting to go to an ad platform, sent, or given up on:
+// Meta's Conversions API (part A), and Pinterest's Conversions API and
+// TikTok's Events API (part C2), by `platform`. One per platform, event
+// name and id, so a retried webhook queues its Purchase once. The event
+// name is Meta's (Purchase, ...) whatever the platform calls it. The
 // visitor's details go once it's sent.
 export const metaEvents = pgTable(
   "meta_events",
   {
     id: text("id").primaryKey(),
+    // meta, pinterest or tiktok.
+    platform: text("platform").notNull().default("meta"),
     eventName: text("event_name").notNull(),
     eventId: text("event_id").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
@@ -149,15 +154,17 @@ export const metaEvents = pgTable(
     sentAt: at("sent_at"),
   },
   (t) => [
-    uniqueIndex("meta_events_event_idx").on(t.eventName, t.eventId),
-    index("meta_events_due_idx").on(t.status, t.nextAttemptAt),
+    uniqueIndex("meta_events_event_idx").on(t.platform, t.eventName, t.eventId),
+    index("meta_events_due_idx").on(t.platform, t.status, t.nextAttemptAt),
     index("meta_events_created_idx").on(t.createdAt),
     index("meta_events_order_idx").on(t.orderId),
   ],
 );
 
-// Meta's event settings: the test-event code, and Limited Data Use. Plus a
-// pause: when Meta refuses the token, nothing is sent (and nothing lost)
+// Each platform's event settings, by its name as the id (meta, pinterest,
+// tiktok): the test-event code ("test" for Pinterest's test mode), and
+// Limited Data Use (Meta's row; it stands for the store). Plus a pause:
+// when a platform refuses the token, nothing is sent (and nothing lost)
 // until it's fixed or the pause runs out. The pause belongs to the token it
 // was refused with, by a short hash, so a new token sends at once.
 export const metaSettings = pgTable("meta_settings", {

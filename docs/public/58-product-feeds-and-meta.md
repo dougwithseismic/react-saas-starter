@@ -1,11 +1,11 @@
 ---
 title: Product feeds for Meta, Google, Pinterest and TikTok
-summary: Put your store in Meta's catalogue for Facebook and Instagram ads, Google Merchant Center for Shopping ads, and Pinterest's and TikTok's catalogues with a product feed each, and send Meta the pixel and Conversions API events that match its rows, so catalogue ads, retargeting and return on ad spend work.
+summary: Put your store in Meta's catalogue for Facebook and Instagram ads, Google Merchant Center for Shopping ads, and Pinterest's and TikTok's catalogues with a product feed each, send Meta, Pinterest and TikTok the events that match their rows, and send Meta and Google your changes within minutes, so catalogue ads, retargeting and return on ad spend work.
 section: Growth
 updated: 2026-12-04
 ---
 
-Admin → Store → Feeds makes product feeds for Meta's catalogue, Google Merchant Center, Pinterest and TikTok: every product on sale, one row per size and colour, at a private address the platform fetches on a schedule. You paste the address in; there's nothing to connect and no keys to add. For Meta, the same page connects Meta's pixel and the Conversions API, which send what shoppers do with the same ids as the feed. That match is what lets Meta show the right product in an ad, retarget the people who looked at it and count the sales it brought.
+Admin → Store → Feeds makes product feeds for Meta's catalogue, Google Merchant Center, Pinterest and TikTok: every product on sale, one row per size and colour, at a private address the platform fetches on a schedule. You paste the address in; there's nothing to connect and no keys to add. With a platform's keys on the server, the same page connects Meta's pixel and Conversions API, Pinterest's Conversions API and TikTok's Events API, which send what shoppers do with the same ids as the feed. That match is what lets each platform show the right product in an ad, retarget the people who looked at it and count the sales it brought. Meta's and Google's feeds can also send each change straight away instead of waiting for the next fetch.
 
 ::video{demo="product-feeds" title="Product feeds for Meta"}
 
@@ -66,7 +66,7 @@ The **Google categories** card sets a Google product category on each category, 
 
 ## Send changes to Meta
 
-This is for Meta feeds only: Google, Pinterest and TikTok fetch the address on their schedule. A feed that sends changes keeps its platform until you switch sending off, since what it sent stays in Meta's catalogue. Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are archived in the catalogue, not deleted, so they keep their history and come back as they were. One feed at a time sends changes, and a new feed never does until you switch it on.
+This is for Meta feeds (Google's is below; Pinterest and TikTok fetch the address on their schedule). A feed that sends changes keeps its platform until you switch sending off, since what it sent stays in Meta's catalogue. Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are archived in the catalogue, not deleted, so they keep their history and come back as they were. One feed at a time sends changes, and a new feed never does until you switch it on.
 
 The card shows how the last send went, once Meta has worked through it: how many changes it took, and any rows it refused, with its reason. Sending stops and waits for you when:
 
@@ -76,6 +76,12 @@ The card shows how the last send went, once Meta has worked through it: how many
 When Meta is busy, the card says when it tries again. Meanwhile the address keeps working, so Meta's scheduled fetch still gets the current feed.
 
 If you move **Send changes** to another feed, the first feed's products stay in the catalogue as they were last sent; remove them in Commerce Manager if the new feed doesn't include them.
+
+## Send changes to Google
+
+Merchant Center fetches a Google feed's address once a day. With Google's Merchant API connected (see Connect the other platforms below), switch on **Send changes to Google** on the Google feed and each changed row reaches Merchant Center within minutes, through a product source of its own; rows that leave the feed are removed. A large catalogue goes over a few minutes, 300 rows at a time. Once it has sent, remove the product source that fetches the address in Merchant Center: products from both with the same id, feed label and language overwrite each other. One Google feed at a time sends changes.
+
+The card shows how the last send went, with any rows Google refused and why; a refused row isn't sent again until it changes. Sending stops and waits for you when Google refuses the service account (the card shows what Google said: fix it and press **Send again**) or a send would remove more than a fifth of the rows Google has, and at least ten (fix the feed, or press **Remove and send**).
 
 ## The pixel and the Conversions API
 
@@ -90,7 +96,9 @@ With Meta connected, the site sends four events, each from the browser's pixel a
 
 Their product ids are the feed's ids, with the prices and quantities the server works out from its own records, never what the browser says. **Purchase is sent only when Stripe confirms the payment**, never from the browser alone; the thank-you page's pixel sends the server's event once the order is paid.
 
-**Meta needs a visitor's yes.** Set the [cookie banner](/docs/cookie-banner) to ask for consent (opt-in): nothing goes to Meta for a visitor until they say yes, no pixel loads and the server sends nothing, Purchase included. With the banner off, or only showing a notice, nobody has said yes, so Meta stays off for everyone; the Events page says so. With the banner asking only where the law expects it, visitors it doesn't ask count as a yes. The pixel runs on your site, the cart and checkout, never in the app or the admin, and never for your own staff, someone acting as another account or a preview link. If a visitor takes back their yes, Meta's cookies are deleted and the page reloads without the pixel. Server events go even when an ad blocker stops the pixel, which is what the Conversions API is for.
+**Meta needs a visitor's yes.** Set the [cookie banner](/docs/cookie-banner) to ask for consent (opt-in): nothing goes to Meta for a visitor until they say yes, no pixel loads and the server sends nothing, Purchase included. With the banner off, or only showing a notice, nobody has said yes, so Meta stays off for everyone; the Events page says so. With the banner asking only where the law expects it, visitors it doesn't ask count as a yes. The pixel runs on your site, the cart and checkout, never in the app or the admin, and never for your own staff, someone acting as another account or a preview link. If a visitor takes back their yes, the ad platforms' cookies are deleted and the page reloads without the pixel. Server events go even when an ad blocker stops the pixel, which is what the Conversions API is for.
+
+**Pinterest and TikTok** get the same four events from the server, with the same ids and the same consent, once their keys are set. There's no Pinterest or TikTok tag in the browser: after a visitor's yes, the click id their ad adds to the address is kept in a cookie of your own and sent with the events, so the platform can tell which ad brought the visitor. Limited Data Use applies to them too. If one refuses its token, sending to it pauses with every event kept, and the others carry on.
 
 The server sends what Meta uses to match a visitor to an account: a hashed visitor id, their IP address and browser, Meta's click id and cookie, and for Purchase the buyer's email, phone and country, hashed. They're deleted once the event is sent or given up on. Events Meta can't take right now are tried again over the next 8 hours or so; the Events page shows any that failed and why. If Meta refuses the access token (it expired, or lost a permission), sending pauses with every event kept: the Events page says what Meta said. A new token on the server sends straight away; after fixing the token's permissions in Meta, press **Try again now**.
 
@@ -102,7 +110,8 @@ If your site has its own Content Security Policy in [Headers and files](/docs/he
 
 - **Test event code**: paste the code from Events Manager → Test events, and new events show there as they arrive. They still count as real events, so take it off when you're done.
 - **Limited Data Use**: asks Meta to limit how it uses events, by the visitor's location, for US state privacy laws such as California's. It's on until you switch it off.
-- **Recent events**: the last 50, with what happened to each.
+- **Pinterest** and **TikTok**: whether each one's server events are on, with their counts, or the settings they still need. Pinterest's **Test mode** checks each event without recording it; TikTok's **test event code** comes from its Events Manager → your pixel → Test events. Take both off when you're done.
+- **Recent events**: the last 50 across the platforms, with where each went and what happened to it.
 
 ## Connect Meta
 
@@ -123,6 +132,18 @@ Then, in Meta:
 
 Until they're set, the pixel and server events stay off and nothing is sent; the Feeds page says what's missing. The token never reaches the browser or the admin.
 
+## Connect the other platforms
+
+Each is optional and works on its own:
+
+| Setting | Where it comes from | Turns on |
+| --- | --- | --- |
+| `PINTEREST_AD_ACCOUNT_ID`, `PINTEREST_CONVERSIONS_TOKEN` | Pinterest Ads Manager: the ad account's id is in its address; Conversions → Conversions API makes the token | Pinterest's server events |
+| `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` | TikTok Events Manager → your pixel → Settings | TikTok's server events |
+| `GOOGLE_MERCHANT_ACCOUNT_ID`, `GOOGLE_MERCHANT_DATA_SOURCE_ID`, `GOOGLE_MERCHANT_SERVICE_ACCOUNT`, `GOOGLE_MERCHANT_FEED_LABEL`, `GOOGLE_MERCHANT_LANGUAGE` | Merchant Center and a Google Cloud service account | Sending changes to Google |
+
+Google takes a one-time setup: enable the Merchant API in a Google Cloud project, give a service account access to Merchant Center, register the project with your Merchant Center account, and add a product source **Using API**. [Deploy to Railway](/docs/deploy-to-railway) walks through it.
+
 ## Return on ad spend
 
 **Admin → Analytics → Ads** puts what you spent on Meta ads beside what Stripe actually took from the people those ads sent, and divides one by the other: return on ad spend, in total, each day, and for each campaign and ad. Meta's own reported purchases are shown beside it for comparison. Meta counts sales it models but can't see, so its number usually reads higher.
@@ -142,6 +163,6 @@ Visits from Meta are counted from the day this was added, only for visitors anal
 
 ## Agents
 
-Connected agents can read a feed's health with `feed_health`, whether events are flowing with `events_status`, and return on ad spend with `ad_returns`. `feed_health` also counts feeds, rows and held-back products for each platform. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed for a platform and `update_feed_rules` changes its platform, rules, templates and labels; switching on **Send changes to Meta**, and sending again after it stopped, stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
+Connected agents can read a feed's health with `feed_health`, whether events are flowing with `events_status`, and return on ad spend with `ad_returns`. `feed_health` also counts feeds, rows and held-back products for each platform. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed for a platform and `update_feed_rules` changes its platform, rules, templates and labels; switching on **Send changes**, and sending again after it stopped, stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
 
-Every change to a feed, a product's or category's feed details and the Meta settings, and each send again, is in the audit log.
+Every change to a feed, a product's or category's feed details and each platform's event settings, and each send again, is in the audit log.

@@ -1,18 +1,27 @@
 /*
- * Meta's pixel and Conversions API events (PRD 103, part A). The browser
- * says what it saw (a product, an add to the cart, checkout opening); the
- * server works out the ids, prices and contents from its own records, queues
- * the server's copy and answers with the pixel's, both under one event id so
- * Meta counts it once. Purchase comes only from Stripe's webhook, once per
- * order. Nothing is sent for a visitor who hasn't said yes to the opt-in
- * cookie banner, a bot, or the site's own staff, and nothing at all until
- * Meta's ids are set. Events are queued and sent in the background with
- * backoff: Meta being down never slows a page or a checkout, and a token
- * Meta refuses pauses the queue (keeping every event) instead of failing it.
+ * The ad platforms' events (PRD 103, parts A and C2): Meta's pixel, and
+ * server events to Meta's Conversions API, Pinterest's Conversions API and
+ * TikTok's Events API. The browser says what it saw (a product, an add to
+ * the cart, checkout opening); the server works out the ids, prices and
+ * contents from its own records, queues each connected platform's copy and
+ * answers with the pixel's, all under one event id so Meta counts it once.
+ * Purchase comes only from Stripe's webhook, once per order. Nothing is
+ * sent for a visitor who hasn't said yes to the opt-in cookie banner, a
+ * bot, or the site's own staff, and nothing to a platform until its keys
+ * are set. Events are queued and sent in the background (queue.ts): a
+ * platform being down never slows a page or a checkout, and a token one
+ * refuses pauses that platform alone, keeping every event.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
+  type AdPlatform,
+  adPlatformLabels,
+  adPlatforms,
   type ConsentMode,
+  type EventPlatform,
+  type EventPlatformSettingsInput,
+  type EventPlatformStatus,
+  eventPlatforms,
   feedItemId,
   type MetaCustomData,
   type MetaEventName,
@@ -37,7 +46,6 @@ import {
   eq,
   inArray,
   lt,
-  lte,
   or,
   schema,
   sql,
@@ -52,10 +60,30 @@ import { majorUnits } from "./build.js";
 import {
   type MetaConfig,
   type MetaGraph,
-  MetaGraphError,
   type MetaServerEvent,
   missingMetaSettings,
 } from "./meta.js";
+import {
+  countryCode,
+  hashEmail,
+  hashPhone,
+  type Person,
+  type ServerEvent,
+  sha256,
+} from "./person.js";
+import {
+  missingPinterestSettings,
+  type PinterestConfig,
+  pinterestEvent,
+} from "./pinterest.js";
+import { createEventQueue, type EventSender } from "./queue.js";
+import {
+  missingTiktokSettings,
+  type TiktokConfig,
+  tiktokEvent,
+} from "./tiktok.js";
+
+export { hashEmail, hashPhone, sha256 };
 
 const {
   metaEvents: events,
@@ -79,31 +107,17 @@ export type MetaVisitor = {
   userAgent: string | null;
   fbp: string | null;
   fbc: string | null;
+  /** Pinterest's and TikTok's click ids, kept from the landing page. */
+  epik?: string | null;
+  ttclid?: string | null;
   visitorId: string | null;
   email: string | null;
 };
 
-// Minutes to wait after each failed try; the last try gives up.
-const backoffMinutes = [1, 5, 30, 120, 360];
-const maxAttempts = backoffMinutes.length + 1;
 // Meta refuses a whole request holding an event older than this.
 const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
 const keepDays = 30;
-const batchSize = 500;
 const shown = 50;
-// How long a token Meta refused stops sending, unless it changes first.
-const pauseMs = 6 * 60 * 60 * 1000;
-
-export const sha256 = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
-
-/** Meta's normalised, hashed email: trimmed and lower case. */
-export const hashEmail = (email: string) => sha256(email.trim().toLowerCase());
-/** Meta's normalised, hashed phone: digits only, with the country code. */
-export function hashPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
-  return digits.length >= 7 ? sha256(digits) : null;
-}
 
 /** The page's address, only when it's on the site itself; null otherwise. */
 export function sitePage(pageUrl: string | null | undefined, origin?: string) {
@@ -124,28 +138,45 @@ export function fbcFrom(pageUrl: string | null, at: Date) {
 }
 
 /** Meta's user_data: hashed where Meta asks, plain where it says not to. */
-export function userData(input: {
-  email?: string | null;
-  phone?: string | null;
-  country?: string | null;
-  visitorId?: string | null;
-  ip?: string | null;
-  userAgent?: string | null;
-  fbp?: string | null;
-  fbc?: string | null;
-}) {
+export function userData(input: Person) {
   const data: Record<string, unknown> = {};
   if (input.email) data.em = [hashEmail(input.email)];
   const phone = input.phone ? hashPhone(input.phone) : null;
   if (phone) data.ph = [phone];
-  if (input.country && /^[A-Za-z]{2}$/.test(input.country))
-    data.country = [sha256(input.country.toLowerCase())];
+  const country = countryCode(input.country);
+  if (country) data.country = [sha256(country)];
   if (input.visitorId) data.external_id = [sha256(input.visitorId)];
   if (input.ip) data.client_ip_address = input.ip;
   if (input.userAgent) data.client_user_agent = input.userAgent.slice(0, 500);
   if (input.fbp) data.fbp = input.fbp.slice(0, 200);
   if (input.fbc) data.fbc = input.fbc.slice(0, 600);
   return data;
+}
+
+/** The event as Meta's Conversions API takes it. */
+export function metaEvent(
+  event: ServerEvent,
+  { limitedDataUse }: { limitedDataUse: boolean },
+): MetaServerEvent {
+  return {
+    event_name: event.name,
+    event_id: event.eventId,
+    event_time: event.time,
+    action_source: "website",
+    ...(event.page ? { event_source_url: event.page } : {}),
+    user_data: userData({
+      ...event.person,
+      fbc: event.person.fbc ?? fbcFrom(event.page, new Date(event.time * 1000)),
+    }),
+    custom_data: event.data as Record<string, unknown>,
+    ...(limitedDataUse
+      ? {
+          data_processing_options: ["LDU"],
+          data_processing_options_country: 0,
+          data_processing_options_state: 0,
+        }
+      : { data_processing_options: [] }),
+  };
 }
 
 /**
@@ -178,8 +209,58 @@ export function orderContentsOf(
   };
 }
 
+/** Pinterest's and TikTok's senders and keys; each off while its keys are unset. */
+export type EventPlatformSetup = Record<
+  EventPlatform,
+  {
+    sender: EventSender | null;
+    /** The token, by its hash only: what a pause belongs to. */
+    token: string | null;
+    missing: string[];
+  }
+>;
+
+/** The platforms beyond Meta, from their configs and senders. */
+export function eventPlatformSetup(
+  pinterest: { config: PinterestConfig; sender: EventSender | null },
+  tiktok: { config: TiktokConfig; sender: EventSender | null },
+): EventPlatformSetup {
+  return {
+    pinterest: {
+      sender: pinterest.sender,
+      token: pinterest.config.token,
+      missing: missingPinterestSettings(pinterest.config),
+    },
+    tiktok: {
+      sender: tiktok.sender,
+      token: tiktok.config.token,
+      missing: missingTiktokSettings(tiktok.config),
+    },
+  };
+}
+
+const offPlatforms: EventPlatformSetup = {
+  pinterest: { sender: null, token: null, missing: [] },
+  tiktok: { sender: null, token: null, missing: [] },
+};
+
+// Each platform's copy of an event.
+const payloadFor: Record<
+  AdPlatform,
+  (
+    event: ServerEvent,
+    options: { limitedDataUse: boolean; origin?: string },
+  ) => Record<string, unknown>
+> = {
+  meta: metaEvent,
+  pinterest: pinterestEvent,
+  tiktok: tiktokEvent,
+};
+
 type Deps = {
   graph?: MetaGraph | null;
+  /** Pinterest and TikTok (PRD 103, part C2); off unless given. */
+  platforms?: EventPlatformSetup;
   logger?: Pick<Logger, "warn">;
   now?: () => Date;
   /** The cookie banner's mode; read from the site's settings by default. */
@@ -193,6 +274,7 @@ export function createMetaEvents(
   config: MetaConfig,
   {
     graph = null,
+    platforms = offPlatforms,
     logger,
     now = () => new Date(),
     consentMode = () => savedConsentMode(db),
@@ -201,13 +283,57 @@ export function createMetaEvents(
   const pixelOn = Boolean(config.datasetId);
   const eventsOn = Boolean(config.datasetId && config.accessToken && graph);
   const catalogOn = Boolean(config.catalogId && config.accessToken && graph);
-  // The token a pause belongs to, by a short hash: a new one sends at once.
-  const tokenTag = config.accessToken
-    ? sha256(config.accessToken).slice(0, 16)
-    : null;
 
-  async function settings(within: Database | BillingTransaction = db) {
-    const [row] = await within
+  // One queue per platform, sharing the table under the platform's name.
+  const metaSender: EventSender | null =
+    eventsOn && graph
+      ? {
+          batchSize: 500,
+          maxAgeMs,
+          async send(payloads, testCode) {
+            await graph.sendEvents({
+              events: payloads as MetaServerEvent[],
+              ...(testCode ? { testEventCode: testCode } : {}),
+            });
+            return undefined;
+          },
+        }
+      : null;
+  const queues = {
+    meta: createEventQueue(db, {
+      platform: "meta",
+      label: "Meta",
+      sender: metaSender,
+      token: config.accessToken,
+      logger,
+      now,
+    }),
+    ...(Object.fromEntries(
+      eventPlatforms.map((platform) => [
+        platform,
+        createEventQueue(db, {
+          platform,
+          label: adPlatformLabels[platform],
+          sender: platforms[platform].sender,
+          token: platforms[platform].token,
+          logger,
+          now,
+        }),
+      ]),
+    ) as Record<EventPlatform, ReturnType<typeof createEventQueue>>),
+  };
+  const sending = adPlatforms.filter((platform) => queues[platform].on);
+
+  async function savedRows(within: Database | BillingTransaction = db) {
+    const rows = await within
+      .select()
+      .from(settingsTable)
+      .where(inArray(settingsTable.id, [...adPlatforms]));
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  async function settings() {
+    const [row] = await db
       .select()
       .from(settingsTable)
       .where(eq(settingsTable.id, "meta"));
@@ -217,26 +343,11 @@ export function createMetaEvents(
     };
   }
 
-  /** Meta refused this token: until when, and what it said. */
-  async function paused() {
-    const [row] = await db
-      .select({
-        until: settingsTable.pausedUntil,
-        reason: settingsTable.pauseReason,
-        token: settingsTable.pausedToken,
-      })
-      .from(settingsTable)
-      .where(eq(settingsTable.id, "meta"));
-    if (!row?.until || row.until <= now() || row.token !== tokenTag)
-      return null;
-    return { until: row.until, reason: row.reason ?? "" };
-  }
-
   async function status(): Promise<MetaStatus> {
     const [saved, mode, pause] = await Promise.all([
       settings(),
       consentMode(),
-      paused(),
+      queues.meta.paused(),
     ]);
     return {
       pixel: pixelOn,
@@ -252,38 +363,44 @@ export function createMetaEvents(
     };
   }
 
-  /** The server's copy of an event, queued once per name and id. */
+  /**
+   * Each connected platform's copy of an event, queued once per platform,
+   * name and id. Read and written where the event is: inside a webhook's
+   * transaction for Purchase. Returns the platforms it was new to.
+   */
   async function enqueue(
     within: Database | BillingTransaction,
-    event: Omit<MetaServerEvent, "action_source" | "data_processing_options">,
+    event: ServerEvent,
     orderId: string | null = null,
   ) {
-    // Read where the event is written: inside a webhook's transaction.
-    const saved = await settings(within);
-    const payload: MetaServerEvent = {
-      ...event,
-      action_source: "website",
-      ...(saved.limitedDataUse
-        ? {
-            data_processing_options: ["LDU"],
-            data_processing_options_country: 0,
-            data_processing_options_state: 0,
-          }
-        : { data_processing_options: [] }),
-    };
-    const added = await within
+    if (!sending.length) return [];
+    const saved = await savedRows(within);
+    // Meta's Limited Data Use stands for the store, on every platform.
+    const limited = saved.get("meta")?.limitedDataUse ?? true;
+    const rows = await within
       .insert(events)
-      .values({
-        id: randomUUID(),
-        eventName: event.event_name,
-        eventId: event.event_id,
-        payload,
-        testCode: saved.testEventCode || null,
-        orderId,
-      })
+      .values(
+        sending.map((platform) => ({
+          id: randomUUID(),
+          platform,
+          eventName: event.name,
+          eventId: event.eventId,
+          payload: payloadFor[platform](event, {
+            limitedDataUse: limited,
+            origin: config.appOrigin,
+          }),
+          testCode: saved.get(platform)?.testEventCode || null,
+          orderId,
+        })),
+      )
       .onConflictDoNothing()
-      .returning({ id: events.id });
-    return added.length > 0;
+      .returning({ platform: events.platform });
+    return rows.map((row) => row.platform as AdPlatform);
+  }
+
+  /** Sends what's due on every connected platform. */
+  async function kick(only: readonly AdPlatform[] = sending) {
+    await Promise.all(only.map((platform) => queues[platform].kick()));
   }
 
   function serverCopy(
@@ -292,24 +409,24 @@ export function createMetaEvents(
     data: MetaCustomData,
     visitor: MetaVisitor,
     pageUrl: string,
-  ) {
-    const at = now();
+  ): ServerEvent {
     // Only a page on the site itself: anything else is left out.
-    const page = sitePage(pageUrl, config.appOrigin);
     return {
-      event_name: name,
-      event_id: eventId,
-      event_time: Math.floor(at.getTime() / 1000),
-      ...(page ? { event_source_url: page } : {}),
-      user_data: userData({
+      name,
+      eventId,
+      time: Math.floor(now().getTime() / 1000),
+      page: sitePage(pageUrl, config.appOrigin),
+      data,
+      person: {
         email: visitor.email,
         visitorId: visitor.visitorId,
         ip: visitor.ip,
         userAgent: visitor.userAgent,
         fbp: visitor.fbp,
-        fbc: visitor.fbc ?? fbcFrom(page, at),
-      }),
-      custom_data: data as Record<string, unknown>,
+        fbc: visitor.fbc,
+        epik: visitor.epik ?? null,
+        ttclid: visitor.ttclid ?? null,
+      },
     };
   }
 
@@ -420,192 +537,23 @@ export function createMetaEvents(
     return orderContentsOf(items, order);
   }
 
-  // --- Delivery ---------------------------------------------------------
-
-  let running: Promise<void> | null = null;
-  let again = false;
-
-  /** Sends what's due, one run at a time; a call during a run runs again. */
-  function kick() {
-    if (!eventsOn) return Promise.resolve();
-    if (running) {
-      again = true;
-      return running;
-    }
-    running = (async () => {
-      do {
-        again = false;
-        await deliver().catch((error: unknown) => {
-          logger?.warn(
-            { errorName: error instanceof Error ? error.name : "Error" },
-            "Sending Meta events failed; the next run retries",
-          );
-        });
-      } while (again);
-    })().finally(() => {
-      running = null;
-    });
-    return running;
-  }
-
-  type Claimed = typeof events.$inferSelect;
-
-  // Sent or given up on: the visitor's details aren't kept.
-  const scrubbed = (payload: Record<string, unknown>) => {
-    const { user_data: _, ...kept } = payload;
-    return kept;
-  };
-
-  /**
-   * Meta refused the token: nothing more goes until it changes, an admin
-   * says try again, or the pause runs out. The events wait, untouched.
-   */
-  async function pause(error: MetaGraphError, rows: Claimed[]) {
-    const until = new Date(now().getTime() + pauseMs);
-    const values = {
-      pausedUntil: until,
-      pauseReason: error.message.slice(0, 300),
-      pausedToken: tokenTag,
+  /** Pinterest's or TikTok's status, with its counts. */
+  async function platformStatus(
+    platform: EventPlatform,
+    saved: Map<string, typeof settingsTable.$inferSelect>,
+    counts: { platform: string; status: string; count: number }[],
+  ): Promise<EventPlatformStatus> {
+    const pause = await queues[platform].paused();
+    return {
+      platform,
+      connected: queues[platform].on,
+      missing: platforms[platform].missing,
+      testEventCode: saved.get(platform)?.testEventCode ?? "",
+      paused: pause
+        ? { until: pause.until.toISOString(), reason: pause.reason }
+        : null,
+      counts: countsOf(counts, platform),
     };
-    await db
-      .insert(settingsTable)
-      .values({ id: "meta", ...values })
-      .onConflictDoUpdate({ target: settingsTable.id, set: values });
-    // Not an attempt: they go as soon as the pause is over.
-    if (rows.length)
-      await db
-        .update(events)
-        .set({
-          lastError: `Waiting: ${error.message}`.slice(0, 300),
-          nextAttemptAt: now(),
-        })
-        .where(
-          inArray(
-            events.id,
-            rows.map((row) => row.id),
-          ),
-        );
-    logger?.warn(
-      { errorName: error.name, code: error.code },
-      "Meta refused the Conversions API token; sending is paused and events are kept",
-    );
-  }
-
-  async function settle(row: Claimed, outcome: "sent" | Error) {
-    const attempts = row.attempts + 1;
-    if (outcome === "sent") {
-      await db
-        .update(events)
-        .set({
-          status: "sent",
-          attempts,
-          sentAt: now(),
-          lastError: null,
-          payload: scrubbed(row.payload),
-        })
-        .where(eq(events.id, row.id));
-      return;
-    }
-    // A bad event fails at once; anything else tries again with backoff.
-    const kind = outcome instanceof MetaGraphError ? outcome.kind : "transient";
-    const giveUp = kind === "event" || attempts >= maxAttempts;
-    await db
-      .update(events)
-      .set({
-        status: giveUp ? "failed" : "queued",
-        attempts,
-        lastError: outcome.message.slice(0, 300),
-        nextAttemptAt: new Date(
-          now().getTime() +
-            (backoffMinutes[attempts - 1] ?? backoffMinutes.at(-1) ?? 360) *
-              60_000,
-        ),
-        ...(giveUp ? { payload: scrubbed(row.payload) } : {}),
-      })
-      .where(eq(events.id, row.id));
-  }
-
-  /** Sends a batch; "paused" when Meta refused the token, so stop. */
-  async function send(
-    rows: Claimed[],
-    testEventCode: string | null,
-  ): Promise<"done" | "paused"> {
-    if (!graph || !rows.length) return "done";
-    try {
-      await graph.sendEvents({
-        events: rows.map((row) => row.payload as MetaServerEvent),
-        ...(testEventCode ? { testEventCode } : {}),
-      });
-      for (const row of rows) await settle(row, "sent");
-      return "done";
-    } catch (error) {
-      const failure =
-        error instanceof Error ? error : new Error("Meta refused the events");
-      if (failure instanceof MetaGraphError && failure.kind === "auth") {
-        await pause(failure, rows);
-        return "paused";
-      }
-      // A bad parameter points at one event, which refuses the whole
-      // request: halve the batch until it's alone, and the rest go.
-      if (
-        failure instanceof MetaGraphError &&
-        failure.kind === "event" &&
-        rows.length > 1
-      ) {
-        const half = Math.ceil(rows.length / 2);
-        if ((await send(rows.slice(0, half), testEventCode)) === "paused")
-          return "paused";
-        return send(rows.slice(half), testEventCode);
-      }
-      for (const row of rows) await settle(row, failure);
-      return "done";
-    }
-  }
-
-  async function deliver() {
-    if (!eventsOn) return;
-    if (await paused()) return;
-    const at = now();
-    // Claimed for two minutes, so another run (or replica) skips them.
-    const claimed = await db
-      .update(events)
-      .set({ nextAttemptAt: new Date(at.getTime() + 2 * 60_000) })
-      .where(
-        inArray(
-          events.id,
-          db
-            .select({ id: events.id })
-            .from(events)
-            .where(
-              and(eq(events.status, "queued"), lte(events.nextAttemptAt, at)),
-            )
-            .orderBy(asc(events.createdAt))
-            .limit(batchSize)
-            .for("update", { skipLocked: true }),
-        ),
-      )
-      .returning();
-    const fresh: Claimed[] = [];
-    for (const row of claimed) {
-      const time = Number((row.payload as { event_time?: unknown }).event_time);
-      if (!Number.isFinite(time) || at.getTime() - time * 1000 > maxAgeMs)
-        await db
-          .update(events)
-          .set({
-            status: "failed",
-            lastError: "Older than 7 days, which Meta refuses",
-            payload: scrubbed(row.payload),
-          })
-          .where(eq(events.id, row.id));
-      else fresh.push(row);
-    }
-    const byCode = new Map<string, Claimed[]>();
-    for (const row of fresh) {
-      const key = row.testCode ?? "";
-      byCode.set(key, [...(byCode.get(key) ?? []), row]);
-    }
-    for (const [code, rows] of byCode)
-      if ((await send(rows, code || null)) === "paused") return;
   }
 
   return {
@@ -626,55 +574,89 @@ export function createMetaEvents(
       return status();
     },
 
+    /** Pinterest's or TikTok's test code (for Pinterest, "test" or nothing). */
+    async savePlatform(
+      actorId: string,
+      platform: EventPlatform,
+      input: EventPlatformSettingsInput,
+    ) {
+      const values = { testEventCode: input.testEventCode };
+      await db
+        .insert(settingsTable)
+        .values({ id: platform, ...values, updatedBy: actorId })
+        .onConflictDoUpdate({
+          target: settingsTable.id,
+          set: { ...values, updatedBy: actorId, updatedAt: now() },
+        });
+      return platformStatus(
+        platform,
+        await savedRows(),
+        await countRows(platform),
+      );
+    },
+
     /**
      * The browser's pixel: on once the dataset id is set and the cookie
      * banner asks for consent (opt-in). The browser still waits for the
-     * visitor's yes.
+     * visitor's yes. Without Meta's pixel, the browser still reports what
+     * it sees while Pinterest's or TikTok's server events are on.
      */
     async pixel(): Promise<MetaPixel> {
       const [saved, mode] = await Promise.all([settings(), consentMode()]);
+      const optIn = mode === "opt-in";
       return {
-        pixelId: pixelOn && mode === "opt-in" ? config.datasetId : null,
+        pixelId: pixelOn && optIn ? config.datasetId : null,
         limitedDataUse: saved.limitedDataUse,
+        serverEvents:
+          optIn && eventPlatforms.some((platform) => queues[platform].on),
       };
     },
 
     /** Sends again now, after Meta refused the token (an admin's call). */
     async resume() {
-      await db
-        .update(settingsTable)
-        .set({ pausedUntil: null, pauseReason: null, pausedToken: null })
-        .where(eq(settingsTable.id, "meta"));
-      void kick();
+      await queues.meta.resume();
       return status();
+    },
+
+    /** Sends again now, after Pinterest or TikTok refused the token. */
+    async resumePlatform(platform: EventPlatform) {
+      await queues[platform].resume();
+      return platformStatus(
+        platform,
+        await savedRows(),
+        await countRows(platform),
+      );
     },
 
     /**
      * The pixel's payload for what the browser saw (null: send nothing),
-     * with the server's copy queued under the same event id.
+     * with each connected platform's server copy queued under the same
+     * event id.
      */
     async track(
       input: MetaTrack,
       visitor: MetaVisitor,
     ): Promise<MetaPixelEvent> {
-      if (!pixelOn || !visitor.tracked || visitor.ignored) return null;
+      if (!visitor.tracked || visitor.ignored) return null;
+      if (!pixelOn && !eventPlatforms.some((each) => queues[each].on))
+        return null;
       const found = await contentsOf(input);
       if (!found) return null;
-      if (eventsOn) {
-        const added = await enqueue(
-          db,
-          serverCopy(
-            input.name,
-            found.eventId,
-            found.data,
-            visitor,
-            input.pageUrl,
-          ),
-          input.name === "InitiateCheckout" ? input.orderId : null,
-        );
-        if (added) void kick();
-      }
-      return { name: input.name, eventId: found.eventId, data: found.data };
+      const added = await enqueue(
+        db,
+        serverCopy(
+          input.name,
+          found.eventId,
+          found.data,
+          visitor,
+          input.pageUrl,
+        ),
+        input.name === "InitiateCheckout" ? input.orderId : null,
+      );
+      if (added.length) void kick(added);
+      return pixelOn
+        ? { name: input.name, eventId: found.eventId, data: found.data }
+        : null;
     },
 
     /**
@@ -701,47 +683,67 @@ export function createMetaEvents(
         : null;
     },
 
-    /** Admin → Store → Feeds → Events: what's connected and the last 50. */
+    /**
+     * Admin → Store → Feeds → Events: what's connected on each platform
+     * and the last 50 events, every platform's.
+     */
     async list(): Promise<MetaEvents> {
-      const [rows, counts] = await Promise.all([
+      const [rows, counts, saved, meta] = await Promise.all([
         db.select().from(events).orderBy(desc(events.createdAt)).limit(shown),
-        db
-          .select({ status: events.status, count: sql<number>`count(*)::int` })
-          .from(events)
-          .groupBy(events.status),
+        countRows(),
+        savedRows(),
+        status(),
       ]);
-      const count = (name: MetaEventStatus) =>
-        counts.find((each) => each.status === name)?.count ?? 0;
       return {
-        status: await status(),
-        counts: {
-          queued: count("queued"),
-          sent: count("sent"),
-          failed: count("failed"),
-        },
+        status: meta,
+        counts: countsOf(counts, "meta"),
+        platforms: await Promise.all(
+          eventPlatforms.map((platform) =>
+            platformStatus(platform, saved, counts),
+          ),
+        ),
         events: rows
-          .filter((row) =>
-            (metaEventNames as readonly string[]).includes(row.eventName),
+          .filter(
+            (row) =>
+              (metaEventNames as readonly string[]).includes(row.eventName) &&
+              (adPlatforms as readonly string[]).includes(row.platform),
           )
           .map((row) => {
-            const data = ((row.payload as { custom_data?: unknown })
-              .custom_data ?? {}) as {
+            const payload = row.payload as {
+              custom_data?: unknown;
+              properties?: unknown;
+            };
+            // Meta's and Pinterest's custom_data, TikTok's properties.
+            const data = (payload.custom_data ?? payload.properties ?? {}) as {
               content_ids?: unknown;
+              contents?: unknown;
               value?: unknown;
               currency?: unknown;
             };
+            const ids = Array.isArray(data.content_ids)
+              ? data.content_ids.map(String)
+              : Array.isArray(data.contents)
+                ? data.contents.flatMap((item: unknown) => {
+                    const id = (item as { content_id?: unknown } | null)
+                      ?.content_id;
+                    return typeof id === "string" ? [id] : [];
+                  })
+                : [];
+            const value = Number(data.value);
             return {
               id: row.id,
+              platform: row.platform as AdPlatform,
               eventName: row.eventName as MetaEventName,
               eventId: row.eventId,
               status: row.status as MetaEventStatus,
               attempts: row.attempts,
               lastError: row.lastError,
               test: Boolean(row.testCode),
-              contentIds: Array.isArray(data.content_ids)
-                ? data.content_ids.map(String)
-                : [],
-              value: typeof data.value === "number" ? data.value : null,
+              contentIds: ids,
+              value:
+                data.value !== undefined && Number.isFinite(value)
+                  ? value
+                  : null,
               currency:
                 typeof data.currency === "string" ? data.currency : null,
               createdAt: row.createdAt.toISOString(),
@@ -752,7 +754,10 @@ export function createMetaEvents(
     },
 
     kick,
-    deliver,
+    /** One run of every connected platform's queue, awaited. */
+    async deliver() {
+      await Promise.all(sending.map((platform) => queues[platform].deliver()));
+    },
 
     /** Sent and failed events past their month go. */
     async prune() {
@@ -772,12 +777,13 @@ export function createMetaEvents(
     /**
      * Purchase, from Stripe's webhook alone: once the store's order writer
      * has marked the order paid, for a buyer whose checkout was tracked.
-     * Runs after it, inside the webhook's transaction; one per order.
+     * Runs after it, inside the webhook's transaction; one per order and
+     * platform.
      */
     hooks: {
       storeSession: [
         async (event: StoreSessionEvent, tx: BillingTransaction, context) => {
-          if (!eventsOn) return;
+          if (!sending.length) return;
           if (
             event.kind !== "completed" &&
             event.kind !== "async_payment_succeeded"
@@ -809,11 +815,12 @@ export function createMetaEvents(
           const added = await enqueue(
             tx,
             {
-              event_name: "Purchase",
-              event_id: `purchase:${session.id}`,
-              event_time: Math.floor(paidAt.getTime() / 1000),
-              ...(page ? { event_source_url: page } : {}),
-              user_data: userData({
+              name: "Purchase",
+              eventId: `purchase:${session.id}`,
+              time: Math.floor(paidAt.getTime() / 1000),
+              page,
+              data: { ...data, order_id: String(order.number) },
+              person: {
                 email: order.email,
                 phone: order.phone ?? session.customer_details?.phone ?? null,
                 country: order.country,
@@ -822,15 +829,43 @@ export function createMetaEvents(
                 userAgent: attribution.userAgent,
                 fbp: attribution.fbp,
                 fbc: attribution.fbc ?? fbcFrom(page, order.createdAt),
-              }),
-              custom_data: { ...data, order_id: String(order.number) },
+                epik: attribution.epik ?? null,
+                ttclid: attribution.ttclid ?? null,
+              },
             },
             order.id,
           );
-          if (added) context.afterCommit(() => void kick());
+          if (added.length) context.afterCommit(() => void kick(added));
         },
       ],
     } satisfies BillingHooks,
+  };
+
+  /** Events by platform and status: one platform's, or all of them. */
+  function countRows(platform?: AdPlatform) {
+    return db
+      .select({
+        platform: events.platform,
+        status: events.status,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(events)
+      .where(platform ? eq(events.platform, platform) : undefined)
+      .groupBy(events.platform, events.status);
+  }
+}
+
+function countsOf(
+  counts: { platform: string; status: string; count: number }[],
+  platform: AdPlatform,
+) {
+  const count = (name: MetaEventStatus) =>
+    counts.find((each) => each.platform === platform && each.status === name)
+      ?.count ?? 0;
+  return {
+    queued: count("queued"),
+    sent: count("sent"),
+    failed: count("failed"),
   };
 }
 
