@@ -543,3 +543,17 @@ so the template moves a point: 59 (renumbered at merge, after the Ghost comparis
   the enrolment's source as `plan`, there being no `level` source; a lesson of a level-only course
   locks with the account rule, so a signed-in member below the level reads "Sign up… or sign in"
   on the lesson (email courses already do the same).
+
+### Part C in production (2026-12-04)
+
+Live in #207 (c0eacdbe); server and web deployed.
+- Migration 0116_community-levels is applied (117 in all). `community_settings.levels`,
+  `community_point_adjustments` and `community_point_reviews` exist.
+- `/api/community/levels`, `/api/community/directory` and the admin levels and point-flag routes
+  answer 401 signed out.
+- Template point 59: the site patch replaced `/compare/starter-vs-kajabi`, `/compare/starter-vs-skool`
+  and `/compare/starter-vs-circle`, and the dry run after it found 113 pages up to date. The Skool
+  comparison names levels, the leaderboard and the member directory.
+- Open, from the build: the levels setting is cached per process for 10 s; points are counted on
+  every request and the leaderboard, directory and levels page aren't cached (worth a stored total
+  past hundreds of members); there are no agent tools for levels or corrections.
