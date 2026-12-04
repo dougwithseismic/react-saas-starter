@@ -648,3 +648,17 @@ Live in #211 (f8d18b95); server and web deployed with #210 and #209.
   - Which plan the old platform's prices are: add each price id to that plan's
     `STRIPE_PRICE_<PLAN>` after a comma, then check the import again.
   - The webhook endpoint sends `customer.subscription.updated` (it already must).
+
+### Part C3 in production (2026-12-04)
+
+- Merged as #217 (404d4264) after a rebase: the migration became `0123_newsletter-paid-moves`
+  (same SQL) and the template is point 63. The gate passed 1548 browser tests; of six that failed
+  under load, five passed 3 of 3 alone, and the offline install test failed 1 of 3 on main's own
+  code (a navigation to `/home` interrupts it), sent to the design lane to fix.
+- Production has 124 migrations, with `subscription_claims`. The site patch replaced
+  `/compare/starter-vs-substack`, `/compare/starter-vs-ghost` and `/compare/starter-vs-wordpress`
+  (114 pages up to date after it); none of them says the importer is planned any more.
+- Production has no Stripe settings, so billing is off: the import's check says once that paying
+  subscribers come over with the free copy, and nothing is asked of Stripe. With keys set, the
+  webhook must send `customer.subscription.updated` (handbook 20).
+
