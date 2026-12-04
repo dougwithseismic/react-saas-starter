@@ -61,3 +61,9 @@ Built in one part (2026-12-04, `autopilot/71-data-export`), since every locked d
   and `apps/web/tests/data-export.test.ts` cover the screens.
 - **Open.** No part B. A bucket-backed store would only matter for very large accounts; the
   zip is built in memory.
+
+**In production (2026-12-04).** Live in #201 (cbe641be); server and web deployed. Migration
+`0113_data-exports` is applied (114 in all), and `data_exports` exists, empty until someone asks.
+The three routes, `/api/account/data-export`, `/api/organizations/{id}/data-export` and
+`/api/data-exports/{id}/download`, answer 401 signed out. No template point. In the lead's gate
+the full e2e passed 1481 with none failing, and the demo-privacy sweep covers the new routes.
