@@ -8,11 +8,13 @@
  *   pnpm docs:coverage --check           fails on a regression (pnpm verify)
  *   pnpm docs:coverage --json            the report as JSON
  *   pnpm docs:coverage --write-baseline  holds coverage to today's counts
+ *   pnpm docs:coverage --next            the docs autopilot's next work
  *   --kind <kind>   one kind's uncovered items      --limit <n>   per kind
  *
- * The check fails only on regressions: a live feature without its page, a
- * doc declaring a key its registry doesn't have or a source glob matching
- * no file, and coverage below the committed baseline. Staleness is reported,
+ * The check fails only on regressions (`coverageFailures`): a live feature
+ * without its page or that no doc declares, a doc declaring a key its
+ * registry doesn't have or a source glob matching no file, and coverage
+ * below the committed baseline. Staleness is reported,
  * never failed: a stale doc is work, not a broken build.
  *
  * It builds the app without a database to read the OpenAPI document and the
@@ -24,12 +26,12 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   type DocsCoverage,
+  type DocsCoverageItem,
   type DocsCoverageKind,
+  type DocsStaleChange,
   docsCoverageKindInfo,
   docsCoverageKinds,
   docsCoversField,
-  featureIndex,
-  isLive,
 } from "@repo/contracts";
 import { createDatabase } from "@repo/db";
 import buyerApp from "../src/app/index.js";
@@ -39,7 +41,12 @@ import { createAgentTools } from "../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../src/modules/agent-tools/tools.js";
 import { createAuth } from "../src/modules/auth/auth.js";
 import { createDesignManifest } from "../src/modules/design/manifest.js";
-import { createDocsCoverage } from "../src/modules/docs/coverage.js";
+import {
+  coverageFailures,
+  createDocsCoverage,
+  type DocsWork,
+  nextDocsWork,
+} from "../src/modules/docs/coverage.js";
 import {
   docFiles,
   gitIn,
@@ -57,6 +64,7 @@ const { values: flags } = parseArgs({
     check: { type: "boolean", default: false },
     json: { type: "boolean", default: false },
     "write-baseline": { type: "boolean", default: false },
+    next: { type: "boolean", default: false },
     kind: { type: "string" },
     limit: { type: "string", default: "20" },
   },
@@ -126,12 +134,6 @@ for (const { doc, declares } of declared) {
     });
 }
 
-// Live features whose page isn't there (the catalogue names one each).
-const slugs = new Set(declared.map(({ doc }) => doc.slug));
-const pageless = featureIndex
-  .filter(isLive)
-  .filter((feature) => !slugs.has(feature.docs));
-
 await pool.end().catch(() => undefined);
 
 if (flags["write-baseline"]) {
@@ -146,26 +148,15 @@ if (flags["write-baseline"]) {
   process.exit(0);
 }
 
-const failures = [
-  ...pageless.map(
-    (feature) =>
-      `The live feature "${feature.key}" names the doc "${feature.docs}", which isn't in docs/public.`,
-  ),
-  ...report.problems.map((problem) =>
-    problem.kind === "sources"
-      ? `${problem.slug}: these sources match no file: ${problem.keys.join(", ")}`
-      : `${problem.slug}: ${docsCoversField(problem.kind)} names what isn't there: ${problem.keys.join(", ")}`,
-  ),
-  ...report.kinds.flatMap((each) =>
-    each.baseline !== null && each.covered < each.baseline
-      ? [
-          `${docsCoverageKindInfo[each.kind].label}: ${each.covered} covered, below the baseline of ${each.baseline}. Cover them again, or run pnpm docs:coverage --write-baseline if the drop is meant.`,
-        ]
-      : [],
-  ),
-];
+// The docs' slugs, for the live features' pages.
+const failures = coverageFailures(report, {
+  slugs: new Set(declared.map(({ doc }) => doc.slug)),
+});
 
-if (flags.json) {
+if (flags.next) {
+  const work = nextDocsWork(report);
+  console.log(flags.json ? JSON.stringify(work, null, 2) : describe(work));
+} else if (flags.json) {
   console.log(JSON.stringify({ ...report, failures }, null, 2));
 } else if (flags.check) {
   if (failures.length) {
@@ -186,8 +177,19 @@ function summary(report: DocsCoverage) {
   return `Docs coverage: ${kinds}; ${report.stale.length} stale docs.`;
 }
 
+// Declarations, not consts: the report is printed above, before a const
+// here would be set.
+function day(iso: string | null) {
+  return iso ? iso.slice(0, 10) : "never";
+}
+function itemLine(item: DocsCoverageItem) {
+  return `  - ${item.key}${item.label !== item.key ? `  ${item.label}` : ""}${item.group ? `  [${item.group}]` : ""}`;
+}
+function changeLine(change: DocsStaleChange) {
+  return `${day(change.date)} ${change.commit ?? "branch"}  ${change.line}: ${change.files.join(", ")}${change.more ? ` +${change.more}` : ""}`;
+}
+
 function print(report: DocsCoverage, failures: string[]) {
-  const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "never");
   console.log(
     `${report.pages} docs, last changed ${day(report.updatedAt)}. Staleness as of ${day(report.staleAsOf)}.\n`,
   );
@@ -200,9 +202,7 @@ function print(report: DocsCoverage, failures: string[]) {
       `${info.label}: ${each.covered} of ${each.total} covered${baseline}. Declare with ${docsCoversField(each.kind)}.`,
     );
     for (const item of each.uncovered.slice(0, limit))
-      console.log(
-        `  - ${item.key}${item.label !== item.key ? `  ${item.label}` : ""}${item.group ? `  [${item.group}]` : ""}`,
-      );
+      console.log(itemLine(item));
     if (each.uncovered.length > limit)
       console.log(`  … and ${each.uncovered.length - limit} more`);
   }
@@ -211,9 +211,7 @@ function print(report: DocsCoverage, failures: string[]) {
   for (const page of report.stale) {
     console.log(`  ${page.slug} (last changed ${day(page.updatedAt)})`);
     for (const change of page.changes.slice(0, 5))
-      console.log(
-        `    ${day(change.date)} ${change.commit ?? "branch"}  ${change.line}: ${change.files.join(", ")}${change.more ? ` +${change.more}` : ""}`,
-      );
+      console.log(`    ${changeLine(change)}`);
     if (page.changes.length > 5)
       console.log(`    … and ${page.changes.length - 5} more changes`);
   }
@@ -224,5 +222,35 @@ function print(report: DocsCoverage, failures: string[]) {
   if (failures.length) {
     console.log("\nRegressions (the check fails on these):");
     for (const line of failures) console.log(`  - ${line}`);
+  }
+}
+
+/** The next work, for the docs autopilot (`--next`). */
+function describe(work: DocsWork) {
+  switch (work.work) {
+    case "fix":
+      return [
+        "Next: fix the declarations the check fails on.",
+        ...work.problems.map(
+          (problem) =>
+            `  - ${problem.slug}: ${problem.kind === "sources" ? "sources" : docsCoversField(problem.kind)} ${problem.keys.join(", ")}`,
+        ),
+      ].join("\n");
+    case "refresh":
+      return [
+        `Next: refresh "${work.title}" (${work.slug}), last changed ${day(work.updatedAt)}. Since then:`,
+        ...work.changes.map((change) => `  - ${changeLine(change)}`),
+      ].join("\n");
+    case "declare":
+      return `Next: declare what "${work.title}" (${work.slug}) covers: it has no covers-* or sources lines.`;
+    case "cover": {
+      const info = docsCoverageKindInfo[work.kind];
+      return [
+        `Next: cover ${info.label.toLowerCase()}: ${work.uncovered.length} of ${work.total} have no doc. Declare with ${docsCoversField(work.kind)}.`,
+        ...work.uncovered.map(itemLine),
+      ].join("\n");
+    }
+    case "done":
+      return "Docs coverage is complete and no doc is stale. Nothing left to do.";
   }
 }

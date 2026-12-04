@@ -12,6 +12,7 @@ import test from "node:test";
 import {
   type DesignManifest,
   type DesignRecord,
+  type DocsCoverage,
   docDeclarations,
   docsCoverageSchema,
   featureIndex,
@@ -30,11 +31,13 @@ import type { Auth } from "../../src/modules/auth/auth.js";
 import { docsAdminRoutes } from "../../src/modules/docs/admin-routes.js";
 import {
   apiItems,
+  coverageFailures,
   coverageReport,
   createDocsCoverage,
   type DeclaredDoc,
   type DocsRegistry,
   envItems,
+  nextDocsWork,
   screenItems,
   settingsItems,
 } from "../../src/modules/docs/coverage.js";
@@ -422,6 +425,127 @@ test("the report counts what the docs cover, what they don't and what's wrong", 
   });
   assert.deepEqual(unread.problems, []);
   assert.equal(unread.kinds.find((each) => each.kind === "screens")?.total, 0);
+});
+
+test("the check fails on a live feature no doc declares, as on a missing page, a wrong key or a drop", () => {
+  const features = [
+    { key: "billing", docs: "billing" },
+    // Its page is there but doesn't declare it (#219's events, 47/48).
+    { key: "store", docs: "store" },
+    { key: "events", docs: "events" },
+  ];
+  const report = (docs: DeclaredDoc[], baseline = {}) =>
+    coverageReport({
+      registry: {
+        ...registry,
+        features: [...(registry.features ?? []), { key: "events", label: "E" }],
+      },
+      declared: docs,
+      stale: {},
+      staleAsOf: null,
+      baseline,
+    });
+  const slugs = new Set(["billing", "store"]);
+  assert.deepEqual(
+    coverageFailures(
+      report([
+        declared("billing", { features: ["billing"], env: ["NOPE"] }),
+        declared("store", {}),
+      ]),
+      { slugs, features },
+    ),
+    [
+      `The live feature "store" isn't declared by any doc. Add it to covers-features in "store".`,
+      `The live feature "events" names the doc "events", which isn't in docs/public.`,
+      "billing: covers-env names what isn't there: NOPE",
+    ],
+  );
+  // Declared by its own page or another doc, it passes; a drop below the
+  // baseline still fails, and stale docs never do.
+  const covered = report(
+    [
+      declared("billing", { features: ["billing", "events"] }),
+      declared("store", { features: ["store"] }),
+    ],
+    { features: 3, env: 1 },
+  );
+  assert.deepEqual(
+    coverageFailures(covered, {
+      slugs: new Set([...slugs, "events"]),
+      features,
+    }),
+    [
+      "Server settings: 0 covered, below the baseline of 1. Cover them again, or run pnpm docs:coverage --write-baseline if the drop is meant.",
+    ],
+  );
+});
+
+test("the autopilot's next work: fix, then the stalest doc, then a doc declaring nothing, then the largest gap, then done", () => {
+  const kind = (
+    k: DocsCoverage["kinds"][number]["kind"],
+    uncovered: string[],
+  ) => ({
+    kind: k,
+    covered: 1,
+    total: uncovered.length + 1,
+    uncovered: uncovered.map((key) => ({ key, label: key })),
+    baseline: null,
+  });
+  const stalePage = (slug: string) => ({
+    slug,
+    title: slug,
+    updatedAt: "2026-11-20T00:00:00.000Z",
+    changes: [
+      {
+        commit: "c1",
+        date: "2026-11-21T00:00:00.000Z",
+        line: "X",
+        files: ["a"],
+        more: 0,
+      },
+    ],
+  });
+  const done: DocsCoverage = {
+    pages: 2,
+    updatedAt: null,
+    staleAsOf: null,
+    kinds: [kind("features", []), kind("env", [])],
+    stale: [],
+    problems: [],
+    undeclared: [],
+  };
+  const gaps = {
+    ...done,
+    kinds: [kind("tools", ["a_tool"]), kind("env", ["PORT", "NODE_ENV"])],
+  };
+  const declare = { ...gaps, undeclared: [{ slug: "new", title: "New" }] };
+  const stale = { ...declare, stale: [stalePage("oldest"), stalePage("b")] };
+  const problems = [
+    { slug: "x", title: "X", kind: "env" as const, keys: ["NOPE"] },
+  ];
+  assert.deepEqual(nextDocsWork({ ...stale, problems }), {
+    work: "fix",
+    problems,
+  });
+  assert.deepEqual(nextDocsWork(stale), {
+    work: "refresh",
+    ...stalePage("oldest"),
+  });
+  assert.deepEqual(nextDocsWork(declare), {
+    work: "declare",
+    slug: "new",
+    title: "New",
+  });
+  assert.deepEqual(nextDocsWork(gaps), {
+    work: "cover",
+    kind: "env",
+    total: 3,
+    uncovered: [
+      { key: "PORT", label: "PORT" },
+      { key: "NODE_ENV", label: "NODE_ENV" },
+    ],
+  });
+  assert.deepEqual(nextDocsWork(done), { work: "done" });
 });
 
 function coverageFor(

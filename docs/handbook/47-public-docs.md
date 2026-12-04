@@ -41,7 +41,8 @@ the pages themselves) know when they changed and what they cover (PRD 117).
   Admins and read-only accounts open it; the server checks the role.
 - **`pnpm docs:coverage`** prints the same report, with staleness read live from git (this
   branch's own changes to a doc's sources included, as "Changed on this branch").
-  `pnpm verify` runs it with `--check`.
+  `pnpm verify` runs it with `--check`. `--next` answers with the one piece of docs work to do
+  next, the way the docs autopilot picks it.
 - **`docs_coverage`**, an admin agent tool that reads only, returns the same gaps and stale docs
   for an agent picking docs work (see [Agent tools](agent-tools)).
 
@@ -88,15 +89,28 @@ registry has is a problem; without a design manifest, screen keys can't be calle
 screens' total reads 0. On the server, staleness is the committed history's, as of the main
 commit it was read at (shown as "as of"); the script reads it live.
 
-**The check.** `pnpm docs:coverage --check` fails only on regressions:
+**The check.** `pnpm docs:coverage --check` fails only on regressions (`coverageFailures`):
 
-- a live feature whose catalogue `docs` page isn't in `docs/public`;
+- a live feature whose catalogue `docs` page isn't in `docs/public`, or that no doc declares in
+  `covers-features`;
 - a doc that declares a key its registry doesn't have, or a source glob that matches no file;
 - a kind whose covered count dropped below `coverage-baseline.json`.
 
 It builds the app without a database for the OpenAPI document and the tools, and rebuilds the
 design manifest when the code changed since it was written. `public-docs.test.ts` also checks
 that each live feature's page declares the feature.
+
+**The next work.** `nextDocsWork` (`coverage.ts`) turns the report into one piece of work, in
+this order: `fix` (the problems), `refresh` (the stalest doc, with its changes), `declare` (a doc
+that declares nothing), `cover` (the kind with the most uncovered items, with the items), and
+`done` when coverage is complete and nothing is stale. `pnpm docs:coverage --next` prints it,
+and `--json` prints it as data.
+
+**The docs autopilot.** The project skill `.claude/skills/docs-autopilot/` runs rounds on that
+answer: pick, research from code and screens, write the doc with its `covers-*` and `sources`,
+run the docs checks, commit and open a pull request with a changelog-style note. It stops at
+`done`, and never merges or publishes. `writing.md` beside it holds the docs' voice and a page's
+shape.
 
 ## Where it lives
 
@@ -109,6 +123,8 @@ that each live feature's page declares the feature.
   `coverage.ts` and `coverage-baseline.json` (the report), `admin-routes.ts`
   (`GET /api/admin/docs/coverage`). The tool is in `modules/agent-tools/tools.ts`.
 - Scripts: `apps/server/scripts/docs-history.ts`, `apps/server/scripts/docs-coverage.ts`.
+- The autopilot: `.claude/skills/docs-autopilot/SKILL.md` (its round, checks and stop rule) and
+  `writing.md` (voice, page shape, sections, numbering).
 - Web: `apps/web/src/features/docs/changes-page.tsx` (`/docs/changes`), the date and links on
   `index-page.tsx`, `apps/web/src/features/admin/docs-coverage.tsx` (Admin → Docs → Coverage and
   the tabs).
@@ -130,7 +146,8 @@ that each live feature's page declares the feature.
 ### After changing code a doc describes
 
 `pnpm docs:coverage` lists the doc under stale docs with your change as "Changed on this
-branch". Update the doc in the same pull request, or leave it for the docs autopilot. Merging
+branch". Update the doc in the same pull request, or leave it for the docs autopilot (ask an
+agent to "run the docs autopilot"). Merging
 without the doc is allowed: the doc shows as stale on main until someone updates it.
 
 ### Accept a drop in coverage
@@ -153,10 +170,12 @@ a doc. If it's meant, run `pnpm docs:coverage --write-baseline` and commit the b
 ## Check it
 
 - `pnpm docs:coverage` prints covered of total per kind, the uncovered items, the stale docs and
-  any problems; `--check` exits non-zero on a regression; `--json` prints the report.
+  any problems; `--check` exits non-zero on a regression; `--next` prints the next work;
+  `--json` prints the report, or the next work with `--next`.
 - `apps/server/tests/unit/docs-coverage.test.ts` covers the history read from a temporary git
   repo (dates, changes, staleness, live changes), the registries, the report, the admin route's
-  role check, the `docs_coverage` tool and the feed. `public-docs.test.ts` covers the dates,
+  role check, the `docs_coverage` tool, the feed, the check's failures and the next work's
+  order. `public-docs.test.ts` covers the dates,
   `/api/docs/changes`, the sitemap entry, the committed history against the repo's docs and the
   features' declarations.
 - Open `/docs`: "Last changed" shows the newest doc's date and links to `/docs/changes` and its

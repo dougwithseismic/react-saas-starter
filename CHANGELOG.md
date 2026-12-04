@@ -2,6 +2,20 @@
 
 ## 2026-12-04
 
+### The docs cover more, and an agent can keep them up to date (PRD 117, part B) · New
+- **What's in the starter** lists every part of the product, grouped as on `/features`: building
+  your site, growth, selling, teaching and community, and running it, with a link to each doc.
+  Its list of outside accounts now includes Cloudflare Turnstile, S3-compatible storage and the
+  ad platforms.
+- **Deploy to Railway** says which samples the site patch adds and when, how to leave each out,
+  and how to make an edited page the template's again with `--replace`.
+- **Courses** says what an agent can do with them: read and start courses, add lessons, translate
+  a course page and check a Kajabi or Teachable export before you import it.
+- For developers, the docs autopilot is a project skill: ask an agent to "run the docs autopilot"
+  and it documents what isn't covered and refreshes docs that have fallen behind, one pull request
+  at a time, until nothing is left. `pnpm docs:coverage --next` shows the next piece of work, and
+  the checks now fail when a live feature has no doc that covers it.
+
 ### Events that repeat, sample events on a new site, and an events page (PRD 102, part E) · New
 - **Repeat an event** every week, every two weeks or every month: pick **Repeats** in Admin →
   Community → Events when you add one, and a last date if it has one. Dates are added eight
