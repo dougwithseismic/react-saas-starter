@@ -138,6 +138,23 @@ export const featureLabels: Record<Feature, string> = {
   auditLog: "Audit log",
 };
 
+/** How many levels the community has (PRD 102, part C), like Skool's nine. */
+export const communityLevelCount = 9;
+/**
+ * A level a community space or a course unlocks at (PRD 102, part C).
+ * Level 1 is everyone, so a rule starts at 2.
+ */
+export const unlockLevelSchema = z
+  .number()
+  .int()
+  .min(2, "Level 1 is everyone: choose 2 or more")
+  .max(communityLevelCount, `There are ${communityLevelCount} levels`);
+/** The levels a rule can unlock at, for pickers: 2 to 9. */
+export const unlockLevels = Array.from(
+  { length: communityLevelCount - 1 },
+  (_, i) => i + 2,
+);
+
 /**
  * Who's looking: signed in or not, the plans of every organisation they
  * belong to (Free for one without a live subscription), and whether they
@@ -170,6 +187,12 @@ export type AccessViewer = {
    * the server (`createViewers`), never in the browser.
    */
   subscriber?: boolean;
+  /**
+   * Their community level (PRD 102, part C), 1 to 9, from the points others
+   * gave them; for spaces and courses that unlock at a level. Worked out on
+   * the server, never in the browser. Absent is level 1.
+   */
+  level?: number;
 };
 export const everyoneViewer: AccessViewer = {
   signedIn: false,

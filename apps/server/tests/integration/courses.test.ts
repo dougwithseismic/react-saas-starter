@@ -293,6 +293,7 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       email: false,
       plans: [],
       feature: null,
+      level: null,
     });
     assert.equal(
       (

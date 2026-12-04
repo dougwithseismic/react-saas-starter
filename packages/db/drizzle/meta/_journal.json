@@ -813,6 +813,13 @@
       "when": 1796358792687,
       "tag": "0115_community-events",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796368309798,
+      "tag": "0116_community-levels",
+      "breakpoints": true
     }
   ]
 }

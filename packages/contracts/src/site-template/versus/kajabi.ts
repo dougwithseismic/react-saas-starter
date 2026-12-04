@@ -67,8 +67,8 @@ export const kajabi: Competitor = {
     },
     {
       feature: "A community for your members",
-      us: "partly",
-      usText: "Spaces and threads, no events yet",
+      us: "yes",
+      usText: "Spaces, events, levels and a leaderboard",
       them: "yes",
       themText: "Challenges, meetups and a leaderboard",
     },

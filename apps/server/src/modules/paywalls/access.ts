@@ -240,6 +240,7 @@ export function createViewers(
     clocks,
     products,
     subscriber,
+    level,
   }: {
     /**
      * The courses a person's own grants open (PRD 99): an admin's
@@ -275,18 +276,26 @@ export function createViewers(
       c: Context<AppEnv>,
       user: { id: string; email: string; emailVerified: boolean } | null,
     ) => Promise<boolean>;
+    /**
+     * Their community level (PRD 102, part C), for courses that unlock at
+     * a level.
+     */
+    level?: (userId: string) => Promise<number>;
   } = {},
 ) {
   /**
    * Who's looking. `email`: whether a lock it's checked against is "Free
-   * with your email"; without one, the address isn't looked up.
+   * with your email"; without one, the address isn't looked up. `level`:
+   * whether one could unlock at a community level (a course's lessons);
+   * without one, their points aren't counted.
    */
   async function of(
     c: Context<AppEnv>,
     {
       preview = false,
       email = true,
-    }: { preview?: boolean; email?: boolean } = {},
+      level: levels = true,
+    }: { preview?: boolean; email?: boolean; level?: boolean } = {},
   ): Promise<AccessViewer> {
     const session = await requestSession(c, auth);
     if (!session)
@@ -306,12 +315,13 @@ export function createViewers(
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
-    const [plans, granted, started, gave, owned] = await Promise.all([
+    const [plans, granted, started, gave, owned, reached] = await Promise.all([
       plansOf(db, session.user.id),
       courses?.(session.user) ?? [],
       clocks?.(session.user.id) ?? {},
       email ? (subscriber?.(c, session.user) ?? false) : false,
       products?.(session.user) ?? [],
+      (levels && level?.(session.user.id)) || 1,
     ]);
     return {
       signedIn: true,
@@ -319,6 +329,7 @@ export function createViewers(
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
       ...(owned.length ? { products: owned } : {}),
+      ...(reached > 1 ? { level: reached } : {}),
       ...(Object.keys(started).length ? { courseClocks: started } : {}),
       ...(gave ? { subscriber: true } : {}),
     };

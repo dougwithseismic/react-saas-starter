@@ -53,7 +53,7 @@ export const skool: Competitor = {
     {
       topic: "roadmap",
       them: "Skool's. Points and levels are fixed: a point per like, and owners can't change the values.",
-      us: "Yours. Have your agent add the rules you want, like points for answers, and take new features from the starter when you want them.",
+      us: "Yours. You set what each thing is worth, like points for answers, have your agent add the rules you want, and take new features from the starter when you want them.",
     },
     {
       topic: "design",
@@ -96,8 +96,8 @@ export const skool: Competitor = {
     },
     {
       feature: "Points and levels",
-      us: "no",
-      usText: "Not built yet",
+      us: "yes",
+      usText: "Built in; you set the values",
       them: "yes",
       themText: "Built in, with fixed values",
     },
@@ -143,8 +143,8 @@ export const skool: Competitor = {
     },
   ],
   picks: {
-    us: "you want your own site, domain and Stripe account with members you can export, want courses with quizzes and certificates, a newsletter and a store beside the community, and build with Claude Code to set your own rules, like points for answers.",
-    them: "you want Discovery to bring members to your group, want live calls and points and levels built in today, or would rather Skool handled sales tax and VAT as merchant of record.",
+    us: "you want your own site, domain and Stripe account with members you can export, want courses with quizzes and certificates, a newsletter and a store beside the community, and want to set your own points and levels, like points for answers.",
+    them: "you want Discovery to bring members to your group, want live calls built in, or would rather Skool handled sales tax and VAT as merchant of record.",
   },
   cost: [
     {
@@ -165,19 +165,18 @@ export const skool: Competitor = {
     },
   ],
   session: {
-    ask: "Give members 10 points for each reply marked as the answer, and open the Pro Tips space at 50 points.",
+    ask: "Give members 10 points when a moderator pins their post.",
     steps: [
-      "Read docs/handbook/45-community.md: Add a way to open a space",
-      "Read packages/db/src/schema/community.ts: question and answer_id on posts",
-      "Edit packages/contracts/src/community.ts: a points rule in spaceAccessSchema, spaceOpens and spaceLockText",
-      "Edit apps/server/src/modules/community/service.ts: scopeFor counts a member's accepted answers",
-      "Edit apps/web/src/features/community/admin/page.tsx: Members with at least N points",
-      "Add cases to apps/server/tests/integration/community.test.ts: a member below 50 sees the lock and no posts",
+      "Read docs/handbook/45-community.md: Add a way to earn points",
+      "Read apps/server/src/modules/community/points.ts: countedSql counts each kind of point",
+      "Edit packages/contracts/src/community-levels.ts: a pinned kind, its label and 10 by default",
+      "Edit apps/server/src/modules/community/points.ts: count pinned posts for their author",
+      "Add cases to apps/server/tests/integration/community-levels.test.ts: a pin earns 10 and unpinning takes them back",
       "Run pnpm verify: types, lint and tests pass",
       "Update docs/handbook/45-community.md",
     ],
     result:
-      "Done. Points come only from replies the question's author or a moderator marked as the answer, so likes earn nothing. Members below 50 see what opens the space, and none of its posts.",
+      "Done. A pinned post earns its author 10 points, and you can change the value under What earns points beside the others. Points are counted, not stored, so unpinning takes them back.",
   },
   switching: [
     {
@@ -220,7 +219,7 @@ export const skool: Competitor = {
     {
       question: "Does the community have points, levels and live calls?",
       answer:
-        "Not yet. Events, then levels and a member directory, are later parts of the community. Today it's spaces, threads, mentions, reactions, answers, search and moderators. It's your code, so your agent can add points on your own rules, as in the example above.",
+        "Points and levels, yes: members earn points when others react to their posts, when a reply is marked as the answer, and for finished courses and events. You name the nine levels, set what each thing is worth, and open spaces and courses at a level, with a leaderboard and a member directory. Live calls aren't built in: events run on your own meeting link, and a recording becomes a course lesson.",
     },
     {
       question: "Who handles sales tax?",
@@ -235,7 +234,7 @@ export const skool: Competitor = {
     {
       question: "When is Skool the better choice?",
       answer:
-        "When you want Discovery to bring members to your group, want live calls and points and levels built in today, or would rather Skool handled sales tax and VAT as merchant of record.",
+        "When you want Discovery to bring members to your group, want live calls built in, or would rather Skool handled sales tax and VAT as merchant of record.",
     },
   ],
   sources: [

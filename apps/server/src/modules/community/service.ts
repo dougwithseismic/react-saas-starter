@@ -107,6 +107,7 @@ import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
 import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
+import { standingsOf } from "./points.js";
 
 const {
   communitySettings,
@@ -137,8 +138,11 @@ type SpaceRow = typeof communitySpaces.$inferSelect;
 type PostRow = typeof communityPosts.$inferSelect;
 type ModeratorRow = typeof communityModerators.$inferSelect;
 
-/** An account as the community shows it, with its profile's page. */
-type Person = typeof schema.user.$inferSelect & { path?: string | null };
+/** An account as the community shows it, with its profile's page and level. */
+type Person = typeof schema.user.$inferSelect & {
+  path?: string | null;
+  level?: number;
+};
 
 /** Who's asking: their account (null when signed out). */
 export type CommunityPerson = {
@@ -599,15 +603,17 @@ export function createCommunity(
   /**
    * The accounts behind these ids. Shown to `scope`'s viewer, a member with
    * a profile shows by its name and photo, with a link to its page, as
-   * the profile allows them (PRD 101, part A2).
+   * the profile allows them (PRD 101, part A2), and with their level
+   * (PRD 102, part C) unless only their names are wanted.
    */
   async function peopleById(
     ids: readonly (string | null)[],
     scope?: CommunityScope,
+    { levels = true }: { levels?: boolean } = {},
   ) {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
     if (!wanted.length) return new Map<string, Person>();
-    const [rows, cards] = await Promise.all([
+    const [rows, cards, standings] = await Promise.all([
       db.select().from(users).where(inArray(users.id, wanted)),
       scope && profiles
         ? profiles.cards(
@@ -617,15 +623,21 @@ export function createCommunity(
               : null,
           )
         : undefined,
+      scope && levels ? standingsOf(db, wanted, { now: now() }) : undefined,
     ]);
     return new Map(
       rows.map((row): [string, Person] => {
         const card = cards?.get(row.id);
+        const level = standings?.get(row.id)?.level;
         return [
           row.id,
-          card
-            ? { ...row, name: card.name, image: card.avatar, path: card.path }
-            : row,
+          {
+            ...row,
+            ...(card
+              ? { name: card.name, image: card.avatar, path: card.path }
+              : {}),
+            ...(level ? { level } : {}),
+          },
         ];
       }),
     );
@@ -649,6 +661,7 @@ export function createCommunity(
       name: person.name,
       image: person.image,
       path: person.path ?? null,
+      ...(person.level ? { level: person.level } : {}),
       role:
         person.role === "admin"
           ? "admin"
@@ -1854,6 +1867,7 @@ export function createCommunity(
       const people = await peopleById(
         shown.map((row) => row.post.authorId),
         scope,
+        { levels: false },
       );
       return {
         hits: shown.map(({ post, threadTitle, threadBody, threadSpaceId }) => {
@@ -2261,10 +2275,13 @@ export function createCommunity(
         if (!reply || reply.parentId !== post.id || removedNow(reply))
           throw fail(400, "That reply isn't in this thread");
       }
-      await db
-        .update(communityPosts)
-        .set({ answerId: replyId })
-        .where(eq(communityPosts.id, post.id));
+      // Marking the same reply again keeps when it was first marked, the
+      // date its points count from (part C).
+      if (replyId !== post.answerId)
+        await db
+          .update(communityPosts)
+          .set({ answerId: replyId, answeredAt: replyId ? now() : null })
+          .where(eq(communityPosts.id, post.id));
       return { answerId: replyId };
     },
 
@@ -3209,6 +3226,7 @@ export function createCommunity(
       const people = await peopleById(
         rows.flatMap((row) => row.note.actors.slice(0, 3)),
         scope,
+        { levels: false },
       );
       const eventNotes = eventRows.map(
         ({ note, event }): CommunityNotification => ({

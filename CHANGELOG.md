@@ -2,6 +2,27 @@
 
 ## 2026-12-04
 
+### Points, levels, a member directory and a leaderboard in the community (PRD 102, part C) · New
+- **Points** come from what others found useful: a reaction from someone else on a post or
+  reply, a reply marked as the answer, a finished course and an event someone went to. Only a
+  few reactions a day from one person count, and taking a reaction back or removing a post takes
+  its points with it.
+- **Nine levels**, like Skool's, with a badge beside members' names on posts, profiles and the
+  directory. Members see their level, how far it is to the next and what earns points under
+  **Leaderboard**.
+- **A level can open a space or a course**: choose **Members at a level** for a space, or a
+  level under **Or community members at this level** in a course's access. Members below it see
+  "Unlocks at level 3", and the levels list shows what each one opens.
+- **Members** at `/community/members`: everyone whose profile shows to members, with search and
+  filters for location, level and when they joined, and each person's latest posts.
+- **Leaderboard** at `/community/leaderboard`: the top ten for 7 days, 30 days or all time, and
+  where you stand. Turn it off under Levels if it doesn't suit your community.
+- **Admin → Community → Levels**: name the levels, set the points each starts at and what each
+  thing is worth. **Members' points** finds a member, shows how they earned their points and
+  lets you correct them with a reason, kept in the audit log.
+- **Possible reaction rings**: two members reacting to each other a lot in a week show in
+  Moderation, to correct their points or mark as fine.
+- Try it: name your levels in Admin → Community → Levels, then open `/community/leaderboard`.
 ### The Ghost comparison's example session names today's email setup · Fixed
 - Its "add Postmark" walkthrough now reads the shared email sender and the one provider setting,
   so it matches the code since newsletters and account emails moved to one sender.

@@ -1,6 +1,6 @@
 {
-  "commits": 188,
-  "point": 58,
+  "commits": 191,
+  "point": 59,
   "earlier": [
     "about",
     "account/member-profile",
@@ -325,7 +325,9 @@
     "compare/starter-vs-circle": [
       "386861e4fe9a6220",
       "4a8e924a7692156a",
+      "778cee34a601f637",
       "83c7ca452d7d0239",
+      "87e0f120dbccd3cc",
       "e08f15927f04026c",
       "e99ca5456ece89bf"
     ],
@@ -343,6 +345,8 @@
     ],
     "compare/starter-vs-kajabi": [
       "4a3750f83304e75a",
+      "7507becd096bfbf5",
+      "9c6c751c4b0a5b72",
       "f23b94b932ae5609",
       "fad6450a2947a3f3"
     ],
@@ -358,8 +362,10 @@
     ],
     "compare/starter-vs-skool": [
       "205af30dda4a9b8a",
+      "3d0e8ed5be6fdef3",
       "478175eea1f7e2be",
-      "647f4d491d1a184d"
+      "647f4d491d1a184d",
+      "b5e15d1cbc95a142"
     ],
     "compare/starter-vs-substack": [
       "1116abfaa8f0310b",
@@ -1145,7 +1151,9 @@
     "compare/starter-vs-circle": {
       "386861e4fe9a6220": 55,
       "4a8e924a7692156a": 57,
+      "778cee34a601f637": 59,
       "83c7ca452d7d0239": 48,
+      "87e0f120dbccd3cc": 59,
       "e08f15927f04026c": 55,
       "e99ca5456ece89bf": 57
     },
@@ -1163,6 +1171,8 @@
     },
     "compare/starter-vs-kajabi": {
       "4a3750f83304e75a": 55,
+      "7507becd096bfbf5": 59,
+      "9c6c751c4b0a5b72": 59,
       "f23b94b932ae5609": 48,
       "fad6450a2947a3f3": 55
     },
@@ -1178,8 +1188,10 @@
     },
     "compare/starter-vs-skool": {
       "205af30dda4a9b8a": 55,
+      "3d0e8ed5be6fdef3": 59,
       "478175eea1f7e2be": 55,
-      "647f4d491d1a184d": 48
+      "647f4d491d1a184d": 48,
+      "b5e15d1cbc95a142": 59
     },
     "compare/starter-vs-substack": {
       "1116abfaa8f0310b": 48,

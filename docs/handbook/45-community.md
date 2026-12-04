@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags.
 area: Product
 order: 45
 ---
@@ -9,8 +9,8 @@ order: 45
 
 The community is where members talk to each other and to the team, on the site's own domain,
 with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
-emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events. Levels and
-the member directory come in part C, and the installable app in part D.
+emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events. Part C adds
+points, levels, the member directory and the leaderboard, and the installable app comes in part D.
 
 Members get, at `/community`:
 
@@ -56,6 +56,8 @@ Members get, at `/community`:
   harassment or hate, off topic, something else) and an optional note. A second report of the
   same post by the same member is taken as already done. Moderators don't get the button.
 - **Events** (part B) at `/community/events`, linked under All posts. See [Events](#events).
+- **Members** and the **Leaderboard** (part C) at `/community/members` and
+  `/community/leaderboard`, linked under Events. See [Levels and members](#levels-and-members).
 
 ### Events
 
@@ -100,6 +102,46 @@ the recording (a video from the media library or a link), notes and the chat's s
 **Replay as a lesson**, which adds a published lesson at the end of a course's module with the
 video, the notes and the chat's summary. An agent's events (`create_community_event`) arrive as
 drafts here.
+
+### Levels and members
+
+Members earn **points** when others find what they share useful, and climb nine **levels**:
+
+- **what earns points**: a reaction from someone else on their post or reply (1 point), their
+  reply marked as the answer to someone else's question (5), finishing a course (10, once) and
+  going to an event, counted once it's over (3). Their own reactions and answers never count,
+  and one person's reactions count up to 5 times a day (UTC) toward another's points. Points
+  are counted from what happened, never kept as a total, so a removed post, a reaction taken
+  back or an answer unmarked takes its points with it;
+- **levels** start at 0, 5, 20, 65, 155, 515, 2,015, 8,015 and 33,015 points, named Level 1 to
+  Level 9 until the owner names them. A member's level shows as a small numbered ring beside
+  their name on posts and replies, on their profile ("Level 3: Regular") and in the directory;
+- **what a level opens**: a space can be for members at a level and above, and a course can open
+  for them too (as well as its plans or email). A locked space says "Unlocks at level 3…", and
+  a locked course "It unlocks at community level 3";
+- **the Leaderboard** page: the member's level with how far they are from the next, the ten
+  members with the most points in the last 7 days, 30 days (the default) or all time
+  (`?window=week|month|all`), their own place when they're not in the ten, each level with what
+  it opens (the spaces and courses whose names they can see), and how points work. The owner
+  can turn the board off; the page then shows the levels alone;
+- **Members**: everyone whose profile shows to members (PRD 101), most points first, 24 a page,
+  with their photo, name, level, a Team or Moderator badge, where they are, when they joined,
+  their bio and their newest posts in spaces the viewer can read. Search (name, handle and
+  bio), location, a level and up, and when they joined filter it, all in the address so a
+  filtered list can be shared. A hidden profile, someone banned from the site or the community,
+  isn't listed, and banned people are off the leaderboard.
+
+**Admins**, in Admin → Community → **Levels** (`#levels`): each level's name and the points it
+starts at, what each kind of contribution is worth, how many of one person's reactions count a
+day, and **Show the leaderboard**. New values apply to everything already earned. **Members'
+points** finds a member by name or email (the top 20 without a search) and shows where their
+points came from, with **Correct**: points added or taken away with a reason, kept in the audit
+log. The moderation page (`/community/moderation`) shows admins **Possible reaction rings**: two
+members who reacted to each other's posts 10 times or more each way in the last 7 days, with
+**Looks fine** to dismiss the pair for a week.
+
+The read-only demo account sees the directory, the leaderboard and Admin's points with real
+people's names, bios, places and reasons hidden, and its searches find only the demo's people.
 
 Nobody signed out reads anything: the community asks them to sign in or create an account. The
 read-only demo account can read but can't post, reply, react or mark anything read. It reads
@@ -412,6 +454,43 @@ to come and answered: cancel it first. The replay locks the event's
   and the feed hide a real event's words in the service itself (`calendarOf` with the member's
   `privacyFor`), so no route can forget.
 
+**Levels** (part C, `points.ts`, `belong.ts` and `belong-routes.ts`, migration
+`0116_community-levels`). `community_settings.levels` holds the owner's levels as JSON
+(`communityLevelsSchema`: nine names, climbing thresholds from 0, points per kind, the daily
+reaction cap and the leaderboard switch); `readCommunityLevels` falls back to the defaults.
+`community_point_adjustments` holds admins' corrections (points, reason, by whom) and
+`community_point_reviews` the dismissed ring pairs (sorted ids, when). `community_posts` gains
+`answered_at`, set when an answer is marked and cleared when it's unmarked.
+
+- **Counting.** Nothing stores a total. `countedSql` in `points.ts` builds one CTE per kind over
+  live posts and replies (not hidden, deleted or held, nor their thread): reactions by someone
+  else, ranked per giver, receiver and UTC day so only the first `reactionCap` count; answers
+  where the thread's `answer_id` is a live reply in it by someone other than the asker, dated
+  `answered_at`; `course_enrolments.first_completed_at`; `going` RSVPs on published, uncancelled
+  events that have ended; and the sum of corrections. A window (`since`) counts from then, and
+  a day's cap is still counted from that day's start. `standingsOf` (and `standingOf` for one)
+  turns the counts into points, the breakdown, the level, its name and the next one.
+  `readLevels` keeps the setting in each process for 10 seconds, and saving writes through, so
+  another server sees a change within that.
+- **Unlocks.** `spaceAccessSchema` gains `{ level }` (2 to 9) and `courseAccessSchema` gains
+  `level` (null for none). The viewer's level is worked out on the server: `createViewers` in
+  `paywalls/access.ts` takes a `level` reader (`levelOfUser`), and the courses service's
+  `viewerOf` asks for it too, so `spaceOpens` and `rulesOpen` read `viewer.level`. A page's
+  paywall asks only for a course's lessons (`viewers.of(c, { level })`), since page rules have no
+  level. Level 1 is everyone, so it's never a rule.
+- **Authors.** `peopleById` in `service.ts` reads the standings of everyone it lays out, so a
+  post's or reply's author carries `level`; search results and the bell, which show only names,
+  pass `{ levels: false }`.
+- **Routes.** `GET /api/community/directory` (`/api/community/members` is the mentions lookup)
+  and `GET /api/community/levels?window=` for members, refused signed out (401) or banned (403).
+  `GET`/`PUT /api/admin/community/levels`, `GET /api/admin/community/points?q=`,
+  `GET`/`POST /api/admin/community/points/{userId}`, `GET /api/admin/community/point-flags` and
+  `POST /api/admin/community/point-flags/dismiss`, all `requireAdmin`; the writes are audited
+  (`community.levels_updated`, `community.points_adjusted`, `community.point_flag_dismissed`).
+- **The demo account** reads people through `privacyOf`: names, photos, places, bios, emails and
+  correction reasons masked, profile links dropped, and a search limited to sample rows
+  (`sampleRow`) or itself.
+
 ## Where it lives
 
 - `packages/contracts/src/community.ts`: limits, space types and access (`spaceOpens`,
@@ -458,6 +537,13 @@ to come and answered: cancel it first. The replay locks the event's
 - `apps/web/src/features/members/blocks.tsx`: the Community link in members' home's welcome.
 - `apps/server/src/modules/members/profiles.ts`: `cards`, the profiles laid over authors
   (`createCommunity(db, { profiles })`); `AuthorName` in `body.tsx` links to the page.
+- Levels (part C): `packages/contracts/src/community-levels.ts` (points, levels, the directory's
+  query, the leaderboard, admin's schemas); `communityLevelCount` and `unlockLevelSchema` in
+  `paywalls.ts`; `packages/db/drizzle/0116_community-levels.sql`;
+  `apps/server/src/modules/community/points.ts` (counting), `belong.ts` (the directory, the
+  levels page and admin) and `belong-routes.ts`; in the web app `belong.tsx` (Members and the
+  Leaderboard), `LevelBadge` in `body.tsx`, `admin/levels.tsx` (Levels and Members' points) and
+  the rings in `moderation.tsx`.
 
 ## Change it
 
@@ -469,13 +555,23 @@ to come and answered: cancel it first. The replay locks the event's
 3. Add it to Admin → Community's type picker in `admin/page.tsx`, and a case to the integration
    test.
 
-### Add a way to open a space (part C's levels)
+### Add a way to open a space
 
 1. Add the rule to `spaceAccessSchema`, and a case to `spaceOpens`, `spaceLockText` and
    `spaceAccessSentence`.
-2. Give the scope what it needs in `scopeFor` in `service.ts`.
+2. Give the scope what it needs in `scopeFor` in `service.ts` (part C's level comes through the
+   viewer, `createViewers`' `level` reader).
 3. Add it to Admin → Community, and test that a member below it sees the lock and none of the
    posts.
+
+### Add a way to earn points
+
+1. Add the kind to `communityPointKinds`, `communityPointLabels`, the levels' `points` and the
+   defaults in `community-levels.ts`, and `pointBreakdownSchema`.
+2. Add a CTE to `countedSql` in `points.ts` (counted from rows that already exist, with the
+   window's `since`), join it into `counted`, and add it to `breakdownOf` and `pointsSql`.
+3. Add its field to Admin → Community → Levels (`admin/levels.tsx` reads the kinds), and a case
+   to `tests/integration/community-levels.test.ts`.
 
 ### Add a notification kind
 
@@ -504,6 +600,7 @@ to come and answered: cancel it first. The replay locks the event's
 - A held post is no one's but its author's and the moderators' until it's approved: keep
   `held_at` out of every other read, count and notification (`visibleSql`).
 - Agents draft; they never post as anyone.
+- Points are counted, never stored. Only an admin's correction is written, with a reason.
 
 ## Check it
 
@@ -551,5 +648,19 @@ to come and answered: cancel it first. The replay locks the event's
 - `pnpm --filter @repo/web exec playwright test community-events`: finding an event on the
   month grid and the agenda, answering going, the link at the doors' time, the waitlist,
   Notifications' event emails and calendar address, and Admin → Community → Events.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/community-levels.test.ts` (part C):
+  levels from points, progress, the owner's levels and corrections, the directory's query, and
+  a space and a course that open at a level.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-levels.test.ts` (part C): reactions capped per giver a day and
+  never your own, answers (a self-answer earns nothing), a finished course, ended events only,
+  corrections (audited), a level opening a space and a course, new values applying to what was
+  earned, the leaderboard's windows and switch, the directory's listing and filters (a level-two
+  post kept off a lower member's view), reaction rings and their dismissal, admin-only routes,
+  the demo account, and a ban taking someone off both. `demo-privacy.test.ts` sweeps a real
+  member with points, a correction naming them and a ring.
+- `pnpm --filter @repo/web exec playwright test community-levels`: the directory's filters in the
+  address, the leaderboard by period with what each level opens, and Admin → Community → Levels
+  with a correction.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
   moderator, then open `/community` as that member in another browser.

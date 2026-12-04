@@ -242,7 +242,7 @@ function ReplyItem({
         <Avatar author={reply.author} size={28} />
         <span className="cm-meta-text">
           <AuthorName author={reply.author} />
-          <AuthorBadge role={reply.author.role} />
+          <AuthorBadge role={reply.author.role} level={reply.author.level} />
           <span aria-hidden="true"> · </span>
           <span className="cm-sr">, </span>
           <When at={reply.createdAt} />
@@ -569,7 +569,7 @@ export function Thread({
           <Avatar author={post.author} size={40} />
           <span className="cm-meta-text">
             <AuthorName author={post.author} />
-            <AuthorBadge role={post.author.role} />
+            <AuthorBadge role={post.author.role} level={post.author.level} />
             <span aria-hidden="true"> · </span>
             <span className="cm-sr">, </span>
             <When at={post.createdAt} />

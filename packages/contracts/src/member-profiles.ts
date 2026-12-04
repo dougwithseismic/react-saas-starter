@@ -257,6 +257,8 @@ export const profileViewSchema = z.discriminatedUnion("kind", [
     mine: z.boolean(),
     // For admins: where to change or reset it in Admin.
     manage: z.string().nullable(),
+    // Their community level and its name (PRD 102, part C).
+    level: z.object({ level: z.number().int(), name: z.string() }).optional(),
   }),
   z.object({ kind: z.literal("moved"), handle: z.string() }),
 ]);

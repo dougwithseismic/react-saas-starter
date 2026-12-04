@@ -24,6 +24,7 @@ import {
   type FormDetail,
   type FormSubmitResult,
   formFields,
+  reactionKeys,
   showcaseForms,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema } from "@repo/db";
@@ -1536,7 +1537,7 @@ test("the read-only demo login never shows a real person", {
       title: "Welcome, introduce yourself",
       body: "Say hello below.",
     });
-    await ok(
+    const realReply = await ok<{ id: string }>(
       await call(
         "POST",
         `/api/community/posts/${samplePost}/replies`,
@@ -1544,6 +1545,34 @@ test("the read-only demo login never shows a real person", {
         { body: `Hi all, ${person.words}. Reach me on 07700 900461` },
       ),
       201,
+    );
+    // Points (PRD 102, part C): they and an admin react to each other's
+    // posts ten times each way, so they lead the leaderboard and show as a
+    // possible reaction ring, and an admin corrects their points with a
+    // reason naming them.
+    const adminPost = `sweep_admin_post_${tag}`;
+    await db.insert(schema.communityPosts).values({
+      id: adminPost,
+      spaceId: space.id,
+      authorId: admin.id,
+      title: "House rules",
+      body: "Be kind.",
+    });
+    await db.insert(schema.communityReactions).values(
+      reactionKeys.flatMap((reaction) => [
+        { postId: post.id, userId: admin.id, reaction },
+        { postId: realReply.id, userId: admin.id, reaction },
+        { postId: samplePost, userId: real.id, reaction },
+        { postId: adminPost, userId: real.id, reaction },
+      ]),
+    );
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/community/points/${real.id}`,
+        admin.cookie,
+        { points: 5, reason: `Thanks, ${person.name}` },
+      ),
     );
 
     // An event they host in the space (PRD 102, part B), about them, at
@@ -1799,6 +1828,8 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/courses/${ids.course}/students`,
       "/api/community/search",
       "/api/community/members",
+      "/api/community/directory",
+      "/api/admin/community/points",
     ])
       for (const q of ["quillfeather", person.email, "biscuit"]) {
         const response = await call(

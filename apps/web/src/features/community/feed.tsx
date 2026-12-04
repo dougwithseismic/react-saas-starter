@@ -96,7 +96,7 @@ export function PostCard({
         <Avatar author={post.author} size={32} />
         <span className="cm-meta-text">
           <AuthorName author={post.author} />
-          <AuthorBadge role={post.author.role} />
+          <AuthorBadge role={post.author.role} level={post.author.level} />
           {showSpace && (
             <>
               <span aria-hidden="true"> · </span>

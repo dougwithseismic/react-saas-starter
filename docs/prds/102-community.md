@@ -479,3 +479,67 @@ Live in #204 (0489ae97), deployed with #205; server and web deployed.
   `/api/admin/community/events` answers 401, and `/community/events` loads.
 - No sample events are seeded. Event emails go out once the email settings are set (BACKLOG,
   Needs you); the bell works without them.
+
+### Part C (belong: points, levels, the directory and the leaderboard)
+
+Built 2026-12-04 on `autopilot/102c-belong`, rebased onto main after part B (#204). Migration
+`0116_community-levels`: `levels` (jsonb) on `community_settings`,
+`answered_at` on `community_posts`, `community_point_adjustments` and
+`community_point_reviews`. The Skool, Circle and Kajabi comparisons now say points, levels, the
+leaderboard and the directory are here (Skool's example session now adds a way to earn points),
+so the template moves a point: 59 (renumbered at merge, after the Ghost comparison fix took 58).
+
+- **Points are counted, never stored** (`points.ts`, one `counted` CTE): a reaction from someone
+  else on a live post or reply, up to the owner's cap of one giver's reactions to one member in a
+  UTC day; a live reply marked as the answer to someone else's question (a self-answer earns
+  nothing), dated by the new `answered_at`; a course's `first_completed_at`; a published,
+  uncancelled event said going to, once it has ended; and an admin's corrections, the only stored
+  points. Hiding, deleting or holding a post, taking a reaction back or unmarking an answer takes
+  its points with it, and changing a value applies to everything already earned.
+- **Levels**: nine names and thresholds in `community_settings.levels`, read through
+  `readCommunityLevels` (defaults: Skool's thresholds, 1/5/10/3 points, a cap of 5, the
+  leaderboard on). Level 1 is everyone, so it isn't a rule.
+- **What a level opens**: spaces take `{ level: 2–9 }` as a fourth rule and courses a `level`
+  beside plans and features. The level comes through the viewer (`AccessViewer.level`, from
+  `levelOfUser` in the community scope, the course viewer and the paywall viewer), so
+  `spaceOpens` and `rulesOpen` decide with no new paths; staff pass as before.
+- **Where levels show**: a badge on authors in the feed and threads, the profile (PRD 101) and
+  the directory's cards; the levels page lists each level with the spaces and courses it opens
+  (only ones the member can see the names of) and explains what earns points.
+- **Directory** at `/community/members`, API `/api/community/directory` (`/api/community/members`
+  was already the mentions lookup): members whose profile shows to members, searched and filtered
+  by location, level and joined date in the URL, 24 a page, each card with the bio, role, level
+  and newest three posts in spaces the viewer reads.
+- **Leaderboard** at `/community/leaderboard?window=week|month|all`: the top ten by points earned
+  in the window (a day's reaction cap counts from that day's start), with the member's own rank
+  and `listed` when they're already in the ten. Off when the owner turns it off. Banned members
+  are left out of the directory and the leaderboard, and can't open either.
+- **Admin → Community**: a **Levels** card (names, thresholds, values, the cap, the leaderboard
+  switch; `community.levels_updated`) and **Members' points** (find a member, see the breakdown
+  and corrections, add one with a reason; `community.points_adjusted`).
+- **Reaction rings**: a pair reacting to each other's posts 10 or more times each way in 7 days
+  shows to admins in Moderation as **Possible reaction rings** with **Correct points** and
+  **Looks fine** (`community.point_flag_dismissed`, hidden for 7 days).
+- **The demo account** sees the directory, leaderboard and admin points with names, bios,
+  locations and posts masked (`privacyOf`), and can't save levels or corrections.
+- **UX pass**: the progress bar measured from 0, so a member just into level 5 looked nearly
+  through it, now it runs from the level's start; the member's own row showed again under the
+  ten when they were already in it, now only when they aren't (`listed`). Left: level names
+  default to "Level N" until the owner names them.
+- **Tests**: `apps/server/tests/unit/community-levels.test.ts`,
+  `apps/server/tests/integration/community-levels.test.ts`, the demo-privacy sweep, and
+  `apps/web/tests/e2e/community-levels.spec.ts` (desktop and mobile). The member picture
+  (`community/body#Avatar`) is now imported by five files, so it has a workshop
+  (`body.workshop.tsx`).
+- **Left open**: no agent tools for levels or corrections; the leaderboard, directory levels and
+  levels page count points per request with no cache (fine at hundreds of members, worth a
+  materialized total past that); ring detection counts every reaction row, so five kinds on one
+  post count five times; the directory has no map.
+- **Cost**: each process keeps the levels setting for 10 seconds (saving writes through), so
+  another server shows a change within that; a page's paywall counts a member's points only for a
+  course's lessons, and search results and the bell don't count them.
+- **Left for later, from review**: the community's and courses' viewers count the member's points
+  on every request even when nothing unlocks at a level; a course opened by a level records
+  the enrolment's source as `plan`, there being no `level` source; a lesson of a level-only course
+  locks with the account rule, so a signed-in member below the level reads "Sign up… or sign in"
+  on the lesson (email courses already do the same).

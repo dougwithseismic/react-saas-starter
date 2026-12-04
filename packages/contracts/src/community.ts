@@ -16,8 +16,10 @@ import {
 import {
   type AccessViewer,
   accessRuleSchema,
+  communityLevelCount,
   passes,
   ruleSentence,
+  unlockLevelSchema,
   whyLockedText,
 } from "./paywalls.js";
 import { reservedPaths } from "./site.js";
@@ -92,13 +94,14 @@ export const spaceTypeLabels: Record<SpaceType, string> = {
 
 /**
  * Who can read a space: everyone signed in, these plans or a feature (PRD
- * 94's rules, written the same), or the students of a course. Part C adds
- * `{ level }` here and in `spaceOpens`.
+ * 94's rules, written the same), the students of a course, or members at a
+ * level and above (part C).
  */
 export const spaceAccessSchema = z
   .union([
     ...accessRuleSchema.options,
     z.strictObject({ course: z.string().trim().min(1).max(100) }),
+    z.strictObject({ level: unlockLevelSchema }),
   ])
   // "Free with your email" is for pages: everyone here is signed in.
   .refine(
@@ -143,6 +146,8 @@ export function spaceOpens(
       course.opens &&
       !!viewer.courseClocks?.[access.course]
     );
+  // Part C: their level, worked out on the server from their points.
+  if ("level" in access) return (viewer.level ?? 1) >= access.level;
   return passes(access, viewer);
 }
 
@@ -157,6 +162,8 @@ export function spaceLockText(
     return courseTitle
       ? `For students of ${courseTitle}. Start the course to join in.`
       : "For the students of a course that's no longer offered.";
+  if ("level" in access)
+    return `Unlocks at level ${access.level}. Members earn points when others find their posts useful.`;
   return whyLockedText(access);
 }
 
@@ -171,6 +178,7 @@ export function spaceAccessSentence(
       ? `Students enrolled in ${courseTitle}.`
       : "Students of a deleted course: only moderators and admins.";
   if ("signedIn" in access) return "Everyone signed in.";
+  if ("level" in access) return `Members at level ${access.level} and above.`;
   return ruleSentence(access);
 }
 
@@ -345,6 +353,8 @@ export type CommunityView =
   | { view: "moderation" }
   | { view: "events" }
   | { view: "event"; event: string }
+  | { view: "members" }
+  | { view: "leaderboard" }
   | { view: "space"; space: string }
   | { view: "post"; space: string; post: string };
 export const communityViewSchema = z.union([
@@ -354,9 +364,24 @@ export const communityViewSchema = z.union([
   // Events (part B): the calendar, and one event's page.
   z.object({ view: z.literal("events") }),
   z.object({ view: z.literal("event"), event: z.string() }),
+  // The member directory and the leaderboard with its levels (part C).
+  z.object({ view: z.literal("members") }),
+  z.object({ view: z.literal("leaderboard") }),
   z.object({ view: z.literal("space"), space: z.string() }),
   z.object({ view: z.literal("post"), space: z.string(), post: z.string() }),
 ]);
+
+/** The community's own pages, at reserved slugs. */
+const pageViews = [
+  "settings",
+  "moderation",
+  "events",
+  "members",
+  "leaderboard",
+] as const satisfies readonly (typeof reservedSpaceSlugs)[number][];
+type PageView = (typeof pageViews)[number];
+const isPageView = (slug: string): slug is PageView =>
+  (pageViews as readonly string[]).includes(slug);
 
 /** What an address (no query) shows under the community's base, or null. */
 export function communityAddress(
@@ -374,9 +399,7 @@ export function communityAddress(
   if (more.length || !space || !new RegExp(`^${segment}$`).test(space))
     return null;
   if (post === undefined)
-    return space === "settings" || space === "moderation" || space === "events"
-      ? { view: space }
-      : { view: "space", space };
+    return isPageView(space) ? { view: space } : { view: "space", space };
   if (!new RegExp(`^${uuid}$`).test(post)) return null;
   // `events` is a reserved slug, so no space sits at that address.
   return space === "events"
@@ -390,6 +413,8 @@ export const communityHref = {
   moderation: (base: string) => `${base}/moderation`,
   events: (base: string) => `${base}/events`,
   event: (base: string, id: string) => `${base}/events/${id}`,
+  members: (base: string) => `${base}/members`,
+  leaderboard: (base: string) => `${base}/leaderboard`,
   space: (base: string, space: string) => `${base}/${space}`,
   post: (base: string, space: string, post: string, reply?: string) =>
     `${base}/${space}/${post}${reply ? `#reply-${reply}` : ""}`,
@@ -674,6 +699,8 @@ export const communityAuthorSchema = z.object({
    * With a profile, `name` and `image` are the profile's, as it allows.
    */
   path: z.string().nullable().optional(),
+  /** Their community level (part C), 1 to 9; absent for a former member. */
+  level: z.number().int().min(1).max(communityLevelCount).optional(),
 });
 export type CommunityAuthor = z.infer<typeof communityAuthorSchema>;
 

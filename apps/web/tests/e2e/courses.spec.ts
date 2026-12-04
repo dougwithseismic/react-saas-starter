@@ -75,7 +75,7 @@ const course: PublicCourse = {
   outcomes: [],
   faq: [],
   followUp: null,
-  access: { free: true, email: false, plans: [], feature: null },
+  access: { free: true, email: false, plans: [], feature: null, level: null },
   seoTitle: "",
   seoDescription: "",
   modules,
@@ -226,7 +226,13 @@ async function learner(
   const shown: PublicCourse = unverified
     ? {
         ...course,
-        access: { free: false, email: true, plans: [], feature: null },
+        access: {
+          free: false,
+          email: true,
+          plans: [],
+          feature: null,
+          level: null,
+        },
       }
     : timed;
   const user = session("user");
@@ -447,7 +453,13 @@ const adminCourse: AdminCourse = {
   seoTitle: "",
   seoDescription: "",
   status: "published",
-  access: { free: false, email: false, plans: ["pro"], feature: null },
+  access: {
+    free: false,
+    email: false,
+    plans: ["pro"],
+    feature: null,
+    level: null,
+  },
   modules: modules.map((module) => ({
     id: module.id,
     title: module.title,

@@ -28,6 +28,7 @@ import {
   type AccessRule,
   type AccessViewer,
   featureLabels,
+  unlockLevelSchema,
 } from "./paywalls.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
 
@@ -162,6 +163,8 @@ export const courseAccessSchema = z.strictObject({
     .default([])
     .transform((list) => [...new Set(list)]),
   feature: z.enum(featureIds).nullable().default(null),
+  /** Members at this community level and above (PRD 102, part C). */
+  level: unlockLevelSchema.nullable().default(null),
 });
 export type CourseAccess = z.infer<typeof courseAccessSchema>;
 export const closedCourseAccess: CourseAccess = {
@@ -169,6 +172,7 @@ export const closedCourseAccess: CourseAccess = {
   email: false,
   plans: [],
   feature: null,
+  level: null,
 };
 /** A stored access, or closed when it's missing or this build can't read it. */
 export function readCourseAccess(value: unknown): CourseAccess {
@@ -194,6 +198,7 @@ export function rulesOpen(access: CourseAccess, viewer: AccessViewer) {
   if (viewer.staff) return true;
   if (!viewer.signedIn) return false;
   if (access.free) return true;
+  if (access.level !== null && (viewer.level ?? 1) >= access.level) return true;
   const opens = coursePlans(access);
   return viewer.plans.some((plan) => (opens as string[]).includes(plan));
 }
@@ -219,7 +224,10 @@ export function opensCourse(
  * account.
  */
 export function courseLockRule(access: CourseAccess): AccessRule {
+  // A level (PRD 102, part C) needs an account first, then the points.
   if (access.free || access.email) return { signedIn: true };
+  if (access.level !== null && !access.plans.length && !access.feature)
+    return { signedIn: true };
   if (access.plans.length) return { plans: access.plans };
   if (access.feature) return { feature: access.feature };
   return { paid: true };
@@ -239,6 +247,8 @@ export function courseAccessSentence(access: CourseAccess): string {
   if (access.email) ways.push("free when you join the email list");
   const opens = coursePlans(access);
   if (opens.length) ways.push(`included with ${planNames(opens)}`);
+  if (access.level !== null)
+    ways.push(`open to community members at level ${access.level} and above`);
   if (ways.length === 0) return "Only people you enrol can take it.";
   const sentence = ways.join(", or ");
   return `${sentence[0]?.toUpperCase()}${sentence.slice(1)}.`;
@@ -246,7 +256,12 @@ export function courseAccessSentence(access: CourseAccess): string {
 
 /** Whether anyone could open the course today, rules alone. */
 export function courseIsOpen(access: CourseAccess) {
-  return access.free || access.email || coursePlans(access).length > 0;
+  return (
+    access.free ||
+    access.email ||
+    access.level !== null ||
+    coursePlans(access).length > 0
+  );
 }
 
 /* The course ------------------------------------------------------------ */
