@@ -785,6 +785,13 @@
       "when": 1796339348021,
       "tag": "0111_account-mail-dns",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796341140337,
+      "tag": "0112_email-templates",
+      "breakpoints": true
     }
   ]
 }

@@ -85,6 +85,9 @@ import {
   registerDocumentation,
 } from "./modules/docs/routes.js";
 import { createPublicDocs } from "./modules/docs/service.js";
+import { setTemplateEdits } from "./modules/email/edits.js";
+import { emailTemplateRoutes } from "./modules/email/routes.js";
+import { createEmailTemplates } from "./modules/email/templates.js";
 import {
   createExperiments,
   type Experiments,
@@ -778,6 +781,14 @@ export function createApp(
   }
   app.route("/api", changelogRoutes(changelog));
   app.route("/api", socialProofRoutes(socialProof));
+  // Account emails edited in the admin (PRD 116, part B): every sender in
+  // the server sends a kind's saved edit in place of its template in code.
+  const emailTemplates = createEmailTemplates(db, env);
+  setTemplateEdits(emailTemplates.current, (message) => logger.warn(message));
+  app.route(
+    "/api",
+    emailTemplateRoutes(auth, emailTemplates, env, createEmailSender(env)),
+  );
   app.route(
     "/api",
     publicDocsRoutes(publicDocs, {

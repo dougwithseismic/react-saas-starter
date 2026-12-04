@@ -2,7 +2,7 @@
 title: The admin panel
 summary: What each Admin screen does, who can open it, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
 section: Operate
-updated: 2026-12-01
+updated: 2026-12-04
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.
@@ -28,6 +28,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
 | Site settings | One page each: General (site name, summary, share image, icons, Search Console tag, extra robots lines), Custom code, Cookie banner, Languages, Countries, Redirects, Response headers and Files |
+| Emails | Every account email: reword its subject, preview line and words with the values it's given, preview it, send yourself a test, load an earlier version or reset it (see [Email](/docs/email)) |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
 | Automations | A weekly report and a note on every publish, by email, Slack or webhook, with a log of every run (see [Automations](/docs/automations)) |
 | Agents | Agent tools: set each one Off, Approval or On, approve or decline proposals, read their calls, run one yourself |

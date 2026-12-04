@@ -933,6 +933,25 @@ export const auditRules: AuditRule[] = [
     action: "store.product_suggestion_dismissed",
     target: { type: "product", param: "productId" },
   },
+  // Account emails edited in the admin (PRD 116, part B), by kind.
+  {
+    method: "PUT",
+    path: "/api/admin/email/templates/{kind}",
+    action: "email.template_saved",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/reset",
+    action: "email.template_reset",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/test",
+    action: "email.template_test_sent",
+    target: { type: "email_template", param: "kind" },
+  },
   // The newsletter (PRD 100, part A): every post change, send, schedule,
   // cancel and suppression change. A send that starts on publish, or
   // pauses, is recorded by the service as well (`newsletter.send_*`).
@@ -2191,6 +2210,8 @@ export const notChanges = [
   /^\/api\/admin\/analytics\/conversion$/,
   // A course import's dry run (PRD 99, part C2) writes nothing.
   /^\/api\/admin\/course-imports\/check$/,
+  // An email template draft's preview (PRD 116, part B) writes nothing.
+  /^\/api\/admin\/email\/templates\/[^/]+\/preview$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.
   /^\/api\/admin\/glossary\/import\/preview$/,
   // The page editor's heartbeat and unread marks (PRD 83).

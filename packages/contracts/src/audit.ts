@@ -344,6 +344,10 @@ export const auditActions = {
   // The newsletter (PRD 100, part A). Every send, schedule, cancel and
   // suppression change is recorded.
   "newsletter.post_created": "Started a newsletter post",
+  // Account emails edited in the admin (PRD 116, part B).
+  "email.template_saved": "Edited an email template",
+  "email.template_reset": "Reset an email template to its default",
+  "email.template_test_sent": "Sent a test of an email template",
   "newsletter.post_updated": "Edited a newsletter post",
   "newsletter.post_deleted": "Deleted a newsletter post",
   "newsletter.post_published": "Published a newsletter post",
@@ -506,6 +510,8 @@ export const auditTargetTypes = [
   "order",
   // The newsletter (PRD 100).
   "newsletter_post",
+  // An account email's template (PRD 116, part B), by its kind.
+  "email_template",
   "newsletter_send",
   "suppression",
   // Part B: welcome emails and referral milestones.

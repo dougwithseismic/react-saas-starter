@@ -21,6 +21,7 @@ import {
   ListChecks,
   LockKeyhole,
   type LucideIcon,
+  Mail,
   MessageCircleQuestion,
   MessageSquareText,
   MessagesSquare,
@@ -176,6 +177,13 @@ export const adminGroups = [
     label: "Settings",
     sections: [
       { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
+      // Account emails' templates (PRD 116, part B)
+      {
+        to: "/admin/email/templates",
+        label: "Emails",
+        icon: Mail,
+        count: null,
+      },
       // Outbound webhooks (PRD 67)
       {
         to: "/admin/integrations",

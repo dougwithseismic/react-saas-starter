@@ -1,13 +1,13 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, where each email's template lives in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to reword any email in Admin → Emails or change its template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
 
-Every email is a React Email template in the repo, in `packages/emails/src/templates/`. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
@@ -61,7 +61,21 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 ## Change what an email says
 
-Open its template in `packages/emails/src/templates/` (the table above names each one) and edit the words. The subject line is at the top of the file. The shared frame, colours and footer are in `packages/emails/src/layout.tsx`.
+### In the admin
+
+**Admin → Emails** lists every email, says whether it sends your edit or the template in the code, and who changed it last. Open one to edit it:
+
+- **Subject, preview line and words.** The words are in React Email's editor: press `/` for headings, buttons, lists, columns and dividers, and select text to format it or add a link. Your site's name on top and the footer saying why the email came stay the same in every email.
+- **Variables.** Each email lists the values it's given, such as `{{name}}`, `{{url}}` and `{{siteName}}`. Click one to add it where your cursor was, in the subject, preview line or words; it's filled in when the email sends. A variable the email isn't given shows struck through. An email that can't work without one (a reset email without its `{{url}}`, a notice without its `{{body}}`) isn't saved until you put it back, and the editor says which. `{{body}}` on a line of its own is the message the site wrote, tables and all.
+- **Preview.** The right-hand side shows the email as it arrives, rendered by the server with sample values, and its size. Gmail clips emails over 102 KB and hides the rest behind "View entire message", so the editor warns you from 90 KB.
+- **Send me a test** sends your draft, or what sends now, to your own address.
+- **Save**, and the next email of that kind uses your words. **History** keeps every version: load one back into the editor and save it again. **Reset to default** goes back to the template in the code, and your edit stays in the history.
+
+Viewers, such as the read-only demo login, can open every email but can't change one. Saves, resets and test sends are in the [audit log](/docs/single-sign-on-and-the-audit-log).
+
+### In the code
+
+For a change to how every email looks, or to an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit the words. The subject line is at the top of the file. The shared frame, colours and footer are in `packages/emails/src/layout.tsx`.
 
 To see every email in the browser while you work, run:
 
@@ -97,7 +111,7 @@ Earlier versions sent account emails through Loops. To move:
 1. Remove every variable whose name starts `LOOPS` from the server (17 in all).
 2. Set `EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`, as above.
 3. If `NEWSLETTER_PROVIDER` is set, rename it to `EMAIL_PROVIDER`.
-4. If you'd changed the wording of your Loops templates, copy it into the templates in `packages/emails/src/templates/`.
+4. If you'd changed the wording of your Loops templates, copy it into Admin → Emails, or into the templates in `packages/emails/src/templates/`.
 5. Hooks that sent a Loops template id now send a template by name, such as `"notice"`. See [Hooks](/docs/hooks).
 
 Confirmed subscribers are no longer copied to a Loops audience. Your list lives in your own database, and the newsletter sends to it.

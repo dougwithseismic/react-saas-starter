@@ -15,6 +15,7 @@ import {
   emailFailureRetryable,
   missingEmailSettings,
 } from "../../src/modules/auth/email.js";
+import { setTemplateEdits } from "../../src/modules/email/edits.js";
 import {
   fakeTransport,
   providerFromEnv,
@@ -370,4 +371,52 @@ test("hooks send a kind by its template's name and are refused an unknown one", 
     createTemplateEmail(bare)("notice", "sam@example.com"),
     /Email isn't set up: add RESEND_API_KEY and EMAIL_FROM/,
   );
+});
+
+test("a saved edit sends in place of the template, and one that won't render falls back to it", async (t) => {
+  t.after(() => setTemplateEdits(null));
+  const warnings: string[] = [];
+  const edit = (content: unknown[]) => ({
+    subject: "New {{siteName}} password",
+    preview: "",
+    content: { type: "doc" as const, content },
+  });
+  const transport = fakeTransport();
+  const send = createEmailSender(env, transport);
+  const message = {
+    kind: "resetPassword" as const,
+    email: "sam@example.com",
+    name: "Sam",
+    url: "http://localhost:4300/reset",
+  };
+
+  setTemplateEdits(
+    async () =>
+      edit([
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Pick one at {{url}}" }],
+        },
+      ]),
+    (warning) => warnings.push(warning),
+  );
+  await send(message);
+  // A test of a draft passes its own edit; null is the template in code.
+  await send(message, { edit: null });
+
+  setTemplateEdits(
+    async () => edit([null]),
+    (warning) => warnings.push(warning),
+  );
+  await send(message);
+
+  const [saved, inCode, fallback] = transport.sent();
+  assert.equal(saved?.subject, "New Acme password");
+  assert.match(saved?.text ?? "", /Pick one at http:\/\/localhost:4300\/reset/);
+  assert.notEqual(inCode?.subject, "New Acme password");
+  assert.equal(fallback?.subject, inCode?.subject);
+  assert.equal(fallback?.html, inCode?.html);
+  assert.deepEqual(warnings, [
+    "The resetPassword email's edit wouldn't render, so its template in code was sent",
+  ]);
 });

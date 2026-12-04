@@ -5,11 +5,19 @@
  * names the automatic JSX runtime itself, so the server's test runner and
  * bundler compile it as this package does.
  */
-import type { EmailBrand, EmailData, EmailKind } from "@repo/contracts";
-import type { ComponentType } from "react";
+import {
+  type EmailBrand,
+  type EmailData,
+  type EmailKind,
+  type EmailTemplateDraft,
+  emailVariables,
+} from "@repo/contracts";
+import type { ComponentType, ReactElement } from "react";
 import { createElement } from "react";
 import { render, toPlainText } from "react-email";
-import type { TemplateProps } from "./template.js";
+import { editedWords, fill, variableValues } from "./edited.js";
+import { LayoutContext, type LayoutMode } from "./layout.js";
+import { previewBrand, type TemplateProps } from "./template.js";
 import Affiliate, { subject as affiliate } from "./templates/affiliate.js";
 import ConfirmSubscription, {
   subject as confirmSubscription,
@@ -37,7 +45,7 @@ import VerifyEmail, {
 } from "./templates/verify-email.js";
 
 type Template = {
-  component: ComponentType<TemplateProps>;
+  component: ComponentType<TemplateProps> & { PreviewProps?: TemplateProps };
   subject: (props: TemplateProps) => string;
 };
 
@@ -62,20 +70,88 @@ export const templates: Record<EmailKind, Template> = {
   course: { component: Course, subject: course },
 };
 
-/** One email of a kind, ready to send: its subject, HTML and text. */
+/** An admin's edit of a kind (PRD 116, part B), sent in place of its template. */
+export type EmailEdit = EmailTemplateDraft;
+
+function inMode(mode: LayoutMode, element: ReactElement) {
+  return createElement(LayoutContext.Provider, { value: mode }, element);
+}
+
+/**
+ * One email of a kind, ready to send: its subject, HTML and text. With an
+ * edit, its words and subject replace the template's inside the same frame.
+ */
 export async function renderEmail(
   kind: EmailKind,
   data: EmailData,
   brand: EmailBrand,
+  edit?: EmailEdit | null,
 ): Promise<{ subject: string; html: string; text: string }> {
   const template = templates[kind];
   const props = { data, brand };
-  const html = await render(createElement(template.component, props));
+  const element = createElement(template.component, props);
+  if (!edit) {
+    const html = await render(element);
+    return {
+      subject: oneLine(template.subject(props)),
+      html,
+      text: toPlainText(html),
+    };
+  }
+  const values = variableValues(data, brand);
+  const html = await render(
+    inMode(
+      {
+        mode: "edited",
+        words: editedWords(edit.content, data, brand),
+        preview: oneLine(fill(edit.preview, values)),
+      },
+      element,
+    ),
+  );
   return {
-    subject: oneLine(template.subject(props)),
+    subject:
+      oneLine(fill(edit.subject, values)) || oneLine(template.subject(props)),
     html,
     text: toPlainText(html),
   };
+}
+
+/** Every field as its `{{name}}`, so a template shows where values go. */
+const variableData = Object.fromEntries(
+  Object.keys(emailVariables).map((name) => [name, `{{${name}}}`]),
+) as EmailData;
+
+/**
+ * A kind's template in code as the editor starts from it: its subject and
+ * preview line, and its words as plain tags, with `{{name}}` where values go.
+ */
+export async function templateDefault(kind: EmailKind, origin: string) {
+  const template = templates[kind];
+  const props = {
+    data: variableData,
+    brand: { name: "{{siteName}}", origin },
+  };
+  const seen: { preview?: string } = {};
+  const html = await render(
+    inMode({ mode: "words", seen }, createElement(template.component, props)),
+  );
+  return {
+    subject: oneLine(template.subject(props)),
+    preview: oneLine(seen.preview ?? ""),
+    html: html.replace(/^<!DOCTYPE[^>]*>/i, "").trim(),
+  };
+}
+
+/** The values a kind's previews and test sends show, linking to `origin`. */
+export function sampleData(kind: EmailKind, origin: string): EmailData {
+  const sample = templates[kind].component.PreviewProps?.data ?? {
+    url: origin,
+    name: "Sam",
+  };
+  return JSON.parse(
+    JSON.stringify(sample).replaceAll(previewBrand.origin, origin),
+  ) as EmailData;
 }
 
 /** A subject is one line: a stray newline would end the header. */

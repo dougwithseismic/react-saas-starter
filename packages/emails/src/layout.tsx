@@ -6,7 +6,7 @@
  * put their words inside; nothing here knows a kind.
  */
 import type { EmailBrand } from "@repo/contracts";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import {
   Body,
   Button,
@@ -31,10 +31,25 @@ export const palette = {
   link: "#1d4ed8",
 } as const;
 
+/**
+ * How the frame renders (PRD 116, part B). "email" is the email. "words" is
+ * only a template's words, as plain tags the admin's editor reads, noting
+ * the preview line. "edited" swaps the template's words for an admin's
+ * edit, keeping the frame, the footer and its unsubscribe link.
+ */
+export type LayoutMode =
+  | { mode: "email" }
+  | { mode: "words"; seen: { preview?: string } }
+  | { mode: "edited"; words: ReactNode; preview?: string };
+
+export const LayoutContext = createContext<LayoutMode>({ mode: "email" });
+
+const useWordsOnly = () => useContext(LayoutContext).mode === "words";
+
 const font =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
-const text = {
+export const text = {
   color: palette.ink,
   fontSize: "16px",
   lineHeight: "26px",
@@ -58,10 +73,16 @@ export function Layout({
   unsubscribeLabel?: string;
   children: ReactNode;
 }) {
+  const slot = useContext(LayoutContext);
+  if (slot.mode === "words") {
+    slot.seen.preview = preview;
+    return <>{children}</>;
+  }
+  const edited = slot.mode === "edited" ? slot : null;
   return (
     <Html lang="en">
       <Head />
-      <Preview>{preview}</Preview>
+      <Preview>{edited?.preview || preview}</Preview>
       <Body
         style={{
           backgroundColor: palette.page,
@@ -90,7 +111,7 @@ export function Layout({
           >
             {brand.name}
           </Text>
-          {children}
+          {edited ? edited.words : children}
           <Hr style={{ borderColor: palette.border, margin: "32px 0 16px" }} />
           <Text
             style={{
@@ -121,6 +142,7 @@ export function Layout({
 }
 
 export function Title({ children }: { children: ReactNode }) {
+  if (useWordsOnly()) return <h1>{children}</h1>;
   return (
     <Heading
       as="h1"
@@ -138,11 +160,13 @@ export function Title({ children }: { children: ReactNode }) {
 }
 
 export function Paragraph({ children }: { children: ReactNode }) {
+  if (useWordsOnly()) return <p>{children}</p>;
   return <Text style={text}>{children}</Text>;
 }
 
 /** A line under the button, quieter than the rest. */
 export function Note({ children }: { children: ReactNode }) {
+  if (useWordsOnly()) return <p>{children}</p>;
   return (
     <Text
       style={{
@@ -164,6 +188,13 @@ export function Action({
   href: string;
   children: ReactNode;
 }) {
+  // The editor reads this as its own button (PRD 116, part B).
+  if (useWordsOnly())
+    return (
+      <a data-id="react-email-button" href={href}>
+        {children}
+      </a>
+    );
   return (
     <Section style={{ margin: "8px 0 24px" }}>
       <Button

@@ -7,9 +7,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { type EmailData, type EmailKind, emailKinds } from "@repo/contracts";
-import { renderEmail } from "@repo/emails";
+import { type EmailEdit, renderEmail } from "@repo/emails";
 import { APIError } from "better-auth/api";
 import type { Environment } from "../../config/env.js";
+import { editFailed, templateEdit } from "../email/edits.js";
 import {
   missingProviderSettings,
   type ProviderEnv,
@@ -93,6 +94,11 @@ type SendOptions = {
    * provider sends a key's email once (Resend keeps keys for 24 hours).
    */
   idempotencyKey?: string;
+  /**
+   * Send this edit of the kind's template (a test of a draft), or null for
+   * the template in code. Without it, the edit an admin saved is used.
+   */
+  edit?: EmailEdit | null;
 };
 
 function notConfigured() {
@@ -127,12 +133,22 @@ export function createEmailSender(
   return async (message: TransactionalEmail, options: SendOptions = {}) => {
     if (!transport || !env.EMAIL_FROM) throw notConfigured();
     const { kind, email, ...data } = message;
+    const saved = options.edit === undefined;
+    const edit = saved ? await templateEdit(kind) : options.edit;
     let rendered: Awaited<ReturnType<typeof renderEmail>>;
     try {
-      rendered = await renderEmail(kind, data, brand);
+      rendered = await renderEmail(kind, data, brand, edit);
     } catch {
-      // A template that won't render fails the same way every time.
-      throw failed(false);
+      // A template that won't render fails the same way every time. A saved
+      // edit that won't falls back to the template in code, so it never
+      // stops a password reset.
+      if (!saved || !edit) throw failed(false);
+      editFailed(kind);
+      try {
+        rendered = await renderEmail(kind, data, brand, null);
+      } catch {
+        throw failed(false);
+      }
     }
     let outcome: Awaited<ReturnType<Transport["send"]>>[number] | undefined;
     try {

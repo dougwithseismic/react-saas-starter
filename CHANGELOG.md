@@ -2,6 +2,20 @@
 
 ## 2026-12-04
 
+### Reword any email in the admin, with a live preview and its history (PRD 116, part B) · New
+- **Admin → Emails** lists every account email: password resets, sign-in links, invitations,
+  orders, course emails and the rest. Open one to change its subject, preview line and words in
+  a proper email editor, with headings, buttons, lists and columns. Your site's name and footer
+  stay the same in every email.
+- Each email shows the values it's given, such as `{{name}}` and `{{url}}`; click one to add it.
+  An email that can't work without one, like a reset email without its link, isn't saved until
+  you put it back.
+- The preview beside the editor is the email as it arrives, with sample values, and warns when
+  it nears the size where Gmail clips it. **Send me a test** sends your draft to you.
+- Save, and the next email of that kind uses your words. **History** keeps every version, and
+  **Reset to default** goes back to the original. Saves are in the audit log; the read-only demo
+  login can look but not change.
+- Try it: **Admin → Emails**.
 ### Real numbers, the latest news and a plan quiz for your site (PRD 95, part B) · New
 - **Social proof** says how many people use your product, in your own words ("Join {count}
   people already using it."), from real numbers only: verified sign-ups, or organisations
