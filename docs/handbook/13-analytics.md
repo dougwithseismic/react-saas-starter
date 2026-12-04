@@ -22,6 +22,10 @@ each Core Web Vital for the site, each page and each test variant, in Google's b
 turns Poor for a day raises an alert, and a test's results say when a variant loads slower than
 the control.
 
+Admin → Analytics → Ads puts Meta ad spend beside the Stripe revenue its visitors brought, and
+return on ad spend from that revenue, in total, each day and by campaign and ad. Meta's own
+reported purchases sit beside it for comparison, never instead of it.
+
 PostHog is optional. With a key, it gets every event as well, for funnels and retention.
 
 What agents do with the site's MCP server is counted separately, in Admin → Agents → Analytics
@@ -241,7 +245,9 @@ over sessions; a page's bounce rate counts the sessions that started on it.
 - **First touch.** A visitor's first stored `page_viewed` becomes a row in `first_touches`:
   landing path, referring host and the `utm_*` tags of the address it arrived on (the browser
   adds them to the first page view only; `utmKeys` in contracts; a tag holding an email address
-  is dropped). Visitors already signed in aren't new arrivals and get no row. The row is kept past the
+  is dropped). The same first page view carries `click_id`, the name of the ad network's click
+  id in the address (`fbclid`, `gclid` or `msclkid`, never its value), so Analytics → Ads can
+  tell a Meta click that has no tags. Visitors already signed in aren't new arrivals and get no row. The row is kept past the
   events' retention window. At sign-up, `attributionPlugin` (Better Auth `user.create.after`,
   reading the `exp_vid` cookie) copies it to the account; at an organisation's first paid
   invoice, billing's `invoicePaid` hook copies the member's row (owners first) to the
@@ -319,6 +325,48 @@ refunds, by currency) come from `store_orders` paid in the window, so they count
 didn't. The products table is the ten most viewed, with how often each was added, and units sold
 from paid orders less cancelled ones. A bad `days` reads as 30, as everywhere else here.
 
+### Ad spend and return on ad spend (PRD 103, part B)
+
+Admin → Analytics → Ads (`features/admin/ads-report.tsx`, `view=ads` with the same `days`, and
+`campaign=<id>` for the open campaign, `none` for sales matched to none) reads `GET
+/api/admin/analytics/ads?days=7|30|90` (`modules/ads/`, admin and viewer, counts and sums only).
+**Import now** (`POST /api/admin/analytics/ads/import`, admins only) reads Meta at once; the
+audit log records it as `analytics.ad_spend_imported`.
+
+- **Spend.** With `META_AD_ACCOUNT_ID` and a token with `ads_read` (`META_ADS_ACCESS_TOKEN`,
+  falling back to `META_CAPI_ACCESS_TOKEN`), a daily job from 04:00 UTC (`ads.tick`, checked
+  hourly, claimed in `job_runs` as `ads:import` so one replica runs it) reads Meta's Insights by
+  ad and day (`ads/meta-insights.ts`; the token travels in the Authorization header) and
+  replaces the last 28 days in `ad_spend`, because Meta revises them. Each row keeps the
+  campaign, ad set and ad names, spend, impressions, clicks, and Meta's own purchases and their
+  value (the first of `omni_purchase`, `purchase` and the pixel's purchase, so none is counted
+  twice), in the ad account's currency. A failed import keeps the spend and shows why on the
+  page (`ad_accounts.error`); the next one clears it.
+- **Exchange rates.** When the ad account or any order or invoice isn't in the store's currency,
+  the import keeps the European Central Bank's daily rates in `exchange_rates`, through
+  Frankfurter (`ads/rates.ts`, keyless). Amounts convert at the day's rate, or the latest before
+  it (weekends). An amount with no rate yet is shown apart and left out of the totals.
+- **Meta visits.** The event store hands each `page_viewed` to the ads module, which keeps it in
+  `ad_visits` when its `utm_source` is one of Meta's (`metaAdSources`: facebook, instagram, fb,
+  ig, meta and the rest) or its `click_id` is `fbclid`, with its campaign and content tags (a
+  tag holding an email address is dropped). Visits are recorded only where Analytics is allowed
+  (cookie consent), and count from the day this shipped.
+- **Revenue.** Paid store orders (total less refunds and lost chargebacks) and plan invoices
+  (`paid_invoices`, amount paid less `amount_refunded`, which automations' `invoiceRefunded`
+  listener keeps from billing's refunds; an invoice reaches its buyer through the
+  organisation's first touch). An invoice that paid a store order is that order's, so it's
+  counted once. Each sale is credited to the buyer's Meta visit nearest before the payment
+  within 7 days (`adLimits.attributionDays`), by visitor id or account, or, for an order with no
+  such visit, to Meta's click cookie (`fbc`) when it was set in that window. Nothing reads
+  Stripe.
+- **Campaigns and ads.** A visit's `utm_campaign` and `utm_content` name the campaign and ad by
+  id (Meta's `{{campaign.id}}` and `{{ad.id}}`, which the page offers to copy as URL parameters)
+  or by name, case-insensitively, the latest of a reused name. A sale whose tags match nothing
+  is "Not matched to a campaign" or "Not matched to an ad". Return on ad spend is revenue over
+  spend, to two places; with no spend it's blank.
+- Visits and spend older than Analytics' retention go with the day's import. The `ad_returns`
+  agent tool reads the same report ([Agent tools](agent-tools)).
+
 ### Revenue per newsletter post (PRD 100, part B)
 
 Admin → Analytics → Newsletter (`features/admin/newsletter-report.tsx`, `view=newsletter` with
@@ -365,6 +413,10 @@ before refunds. Nothing reads Stripe.
   `apps/web/src/features/admin/site-consent.tsx`.
 - `apps/server/src/modules/analytics/store-funnel.ts` and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
 - `apps/server/src/modules/newsletter/revenue.ts` and `apps/web/src/features/admin/newsletter-report.tsx`: revenue per newsletter post (PRD 100, part B).
+- `packages/contracts/src/ads.ts`, `packages/db/src/schema/ads.ts`, `apps/server/src/modules/ads/`
+  (`meta-insights.ts`, `rates.ts`, `report.ts`, `service.ts`, `routes.ts`),
+  `apps/server/src/modules/agent-tools/ad-tools.ts` and `apps/web/src/features/admin/ads-report.tsx`:
+  ad spend and return on ad spend (PRD 103, part B).
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
   `features/analytics/queries.ts`.
 
@@ -422,6 +474,9 @@ pnpm --filter @repo/server exec tsx --test tests/unit/speed.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/speed.test.ts
 pnpm --filter @repo/web exec vitest run tests/web-vitals.test.ts
 pnpm build && pnpm check:site-styles
+pnpm --filter @repo/server exec tsx --test tests/unit/ads.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/ads.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/ad-returns.spec.ts
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and
@@ -435,5 +490,13 @@ pnpm build && pnpm check:site-styles
   Poor-page alert and pruning. `tests/e2e/speed.spec.ts` forces sampling, hides a site page and
   checks its beacon, then lays out Admin → Analytics → Speed. The unit test covers the bands,
   `compareSpeed`, ingest validation and the stylesheet guard, including the 2026-11-29 page.
+- `ads.test.ts` (unit) covers reading Insights rows and pages with the token in a header,
+  purchases counted once, minor units, rates and conversion, the click cookie's window, matching
+  tags to campaigns and ads, and the tally. The integration test, on a database of its own,
+  imports from a fake Meta (the window replaced, a failure shown), keeps Meta visits, credits
+  orders, a refunded invoice and a click cookie, checks return on ad spend net of refunds in
+  pounds from dollar spend, the daily claim and pruning, the routes' 401, 403 and 409, the
+  agent tool, and a page view through `/api/events`. `tests/e2e/ad-returns.spec.ts` drives the
+  Ads view.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.

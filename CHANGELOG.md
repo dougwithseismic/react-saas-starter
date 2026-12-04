@@ -2,6 +2,18 @@
 
 ## 2026-12-04
 
+### See what your Meta ads really earn (PRD 103, part B) · New
+- **Admin → Analytics → Ads** shows what you spent on Meta ads beside what Stripe took from the
+  people they sent, and return on ad spend from that: in total, each day, and for each campaign
+  and ad. Refunds and lost chargebacks come off. Meta's own number sits beside it, so you can see
+  how far apart they are.
+- Spend is read from Meta every morning (the last 28 days, since Meta revises them), or at once
+  with **Import now**, and converted to your store's currency at each day's rate.
+- A sale counts for an ad when its buyer came from that ad up to 7 days before paying. Paste the
+  URL parameters the page gives you into each ad, and every sale names its campaign and ad.
+- Connect it with your ad account id and a token with `ads_read` on the server; until then the
+  page says what to set. Agents read the same numbers with the `ad_returns` tool.
+- Try it: **Admin → Analytics → Ads**.
 ### Points, levels, a member directory and a leaderboard in the community (PRD 102, part C) · New
 - **Points** come from what others found useful: a reaction from someone else on a post or
   reply, a reply marked as the answer, a finished course and an event someone went to. Only a

@@ -6,6 +6,7 @@ import { createApp } from "./app.js";
 import { readEnvironment } from "./config/env.js";
 import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
+import { adsFromEnv } from "./modules/ads/index.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
 import { pruneAgentToolsHourly } from "./modules/agent-tools/prune.js";
 import {
@@ -232,6 +233,9 @@ const feeds = feedsFor(db, env, meta, {
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
   logger,
 });
+// Ad spend (PRD 103, part B): imported from Meta daily, below; the app
+// records its Meta visits with the same service.
+const ads = adsFromEnv(db, env, logger);
 // MCP analytics (PRD 113): its listing counts and PostHog queue are flushed
 // on shutdown.
 const mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
@@ -279,6 +283,7 @@ const app = createApp(
   mcpAnalytics,
   status,
   dataExports,
+  ads,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -861,6 +866,22 @@ const metaPruning = setInterval(
   24 * 60 * 60 * 1000,
 );
 metaPruning.unref();
+// Ad spend (PRD 103, part B): the last 28 days from Meta's Insights, once
+// a day from 04:00 UTC. The day is claimed in job_runs, so checking hourly
+// imports it once, on one replica. Off without an ad account and token.
+async function importAdSpend() {
+  try {
+    await ads.tick();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The ad spend import check failed; the next run retries",
+    );
+  }
+}
+void importAdSpend();
+const adImports = setInterval(importAdSpend, 60 * 60 * 1000);
+adImports.unref();
 // The status page's checks (PRD 72). Looked at every 15 seconds so a
 // minute is never skipped; the minute is claimed in job_runs, so one
 // replica checks it, and two failures in a row show as degraded.
@@ -930,6 +951,7 @@ async function shutdown() {
   clearInterval(feedBuilds);
   clearInterval(metaDelivery);
   clearInterval(metaPruning);
+  clearInterval(adImports);
   clearInterval(statusChecks);
   clearInterval(dataExportSweeps);
   server.close(async () => {

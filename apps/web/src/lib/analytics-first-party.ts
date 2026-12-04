@@ -3,7 +3,12 @@
  * /api/events, our own table, whether or not PostHog is set up. The session
  * id lives in sessionStorage and rotates after 30 minutes without an event.
  */
-import { analyticsLimits, type UtmKey, utmKeys } from "@repo/contracts";
+import {
+  analyticsLimits,
+  formClickIdKeys,
+  type UtmKey,
+  utmKeys,
+} from "@repo/contracts";
 import type { ClientAnalyticsPlugin, EventProperties } from "./analytics-core";
 
 type Queued = {
@@ -65,16 +70,23 @@ export function send(events: Sent[], endpoint = "/api/events") {
   }).catch(() => {});
 }
 
-/** The utm_* tags of a query string, or null when it has none. */
+/**
+ * The utm_* tags of a query string, and which ad network's click id it
+ * carries (`click_id`: the parameter's name, never its value, so Analytics
+ * → Ads can tell a Meta click without keeping the id), or null when it has
+ * neither.
+ */
 export function campaignTags(query: string) {
   const params = new URLSearchParams(query);
-  const tags: Partial<Record<UtmKey, string>> = {};
+  const tags: Partial<Record<UtmKey | "click_id", string>> = {};
   for (const key of utmKeys) {
     const value = params.get(key)?.trim();
     // A tag holding an email address is personal data: leave it out.
     if (value && !value.includes("@"))
       tags[key] = value.slice(0, analyticsLimits.text);
   }
+  const clickId = formClickIdKeys.find((key) => params.get(key)?.trim());
+  if (clickId) tags.click_id = clickId;
   return Object.keys(tags).length ? tags : null;
 }
 

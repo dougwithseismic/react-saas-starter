@@ -79,8 +79,10 @@ export const analyticsEvents = {
     category: "site",
     goal: true,
     goalFilter: "path",
-    // The campaign tags of the address the visitor arrived on, first view only.
-    properties: utmKeys,
+    // The campaign tags of the address the visitor arrived on, first view
+    // only, and which ad network's click id it carried (`click_id`: the
+    // parameter's name, never its value; PRD 103, part B).
+    properties: [...utmKeys, "click_id"],
   },
   page_engaged: {
     label: "Stayed on a page",

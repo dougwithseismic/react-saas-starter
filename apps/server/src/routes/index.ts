@@ -7,6 +7,9 @@ import { requestSession } from "../lib/request-session.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
+import { adsFromEnv } from "../modules/ads/index.js";
+import { adsRoutes } from "../modules/ads/routes.js";
+import type { Ads } from "../modules/ads/service.js";
 import {
   affiliateRoutes,
   shortLinkRoutes,
@@ -400,6 +403,7 @@ export function apiRoutes(
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       logger: createLogger(env),
     }),
+    ads = adsFromEnv(db, env, createLogger(env)),
     readers = createReaders(db, {
       auth,
       secret: env.BETTER_AUTH_SECRET,
@@ -536,6 +540,9 @@ export function apiRoutes(
     meta?: MetaEventsService;
     // Product feeds (PRD 103); the server builds them on a schedule.
     feeds?: Feeds;
+    // Ad spend and return on ad spend (PRD 103, part B); the app's records
+    // its Meta visits, and the server imports spend daily.
+    ads?: Ads;
     // Free reads and "Free with your email" (PRD 94, part B); shared with
     // the page renderer, which counts a metered page's render.
     readers?: Readers;
@@ -939,6 +946,7 @@ export function apiRoutes(
     )
     .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", feedRoutes(auth, feeds, meta))
+    .route("/api", adsRoutes(auth, ads))
     .route("/", feedFileRoutes(feeds))
     .route(
       "/api",
@@ -1117,6 +1125,7 @@ export function apiRoutes(
             appEvents,
             feeds,
             meta,
+            ads,
             store,
             storeOrders,
             design,

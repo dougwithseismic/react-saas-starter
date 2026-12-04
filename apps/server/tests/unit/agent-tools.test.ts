@@ -185,6 +185,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "update_feed_rules",
     "feed_health",
     "events_status",
+    "ad_returns",
     "list_products",
     "get_product",
     "draft_product",

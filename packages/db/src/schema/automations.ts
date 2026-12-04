@@ -106,7 +106,9 @@ export const automationRuns = pgTable(
 // Paid invoices, for the weekly report's revenue: written once per invoice by
 // billing's invoicePaid listener inside the webhook's transaction. Amounts
 // are in the currency's smallest unit; amount_paid includes tax. No foreign
-// key, so a deleted organisation's revenue still counts.
+// key, so a deleted organisation's revenue still counts. amount_refunded is
+// Stripe's running total of refunds and lost chargebacks on its payment,
+// from billing's invoiceRefunded listener (PRD 103, part B).
 export const paidInvoices = pgTable(
   "paid_invoices",
   {
@@ -114,6 +116,9 @@ export const paidInvoices = pgTable(
     organizationId: text("organization_id"),
     amountPaid: bigint("amount_paid", { mode: "number" }).notNull(),
     tax: bigint("tax", { mode: "number" }).default(0).notNull(),
+    amountRefunded: bigint("amount_refunded", { mode: "number" })
+      .default(0)
+      .notNull(),
     currency: text("currency").notNull(),
     paidAt: at("paid_at").notNull(),
   },

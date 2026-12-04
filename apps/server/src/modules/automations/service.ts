@@ -1365,6 +1365,37 @@ export function createAutomations(
           }
         },
       ],
+      invoiceRefunded: [
+        // What has come back from its payment, so return on ad spend counts
+        // revenue net of it (PRD 103, part B). A refund carries Stripe's
+        // running total of refunds: the highest seen wins, as events can come
+        // out of order. A lost chargeback carries its own amount, added once
+        // (the webhook runs each event once), up to what was paid.
+        async (refund, tx) => {
+          const { amountPaid, amountRefunded } = schema.paidInvoices;
+          try {
+            await tx.transaction(async (savepoint) => {
+              await savepoint
+                .update(schema.paidInvoices)
+                .set({
+                  amountRefunded:
+                    refund.reason === "chargeback"
+                      ? sql`least(${amountPaid}, ${amountRefunded} + ${refund.amountRefunded})`
+                      : sql`greatest(${amountRefunded}, ${refund.amountRefunded})`,
+                })
+                .where(eq(schema.paidInvoices.invoiceId, refund.invoiceId));
+            });
+          } catch (error) {
+            logger.warn(
+              {
+                invoiceId: refund.invoiceId,
+                errorName: error instanceof Error ? error.name : "Error",
+              },
+              "Recording an invoice's refund failed",
+            );
+          }
+        },
+      ],
     } satisfies BillingHooks,
   };
   return automations;

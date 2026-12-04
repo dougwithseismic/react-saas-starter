@@ -209,6 +209,22 @@ export const environmentSchema = z.object({
       .regex(/^\d{5,30}$/, "Use the catalogue id: digits only")
       .optional(),
   ),
+  // Ad spend (PRD 103, part B): the ad account to read Insights from, with
+  // or without its act_ prefix, and a token with ads_read. Without its own
+  // token the Conversions API's is tried (a system user's token can hold
+  // both). Unset, Analytics → Ads shows how to connect it.
+  META_AD_ACCOUNT_ID: z.preprocess(
+    (value) =>
+      value === "" ? undefined : String(value).trim().replace(/^act_/, ""),
+    z
+      .string()
+      .regex(/^\d{5,30}$/, "Use the ad account id: digits, or act_ and digits")
+      .optional(),
+  ),
+  META_ADS_ACCESS_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(20).optional(),
+  ),
   META_GRAPH_VERSION: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z

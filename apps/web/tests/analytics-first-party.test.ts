@@ -75,3 +75,12 @@ it("the first page view carries the landing address's campaign tags, later ones 
   expect(batch[1].properties).toEqual({ path: "/pricing" });
   expect(campaignTags("?ref=x")).toBeNull();
 });
+
+it("a Meta or Google click names its click id, never its value", () => {
+  expect(campaignTags("?fbclid=IwAR0abc&utm_source=facebook")).toEqual({
+    utm_source: "facebook",
+    click_id: "fbclid",
+  });
+  expect(campaignTags("?gclid=Cj0K")).toEqual({ click_id: "gclid" });
+  expect(campaignTags("?fbclid=")).toBeNull();
+});

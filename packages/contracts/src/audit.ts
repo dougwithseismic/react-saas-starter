@@ -398,6 +398,8 @@ export const auditActions = {
     "Sent a product feed's changes to Meta again after it stopped",
   "store.meta_settings_updated": "Changed Meta's event settings",
   "store.meta_resumed": "Sent Meta's waiting events again after a pause",
+  // Ad spend (PRD 103, part B).
+  "analytics.ad_spend_imported": "Imported Meta ad spend now",
   // The community (PRD 102, part A1): Admin → Community, and what
   // moderators do to posts and replies.
   "community.space_created": "Added a community space",

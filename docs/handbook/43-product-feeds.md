@@ -8,7 +8,8 @@ order: 43
 ## What it does
 
 PRD 103 part A made the store advertisable on Meta; part C1 adds Google Merchant Center,
-Pinterest and TikTok feeds from the same builder. Ad spend next to Stripe revenue is part B;
+Pinterest and TikTok feeds from the same builder. Part B puts Meta ad spend next to Stripe
+revenue, with return on ad spend, in Admin → Analytics → Ads ([Analytics](analytics));
 Google's Merchant API push and Pinterest's and TikTok's conversion events are part C2.
 
 Admins can, in Admin → Store → Feeds (`/admin/store/feeds`, a tab beside Discounts):
@@ -293,6 +294,11 @@ A site with its own Content Security Policy must allow `connect.facebook.net` (s
 server: not in the bundle, the API, the audit or the logs. The request log writes a feed's
 address as `/feeds/<id>/:token.xml` (or `.csv`, `.tsv`; `loggedPath`). The test event code and Limited Data
 Use are rows in `meta_settings`.
+
+Ad spend (part B) takes `META_AD_ACCOUNT_ID` (digits, `act_` allowed) and a token with
+`ads_read`: `META_ADS_ACCESS_TOKEN`, or the Conversions API token when that one has it. The
+Graph call is the same as the feeds' (`createGraphCaller` in `feeds/meta.ts`); the import and
+the report live in `modules/ads/` and are described in [Analytics](analytics).
 
 ## Where it lives
 
