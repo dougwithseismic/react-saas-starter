@@ -23,7 +23,7 @@ Members open `/home` (you can change the address in **Admin â†’ Site settings â†
 - **Membership**: their plan, what it includes and when it renews or ends. Owners and admins of the workspace get **Manage billing** and **Cancel membership**, which asks first. With no plan, the plans they can buy;
 - **Orders**: their last ten orders, opened in place for the items, totals and tracking;
 - **Email**: their newsletter subscription, every issue or only some topics, and **Unsubscribe from everything**. Someone not on the list gets **Subscribe**;
-- **Profile**: their photo, name, handle, bio, links and who sees them, with a page of their own at `/members/<handle>`.
+- **Profile**: their photo, name, handle, bio, links, your [profile fields](/docs/the-community#joining) and who sees them, with a page of their own at `/members/<handle>`.
 
 A new member with nothing yet sees **Start here**: up to three courses that are free or free with an email, the newsletter and up to three products. Once they can read a space in the [community](/docs/the-community), the welcome links to it. A signed-out visitor sees a Sign in button that comes back to the page.
 

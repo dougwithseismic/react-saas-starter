@@ -2,6 +2,8 @@
  * Belonging (PRD 102, part C): the member directory and the levels page
  * with its leaderboard. Filters and the leaderboard's window live in the
  * address, so a filtered directory or a window can be shared and reloaded.
+ * PRD 124 adds the owner's profile fields to the cards, and a filter for
+ * each list field.
  */
 import {
   type CommunityDirectoryQuery,
@@ -12,12 +14,17 @@ import {
   communityPointKinds,
   communityPointLabels,
   type DirectoryCard,
+  directoryFieldFilterLimit,
+  directoryFieldFilterOf,
+  directoryFieldFilterPairs,
+  directoryFieldFilterSchema,
   directoryJoined,
   directoryJoinedLabels,
   type LeaderboardWindow,
   leaderboardWindowLabels,
   leaderboardWindowSchema,
   leaderboardWindows,
+  type ProfileField,
   pointsLabel,
   unlockLevels,
 } from "@repo/contracts";
@@ -25,6 +32,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { Lock, MapPin, Search } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { ProfileFieldList } from "../members/profile-parts";
 import { SiteLink } from "../site/kit/editable";
 import { queryString } from "../store/queries";
 import { AuthorBadge, AuthorName, Avatar, LevelBadge } from "./body";
@@ -67,9 +75,14 @@ function directoryQueryOf(searchStr: string): Partial<CommunityDirectoryQuery> {
   const level = Number(params.get("level"));
   const page = Number(params.get("page"));
   const joined = params.get("joined");
+  const field = params
+    .getAll("field")
+    .filter((each) => directoryFieldFilterSchema.safeParse(each).success)
+    .slice(0, directoryFieldFilterLimit);
   return {
     q: params.get("q")?.trim() || undefined,
     location: params.get("location")?.trim() || undefined,
+    field: field.length ? field : undefined,
     level:
       Number.isInteger(level) && level > 1 && level <= communityLevelCount
         ? level
@@ -83,7 +96,11 @@ function directoryQueryOf(searchStr: string): Partial<CommunityDirectoryQuery> {
 }
 
 const isFiltered = (query: Partial<CommunityDirectoryQuery>) =>
-  !!query.q || !!query.location || !!query.level || !!query.joined;
+  !!query.q ||
+  !!query.location ||
+  !!query.level ||
+  !!query.joined ||
+  !!query.field?.length;
 
 const directoryHref = (base: string, query: Partial<CommunityDirectoryQuery>) =>
   communityHref.members(base) +
@@ -91,6 +108,28 @@ const directoryHref = (base: string, query: Partial<CommunityDirectoryQuery>) =>
     ...query,
     joined: query.joined === "any" ? undefined : query.joined,
   });
+
+/** The answer a list field is filtered by, or "". */
+const filteredAnswer = (
+  query: Partial<CommunityDirectoryQuery>,
+  fieldId: string,
+) =>
+  directoryFieldFilterPairs(query.field ?? []).find(
+    (pair) => pair.fieldId === fieldId,
+  )?.value ?? "";
+
+/** The filters with this field's answer changed ("" takes it off). */
+const withAnswer = (
+  query: Partial<CommunityDirectoryQuery>,
+  fieldId: string,
+  value: string,
+) => {
+  const field = directoryFieldFilterPairs(query.field ?? [])
+    .filter((pair) => pair.fieldId !== fieldId)
+    .map((pair) => directoryFieldFilterOf(pair.fieldId, pair.value));
+  if (value) field.push(directoryFieldFilterOf(fieldId, value));
+  return field.length ? field : undefined;
+};
 
 const joinedOn = (at: string) =>
   new Date(at).toLocaleDateString("en-GB", {
@@ -120,6 +159,7 @@ function MemberCard({ member }: { member: DirectoryCard }) {
         </div>
       </div>
       {member.bio && <p className="cm-member-bio">{member.bio}</p>}
+      <ProfileFieldList fields={member.fields} className="cm-member-fields" />
       {member.posts.length > 0 && (
         <div className="cm-member-posts">
           <p className="cm-muted cm-small">Recent posts</p>
@@ -139,9 +179,12 @@ function MemberCard({ member }: { member: DirectoryCard }) {
 function DirectoryFilters({
   base,
   query,
+  fields,
 }: {
   base: string;
   query: Partial<CommunityDirectoryQuery>;
+  /** The owner's profile fields that show here: a filter for each list. */
+  fields: ProfileField[];
 }) {
   const router = useRouter();
   const id = useId();
@@ -158,8 +201,14 @@ function DirectoryFilters({
     go({ q: q.trim() || undefined, location: location.trim() || undefined });
   };
   const filtered = isFiltered(query);
+  const lists = fields.filter((field) => field.kind === "choice");
   return (
-    <form className="cm-filters" onSubmit={submit} aria-label="Find members">
+    <form
+      className="cm-filters"
+      data-fields={lists.length > 0 || undefined}
+      onSubmit={submit}
+      aria-label="Find members"
+    >
       <div className="cm-field cm-filter-grow">
         <label htmlFor={`${id}-q`}>Search</label>
         <div className="cm-search">
@@ -223,6 +272,35 @@ function DirectoryFilters({
           ))}
         </select>
       </div>
+      {lists.map((field) => {
+        const answer = filteredAnswer(query, field.id);
+        // An answer since taken off the list still shows, so the filter
+        // doesn't read "Any" while it's on.
+        const options =
+          answer && !field.options.includes(answer)
+            ? [...field.options, answer]
+            : field.options;
+        return (
+          <div key={field.id} className="cm-field">
+            <label htmlFor={`${id}-field-${field.id}`}>{field.label}</label>
+            <select
+              id={`${id}-field-${field.id}`}
+              className="cm-input"
+              value={answer}
+              onChange={(event) =>
+                go({ field: withAnswer(query, field.id, event.target.value) })
+              }
+            >
+              <option value="">Any</option>
+              {options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      })}
       <div className="cm-filter-actions">
         <button type="submit" className="site-btn" data-variant="dark">
           Find
@@ -279,7 +357,11 @@ export function MembersView({
     <div className="cm-thread cm-members">
       <Crumbs base={base} title="Members" />
       {head}
-      <DirectoryFilters base={base} query={query} />
+      <DirectoryFilters
+        base={base}
+        query={query}
+        fields={directory.data?.fields ?? []}
+      />
       {directory.isError && !data ? (
         <Problem
           error={directory.error}

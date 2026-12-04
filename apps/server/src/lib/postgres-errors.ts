@@ -1,16 +1,20 @@
-/**
- * Whether Postgres refused a duplicate (unique_violation, 23505), on the
- * error itself or on the `cause` a query wrapper puts it under.
- */
-export function isUniqueViolation(error: unknown) {
+/** Postgres's error code, on the error or the `cause` a wrapper puts it under. */
+function codeOf(error: unknown) {
   const cause =
     typeof error === "object" && error && "cause" in error
       ? error.cause
       : error;
-  return (
-    typeof cause === "object" &&
-    cause !== null &&
-    "code" in cause &&
-    cause.code === "23505"
-  );
+  return typeof cause === "object" && cause !== null && "code" in cause
+    ? cause.code
+    : undefined;
+}
+
+/** Whether Postgres refused a duplicate (unique_violation, 23505). */
+export function isUniqueViolation(error: unknown) {
+  return codeOf(error) === "23505";
+}
+
+/** Whether a row pointed at one that's gone (foreign_key_violation, 23503). */
+export function isForeignKeyViolation(error: unknown) {
+  return codeOf(error) === "23503";
 }

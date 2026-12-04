@@ -8,6 +8,7 @@ import {
   type MyProfile,
   memberProfilePageSlug,
   type ProfileCard,
+  type ProfileFieldValue,
   type ProfileView,
   type ProfileVisibility,
   type PublicProfile,
@@ -41,12 +42,17 @@ import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { standingOf } from "../community/points.js";
 import type { Media } from "../media/service.js";
 import { squareWebp } from "../media/square.js";
+import { createProfileFields } from "./profile-fields.js";
 
 /*
  * Member profiles (PRD 101, part A2): each member's display name, photo,
  * bio, location and links, who sees them, and their page at
  * /members/<handle>. A member saves their own; an admin can change or reset
  * one that breaks the rules (the routes record it in the audit log).
+ *
+ * PRD 124 adds fields the owner chooses (profile-fields.ts): their answers
+ * show here and in the directory, but a private field's only to admins
+ * and the member.
  *
  * The photo is a private file in the media library, cropped square without
  * its metadata. Anyone the profile shows to gets a link to that one file
@@ -129,6 +135,14 @@ export function createProfiles(
     now?: () => Date;
   },
 ) {
+  const fieldsOf = createProfileFields(db, { now });
+  /** A member's filled-in fields as everyone may see them: not private ones. */
+  async function publicFields(userId: string) {
+    const found = await fieldsOf.valuesOf([userId]);
+    return (found.get(userId) ?? []).map(
+      ({ private: _private, ...value }) => value,
+    );
+  }
   async function rowOf(userId: string) {
     const [row] = await db
       .select()
@@ -224,6 +238,7 @@ export function createProfiles(
     row: Row,
     account: Pick<ProfileAccount, "name" | "createdAt">,
     avatar: string | null,
+    fields: ProfileFieldValue[],
   ): PublicProfile {
     return {
       handle: row.handle,
@@ -233,6 +248,7 @@ export function createProfiles(
       location: row.location,
       links: storedLinks.parse(row.links),
       memberSince: account.createdAt.toISOString(),
+      fields,
     };
   }
   /** Deletes a photo nothing shows any more. A failure only leaves a file. */
@@ -247,11 +263,23 @@ export function createProfiles(
     account: ProfileAccount,
     readOnly: boolean,
   ): Promise<MyProfile> {
-    const row = await rowOf(account.id);
+    const [row, fieldDefinitions, answers] = await Promise.all([
+      rowOf(account.id),
+      fieldsOf.list(),
+      fieldsOf.answersOf(account.id),
+    ]);
+    // Their page as others see it: the filled-in fields that aren't private.
+    const fields = fieldDefinitions.flatMap(({ id, label, kind, ...field }) => {
+      const value = answers[id];
+      return value && !field.private ? [{ id, label, kind, value }] : [];
+    });
     const common = {
       accountName: account.name,
       memberSince: account.createdAt.toISOString(),
       readOnly,
+      fields,
+      fieldDefinitions,
+      answers,
     };
     if (!row)
       return {
@@ -268,7 +296,7 @@ export function createProfiles(
         handleFreeAt: null,
       };
     return {
-      ...shown(row, account, await avatarOf(row)),
+      ...shown(row, account, await avatarOf(row), fields),
       ...common,
       saved: true,
       ownDisplayName: row.displayName,
@@ -281,11 +309,14 @@ export function createProfiles(
     userId: string,
     privacy: Privacy = fullView,
   ): Promise<AdminProfile> {
-    const [found] = await db
-      .select({ name: users.name, profile: profiles })
-      .from(users)
-      .leftJoin(profiles, eq(profiles.userId, users.id))
-      .where(eq(users.id, userId));
+    const [[found], answered] = await Promise.all([
+      db
+        .select({ name: users.name, profile: profiles })
+        .from(users)
+        .leftJoin(profiles, eq(profiles.userId, users.id))
+        .where(eq(users.id, userId)),
+      fieldsOf.valuesOf([userId], { withPrivate: true }),
+    ]);
     if (!found) throw fail(404, "That user doesn't exist");
     const row = found.profile;
     // A read-only account (the demo) sees a real member as the users list
@@ -305,6 +336,11 @@ export function createProfiles(
       visibility: row ? visibilityOf(row.visibility) : "members",
       handleChangedAt: row?.handleChangedAt?.toISOString() ?? null,
       updatedAt: row?.updatedAt.toISOString() ?? null,
+      // PRD 124: their answers, private ones too; hidden in the demo.
+      fields: (answered.get(userId) ?? []).map((field) => ({
+        ...field,
+        value: masked ? privacy.text(field.value) : field.value,
+      })),
       masked,
     };
   }
@@ -321,12 +357,16 @@ export function createProfiles(
 
   return {
     mine,
+    /** The fields themselves: Admin → Community's (PRD 124). */
+    fields: fieldsOf,
 
     /**
      * Saves the member's own profile. A new handle frees the old one to
      * redirect to it, once a month: the first change is free.
      */
     async save(account: ProfileAccount, input: MemberProfileInput) {
+      // PRD 124: the owner's fields, checked before anything is saved.
+      const answers = input.fields ? await fieldsOf.check(input.fields) : null;
       const fields = {
         displayName: input.displayName,
         bio: input.bio,
@@ -377,6 +417,7 @@ export function createProfiles(
           }),
         );
       if ((await write()) === "again") await write();
+      if (answers) await fieldsOf.write(account.id, answers);
       return mine(account, false);
     },
 
@@ -473,13 +514,24 @@ export function createProfiles(
       }
       const { profile, banned } = found;
       if (!opensFor(profile, banned, viewer)) return null;
-      const [avatar, { level, name }] = await Promise.all([
+      const [avatar, { level, name }, fields] = await Promise.all([
         avatarOf(profile),
         standingOf(db, profile.userId, { now: now() }),
+        publicFields(profile.userId),
       ]);
+      // The demo sees which fields there are, not a real member's answers.
+      const privacy = privacyFor(viewer);
       return {
         kind: "profile",
-        profile: shown(profile, found, avatar),
+        profile: shown(
+          profile,
+          found,
+          avatar,
+          fields.map((field) => ({
+            ...field,
+            value: privacy.text(field.value, profile.userId),
+          })),
+        ),
         level: { level, name },
         visibility: visibilityOf(profile.visibility),
         mine: viewer?.id === profile.userId,

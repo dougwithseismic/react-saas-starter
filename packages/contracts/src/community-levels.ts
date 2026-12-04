@@ -10,6 +10,10 @@
  * or unmarking an answer takes its points with it.
  */
 import { z } from "zod";
+import {
+  profileFieldSchema,
+  profileFieldValueSchema,
+} from "./member-profiles.js";
 import { communityLevelCount } from "./paywalls.js";
 
 /* Points ----------------------------------------------------------------- */
@@ -252,9 +256,43 @@ export const directoryPageSize = 24;
 /** Recent posts a card shows. */
 export const directoryRecentPosts = 3;
 
+/**
+ * A profile field's answer to filter the directory by (PRD 124): the
+ * field's id and the answer, as `id:answer`. One or several.
+ */
+/** One profile field filter (PRD 124): the field's id, a colon, the answer. */
+export const directoryFieldFilterSchema = z
+  .string()
+  .max(200)
+  .regex(
+    /^[^:]{1,100}:.+$/,
+    "A field filter is the field's id, a colon and the answer",
+  );
+/** As many as there can be fields. */
+export const directoryFieldFilterLimit = 12;
+
+const directoryFieldFilters = z.preprocess(
+  (value) => (value === undefined ? [] : [value].flat()),
+  z.array(directoryFieldFilterSchema).max(directoryFieldFilterLimit),
+);
+
+/** A field filter for the address: `fieldId:answer`. */
+export const directoryFieldFilterOf = (fieldId: string, value: string) =>
+  `${fieldId}:${value}`;
+
+/** The `id:answer` filters, read. */
+export function directoryFieldFilterPairs(filters: readonly string[]) {
+  return filters.map((each) => {
+    const at = each.indexOf(":");
+    return { fieldId: each.slice(0, at), value: each.slice(at + 1) };
+  });
+}
+
 export const communityDirectoryQuerySchema = z.object({
   q: z.string().trim().max(100).default(""),
   location: z.string().trim().max(100).default(""),
+  /** PRD 124: answers to the owner's list fields. */
+  field: directoryFieldFilters.default([]),
   /** This level and above. */
   level: z.coerce.number().int().min(1).max(communityLevelCount).optional(),
   joined: directoryJoinedSchema.default("any"),
@@ -271,11 +309,15 @@ export const directoryCardSchema = communityMemberSchema.extend({
   role: z.enum(["admin", "moderator", "member"]),
   /** Their newest posts in spaces the viewer can read. */
   posts: z.array(z.object({ title: z.string(), href: z.string() })),
+  /** PRD 124: the owner's fields they filled in, not private ones. */
+  fields: z.array(profileFieldValueSchema),
 });
 export type DirectoryCard = z.infer<typeof directoryCardSchema>;
 
 export const communityDirectorySchema = z.object({
   members: z.array(directoryCardSchema),
+  /** PRD 124: the owner's fields that show here (not private), to filter by. */
+  fields: z.array(profileFieldSchema),
   /** How many match, counted. */
   total: z.number().int(),
   page: z.number().int(),

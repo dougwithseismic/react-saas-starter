@@ -8,6 +8,13 @@
  */
 import { z } from "zod";
 import {
+  joinOff,
+  joinOutcomes,
+  joinRequestSchema,
+  joinSettingsSchema,
+  joinStateSchema,
+} from "./community-join.js";
+import {
   dialectIssue,
   isMarkdownImageSrc,
   markdownLinkProblem,
@@ -254,6 +261,8 @@ export const spaceInputSchema = z.strictObject({
       "Choose one of the slow mode settings",
     )
     .default(0),
+  /** PRD 124, part A: questions and approval first. Left out: kept. */
+  join: joinSettingsSchema.optional(),
 });
 export type SpaceInput = z.input<typeof spaceInputSchema>;
 
@@ -324,18 +333,22 @@ export const communitySettingsSchema = z.object({
   escalateHours: escalateHoursSchema.default(24),
   /** Part A2: a new member's first post or reply waits for a moderator. */
   holdFirstPosts: z.boolean().default(false),
+  /** PRD 124, part A: questions and approval before joining at all. */
+  join: joinSettingsSchema.default(joinOff),
 });
 export type CommunitySettings = z.infer<typeof communitySettingsSchema>;
 export const defaultCommunitySettings: CommunitySettings = {
   path: defaultCommunityPath,
   escalateHours: 24,
   holdFirstPosts: false,
+  join: joinOff,
 };
 /** What Admin → Community saves: any of them, the rest kept. */
 export const communitySettingsInputSchema = z.strictObject({
   path: communityPathSchema.optional(),
   escalateHours: escalateHoursSchema.optional(),
   holdFirstPosts: z.boolean().optional(),
+  join: joinSettingsSchema.optional(),
 });
 export type CommunitySettingsInput = z.input<
   typeof communitySettingsInputSchema
@@ -824,6 +837,11 @@ export const spaceCardSchema = communitySpaceRefSchema.extend({
   unread: z.number().int(),
   /** Seconds a member waits between posts and replies here; 0 is off. */
   slowModeSeconds: z.number().int(),
+  /**
+   * PRD 124, part A: the space's questions and their request, when its
+   * rule lets them in but it asks for approval and they're not in yet.
+   */
+  join: joinStateSchema.nullable(),
 });
 export type SpaceCard = z.infer<typeof spaceCardSchema>;
 
@@ -843,6 +861,12 @@ export const communityOverviewSchema = z.object({
   queue: z.number().int().nullable(),
   /** When the viewer's last visit ended, if they've visited before. */
   lastVisitAt: z.string().nullable(),
+  /**
+   * PRD 124, part A: the community's questions and their request, while
+   * the community asks for approval and they're not in yet. Every space is
+   * locked to them until then.
+   */
+  join: joinStateSchema.nullable(),
 });
 export type CommunityOverview = z.infer<typeof communityOverviewSchema>;
 
@@ -928,6 +952,8 @@ export const communityNotificationKinds = [
   "post",
   "outcome",
   "event",
+  // PRD 124, part A: a request to join, approved or declined.
+  "join",
 ] as const;
 export const communityNotificationKindSchema = z.enum(
   communityNotificationKinds,
@@ -964,8 +990,13 @@ export type CommunityEventNotice = (typeof communityEventNotices)[number];
 export const communityNotificationSchema = z.object({
   id: z.string(),
   kind: communityNotificationKindSchema,
-  /** An outcome's: what was done; an event's: what it's about. */
-  detail: z.enum([...communityOutcomes, ...communityEventNotices]).nullable(),
+  /**
+   * An outcome's: what was done; an event's: what it's about; a join's
+   * (PRD 124): approved or declined.
+   */
+  detail: z
+    .enum([...communityOutcomes, ...communityEventNotices, ...joinOutcomes])
+    .nullable(),
   /** The space's name, for "posted in Questions". */
   space: z.string(),
   /** Who did it: the latest first, at most three names. */
@@ -1034,6 +1065,12 @@ export function communityNotificationSentence(
     return eventSentences[
       (notification.detail as CommunityEventNotice | null) ?? "day"
     ];
+  if (notification.kind === "join") {
+    const it = notification.space ? notification.space : "the community";
+    return notification.detail === "join_approved"
+      ? `You're in: your request to join ${it} was approved`
+      : `Your request to join ${it} wasn't approved`;
+  }
   const [first = "Someone", second] = notification.actors;
   const others = notification.count - 1;
   const who =
@@ -1155,6 +1192,8 @@ export const adminSpaceSchema = communitySpaceRefSchema.extend({
   position: z.number().int(),
   posts: z.number().int(),
   slowModeSeconds: z.number().int(),
+  /** PRD 124, part A: questions and approval first. */
+  join: joinSettingsSchema,
 });
 export type AdminSpace = z.infer<typeof adminSpaceSchema>;
 
@@ -1193,6 +1232,8 @@ export const adminCommunitySchema = z.object({
     /** Open past `escalateHours`, or in a space with no moderator of its own. */
     escalated: z.number().int(),
     held: z.number().int(),
+    /** PRD 124, part A: requests to join waiting for a decision. */
+    joins: z.number().int(),
   }),
 });
 export type AdminCommunity = z.infer<typeof adminCommunitySchema>;
@@ -1419,6 +1460,8 @@ export type CommunityMute = z.infer<typeof communityMuteSchema>;
 
 export const communityQueueSchema = z.object({
   items: z.array(communityQueueItemSchema),
+  /** PRD 124, part A: requests to join the community or a space they decide. */
+  joins: z.array(joinRequestSchema),
   mutes: z.array(communityMuteSchema),
   /** The spaces this person moderates, to mute someone in. */
   spaces: z.array(communitySpaceRefSchema),

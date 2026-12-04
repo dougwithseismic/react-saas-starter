@@ -6,7 +6,9 @@
  * report waiting past the community's limit is marked; admins see those
  * from every space. Admins can also ban the author from the community,
  * and see pairs who react to each other enough to look like a ring
- * (part C), to dismiss or correct in Admin → Community → Levels.
+ * (part C), to dismiss or correct in Admin → Community → Levels. Requests
+ * to join (PRD 124, part A) wait here too, with their answers: the
+ * community's for admins, a space's for its moderators.
  */
 import {
   type CommunityMuteInput,
@@ -21,17 +23,20 @@ import {
   communityReportLimits,
   communityReportReasonLabels,
   communityReportReasons,
+  type JoinDecision,
+  type JoinRequest,
   pointRingDays,
   pointRingMin,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
-import { ConfirmButton, Popover, When } from "./body";
+import { AuthorName, ConfirmButton, Popover, When } from "./body";
 import {
   adminCommunity,
   adminPoints,
   approvePost,
+  decideJoin,
   declinePost,
   moderationOptions,
   muteMember,
@@ -469,6 +474,77 @@ function QueueCard({
   );
 }
 
+/** A request to join, with its answers, to let in or turn down. */
+function JoinRequestCard({ request }: { request: JoinRequest }) {
+  const client = useQueryClient();
+  const decide = useMutation({
+    mutationFn: (action: JoinDecision) => decideJoin(request.id, action),
+    onSuccess: () => void refreshCommunity(client),
+  });
+  const { person, space } = request;
+  return (
+    <article className="cm-card cm-queue-card">
+      <p className="cm-muted cm-small">
+        <AuthorName author={person} /> asked to join{" "}
+        {space
+          ? `${space.emoji ? `${space.emoji} ` : ""}${space.name}`
+          : "the community"}{" "}
+        · <When at={request.createdAt} />
+      </p>
+      {request.answers.length > 0 && (
+        <dl className="cm-join-answers">
+          {request.answers.map((each, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: labels can repeat, and the answers never change once asked
+            <div key={index}>
+              <dt className="cm-small cm-muted">{each.label}</dt>
+              <dd>{each.answer}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="cm-actions-row">
+        <button
+          type="button"
+          className="cm-action"
+          disabled={decide.isPending}
+          onClick={() => decide.mutate("approve")}
+        >
+          Approve
+        </button>
+        <ConfirmButton
+          label="Decline"
+          question={`Decline ${person.name}? They're told, and can ask again in a week.`}
+          disabled={decide.isPending}
+          onConfirm={() => decide.mutate("decline")}
+        />
+      </div>
+      {decide.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(decide.error)}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function JoinRequests({ joins }: { joins: JoinRequest[] }) {
+  if (!joins.length) return null;
+  return (
+    <section className="cm-replies-section" aria-labelledby="cm-joins">
+      <h2 id="cm-joins" className="cm-section-title">
+        Asking to join
+      </h2>
+      <ul className="cm-list">
+        {joins.map((request) => (
+          <li key={request.id}>
+            <JoinRequestCard request={request} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Mutes({ mutes }: { mutes: CommunityQueue["mutes"] }) {
   const client = useQueryClient();
   const lift = useMutation({
@@ -612,7 +688,7 @@ export function ModerationView({ base }: { base: string }) {
         </div>
       </div>
     );
-  const { items, mutes } = queue.data;
+  const { items, joins, mutes } = queue.data;
   const held = items.filter((item) => item.kind === "held");
   const reported = items.filter((item) => item.kind === "report");
   return (
@@ -621,14 +697,21 @@ export function ModerationView({ base }: { base: string }) {
       <header className="cm-space-head">
         <h1 className="cm-space-title">Moderation</h1>
         <p className="cm-muted cm-small">
-          Reports and posts waiting for approval in the spaces you moderate.
-          Reporters and authors hear what happened in the bell, never from whom.
+          Reports, posts waiting for approval and requests to join in the spaces
+          you moderate. Reporters and authors hear what happened in the bell,
+          never from whom.
         </p>
       </header>
+      <JoinRequests joins={joins} />
       {items.length === 0 ? (
-        <div className="cm-empty">
-          <p>Nothing waiting. Reports and held posts show up here.</p>
-        </div>
+        joins.length === 0 && (
+          <div className="cm-empty">
+            <p>
+              Nothing waiting. Reports, held posts and requests to join show up
+              here.
+            </p>
+          </div>
+        )
       ) : (
         <>
           {reported.length > 0 && (

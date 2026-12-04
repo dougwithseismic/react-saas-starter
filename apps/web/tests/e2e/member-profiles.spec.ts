@@ -86,6 +86,9 @@ const unsaved: MyProfile = {
   memberSince: "2026-08-01T09:00:00.000Z",
   handleFreeAt: null,
   readOnly: false,
+  fields: [],
+  fieldDefinitions: [],
+  answers: {},
 };
 
 // Long enough to spill sideways if anything doesn't wrap.
@@ -103,6 +106,7 @@ const view: ProfileView = {
       { label: "", url: `https://example.com/${longWord}` },
     ],
     memberSince: "2026-08-01T09:00:00.000Z",
+    fields: [],
   },
   visibility: "members",
   mine: false,
@@ -425,6 +429,7 @@ const adaProfile: AdminProfile = {
   visibility: "members",
   handleChangedAt: null,
   updatedAt: now,
+  fields: [],
   masked: false,
 };
 

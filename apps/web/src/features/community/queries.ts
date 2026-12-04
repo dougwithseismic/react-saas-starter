@@ -49,9 +49,16 @@ import {
   communityThreadSchema,
   communityUnsubscribeSchema,
   type EventChangeScope,
+  type JoinDecision,
+  type JoinRequestInput,
+  joinDecisionResultSchema,
+  joinStateSchema,
   type LeaderboardWindow,
   type PointAdjustmentInput,
+  type ProfileFieldInput,
   pointFlagsSchema,
+  profileFieldListSchema,
+  profileFieldSchema,
   type ReactionKey,
   type RsvpChoice,
   reactionCountSchema,
@@ -306,6 +313,23 @@ export const muteMember = (input: CommunityMuteInput) =>
 export const unmuteMember = (muteId: string) =>
   remove(`${base}/mutes/${encodeURIComponent(muteId)}`, ok);
 
+/* Asking to join (PRD 124, part A) ------------------------------------ */
+
+/** Asks to join the community, or the space at this address. */
+export const askToJoin = (space: string | null, input: JoinRequestInput) =>
+  post(
+    space ? `${base}/spaces/${encodeURIComponent(space)}/join` : `${base}/join`,
+    joinStateSchema,
+    input,
+  );
+
+/** A moderator's or admin's decision on a request in the queue. */
+export const decideJoin = (id: string, action: JoinDecision) =>
+  post(
+    `${base}/join-requests/${encodeURIComponent(id)}/${action}`,
+    joinDecisionResultSchema,
+  );
+
 export const readNotifications = (ids?: string[]) =>
   post(`${base}/notifications/read`, ok, ids ? { ids } : {});
 
@@ -367,6 +391,30 @@ export const adminCommunity = {
   discardDraft: (id: string) => remove(one("drafts", id), ok),
   addPage: () =>
     post(`${adminBase}/page`, z.object({ added: z.array(z.string()) })),
+};
+
+/* Profile fields (PRD 124, part A), in Admin → Community ------------------ */
+
+const fieldsBase = "/api/admin/members/profile-fields";
+
+export const profileFieldsOptions = queryOptions({
+  queryKey: [...adminKey, "profile-fields"],
+  queryFn: ({ signal }) => api(fieldsBase, profileFieldListSchema, signal),
+});
+
+export const adminProfileFields = {
+  save: (id: string | null, input: ProfileFieldInput) =>
+    id
+      ? post(
+          `${fieldsBase}/${encodeURIComponent(id)}`,
+          profileFieldSchema,
+          input,
+          "PATCH",
+        )
+      : post(fieldsBase, profileFieldSchema, input),
+  remove: (id: string) => remove(`${fieldsBase}/${encodeURIComponent(id)}`, ok),
+  reorder: (ids: string[]) =>
+    post(`${fieldsBase}/order`, profileFieldListSchema, { ids }, "PUT"),
 };
 
 /** Uploads an image for a post, with progress (fetch can't report it). */

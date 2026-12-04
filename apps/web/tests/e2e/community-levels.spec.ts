@@ -53,6 +53,7 @@ const members: DirectoryCard[] = [
     bio: "I run a pottery studio and teach wheel throwing online.",
     joinedAt: "2026-03-02T10:00:00.000Z",
     role: "moderator",
+    fields: [],
     posts: [
       {
         title: "Pricing a ten-week course",
@@ -70,6 +71,7 @@ const members: DirectoryCard[] = [
     bio: "Illustrator. Learning to sell prints.",
     joinedAt: "2026-11-30T10:00:00.000Z",
     role: "member",
+    fields: [],
     posts: [],
   },
 ];
@@ -81,7 +83,7 @@ function directoryFor(url: URL): CommunityDirectory {
     (each) =>
       each.location.toLowerCase().includes(location) && each.level >= level,
   );
-  return { members: list, total: list.length, page: 1, pages: 1 };
+  return { members: list, fields: [], total: list.length, page: 1, pages: 1 };
 }
 
 function levelsView(window: LeaderboardWindow): CommunityLevelsView {
@@ -155,11 +157,13 @@ function overview(): CommunityOverview {
         moderator: false,
         unread: 0,
         slowModeSeconds: 0,
+        join: null,
       },
     ],
     freshCount: 0,
     queue: null,
     lastVisitAt: null,
+    join: null,
   };
 }
 
@@ -399,7 +403,12 @@ test("a member sees their level, the leaderboard by period and what each level o
 /* Admin → Community → Levels ------------------------------------------------- */
 
 const adminCommunity: AdminCommunity = {
-  settings: { path: base, escalateHours: 24, holdFirstPosts: false },
+  settings: {
+    path: base,
+    escalateHours: 24,
+    holdFirstPosts: false,
+    join: { on: false, questions: [] },
+  },
   groups: [],
   spaces: [
     {
@@ -412,6 +421,7 @@ const adminCommunity: AdminCommunity = {
       position: 0,
       posts: 0,
       slowModeSeconds: 0,
+      join: { on: false, questions: [] },
     },
   ],
   moderators: [],
@@ -419,7 +429,7 @@ const adminCommunity: AdminCommunity = {
   page: "published",
   bans: [],
   drafts: [],
-  reports: { open: 0, escalated: 0, held: 0 },
+  reports: { open: 0, escalated: 0, held: 0, joins: 0 },
 };
 
 test("an admin renames a level, changes what earns points and corrects a member's points", async ({

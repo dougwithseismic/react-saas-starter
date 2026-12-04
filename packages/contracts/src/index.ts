@@ -62,6 +62,7 @@ export * from "./changelog.js";
 export * from "./comments.js";
 export * from "./community.js";
 export * from "./community-events.js";
+export * from "./community-join.js";
 export * from "./community-levels.js";
 export * from "./compare.js";
 export * from "./components.js";

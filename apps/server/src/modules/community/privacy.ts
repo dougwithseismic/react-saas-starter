@@ -65,10 +65,18 @@ export function communityView(privacy: Privacy) {
     isSamplePost(postId) || privacy.shows(authorId);
   // A real member's name and face: initials, no avatar, and no link to
   // their profile's page (its address is their handle).
-  const author = (row: CommunityPost["author"]) => ({
+  const author = <
+    A extends Pick<CommunityPost["author"], "id" | "name" | "path"> & {
+      image?: string | null;
+    },
+  >(
+    row: A,
+  ): A => ({
     ...row,
     name: privacy.name(row.name, row.id),
-    image: privacy.shows(row.id) ? row.image : null,
+    ...("image" in row
+      ? { image: privacy.shows(row.id) ? row.image : null }
+      : {}),
     ...(row.path && !privacy.shows(row.id) ? { path: null } : {}),
   });
   const post = <P extends CommunityPost>(row: P): P => {
@@ -162,7 +170,7 @@ export function communityView(privacy: Privacy) {
       people: found.people.map(person),
     }),
     // The moderation queue (part A2): what was reported, by whom it was
-    // written, reporters' notes and who's muted.
+    // written, reporters' notes, who's muted, and who asks to join (PRD 124).
     queue: (found: CommunityQueue): CommunityQueue =>
       !privacy.masks
         ? found
@@ -195,6 +203,15 @@ export function communityView(privacy: Privacy) {
                 },
               };
             }),
+            // PRD 124: who's asking, and what they answered.
+            joins: found.joins.map((join) => ({
+              ...join,
+              person: author(join.person),
+              answers: join.answers.map((each) => ({
+                ...each,
+                answer: privacy.text(each.answer, join.person.id),
+              })),
+            })),
             mutes: found.mutes.map((mute) => ({
               ...mute,
               name: privacy.name(mute.name, mute.userId),

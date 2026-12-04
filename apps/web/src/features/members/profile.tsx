@@ -2,7 +2,8 @@
  * The member's own profile on their home (PRD 101, part A2): their photo,
  * display name, handle, bio, location, links and who sees it, with a link
  * to their page at /members/<handle>. The photo is shrunk in the browser,
- * then cropped square on the server and kept as a private file. A
+ * then cropped square on the server and kept as a private file. PRD 124
+ * adds the fields the owner asks for, set in Admin → Community. A
  * read-only account (the demo) sees the form but can't save it.
  */
 import {
@@ -11,6 +12,8 @@ import {
   memberProfileInputSchema,
   myProfileSchema,
   profileAvatarTypes,
+  profileFieldLimits,
+  profileFieldProblem,
   profileLimits,
   profilePath,
   profileProblem,
@@ -51,6 +54,7 @@ const draftOf = (profile: MyProfile) => ({
   location: profile.location,
   links: profile.links.map((link): LinkRow => ({ ...link, key: nextKey++ })),
   visibility: profile.visibility,
+  fields: profile.answers,
 });
 type Draft = ReturnType<typeof draftOf>;
 
@@ -146,7 +150,8 @@ function ProfileForm({
 }) {
   const id = useId();
   const [draft, setDraft] = useState(() => draftOf(profile));
-  const { handle, displayName, bio, location, links, visibility } = draft;
+  const { handle, displayName, bio, location, links, visibility, fields } =
+    draft;
   const [invalid, setInvalid] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (input: MemberProfileInput) =>
@@ -170,11 +175,32 @@ function ProfileForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (locked) return;
+    // Only the answers changed, to fields asked now; an empty one clears
+    // it. Those left alone aren't sent, so they're kept as they are.
+    const changed = profile.fieldDefinitions
+      .map((field) => ({ field, answer: (fields[field.id] ?? "").trim() }))
+      .filter(
+        ({ field, answer }) => answer !== (profile.answers[field.id] ?? ""),
+      );
+    const wrong = changed
+      .map(({ field, answer }) =>
+        answer ? profileFieldProblem(field, answer) : null,
+      )
+      .find(Boolean);
+    if (wrong) {
+      setInvalid(wrong);
+      return;
+    }
     const parsed = memberProfileInputSchema.safeParse({
       ...draft,
       links: links
         .filter((link) => link.label.trim() || link.url.trim())
         .map(({ label, url }) => ({ label, url })),
+      fields: changed.length
+        ? Object.fromEntries(
+            changed.map(({ field, answer }) => [field.id, answer]),
+          )
+        : undefined,
     });
     if (!parsed.success) {
       setInvalid(profileProblem(parsed.error));
@@ -324,6 +350,54 @@ function ProfileForm({
           </button>
         )}
       </fieldset>
+      {profile.fieldDefinitions.map((field) => {
+        const value = fields[field.id] ?? "";
+        const set = (next: string) =>
+          edit((draft) => ({ fields: { ...draft.fields, [field.id]: next } }));
+        const fieldId = `${id}-field-${field.id}`;
+        return (
+          <div key={field.id} className="mp-field">
+            <label className="mp-label" htmlFor={fieldId}>
+              {field.label}{" "}
+              <span className="mp-hint">
+                {field.private
+                  ? "(only you and admins see this)"
+                  : "(optional)"}
+              </span>
+            </label>
+            {field.kind === "choice" ? (
+              <select
+                id={fieldId}
+                className="mp-input"
+                value={field.options.includes(value) ? value : ""}
+                onChange={(event) => set(event.target.value)}
+              >
+                <option value="">Not set</option>
+                {field.options.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id={fieldId}
+                className="mp-input"
+                type={field.kind === "link" ? "url" : "text"}
+                inputMode={field.kind === "link" ? "url" : undefined}
+                placeholder={field.kind === "link" ? "https://" : undefined}
+                value={value}
+                maxLength={
+                  field.kind === "link"
+                    ? profileLimits.url
+                    : profileFieldLimits.text
+                }
+                onChange={(event) => set(event.target.value)}
+              />
+            )}
+          </div>
+        );
+      })}
       <fieldset className="mh-fieldset">
         <legend className="mp-label">Who sees your profile</legend>
         {profileVisibilities.map((choice) => (

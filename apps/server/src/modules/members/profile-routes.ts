@@ -6,6 +6,10 @@ import {
   isReadOnly,
   memberProfileInputSchema,
   myProfileSchema,
+  profileFieldInputSchema,
+  profileFieldListSchema,
+  profileFieldOrderSchema,
+  profileFieldSchema,
   profileLimits,
   profileViewSchema,
 } from "@repo/contracts";
@@ -44,6 +48,11 @@ const binary = {
   },
 };
 const userParams = z.object({ userId: z.string().min(1).max(100) });
+const fieldParams = z.object({ fieldId: z.string().min(1).max(100) });
+const fieldErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
 const minutes = 60_000;
 
 /**
@@ -66,6 +75,9 @@ export function memberProfileRoutes(auth: Auth, profiles: Profiles) {
   app.use("/members/profile", member);
   app.use("/members/profile/*", member);
   app.use("/admin/members/profiles/*", requireAdmin(auth));
+  // PRD 124: the fields every profile asks for (the routes at the end).
+  app.use("/admin/members/profile-fields", requireAdmin(auth));
+  app.use("/admin/members/profile-fields/*", requireAdmin(auth));
   // Each member's saves and photos, pressed by hand.
   const budgets = {
     save: fixedWindow({ limit: 30, windowMs: 10 * minutes }),
@@ -300,6 +312,124 @@ export function memberProfileRoutes(auth: Auth, profiles: Profiles) {
         // The handle it had, which the log keeps; the new one is random.
         c.set("auditDetails", { handle });
         return c.json(profile, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/members/profile-fields",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The fields every member's profile asks for, in order: text, one of a list, or a link. A private one shows only to admins and the member.",
+            content: json(profileFieldListSchema),
+          },
+          ...fieldErrors,
+        },
+      }),
+      async (c) => c.json({ fields: await profiles.fields.list() }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/members/profile-fields",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(profileFieldInputSchema) },
+        },
+        responses: {
+          201: {
+            description: "Adds a field to every profile, last. Audited.",
+            content: json(profileFieldSchema),
+          },
+          ...fieldErrors,
+          409: errorResponse("Twelve fields already"),
+        },
+      }),
+      async (c) => {
+        const made = await profiles.fields.create(c.req.valid("json"));
+        c.set("auditDetails", { kind: made.kind, private: made.private });
+        return c.json(made, 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/members/profile-fields/{fieldId}",
+        tags,
+        security: signedIn,
+        request: {
+          params: fieldParams,
+          body: { required: true, content: json(profileFieldInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Changes a field. A new kind clears everyone's answers to it; an answer taken off a list is cleared for those who chose it. Audited.",
+            content: json(profileFieldSchema),
+          },
+          ...fieldErrors,
+          404: errorResponse("No such field"),
+        },
+      }),
+      async (c) => {
+        const saved = await profiles.fields.update(
+          c.req.valid("param").fieldId,
+          c.req.valid("json"),
+        );
+        c.set("auditDetails", { kind: saved.kind, private: saved.private });
+        return c.json(saved, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/members/profile-fields/{fieldId}",
+        tags,
+        security: signedIn,
+        request: { params: fieldParams },
+        responses: {
+          200: {
+            description:
+              "Deletes a field and every member's answer to it. Audited.",
+            content: json(z.object({ ok: z.literal(true) })),
+          },
+          ...fieldErrors,
+          404: errorResponse("No such field"),
+        },
+      }),
+      async (c) => {
+        const gone = await profiles.fields.remove(c.req.valid("param").fieldId);
+        c.set("auditDetails", { label: gone.label });
+        return c.json({ ok: true as const }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/members/profile-fields/order",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(profileFieldOrderSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Puts the fields in this order: every field's id, once. Audited.",
+            content: json(profileFieldListSchema),
+          },
+          ...fieldErrors,
+          400: errorResponse("Not every field once"),
+        },
+      }),
+      async (c) => {
+        const { ids } = c.req.valid("json");
+        c.set("auditDetails", { ids });
+        return c.json({ fields: await profiles.fields.reorder(ids) }, 200);
       },
     );
 }

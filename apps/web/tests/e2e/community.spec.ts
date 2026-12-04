@@ -146,6 +146,7 @@ class FakeCommunity {
         moderator: this.who.moderator,
         unread: 0,
         slowModeSeconds: 0,
+        join: null,
       },
       {
         ...pro,
@@ -159,6 +160,7 @@ class FakeCommunity {
         moderator: false,
         unread: 0,
         slowModeSeconds: 0,
+        join: null,
       },
     ];
   }
@@ -173,6 +175,7 @@ class FakeCommunity {
       freshCount: 0,
       queue: this.who.moderator ? this.queue().items.length : null,
       lastVisitAt: null,
+      join: null,
     };
   }
 
@@ -217,6 +220,7 @@ class FakeCommunity {
     });
     return {
       items,
+      joins: [],
       mutes: this.mutes,
       spaces: [general],
       everywhere: false,
@@ -929,7 +933,9 @@ test("a member reports a post, a moderator leaves it up and mutes its author, an
   // Leaves the post up: the queue empties, the mute stays until lifted.
   await card.getByRole("button", { name: "Leave it up" }).click();
   await expect(
-    page.getByText("Nothing waiting. Reports and held posts show up here."),
+    page.getByText(
+      "Nothing waiting. Reports, held posts and requests to join show up here.",
+    ),
   ).toBeVisible();
   expect(fake.resolutions).toEqual([{ postId: laptop.id, action: "dismiss" }]);
   expect(laptop.hidden).toBe(false);

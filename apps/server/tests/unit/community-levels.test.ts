@@ -102,7 +102,20 @@ test("a correction is whole points, not 0, with a reason", () => {
 test("the directory's query reads the address", () => {
   assert.deepEqual(
     communityDirectoryQuerySchema.parse({ level: "3", page: "2" }),
-    { q: "", location: "", level: 3, joined: "any", page: 2 },
+    { q: "", location: "", field: [], level: 3, joined: "any", page: 2 },
+  );
+  // PRD 124: one field filter or several, each the field's id and answer.
+  assert.deepEqual(
+    communityDirectoryQuerySchema.parse({ field: "f1:Selling" }).field,
+    ["f1:Selling"],
+  );
+  assert.deepEqual(
+    communityDirectoryQuerySchema.parse({ field: ["f1:a", "f2:b:c"] }).field,
+    ["f1:a", "f2:b:c"],
+  );
+  assert.equal(
+    communityDirectoryQuerySchema.safeParse({ field: "no-colon" }).success,
+    false,
   );
   assert.equal(
     communityDirectoryQuerySchema.safeParse({ level: "10" }).success,

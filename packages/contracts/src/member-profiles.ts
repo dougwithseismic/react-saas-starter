@@ -2,10 +2,11 @@
  * Member profiles (PRD 101, part A2): a member's display name, photo, short
  * bio, location and links, who sees them, and their page at
  * /members/<handle>. Profiles also show beside a member's posts in the
- * community (PRD 102), and later in its directory. Imports only zod, so
- * pages.ts can read it.
+ * community (PRD 102), and later in its directory. PRD 124 adds fields the
+ * owner chooses. Imports only zod, so pages.ts can read it.
  */
 import { z } from "zod";
+import { checkChoices, oneLine as line } from "./answer-rules.js";
 
 /** Who sees a profile. Members only is the default. */
 export const profileVisibilities = ["members", "public", "hidden"] as const;
@@ -168,13 +169,103 @@ export const profileLinkSchema = z.object({
 });
 export type ProfileLink = z.infer<typeof profileLinkSchema>;
 
-/** One line: no line breaks, no control characters. */
-const line = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, `Keep it to ${max} characters`)
-    .refine((value) => !/\p{Cc}/u.test(value), "Keep it to one line");
+/* Profile fields owners choose (PRD 124, part A) ------------------------- */
+
+export const profileFieldKinds = ["text", "choice", "link"] as const;
+export const profileFieldKindSchema = z.enum(profileFieldKinds);
+export type ProfileFieldKind = z.infer<typeof profileFieldKindSchema>;
+export const profileFieldKindLabels: Record<ProfileFieldKind, string> = {
+  text: "Text",
+  choice: "One of a list",
+  link: "Link",
+};
+
+export const profileFieldLimits = {
+  fields: 12,
+  label: 60,
+  options: 20,
+  option: 60,
+  text: 200,
+} as const;
+
+/** A field an admin adds or changes in Admin → Community. */
+export const profileFieldInputSchema = z
+  .strictObject({
+    label: line(profileFieldLimits.label).pipe(
+      z.string().min(1, "Name the field"),
+    ),
+    kind: profileFieldKindSchema,
+    options: z
+      .array(line(profileFieldLimits.option).pipe(z.string().min(1)))
+      .max(
+        profileFieldLimits.options,
+        `Up to ${profileFieldLimits.options} answers`,
+      )
+      .default([]),
+    private: z.boolean().default(false),
+  })
+  .superRefine(checkChoices);
+export type ProfileFieldInput = z.input<typeof profileFieldInputSchema>;
+
+/** A field as it's saved. Private: only admins and the member see it. */
+export const profileFieldSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: profileFieldKindSchema,
+  options: z.array(z.string()),
+  private: z.boolean(),
+  position: z.number().int(),
+});
+export type ProfileField = z.infer<typeof profileFieldSchema>;
+
+export const profileFieldListSchema = z.object({
+  fields: z.array(profileFieldSchema),
+});
+
+export const profileFieldOrderSchema = z.strictObject({
+  ids: z.array(z.string().min(1).max(100)).max(profileFieldLimits.fields),
+});
+
+/** A filled-in field, as the viewer may see it. */
+export const profileFieldValueSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: profileFieldKindSchema,
+  value: z.string(),
+});
+export type ProfileFieldValue = z.infer<typeof profileFieldValueSchema>;
+
+/**
+ * What's wrong with a member's answer to a field, or null: a line of
+ * text, one of a list's answers, or an https address.
+ */
+export function profileFieldProblem(
+  field: Pick<ProfileField, "label" | "kind" | "options">,
+  value: string,
+): string | null {
+  if (field.kind === "choice")
+    return field.options.includes(value)
+      ? null
+      : `${field.label}: choose one of the answers`;
+  if (field.kind === "link") {
+    const parsed = profileLinkSchema.shape.url.safeParse(value);
+    return parsed.success
+      ? null
+      : `${field.label}: ${parsed.error.issues[0]?.message ?? "check the address"}`;
+  }
+  const parsed = line(profileFieldLimits.text).safeParse(value);
+  return parsed.success
+    ? null
+    : `${field.label}: ${parsed.error.issues[0]?.message ?? "check it"}`;
+}
+
+/** Answers to the owner's fields, by field id. Empty clears one. */
+const profileFieldAnswers = z
+  .record(z.string().min(1).max(100), z.string().trim().max(profileLimits.url))
+  .refine(
+    (answers) => Object.keys(answers).length <= profileFieldLimits.fields,
+    "Too many fields",
+  );
 
 const profileFields = {
   // Empty: the account's name.
@@ -203,6 +294,8 @@ const profileFields = {
 export const memberProfileInputSchema = z.strictObject({
   handle: profileHandleSchema,
   ...profileFields,
+  // PRD 124, part A: answers to the owner's fields. Left out: kept.
+  fields: profileFieldAnswers.optional(),
 });
 export type MemberProfileInput = z.infer<typeof memberProfileInputSchema>;
 
@@ -241,6 +334,9 @@ export const publicProfileSchema = z.object({
   links: z.array(profileLinkSchema),
   // When the account was made.
   memberSince: z.string(),
+  // PRD 124, part A: the owner's fields they filled in, but not the
+  // private ones (only the member themself sees those, on their own).
+  fields: z.array(profileFieldValueSchema),
 });
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
 
@@ -277,6 +373,10 @@ export const myProfileSchema = publicProfileSchema.extend({
   handleFreeAt: z.string().nullable(),
   // Read-only accounts (the demo) can look but not save.
   readOnly: z.boolean(),
+  // PRD 124, part A: every field the owner asks for, private ones too, and
+  // the member's answers by field id.
+  fieldDefinitions: z.array(profileFieldSchema),
+  answers: z.record(z.string(), z.string()),
 });
 export type MyProfile = z.infer<typeof myProfileSchema>;
 
@@ -295,6 +395,8 @@ export const adminProfileSchema = z.object({
   visibility: profileVisibilitySchema,
   handleChangedAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
+  // PRD 124, part A: their answers to the owner's fields, private ones too.
+  fields: z.array(profileFieldValueSchema.extend({ private: z.boolean() })),
   // A read-only account (the demo) sees a real member masked (PRD 114):
   // names by their initials, the handle by its first letter, and the bio,
   // location, links and photo empty.

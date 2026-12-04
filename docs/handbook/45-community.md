@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it.
 area: Product
 order: 45
 ---
@@ -11,7 +11,8 @@ The community is where members talk to each other and to the team, on the site's
 with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
 emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events, and part E
 events that repeat and sample events. Part C adds points, levels, the member directory and the
-leaderboard. Part D makes the site an app members put on their home screen.
+leaderboard. Part D makes the site an app members put on their home screen. PRD 124 part A
+asks people questions before they join, and adds the owner's own profile fields.
 
 Members get, at `/community`:
 
@@ -167,9 +168,11 @@ Members earn **points** when others find what they share useful, and climb nine 
   can turn the board off; the page then shows the levels alone;
 - **Members**: everyone whose profile shows to members (PRD 101), most points first, 24 a page,
   with their photo, name, level, a Team or Moderator badge, where they are, when they joined,
-  their bio and their newest posts in spaces the viewer can read. Search (name, handle and
-  bio), location, a level and up, and when they joined filter it, all in the address so a
-  filtered list can be shared. A hidden profile, someone banned from the site or the community,
+  their bio, the owner's profile fields they filled in (PRD 124; never the private ones) and
+  their newest posts in spaces the viewer can read. Search (name, handle, bio and text fields),
+  location, a level and up, when they joined, and an answer to each list field (`?field=<field
+  id>:<answer>`, one per field) filter it, all in the address so a filtered list can be shared.
+  A filter on a field that's gone or private is ignored. A hidden profile, someone banned from the site or the community,
   isn't listed, and banned people are off the leaderboard.
 
 **Admins**, in Admin → Community → **Levels** (`#levels`): each level's name and the points it
@@ -315,6 +318,49 @@ Part D lets members put the site on their phone's home screen and use it like an
   yet. You'll still see them in the bell." and nothing is asked for. The read-only demo
   account can't turn it on.
 
+### Joining
+
+PRD 124, part A lets the owner ask people a few questions before they join, and let each one in:
+
+- **turning it on**: Admin → Community → **Joining** (`#joining`), **Approve new members
+  first**, with up to five questions, each a written answer (up to 1,000 characters) or one of a
+  list (2 to 10 answers), needed or optional. A space can ask its own the same way, in its
+  dialog (**Approve members first**), for the people its rule already lets in. Turning it on
+  lets in everyone who already took part: for the community, everyone who has visited it; for a
+  space, everyone who posted, replied, opened a thread, reacted, followed it or answered one of
+  its events there, and every visitor who can read it now (its feed's readers leave no other
+  trace). Turning it off lets in everyone waiting. The questions are kept for next time;
+- **asking**: until they're in, every space is locked to a new member (or the one space), and so
+  are the member directory and the levels page while the community asks; the home page or the
+  space shows the questions with **Ask to join**. Once they've asked it
+  says the request is waiting. Their answers are kept with the questions as they were asked,
+  in order, and answers to questions no longer asked are dropped. Admins, the team and the
+  read-only demo account are never asked; a moderator of any space isn't asked by the community,
+  and a space's own moderators aren't asked by it;
+- **deciding**: the request waits in the moderation queue under **Asking to join**, with who
+  asked (their name linking to their page as their profile allows), where and their answers.
+  Admins decide the community's, even before there are any spaces; a space's moderators (and
+  admins) decide the space's. A
+  moderator who tries the community's is refused and it's audited
+  (`community.moderation_refused`); someone who moderates nowhere is told it isn't there.
+  **Approve** lets them in; **Decline** asks first, and they can ask again 7 days on. The
+  queue's count and Joining's "N requests waiting" include them;
+- **hearing**: the member hears once in the bell ("You're in: your request to join the community
+  was approved"), once by email ("You're in: <site>'s community", or "Your request to join…"
+  with the date they can ask again) and once by push on their devices.
+
+The read-only demo account can't ask, and has no queue (it can't moderate).
+
+**Profile fields.** Admin → Community → **Profile fields** (`#profile-fields`): up to 12 fields
+every member's profile asks for, each a line of text (up to 200 characters), one of a list (2 to
+20 answers) or an https link, in the order set with the arrows. A **private** one shows only to
+admins and the member. Members fill them in under Profile on members' home; the filled-in ones
+show on their page and their directory card, and a list's answers filter the directory. A new
+kind clears everyone's answers to the field, so does showing a private one (they were given as
+private, and the dialog says so), an answer taken off a list clears it for those who
+chose it, and deleting a field deletes the answers. The demo account sees which fields there
+are, never a real member's answers.
+
 ## How it works
 
 **The page.** `GET /api/pages?path=/community/...` asks the community hook in
@@ -345,6 +391,40 @@ and the bell. A post in a space the member can't read is a 404 (403 with what un
 space's own feed), so its existence doesn't leak. A reply is judged by its thread's space, never
 by its own row's `space_id`: opening, reacting, searching and moderating all look at the thread. The bell checks again when it's read, so a
 notification from a space that has since closed for them disappears.
+
+**Joining** (PRD 124, part A). `community_settings.join` and `community_spaces.join` hold
+`{ on, questions }` (`readJoinSettings`: nothing saved is off; a value this build can't read
+still asks, with no questions, so a broken value never opens the door). `community_join_requests`
+holds each request: the member, the space (null for the community), `pending`, `approved` or
+`declined`, `asked` or `existing` (let in when it was turned on), the answers with their
+questions' labels, who decided and when, and when the bell, the email and the push took it. Two
+partial unique indexes keep one pending or approved request per member for the community and per
+space, so a double click or a race is a 409. The scope reads the member's requests once
+(`joinStateOf`): while the community's state isn't null, every space is closed to them and its
+lock says why (`lockOf`: banned, then the community's, then the space's, then the space's rule);
+a space's state is worked out only for someone its rule lets in. `joinGate` says who's asked,
+for `scopeFor` and `readsSpace` alike: staff and read-only accounts never, a moderator of any
+space not by the community, and a space's moderators not by that space. While the community
+asks, `belong.ts` refuses the directory and levels with the lock's words (403). Turning approval on runs `letInExisting` before it's saved:
+visitors for the community; for a space, its authors, readers, reactors, followers and event
+answers in SQL, then each remaining visitor `readsSpace` lets in by the rule as it stands (20 at
+a time), and turning it off
+runs `letInWaiting`. Deciding (`decideJoin`) updates the row only while it's pending, so two
+moderators at once get one decision and a 409. Asking spends the member's post budget. The
+bell's join notices are read from the decided `asked` rows (`kind: "join"`), the email is
+`joinDecisions` in `mail.ts` (key `join:<id>`, claimed by `emailed_at`) and the push claims
+`pushed_at` like the others.
+
+**Profile fields** (`members/profile-fields.ts`). `member_profile_fields` (label, kind, options,
+private, position) and `member_profile_values` (one row per member and field, deleted with
+either). Saving a profile checks each answer against the fields asked now
+(`profileFieldProblem`); an empty answer deletes it and one left out is kept, and the form sends
+only the answers it changed, so one an owner's change made stale stays until it's edited. An
+answer to a field deleted mid-save is a 400, not a 500. The directory
+reads the non-private values for the page's members at once, matches `q` against text fields,
+and adds an `exists` filter per `field` pair for a field that shows. The member's page shows the
+non-private ones (masked for the demo by `privacyFor`), Admin → Users all of them, and the
+member their own answers by field id (`MyProfile.answers`).
 
 **Posts and replies** are one table, `community_posts`: a reply has `parent_id`, and `quote_id`
 when it quotes a reply in the same thread. A reply to a reply is refused. A reply locks its
@@ -746,6 +826,15 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   Notifications page). Push: `communityPush*` in `community.ts`,
   `packages/db/drizzle/0119_community-push.sql`, `apps/server/src/modules/community/push.ts`
   and `push-routes.ts`, the VAPID settings in `config/env.ts`.
+- Joining and profile fields (PRD 124, part A): `packages/contracts/src/community-join.ts`
+  (questions, settings, answers, the lock's words, the queue's request), the profile fields in
+  `member-profiles.ts` and the directory's `field` filter in `community-levels.ts`;
+  `packages/db/drizzle/0125_join-questions-and-profile-fields.sql`; in `service.ts`
+  `joinStateOf`, `lockOf`, `askToJoin`, `decideJoin`, `letInExisting` and `letInWaiting`;
+  `apps/server/src/modules/members/profile-fields.ts` and its routes in `profile-routes.ts`; in
+  the web app `join.tsx` (the questions and the request's state), the queue's **Asking to join**
+  in `moderation.tsx`, `admin/join.tsx` (Joining and the questions editor), `admin/move.tsx` (the
+  arrows), `admin/profile-fields.tsx`, and the fields in `belong.tsx`.
 
 ## Change it
 
@@ -807,6 +896,11 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   from rows read around it, and claim rows (`pushed_at`) before sending.
 - Without VAPID keys push is off and says so; it never throws, as email works without its keys.
 - Never ask for notification permission on load: only after the member taps the button.
+- A request to join is decided by an admin (the community's) or that space's moderators,
+  checked on the server; every refusal by someone who moderates anywhere is audited.
+- Never let a broken or unreadable join setting open the door: it asks, with no questions.
+- A private profile field shows to admins and the member only: keep it out of the page, the
+  directory's cards, its filters and its search.
 - The service worker keeps only what the server let be stored. A personal render must keep
   `Cache-Control: private, no-store`, and the worker must keep refusing those.
 
@@ -831,6 +925,22 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   reported, outcomes in the bell, admins at once with no space moderator), a moderator refused
   in another space, escalation and the admins' email, mutes, slow mode, holds, bans, drafts,
   analytics and the agent tools.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/community-join.test.ts` (PRD 124):
+  what join settings and profile fields can be saved, answers checked, where someone stands
+  (waiting, declined for a week, then asked again), the lock's precedence, the bell's lines,
+  the directory's filters and the audit rules.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-join.test.ts` (PRD 124): those who took part let in when it's
+  turned on, a new member locked out and asked, answers refused, a repeat a 409, the queue for
+  an admin and a space's moderator, a moderator refused the community's (audited), someone who
+  moderates nowhere told it isn't there, the demo with no queue, approve once (audited), the
+  bell, the email and the push once each, a decline held for a week, a space's own questions
+  decided by its moderator, turning it off letting everyone waiting in; profile fields made,
+  refused for members and the demo, checked, shown without the private one, masked for the demo,
+  all of them in Admin, the directory's filters and search, an answer taken off a list cleared,
+  a new kind clearing all, a private field shown clearing all (a shown one hidden keeping them),
+  the order and deleting; a space's approval letting in its followers, reactors and a visitor who
+  reads its feed, but not a visitor the community hasn't let in.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test
   tests/integration/community-samples.test.ts`: the sample spaces, on a database of their own:
   kept out by spaces already there or added or deleted before, the spaces without posts when

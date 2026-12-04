@@ -3,7 +3,8 @@
  * and for admins a way to change what breaks the rules, take the photo off
  * or reset it. Every change is audited. A read-only account (the demo)
  * sees the handle, names and who sees it, never the bio, location, links
- * or photo.
+ * or photo. The owner's profile fields (PRD 124) show too, the demo's with
+ * the answers hidden.
  */
 import {
   type AdminProfile,
@@ -292,6 +293,14 @@ export function UserProfileSection({
               </Fact>
             </>
           )}
+          {profile.fields.map((field) => (
+            <Fact
+              key={field.id}
+              label={field.private ? `${field.label} (private)` : field.label}
+            >
+              <span title={field.value}>{field.value}</span>
+            </Fact>
+          ))}
           <Fact label="Handle set">
             {profile.handleChangedAt
               ? formatDate(profile.handleChangedAt)

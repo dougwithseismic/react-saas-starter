@@ -223,6 +223,7 @@ async function site(page: Page) {
           freshCount: 0,
           queue: null,
           lastVisitAt: null,
+          join: null,
         });
       return route.fulfill({
         status: 404,

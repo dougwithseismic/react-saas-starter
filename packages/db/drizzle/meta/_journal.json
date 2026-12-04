@@ -876,6 +876,13 @@
       "when": 1796400968880,
       "tag": "0124_community-event-series",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796405857235,
+      "tag": "0125_join-questions-and-profile-fields",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,8 @@ import {
   eventWhen,
   fromAddress,
   isReadOnly,
+  joinDate,
+  joinRetryAt,
 } from "@repo/contracts";
 import {
   alias,
@@ -66,6 +68,7 @@ const {
   communityEmails,
   communityEventNotices,
   communityEvents,
+  communityJoinRequests,
   communityMemberSettings,
   communityNotifications,
   communityPosts,
@@ -374,13 +377,15 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
    * Sends a batch, one email each, to whoever can still have it. A row is
    * this run's once `take` marks it (another server's run skips it), and it
    * goes only to someone who takes email from us, isn't read-only or banned
-   * and can still read its space; `send` may skip it for its own reasons.
+   * and can still read its space (if it has one); `send` may skip it for
+   * its own reasons.
    */
   async function eachMailable<
     Row extends {
       id: string;
       user: CommunityPerson;
-      space: { id: string };
+      /** Null: the community's (PRD 124's requests to join). */
+      space: { id: string } | null;
       mailable: boolean;
     },
   >(
@@ -406,7 +411,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         !row.mailable ||
         isReadOnly(person.role) ||
         scope.banned ||
-        !(scope.byId.get(row.space.id)?.open ?? false) ||
+        (row.space && !(scope.byId.get(row.space.id)?.open ?? false)) ||
         (await send(row)) === "skip"
       )
         run.skipped++;
@@ -866,6 +871,107 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       );
   }
 
+  /* Requests to join (PRD 124, part A) ---------------------------------- */
+
+  /**
+   * How a request to join went, to whoever asked: in, or not (and when
+   * they can ask again). The bell says it too. Nobody let in when approval
+   * came on hears anything: they never asked.
+   */
+  async function joinDecisions(
+    run: CommunityMailRun,
+    sender: Transport,
+    from: string,
+  ) {
+    const j = communityJoinRequests;
+    const rows = await db
+      .select({
+        id: j.id,
+        status: j.status,
+        decidedAt: j.decidedAt,
+        user: recipient,
+        space: {
+          id: communitySpaces.id,
+          name: communitySpaces.name,
+          slug: communitySpaces.slug,
+        },
+        mailable: sql<boolean>`${mailable}`,
+      })
+      .from(j)
+      .innerJoin(users, eq(users.id, j.userId))
+      .leftJoin(communitySpaces, eq(communitySpaces.id, j.spaceId))
+      .where(
+        and(
+          eq(j.source, "asked"),
+          inArray(j.status, ["approved", "declined"]),
+          isNull(j.emailedAt),
+          gt(
+            j.decidedAt,
+            new Date(now().getTime() - communityMailTimes.recent),
+          ),
+        ),
+      )
+      .orderBy(asc(j.decidedAt))
+      .limit(communityMailTimes.batch);
+    if (!rows.length) return;
+    const { path } = await community.settings();
+    // A space's request goes to someone who can't read it yet: the space
+    // isn't checked, only the community's ban and read-only rules.
+    await eachMailable(
+      run,
+      rows.map((row) => ({ ...row, space: null, joined: row.space })),
+      (ids) =>
+        db
+          .update(j)
+          .set({ emailedAt: now() })
+          .where(and(inArray(j.id, ids), isNull(j.emailedAt)))
+          .returning({ id: j.id }),
+      async (row) => {
+        const person = row.user;
+        const key = `join:${row.id}`;
+        const claimId = await claim(person.id, "join", key);
+        if (!claimId) return;
+        const approved = row.status === "approved";
+        const space = row.joined;
+        const where = space
+          ? `${space.name} in ${siteName}'s community`
+          : `${siteName}'s community`;
+        const again = joinDate(joinRetryAt(row.decidedAt ?? now()));
+        const email = render(
+          person,
+          from,
+          {
+            subject: approved
+              ? `You're in: ${where}`
+              : `Your request to join ${where}`,
+            intro: approved
+              ? `Your request to join ${where} was approved. You can take part now.`
+              : `Your request to join ${where} wasn't approved. You can ask again from ${again}.`,
+            items: [],
+            action: {
+              label: "Open the community",
+              href: `${origin}${
+                approved && space
+                  ? communityHref.space(path, space.slug)
+                  : communityHref.home(path)
+              }`,
+            },
+            footer: `You get this because you asked to join ${siteName}'s community.`,
+          },
+          null,
+        );
+        await transmit(
+          run,
+          sender,
+          claimId,
+          `community-${person.id}-${key}`,
+          email,
+          () => db.update(j).set({ emailedAt: null }).where(eq(j.id, row.id)),
+        );
+      },
+    );
+  }
+
   async function alerts(
     run: CommunityMailRun,
     sender: Transport,
@@ -962,7 +1068,8 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
      * One run: repeating events' next dates (part E), then events'
      * reminders that are due (part B), which the bell
      * shows whether or not email can go; then instant emails, comment
-     * emails, event emails, digests that are due and reports that waited.
+     * emails, event emails, answers to requests to join, digests that are
+     * due and reports that waited.
      * No email while sending is blocked. Once a day it prunes old claims.
      */
     async tick(): Promise<CommunityMailRun> {
@@ -981,6 +1088,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       await instant(run, sender, from);
       await commentEmails(run, sender, from);
       await eventNotices(run, sender, from);
+      await joinDecisions(run, sender, from);
       await digests(run, sender, from);
       await alerts(run, sender, from);
       return run;

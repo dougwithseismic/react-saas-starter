@@ -50,7 +50,9 @@ function Item({
         {communityNotificationSentence(notification)}
         {!notification.read && <span className="cm-bell-sr">, unread</span>}
       </span>
-      <span className="cm-bell-title">{notification.title}</span>
+      {notification.title && (
+        <span className="cm-bell-title">{notification.title}</span>
+      )}
       {notification.excerpt && (
         <span className="cm-bell-excerpt">{notification.excerpt}</span>
       )}

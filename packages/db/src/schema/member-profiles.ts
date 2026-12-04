@@ -1,4 +1,13 @@
-import { index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { mediaAssets } from "./media.js";
 
@@ -47,4 +56,40 @@ export const memberHandleRedirects = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (table) => [index("member_handle_redirects_user_idx").on(table.userId)],
+);
+
+// PRD 124, part A: a field the owner adds to every profile (text, one of a
+// list, or a link), set in Admin → Community. A private one shows only to
+// admins and the member.
+export const memberProfileFields = pgTable("member_profile_fields", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  // text, choice or link.
+  kind: text("kind").notNull(),
+  // A choice's answers, in order.
+  options: jsonb("options").notNull().default([]),
+  private: boolean("private").notNull().default(false),
+  position: integer("position").notNull().default(0),
+  createdAt: at("created_at").defaultNow().notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// A member's answer to a profile field. No row: they haven't filled it in.
+export const memberProfileValues = pgTable(
+  "member_profile_values",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    fieldId: text("field_id")
+      .notNull()
+      .references(() => memberProfileFields.id, { onDelete: "cascade" }),
+    value: text("value").notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.fieldId] }),
+    // The directory's filter: everyone with this answer.
+    index("member_profile_values_field_idx").on(table.fieldId, table.value),
+  ],
 );

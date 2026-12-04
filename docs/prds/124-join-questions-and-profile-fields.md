@@ -35,3 +35,20 @@ let them add their own fields to member profiles. Ours can do neither.
 ## Tasks
 
 - Read PRD 101 (profiles), PRD 102 (spaces, directory, moderation queue) and handbook 45.
+
+## Notes (part A)
+
+- Requests wait in the community's own moderation queue (`/community/moderation`, **Asking to
+  join**), not a second list in Admin: a space's moderators decide that space's requests and
+  most of them never open Admin. Admin → Community → **Joining** shows how many wait and links
+  to the queue.
+- Turning approval on lets in everyone already taking part (the community's visitors, or a
+  space's authors and readers), so it never shuts out an active member. Turning it off lets in
+  everyone waiting. A decline holds for 7 days (`joinRetryDays`).
+- The read-only demo account isn't asked and can't moderate, so it has no queue. On a member's
+  page it sees which fields there are with the answers hidden (`privacyFor`), and in Admin →
+  Users the same.
+- A directory filter on a private or deleted field is ignored rather than matching nobody, so an
+  old link still works and says nothing about private answers.
+- Handbook: [Community → Joining](../handbook/45-community.md#joining) and
+  [Members' home → Profiles](../handbook/44-members-home.md#profiles).

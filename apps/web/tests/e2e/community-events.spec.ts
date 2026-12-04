@@ -285,11 +285,13 @@ class FakeEvents {
           moderator: false,
           unread: 0,
           slowModeSeconds: 0,
+          join: null,
         },
       ],
       freshCount: 0,
       queue: null,
       lastVisitAt: null,
+      join: null,
     };
   }
 
@@ -700,7 +702,12 @@ test("a member turns event emails off and gets their calendar address", async ({
 /* Admin → Community → Events -------------------------------------------------- */
 
 const adminCommunity: AdminCommunity = {
-  settings: { path: base, escalateHours: 24, holdFirstPosts: false },
+  settings: {
+    path: base,
+    escalateHours: 24,
+    holdFirstPosts: false,
+    join: { on: false, questions: [] },
+  },
   groups: [],
   spaces: [
     {
@@ -713,6 +720,7 @@ const adminCommunity: AdminCommunity = {
       position: 0,
       posts: 0,
       slowModeSeconds: 0,
+      join: { on: false, questions: [] },
     },
   ],
   moderators: [],
@@ -720,7 +728,7 @@ const adminCommunity: AdminCommunity = {
   page: "published",
   bans: [],
   drafts: [],
-  reports: { open: 0, escalated: 0, held: 0 },
+  reports: { open: 0, escalated: 0, held: 0, joins: 0 },
 };
 
 test("an admin adds an event, sees who answered and makes its replay a lesson", async ({
