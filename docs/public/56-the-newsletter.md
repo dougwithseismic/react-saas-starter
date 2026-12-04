@@ -2,7 +2,7 @@
 title: The newsletter
 summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust.
 section: Growth
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
@@ -45,6 +45,24 @@ A new domain starts with a **warm-up**: a daily cap that starts at 50 emails and
 6. Choose **Publish and send**. The dialog shows exactly who gets it and runs the **pre-send check**: an empty post, images without alt text, an email too long for Gmail to show in full, a subject inboxes will cut, phrasing spam filters dislike, and links that look broken.
 7. Choose **Send a test** to get both copies yourself: the whole post, and the free copy that stops at the break.
 8. Publish now, or choose **Schedule** to pick a time. While it sends, the post's **Results** tab shows how far it's got, with **Cancel** and, for a paused send, **Resume send**.
+
+## Bring your newsletter over
+
+If you're leaving Substack, beehiiv, Ghost or Kit, bring your archive and your list with you in **Admin → Newsletter → Import**.
+
+1. Choose where you're coming from, and whether you're bringing **Posts** or **Subscribers**.
+2. Choose the export:
+   - **Substack:** the zip from Settings → Exports. It holds your posts and your subscriber list.
+   - **beehiiv:** the posts CSV and the subscribers CSV from Settings → Export data.
+   - **Ghost:** the JSON export for posts, and the members CSV. Add your Ghost site's address so its images come over too.
+   - **Kit:** your subscriber export, and your public posts' RSS feed saved as a file, because Kit's exports don't include posts.
+3. For subscribers, tick the box to confirm they subscribed to your newsletter there.
+4. Choose **Check**. You'll see what would come over, row by row, and anything that can't be imported, with the reason. Nothing is saved yet.
+5. Choose **Import**.
+
+Posts keep their dates, and paid posts keep their paywall break. They go on your site but aren't emailed again. Subscribers come over as they stood: anyone who unsubscribed stays unsubscribed, and bounced addresses and spam complaints go on the suppression list. Nobody you import gets an email until your next post. Importing the same export again only adds what's new.
+
+People who pay you on the old platform keep paying through your Stripe account, untouched. For now they get the free posts here.
 
 ## Unsubscribes, bounces and complaints
 

@@ -33,6 +33,7 @@ import {
   desc,
   eq,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -66,6 +67,8 @@ const sha256 = (value: string) =>
 const contains = (term: string) =>
   `%${term.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
+/** Addresses an import reads or writes at once. */
+const importChunk = 1000;
 
 /**
  * Signups and downloads are bots when the honeypot is filled or the form was
@@ -468,6 +471,67 @@ export function createAudience(
     unsubscribeToken: (id: string) => tokenFor("unsubscribe", id),
     /** The subscriber an unsubscribe link belongs to, or null. */
     byUnsubscribeToken: (token: string) => byToken("unsubscribe", token),
+    /** Which of these addresses (lowercased) have a row here already. */
+    async existingAddresses(emails: readonly string[]) {
+      const found = new Set<string>();
+      for (let i = 0; i < emails.length; i += importChunk) {
+        const part = emails.slice(i, i + importChunk);
+        const rows = await db
+          .select({ email: subscribers.email })
+          .from(subscribers)
+          .where(inArray(subscribers.email, part));
+        for (const row of rows) found.add(row.email);
+      }
+      return found;
+    },
+    /**
+     * Brings over a newsletter's list from another platform (PRD 100, part
+     * C1), as the admin attests they subscribed to it there. An address
+     * with a row here keeps it as it is. A new one still subscribed there
+     * is confirmed, with `consentText` and the day they subscribed there;
+     * one who'd left is kept as unsubscribed, so no send reaches them and
+     * signing up again asks them to confirm. Nobody is emailed and no
+     * listener hears of it: an import starts no welcome emails and counts
+     * no referrals. Returns the addresses it added.
+     */
+    async importSubscribers(
+      people: readonly {
+        email: string;
+        subscribed: boolean;
+        since: Date | null;
+      }[],
+      { source, consentText }: { source: string; consentText: string },
+    ) {
+      const added = new Set<string>();
+      const at = now();
+      for (let i = 0; i < people.length; i += importChunk) {
+        const rows = people.slice(i, i + importChunk).map((person) => {
+          const id = crypto.randomUUID();
+          const since = person.since ?? at;
+          return {
+            id,
+            email: person.email,
+            status: person.subscribed ? "confirmed" : "unsubscribed",
+            consentText,
+            consentAt: since,
+            source,
+            confirmTokenHash: sha256(tokenFor("confirm", id)),
+            unsubscribeTokenHash: sha256(tokenFor("unsubscribe", id)),
+            createdAt: at,
+            updatedAt: at,
+            confirmedAt: person.subscribed ? since : null,
+            unsubscribedAt: person.subscribed ? null : at,
+          };
+        });
+        const inserted = await db
+          .insert(subscribers)
+          .values(rows)
+          .onConflictDoNothing({ target: subscribers.email })
+          .returning({ email: subscribers.email });
+        for (const row of inserted) added.add(row.email);
+      }
+      return added;
+    },
     /**
      * Stores a pending subscriber and emails the confirmation link. A
      * confirmed address changes nothing. A pending one isn't emailed again

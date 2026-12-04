@@ -2,6 +2,19 @@
 
 ## 2026-12-04
 
+### Bring your newsletter over from Substack, beehiiv, Ghost or Kit (PRD 100) · New
+- **Posts**: choose Substack's export zip, beehiiv's posts CSV, Ghost's JSON export or Kit's RSS
+  feed. Published posts arrive with their own dates and paywalls and are never emailed again.
+  Drafts stay drafts.
+- **Subscribers**: choose the platform's subscriber CSV and confirm they subscribed to you
+  there. They join your list as they stood: unsubscribes and bounces stay off it, and nobody
+  gets an email until your next post.
+- **Check** first: you see what would come over, row by row, and nothing is written until you
+  import. Importing the same export again adds only what's new.
+- People paying on the old platform keep paying in your Stripe, untouched, and get the free
+  posts for now.
+- Try it: Admin → Newsletter → Import.
+
 ### See what your Meta ads really earn (PRD 103, part B) · New
 - **Admin → Analytics → Ads** shows what you spent on Meta ads beside what Stripe took from the
   people they sent, and return on ad spend from that: in total, each day, and for each campaign

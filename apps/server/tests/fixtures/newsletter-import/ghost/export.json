@@ -1,0 +1,77 @@
+{
+  "db": [
+    {
+      "meta": { "exported_on": 1764800000000, "version": "6.81.0" },
+      "data": {
+        "posts": [
+          {
+            "id": "gRUN1",
+            "title": "Hello from Ghost",
+            "slug": "hello-from-ghost",
+            "html": "<p>Hi.</p><img src=\"__GHOST_URL__/content/images/2025/01/a.jpg\" alt=\"A photo\">",
+            "feature_image": "__GHOST_URL__/content/images/c.jpg",
+            "custom_excerpt": "Sub",
+            "status": "published",
+            "visibility": "public",
+            "type": "post",
+            "published_at": "2025-01-05T10:00:00.000Z"
+          },
+          {
+            "id": "gRUN2",
+            "title": "For supporters",
+            "slug": "for-supporters",
+            "html": "<p>Free preview.</p><!--members-only--><p>Paid part.</p>",
+            "feature_image": null,
+            "custom_excerpt": null,
+            "status": "published",
+            "visibility": "paid",
+            "type": "post",
+            "published_at": "2025-01-12T10:00:00.000Z"
+          },
+          {
+            "id": "gRUN3",
+            "title": "Members notes",
+            "slug": "members-notes",
+            "html": "<p>Signed-in readers only.</p>",
+            "status": "published",
+            "visibility": "members",
+            "type": "post",
+            "published_at": "2025-01-19T10:00:00.000Z"
+          },
+          {
+            "id": "gRUN4",
+            "title": "Half-written",
+            "slug": "half-written",
+            "html": "<p>Draft.</p>",
+            "status": "draft",
+            "visibility": "public",
+            "type": "post",
+            "published_at": null
+          },
+          {
+            "id": "gRUN5",
+            "title": "Email only",
+            "slug": "email-only",
+            "html": "<p>Sent, never on the web.</p>",
+            "status": "sent",
+            "visibility": "public",
+            "type": "post",
+            "published_at": "2025-01-26T10:00:00.000Z"
+          },
+          {
+            "id": "gRUN6",
+            "title": "About",
+            "slug": "about",
+            "html": "<p>A page.</p>",
+            "status": "published",
+            "visibility": "public",
+            "type": "page",
+            "published_at": "2024-12-01T10:00:00.000Z"
+          }
+        ],
+        "tags": [],
+        "posts_tags": []
+      }
+    }
+  ]
+}

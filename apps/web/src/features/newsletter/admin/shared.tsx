@@ -34,10 +34,12 @@ const tabs = [
   { to: "/admin/newsletter/sending", label: "Sending" },
   // Welcome emails and referrals (part B).
   { to: "/admin/newsletter/grow", label: "Grow" },
+  // Posts and subscribers from Substack, beehiiv, Ghost and Kit (part C1).
+  { to: "/admin/newsletter/import", label: "Import" },
 ] as const;
 export type NewsletterTab = (typeof tabs)[number]["to"];
 
-/** Posts, Sending and Grow, as links (each has its own address). */
+/** Posts, Sending, Grow and Import, as links (each has its own address). */
 export function NewsletterTabs({ current }: { current: NewsletterTab }) {
   return (
     <nav aria-label="Newsletter" className="flex items-center gap-0.5">

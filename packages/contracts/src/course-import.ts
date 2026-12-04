@@ -137,7 +137,7 @@ export const headerKey = (header: string) =>
  * Which column holds each field: the first header that matches one of the
  * field's names, in the names' order. -1 when none does.
  */
-function columns<Field extends string>(
+export function columns<Field extends string>(
   header: string[],
   names: Record<Field, readonly string[]>,
 ): Record<Field, number> {
@@ -156,7 +156,7 @@ function columns<Field extends string>(
   return out;
 }
 
-const cellOf = (row: CsvRow, at: number) =>
+export const cellOf = (row: CsvRow, at: number) =>
   at < 0 ? "" : (row.cells[at] ?? "").trim();
 
 /* Reading values -------------------------------------------------------- */
@@ -209,12 +209,16 @@ export function readPercent(value: string): number | null {
   return Math.round(n);
 }
 
-/** A date the platforms write ("2026-03-01 09:30:00 UTC", ISO); null otherwise. */
+/**
+ * A date the platforms write ("2026-03-01 09:30:00 UTC", ISO); null
+ * otherwise. A time with no zone is UTC, not the server's local time.
+ */
 export function readDate(value: string): Date | null {
   const text = value
     .trim()
     .replace(/\s+UTC$/i, "Z")
-    .replace(/^(\d{4}-\d{2}-\d{2}) (\d)/, "$1T$2");
+    .replace(/^(\d{4}-\d{2}-\d{2}) (\d)/, "$1T$2")
+    .replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/, "$1Z");
   if (!text) return null;
   const at = new Date(text);
   const time = at.getTime();
@@ -256,7 +260,8 @@ const entities: Record<string, string> = {
   rdquo: "”",
   ldquo: "“",
 };
-function decode(text: string) {
+/** Text with its HTML entities (named and numeric) decoded. */
+export function decodeEntities(text: string) {
   return text.replace(
     /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
     (whole, name: string) => {
@@ -276,7 +281,7 @@ function decode(text: string) {
 
 /** An https (or site) address, or null: no script or data links come over. */
 function safeHref(href: string) {
-  const value = decode(href.trim());
+  const value = decodeEntities(href.trim());
   if (/^https:\/\//i.test(value) || /^\/(?![/\\])/.test(value))
     return value.replace(/[()\s]/g, encodeURIComponent);
   if (/^http:\/\//i.test(value))
@@ -298,7 +303,7 @@ const attr = (tag: string, name: string) =>
  */
 export function htmlToMarkdown(html: string): string {
   if (!/<[a-z!/]/i.test(html))
-    return decode(html)
+    return decodeEntities(html)
       .replace(/\r\n?/g, "\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -341,7 +346,7 @@ export function htmlToMarkdown(html: string): string {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|section|article|header|footer|h\d|tr)>/gi, "\n\n")
     .replace(/<[^>]+>/g, "");
-  return decode(text)
+  return decodeEntities(text)
     .split("\n")
     .map((row) => row.replace(/[ \t]+/g, " ").trim())
     .join("\n")
@@ -974,6 +979,7 @@ export const courseImportInputSchema = z
   });
 export type CourseImportInput = z.infer<typeof courseImportInputSchema>;
 
+/** A row that was skipped or needs a look, in any import's report. */
 export const courseImportProblemSchema = z.object({
   line: z.number().int(),
   message: z.string(),

@@ -240,7 +240,8 @@ Part C2 (migration `0090_course-import.sql`) adds:
 
 Part C2's shapes are in `packages/contracts/src/course-import.ts` (`parseCsv`,
 `parseCourseFile`, `parseStudentFile`, `htmlToMarkdown`, `completedLessonIndexes`, the readers
-of lengths, percentages, dates and addresses, and `courseImportInputSchema`,
+of lengths, percentages, dates and addresses (a date with no zone is UTC; the newsletter import
+shares these readers), and `courseImportInputSchema`,
 `courseImportCheckSchema` and `courseImportSchema`) and
 `packages/contracts/src/course-translations.ts` (`courseTextFields`, `translateCourse`,
 `outdatedCourseKeys`, `courseWordDefaults`, `courseWords`, `fillWord`, `countWord`,

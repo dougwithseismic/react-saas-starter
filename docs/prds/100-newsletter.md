@@ -413,3 +413,81 @@ of the site is measured.
   - The provider keys from part A.
   - A promotion code made in Stripe for a coupon milestone.
   - Turning referrals on in Admin → Newsletter → Grow.
+
+### Part C1: imports (2026-12-04)
+
+Part C is split. C1 imports posts and subscribers. C2 links paid subscribers to their Stripe
+subscriptions and adds translated posts and recommendations.
+
+- **Where it lives.** Contracts: `packages/contracts/src/newsletter-import.ts`. Server:
+  `apps/server/src/modules/newsletter/imports.ts` and `import-routes.ts`, plus
+  `importSubscribers` and `existingAddresses` on the audience service. Web: Admin →
+  Newsletter → Import (`admin/import.tsx`). Database: the `newsletter_imports` table and
+  `newsletter_posts.origin`. Handbook: `41-newsletter.md`.
+- **Modelled on the course import (PRD 99).**
+  - The browser reads the files and POSTs them as text. Zips are unpacked in the browser with
+    `fflate`, and only the files the import reads are kept: Substack's per-post delivery and
+    open logs never leave the browser.
+  - `/check` is the dry run and writes nothing. The POST applies the import, and a re-run adds
+    only what's missing.
+  - The audit holds counts only.
+  - There's no background queue. An export of up to 3,000 posts or 250,000 subscribers is
+    applied in one request with chunked inserts.
+- **What each platform's export gives.** This was checked against Ghost's own migrators
+  (TryGhost/migrate) and real Substack exports committed to GitHub.
+  - **Substack:** `posts.csv` plus `posts/<id>.<slug>.html`. The audience is `everyone`,
+    `only_paid` or `only_free`, and the paywall is the `paywall-jump` div. The subscriber list
+    is `email_list.<name>.csv`: `active_subscription` marks a payer and `email_disabled` an
+    unsubscribe. The older paid list's `type` column is read too.
+  - **beehiiv:** a posts CSV whose `content_html` is the whole email, cut here to its
+    `content-blocks` row. `status=confirmed` means published, the audience is
+    free/premium/both, and thumbnails are relative to beehiiv's image host. Subscribers are
+    active, inactive or pending, on the free or premium tier.
+  - **Ghost:** a JSON export (html, `visibility` of public, members, paid or tiers,
+    `<!--members-only-->`). Images point at `__GHOST_URL__`, so the screen asks for the old
+    site's address. Without it, the site's images are left out and the problems list says so.
+    `sent` (email-only) posts come over as drafts. Members' paid status is a comp plan, a
+    paid tier or a Stripe customer.
+  - **Kit:** no export carries post bodies, so posts come from the RSS feed. Subscribers are
+    active, cancelled, bounced, complained or inactive (never confirmed, so not imported).
+- **Consent.** The handbook's rule was "never add imports without their double opt-in". C1
+  makes one exception: active subscribers on the old platform join confirmed, but only after
+  the admin ticks "These people subscribed to my newsletter on <platform>". Without the tick
+  the server answers 400. `consent_at` is the date they subscribed there, and the consent text
+  names the platform. Re-confirming a whole list would lose most of it, and every switching
+  tool works the same way.
+- **No emails.**
+  - Imported posts are published web only (`delivery: "web"`) with their own dates, or saved
+    as drafts, so `publishNow` never sends them.
+  - Imported subscribers go in without the audience's `onSubscribed` and `onConfirmed`, so no
+    confirmation, welcome email or referral credit follows. The integration test listens and
+    hears nothing.
+  - Unsubscribes come over as unsubscribed. Bounces and complaints are added unsubscribed and
+    put in `newsletter_suppressions`.
+  - Addresses already here are left as they are, whatever the export says.
+- **Paid subscribers (until C2).** People paying on the old platform join the list with the free
+  posts. Their subscriptions keep billing in the creator's Stripe, untouched, and the dry run
+  says so. C2 will link them by reading Stripe (customer and subscription ids) and leave the
+  webhook as the only writer of subscription rows.
+- **Fixed while testing.** beehiiv writes times without a zone. They were being read in the
+  server's local time; the import now reads them as UTC. The course import's shared
+  `readDate` is unchanged. An untitled Substack draft was also listed twice ("no title" and
+  "no HTML file"); it's now listed once.
+- **Migration** `0118_newsletter-imports` (renumbered at merge). No template
+  point.
+- **Known gaps.**
+  - Images stay where the old platform hosts them, and aren't copied to storage.
+  - Authors and tags aren't mapped to `/authors` profiles or topics.
+  - `htmlToMarkdown` (shared with the course import) loses ordered-list numbers and the line
+    breaks inside code blocks.
+  - Old URLs (`/p/<slug>`) don't redirect.
+  - Substack's podcast episodes, threads and pages are skipped, and Ghost's pages too.
+  - Kit's post import depends on the creator having a public feed.
+  - Import sends and parses the files again after the dry run, on the request thread, as the
+    course import does. A large export (up to 24 MB) holds the server for a second or two each
+    time. Caching the dry run's plan, or parsing in a worker, would fix both imports at once.
+  - The browser unzips the export on the main thread (`unzipSync`), so a very large zip
+    freezes the page for a moment.
+  - The import report on the admin screen is a near copy of the course import's; a shared
+    report component would serve both, and the glossary import.
+- **Needs you.** Nothing new: no new Railway settings or keys.

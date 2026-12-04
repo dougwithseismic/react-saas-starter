@@ -1,0 +1,6 @@
+first_name,email,created_at,status,tags,city,state,country,referrer,utm_source,utm_medium,utm_campaign,utm_term,utm_content
+Ana,ana@example.com,2024-02-01 09:00:00 UTC,active,"Paid, Newsletter",Lisbon,,Portugal,https://x.com/,twitter,social,launch,,
+Ben,ben@example.com,2024-02-02 09:00:00 UTC,cancelled,,,,,,,,,,
+Cy,cy@example.com,2024-02-03 09:00:00 UTC,bounced,,,,,,,,,,
+Di,di@example.com,2024-02-04 09:00:00 UTC,complained,,,,,,,,,,
+Ed,ed@example.com,2024-02-05 09:00:00 UTC,inactive,,,,,,,,,,

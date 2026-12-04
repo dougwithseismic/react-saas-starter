@@ -1,0 +1,4 @@
+email,First Name,Last Name,status,tier,created_at,stripe_customer_id,Free Tier,Gold Tier,unsubscribed_at
+ana@example.com,Ana,Ruiz,active,premium,2024-03-24 10:23:10 UTC,cus_Q1w2E3r4,No,Yes,
+ben@example.com,Ben,,inactive,free,2024-04-01 10:00:00 UTC,,Yes,No,2024-06-01 10:00:00 UTC
+cy@example.com,Cy,,pending,free,2024-05-01 10:00:00 UTC,,Yes,No,

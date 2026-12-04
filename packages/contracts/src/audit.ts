@@ -381,6 +381,8 @@ export const auditActions = {
   "newsletter.reward_granted": "Granted a referral reward",
   "newsletter.reward_claimed": "Enrolled a subscriber in a referral course",
   "newsletter.subject_test_decided": "Picked a subject line test's winner",
+  // Imports from Substack, beehiiv, Ghost and Kit (PRD 100, part C1).
+  "newsletter.imported": "Imported newsletter posts or subscribers",
   // Hooks and jobs (PRD 105): the code is the buyer's, so only running it
   // from the admin is an admin write.
   "hook.retried": "Retried a hook run",
@@ -535,6 +537,8 @@ export const auditTargetTypes = [
   // Part B: welcome emails and referral milestones.
   "welcome_email",
   "referral_reward",
+  // Part C1: an import from another platform.
+  "newsletter_import",
   // Product feeds (PRD 103).
   "feed",
   // The community (PRD 102).

@@ -1,0 +1,7 @@
+email,active_subscription,expiry,plan,email_disabled,created_at,first_payment_at
+ana@example.com,true,2026-03-04T14:00:00.000Z,yearly,false,2024-11-02T09:12:44.120Z,2025-03-04T14:00:00.000Z
+ben@example.com,false,,other,true,2025-01-15T18:03:10.554Z,
+cy@example.com,false,,other,false,2025-02-01T10:00:00.000Z,
+lapsed@example.com,false,2025-01-01T00:00:00.000Z,yearly,false,2024-01-01T00:00:00.000Z,2024-01-01T00:00:00.000Z
+not-an-address,false,,other,false,,
+ANA@example.com,false,,other,false,,

@@ -182,6 +182,8 @@ import {
   createMembersHome,
   membersHomeReady,
 } from "../modules/members/service.js";
+import { newsletterImportRoutes } from "../modules/newsletter/import-routes.js";
+import { createNewsletterImports } from "../modules/newsletter/imports.js";
 import {
   createNewsletter,
   type Newsletter,
@@ -916,6 +918,10 @@ export function apiRoutes(
         countryHeader,
         events,
       }),
+    )
+    .route(
+      "/api",
+      newsletterImportRoutes(auth, createNewsletterImports(db, { audience })),
     )
     .route(
       "/api",

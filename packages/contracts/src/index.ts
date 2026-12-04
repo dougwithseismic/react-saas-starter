@@ -112,6 +112,7 @@ export * from "./money.js";
 export * from "./newsletter.js";
 export * from "./newsletter-email.js";
 export * from "./newsletter-grow.js";
+export * from "./newsletter-import.js";
 export * from "./newsletter-site.js";
 export * from "./opportunities.js";
 export * from "./organizations.js";
