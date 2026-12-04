@@ -3,8 +3,14 @@ import {
   currencyDecimals,
   type Entitlements,
   type Feature,
+  type MeterUsage,
+  meterCount,
+  type PlanId,
   type PlanPricing,
   plans,
+  usageAlertTitle,
+  usageLimitMessage,
+  usageWarningShare,
 } from "@repo/contracts";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -175,4 +181,69 @@ export function seatStatus(summary: BillingSummary) {
         ? null
         : Math.min(100, ((seats.used + seats.invited) / seats.limit) * 100),
   };
+}
+
+// One meter this billing period (PRD 70): used against what's included,
+// what's past it so far and at this rate, and when it starts again. With
+// billing off the server sends it uncapped and without warnings.
+export function usageStatus(usage: MeterUsage, plan: PlanId) {
+  const { used, included, price, projected, currency } = usage;
+  const counted = (count: number) => meterCount(count, usage.meter);
+  const name = plans[plan].name;
+  const resets = formatDate(usage.periodEnd);
+  const headline =
+    included === null || included === 0
+      ? `${counted(used)} used`
+      : `${used.toLocaleString("en-GB")} of ${counted(included)} used`;
+  const lines: string[] = [];
+  if (included !== null && price)
+    lines.push(
+      `${name} includes ${counted(included)} a billing period, then ${formatMoney(price.amount, currency, true)} per ${counted(price.per)}.`,
+    );
+  else if (included !== null && usage.capped)
+    lines.push(
+      `${name} includes ${counted(included)} a billing period. Past that they're refused until it starts again.`,
+    );
+  if (usage.overage > 0)
+    lines.push(
+      `${counted(usage.overage)} past what's included so far: ${formatMoney(usage.overageCost, currency)} on the next invoice.`,
+    );
+  if (projected)
+    lines.push(
+      projected.overageCost > 0
+        ? `At this rate, about ${counted(projected.used)} by ${resets}: ${formatMoney(projected.overageCost, currency)} on top of the plan.`
+        : included !== null && projected.used > included && usage.capped
+          ? `At this rate, the limit is reached before ${resets}.`
+          : `At this rate, about ${counted(projected.used)} by ${resets}.`,
+    );
+  lines.push(`The count starts again on ${resets}.`);
+  const warning =
+    usage.level === "exhausted"
+      ? usage.capped
+        ? usageLimitMessage(plan, usage.meter)
+        : `Everything ${name} includes is used. More is billed as you go.`
+      : usage.level === "warning"
+        ? `${usageWarningShare * 100}% of what ${name} includes is used.`
+        : null;
+  return {
+    headline,
+    lines,
+    warning,
+    share:
+      included === null || included === 0
+        ? null
+        : Math.min(100, (used / included) * 100),
+  };
+}
+
+// The banner owners and admins see on every other page once a meter passes
+// 80% of what the plan includes (PRD 70).
+export function usageAlert(summary: BillingSummary) {
+  const meter = summary.usage?.find((each) => each.level !== "ok");
+  if (!meter || meter.level === "ok") return null;
+  const title = `${usageAlertTitle(summary.organization.name, meter.meter, meter.level)} this billing period`;
+  if (meter.level === "warning") return `${title}.`;
+  return meter.capped
+    ? `${title}, so more are refused until ${formatDate(meter.periodEnd)}.`
+    : `${title}. More are billed as you go.`;
 }

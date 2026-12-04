@@ -35,6 +35,16 @@ export function planPrices(env: Environment): PlanPrices {
   return { pro: env.STRIPE_PRICE_PRO, team: env.STRIPE_PRICE_TEAM };
 }
 
+// Each plan's metered prices (PRD 70), added to its checkout so Stripe
+// bills the plan's meter events. They are never a plan's price: `planItem`
+// and `priceRole` don't know them.
+export function usagePrices(env: Environment): PlanPrices {
+  return {
+    pro: env.STRIPE_USAGE_PRICE_PRO,
+    team: env.STRIPE_USAGE_PRICE_TEAM,
+  };
+}
+
 export function planForPrice(
   prices: PlanPrices,
   priceId: string | null | undefined,

@@ -2,7 +2,7 @@
 title: Plans and billing
 summary: How plans, prices and entitlements are set, how Stripe Checkout and the webhook keep subscriptions in sync, and how to test payments in Stripe test mode.
 section: Billing
-updated: 2026-11-30
+updated: 2026-12-04
 ---
 
 Each organisation is on a plan, and organisations pay through Stripe. You define plans and what they unlock in one file; Stripe holds the prices charged. Owners and admins subscribe in Stripe Checkout and manage their card, plan and cancellation in Stripe's Customer Portal. Billing is optional: without Stripe keys every organisation is on Free.
@@ -26,6 +26,20 @@ A plan is either flat or priced per seat. A per-seat plan's Checkout charges for
 While billing is on, seats are enforced: members and open invitations each take one, and a new invitation past the plan's seats is refused with a message pointing to a plan with more. Invitations sent earlier can still be accepted, unless a move to a plan with fewer seats leaves no seat for them: then the newest open invitations are cancelled. Owners see seats used and paid on the billing page, and are told plainly if Stripe kept refusing a seat change. Without Stripe keys nothing is limited, and seat changes are recorded so they can reach Stripe later.
 
 > The project limit and features are defined and served to your code, but the starter doesn't enforce them. Apply them where your app creates projects. Check them on the server.
+
+## Usage-based billing
+
+Plans can include usage of a meter each billing period, declared beside the plans in the same file. The example meter is API calls:
+
+| Plan | API calls included | Past that |
+| --- | --- | --- |
+| Free | None | Refused |
+| Pro | 10,000 a period | Refused until the next period |
+| Team | 100,000 a period | £0.50 per 1,000, billed by Stripe |
+
+Count usage on the server with `billing.recordUsage(organizationId, "apiCalls", quantity, key)`, or put `meterUsage("apiCalls")` on a route of your own. Each recording counts once per key and is stored before anything else happens; a timer then sends it to Stripe as a meter event, retrying until Stripe accepts it, so a slow or failing Stripe never holds up a request. A plan that caps a meter answers 402 once it's used up, with a message naming the plan that gives more.
+
+Every member sees usage against what's included on the billing page, with any overage so far and where the period is heading at this rate. At 80% and 100%, owners and admins see a banner, and owners get an email if email is set up. To charge for overage, create a Stripe meter and a usage-based price for each plan that pays as it goes, and set `STRIPE_USAGE_PRICE_TEAM` (and `STRIPE_USAGE_PRICE_PRO` if Pro has one): Checkout adds it to new subscriptions. Without Stripe keys nothing is refused and usage stays local.
 
 ## Connect Stripe
 

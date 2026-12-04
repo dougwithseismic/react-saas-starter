@@ -2,6 +2,19 @@
 
 ## 2026-12-04
 
+### Plans include usage, with a usage bar, warnings and overage billed by Stripe (PRD 70) · New
+- Each plan can include an amount of something your customers use every billing period (API
+  calls in the example: Pro 10,000, Team 100,000) and then either bill what's past it through
+  Stripe or stop at the limit.
+- **Billing → Usage** shows every member how much is used against what's included, any overage
+  so far and where the period is heading at this rate.
+- At 80% and 100%, owners and admins see a banner on every page, and owners get an email when
+  email is set up. A plan that stops at its limit says which plan gives more.
+- Usage is counted once, even when the same work is retried, and reaches Stripe in the
+  background, retried until Stripe takes it, so a slow Stripe never holds up a request.
+- Try it: **Organisation settings → Billing**. Developers count usage with one line on their
+  own API routes.
+
 ### Pinterest and TikTok server events, and Google feeds that send their changes (PRD 103, part C2) · New
 - With Pinterest's or TikTok's keys on the server, the store's ViewContent, AddToCart,
   InitiateCheckout and Purchase go to Pinterest's Conversions API and TikTok's Events API as

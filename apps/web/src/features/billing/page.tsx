@@ -30,6 +30,7 @@ import {
   paymentProblem,
   seatStatus,
   subscriptionStatus,
+  usageStatus,
 } from "./copy";
 import { billingOptions, billingPath, invoicesOptions } from "./queries";
 import { billingSearch } from "./search";
@@ -193,6 +194,9 @@ export function BillingDetails({
         )}
       </Panel>
       {canManage && <SeatsPanel summary={summary} />}
+      {summary.usage && summary.usage.length > 0 && (
+        <UsagePanel summary={summary} />
+      )}
       {canManage && (
         <Panel title="Invoices">
           {!enabled ? (
@@ -332,6 +336,52 @@ function SeatsPanel({ summary }: { summary: BillingSummary }) {
           </p>
         )}
       </div>
+    </Panel>
+  );
+}
+
+// Each meter this billing period (PRD 70): used against what the plan
+// includes, any overage and where it's heading. Every member sees it.
+function UsagePanel({ summary }: { summary: BillingSummary }) {
+  return (
+    <Panel title="Usage">
+      {(summary.usage ?? []).map((usage) => {
+        const status = usageStatus(usage, summary.plan);
+        return (
+          <div
+            className="usage-meter"
+            data-testid={`usage-${usage.meter}`}
+            key={usage.meter}
+          >
+            <p className="usage-name">{usage.name}</p>
+            <p className="seat-count">{status.headline}</p>
+            {status.share !== null && (
+              <Progress
+                value={status.share}
+                label={`${usage.name}: ${status.headline}`}
+                tone={usage.level === "ok" ? "tint" : "warning"}
+              />
+            )}
+            {status.warning && (
+              <p
+                className={
+                  usage.capped && usage.level === "exhausted"
+                    ? "feedback error"
+                    : "feedback"
+                }
+                role="status"
+              >
+                {status.warning}
+              </p>
+            )}
+            <ul className="plan-features">
+              {status.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </Panel>
   );
 }

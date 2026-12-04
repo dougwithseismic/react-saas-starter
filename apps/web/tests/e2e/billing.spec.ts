@@ -237,3 +237,59 @@ test("an owner sees seats used and paid on a per-seat plan", async ({
     page.getByText("Prices are in GBP (£), as checkout charges them."),
   ).toBeVisible();
 });
+
+test("an owner sees API calls against the plan, warned at 80% here and on other pages", async ({
+  page,
+}) => {
+  await page.route(billingUrl, (route) =>
+    route.fulfill({
+      json: {
+        ...pro,
+        subscription: { ...subscription, status: "active" },
+        usage: [
+          {
+            meter: "apiCalls",
+            name: "API calls",
+            unit: "call",
+            units: "calls",
+            used: 8_421,
+            included: 10_000,
+            capped: true,
+            level: "warning",
+            overage: 0,
+            overageCost: 0,
+            price: null,
+            projected: { used: 25_263, overageCost: 0 },
+            currency: "GBP",
+            periodStart: "2026-11-20T00:00:00.000Z",
+            periodEnd: "2026-12-20T00:00:00.000Z",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/account");
+  const banner = page.getByTestId("usage-banner");
+  await expect(banner).toContainText(
+    "Acme has used 80% of its api calls this billing period.",
+  );
+  await banner.getByRole("link", { name: "See usage" }).click();
+  await expect(page).toHaveURL(/\/organisation\/billing$/);
+  await expect(banner).toHaveCount(0);
+  const meter = page.getByTestId("usage-apiCalls");
+  await expect(meter.locator(".seat-count")).toHaveText(
+    "8,421 of 10,000 calls used",
+  );
+  await expect(meter.getByRole("progressbar")).toBeVisible();
+  await expect(meter.getByRole("status")).toHaveText(
+    "80% of what Pro includes is used.",
+  );
+  await expect(meter).toContainText(
+    "At this rate, the limit is reached before",
+  );
+  // It fits the panel, on a phone too.
+  const fits = await meter.evaluate(
+    (element) => element.scrollWidth <= element.clientWidth + 1,
+  );
+  expect(fits).toBe(true);
+});

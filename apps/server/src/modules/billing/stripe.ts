@@ -19,6 +19,9 @@ export interface BillingGateway {
     // Seats on a per-seat plan (the member count), 1 on a flat plan.
     quantity: number;
     trialDays: number;
+    // The plan's metered prices (PRD 70), added with no quantity: Stripe
+    // bills them from meter events.
+    usagePriceIds?: readonly string[];
     successUrl: string;
     cancelUrl: string;
     /** A Stripe Checkout locale (PRD 54); none lets Stripe choose. */
@@ -61,6 +64,17 @@ export interface BillingGateway {
     priceId: string;
     quantity: number;
     idempotencyKey: string;
+  }): Promise<void>;
+  // Reports usage to a Stripe meter (PRD 70): `value` units for the
+  // customer, under the meter's event name. `identifier` is the usage
+  // event's id, so Stripe counts a retry once. Optional so a fake without
+  // it keeps usage local.
+  reportUsage?(input: {
+    eventName: string;
+    customerId: string;
+    value: number;
+    identifier: string;
+    timestamp: Date;
   }): Promise<void>;
 }
 
@@ -125,7 +139,10 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         mode: "subscription",
         customer: input.customerId,
         client_reference_id: input.organizationId,
-        line_items: [{ price: input.priceId, quantity: input.quantity }],
+        line_items: [
+          { price: input.priceId, quantity: input.quantity },
+          ...(input.usagePriceIds ?? []).map((price) => ({ price })),
+        ],
         allow_promotion_codes: true,
         metadata,
         subscription_data: {
@@ -234,6 +251,17 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
           proration_behavior: "create_prorations",
         },
         { idempotencyKey },
+      );
+    },
+    async reportUsage({ eventName, customerId, value, identifier, timestamp }) {
+      await stripe.billing.meterEvents.create(
+        {
+          event_name: eventName,
+          payload: { stripe_customer_id: customerId, value: String(value) },
+          identifier,
+          timestamp: Math.floor(timestamp.getTime() / 1000),
+        },
+        { idempotencyKey: `usage-${identifier}` },
       );
     },
   };

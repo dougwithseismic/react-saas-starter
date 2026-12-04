@@ -187,6 +187,10 @@ export const environmentSchema = z.object({
   ),
   STRIPE_PRICE_PRO: priceIds,
   STRIPE_PRICE_TEAM: priceIds,
+  // Each plan's metered prices for usage-based billing (PRD 70), one per
+  // meter, added to its checkout. Without them usage is still counted.
+  STRIPE_USAGE_PRICE_PRO: priceIds,
+  STRIPE_USAGE_PRICE_TEAM: priceIds,
   // Meta (PRD 103, part A). The dataset id is the pixel's id: it turns the
   // pixel on. With the access token, the Conversions API sends events; with
   // the catalogue id and the token, changed feed rows reach the catalogue

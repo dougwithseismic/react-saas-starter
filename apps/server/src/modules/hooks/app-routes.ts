@@ -6,16 +6,20 @@
  * server: `requireUser`, `requireAdmin` (the role, as the admin panel
  * checks it, with the admin routes' passkey step-up and audit entry for a
  * change) and `requireEntitlement(feature)` (the active organisation's
- * plan, as billing reads it); `rateLimit` is the starter's limit per
+ * plan, as billing reads it); `meterUsage(meter)` counts each call on one
+ * of the plans' meters (PRD 70); `rateLimit` is the starter's limit per
  * address. Routes take the session cookie only: personal access tokens are
  * for MCP. With no routes nothing is mounted.
  */
+import { randomUUID } from "node:crypto";
 import { createRoute, OpenAPIHono, type RouteConfig } from "@hono/zod-openapi";
 import {
   type Entitlements,
   type Feature,
   featureIds,
   hasFeature,
+  type MeterId,
+  meterIds,
   opensAdmin,
   readOnlyMessage,
   upgradeRequiredCode,
@@ -32,6 +36,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { stepUpRefusal } from "../../middleware/admin-security.js";
 import { rateLimit as limitPerAddress } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import type { Usage } from "../billing/usage.js";
 import type { App, HookLogger } from "./define.js";
 
 /** What every route under /api/app can read: `c.var.db`, `c.var.logger`. */
@@ -46,19 +51,22 @@ type Kit = {
   db: Database;
   env: Pick<Environment, "ADMIN_PASSKEY_STEP_UP">;
   entitlements: (organizationId: string) => Promise<Entitlements>;
+  // Billing's usage counter (PRD 70): 402 on a hard-capped meter used up.
+  recordUsage: Usage["record"];
 };
 type KitEnv = { Variables: { appKit: Kit } };
 const readMethods = new Set(["GET", "HEAD"]);
 const tags = ["App"];
 
 // The helpers, so appRoute can say in the document that a route needs a
-// session, or may answer 429.
+// session, or may answer 402 or 429.
 const guards = new WeakSet<MiddlewareHandler>();
 function guard<M extends MiddlewareHandler>(middleware: M) {
   guards.add(middleware);
   return middleware;
 }
 const limited = new WeakSet<MiddlewareHandler>();
+const metered = new WeakSet<MiddlewareHandler>();
 
 function kitOf(c: Context) {
   const kit = (c as unknown as Context<KitEnv>).get("appKit");
@@ -216,14 +224,60 @@ export function requireEntitlement(feature: Feature) {
 }
 
 /**
+ * Counts `quantity` units of `meter` (from `meterIds` in
+ * packages/contracts/src/billing.ts) for the organisation
+ * `requireEntitlement` found, once per `idempotencyKey`: an event or job id,
+ * say, so a retry isn't counted twice. Billing reports it to Stripe off the
+ * request path. Throws 402 (USAGE_LIMIT_REACHED, naming the plan that lifts
+ * it) when the plan caps the meter and it's used up; nothing is counted
+ * then. For a handler whose quantity depends on the work: tokens, rows,
+ * minutes.
+ */
+export async function recordUsage(
+  c: Context,
+  meter: MeterId,
+  quantity: number,
+  idempotencyKey: string,
+) {
+  const organizationId = (
+    c as unknown as Context<{ Variables: { organizationId?: string } }>
+  ).get("organizationId");
+  if (!organizationId)
+    throw new Error("recordUsage runs on a route behind requireEntitlement");
+  return kitOf(c).recordUsage(organizationId, meter, quantity, idempotencyKey);
+}
+
+/**
+ * Counts each call to the route as `quantity` units of `meter`, before the
+ * handler runs; 402 (USAGE_LIMIT_REACHED) instead when the organisation's
+ * plan caps the meter and it's used up. Put it after `requireEntitlement`.
+ * Every call counts, a retried one too: a client can't pick its key. Use
+ * `recordUsage` in the handler to count once per key of your own.
+ */
+export function meterUsage(meter: MeterId, quantity = 1) {
+  if (!meterIds.includes(meter))
+    throw new Error(
+      `meterUsage: "${meter}" isn't one of the plans' meters (${meterIds.join(", ")})`,
+    );
+  const middleware = createMiddleware(async (c, next) => {
+    await recordUsage(c, meter, quantity, randomUUID());
+    await next();
+  });
+  metered.add(middleware);
+  return middleware;
+}
+
+/**
  * `createRoute` for a route under /api/app: tagged "App" in the OpenAPI
  * document, and, when one of the helpers guards it, marked as needing a
- * session with its 401 and 403 answers listed.
+ * session with its 401 and 403 answers listed (and 402 when `meterUsage`
+ * counts it).
  */
 export function appRoute<R extends RouteConfig>(config: R): R {
   const middleware = [config.middleware ?? []].flat() as MiddlewareHandler[];
   const guarded = middleware.some((each) => guards.has(each));
   const throttled = middleware.some((each) => limited.has(each));
+  const counted = middleware.some((each) => metered.has(each));
   return createRoute({
     ...config,
     tags,
@@ -234,6 +288,13 @@ export function appRoute<R extends RouteConfig>(config: R): R {
             401: errorResponse("Sign in to continue"),
             403: errorResponse(
               "Not allowed: the route needs a role, an organisation or a plan feature",
+            ),
+          }
+        : {}),
+      ...(counted
+        ? {
+            402: errorResponse(
+              "The plan's allowance for this meter is used up this billing period",
             ),
           }
         : {}),

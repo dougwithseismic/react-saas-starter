@@ -279,9 +279,20 @@
   .seat-count {
     font-size: 16px;
   }
-  .seats {
+  .seats,
+  .usage-meter {
     display: grid;
     gap: 12px;
+  }
+  .usage-meter + .usage-meter {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+  }
+  .usage-name {
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: var(--fr-font-weight-bold);
+    margin: 0;
   }
   .plan-features {
     margin: 0;
@@ -304,6 +315,9 @@
     padding: 10px 13px;
     border-radius: var(--fr-radius-card);
     background: var(--fr-destructive-dimmed);
+  }
+  .billing-banner.warning {
+    background: var(--fr-warning-dimmed);
   }
   .billing-alert {
     display: grid;

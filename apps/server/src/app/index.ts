@@ -33,6 +33,7 @@ import {
   type Hook,
   type Job,
   json,
+  meterUsage,
   type PostHogEvent,
   requireEntitlement,
 } from "../modules/hooks/index.js";
@@ -118,13 +119,18 @@ export const weeklySignUps: Job = {
  * GET /api/app/hello?name=Ada, for organisations whose plan has API access.
  * It's called with the member's session cookie, from your web app: routes
  * under /api/app don't take personal access tokens, which are for MCP.
+ * Each call counts as one of the plan's API calls (PRD 70), shown on the
+ * Billing tab; past Pro's allowance it answers 402, naming Team.
  */
 export const hello: AppRoutes = (routes) =>
   routes.openapi(
     appRoute({
       method: "get",
       path: "/hello",
-      middleware: [requireEntitlement("apiAccess")] as const,
+      middleware: [
+        requireEntitlement("apiAccess"),
+        meterUsage("apiCalls"),
+      ] as const,
       request: { query: z.object({ name: z.string().max(60).optional() }) },
       responses: {
         200: {

@@ -237,6 +237,128 @@ export function seatCheckoutMessage(plan: PlanId, members: number) {
   return `${name} bills up to ${seats} ${seats === 1 ? "seat" : "seats"}, and this organisation has ${members} members. Remove members until there are ${seats} or fewer, then choose ${name} again.`;
 }
 
+// Usage-based billing (PRD 70). A meter counts something an organisation
+// uses (API calls in the example), and each plan says how much of it is
+// included each billing period and what happens past that: pay as you go
+// at `overage` (a label for the projection: Stripe's metered price charges
+// the real amount), or, with `overage` null, a hard cap that refuses more
+// until the period starts again. `included` null means no limit. Every
+// unit is reported to Stripe as a meter event named `eventName`; the
+// plan's metered price in Stripe (STRIPE_USAGE_PRICE_<PLAN>) bills what's
+// past the included amount.
+export const meterIds = ["apiCalls"] as const;
+export const meterIdSchema = z.enum(meterIds);
+export type MeterId = z.infer<typeof meterIdSchema>;
+export type MeterAllowance = {
+  included: number | null;
+  // Minor units of `planCurrency` for each `per` units past `included`.
+  overage: { amount: number; per: number } | null;
+};
+export type Meter = {
+  id: MeterId;
+  name: string;
+  // The unit, one and many: "call", "calls".
+  unit: string;
+  units: string;
+  // The Stripe meter's event name.
+  eventName: string;
+  allowances: Record<PlanId, MeterAllowance>;
+};
+export const meters = {
+  apiCalls: {
+    id: "apiCalls",
+    name: "API calls",
+    unit: "call",
+    units: "calls",
+    eventName: "api_calls",
+    allowances: {
+      free: { included: 0, overage: null },
+      pro: { included: 10_000, overage: null },
+      team: { included: 100_000, overage: { amount: 50, per: 1000 } },
+    },
+  },
+} as const satisfies Record<MeterId, Meter>;
+export function meterAllowance(plan: PlanId, meter: MeterId): MeterAllowance {
+  return meters[meter].allowances[plan];
+}
+// Owners hear at 80% of an included amount, and again when it's used up.
+export const usageLevels = ["ok", "warning", "exhausted"] as const;
+export type UsageLevel = (typeof usageLevels)[number];
+export const usageWarningShare = 0.8;
+export function usageLevel(used: number, included: number | null): UsageLevel {
+  if (included === null) return "ok";
+  if (used >= included) return "exhausted";
+  return used >= included * usageWarningShare ? "warning" : "ok";
+}
+// The level a recording crossed into, when it crossed one.
+export function usageCrossed(
+  before: number,
+  after: number,
+  included: number | null,
+): UsageLevel | null {
+  const from = usageLevel(before, included);
+  const to = usageLevel(after, included);
+  return to !== from && to !== "ok" ? to : null;
+}
+// What units past the included amount cost, in minor units, as the
+// projection shows it.
+export function overageCost(units: number, allowance: MeterAllowance) {
+  if (!allowance.overage || units <= 0) return 0;
+  return Math.round((units * allowance.overage.amount) / allowance.overage.per);
+}
+export const usageLimitCode = "USAGE_LIMIT_REACHED";
+// The first plan after this one that gives more of the meter: more
+// included, no limit, or pay as you go past it.
+export function liftingPlan(plan: PlanId, meter: MeterId): PlanId | null {
+  const now = meterAllowance(plan, meter);
+  if (now.included === null || now.overage) return null;
+  const included = now.included;
+  return (
+    planIds.slice(planIds.indexOf(plan) + 1).find((id) => {
+      const next = meterAllowance(id, meter);
+      return (
+        next.included === null || next.included > included || !!next.overage
+      );
+    }) ?? null
+  );
+}
+const counted = (count: number, meter: Meter) =>
+  `${count.toLocaleString("en-GB")} ${count === 1 ? meter.unit : meter.units}`;
+// "10,000 calls", "1 call".
+export const meterCount = (count: number, meter: MeterId) =>
+  counted(count, meters[meter]);
+// A usage warning's headline, for the owners' email and the banner.
+export function usageAlertTitle(
+  organizationName: string,
+  meter: MeterId,
+  level: Exclude<UsageLevel, "ok">,
+) {
+  const what = meters[meter].name.toLowerCase();
+  return level === "warning"
+    ? `${organizationName} has used ${usageWarningShare * 100}% of its ${what}`
+    : `${organizationName} has used all its ${what}`;
+}
+// Why usage past a hard cap was refused, naming the plan that lifts it.
+export function usageLimitMessage(plan: PlanId, meter: MeterId) {
+  const m: Meter = meters[meter];
+  const { included } = meterAllowance(plan, meter);
+  const name = plans[plan].name;
+  const has =
+    included === 0
+      ? `${name} doesn't include ${m.name.toLowerCase()}`
+      : `${name} includes ${counted(included ?? 0, m)} a billing period, and this organisation has used them`;
+  const next = liftingPlan(plan, meter);
+  if (!next) return `${has}. More can be used when the next period starts.`;
+  const more = meterAllowance(next, meter);
+  const lift =
+    more.included === null
+      ? "with no limit"
+      : more.overage
+        ? `for ${counted(more.included, m)} a period and more as you go`
+        : `for ${counted(more.included, m)} a period`;
+  return `${has}. Upgrade to ${plans[next].name} in Billing ${lift}.`;
+}
+
 // A member change as billing recorded it. "recorded": nothing was sent to
 // Stripe (billing is off, the organisation isn't on a per-seat price, or a
 // newer change replaced it before it was sent). "requested": the new
@@ -279,6 +401,39 @@ export const seatSummarySchema = z.object({
 });
 export type SeatSummary = z.infer<typeof seatSummarySchema>;
 
+// One meter this billing period (PRD 70): what's used against what's
+// included, and where it's heading at this rate.
+export const meterUsageSchema = z.object({
+  meter: meterIdSchema,
+  name: z.string(),
+  unit: z.string(),
+  units: z.string(),
+  used: z.number().int().nonnegative(),
+  // null: no limit.
+  included: z.number().int().nonnegative().nullable(),
+  // true when usage past `included` is refused rather than billed.
+  capped: z.boolean(),
+  level: z.enum(usageLevels),
+  // Units past the included amount so far, and what they cost (minor
+  // units of `currency`).
+  overage: z.number().int().nonnegative(),
+  overageCost: z.number().int().nonnegative(),
+  // Overage pricing as a label's numbers, or null on a capped plan.
+  price: z.object({ amount: z.number(), per: z.number() }).nullable(),
+  // At this rate by the period's end, and what the overage would cost;
+  // null until a day of the period has passed.
+  projected: z
+    .object({
+      used: z.number().int().nonnegative(),
+      overageCost: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  currency: z.string(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+});
+export type MeterUsage = z.infer<typeof meterUsageSchema>;
+
 // A running prepaid plan term (PRD 93, part D2): its plan and when it ends.
 export const prepaidTermSchema = z.object({
   plan: paidPlanIdSchema,
@@ -315,6 +470,8 @@ export const billingSummarySchema = z.object({
   // A prepaid term a store bundle granted (PRD 93, part D2) running now,
   // the furthest-reaching of the best plan's: the plan and when it ends.
   prepaid: prepaidTermSchema.nullable().optional(),
+  // Each meter this billing period (PRD 70).
+  usage: z.array(meterUsageSchema).optional(),
 });
 export const checkoutInputSchema = z.object({
   plan: paidPlanIdSchema,

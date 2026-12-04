@@ -2,6 +2,7 @@ import {
   type BillingSubscription,
   type BillingSummary,
   entitlementsFor,
+  type MeterUsage,
 } from "@repo/contracts";
 import {
   createMemoryHistory,
@@ -63,6 +64,24 @@ const pro = (overrides: Partial<BillingSummary> = {}) =>
     trialAvailable: false,
     ...overrides,
   });
+const apiCalls = (overrides: Partial<MeterUsage> = {}): MeterUsage => ({
+  meter: "apiCalls",
+  name: "API calls",
+  unit: "call",
+  units: "calls",
+  used: 8_000,
+  included: 10_000,
+  capped: true,
+  level: "warning",
+  overage: 0,
+  overageCost: 0,
+  price: null,
+  projected: { used: 24_000, overageCost: 0 },
+  currency: "GBP",
+  periodStart: "2026-11-20T00:00:00.000Z",
+  periodEnd: "2026-12-20T00:00:00.000Z",
+  ...overrides,
+});
 function details(
   value: BillingSummary,
   invoices: ComponentProps<typeof BillingDetails>["invoices"] = {
@@ -307,7 +326,110 @@ describe("billing page", () => {
   });
 });
 
+describe("usage", () => {
+  it("shows a capped meter against what's included, with a warning at 80%", () => {
+    details(pro({ usage: [apiCalls()] }));
+    const meter = screen.getByTestId("usage-apiCalls");
+    expect(within(meter).getByText("8,000 of 10,000 calls used")).toBeVisible();
+    expect(within(meter).getByRole("progressbar")).toBeVisible();
+    expect(within(meter).getByRole("status")).toHaveTextContent(
+      "80% of what Pro includes is used.",
+    );
+    expect(meter).toHaveTextContent(
+      "Pro includes 10,000 calls a billing period. Past that they're refused until it starts again.",
+    );
+    expect(meter).toHaveTextContent(
+      /At this rate, the limit is reached before/,
+    );
+    expect(meter).toHaveTextContent(/The count starts again on/);
+  });
+  it("names the plan that lifts a used-up cap", () => {
+    details(
+      pro({
+        usage: [
+          apiCalls({ used: 10_000, level: "exhausted", projected: null }),
+        ],
+      }),
+    );
+    expect(
+      within(screen.getByTestId("usage-apiCalls")).getByRole("status"),
+    ).toHaveTextContent(
+      /Upgrade to Team in Billing for 100,000 calls a period/,
+    );
+  });
+  it("shows what's past the included amount on a pay-as-you-go plan", () => {
+    details(
+      pro({
+        plan: "team",
+        entitlements: entitlementsFor("team"),
+        usage: [
+          apiCalls({
+            used: 150_000,
+            included: 100_000,
+            capped: false,
+            level: "exhausted",
+            overage: 50_000,
+            overageCost: 2_500,
+            price: { amount: 50, per: 1000 },
+            projected: { used: 450_000, overageCost: 17_500 },
+          }),
+        ],
+      }),
+    );
+    const meter = screen.getByTestId("usage-apiCalls");
+    expect(meter).toHaveTextContent("150,000 of 100,000 calls used");
+    expect(meter).toHaveTextContent(
+      /Team includes 100,000 calls a billing period, then £0\.50 per 1,000 calls\./,
+    );
+    expect(meter).toHaveTextContent(
+      /50,000 calls past what's included so far: £25\.00 on the next invoice\./,
+    );
+    expect(meter).toHaveTextContent(
+      /about 450,000 calls by .*: £175\.00 on top/,
+    );
+    expect(meter).toHaveTextContent("More is billed as you go.");
+  });
+  it("warns of nothing and refuses nothing while billing is off", () => {
+    details(
+      pro({
+        enabled: false,
+        usage: [apiCalls({ used: 12_000, level: "ok", capped: false })],
+      }),
+    );
+    const meter = screen.getByTestId("usage-apiCalls");
+    expect(meter).toHaveTextContent("12,000 of 10,000 calls used");
+    expect(within(meter).queryByRole("status")).toBeNull();
+    expect(meter).not.toHaveTextContent(/refused|limit/);
+  });
+  it("leaves the panel out when no plan meter applies", () => {
+    details(pro({ usage: [] }));
+    expect(screen.queryByText("Usage")).toBeNull();
+  });
+});
+
 describe("payment banner", () => {
+  it("warns owners and admins when a meter passes 80%", async () => {
+    await withRouter(<PaymentAlert summary={pro({ usage: [apiCalls()] })} />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Acme has used 80% of its api calls this billing period.",
+    );
+    expect(screen.getByRole("link", { name: "See usage" })).toHaveAttribute(
+      "href",
+      "/organisation/billing",
+    );
+  });
+  it("keeps usage warnings from members", async () => {
+    await withRouter(
+      <>
+        <PaymentAlert
+          summary={pro({ usage: [apiCalls()], canManage: false })}
+        />
+        <p>Page</p>
+      </>,
+    );
+    expect(await screen.findByText("Page")).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
   it("links owners and admins to billing when a payment failed", async () => {
     await withRouter(<PaymentAlert summary={pro({ paymentFailed: true })} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
