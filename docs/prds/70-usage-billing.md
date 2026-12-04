@@ -90,3 +90,14 @@ ids usage is counted and reported, and Team's overage isn't billed.
 - The projection is linear over the period so far.
 - No admin view of `failed` or long-pending usage events; they're in the logs and the table.
 - Agent tools (MCP) aren't metered.
+
+### In production (2026-12-04)
+
+Live in #213 (97893731); server and web deployed at 11:38Z.
+- Migration 0120_usage-billing is applied (121 in all); `usage_events`, `usage_periods` and
+  `usage_alerts` exist, all empty.
+- `/api/organizations/{id}/billing` answers 401 signed out. The example metered route
+  `/api/app/hello` is off, as all of `apps/server/src/app/index.ts`'s examples are by default.
+- No template point.
+- Production has no Stripe keys, so nothing is reported to Stripe yet. The optional usage price
+  for Team is in BACKLOG, Needs you, under Stripe keys.
