@@ -8,7 +8,7 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { importBlocks } from "@repo/contracts";
+import { appBlockInitial, appBlocks, importBlocks } from "@repo/contracts";
 import * as kit from "@repo/ui";
 import {
   forcedPseudos,
@@ -215,6 +215,15 @@ describe("site blocks in the workshop", () => {
     ).toBeGreaterThan(0);
     expect(blockProps("PricingPlans", "empty")).toEqual({});
     expect(blockStates("Heading")).toEqual(["default"]);
+  });
+
+  it("draw the first block from code in the layer that holds them, as Insert adds it", () => {
+    const [first] = appBlocks;
+    expect(blockStates("AppBlock")).toEqual(["default"]);
+    expect(blockProps("AppBlock", "default")).toEqual({
+      block: first?.name,
+      props: first && appBlockInitial(first),
+    });
   });
 
   it("draw alone on a page with the background picked", () => {

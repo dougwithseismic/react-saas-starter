@@ -9,6 +9,7 @@
  * read, on save and on render, the same way everywhere.
  */
 import type { z } from "zod";
+import { appBlockName } from "./app-block-define.js";
 import type {
   FormDefinition,
   FormField,
@@ -48,6 +49,8 @@ export const formLayoutLimits = {
 // Locked block (PRD 94): a form goes to every visitor as it is.
 const refused = new Set<string>([
   ...siteBlockNames,
+  // A block from code (PRD 105, part C2) is a section too.
+  appBlockName,
   ...experimentBlockNames,
   lockedBlockName,
 ]);

@@ -44,7 +44,7 @@ import {
   useState,
 } from "react";
 import { type Changes, inOverlay, isTyping } from "../../editor/autosave";
-import { siteInsertables } from "../../editor/blocks";
+import { sectionInsertables } from "../../editor/blocks";
 import { Canvas, InsertTab } from "../../editor/editor";
 import { Breadcrumb, LayersTab } from "../../editor/layers";
 import { BreakpointContext, PaletteContext } from "../../editor/layout-panel";
@@ -65,7 +65,7 @@ import { formPalette } from "../tokens";
 // split test.
 const hidden: ReadonlySet<string> = new Set([
   "Section",
-  ...siteInsertables,
+  ...sectionInsertables,
   "SplitTest",
   ...lockBlockNames,
 ]);

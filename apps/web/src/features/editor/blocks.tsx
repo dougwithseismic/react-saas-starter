@@ -5,6 +5,9 @@
  * template's content.
  */
 import {
+  appBlockLayer,
+  appBlockName,
+  appBlocks,
   type BlockSpec,
   expand,
   growthBlockNames,
@@ -167,6 +170,18 @@ export const siteInsertables: string[] = siteBlockNames.filter(
   (name) => !sitePartBlockNames.includes(name),
 );
 
+/**
+ * The buyer's blocks from code (PRD 105, part C2), by name: each adds an
+ * AppBlock layer with the block's example.
+ */
+const appInsertables: string[] = appBlocks.map((block) => block.name);
+
+/** Every section a page takes at its top level: the site's and the buyer's. */
+export const sectionInsertables: string[] = [
+  ...siteInsertables,
+  ...appInsertables,
+];
+
 /** What the Insert tab offers, with the element a drag or click adds. */
 export const insertables: Record<string, () => ReactElement> = {
   ...Object.fromEntries(
@@ -184,6 +199,19 @@ export const insertables: Record<string, () => ReactElement> = {
             block: name as SiteBlockName,
             props: templateProps(name as SiteBlockName),
           }),
+          resolver,
+        ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    appBlocks.map((block) => [
+      block.name,
+      () =>
+        specElement(
+          {
+            block: appBlockName,
+            props: appBlockLayer(block),
+          },
           resolver,
         ),
     ]),
@@ -260,6 +288,8 @@ export const insertGroups: [string, string[]][] = [
   ["Members' home", [...membersBlockNames]],
   // The community's home, spaces and threads (PRD 102)
   ["Community", [...communityBlockNames]],
+  // The buyer's own, registered in code (PRD 105, part C2)
+  ["Your blocks", appInsertables],
   ["Testing", ["SplitTest"]],
   ["Members", ["Locked", "PaywallWhy", "PaywallPlans", "PaywallSignIn"]],
 ];

@@ -136,7 +136,15 @@ export type Field = (
       label: string;
       options: [value: string, label: string][];
     }
-  | { type: "number"; key: string; label: string; min?: number; max?: number }
+  /** integer: a whole number, rounded as it's typed in. */
+  | {
+      type: "number";
+      key: string;
+      label: string;
+      min?: number;
+      max?: number;
+      integer?: boolean;
+    }
   /**
    * fallback: what an unset value means (the toggle shows it). labels: the
    * words for on and off, "Show" and "Hide" unless given.
@@ -950,11 +958,13 @@ function NumberField({
   label,
   min = 0,
   max = 100,
+  integer = false,
 }: {
   path: string;
   label: string;
   min?: number;
   max?: number;
+  integer?: boolean;
 }) {
   const id = useId();
   const [value, setValue] = usePath<number>(path);
@@ -966,9 +976,10 @@ function NumberField({
         validate={(text) =>
           Number.isFinite(Number(text)) ? null : "Enter a number"
         }
-        onCommit={(text) =>
-          setValue(Math.min(max, Math.max(min, Number(text))), 0)
-        }
+        onCommit={(text) => {
+          const number = integer ? Math.round(Number(text)) : Number(text);
+          setValue(Math.min(max, Math.max(min, number)), 0);
+        }}
       />
     </PropertyRow>
   );
@@ -1204,6 +1215,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 label={field.label}
                 min={field.min}
                 max={field.max}
+                integer={field.integer}
               />
             );
           case "toggle":

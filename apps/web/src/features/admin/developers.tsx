@@ -3,7 +3,8 @@
  * written in apps/server/src/app/index.ts, and how each run went, and the
  * delivery log: every event the app raised and what read it (the hooks,
  * the webhooks in Admin → Integrations and the automations, part B2). The
- * agent tools (part C1) are in developers-tools.tsx. The code is the
+ * agent tools (part C1) are in developers-tools.tsx, the page-editor blocks
+ * (part C2) in developers-blocks.tsx. The code is the
  * developer's, so nothing here edits it: admins send a test event, retry a
  * failed run, replay an event or run a job now; viewers read it all but
  * payloads, errors and answers. The open run or event and the lists'
@@ -70,6 +71,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
+import { BlocksCard } from "./developers-blocks";
 import { JobsSection } from "./developers-jobs";
 import { ToolsCard } from "./developers-tools";
 import {
@@ -1342,6 +1344,7 @@ export default function AdminDevelopersPage() {
             <GuardsCard overview={overview.data} />
             <JobsSection readOnly={readOnly} />
             <ToolsCard tools={overview.data.tools} />
+            <BlocksCard blocks={overview.data.blocks} />
             <DeliveryLogCard overview={overview.data} readOnly={readOnly} />
           </>
         )}

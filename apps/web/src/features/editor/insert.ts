@@ -4,21 +4,27 @@
  * section holding the selection. Nothing goes inside a locked layer.
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
+import { appBlockName, appBlockOf } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { type ReactElement, useCallback } from "react";
-import { insertables, siteInsertables } from "./blocks";
+import { insertables, sectionInsertables } from "./blocks";
 import { layerLabel } from "./icons";
 import { lockedPlace, revealLayer } from "./layer-actions";
 import { lockedAt } from "./layer-ops";
 import { resolver } from "./panels";
 
-// Sections go on the page itself.
+// Sections go on the page itself: by layer type (Layers, paste, group,
+// components) and by Insert name, which for a block from code is its own
+// (app_quote) rather than its layer's (AppBlock).
 export const pageLevel: ReadonlySet<string> = new Set([
   "Section",
-  ...siteInsertables,
+  appBlockName,
+  ...sectionInsertables,
 ]);
 
 export function blockLabel(name: string) {
+  const fromCode = appBlockOf(name);
+  if (fromCode) return fromCode.title;
   const block = (
     resolver as Record<string, { craft?: { displayName?: string } }>
   )[name];

@@ -1,5 +1,6 @@
-import { plainTextOf } from "@repo/contracts";
+import { appBlockKeyPattern, plainTextOf } from "@repo/contracts";
 import {
+  Blocks,
   CodeXml,
   Columns3,
   Frame,
@@ -66,11 +67,13 @@ export const blockIcons: Record<string, LucideIcon> = {
   FreeDelivery: Truck,
   DiscountCode: TicketPercent,
   Item: Square,
+  // A block registered in code (PRD 105, part C2).
+  AppBlock: Blocks,
 };
 
 /** A block's icon by its type; site section blocks share one. */
 export const iconFor = (name: string): LucideIcon =>
-  blockIcons[name] ?? LayoutTemplate;
+  blockIcons[name] ?? (appBlockKeyPattern.test(name) ? Blocks : LayoutTemplate);
 
 type NodeData = {
   name: string;

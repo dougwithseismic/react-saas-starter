@@ -1,6 +1,6 @@
 ---
-title: Hooks, guards, jobs, app routes and agent tools
-summary: The buyer's own code in apps/server/src/app runs on 23 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day) that outbound webhooks and the publish notification read too, guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, tools give AI agents the buyer's own tools over MCP and WebMCP beside the starter's, any event can be replayed to its hooks and integrations, and Admin → Developers shows every run and one delivery log of what read each event.
+title: Hooks, guards, jobs, app routes, agent tools and page-editor blocks
+summary: The buyer's own code in apps/server/src/app runs on 23 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day) that outbound webhooks and the publish notification read too, guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, tools give AI agents the buyer's own tools over MCP and WebMCP beside the starter's, page-editor blocks (a React component and a zod schema of its props) appear in Insert with a Style panel made from the schema and render on the server like the built-in blocks, any event can be replayed to its hooks and integrations, and Admin → Developers shows every run and one delivery log of what read each event.
 area: Platform
 order: 41
 ---
@@ -27,6 +27,21 @@ and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools, analytics }
   [Agent tools](agent-tools)).
 - **Analytics** (PRD 113) is `{ beforeSend(event) }`. It sees each MCP analytics event before
   it goes to PostHog, and returns it (changed or not) or `null` to drop it.
+
+**Page-editor blocks** (part C2) live beside it, as they're drawn in the browser too: a block
+is `defineAppBlock({ name, title, description, props, example })` in
+`packages/contracts/src/app/blocks.ts`, listed in `appBlocks`, and a React component under the
+same name in `appBlockViews` in `apps/web/src/app/blocks.tsx`. Names are `app_` and then
+snake_case, as tools' are. Each appears in the page editor's Insert tab under **Your blocks**,
+adds its `example` (with the schema's defaults filled in), gets a Style panel made from its
+props (text, with `.meta({ field })` for `multiline`, `markdown`, `href`, `image` or `icon`;
+numbers, with the schema's bounds, rounded for `.int()`; true or false; `z.enum` choices; lists
+of items, `z.array(z.object(...))`, with `.max()`), a section's spacing and visibility below,
+and renders on the server and in the browser like the built-in blocks. Agents get it from
+`list_blocks` (its props as JSON Schema and the example) and can use it in `import_page`. The
+example file ships one block, `app_quote` (a customer's words, their name, role, photo and a
+star rating on a light or dark band), switched on, as a block does nothing until someone adds
+it to a page.
 
 Starter updates never change `apps/server/src/app/` beyond the example file, and the starter's
 modules import from it only through `index.ts` (in `apps/server/src/index.ts`, `hooks-fire.ts`
@@ -63,6 +78,11 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
   may call it (Anyone, Signed in, Admins), whether it reads or writes, its time limit and
   whether it's on, from Admin → Agents' list (a link opens the tool there, `?selected=`, where
   an admin turns it on or off). With no tools, the card shows an example to copy.
+- **Page-editor blocks** (part C2, `developers-blocks.tsx`): each block's title, name,
+  description, its props as the Style panel edits them, and the pages holding it, draft or
+  published (up to 20, each a link to its editor, then "and N more"). A block pages still hold
+  that's no longer in code is listed after them, marked **Not in code any more**. With no
+  blocks, the card shows an example to copy.
 - **Delivery log** (part B2): the outbox, the latest 50 events newest first, heard or not,
   filtered by event (`?outbox=user.signed_up`). Each row sums up what read the event: its hook
   runs and webhook deliveries by status, the automation runs that reacted to it and how many
@@ -94,7 +114,7 @@ doesn't take them, and the context reads plans and records analytics as the serv
 `pnpm jobs:run <job>` (`--list` shows the jobs; it runs the job in the foreground against your
 database, marked manual, with the same context as the server's, and says so instead if a server
 is running it), the `fireAppEvent` and `callAppTool` test helpers, and five read-only agent
-tools (see [Agent tools](agent-tools)); `list_hooks` lists the tools in code too.
+tools (see [Agent tools](agent-tools)); `list_hooks` lists the tools and blocks in code too.
 
 ## How it works
 
@@ -411,6 +431,48 @@ sender runs it off the call's path, in the bounded queue, after the call log is 
 `beforeSend` only runs when PostHog would get the event, that is with `POSTHOG_PROJECT_KEY` set
 and sending on in Agents → Analytics. See [Agent tools](agent-tools) and [Analytics](analytics).
 
+**Blocks** (part C2; `defineAppBlock` and `describeAppBlocks` in
+`packages/contracts/src/app-block-define.ts`, the checked list in `app-blocks.ts`). A page keeps
+a block from code as one Craft.js layer type, `AppBlock`, whose props are
+`{ block: "app_quote", props: { ... } }`. One resolver entry for every block means a block taken
+out of code never breaks a page: the layer stays (Craft would throw on an unknown type, and so
+would the server render), the editor draws a note saying it's gone and Layers names it
+**Missing block** with a warning badge, visitors see nothing in its place, and its props come
+back with the block. `describeAppBlocks` checks every block when contracts load, so a bad one
+fails the build and every test, naming the block: the name, no two alike, a title of 1 to 60
+characters, a description up to 500, a `z.object` of up to 30 props with plain keys and
+supported types (no list inside a list), `field` only on text, and an example that parses (or
+defaults for every prop when there's none). It makes each block's fields
+(`appBlockFields`) and what Insert adds (`appBlockInitial`, a fresh copy each time) once.
+`AppBlock` (`apps/web/src/features/app-blocks/block.tsx`) parses the props with the block's
+schema (`checkAppBlockProps`, which the save check uses too) and passes the parsed data (defaults filled in) to its view inside a `Block` section;
+props the schema refuses, a missing view or a view that throws draw a note in the editors
+(`role="note"`) and nothing on the live site. The view sits in a Suspense boundary as well as an
+error boundary: error boundaries don't run in `renderToString`, so a view that throws on the
+server leaves the boundary empty instead of failing the page, and the browser draws it again.
+The Style panel is `SchemaSettings` with the fields
+mapped to the site kit's (`features/app-blocks/fields.ts`, keyed under `props.`), then the
+section layout panel. A write of any tree (`unsafeContentLink`, so the page save, agent tools,
+proposals, components, overlays, experiments, templates and translations) refuses props the
+schema refuses, naming the block and the prop ("The Quote block's rating: Too big: …"), a
+missing or malformed `block`, an `href` or `image` prop's address that isn't https://, /,
+mailto: or #, and a `markdown` prop's unsafe links (`unsafeAppBlockText`; the general check only
+knows props named `href`, `src` and `markdown`). `mapAppBlockText` walks a block's text props by
+field, its lists' items too, for that check, for `import_page` and for `oldSiteImages` (which
+reads a block from code's props by field only, not by key). Reading doesn't
+check props: a schema can change in code after a page saves the block, and the page must still
+render and open in the editor to be fixed. A block no longer in code saves as it is. Its layout
+is a section's (`siteBlockNameSet`), forms refuse it (`form-layout.ts`), and the editor's
+`pageLevel` holds both the layer type and each block's Insert name, so Insert, paste, group and
+making a component put it on the page like a section. `import_page` takes
+`{ block: "app_quote", props }` sections, parses the props with the block's schema (so the
+stored layer has the defaults, `appBlockLayer` as Insert and Design make it), turns an image or Markdown image path on the old site into its
+full address by field as it does a `src`, and turns each into an `AppBlock` layer. The editor's
+old-site images notice lists a block's image props too. The developers overview
+finds the pages holding each block with one query over drafts and published copies
+(`jsonb_each` on `pages.content` and `published->'content'`, only for pages whose JSON names
+`AppBlock`, as components' usage filters).
+
 **Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
 only one with a failed run: a new `hook_runs` row per hook registered for its name now, and a
 new delivery per integration that got it the first time and still hears it (each consumer's
@@ -485,8 +547,16 @@ step-up like every admin write.
   `hook_runs`, `list_jobs`, `job_runs`; `app-tools.ts`: the buyer's tools as registry tools.
 - `packages/contracts/src/app-events.ts` also has `appToolNameSchema` and
   `appToolSummarySchema`.
-- `apps/web/src/features/admin/developers.tsx`, `developers-jobs.tsx` and
-  `developers-tools.tsx`: the page.
+- `apps/web/src/features/admin/developers.tsx`, `developers-jobs.tsx`,
+  `developers-tools.tsx` and `developers-blocks.tsx`: the page.
+- Blocks (part C2): `packages/contracts/src/app/blocks.ts` (the buyer's blocks, with the
+  example), `app-block-define.ts` (`defineAppBlock`, the field types, `describeAppBlocks`),
+  `app-blocks.ts` (the checked list, `appBlockOf`, `appBlockFields`, `appBlockInitial`,
+  `appBlockAddresses`, `AppBlockPropsOf`), `appBlockIssue` in `pages.ts`, and
+  `appBlockSummarySchema` in `app-events.ts`; `apps/web/src/app/blocks.tsx` (the buyer's views),
+  `features/app-blocks/block.tsx` (`AppBlock`, `AppBlockViews`) and `fields.ts`,
+  `features/editor/app-block-panel.tsx` (the Style panel and how Layers names it), and Insert's
+  **Your blocks** group in `features/editor/blocks.tsx`.
 
 ## Change it
 
@@ -541,6 +611,9 @@ action. Never move the action out of its owner to run a guard.
 - The buyer's tools go through the agent tools registry and `service.call` like the
   starter's. Never give them a registry, route or check of their own. Their names start with
   `app_`, and the starter's never do.
+- A block from code is always one `AppBlock` layer; never add a resolver entry per block, or a
+  block removed from code breaks its pages. Check its props where a tree is written
+  (`unsafeContentLink`), never where it's read, so a schema change never takes a page down.
 - `analytics.beforeSend` runs off the call's path with a 50 ms limit. If it fails, the event is
   dropped; the original is never sent instead, and the call is never failed. Synchronous work in
   it blocks the server and can't be cut off, so the example keeps it to a property or two.
@@ -555,9 +628,10 @@ action. Never move the action out of its owner to run a guard.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts tests/integration/outbox-deliveries.test.ts tests/integration/app-tools.test.ts
-pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts tests/unit/app-tools.test.ts
-pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts tests/integration/outbox-deliveries.test.ts tests/integration/app-tools.test.ts tests/integration/app-blocks.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts tests/unit/app-tools.test.ts tests/unit/app-blocks.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-app-blocks.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.spec.ts tests/e2e/app-blocks.spec.ts
 ```
 
 - `tests/unit/hooks.test.ts`: every sample parses, the retry schedule equals webhooks', the
@@ -623,6 +697,30 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.s
   removed from their active organisation getting their other one, then none, never the old
   one; every call in the call log without input, Admin → Developers' list, and a clash with a
   starter tool failing at start-up.
+- `tests/unit/app-blocks.test.ts`: the example's fields, labels and what Insert adds (a fresh
+  copy each time); `describeAppBlocks`' refusals, each naming the block; a list's fields, blank
+  item and limit; a save refused for props the schema refuses, an unsafe image address and a
+  missing or malformed name, through `unsafeContentLink` too; reading a page with stale props
+  passing; a block no longer in code saving with the general checks; a section's layout only;
+  `import_page`'s sections parsed into `AppBlock` layers with defaults, and refused with the
+  prop; links, images and Markdown checked by field in a list's items; an imported image path
+  turned into the old site's address (refused for an http:// site) and listed by
+  `oldSiteImages`; and no starter block or import name starting with `app_`.
+- `tests/integration/app-blocks.test.ts`, against a database: Insert's props saved and
+  published, bad props and an unsafe photo refused with the page unchanged, stale props in a
+  published page still served and opened, and the next save asking for the fix; a block no
+  longer in code saving; Admin → Developers' list for an admin and the demo viewer (props,
+  pages from drafts and published copies, the gone block after the ones in code); `list_blocks`
+  giving the props as JSON Schema and the example; and `import_page` refusing bad props and
+  storing the layer with defaults.
+- `apps/web/tests/ssr-app-blocks.test.tsx`: the server bundle drawing the view with the props
+  (defaults filled in) inside a section, what Insert adds, and nothing for a block gone from code,
+  props that don't fit or a view that throws, with the rest of the page drawn; the Style panel's fields from the
+  schema, and a list's fields and fresh items.
+- `apps/web/tests/e2e/app-blocks.spec.ts` (desktop): Insert → Your blocks → Quote, the Style
+  panel changing the canvas (name, tone, stars rounded and held to 0 to 5), Layers naming it and
+  the save holding `{ block, props }`; and a block gone from code drawing its note, named Missing
+  block in Layers, its props kept.
 - `tests/integration/site-status.test.ts`: a save that changes nothing raises no
   `site.status_changed`.
 - `tests/unit/migrations.test.ts`: the migration journal's `when` values strictly increase
@@ -640,6 +738,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.s
   the integrations and sending them back, Replay for an event only integrations got in the list
   and the event's dialog alike, a changed list refused and read again, a refusal in place of
   the button, and a viewer without payloads; the agent tools card (empty, and a list with who
-  may call each, reads or writes and whether it's on, nothing past the right edge on a phone).
+  may call each, reads or writes and whether it's on, nothing past the right edge on a phone);
+  the page-editor blocks card (empty, and a list with props, page links, "and N more" and a
+  block gone from code, nothing past the right edge on a phone).
 - `apps/web/tests/e2e/agents.spec.ts`: an `app_` tool from the list registered with WebMCP like
   the starter's, its result and a refusal.

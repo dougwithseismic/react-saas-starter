@@ -28,7 +28,7 @@ The buyer's own tools (PRD 105, part C1) are listed beside these. A tool made wi
 `defineTool` and added to `tools` in `apps/server/src/app/index.ts` is named `app_` and then
 snake_case, picks one of the three audiences, and goes through this registry with the same
 checks, settings, call log and audit as the starter's (see "Tools in the buyer's code" below
-and [Hooks, guards, jobs, app routes and agent tools](hooks)).
+and [Hooks, guards, jobs, app routes, agent tools and page-editor blocks](hooks)).
 
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,

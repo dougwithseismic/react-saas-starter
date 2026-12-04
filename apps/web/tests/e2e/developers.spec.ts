@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type AppBlockSummary,
   type AppEventName,
   type AppJob,
   type AppToolSummary,
@@ -25,6 +26,7 @@ const now = "2026-12-01T10:00:00.000Z";
 function overview(
   hooks: Partial<Record<(typeof appEventNames)[number], string[]>> = {},
   tools: AppToolSummary[] = [],
+  blocks: AppBlockSummary[] = [],
 ): DevelopersOverview {
   return {
     events: appEventNames.map((name) => ({
@@ -77,6 +79,7 @@ function overview(
       },
     ],
     tools,
+    blocks,
   };
 }
 
@@ -228,6 +231,7 @@ async function stub(
     automations = {},
     refusals = {},
     tools = [],
+    blocks = [],
   }: {
     role?: "admin" | "viewer";
     hooks?: Parameters<typeof overview>[0];
@@ -246,6 +250,8 @@ async function stub(
     refusals?: Record<string, string>;
     /** Agent tools in the app's code (part C1), and which are on. */
     tools?: (AppToolSummary & { mode?: "off" | "approval" | "on" })[];
+    /** Page-editor blocks in the app's code (part C2). */
+    blocks?: AppBlockSummary[];
   } = {},
 ) {
   const full = role === "admin";
@@ -421,6 +427,7 @@ async function stub(
       json: overview(
         hooks,
         tools.map(({ mode: _mode, ...tool }) => tool),
+        blocks,
       ),
     }),
   );
@@ -673,6 +680,92 @@ test("it lists the agent tools in the app's code: who may call each, whether it 
   await refund.getByRole("link", { name: "Off. Change it in Agents" }).click();
   await expect(page).toHaveURL(
     /\/admin\/agents\?selected=app_refund_an_order_with_a_long_name_for_phones/,
+  );
+});
+
+test("with no page-editor blocks of its own, it shows how to write one", async ({
+  page,
+}) => {
+  await stub(page);
+  await page.goto("/admin/developers");
+  await expect(page.getByText("No blocks of your own yet")).toBeVisible();
+  await expect(page.getByText('name: "app_banner"')).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Page-editor blocks" }),
+  ).toHaveCount(0);
+});
+
+// PRD 105, part C2. Saving, rendering and listing them are tested against a
+// database in apps/server (tests/integration/app-blocks.test.ts); the editor
+// in app-blocks.spec.ts.
+test("it lists the page-editor blocks in the app's code, their props and the pages holding them", async ({
+  page,
+}) => {
+  await stub(page, {
+    role: "viewer",
+    blocks: [
+      {
+        name: "app_quote",
+        title: "Quote",
+        description: "A customer's words in large type.",
+        props: [
+          { key: "quote", label: "Quote", kind: "multiline" },
+          { key: "photo", label: "Photo", kind: "image" },
+          { key: "rating", label: "Stars", kind: "number" },
+        ],
+        inCode: true,
+        pages: Array.from({ length: 20 }, (_, index) => ({
+          id: `page_${index}`,
+          title: index === 0 ? "Customers" : `Case study ${index}`,
+          path: `/case-studies/${index}`,
+        })),
+        pageCount: 23,
+      },
+      {
+        name: "app_pricing_table_with_a_long_name_for_phones",
+        title: "Pricing table",
+        description: "Plans side by side.",
+        props: [],
+        inCode: true,
+        pages: [],
+        pageCount: 0,
+      },
+      {
+        name: "app_old_banner",
+        title: "app_old_banner",
+        description: "",
+        props: [],
+        inCode: false,
+        pages: [{ id: "page_old", title: "Launch", path: "/launch" }],
+        pageCount: 1,
+      },
+    ],
+  });
+  await page.goto("/admin/developers");
+  const list = page.getByRole("list", { name: "Page-editor blocks" });
+  const quote = list.getByRole("listitem", { name: "app_quote" });
+  await expect(quote).toContainText("Quote");
+  await expect(quote).toContainText("A customer's words in large type.");
+  await expect(quote).toContainText("Photo · Image");
+  await expect(quote).toContainText("Stars · Number");
+  await expect(quote).toContainText("On 23 pages:");
+  await expect(quote).toContainText("and 3 more");
+  await expect(
+    list
+      .getByRole("listitem", {
+        name: "app_pricing_table_with_a_long_name_for_phones",
+      })
+      .getByText("On no page yet"),
+  ).toBeVisible();
+  const gone = list.getByRole("listitem", { name: "app_old_banner" });
+  await expect(gone).toContainText("Not in code any more");
+  await expect(gone).toContainText("Visitors see nothing in its place");
+  expect(await overflowing(page, "Page-editor blocks")).toEqual([]);
+
+  // Each page opens in the page editor.
+  await expect(quote.getByRole("link", { name: "Customers" })).toHaveAttribute(
+    "href",
+    "/admin/pages/page_0/edit",
   );
 });
 

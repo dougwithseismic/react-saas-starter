@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  appBlocks,
   backendPath,
   blockListLimits,
   buildContent,
@@ -246,7 +247,11 @@ test("list_blocks hands the agent each block's schema and example", async () => 
   // And the site's own components, placed as instances (PRD 78).
   assert.deepEqual(
     result.blocks.map((block) => block.name),
-    [...importBlockNames, "ComponentInstance"],
+    [
+      ...importBlockNames,
+      "ComponentInstance",
+      ...appBlocks.map((block) => block.name),
+    ],
   );
   assert.ok("variant" in (result.blocks[0]?.props.properties ?? {}));
   assert.match(result.instructions, /import_page/);

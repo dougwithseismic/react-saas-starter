@@ -686,6 +686,8 @@ hover shows on a phone too. A MutationObserver writes the copies again when the 
 - `empty` is the schema's defaults (`props.parse({})`), for catalogue and section blocks.
 
 A basic block (Heading, Text) starts with no props, so its default is all there is.
+`AppBlock`, the layer for the buyer's blocks from code (PRD 105, part C2), draws the first one in
+code as Insert adds it.
 `block-frame.tsx` draws each state as a page holding only that block, through the editor's
 resolver with editing off. It uses the site's draft styles (`DraftSiteStyles`, PRD 77B) and the
 picked background. The page takes no screen height of its own (SiteContext `part`), so the frame

@@ -48,6 +48,8 @@ export * from "./analytics.js";
 export * from "./annotations.js";
 export * from "./answer-translations.js";
 export * from "./answers.js";
+export * from "./app-block-define.js";
+export * from "./app-blocks.js";
 export * from "./app-events.js";
 export * from "./audience.js";
 export * from "./audit.js";
