@@ -9,11 +9,13 @@ import {
   HelpCircle,
   Image,
   LayoutTemplate,
+  ListChecks,
   ListCollapse,
   LockKeyhole,
   LogIn,
   type LucideIcon,
   MapPin,
+  Megaphone,
   Minus,
   MoveVertical,
   PanelsTopLeft,
@@ -26,6 +28,7 @@ import {
   SquareStack,
   Timer,
   Type,
+  Users,
 } from "lucide-react";
 import { createContext } from "react";
 
@@ -54,6 +57,10 @@ export const blockIcons: Record<string, LucideIcon> = {
   Accordion: ListCollapse,
   Slideshow: GalleryHorizontalEnd,
   Countdown: Timer,
+  // The growth blocks (PRD 95, part B).
+  SocialProof: Users,
+  LatestChange: Megaphone,
+  PlanQuiz: ListChecks,
   Item: Square,
 };
 

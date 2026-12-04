@@ -101,6 +101,11 @@ export const SiteContext = createContext<{
    */
   formSample?: FormDefinition;
   /**
+   * The new-overlay gallery's cards (PRD 95, part B): Social proof and
+   * What's new show a sample count and entry, not the site's.
+   */
+  samples?: boolean;
+  /**
    * The coming soon or maintenance page on screen instead of the site
    * (PRD 92): its launch or back-by time, for the countdown.
    */

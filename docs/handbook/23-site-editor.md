@@ -1107,9 +1107,12 @@ visitors, Convert, Announce, Engage, Start blank) with a line on each. A card re
 entrance on hover and focus; its "Use this" button is stretched over it, and one click creates
 and opens the editor. Viewers see the gallery without the buttons.
 
-*The starter library (PRD 95, part A).* `overlayStarters` (in `overlays.ts`) lists 51: ten to
-grow a list, eleven questions, nine to convert plus PRD 94's five paywalls, eight announcements,
-two to engage and a blank of each kind. The tenth list starter, "Sent by a friend"
+*The starter library (PRD 95, part A).* `overlayStarters` (in `overlays.ts`) lists 54: ten to
+grow a list, eleven questions, eleven to convert plus PRD 94's five paywalls, nine announcements,
+two to engage and a blank of each kind. Three of them carry PRD 95 part B's growth blocks: "Join
+the others" (`social-proof`, a corner with a Social proof line and a Start free button), "Which
+plan is right for you?" (`plan-quiz`, a modal on /pricing with the Plan quiz) and "What's new"
+(`whats-new`, a corner with the What's new block); see "Growth blocks" below. The tenth list starter, "Sent by a friend"
 (`sent-by-a-friend`, PRD 100 part B), is a corner whose audience rule is a `query` condition on
 the newsletter's referral parameter (`friend`, written out in `list.ts` because importing
 `referralParam` would loop back through the page contracts; a unit test keeps them equal), and
@@ -1194,6 +1197,43 @@ and `inPlaceOverlays`, and the runtime won't open one whose time has passed sinc
 loaded. The server renders dashes for the numbers and the client hydrates the same markup, then
 reads its clock and ticks every second until it's over (`apps/web/tests/ssr-countdown.test.tsx`
 checks the two match), so an ended "hide" or "text" countdown shows dashes until hydration.
+
+*Growth blocks (PRD 95, part B).* Three blocks in the Insert panel's Marketing group
+(`site/blocks/growth.tsx` and `growth.css`, rules in `packages/contracts/src/social-proof.ts`,
+`plan-quiz.ts` and `changelog.ts`), each fitting a page's column between sections or the box of
+an overlay or layer it's in, and taking its colour from it:
+
+- *Social proof* says a real count in a line of the admin's ("Join {count} people already using
+  it."): verified people who aren't banned (`signups`) or organisations paying for a plan now,
+  by a live subscription or a prepaid grant (`customers`), never the sample workspace's. `GET
+  /api/site/proof` (`modules/proof/`, public, cached five minutes on the server and in the
+  browser) rounds each down to two figures (`socialProofRound`: 123 says 120, 4,567 says 4,500)
+  and sends null below its floor (`socialProofFloors`: 100 people, 10 customers), so a new site
+  says nothing rather than something small; the block's own `minimum` can only raise the floor.
+  Visitors see "1,200+" or no line at all; the editor shows the line with a note saying what
+  visitors see or why they see nothing yet. `{count}` is filled in on the page, so it's not one
+  of the starters' braces.
+- *What's new* shows the changelog's newest entry (`latestChange`): the date, its title, its first
+  point as plain text and a link to its day on /changelog (each day's `<li>` has the date as its
+  `id`). It hides once the entry is older than its window (`within`: 7, 14, 30 or 90 days, or
+  always), and while there's no changelog.
+- *Plan quiz* asks how many people, how many projects and which features (`planQuizQuestions`,
+  from the plans' limits and entitlements in `billing.ts`, leaving out a question every plan
+  answers the same way) and recommends the cheapest plan that fits (`recommendPlan`), with its price, why it fits, a sign-up button (with the trial
+  when it has one) and a link to compare every plan. Past the biggest plan it says which comes
+  closest and points to /contact. Focus moves to the answer, and Start again goes back to the
+  first question. It runs in the browser and sends nothing.
+
+An overlay that would be empty is left out on the server, like an ended countdown: the pages
+service is given `siteFacts` (the changelog's newest date and the proof counts, from
+`app.ts`), and `withoutStaleFacts` (`modules/overlays/site.ts`) drops a carried or in-place
+overlay whose What's new is past its window or whose Social proof has no count yet, asking for
+either only when an overlay has that block. `loadSite` fetches the counts and the changelog with
+the page when a block on it or in an in-place overlay shows them, so the server's HTML holds
+them (`apps/web/tests/ssr-growth.test.tsx`), and in the browser for carried overlays. The
+overlay gallery's cards pass `samples` in `SiteContext`, so its growth cards show
+`socialProofSample` and `latestChangeSample` instead of asking. The three blocks are template
+point 52 only because the home page's hero and `customers/this-site` count `siteBlockNames`.
 
 *The editor.* An overlay's canvas is a stage (`features/editor/overlay-stage.tsx`): the overlay
 drawn over a page of the site at the breakpoint's screen (`stageHeights`), read only and dimmed
@@ -3102,6 +3142,7 @@ then the new one, which looks the same.
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
 - Overlay starters, In place and Countdown (PRD 95, part A): `packages/contracts/src/overlay-starters.ts` (`overlayStarterList`, `overlayStarterInfo`, `overlayStarterForm`, `overlayStarterSettings`, `overlayStarterContent`) and `overlay-starters/` (`kit.ts` with `overlayFits` and `overlayFitLabels`, one module per goal, `placeholders.ts` with `overlayPlaceholdersIn`, `overlaySamples`, `overlayLiveTokens` and `withOverlaySamples`, `overlayUnlinkedButtons` and `overlayUntimedCountdowns`); `overlayInPlaceSpots`, `overlayInPlacePerPage`, `withInPlaceOverlays`, `inPlaceBlockName` and the `placeholder`, `link-missing` and `countdown-unset` problems in `overlays.ts`; `overlayReach` and `whenCountdownEnds` in `features/site/overlays/facts.ts`; the site page answer's `inPlace` (a list of `siteOverlaySchema`) in `pages.ts`; `packages/contracts/src/countdown.ts`; `inPlaceOverlays` in `modules/overlays/site.ts`; `apps/web/src/features/site/overlays/in-place.tsx` and `in-place.css`; `apps/web/src/features/site/blocks/countdown.tsx` and `countdown.css`; `apps/web/src/features/editor/countdown-block.tsx`; `overlayGallerySearch` in `features/admin/search.ts`.
+- Growth blocks (PRD 95, part B): `packages/contracts/src/social-proof.ts` (`socialProofSchema`, `socialProofFloors`, `socialProofRound`, `socialProofShown`, `socialProofLine`, `socialProofReady`, `hasSocialProof`, `socialProofSample`), `plan-quiz.ts` (`planQuizQuestions`, `recommendPlan`) and `latestChange`, `isRecentChange`, `overlayNewsWindow`, `changelogDayHref` and `latestChangeSample` in `changelog.ts`; the `socialProof`, `latestNews` and `planQuiz` helpers in `overlay-starters/kit.ts`; `apps/server/src/modules/proof/` (`service.ts`: `createSocialProof`; `routes.ts`); `withoutStaleFacts` and `SiteFacts` in `modules/overlays/site.ts` and the pages service's `siteFacts`; `apps/web/src/features/site/blocks/growth.tsx` and `growth.css`; `apps/web/src/features/social-proof/queries.ts`; `samples` in `SiteContext` (`kit/editable.tsx`) and `OverlayPreview`.
 - Members-only content (PRD 94, part A): `packages/contracts/src/paywalls.ts` (`accessRuleSchema`, `accessRuleKinds`, `passes`, `plansFor`, `ruleSentence`, `whyLockedText`, `viewingAsValues`, `viewerFor`, `pageAccessSchema`, `effectiveAccess`, `lockContent`, `lockedPageNode`, `paywallWords`, the checkout, check, results and list DTOs) and the paywall starters in `overlay-starters.ts`; `sitePaywallSchema`, `paywalled` and `paywalls` in `pages.ts`; `pages.access`, `page_folder_access` and `site_settings.default_paywall` in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/paywalls/` (`access.ts`: `createFolderAccess`, `plansOf`, `createViewers`; `site.ts`: `lockOf`, `sealTrees`, `paywallsFor`; `service.ts`: `createPaywalls` with `seal`, `sealVariant`, `sealPreview`, `accessCheck`, `lockCheck`, `checkout`, `locked`, `setPageAccess`, `setFolderAccess`, `setDefault`; `results.ts`; `attribution.ts`; `routes.ts`); `apps/web/src/features/site/paywall/` (`locked.tsx`, `view.tsx`, `blocks.tsx`, `context.ts`, `actions.ts`, `return.tsx`, `code.tsx`, `paywall.css`); `apps/web/src/features/editor/locked-block.tsx`, `viewing-as.tsx` and `paywall-panel.tsx`; `apps/web/src/features/paywalls/` (`access.tsx`, `queries.ts`, `results.tsx`).
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.

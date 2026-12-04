@@ -103,6 +103,8 @@ import {
   overlayPages,
   overlaysInLanguage,
   publishedOverlays,
+  type SiteFacts,
+  withoutStaleFacts,
 } from "../overlays/site.js";
 import {
   createFolderAccess,
@@ -393,6 +395,7 @@ export function createPages(
     now = () => new Date(),
     lessons = createLessonLocks(db),
     onPublished,
+    siteFacts = {},
   }: {
     /**
      * Site settings: the languages (PRD 54), and the custom code every live
@@ -413,6 +416,12 @@ export function createPages(
      * own, for every answer that seals.
      */
     lessons?: LessonLocks;
+    /**
+     * What growth blocks in overlays show (PRD 95, part B): an overlay with
+     * What's new past its window, or Social proof without its count, is
+     * left out. Without them, none is.
+     */
+    siteFacts?: SiteFacts;
     /** The app's `page.published` event (PRD 105), inside the publish. */
     onPublished?: (
       tx: Transaction,
@@ -1863,14 +1872,20 @@ export function createPages(
       };
       // In-place overlays (PRD 95): the page draws each where it sits, in
       // whichever version of the page the visitor gets.
+      // Not those with stale news or no count to show (PRD 95, part B).
+      const shownOverlays = await withoutStaleFacts(
+        overlayRows,
+        siteFacts,
+        now(),
+      );
       const inPlace = addressed
-        ? inPlaceOverlays(overlayRows, slug, site.overlayRules?.order ?? [])
+        ? inPlaceOverlays(shownOverlays, slug, site.overlayRules?.order ?? [])
         : [];
       const inPlaceParts = inPlace.length ? { inPlace } : {};
       // Highest priority first, with the site-wide rules (PRD 88, part B).
       const carry = (contents: unknown[]) =>
         carriedOverlays(
-          overlayRows,
+          shownOverlays,
           slug,
           contents,
           site.overlayRules?.order ?? [],

@@ -58,10 +58,13 @@ function SketchPage() {
 export function OverlayPreview({
   content,
   sample,
+  samples = false,
 }: {
   content: PageContent;
   /** Sample answers for a form in it, when it has no form of its own. */
   sample?: FormDefinition;
+  /** A gallery card: growth blocks show samples (PRD 95, part B). */
+  samples?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -105,6 +108,7 @@ export function OverlayPreview({
                 part: true,
                 overlay: true,
                 formSample: sample,
+                samples,
               }}
             >
               <StillMotion>

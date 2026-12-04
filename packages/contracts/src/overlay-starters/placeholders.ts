@@ -16,6 +16,7 @@ import {
   countdownTarget,
 } from "../countdown.js";
 import type { PageContent } from "../pages.js";
+import { socialProofBlockName, socialProofToken } from "../social-proof.js";
 
 /** Filled in on the page by a paywall, from the page and its lock. */
 export const overlayLiveTokens = ["{page title}", "{plan}"] as const;
@@ -75,10 +76,15 @@ export function overlayPlaceholdersIn(
   { paywall = false }: { paywall?: boolean } = {},
 ): string[] {
   const found = new Set<string>();
-  for (const node of Object.values(content))
+  for (const node of Object.values(content)) {
+    // Social proof's {count} is the block's own number (PRD 95, part B).
+    const own =
+      node.type.resolvedName === socialProofBlockName ? socialProofToken : null;
     eachString(node.props, (value) => {
-      for (const match of value.matchAll(braces)) found.add(match[0]);
+      for (const match of value.matchAll(braces))
+        if (match[0] !== own) found.add(match[0]);
     });
+  }
   if (paywall) for (const token of overlayLiveTokens) found.delete(token);
   return [...found];
 }

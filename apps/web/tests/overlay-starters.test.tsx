@@ -58,6 +58,7 @@ function card(id: (typeof overlayStarterList)[number]["id"]) {
             part: true,
             overlay: true,
             formSample: overlayStarterForm(id) ?? undefined,
+            samples: true,
           }}
         >
           <Editor resolver={resolver} enabled={false}>

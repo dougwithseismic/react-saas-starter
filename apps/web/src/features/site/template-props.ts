@@ -8,8 +8,11 @@ import {
   articleStarter,
   type BlockSpec,
   homeProps,
+  latestChangeDefaults,
+  planQuizDefaults,
   type SiteBlockName,
   siteTemplate,
+  socialProofDefaults,
 } from "@repo/contracts";
 import { glossaryBlockDefaults } from "../glossary/block";
 import { termOfTheDayDefaults } from "../glossary/today-block";
@@ -75,6 +78,10 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       text: "One email when a new issue is out. Unsubscribe in one click, any time.",
       archiveLink: true,
     };
+  // The growth blocks (PRD 95, part B) aren't on a template page.
+  if (name === "SocialProof") return structuredClone(socialProofDefaults);
+  if (name === "LatestChange") return structuredClone(latestChangeDefaults);
+  if (name === "PlanQuiz") return structuredClone(planQuizDefaults);
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);
     if (!spec) continue;

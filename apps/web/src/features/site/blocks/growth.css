@@ -1,0 +1,213 @@
+/*
+ * The growth blocks (PRD 95, part B): Social proof, What's new and the plan
+ * quiz. Everything takes the colour of what it's in, at lower strength for
+ * what's quieter, so each reads in a light corner and on a dark bar.
+ */
+@layer components {
+  .site-growth {
+    align-self: stretch;
+  }
+  .site-growth-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    text-align: left;
+  }
+  .site-growth-inner[data-align="center"] {
+    align-items: center;
+    text-align: center;
+  }
+  /* Between sections: a band in the page's column. */
+  .site-growth-band {
+    padding-block: 32px;
+  }
+  .site-growth-note {
+    margin: 0;
+    opacity: 0.7;
+    font-style: italic;
+  }
+
+  /* Social proof: three overlapping dots, then the line. */
+  .site-proof-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+  }
+  .site-proof-mark {
+    display: inline-flex;
+    flex: none;
+  }
+  .site-proof-mark span {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 0 2px var(--off-white, #fff);
+  }
+  .site-proof-mark span:nth-child(1) {
+    opacity: 0.85;
+  }
+  .site-proof-mark span:nth-child(2) {
+    margin-left: -6px;
+    opacity: 0.55;
+  }
+  .site-proof-mark span:nth-child(3) {
+    margin-left: -6px;
+    opacity: 0.3;
+  }
+
+  /* What's new: label and date, the title, a line, the link. */
+  .site-news-kicker {
+    margin: 0;
+    opacity: 0.7;
+  }
+  .site-news-title,
+  .site-news-text {
+    margin: 0;
+  }
+  .site-news-text {
+    display: -webkit-box;
+    overflow: hidden;
+    opacity: 0.8;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .site-news-link {
+    margin-top: 2px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* The plan quiz: questions as pills, then the answer. */
+  .site-quiz .site-growth-inner {
+    gap: 12px;
+  }
+  .site-quiz-title,
+  .site-quiz-text {
+    margin: 0;
+  }
+  .site-quiz-text {
+    opacity: 0.75;
+  }
+  .site-quiz-form,
+  .site-quiz-result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    align-self: stretch;
+  }
+  .site-quiz-question {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .site-quiz-legend {
+    margin-bottom: 8px;
+    padding: 0;
+    font-weight: 600;
+  }
+  .site-quiz-hint {
+    font-weight: 400;
+    opacity: 0.7;
+  }
+  .site-quiz-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .site-quiz-option {
+    position: relative;
+    display: inline-flex;
+    cursor: pointer;
+  }
+  /* The input stays in the page for keyboards and form checks, unseen;
+     a click lands on the label, which checks it. */
+  .site-quiz-option input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .site-quiz-option span {
+    border-radius: 999px;
+    padding: 7px 14px;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, currentColor 28%, transparent);
+    /* Not the ring: a currentColor mix blinks out while it moves. */
+    transition: background-color 0.15s ease;
+  }
+  .site-quiz-option:hover span {
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, currentColor 60%, transparent);
+  }
+  .site-quiz-option input:checked + span {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+  .site-quiz-option input:focus-visible + span {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .site-quiz-answer {
+    margin: 0;
+  }
+  .site-quiz-answer:focus {
+    outline: none;
+  }
+  .site-quiz-price {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin: 0;
+  }
+  .site-quiz-reasons {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site-quiz-reasons li::before {
+    content: "✓";
+    margin-right: 8px;
+    font-weight: 700;
+  }
+  .site-quiz-more {
+    margin: 0;
+  }
+  .site-quiz-more a,
+  .site-quiz-link {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .site-quiz-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .site-quiz-again {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    opacity: 0.7;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .site-quiz-again:hover {
+    opacity: 1;
+  }
+}

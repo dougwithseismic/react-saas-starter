@@ -7,6 +7,7 @@
 import {
   type BlockSpec,
   expand,
+  growthBlockNames,
   type SiteBlockName,
   siteBlockNames,
   sitePartBlockNames,
@@ -242,9 +243,13 @@ export const insertGroups: [string, string[]][] = [
         !(storeBlockNames as readonly string[]).includes(name) &&
         !(newsletterBlockNames as readonly string[]).includes(name) &&
         !(membersBlockNames as readonly string[]).includes(name) &&
-        !(communityBlockNames as readonly string[]).includes(name),
+        !(communityBlockNames as readonly string[]).includes(name) &&
+        !(growthBlockNames as readonly string[]).includes(name),
     ),
   ],
+  // Social proof, What's new and the plan quiz (PRD 95, part B): small
+  // enough for an overlay's corner.
+  ["Marketing", [...growthBlockNames]],
   // The store's catalogue (PRD 93)
   ["Store", [...storeBlockNames]],
   // The newsletter's post, archive and signup (PRD 100)
