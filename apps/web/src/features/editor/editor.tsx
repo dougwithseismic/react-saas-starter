@@ -160,8 +160,9 @@ import {
   ComponentsGroup,
   useComponentsListed,
 } from "./components/insert-group";
-import { knownComponent } from "./components/known";
+import { holdIssue, knownComponent, withKnownNested } from "./components/known";
 import {
+  type ComponentCanvas,
   PageComponents,
   useComponentsFor,
   usePublishWithComponents,
@@ -260,8 +261,12 @@ export type VariantMode = {
   main?: { width?: number };
   /** What Layers and the breadcrumb call the root, for "Page". */
   rootLabel?: string;
-  /** False: no components are made, placed or drawn here. */
-  components?: false;
+  /**
+   * False: no components are made, placed or drawn here. A component's
+   * canvas names it (and the variant shown, by name): what would hold it,
+   * or nest too deep, can't go here (part B2).
+   */
+  components?: false | ComponentCanvas;
   /** Why layers can't be renamed or locked here, said when it's tried. */
   fixedLayers?: string;
   /** Rendered inside the editor, for what watches the canvas. */
@@ -1581,7 +1586,7 @@ function EditorChrome({
               .data ?? null)
           : null,
         content,
-        also: [...componentIdsIn(content)].flatMap((id) => {
+        also: [...withKnownNested(componentIdsIn(content))].flatMap((id) => {
           const component = knownComponent(id);
           return component ? [component.tree] : [];
         }),
@@ -1620,11 +1625,13 @@ function EditorChrome({
   // Reusable components (PRD 78): made, placed and detached on a page's own
   // canvas or a variant's, not a translation's; drawn wherever they're used.
   const withInstances = variant?.components !== false;
+  const canvasOf = variant?.components || undefined;
   const tools = useLayerToolsFor({
     pageId: page.id,
     overlay,
     pageLevel,
     instances: withInstances,
+    canHold: canvasOf && ((id) => !holdIssue(canvasOf.within, [id])),
     fixed: variant?.fixedLayers,
     // Layers renames in its row; a phone, without Layers, in a dialog.
     onRename: (id, start) => {
@@ -1640,6 +1647,7 @@ function EditorChrome({
     enabled: withInstances && !language,
     save: autosave.save,
     layers: tools,
+    canvas: canvasOf,
   });
   const editable = enabled && !lock.locked && !comments.mode;
   const clipboardKey = useLayerClipboard(tools, () => editable);

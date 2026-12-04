@@ -2,8 +2,9 @@
  * Where a component is used (PRD 78, part B): every page with an instance,
  * each instance in the page's order with the variant it shows, whether the
  * live page has it, and where else it's held (split tests, audiences,
- * templates). Filtered by variant from the variants bar. "Show" opens the
- * page at that instance, selected; the component's editor saves first.
+ * templates), and the components whose mains hold it (part B2). Filtered
+ * by variant from the variants bar. "Show" opens the page at that instance,
+ * selected; the component's editor saves first.
  */
 
 import { componentUsageLimits } from "@repo/contracts";
@@ -17,7 +18,7 @@ import {
   Segmented,
   SegmentedItem,
 } from "@repo/ui";
-import { FileText } from "lucide-react";
+import { Component as ComponentIcon, FileText } from "lucide-react";
 import { useState } from "react";
 import { plural } from "../../experiments/queries";
 import { elsewhereWords, type KnownComponent } from "./known";
@@ -37,9 +38,13 @@ export function usageWords(component: KnownComponent): string {
     0,
   );
   const pages = component.usage.filter((page) => page.instances > 0).length;
-  return instances === 0
-    ? "Not on any page's draft"
-    : `${plural(instances, "instance")} on ${plural(pages, "page")}`;
+  const inside = component.inside.length;
+  const holders = plural(inside, "component");
+  if (instances === 0)
+    return inside > 0
+      ? `Inside ${holders}, on no page's draft`
+      : "Not on any page's draft";
+  return `${plural(instances, "instance")} on ${plural(pages, "page")}${inside > 0 ? ` and inside ${holders}` : ""}`;
 }
 
 export function UsageDialog({
@@ -47,6 +52,7 @@ export function UsageDialog({
   pageId,
   variant = allInstances,
   onShow,
+  onOpen,
   onClose,
 }: {
   component: KnownComponent;
@@ -56,6 +62,8 @@ export function UsageDialog({
   variant?: Filter;
   /** Opens the page at the instance (or at its first, with none given). */
   onShow: (pageId: string, nodeId: string | undefined) => void;
+  /** Opens a component that holds it, on its own canvas. */
+  onOpen: (componentId: string) => void;
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>(variant);
@@ -122,9 +130,11 @@ export function UsageDialog({
         )}
         {pages.length === 0 ? (
           <p className="text-(--fr-text-muted) leading-[1.6]">
-            {component.usage.length === 0
-              ? "No page uses it yet. Add it from Insert → Components on any page."
-              : `No instance shows ${nameOf(filter)}.`}
+            {component.usage.length > 0
+              ? `No instance shows ${nameOf(filter)}.`
+              : component.inside.length > 0
+                ? "No page uses it directly yet. The components below hold it."
+                : "No page uses it yet. Add it from Insert → Components on any page."}
           </p>
         ) : (
           <ul
@@ -207,6 +217,38 @@ export function UsageDialog({
                       )}
                   </ul>
                 )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {component.inside.length > 0 && (
+          <ul aria-label="Inside components" className="grid gap-1">
+            {component.inside.map((each) => (
+              <li
+                key={each.id}
+                className="flex min-w-0 items-center gap-2 rounded-md border border-border p-2"
+              >
+                <ComponentIcon className="size-3 shrink-0 text-(--fr-component)" />
+                <span className="min-w-0 flex-1 truncate text-foreground">
+                  {each.name}
+                  <span className="ml-1.5 text-(--fr-text-muted)">
+                    {each.instances === 0
+                      ? "its published copy"
+                      : plural(each.instances, "instance")}
+                  </span>
+                </span>
+                {each.live ? (
+                  <Badge variant="success">Live</Badge>
+                ) : (
+                  <Badge variant="neutral">Draft only</Badge>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpen(each.id)}
+                >
+                  Open
+                </Button>
               </li>
             ))}
           </ul>

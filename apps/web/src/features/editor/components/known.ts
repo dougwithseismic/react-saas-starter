@@ -10,6 +10,10 @@ import {
   type ComponentElsewhere,
   type ComponentList,
   mainLayerOf,
+  type Nesting,
+  nestingIssue,
+  nestingOf,
+  withNested,
 } from "@repo/contracts";
 import { queryClient } from "../../../lib/query-client";
 import { plural } from "../../experiments/queries";
@@ -41,6 +45,71 @@ export const knownComponent = (id: unknown) =>
 
 /** Every known component's draft, by id. */
 export const knownDrafts = (): ReadonlyMap<string, ComponentData> => byId();
+
+let nestedFrom: readonly KnownComponent[] | undefined;
+let nesting: Nesting = new Map();
+
+/**
+ * What each known component holds (part B2), built once per list: its
+ * draft's instances, and what its published copy holds (from the `inside`
+ * lists), as the server counts both.
+ */
+export function knownNesting(): Nesting {
+  byId();
+  if (from !== nestedFrom) {
+    nestedFrom = from;
+    const next = nestingOf(
+      (from ?? []).map((component) => [component.id, [component.tree]]),
+    );
+    for (const component of from ?? [])
+      for (const holder of component.inside)
+        if (holder.live) next.get(holder.id)?.add(component.id);
+    nesting = next;
+  }
+  return nesting;
+}
+
+/** `ids` and every known component inside them, through any chain. */
+export const withKnownNested = (ids: Iterable<string>) =>
+  withNested(ids, (id) => knownNesting().get(id));
+
+const newComponent = "~new";
+const nameOf = (id: string) =>
+  id === newComponent
+    ? "The new component"
+    : (knownComponent(id)?.name ?? "That component");
+
+/**
+ * Why component `within` can't hold `adding` too (it holds itself, or one
+ * holds it, or the chain gets too deep), or null. `holds` is what it holds
+ * now, the canvas's instances (its saved draft's when not given).
+ */
+export function holdIssue(
+  within: string,
+  adding: Iterable<string>,
+  holds: Iterable<string> = knownNesting().get(within) ?? [],
+): string | null {
+  return nestingIssue(
+    within,
+    new Set([...holds, ...adding]),
+    knownNesting(),
+    nameOf,
+  );
+}
+
+/**
+ * Why layers holding instances of `holds` can't become a new component
+ * (inside `within`, on a component's canvas): the chain would go too deep.
+ */
+export function newComponentIssue(
+  holds: Iterable<string>,
+  within?: string,
+): string | null {
+  const next = new Map(knownNesting());
+  if (within)
+    next.set(within, new Set([...(next.get(within) ?? []), newComponent]));
+  return nestingIssue(newComponent, new Set(holds), next, nameOf);
+}
 
 /** The block a component's main is ("Section", "Stack"), or null. */
 export function mainBlockOf(data: Pick<ComponentData, "tree">): string | null {

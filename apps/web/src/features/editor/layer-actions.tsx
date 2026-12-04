@@ -248,6 +248,7 @@ export function useLayerToolsFor({
   overlay,
   pageLevel,
   instances,
+  canHold,
   fixed,
   onRename,
 }: {
@@ -257,10 +258,15 @@ export function useLayerToolsFor({
   /** Blocks that go on the page itself (sections). */
   pageLevel: ReadonlySet<string>;
   /**
-   * Component instances can go here (PRD 78). On a component's own canvas
-   * they can't, so pasted ones come as plain layers.
+   * Component instances can go here (PRD 78). Where they can't, pasted
+   * ones come as plain layers.
    */
   instances: boolean;
+  /**
+   * On a component's canvas, whether an instance of this one can go there
+   * (part B2): one that holds the component comes as plain layers.
+   */
+  canHold?: (componentId: string) => boolean;
   /**
    * Why layers' names and locks can't change here (a component's variant
    * changes settings only): said instead of renaming or locking.
@@ -282,10 +288,19 @@ export function useLayerToolsFor({
     overlay,
     pageLevel,
     instances,
+    canHold,
     fixed,
     onRename,
   });
-  latest.current = { pageId, overlay, pageLevel, instances, fixed, onRename };
+  latest.current = {
+    pageId,
+    overlay,
+    pageLevel,
+    instances,
+    canHold,
+    fixed,
+    onRename,
+  };
 
   return useMemo(() => {
     const nodes = () => query.getNodes();
@@ -404,18 +419,21 @@ export function useLayerToolsFor({
     };
 
     const paste = (clip: Layers) => {
-      const { pageId, overlay, pageLevel, instances } = latest.current;
+      const { pageId, overlay, pageLevel, instances, canHold } = latest.current;
       // Instances stay instances where their component is on the site and
       // may go; anywhere else they come as the plain layers they looked like.
       const copied = layersForSite(
         clip,
-        (id) => instances && !!knownComponent(id),
+        (id) =>
+          instances &&
+          !!knownComponent(id) &&
+          (typeof id !== "string" || (canHold?.(id) ?? true)),
       );
       if (!copied) {
         say(
           instances
-            ? "That clipboard holds a component this site doesn't have."
-            : "A component can't hold another component's instance. Detach it first, then copy its layers.",
+            ? "That clipboard holds a component this site doesn't have, or one that holds this one."
+            : "That clipboard holds a component's instance, which can't go here. Detach it first, then copy its layers.",
         );
         return false;
       }

@@ -13,6 +13,7 @@ import {
   type ComponentData,
   type ComponentDeleted,
   type ComponentElsewhere,
+  type ComponentInside,
   type ComponentList,
   type ComponentUpdate,
   type ComponentUsage,
@@ -29,6 +30,8 @@ import {
   instancesByVariant,
   instancesIn,
   type NamedComponent,
+  type Nesting,
+  nestingIssue,
   nothingElsewhere,
   type PageContent,
   pageHasAddress,
@@ -41,6 +44,7 @@ import {
   tidyComponent,
   unsafeComponentLink,
   variantNameIssue,
+  variantsShownIn,
 } from "@repo/contracts";
 import {
   and,
@@ -61,8 +65,8 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { Audit } from "../audit/service.js";
-import { componentIdsInTrees } from "./live.js";
-import { dataOf } from "./settle.js";
+import { componentIdsInTrees, nestedDrafts } from "./live.js";
+import { dataOf, settleDeleted } from "./settle.js";
 
 const {
   siteComponents: components,
@@ -133,15 +137,8 @@ type KeptLive = {
 /** A component to publish, with its draft variants to publish with it. */
 export type ComponentPart = { id: string; variants?: readonly string[] };
 
-/** Components publishing with a page, each with the draft variants it shows. */
-export const partsShownOn = (
-  content: PageContent,
-  ids: Iterable<string>,
-): ComponentPart[] =>
-  [...ids].map((id) => ({
-    id,
-    variants: Object.keys(instancesByVariant(content, id)),
-  }));
+/** What each component's instances are of, read in the database. */
+const heldPath = `$.tree.* ? (@.type.resolvedName == "${componentInstanceBlock}").props.component`;
 
 const notFound = () =>
   new HTTPException(404, { message: "That component doesn't exist" });
@@ -233,6 +230,9 @@ async function heldAmong(db: Database, ids: readonly string[]) {
     [pageTemplates, pageTemplates.content],
     [experimentVariants, experimentVariants.content, experimentVariants.base],
     [pageRules, pageRules.content],
+    // Inside other components (part B2), deleted ones too: one whose last
+    // published copy holds it shows it wherever an instance of it is met.
+    [components, components.draft, components.published],
   ];
   const held = new Set<string>();
   for (const [table, ...columns] of kinds) {
@@ -346,6 +346,86 @@ export function createComponents(
     if (!row) throw notFound();
     return row;
   }
+  /**
+   * What each component that isn't deleted holds (part B2), its draft and
+   * its published copy alike, with its name: read in the database, so a
+   * save doesn't load every component's tree.
+   */
+  async function nesting(executor: Executor = db) {
+    const { rows } = await executor.execute<{
+      id: string;
+      name: string;
+      holds: string[];
+    }>(sql`
+      select ${components.id} as id, ${components.name} as name,
+        array(
+          select held #>> '{}'
+          from jsonb_path_query(${components.draft}, ${heldPath}::jsonpath) as held
+          union
+          select held #>> '{}'
+          from jsonb_path_query(coalesce(${components.published}, '{}'::jsonb), ${heldPath}::jsonpath) as held
+        ) as holds
+      from ${components}
+      where ${components.deletedAt} is null`);
+    return {
+      holds: new Map(
+        rows.map((row) => [row.id, new Set(row.holds)]),
+      ) as Nesting,
+      names: new Map(rows.map((row) => [row.id, row.name])),
+    };
+  }
+  /**
+   * Refuses a component's tree that holds a component holding it, through
+   * any chain, or nests deeper than `componentLimits.depth` (part B2). What
+   * its published copy holds counts until it's published again. One check
+   * at a time across the servers, so two saves can't each make half a
+   * cycle; taken after the rows a save locks, so it never waits on one.
+   */
+  async function checkNesting(
+    tx: Transaction,
+    component: {
+      id: string;
+      name: string;
+      draft?: unknown;
+      published?: unknown;
+    },
+    tree: PageContent,
+  ) {
+    const holds = componentIdsIn(tree);
+    if (holds.size === 0) return;
+    const held = new Set<string>();
+    for (const copy of [component.draft, component.published]) {
+      const data = dataOf(copy);
+      if (data) for (const each of componentIdsIn(data.tree)) held.add(each);
+    }
+    // Holding nothing it didn't already can't close a loop or go deeper.
+    if ([...holds].every((each) => held.has(each))) return;
+    const live = dataOf(component.published);
+    if (live) for (const each of componentIdsIn(live.tree)) holds.add(each);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(78, hashtext('component-nesting'))`,
+    );
+    const now = await nesting(tx);
+    const issue = nestingIssue(component.id, holds, now.holds, (id) =>
+      id === component.id ? component.name : (now.names.get(id) ?? "It"),
+    );
+    if (issue) throw new HTTPException(400, { message: `${issue}.` });
+  }
+  /**
+   * A tree's instances of deleted components turned into plain layers, as a
+   * page's are on a save (settle.ts): with `savedBy`, one naming a component
+   * with no row is refused. `update` is locked for writing with them, in id
+   * order.
+   */
+  const settled = (
+    tx: Transaction,
+    tree: PageContent,
+    { savedBy, update }: { savedBy?: string; update?: string },
+  ) =>
+    componentIdsIn(tree).size === 0
+      ? tree
+      : settleDeleted(tx, tree, { savedBy, update: update ? [update] : [] });
+
   async function checkName(tx: Executor, name: string, except?: string) {
     const [taken] = await tx
       .select({ id: components.id })
@@ -633,7 +713,31 @@ export function createComponents(
       .where(holding.copies)
       .orderBy(pageTranslations.pageId, pageTranslations.language)
       .for("update");
-    const row = await find(id, tx, true);
+    // The component with the components whose mains hold it (part B2),
+    // all locked for writing in id order.
+    const holdingComponents = and(
+      isNull(components.deletedAt),
+      ne(components.id, id),
+      holdsComponent(id, components.draft, components.published),
+    );
+    const holderIds = await tx
+      .select({ id: components.id })
+      .from(components)
+      .where(holdingComponents);
+    const locked = await tx
+      .select()
+      .from(components)
+      .where(
+        and(
+          inArray(components.id, [id, ...holderIds.map((each) => each.id)]),
+          isNull(components.deletedAt),
+        ),
+      )
+      .orderBy(components.id)
+      .for("update");
+    const row = locked.find((each) => each.id === id);
+    if (!row) throw notFound();
+    const holders = locked.filter((each) => each.id !== id);
     // A save that put an instance on another page or translation committed
     // between those scans and this lock: start again, with it locked too.
     // From here on, a save that adds one waits for the delete (settleDeleted
@@ -653,11 +757,16 @@ export function createComponents(
       })
       .from(pageTranslations)
       .where(holding.copies);
+    const holdersNow = await tx
+      .select({ id: components.id })
+      .from(components)
+      .where(holdingComponents);
     if (
       pagesNow.some((page) => !lockedPages.has(page.id)) ||
       copiesNow.some(
         (copy) => !lockedCopies.has(`${copy.pageId}:${copy.language}`),
-      )
+      ) ||
+      holdersNow.some((each) => !holders.some((one) => one.id === each.id))
     )
       throw new HoldersMoved();
     const draft = new Map([[id, row.draft as ComponentData]]);
@@ -782,6 +891,59 @@ export function createComponents(
         .set({ content })
         .where(eq(pageRules.id, rule.id));
     }
+    // Components whose mains hold one (part B2): their drafts move on, so
+    // an editor open on one is asked to reload, and their published copies
+    // change as published. Props and variant settings of an instance's own
+    // settings (its variant, values and overrides) go with it, with nothing
+    // to set now.
+    const ownSettings = new Set([
+      "component",
+      "variant",
+      "values",
+      "overrides",
+    ]);
+    const detachIn = (
+      data: ComponentData,
+      from: Map<string, ComponentData>,
+    ): ComponentData => {
+      const tree = detach(data.tree, from);
+      if (tree === data.tree) return data;
+      // An instance detached keeps its layer id, as its main's.
+      const detached = (layer: string) =>
+        data.tree[layer]?.type.resolvedName === componentInstanceBlock &&
+        tree[layer]?.type.resolvedName !== componentInstanceBlock;
+      // One left out (its component has nothing to show) takes its own.
+      const kept = ({ layer, prop }: { layer: string; prop: string }) =>
+        !(data.tree[layer] && !tree[layer]) &&
+        !(detached(layer) && ownSettings.has(prop.split(".")[0] ?? ""));
+      return {
+        ...data,
+        tree,
+        props: data.props.filter(kept),
+        variants: data.variants.map((variant) => ({
+          ...variant,
+          overrides: variant.overrides.filter(kept),
+        })),
+      };
+    };
+    const inside: ComponentDeleted["inside"] = [];
+    for (const holder of holders) {
+      const was = holder.draft as ComponentData;
+      const wasLive = dataOf(holder.published);
+      const nextDraft = detachIn(was, draft);
+      const nextLive = wasLive && detachIn(wasLive, live);
+      if (nextDraft === was && nextLive === wasLive) continue;
+      inside.push({ id: holder.id, name: holder.name });
+      await tx
+        .update(components)
+        .set({
+          ...(nextDraft !== was
+            ? { draft: nextDraft, updatedBy: actorId, updatedAt: at }
+            : {}),
+          ...(nextLive !== wasLive ? { published: nextLive } : {}),
+        })
+        .where(eq(components.id, holder.id));
+    }
     await tx
       .update(components)
       .set({ deletedAt: at, deletedBy: actorId })
@@ -793,6 +955,7 @@ export function createComponents(
         .sort((a, b) => a.title.localeCompare(b.title)),
       instances,
       elsewhere,
+      inside: inside.sort((a, b) => a.name.localeCompare(b.name)),
     };
   }
 
@@ -808,11 +971,30 @@ export function createComponents(
         usage(),
       ]);
       const names = await namesOf(rows.map((row) => row.updatedBy));
+      // The components each is inside (part B2), from the rows read here.
+      const inside = new Map<string, ComponentInside[]>();
+      for (const row of rows) {
+        const draft = (row.draft as ComponentData).tree;
+        const live = dataOf(row.published)?.tree;
+        const held = componentIdsIn(draft);
+        if (live) for (const id of componentIdsIn(live)) held.add(id);
+        for (const id of held)
+          inside.set(id, [
+            ...(inside.get(id) ?? []),
+            {
+              id: row.id,
+              name: row.name,
+              instances: countInstances(draft, id),
+              live: !!live && countInstances(live, id) > 0,
+            },
+          ]);
+      }
       return {
         components: rows.map((row) => ({
           ...detail(row, names),
           usage: used.pages.get(row.id) ?? [],
           elsewhere: used.elsewhere.get(row.id) ?? nothingElsewhere,
+          inside: inside.get(row.id) ?? [],
         })),
       };
     },
@@ -844,12 +1026,15 @@ export function createComponents(
               message: `A site can have up to ${componentLimits.components} components. Delete one first.`,
             });
           await checkName(tx, input.name);
+          const id = crypto.randomUUID();
+          const tree = await settled(tx, data.tree, { savedBy: actorId });
+          await checkNesting(tx, { id, name: input.name }, tree);
           const [created] = await tx
             .insert(components)
             .values({
-              id: crypto.randomUUID(),
+              id,
               name: input.name,
-              draft: data,
+              draft: tree === data.tree ? data : { ...data, tree },
               createdBy: actorId,
               updatedBy: actorId,
               createdAt: at,
@@ -875,6 +1060,10 @@ export function createComponents(
     ) {
       const row = await withNameCheck(name ?? "", () =>
         db.transaction(async (tx) => {
+          // Its row with the components its new tree holds, in id order.
+          const tree =
+            change.tree &&
+            (await settled(tx, change.tree, { savedBy: actorId, update: id }));
           const before = await find(id, tx, true);
           checkBase(before, baseUpdatedAt);
           if (name !== undefined) await checkName(tx, name, id);
@@ -890,9 +1079,20 @@ export function createComponents(
               cause: { code: "CONFLICT" },
             });
           const draft = checked(
-            { ...base, ...change, ...(variants ? { variants } : {}) },
+            {
+              ...base,
+              ...change,
+              ...(tree ? { tree } : {}),
+              ...(variants ? { variants } : {}),
+            },
             "That change can't be saved",
           );
+          if (tree)
+            await checkNesting(
+              tx,
+              { ...before, name: name ?? before.name },
+              draft.tree,
+            );
           const [saved] = await tx
             .update(components)
             .set({
@@ -1060,6 +1260,8 @@ export function createComponents(
     async restore(actorId: string, id: string, versionId: string) {
       const version = await this.version(id, versionId);
       const row = await db.transaction(async (tx) => {
+        // A component deleted for good since leaves its instance out.
+        const tree = await settled(tx, version.tree, { update: id });
         const before = await find(id, tx, true);
         const restoredIds = new Set(version.variants.map((each) => each.id));
         const kept = (before.draft as ComponentData).variants.filter(
@@ -1078,9 +1280,10 @@ export function createComponents(
               : variant,
           );
         const draft = checked(
-          { tree: version.tree, props: version.props, variants },
+          { tree, props: version.props, variants },
           `Version ${version.number} can't be restored`,
         );
+        await checkNesting(tx, before, draft.tree);
         const [saved] = await tx
           .update(components)
           .set({ draft, updatedBy: actorId, updatedAt: now() })
@@ -1292,6 +1495,29 @@ export function createComponents(
         }
         return done;
       });
+    },
+
+    /**
+     * The components a page's tree uses, those inside them too (part B2),
+     * for a publish with the page: `used`, their `drafts`, and `parts`, each
+     * with the draft variants shown of it, on the page or by an instance
+     * inside another one's draft.
+     */
+    async usedOn(content: PageContent, executor: Executor = db) {
+      const { ids: used, drafts } = await nestedDrafts(
+        componentIdsIn(content),
+        (wanted) => this.drafts(wanted, executor),
+      );
+      const shown = variantsShownIn([
+        content,
+        ...[...drafts.values()].map((data) => data.tree),
+      ]);
+      return {
+        used,
+        drafts,
+        parts: (ids: Iterable<string>): ComponentPart[] =>
+          [...ids].map((id) => ({ id, variants: [...(shown.get(id) ?? [])] })),
+      };
     },
 
     /**

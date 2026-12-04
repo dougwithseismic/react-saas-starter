@@ -194,10 +194,21 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
         ];
   };
   const shown = ({ published: _, ...component }: Stored) => component;
+  // The components whose drafts or published copies hold one (part B2).
+  const inside = (id: string) =>
+    [...components.values()].flatMap((each) => {
+      const instances = instancesIn(each.tree, id).length;
+      const live =
+        !!each.published && componentIdsIn(each.published.tree).has(id);
+      return instances > 0 || live
+        ? [{ id: each.id, name: each.name, instances, live }]
+        : [];
+    });
   const listed = (component: Stored) => ({
     ...shown(component),
     usage: usage(component.id),
     elsewhere: { liveTests: 0, draftTests: 0, audiences: 0, templates: 0 },
+    inside: inside(component.id),
   });
   const keep = (component: Stored) => {
     components.set(component.id, component);
@@ -912,4 +923,98 @@ test("an instance swaps for another component, keeping what fits, and the usage 
   });
   await states.getByRole("radio", { name: "Rest" }).click();
   await expect(canvas.getByText("Said it")).toHaveCSS("color", "rgb(0, 0, 0)");
+});
+
+test("a component goes inside another on its canvas, never one that holds it, and draws nested on the page and live", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Drives the editor's side panels, which a phone folds away",
+  );
+  test.setTimeout(60_000);
+  const seeded = (id: string, name: string, tree: PageContent): Stored => ({
+    id,
+    name,
+    tree,
+    props: [],
+    variants: [],
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: false,
+    published: { tree, props: [], variants: [] },
+  });
+  const badge = seeded("component_badge", "Badge", {
+    ROOT: node("Page", {}, null, ["pill"]),
+    pill: node("Stack", {}, "ROOT", ["word"], "Pill"),
+    word: node("Text", { text: "New", tag: "p" }, "pill", [], "Word"),
+  } as PageContent);
+  const card = seeded("component_card", "Card", {
+    ROOT: node("Page", {}, null, ["box"]),
+    box: node("Stack", {}, "ROOT", ["title"], "Box"),
+    title: node("Text", { text: "Card title", tag: "p" }, "box", [], "Title"),
+  } as PageContent);
+  // The panel holds the card: so the card can't hold the panel.
+  const holder = seeded("component_panel", "Panel", {
+    ROOT: node("Page", {}, null, ["frame"]),
+    frame: node("Stack", {}, "ROOT", ["held"], "Frame"),
+    held: node(
+      componentInstanceBlock,
+      { component: card.id, variant: null, values: {}, overrides: [] },
+      "frame",
+    ),
+  } as PageContent);
+  const placed = pricing({
+    shown: node(
+      componentInstanceBlock,
+      { component: holder.id, variant: null, values: {}, overrides: [] },
+      "hero",
+    ),
+  });
+  const site = await stubSite(page, placed);
+  for (const each of [badge, card, holder]) site.seed(each);
+
+  // Visitors get the panel with the card inside it, all plain layers.
+  await page.goto("/pricing");
+  await expect(page.getByText("Card title")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  // The page's canvas draws the card inside the panel's instance, and the
+  // card's usage says it's inside the panel.
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("Card title")).toBeVisible();
+
+  // On the card's own canvas, Insert lists the badge, not the panel that
+  // holds it (nor itself), and says why.
+  await page.goto("/admin/pages/page_pricing/edit?component=component_card");
+  await expect(canvas.getByText("Card title")).toBeVisible();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await expect(page.getByRole("button", { name: "Add Badge" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Panel" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add Card" })).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "1 component isn't listed: it holds this one, or would nest too deep.",
+    ),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("components-nesting-insert.png"),
+  });
+
+  // The badge goes inside the card, drawn on its canvas and saved as an
+  // instance in its main.
+  await canvas.getByText("Card title").click();
+  await page.getByRole("button", { name: "Add Badge" }).click();
+  await expect(canvas.getByText("New", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => {
+      const tree = site.components().find((each) => each.id === card.id)?.tree;
+      return tree ? [...componentIdsIn(tree)] : [];
+    })
+    .toEqual([badge.id]);
+  await page.screenshot({
+    path: test.info().outputPath("components-nesting-canvas.png"),
+  });
 });

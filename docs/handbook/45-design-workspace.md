@@ -1408,8 +1408,8 @@ version keeps the screenshots of changes whose fingerprint is the same and drops
 **Publish** calls each part's own publish: `components.publish`, the site styles' `publish` and
 `pages.publish` (which replaces a scheduled publish, as the editor's does). It publishes
 components first, so the pages showing them go live with their new look. A component goes live
-with the draft variants the pages publishing with it show (`partsShownOn`), as the editor's
-Publish sends them with a page. A change with nothing left to publish is skipped, and one that's
+with the draft variants the pages and components publishing with it show (`variantsShownIn`),
+as the editor's Publish sends them with a page. A change with nothing left to publish is skipped, and one that's
 refused is listed while the rest go live. A draft that moved after the board's version goes live
 as it is now, and the audit entry lists it as `moved`. A publish without a board is kept as a
 board with `review` false.

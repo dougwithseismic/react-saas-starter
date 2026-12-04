@@ -57,7 +57,10 @@ export const componentVersionOptions = (id: string, versionId: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-/** The saved component, in its own query and in the list (keeping where it's used). */
+/**
+ * The saved component, in its own query and in the list (keeping where
+ * it's used, and the components it's inside, as of the list's last read).
+ */
 export function keepComponent(queryClient: QueryClient, saved: SiteComponent) {
   queryClient.setQueryData(componentOptions(saved.id).queryKey, saved);
   queryClient.setQueryData<ComponentList>(componentsKey, (list) => {
@@ -67,12 +70,17 @@ export function keepComponent(queryClient: QueryClient, saved: SiteComponent) {
       components: found
         ? list.components.map((each) =>
             each.id === saved.id
-              ? { ...saved, usage: each.usage, elsewhere: each.elsewhere }
+              ? {
+                  ...saved,
+                  usage: each.usage,
+                  elsewhere: each.elsewhere,
+                  inside: each.inside,
+                }
               : each,
           )
         : [
             ...list.components,
-            { ...saved, usage: [], elsewhere: nothingElsewhere },
+            { ...saved, usage: [], elsewhere: nothingElsewhere, inside: [] },
           ].sort((a, b) => a.name.localeCompare(b.name)),
     };
   });

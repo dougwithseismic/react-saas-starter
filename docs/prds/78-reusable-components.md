@@ -466,3 +466,37 @@ or template point. `/about`'s sample cards render as before (components made bef
 layer, so the live HTML carries no state-group class), and `/api/admin/components` is 401 signed
 out. In the lead's gate the full e2e had 8 failures at a load average near 90; all 8 passed when
 re-run.
+
+### Part B2: components inside components (2026-12-03)
+
+See [Site editor](../handbook/23-site-editor.md) ("Components inside components").
+
+- **Nesting.** A component's main can hold other components' instances: a button inside a
+  card, a card inside a section. The main itself can't be an instance. On the component's own
+  canvas Insert → Components, paste, Swap and the instance panel work as on a page; Edit
+  component on an instance inside opens that component.
+- **Cycles refused.** A component can't hold itself, or one that holds it through any chain,
+  and chains go five deep at most. Both drafts and published copies count, so letting go of
+  an instance in a draft while the live copy still holds it doesn't open a loop. The server
+  checks every create, save and restore under an advisory lock taken after the row locks;
+  the editor leaves what would loop out of Insert and Swap (and says how many), undoes a drag
+  or paste that would, and pastes such an instance as its plain layers. A variant can't swap
+  which component a layer inside is (overrides and prop values to `component` are refused),
+  and an instance inside offers only Visible as a prop.
+- **Visitors and publishing.** Live pages get nested instances expanded all the way down,
+  each layer's id built from the outer instance's. Expansion stops at five deep and 5,000
+  layers, and skips a component met again inside itself, so stray data can't loop. A page's
+  publish counts the components inside its components as on it, and readies the draft
+  variants any of their instances show; its ask lists them. Ship readies them the same way, and
+  a component's own Publish names the components inside it that aren't published yet or have
+  unpublished changes.
+- **Usage and delete.** Each component lists the components it's inside, with how many
+  instances and whether their published copy holds it, in the usage view, Used on, Publish and
+  the delete confirm. Detach all and delete turns its instances inside other components into
+  plain layers, in their drafts and published copies, so live pages look the same.
+- **No migration, no template point.** It all lives in the existing jsonb.
+- **Tests.** Unit: main as instance, nested expansion and its guards, the layer cap, the
+  refused `component` override, an instance's props, what holds what and `nestingIssue`. Integration
+  (`component-nesting.test.ts`): cycles, published edges and depth refused, nested live render
+  and delete inside a holder. E2E: the nested card live and on the canvas, Insert on the card's
+  canvas, and a badge placed inside it.

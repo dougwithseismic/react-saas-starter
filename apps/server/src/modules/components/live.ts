@@ -12,10 +12,13 @@
 import {
   type ComponentData,
   componentIdsIn,
+  componentLimits,
   expandInstances,
-  instancesByVariant,
+  type NamedComponent,
   type PageContent,
   readyVariants,
+  variantsShownIn,
+  withNested,
 } from "@repo/contracts";
 import type { Pages } from "../pages/service.js";
 import type { Components, LiveComponents } from "./service.js";
@@ -74,6 +77,44 @@ export function componentIdsInTrees(value: unknown): Set<string> {
   return ids;
 }
 
+/** `ids` and the components inside them in `components`, through any chain. */
+const andInside = (
+  ids: Iterable<string>,
+  components: ReadonlyMap<string, ComponentData>,
+) =>
+  withNested(ids, (id) => {
+    const data = components.get(id);
+    return data && componentIdsIn(data.tree);
+  });
+
+/**
+ * The drafts of `ids` and of the components inside them, a level at a time,
+ * `componentLimits.depth` levels deep (part B2): `drafts`, and `ids`, every
+ * one met, with any deleted and never published.
+ */
+export async function nestedDrafts(
+  ids: Iterable<string>,
+  fetch: (ids: string[]) => Promise<Map<string, NamedComponent>>,
+) {
+  const all = new Set(ids);
+  const drafts = new Map<string, NamedComponent>();
+  let wanted = [...all];
+  for (let depth = 1; wanted.length > 0; depth += 1) {
+    const level = await fetch(wanted);
+    wanted = [];
+    for (const [id, data] of level) {
+      drafts.set(id, data);
+      if (depth < componentLimits.depth)
+        for (const each of componentIdsIn(data.tree))
+          if (!all.has(each)) {
+            all.add(each);
+            wanted.push(each);
+          }
+    }
+  }
+  return { ids: all, drafts };
+}
+
 /** Every page tree in `value`, at any depth, with its instances expanded. */
 export const expandTrees = <T>(
   value: T,
@@ -94,7 +135,10 @@ async function liveFor(
   kept?: LiveComponents,
   since?: number,
 ): Promise<LiveComponents> {
-  const need = componentIdsInTrees(value);
+  // The ones inside them too (part B2), as far as the kept copies know.
+  const need = kept
+    ? andInside(componentIdsInTrees(value), kept)
+    : componentIdsInTrees(value);
   if (kept && since === undefined && [...need].every((id) => kept.has(id)))
     return kept;
   return components.live(undefined, need, since);
@@ -108,7 +152,10 @@ function latest(dates: (string | null | undefined)[]): number | undefined {
   return last;
 }
 
-/** The later of a page's own date and its components' publishes. */
+/**
+ * The later of a page's own date and its components' publishes, those
+ * inside them too.
+ */
 function datedBy(
   updatedAt: string,
   trees: PageContent[],
@@ -116,7 +163,7 @@ function datedBy(
 ): string {
   let latest = updatedAt;
   for (const tree of trees)
-    for (const id of componentIdsIn(tree)) {
+    for (const id of andInside(componentIdsIn(tree), live)) {
       const at = live.get(id)?.publishedAt.toISOString();
       if (at && at > latest) latest = at;
     }
@@ -225,17 +272,20 @@ export async function expandDrafts<T>(
 ): Promise<T> {
   const ids = componentIdsInTrees(value);
   if (ids.size === 0) return value;
-  const shown = new Map<string, Set<string>>();
+  // The drafts of the ones inside them too (part B2), and the variants
+  // each is shown in, on a page or inside another's draft.
+  const { drafts } = await nestedDrafts(ids, (wanted) =>
+    components.drafts(wanted),
+  );
+  const trees: PageContent[] = [];
   mapTrees(value, (tree) => {
-    for (const id of componentIdsIn(tree)) {
-      const variants = shown.get(id) ?? new Set<string>();
-      for (const variant of Object.keys(instancesByVariant(tree, id)))
-        variants.add(variant);
-      shown.set(id, variants);
-    }
+    trees.push(tree);
     return tree;
   });
-  const drafts = await components.drafts(ids);
+  const shown = variantsShownIn([
+    ...trees,
+    ...[...drafts.values()].map((data) => data.tree),
+  ]);
   const ready = new Map(
     [...drafts].map(([id, data]) => [
       id,

@@ -24,6 +24,13 @@ export const componentLimits = {
   note: 200,
   /** Layers in one component's tree, its root included. */
   nodes: 500,
+  /**
+   * Components inside components (part B2), counted down the longest
+   * chain: a component, one inside it, one inside that, and so on.
+   */
+  depth: 5,
+  /** Layers a page's instances turn into, nested ones included. */
+  expanded: 5000,
 } as const;
 
 const pathPart = /^[A-Za-z0-9_-]{1,60}$/;

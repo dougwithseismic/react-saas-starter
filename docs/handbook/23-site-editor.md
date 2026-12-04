@@ -2661,8 +2661,9 @@ the block's own display comes back. `Block` in `kit/ui.tsx` applies both to ever
 `draft` the editor writes and a `published` copy only a publish sets, like a page. Each holds a
 `ComponentData`: `tree` (page content with one layer, the main, at ROOT; `ROOT.custom.width`
 keeps the width it was made at, `componentWidth`), `props` and `variants`. The main can't hold
-the header or footer, a split test, a Locked block, an overlay's spot or another component's
-instance (`componentRefusedBlocks`, checked by `componentTreeIssue`). A page holds an instance
+the header or footer, a split test, a Locked block or an overlay's spot
+(`componentRefusedBlocks`, checked by `componentTreeIssue`), and the main itself can't be an
+instance; layers inside it can (part B2, below). A page holds an instance
 by reference: a `ComponentInstance` block, always a leaf, whose props are `{ component, variant,
 values, overrides }` (`variant` is optional and null means Default; Craft drops a null prop, so
 readers use `variant ?? null`). What an instance shows is built in one order everywhere,
@@ -2852,8 +2853,9 @@ leads the Insert tab and changes height when the list arrives or fails, so the t
 under the pointer, and the browser takes what a drag carries from what's under the press when
 the pointer starts moving. A form's Insert tab has no Components and doesn't wait.
 Copying layers that hold instances also writes a `plain` copy, expanded with the drafts
-(`withPlain`); pasting where the component is unknown, or into a component's canvas, uses it
-(`layersForSite`); a paste into the same main keeps the layers' ids (`remapLayers`).
+(`withPlain`); pasting where the component is unknown, or onto the canvas of a component it
+would hold (`canHold`), uses it (`layersForSite`); a paste into the same main keeps the layers'
+ids (`remapLayers`).
 
 **States, Swap component and usage (PRD 78, part B1).** A component's ROOT `custom.states`
 says how its Hover and Pressed play on a page (`componentStates`): `"whole"` plays every
@@ -2887,6 +2889,46 @@ by variant with counts, marks the page you're on, says Live or Draft only, and n
 whose draft no longer has it but whose live copy does. Show selects the instance on the page
 you're on, or saves and opens the other page at it (`?node=`); from the component's canvas it
 saves the component first.
+
+**Components inside components (PRD 78, part B2).** A main's layers may hold instances of
+other components; the main itself may not be one (`componentTreeIssue`). What holds what is a
+graph over the components' trees, the draft's and the published copy's together (`nestingOf`):
+a component never holds itself or one that holds it through any chain, and no chain goes more
+than `componentLimits.depth` (5) deep (`nestingIssue`, which works the longest chain above and
+below once per component). The server checks it on every create, save and restore of a draft
+(`checkNesting` in `service.ts`), reading the edges with a jsonpath over `site_components` and
+taking `pg_advisory_xact_lock(78, hashtext('component-nesting'))` after the row locks, so two
+saves that would close a cycle between them can't both pass. A save that holds nothing its draft
+or published copy didn't already hold skips the lock and the read: losing edges can't loop. A save also settles the tree's
+instances first (`settleDeleted`: a deleted component's become layers, one with no row is
+refused). `expandInstances` expands instances inside instances, breadth first, each layer's id
+the outer instance's plus `--` plus its own (`inst--in0--title`); one inside its own component,
+deeper than the limit, or past `componentLimits.expanded` (5,000) layers in all is left out,
+so data written some other way never loops. Visitors get it all plain (`live.ts`:
+`liveFor`, `datedBy` and `expandDrafts` read the nested components level by level, the drafts
+through `nestedDrafts`). An
+instance's `component` can't be changed by an override or a prop value (`applyOverrides`
+refuses it), and an instance layer offers only Visible as a prop (`layerSettings`). A page's
+publish with its components (`usedOn`, also used by schedules that pick components) counts
+the ones inside its components as on it, hands back their drafts for the form check, and readies
+the draft variants any of those instances show (`variantsShownIn`); the editor's
+ask lists them too (`withKnownNested`), and Ship's publish counts the trees of the components
+going as it does the pages' (`variantsShown` in `ship/service.ts`). A component's own Publish
+names the components inside it that aren't published yet (left out live until they are) or
+have unpublished changes. Detach all and delete detaches its instances inside the
+components that hold it, in their drafts and published copies, under the same locks
+(`removeWithin`, `inside` in `ComponentDeleted`); the list carries each component's `inside`
+(the components whose draft or published copy hold it, with counts and whether live), shown
+in the usage view, Used on, the delete confirm and the component's Publish. In the editor an
+instance draws inside a `DrawnInside` chain and draws a note instead of itself when it would
+draw inside itself or too deep; only the outermost instance opens on double-click. A
+component's canvas (`components: { within, variant }` on `VariantMode`) has the instance tools:
+Insert → Components leaves out itself and what holds it (`placeIssue`, `holdIssue` over
+`knownNesting`: the cached drafts' instances, plus what each published copy holds from the
+`inside` lists) and says how many it left out (on a variant, it says why none can go), Swap lists only what fits,
+`TreeGuard` and the save refuse an instance that would close a cycle (dragged or pasted), the
+main can't be made a component, and on a variant making, detaching and swapping are refused
+("a variant changes settings only").
 
 **Sample components (PRD 78, part A2).** The site template ships two components, so Insert →
 Components has something to show on a new site and on the read-only demo, and Edit component
@@ -3095,6 +3137,16 @@ then the new one, which looks the same.
   `swap`, `swapsFor`, `show` and `pageId` in `components/tools.ts` and `page-components.tsx`;
   `wholeStates` and `component` in `features/editor/style-state.tsx`; `everyLayer` and the group
   class in `features/site/primitives/style.ts`.
+- Components inside components (PRD 78, part B2): `nestingOf`, `withNested`,
+  `nestingIssue`, `variantsShownIn`, `componentLimits.depth` and `.expanded`, `componentInsideSchema` and the
+  nested `expandInstances` in `packages/contracts/src/components.ts` and
+  `component-instance.ts`; `checkNesting`, `nesting`, `settled`, `usedOn`, `inside` in `list`
+  and `removeWithin` in `apps/server/src/modules/components/service.ts`; `andInside`,
+  `nestedDrafts` and the nested reads in `live.ts`; `usedOn` in `modules/pages/routes.ts` and `schedules.ts`;
+  `knownNesting`, `withKnownNested`, `holdIssue` and `newComponentIssue` in
+  `features/editor/components/known.ts`; `ComponentCanvas`, `placeIssue` and `within` in
+  `page-components.tsx` and `tools.ts`; `DrawnInside` in `features/site/component-instance.tsx`;
+  `canHold` in `features/editor/layer-actions.tsx`.
 - Sample components (PRD 78, part A2): `sampleComponentIds` in `packages/contracts/src/sample-data.ts`;
   `packages/contracts/src/site-template/components.ts` (`templateComponents`,
   `withSampleComponents`, `withEachSampleSet`, `featureCardIcons`); `instances` on `BlockSpec` and `PresetOptions` in
@@ -3864,6 +3916,17 @@ pnpm --filter @repo/server site:reset
   component's words changing colour when its padding is hovered on the live page, the usage
   view's rows, filter and Show, a swap keeping the value and the variant by name with Undo, and
   the canvas's Hover switch previewing every layer.
+- Components inside components (PRD 78, part B2): in `apps/server/tests/unit/components.test.ts`,
+  a main that's an instance refused and an instance inside allowed, nested expansion's ids, a
+  cycle and a chain past the limit left out, the layer cap, a `component` override refused, an
+  instance layer offering only Visible, holders and nested sets, and `nestingIssue`'s messages;
+  `tests/integration/component-nesting.test.ts` (made and listed inside, itself, a holder and a
+  main instance refused, a published copy's edge counting, five deep and no more, a variant's
+  swap ignored, a page published with only the outer component, the nested one drawn once
+  published, and delete detaching it inside the holder's draft and published copy with the live
+  page unchanged); in `apps/web/tests/e2e/components.spec.ts`, the nested card on the live page
+  and the page's canvas, the card's own Insert leaving out itself and its holder, and a badge
+  placed inside it.
 - Sample components (PRD 78, part A2): `apps/server/tests/unit/sample-components.test.ts` (the
   definitions valid and published whole under sample ids, the about page's cards their
   instances, the expanded page the plain preset's layers, a deleted one's instances drawn as

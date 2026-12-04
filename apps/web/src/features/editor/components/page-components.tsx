@@ -17,12 +17,12 @@ import {
   componentTreeIssue,
   freeName,
   instanceLayers,
-  instancesByVariant,
   newInstanceProps,
   type PageContent,
   type SiteComponent,
   swapInstance,
   tidyComponent,
+  variantsShownIn,
 } from "@repo/contracts";
 import {
   Button,
@@ -65,7 +65,14 @@ import {
 } from "../layer-ops";
 import { patchEditorSearch } from "../search";
 import { shortcutText } from "../shortcuts";
-import { type KnownComponent, knownComponent, mainBlockOf } from "./known";
+import {
+  holdIssue,
+  type KnownComponent,
+  knownComponent,
+  mainBlockOf,
+  newComponentIssue,
+  withKnownNested,
+} from "./known";
 import {
   componentsKey,
   componentsOptions,
@@ -98,6 +105,13 @@ function drawnWidth(dom: HTMLElement | null) {
 
 type Naming = { ids: string[]; suggested: string };
 
+/**
+ * A component's own canvas (part B2): the component, and the variant shown
+ * by name (null on Default). What would hold it can't go here, and a
+ * variant changes settings only.
+ */
+export type ComponentCanvas = { within: string; variant: string | null };
+
 const isInstance = (node: Node | undefined) =>
   node?.data.name === componentInstanceBlock;
 
@@ -106,6 +120,7 @@ export function useComponentsFor({
   enabled,
   save,
   layers,
+  canvas,
 }: {
   /** The page being edited. */
   pageId: string;
@@ -114,6 +129,8 @@ export function useComponentsFor({
   /** Saves the page's draft, before its component opens. */
   save: () => Promise<void>;
   layers: LayerTools;
+  /** On a component's own canvas, which (part B2). */
+  canvas?: ComponentCanvas;
 }) {
   // The store's own actions and query: the same object every render.
   const { store } = useEditor();
@@ -127,8 +144,16 @@ export function useComponentsFor({
   // The components made here, by id, with their names: one whose last
   // instance goes (an undo past its create) offers to delete it.
   const made = useRef(new Map<string, string>());
-  const latest = useRef({ pageId, enabled, save, layers, insert, navigate });
-  latest.current = { pageId, enabled, save, layers, insert, navigate };
+  const latest = useRef({
+    pageId,
+    enabled,
+    save,
+    layers,
+    insert,
+    navigate,
+    canvas,
+  });
+  latest.current = { pageId, enabled, save, layers, insert, navigate, canvas };
 
   const tools = useMemo<PageComponentTools>(() => {
     const nodes = () => query.getNodes();
@@ -141,6 +166,26 @@ export function useComponentsFor({
       tidySelection(tree, query.getEvent("selected").all()).filter(
         (id) => id !== ROOT_NODE,
       );
+
+    /**
+     * On a component's variant, why `what` can't be done there (it changes
+     * settings only), or null.
+     */
+    const onVariant = (what: string) => {
+      const variant = latest.current.canvas?.variant;
+      return variant
+        ? `${variant} is a variant: it changes settings only. ${what} on Default.`
+        : null;
+    };
+
+    const refusedHere = () => onVariant("Add components");
+
+    /** Why an instance of a component can't go on this canvas, or null. */
+    const placeIssue = (componentId: string) => {
+      const within = latest.current.canvas?.within;
+      const issue = within ? holdIssue(within, [componentId]) : null;
+      return refusedHere() ?? (issue && `${issue}.`);
+    };
 
     /** Why a layer can't become a component, or null. */
     const layerIssue = (id: string, content: PageContent): string | null => {
@@ -157,9 +202,14 @@ export function useComponentsFor({
         return `${name(id)} is an instance already. Edit its component to change it, or detach it first (${shortcutText("detach")}).`;
       if (node.data.name === "Item")
         return `${name(id)} stays in its ${name(node.data.parent ?? "")}, so it can't become a component. Make one of the layers inside it.`;
+      const within = latest.current.canvas?.within;
+      if (within && node.data.parent === ROOT_NODE)
+        return `${name(id)} is this component's main, so it can't become another one. Make one of the layers inside it.`;
       const tidy = componentTreeFrom(content, id);
       if (!tidy) return "Select a layer to make it a component.";
-      const issue = componentTreeIssue(tidy);
+      const issue =
+        componentTreeIssue(tidy) ??
+        newComponentIssue(componentIdsIn(tidy), within);
       return issue ? `${issue}, so ${name(id)} can't become one.` : null;
     };
 
@@ -189,11 +239,13 @@ export function useComponentsFor({
       return {
         create:
           latest.current.enabled &&
+          !latest.current.canvas?.variant &&
           ids.length > 0 &&
           instances.length === 0 &&
           ids.every((id) => !isLinked(tree, id)),
         detach:
           latest.current.enabled &&
+          !latest.current.canvas?.variant &&
           ids.length > 0 &&
           instances.length === ids.length &&
           instances.every((id) =>
@@ -212,6 +264,11 @@ export function useComponentsFor({
 
     const create = () => {
       if (!latest.current.enabled) return;
+      const refused = onVariant("Make components");
+      if (refused) {
+        say(refused);
+        return;
+      }
       const ids = selection();
       if (ids.length === 0) {
         say("Select a layer to make it a component.");
@@ -241,6 +298,11 @@ export function useComponentsFor({
 
     const detach = (only?: string) => {
       if (!latest.current.enabled) return;
+      const refused = onVariant("Detach instances");
+      if (refused) {
+        say(refused);
+        return;
+      }
       const all = nodes();
       const ids = only ? [only] : selection();
       if (ids.length === 0 || !ids.every((id) => isInstance(all[id]))) {
@@ -297,8 +359,9 @@ export function useComponentsFor({
           patchEditorSearch(navigate, {
             component: componentId,
             variant: variant ?? undefined,
-            // Back on the page, the instance is selected again.
-            node: instanceId,
+            // Back on the page, the instance is selected again (from a
+            // component's canvas, the page's own stays).
+            ...(latest.current.canvas ? {} : { node: instanceId }),
             comment: undefined,
           }),
         );
@@ -311,16 +374,25 @@ export function useComponentsFor({
       const wide = (component: KnownComponent) =>
         pageLevel.has(mainBlockOf(component) ?? "");
       const from = list.find((each) => each.id === componentId);
+      const within = latest.current.canvas?.within;
       return list
         .filter(
           (each) =>
-            each.id !== componentId && (!from || wide(each) === wide(from)),
+            each.id !== componentId &&
+            (!from || wide(each) === wide(from)) &&
+            // On a component's canvas, not one that holds it (part B2).
+            (!within || !holdIssue(within, [each.id])),
         )
         .sort((a, b) => a.name.localeCompare(b.name));
     };
 
     const swapComponent = (instanceId: string, componentId: string) => {
       if (!latest.current.enabled) return;
+      const refused = onVariant("Swap components");
+      if (refused) {
+        say(refused);
+        return;
+      }
       const all = nodes();
       const node = all[instanceId];
       if (!isInstance(node) || !node) return;
@@ -406,6 +478,11 @@ export function useComponentsFor({
       if (!latest.current.enabled) return;
       const component = knownComponent(componentId);
       if (!component) return;
+      const refused = placeIssue(componentId);
+      if (refused) {
+        say(refused);
+        return;
+      }
       latest.current.insert(
         mainBlockOf(component) ?? "Stack",
         <ComponentInstance {...newInstanceProps(componentId)} />,
@@ -419,6 +496,9 @@ export function useComponentsFor({
       place,
       swap: swapComponent,
       swapsFor,
+      placeIssue,
+      refusedHere,
+      within: () => latest.current.canvas?.within ?? null,
       show,
       pageId,
       can,
@@ -500,8 +580,9 @@ export function useComponentsFor({
           one?.component === componentId ? one.id : undefined,
         );
       },
+      within: canvas?.within,
     }),
-    [components, tools],
+    [components, tools, canvas?.within],
   );
   return {
     tools,
@@ -765,14 +846,23 @@ export function usePublishWithComponents(content: () => PageContent) {
     { scheduling = false }: { scheduling?: boolean } = {},
   ): Promise<T | undefined> => {
     const tree = content();
-    const waiting = [...componentIdsIn(tree)].flatMap((id): Waiting[] => {
+    // The page's components and those inside them (part B2), each with the
+    // variants shown of it, on the page or by an instance inside another.
+    const ids = withKnownNested(componentIdsIn(tree));
+    const shown = variantsShownIn([
+      tree,
+      ...[...ids].flatMap((id) => {
+        const inner = knownComponent(id)?.tree;
+        return inner ? [inner] : [];
+      }),
+    ]);
+    const waiting = [...ids].flatMap((id): Waiting[] => {
       const component = knownComponent(id);
       if (!component) return [];
-      const variants = Object.keys(instancesByVariant(tree, id)).flatMap(
-        (variantId) =>
-          component.variants
-            .filter((each) => each.id === variantId && each.draft)
-            .map((each) => each.name),
+      const variants = [...(shown.get(id) ?? [])].flatMap((variantId) =>
+        component.variants
+          .filter((each) => each.id === variantId && each.draft)
+          .map((each) => each.name),
       );
       if (!component.hasUnpublishedChanges && variants.length === 0) return [];
       return [
