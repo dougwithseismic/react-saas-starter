@@ -462,28 +462,24 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
 - [~] PRD 102 part E — events on show: `/features/events`, recurring events, sample events and an
   events clip (see the PRD 102 row)
 - [ ] PRD 118 — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
-  with an embedded stream, live chat and Q&A (C, waiting on the user's yes); real time from our
-  own server, no third-party chat
-- [ ] PRD 119 — Switch from Circle and Skool: member imports with a dry run and spaces mapping,
-  sign-in links, a free bridge period for paying Skool members (A); Circle posts (B)
-- [ ] PRD 100 part D — imports finished: old addresses redirect, images copied, authors and tags
-  mapped, Ghost pages and Substack threads (see the PRD 100 row)
+  with an embedded stream, live chat and Q&A (C, a go from the user 2026-12-04); real time from
+  our own server, no third-party chat
 - [ ] PRD 124 — Questions before joining with approval, and profile fields owners choose
 - [ ] PRD 120 — Polls in community posts and newsletter posts, one-click voting from emails
 - [ ] PRD 121 — Gift a membership: a prepaid term bought once, sent on a date, redeemed by link
-- [ ] PRD 122 — Podcasts: episodes as posts with audio, public and private per-member feeds,
-  Substack podcast import
+- [ ] PRD 122 — Podcasts: episodes as posts with audio, public and private per-member feeds
 - [ ] PRD 123 — Automations: triggers, waits, emails, tags and access, starter automations for
   welcome per plan, win-back and unfinished courses
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
-- **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A → 118 B → 118 C (if the user
-  says yes).
+- **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A → 118 B → 118 C.
 - **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A → 120 A.
 - **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C.
-- **Next lane to free up**: 119 A → 100 D → 122 A → 121 A → 123 A → 119 B.
-- Shared files: the community module (118, 124 and 102 E), the newsletter module (100 D, 120,
-  122), billing (121 reads prepaid terms; 119 A's bridge period), and the add-only lists.
+- **Next lane to free up**: 122 A → 121 A → 123 A.
+- Parked by the user on 2026-12-04 ("more to upkeep"): PRD 119 (Circle and Skool imports) and
+  PRD 100 part D (imports finished). Both are in the parking lot.
+- Shared files: the community module (118, 124 and 102 E), the newsletter module (120, 122),
+  billing (121 reads prepaid terms), and the add-only lists.
 
 ## UX
 
@@ -514,6 +510,8 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - [x] (LIVE 2026-12-03 73f88d95, #168, no migration: /about's server HTML now reads 20 %, 14, 12 and 1,500; a fresh load measured the figure at 1655px, off screen, at mount and counted it up from 0 when scrolled to; a figure on screen at load keeps its number) UX: figures that count up (`CountUp` in the site kit) render 0 in the server HTML until they scroll into view, so crawlers, link previews and readers without JavaScript see /about's "Counted in the code" as 0%, 0, 0, 0. Render the real figure on the server, and count up from zero after hydration only for a figure still off screen (found 2026-12-03 verifying PRD 78 part A2)
 
 ## Parking lot
+
+- PRD 119 (switch from Circle and Skool) and PRD 100 part D (imports finished): parked by the user on 2026-12-04, "i dont really care so much about importing from other platforms right now because its more to upkeep".
 
 - PRD 76 — CMS collections: parked 2026-11-29 by the user ("cms collections i dont know if i
   really give a shit about it because we're building properly like... developers"). Content

@@ -50,7 +50,8 @@ one-to-one messages with an inbox, chat spaces, and (part C) a live room on an e
   agent tools that read a member's own messages only.
 - **Part B: chat spaces.** A chat kind of space with live messages, threads, reactions,
   mentions, slow mode, held first messages, and the space's access rule.
-- **Part C: the live room** (waiting on the user's yes, asked 2026-12-04). An embedded stream
+- **Part C: the live room** (the user said go on 2026-12-04: "lets deliver everything thats
+  planned"). An embedded stream
   (YouTube, Vimeo or a Zoom webinar's watch link) on the event page, the live chat and Q&A,
   attendance, and the transcript into the replay. No video is hosted by us.
 

@@ -213,7 +213,7 @@ of the site is measured.
   - Paid subscribers move via Stripe (the creator's own account), keeping their price.
   - Translated posts (PRD 54).
   - Recommendations: other newsletters a creator vouches for.
-- **Part D: imports finished** (the user's call, 2026-12-04, to make the core product better).
+- **Part D: imports finished** (parked 2026-12-04: the user doesn't want more import upkeep now).
   Old addresses redirect (Substack's `/p/<slug>`, Ghost's and beehiiv's post paths) to the
   imported posts; images are copied into the media library instead of hot-linked; authors and
   tags are mapped; Markdown keeps list numbers; Ghost's pages and Substack's threads come across

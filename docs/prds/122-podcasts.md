@@ -9,8 +9,8 @@ The user's call (2026-12-04):
 > things that we're missing there. Especially when we've got our competitor pages, we should
 > start working on how we make our core product better
 
-Substack, Patreon and Kajabi host podcasts with a private feed per paying member. Our Substack
-import skips podcast episodes because there's nowhere to put them.
+Substack, Patreon and Kajabi host podcasts with a private feed per paying member. We can't host
+one.
 
 ## Locked decisions
 
@@ -18,7 +18,6 @@ import skips podcast episodes because there's nowhere to put them.
   archive, the paywall and the email for free.
 - A public feed carries free episodes with the tags Apple Podcasts and Spotify read; each paying
   member gets a private feed address, signed like the events calendar feed, that they can reset.
-- The Substack import brings podcast episodes once this ships.
 
 ## Acceptance criteria
 
@@ -30,8 +29,9 @@ import skips podcast episodes because there's nowhere to put them.
 
 ## Parts
 
-- **Part A**: episodes, the player, public and private feeds, and Substack podcast import.
+- **Part A**: episodes, the player, and the public and private feeds. (Importing episodes from
+  Substack is parked with the other imports, the user's call 2026-12-04.)
 
 ## Tasks
 
-- Read PRD 100 (posts, paywall, imports), the media library and the events signed feed.
+- Read PRD 100 (posts, paywall), the media library and the events signed feed.

@@ -1,5 +1,7 @@
 # PRD 119: Switch from Circle and Skool in an afternoon
 
+**Parked (2026-12-04).** The user: "i dont really care so much about importing from other platforms right now because its more to upkeep know. but lets deliver everything thats planned". Kept for later; not in the queue.
+
 ## Goal
 
 The user's call (2026-12-04):
