@@ -59,3 +59,18 @@ one.
   audio; the demo login (read-only) gets no private feed; feeds answer 404 until the newsletter's
   post page is published. No `/features` page or demo recipe (the PRD asks for neither).
 - Parked: importing episodes from Substack (the user's call, 2026-12-04).
+
+### Part A in production (2026-12-04)
+
+- Merged as 8253650e (#223); server and web deployed 22:25Z. Production has 127 migrations
+  (`0126_podcasts`, renumbered at merge after PRD 124's 0125), the `newsletter_podcast` and
+  `newsletter_podcast_feeds` tables and `newsletter_posts.episode`. No episodes yet.
+- `/newsletter/podcast.xml` answers 200 as `application/rss+xml` with the show's channel (no items
+  until an episode is published); `/api/newsletter/podcast` gives the feed address;
+  `/api/admin/newsletter/podcast` answers 401 signed out; `/docs/the-newsletter` covers podcasts.
+- Fixed after the lead's review, before merge: M4V exports sniff as video before the M4A check,
+  podcast audio and artwork carry the media library's cross-origin resource policy, artwork is
+  re-sniffed and decoded under the media pixel limit in the image queue (a failure is retried
+  after 10 minutes), the first private feed address is the same for two tabs at once, and free
+  audio caches for 5 minutes.
+
