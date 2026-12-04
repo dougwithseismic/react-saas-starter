@@ -180,7 +180,7 @@ export function createAuth(
       // Sign-up sends the email only when it can be delivered. Better Auth
       // sends it after the account is committed and logs a failure, so a
       // failing provider never fails sign-up.
-      sendOnSignUp: emailConfigured(env, "verifyEmail"),
+      sendOnSignUp: emailConfigured(env),
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) =>
         sendEmail({

@@ -234,7 +234,7 @@ export function createSetup(db: Database, env: SetupEnv) {
       const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
       const checkoutMissing = missingStoreCheckoutSettings(env);
       const checkoutOn = checkoutMissing.length === 0;
-      const emailOn = emailConfigured(env, "order");
+      const emailOn = emailConfigured(env);
       add({
         id: "store-checkout",
         group: "Payments",

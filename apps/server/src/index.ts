@@ -29,6 +29,7 @@ import {
   createEmailSender,
   createTemplateEmail,
   emailConfigured,
+  emailSetupHint,
   missingEmailSettings,
 } from "./modules/auth/email.js";
 import { createAutomations } from "./modules/automations/service.js";
@@ -195,7 +196,7 @@ const billing = createBilling(db, env, {
       appOrigin: env.APP_ORIGIN,
       events,
       sendEmail: createEmailSender(env),
-      emailReady: emailConfigured(env, "order"),
+      emailReady: emailConfigured(env),
       experiments,
       logger,
       onPaid: appEvents.orderPaid,
@@ -452,7 +453,7 @@ const stockAlerts = createStockAlerts(db, {
   products: createStore(db),
   appOrigin: env.APP_ORIGIN,
   sendEmail: createEmailSender(env),
-  emailReady: emailConfigured(env, "order"),
+  emailReady: emailConfigured(env),
   logger,
 });
 async function sweepStockAlerts() {
@@ -719,7 +720,7 @@ newsletterTicks.unref();
 // Without account email set up it does nothing.
 const courseMail = createCourseMail(db, {
   send: createEmailSender(env),
-  ready: emailConfigured(env, "course"),
+  ready: emailConfigured(env),
   appOrigin: env.APP_ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
   logger,
@@ -781,7 +782,8 @@ communityMailTicks.unref();
 // restart cut short, every minute. Each is held by one worker at a time.
 const courseImports = createCourseImports(db, {
   auth,
-  invitesReady: emailConfigured(env, "course"),
+  invitesReady: emailConfigured(env),
+  emailSetup: emailSetupHint(env),
   appOrigin: env.APP_ORIGIN,
   siteName: () =>
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),

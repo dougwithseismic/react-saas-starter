@@ -553,6 +553,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       download: true,
       enquiry: true,
       paywallLink: true,
+      settings: [],
     });
     const detail = await ok(
       await call(

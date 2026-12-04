@@ -190,7 +190,7 @@ export function createAudience(
 
   /** Sends one email; never throws. Without email set up, logs in development. */
   async function deliver(message: TransactionalEmail) {
-    if (!emailConfigured(env, message.kind)) {
+    if (!emailConfigured(env)) {
       if (env.NODE_ENV === "development")
         logger.info(
           { kind: message.kind, url: message.url },
@@ -568,7 +568,7 @@ export function createAudience(
         .where(eq(subscribers.id, input.subscriberId))
         .limit(1);
       if (row?.status !== "confirmed") return false;
-      if (!emailConfigured(env, "paywallLink")) {
+      if (!emailConfigured(env)) {
         if (!warnedOpenLink)
           logger.warn(
             { missing: missingEmailSettings(env) },
@@ -905,10 +905,11 @@ export function createAudience(
         })),
         sources: sources.map((row) => row.source),
         email: {
-          confirmation: emailConfigured(env, "confirmSubscription"),
-          download: emailConfigured(env, "download"),
-          enquiry: emailConfigured(env, "enquiry"),
-          paywallLink: emailConfigured(env, "paywallLink"),
+          confirmation: emailConfigured(env),
+          download: emailConfigured(env),
+          enquiry: emailConfigured(env),
+          paywallLink: emailConfigured(env),
+          settings: missingEmailSettings(env),
         },
       };
     },

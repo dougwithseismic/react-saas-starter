@@ -61,7 +61,7 @@ export function createNotifier(
   sendEmail: SendEmail,
   logger: NotifyLogger,
 ) {
-  const configured = emailConfigured(env, "affiliate");
+  const configured = emailConfigured(env);
   async function send(message: Omit<TransactionalEmail, "kind">) {
     if (!configured) {
       if (env.NODE_ENV === "development")

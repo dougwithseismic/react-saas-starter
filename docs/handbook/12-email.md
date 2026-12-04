@@ -123,12 +123,12 @@ Who calls it:
   `emailVerification.sendVerificationEmail` (`verifyEmail`) and the `magicLink` plugin's
   `sendMagicLink` (`magicLink`). The magic link's `url` is
   `${BETTER_AUTH_URL}/api/auth/magic-link/verify?token=...`, valid once for 5 minutes.
-- Sign-up sends `verifyEmail` itself (`sendOnSignUp`) only while `emailConfigured(env,
-  "verifyEmail")` is true. Better Auth sends it after the account is committed and logs a
+- Sign-up sends `verifyEmail` itself (`sendOnSignUp`) only while `emailConfigured(env)` is
+  true. Better Auth sends it after the account is committed and logs a
   failure, so sign-up never fails on email.
-- `emailConfigured(env, kind)` says whether email can be sent: a provider and `EMAIL_FROM` are
-  set. Every kind's template is in code, so they're ready together; the kind says which one a
-  caller means. `GET /api/auth-methods` uses it to tell the sign-in page whether magic links,
+- `emailConfigured(env)` says whether email can be sent: a provider (Resend or SES) and
+  `EMAIL_FROM` are set. Every kind has its template, so they're ready together.
+  `GET /api/auth-methods` uses it to tell the sign-in page whether magic links,
   verification and password reset work.
 - `createOrganizationPlugin` (`modules/organizations/plugin.ts`) gets the same sender and sets
   `sendInvitationEmail` only while email is set up. Otherwise invitations are created without
@@ -143,8 +143,10 @@ message but sends nothing. Verification and email change requests return 503 wit
 delivery is not configured. Contact your administrator." Other features say so where they're
 used, for example a course import's "Email isn't set up on the server, so no invitations can
 go.", and automations and comment mentions record "Email isn't set up on this server: add
-RESEND_API_KEY and EMAIL_FROM to send it" (naming whatever is missing, from
-`emailSetupHint`). At start-up `apps/server/src/index.ts` calls
+RESEND_API_KEY and EMAIL_FROM to send it" (naming whatever is missing for the provider
+chosen, from `emailSetupHint`, so SES's keys and region when `EMAIL_PROVIDER=ses`). The store's
+order emails and course invitations say the same, and Admin → Audience lists the settings
+(`email.settings` in its overview). At start-up `apps/server/src/index.ts` calls
 `missingEmailSettings(env)` and, if anything is missing, logs a warning naming it: "Email isn't
 set up: account emails (password resets, verification, invitations, orders and the rest) won't
 send". Admin → Status's email check names the missing settings too (see [Status page](status)).

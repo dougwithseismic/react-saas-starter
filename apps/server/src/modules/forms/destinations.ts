@@ -472,7 +472,7 @@ export function createDestinations(
     const mergeAddress = (address: string) => fillFormAddress(address, context);
     switch (config.kind) {
       case "email": {
-        if (!emailConfigured(env, "formNotification"))
+        if (!emailConfigured(env))
           return skipped(`Email isn't set up: add ${emailSetupHint(env)}`);
         const recipients = [
           ...new Set([
@@ -523,7 +523,7 @@ export function createDestinations(
       case "reply": {
         const to = test ? actorEmail : submission.email;
         if (!to) return skipped("The answer has no email address");
-        if (!emailConfigured(env, "formReply"))
+        if (!emailConfigured(env))
           return skipped(
             `Email isn't set up: add ${emailSetupHint(env)} to send auto-replies`,
           );
@@ -595,7 +595,7 @@ export function createDestinations(
         if (field?.type !== "checkbox")
           return skipped("The consent box isn't on the form any more");
         if (test)
-          return emailConfigured(env, "confirmSubscription")
+          return emailConfigured(env)
             ? sent
             : skipped(
                 `Ticked boxes are saved, but email isn't set up to confirm them: add ${emailSetupHint(env)}`,
@@ -622,9 +622,7 @@ export function createDestinations(
         if (test) {
           if (!(await downloadNamed(config.slug)))
             return skipped(downloadGone(config.slug));
-          return emailConfigured(env, "download")
-            ? sent
-            : skipped(downloadEmailUnset());
+          return emailConfigured(env) ? sent : skipped(downloadEmailUnset());
         }
         if (!submission.email)
           return skipped("The answer has no email address");
@@ -636,7 +634,7 @@ export function createDestinations(
         });
         if (result === "missing") return skipped(downloadGone(config.slug));
         if (result === "unsent")
-          return emailConfigured(env, "download")
+          return emailConfigured(env)
             ? failed("The download email didn't go")
             : skipped(downloadEmailUnset());
         return sent;
@@ -644,9 +642,7 @@ export function createDestinations(
       case "stock": {
         // A test says whether the email would go, without saving anyone.
         if (test)
-          return emailConfigured(env, "order")
-            ? sent
-            : skipped(stockEmailUnset());
+          return emailConfigured(env) ? sent : skipped(stockEmailUnset());
         if (!submission.email)
           return skipped("The answer has no email address");
         const saved = await stockAlerts.save({
@@ -923,11 +919,11 @@ export function createDestinations(
         destinations: rows.map(dto),
         webhooks: hooks,
         setup: {
-          email: emailConfigured(env, "formNotification"),
-          reply: emailConfigured(env, "formReply"),
-          newsletter: emailConfigured(env, "confirmSubscription"),
-          download: emailConfigured(env, "download"),
-          stock: emailConfigured(env, "order"),
+          email: emailConfigured(env),
+          reply: emailConfigured(env),
+          newsletter: emailConfigured(env),
+          download: emailConfigured(env),
+          stock: emailConfigured(env),
           alertsChannel: Boolean(channel),
         },
       };

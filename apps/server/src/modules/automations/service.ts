@@ -201,7 +201,7 @@ export function createAutomations(
     return row?.name.trim() || env.APP_NAME;
   }
   const emailReady = () =>
-    emailConfigured(env, "notice")
+    emailConfigured(env)
       ? null
       : `Email isn't set up on this server: add ${emailSetupHint(env)} to send it`;
   const link = (path: string) => new URL(path, origin).toString();

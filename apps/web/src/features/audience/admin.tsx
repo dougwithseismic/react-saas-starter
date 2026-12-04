@@ -121,9 +121,20 @@ function EmailWarning({ email }: { email: AudienceOverview["email"] }) {
         ))}
       </ul>
       <p className="mt-1">
-        Set <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> on the
-        server. In development the links are written to the server log instead,
-        so you can still test every flow.
+        {email.settings.length > 0 && (
+          <>
+            Set{" "}
+            {email.settings.map((name, index) => (
+              <span key={name}>
+                {index > 0 && " and "}
+                <code>{name}</code>
+              </span>
+            ))}{" "}
+            on the server.{" "}
+          </>
+        )}
+        In development the links are written to the server log instead, so you
+        can still test every flow.
       </p>
     </Alert>
   );

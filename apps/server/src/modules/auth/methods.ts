@@ -42,12 +42,12 @@ export function pwnedPasswordCheck(env: Environment) {
 
 export function authMethods(env: Environment): AuthMethods {
   return {
-    magicLink: emailConfigured(env, "magicLink"),
+    magicLink: emailConfigured(env),
     passkey: true,
     twoFactor: true,
     social: configuredSocialProviders(env),
-    emailVerification: emailConfigured(env, "verifyEmail"),
-    passwordReset: emailConfigured(env, "resetPassword"),
+    emailVerification: emailConfigured(env),
+    passwordReset: emailConfigured(env),
   };
 }
 

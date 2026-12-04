@@ -420,7 +420,7 @@ test("course emails send once email is set up, and stay optional", async () => {
   };
   const transport = fakeTransport();
   // Unset: not configured and refused.
-  assert.equal(emailConfigured(bare, "course"), false);
+  assert.equal(emailConfigured(bare), false);
   await assert.rejects(
     createEmailSender(bare, transport)(message),
     /not configured/,
@@ -430,7 +430,7 @@ test("course emails send once email is set up, and stay optional", async () => {
     RESEND_API_KEY: "re_test_key",
     EMAIL_FROM: "hello@mail.example.test",
   };
-  assert.equal(emailConfigured(configured, "course"), true);
+  assert.equal(emailConfigured(configured), true);
   assert.deepEqual(missingEmailSettings(configured), []);
   await createEmailSender(configured, transport)(message);
   const [email] = transport.sent();

@@ -173,7 +173,7 @@ export function createOrganizationPlugin(
       },
     },
     requireEmailVerificationOnInvitation: true,
-    sendInvitationEmail: emailConfigured(env, "invitation")
+    sendInvitationEmail: emailConfigured(env)
       ? async (data) =>
           sendEmail({
             kind: "invitation",

@@ -2,6 +2,11 @@
 
 ## 2026-12-04
 
+### Email setup hints name your provider's settings · Fixed
+- With Amazon SES chosen, the messages that say email isn't set up (Admin → Audience, store
+  order emails, course invitations) now name SES's settings instead of Resend's.
+- Try it: Admin → Audience on a server without email set up.
+
 ### Your own React blocks in the page editor (PRD 105, part C2) · New
 - Write a block in code: a React component and a zod schema of its props. It appears in the
   page editor's **Insert** tab under **Your blocks**, with a Style panel made from the schema:

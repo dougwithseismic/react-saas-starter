@@ -43,8 +43,8 @@ test("with Resend's key, its webhook secret and EMAIL_FROM, every kind sends wit
   assert.deepEqual(missingEmailSettings(env), []);
   const transport = fakeTransport();
   const send = createEmailSender(env, transport);
+  assert.equal(emailConfigured(env), true);
   for (const kind of emailKinds) {
-    assert.equal(emailConfigured(env, kind), true, kind);
     await send({
       kind,
       email: "sam@example.com",
@@ -134,8 +134,7 @@ test("reply-to, one-click unsubscribe and the caller's key go with the email", a
 });
 
 test("with no provider, every feature says email isn't set up and nothing throws until a send", async () => {
-  for (const kind of emailKinds)
-    assert.equal(emailConfigured(bare, kind), false);
+  assert.equal(emailConfigured(bare), false);
   assert.deepEqual(missingEmailSettings(bare), [
     "RESEND_API_KEY",
     "EMAIL_FROM",
@@ -147,20 +146,20 @@ test("with no provider, every feature says email isn't set up and nothing throws
   );
   // A key without a from address isn't enough, and the other way round.
   const keyOnly = readEnvironment({ ...base, RESEND_API_KEY: "re_test_key" });
-  assert.equal(emailConfigured(keyOnly, "verifyEmail"), false);
+  assert.equal(emailConfigured(keyOnly), false);
   assert.deepEqual(missingEmailSettings(keyOnly), ["EMAIL_FROM"]);
   const fromOnly = readEnvironment({
     ...base,
     EMAIL_FROM: "hello@mail.acme.test",
   });
-  assert.equal(emailConfigured(fromOnly, "verifyEmail"), false);
+  assert.equal(emailConfigured(fromOnly), false);
   // The newsletter's development log isn't a provider for account mail.
   const logged = readEnvironment({
     ...base,
     NEWSLETTER_PROVIDER: "log",
     EMAIL_FROM: "hello@mail.acme.test",
   });
-  assert.equal(emailConfigured(logged, "magicLink"), false);
+  assert.equal(emailConfigured(logged), false);
   // With Resend's key too, the old log setting is what's in the way: say so.
   const loggedWithKey = readEnvironment({
     ...base,
@@ -168,7 +167,7 @@ test("with no provider, every feature says email isn't set up and nothing throws
     RESEND_API_KEY: "re_test_key",
     EMAIL_FROM: "hello@mail.acme.test",
   });
-  assert.equal(emailConfigured(loggedWithKey, "magicLink"), false);
+  assert.equal(emailConfigured(loggedWithKey), false);
   assert.deepEqual(missingEmailSettings(loggedWithKey), ["EMAIL_PROVIDER"]);
 });
 
@@ -294,7 +293,7 @@ test("EMAIL_PROVIDER=ses sends account mail through SES, tagged with its stream"
     EMAIL_FROM: "hello@mail.acme.test",
   });
   assert.equal(providerFromEnv(ses, () => {}).kind, "ses");
-  assert.equal(emailConfigured(ses, "order"), true);
+  assert.equal(emailConfigured(ses), true);
   assert.deepEqual(
     missingEmailSettings({ ...ses, AWS_SES_REGION: undefined }),
     ["AWS_SES_REGION"],
