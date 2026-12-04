@@ -27,6 +27,7 @@ import {
   emailConfigured,
   type SendEmail,
 } from "../auth/email.js";
+import { createClaims } from "./claims.js";
 import { missingBillingSettings, planPrices, usagePrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
 import type { PlanGrant } from "./plan-grants.js";
@@ -123,6 +124,10 @@ export function createBilling(
     billingUrl,
   });
   const usagePriceIds = usagePrices(env);
+  // Subscriptions that already bill in this Stripe account, moved from a
+  // newsletter platform (PRD 100, part C3), linked to their person's
+  // workspace through the webhook.
+  const claims = createClaims(db, { gateway, prices, logger });
 
   // A site page, back from a paywall's checkout (PRD 94).
   const backTo = (path: string, outcome: string) =>
@@ -316,6 +321,17 @@ export function createBilling(
       });
   }
 
+  // A subscription the person already pays for, moving to this workspace
+  // (PRD 100, part C3): checkout waits for its webhook rather than bill a
+  // second one.
+  async function refuseMoving(organizationId: string, name: string) {
+    if (await claims.moving(organizationId))
+      throw new HTTPException(409, {
+        message: `A subscription you already pay for is moving to ${name}. It shows here in a minute: reload then, rather than paying twice.`,
+        cause: { code: "MOVING" },
+      });
+  }
+
   // A per-seat plan starts with a seat for each member, up to its cap.
   async function startingSeats(organizationId: string, plan: PaidPlanId) {
     const quantity = isPerSeat(plan)
@@ -333,6 +349,7 @@ export function createBilling(
     enabled,
     seats,
     usage,
+    claims,
     /**
      * Counts `quantity` units of a meter for an organisation, once per
      * idempotency key; 402 (USAGE_LIMIT_REACHED) on a hard-capped meter
@@ -412,6 +429,7 @@ export function createBilling(
             "This organisation already has a subscription. Change plans in the billing portal.",
         });
       refusePrepaid(grant, plan);
+      await refuseMoving(organizationId, member.name);
       const quantity = await startingSeats(organizationId, plan);
       // A trial once: not for an organisation that has had a subscription,
       // nor for a buyer whose other workspace has.
@@ -483,6 +501,7 @@ export function createBilling(
           cause: { code: "ALREADY_SUBSCRIBED" },
         });
       refusePrepaid(grant, plan);
+      await refuseMoving(organizationId, member.name);
       const quantity = await startingSeats(organizationId, plan);
       const customer = await ensureCustomer(
         stripeGateway,

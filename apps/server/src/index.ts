@@ -259,6 +259,7 @@ const mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
 const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
+  claims: billing.claims,
 });
 // Export your data (PRD 71): the API's requests and the sweep below share it.
 const dataExports = dataExportsFromEnv(db, env, {
@@ -510,6 +511,16 @@ async function reconcileSeats() {
 void reconcileSeats();
 const seatSweeps = setInterval(reconcileSeats, 15 * 60 * 1000);
 seatSweeps.unref();
+// Subscriptions moved from a newsletter platform (PRD 100, part C3): every
+// 15 minutes, those whose person now has a verified account and a
+// workspace, and failed requests due again, are asked of Stripe. It never
+// throws.
+async function linkMovedSubscriptions() {
+  const linked = await billing.claims.sweep();
+  if (linked) logger.info({ linked }, "Linked moved subscriptions");
+}
+const claimSweeps = setInterval(linkMovedSubscriptions, 15 * 60 * 1000);
+claimSweeps.unref();
 // Metered usage (PRD 70): every minute, send what organisations used to
 // Stripe as meter events (retried with backoff until Stripe takes them) and
 // email owners their 80% and 100% warnings.
@@ -1008,6 +1019,7 @@ async function shutdown() {
   clearInterval(sweeps);
   clearInterval(stockAlertSweeps);
   clearInterval(seatSweeps);
+  clearInterval(claimSweeps);
   clearInterval(usageReports);
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);

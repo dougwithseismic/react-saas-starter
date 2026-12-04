@@ -882,7 +882,9 @@ test("the newsletter: write, publish, send and what visitors see", {
       ?.handler(
         { title: `Agent issue ${suffix}`, body: "A short note.", sources: [] },
         context,
-      )) as { post: { id: string; updatedAt: string } };
+      )) as { post: { id: string; updatedAt: string }; editor: string };
+    // The agent's link opens the post's editor.
+    assert.equal(drafted.editor, `/admin/newsletter/${drafted.post.id}`);
     const updated = (await tools.get("update_post")?.handler(
       {
         postId: drafted.post.id,

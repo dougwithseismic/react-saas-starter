@@ -8,6 +8,11 @@
  * it; running the same export again adds only what's missing. Posts arrive
  * with their own dates and are never emailed. Subscribers need the admin's
  * word that they subscribed there, and get no email either.
+ *
+ * Paying subscribers' Stripe subscriptions move with them (part C3): the
+ * check reads Stripe and says which move and why the rest can't, and each
+ * that moves links to the workspace of whoever signs in with the address,
+ * at the price they pay now.
  */
 import {
   type NewsletterImport,
@@ -23,6 +28,7 @@ import {
   newsletterImportPlatformNames,
   newsletterImportPlatforms,
   newsletterImportTooLarge,
+  type SubscriptionClaimCounts,
 } from "@repo/contracts";
 import {
   Alert,
@@ -53,7 +59,7 @@ import {
   newsletterImportsOptions,
   refreshNewsletter,
 } from "../queries";
-import { NewsletterTabs, useReadOnly } from "./shared";
+import { count, NewsletterTabs, useReadOnly } from "./shared";
 
 const countWords: [keyof NewsletterImportCounts, string, string][] = [
   ["posts", "post", "posts"],
@@ -61,21 +67,34 @@ const countWords: [keyof NewsletterImportCounts, string, string][] = [
   ["paidPosts", "for paid subscribers", "for paid subscribers"],
   ["subscribers", "subscriber", "subscribers"],
   ["paid", "paying there", "paying there"],
+  ["subscriptions", "paid subscription moves", "paid subscriptions move"],
+  [
+    "unmatched",
+    "paid subscription can't move",
+    "paid subscriptions can't move",
+  ],
   ["unsubscribed", "unsubscribed there", "unsubscribed there"],
   ["suppressed", "bounced or complained", "bounced or complained"],
   ["unchanged", "already here", "already here"],
   ["skipped", "skipped", "skipped"],
 ];
 
-/** "12 posts · 2 drafts · 1 skipped", only what's there. */
-function importCounts(counts: NewsletterImportCounts) {
-  const parts = countWords
+/** "12 posts · 2 drafts · 1 skipped": only the counts above nought. */
+function countList<K extends string>(
+  counts: Record<K, number>,
+  words: readonly (readonly [K, string, string?])[],
+) {
+  return words
     .filter(([key]) => counts[key] > 0)
     .map(
-      ([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : many}`,
-    );
-  return parts.length ? parts.join(" · ") : "Nothing new";
+      ([key, one, many = one]) =>
+        `${count(counts[key])} ${counts[key] === 1 ? one : many}`,
+    )
+    .join(" · ");
 }
+
+const importCounts = (counts: NewsletterImportCounts) =>
+  countList(counts, countWords) || "Nothing new";
 
 const actionWords: Record<NewsletterImportRow["action"], string> = {
   create: "Adds",
@@ -158,6 +177,15 @@ function Problems({
   );
 }
 
+/** What the import couldn't do for everyone, said once. */
+function Notes({ notes }: { notes: string[] }) {
+  return notes.map((note) => (
+    <p key={note} className="text-muted-foreground">
+      {note}
+    </p>
+  ));
+}
+
 function CheckResult({ check }: { check: NewsletterImportCheck }) {
   return (
     <SettingsCard
@@ -167,13 +195,14 @@ function CheckResult({ check }: { check: NewsletterImportCheck }) {
       <p className="font-[550] text-foreground" data-testid="import-summary">
         {importCounts(check.counts)}
       </p>
-      {check.kind === "subscribers" && check.counts.paid > 0 && (
+      {check.counts.subscriptions > 0 && (
         <p className="text-muted-foreground">
-          People paying on {newsletterImportPlatformNames[check.platform]} come
-          over with the free posts for now. Their payments stay where they are
-          in Stripe, untouched.
+          Each paid subscription that moves joins the workspace of whoever signs
+          in here with that address, at the price they pay now. Stripe charges
+          nobody again and nobody checks out twice.
         </p>
       )}
+      <Notes notes={check.notes} />
       <Rows rows={check.sample} label="The first rows" />
       {check.rows > check.sample.length && check.sample.length > 0 && (
         <p className="text-muted-foreground text-[11px]">
@@ -195,6 +224,7 @@ function Report({ done }: { done: NewsletterImportDone }) {
       >
         {importCounts(done.counts)}
       </p>
+      <Notes notes={done.notes} />
       <p>
         {done.kind === "posts" ? (
           <Link
@@ -218,12 +248,27 @@ function Report({ done }: { done: NewsletterImportDone }) {
   );
 }
 
+const claimWords: [keyof SubscriptionClaimCounts, string][] = [
+  ["linked", "linked"],
+  ["requested", "moving now"],
+  ["waiting", "waiting for their person to sign in"],
+  ["failed", "refused by Stripe"],
+];
+
 function History() {
   const query = useQuery(newsletterImportsOptions);
   const imports = query.data?.imports ?? [];
+  const moved = query.data
+    ? countList(query.data.subscriptions, claimWords)
+    : "";
   if (!imports.length) return null;
   return (
-    <SettingsCard title="Earlier imports">
+    <SettingsCard
+      title="Earlier imports"
+      description={
+        moved ? `Paid subscriptions brought over: ${moved}.` : undefined
+      }
+    >
       <Table>
         <TableHeader>
           <TableRow>

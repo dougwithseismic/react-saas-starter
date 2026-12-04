@@ -1,0 +1,75 @@
+{
+  "id": "evt_subscription_moved_{{suffix}}",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793520001,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": "claim-sub_moved_{{suffix}}-{{organizationId}}"
+  },
+  "type": "customer.subscription.updated",
+  "data": {
+    "object": {
+      "id": "sub_moved_{{suffix}}",
+      "object": "subscription",
+      "billing_cycle_anchor": 1767225600,
+      "cancel_at": null,
+      "cancel_at_period_end": false,
+      "canceled_at": null,
+      "cancellation_details": {
+        "comment": null,
+        "feedback": null,
+        "reason": null
+      },
+      "collection_method": "charge_automatically",
+      "created": 1735689600,
+      "currency": "gbp",
+      "customer": "cus_{{suffix}}",
+      "ended_at": null,
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "id": "si_moved_{{suffix}}",
+            "object": "subscription_item",
+            "created": 1735689600,
+            "current_period_end": 1796198399,
+            "current_period_start": 1793519999,
+            "metadata": {},
+            "price": {
+              "id": "price_substack_pro",
+              "object": "price",
+              "active": true,
+              "currency": "gbp",
+              "product": "prod_substack_newsletter",
+              "recurring": { "interval": "month", "interval_count": 1 },
+              "type": "recurring",
+              "unit_amount": 500
+            },
+            "quantity": 1,
+            "subscription": "sub_moved_{{suffix}}"
+          }
+        ],
+        "has_more": false,
+        "url": "/v1/subscription_items?subscription=sub_moved_{{suffix}}"
+      },
+      "latest_invoice": "in_moved_{{suffix}}",
+      "livemode": false,
+      "metadata": {
+        "organizationId": "{{organizationId}}",
+        "userId": "{{userId}}",
+        "movedFrom": "newsletter-import:ghost",
+        "substack_subscription": "true"
+      },
+      "start_date": 1735689600,
+      "status": "active",
+      "trial_end": null,
+      "trial_start": null
+    },
+    "previous_attributes": {
+      "metadata": { "substack_subscription": "true" }
+    }
+  }
+}

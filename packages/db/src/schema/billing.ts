@@ -212,3 +212,47 @@ export const usageAlerts = pgTable(
       .where(sql`${t.notifiedAt} is null`),
   ],
 );
+
+// Subscriptions that already bill in this Stripe account, from before the
+// site (PRD 100, part C3: a newsletter's paid subscribers imported from
+// Substack, Ghost or beehiiv), waiting for their person. When an account
+// with the address has a workspace to put it in, the server asks Stripe to
+// name that workspace in the subscription's metadata, and the webhook that
+// follows writes `subscriptions` as for any subscription: nothing here
+// grants a plan. The id is Stripe's subscription id, so each is claimed
+// once.
+export const subscriptionClaims = pgTable(
+  "subscription_claims",
+  {
+    id: text("id").primaryKey(),
+    stripeCustomerId: text("stripe_customer_id").notNull(),
+    // Lowercased: whoever verifies this address claims it.
+    email: text("email").notNull(),
+    // The plan its price gave when it was recorded, for the admin's counts.
+    plan: text("plan").notNull(),
+    // Where it came from ("newsletter-import:substack") and that import.
+    source: text("source").notNull(),
+    sourceId: text("source_id"),
+    // "waiting": no account with its address manages a workspace to put it
+    // in yet. "requested": Stripe was asked to name one in its metadata, and
+    // its webhook writes the subscription. "failed": Stripe refused or
+    // couldn't be reached; asked again later. Linked is read from
+    // `subscriptions`.
+    state: text("state").notNull().default("waiting"),
+    // The workspace and person it was asked for.
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    userId: text("user_id"),
+    requestedAt: at("requested_at"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: at("next_attempt_at"),
+    lastError: text("last_error"),
+    createdBy: text("created_by"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("subscription_claims_email_idx").on(t.email),
+    index("subscription_claims_org_idx").on(t.organizationId),
+  ],
+);

@@ -957,7 +957,10 @@ export function apiRoutes(
     )
     .route(
       "/api",
-      newsletterImportRoutes(auth, createNewsletterImports(db, { audience })),
+      newsletterImportRoutes(
+        auth,
+        createNewsletterImports(db, { audience, claims: billing.claims }),
+      ),
     )
     .route(
       "/api",

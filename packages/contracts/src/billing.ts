@@ -373,6 +373,24 @@ export const seatChangeReasons = [
   "reconcile",
 ] as const;
 export type SeatChangeReason = (typeof seatChangeReasons)[number];
+
+// Subscriptions that already bill in this Stripe account, from before the
+// site (PRD 100, part C3), by where each stands: linked to a workspace,
+// asked of Stripe, waiting for its person, or refused by Stripe. The states
+// are on subscription_claims in packages/db.
+const claimCount = z.number().int().nonnegative().default(0);
+export const subscriptionClaimCountsSchema = z.object({
+  linked: claimCount,
+  requested: claimCount,
+  waiting: claimCount,
+  failed: claimCount,
+});
+export type SubscriptionClaimCounts = z.infer<
+  typeof subscriptionClaimCountsSchema
+>;
+export const emptySubscriptionClaimCounts = (): SubscriptionClaimCounts =>
+  subscriptionClaimCountsSchema.parse({});
+
 export const seatSummarySchema = z.object({
   pricing: z.enum(planPricings),
   // Members now.

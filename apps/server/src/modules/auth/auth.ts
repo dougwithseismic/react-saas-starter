@@ -24,6 +24,7 @@ import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createAttribution } from "../analytics/attribution.js";
 import { attributionPlugin } from "../analytics/plugin.js";
+import type { Claims } from "../billing/claims.js";
 import type { Seats } from "../billing/seats.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
@@ -88,10 +89,14 @@ export function createAuth(
   // appEvents: the buyer's guards and hooks, and the outbox outbound
   // webhooks read (PRD 105). sendEmail: account mail's sender (tests pass
   // one over the fake transport).
+  // claims: subscriptions moved from a newsletter platform (PRD 100, part
+  // C3), linked when their person's address is verified or they make a
+  // workspace.
   options: {
     seats?: Seats;
     appEvents?: AppEvents;
     sendEmail?: SendEmail;
+    claims?: Pick<Claims, "attachFor">;
   } = {},
 ) {
   const sendEmail = options.sendEmail ?? createEmailSender(env);
@@ -189,8 +194,12 @@ export function createAuth(
           url,
           name: user.name,
         }),
-      afterEmailVerification: async (user) =>
-        void options.appEvents?.emailVerified(user),
+      afterEmailVerification: async (user) => {
+        void options.appEvents?.emailVerified(user);
+        // A subscription moved here may be waiting for this address (PRD
+        // 100, part C3): a sign-up's or a changed address's.
+        void options.claims?.attachFor(user);
+      },
     },
     user: {
       // Checks every user made, linked or signed in from provider details;
@@ -241,6 +250,8 @@ export function createAuth(
             analytics.identify(user.id);
             analytics.capture("account.created", user.id);
             void options.appEvents?.userSignedUp(user);
+            // Verified from the start (a Google or GitHub sign-up).
+            void options.claims?.attachFor(user);
           },
         },
         update: {
@@ -321,6 +332,7 @@ export function createAuth(
         analytics,
         options.seats,
         options.appEvents,
+        options.claims,
       ),
       affiliatePlugin(referrals, logger),
       experimentPlugin(

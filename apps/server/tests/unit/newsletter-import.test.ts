@@ -255,6 +255,55 @@ test("beehiiv, Ghost and Kit subscribers keep where they stood", () => {
   );
 });
 
+test("paying subscribers' Stripe customers come with them, for their subscriptions to move", () => {
+  const customers = (
+    platform: Parameters<typeof parseNewsletterSubscribers>[0],
+    text: string,
+  ) =>
+    parseNewsletterSubscribers(platform, [{ name: "subscribers.csv", text }]);
+  // Substack's subscriber list names the connected account's customer.
+  const substack = customers(
+    "substack",
+    "email,stripe_connected_customer_id,type\nana@example.com,cus_Q1w2E3r4,paid\nben@example.com,,free\n",
+  );
+  assert.deepEqual(
+    substack.subscribers.map((person) => person.stripeCustomerId),
+    ["cus_Q1w2E3r4", null],
+  );
+  assert.deepEqual(
+    standing("ghost", "ghost", /\.csv$/).read.subscribers.map(
+      (person) => person.stripeCustomerId,
+    ),
+    ["cus_Q1w2E3r4", null, null, null],
+  );
+  assert.equal(
+    standing("beehiiv", "beehiiv", /subscribers/).read.subscribers[0]
+      ?.stripeCustomerId,
+    "cus_Q1w2E3r4",
+  );
+  // Anything else in the column is said, and the person still comes over;
+  // a free person's, or a skipped row's, isn't.
+  const odd = customers(
+    "ghost",
+    "email,status,stripe_customer_id,deleted_at\nana@example.com,paid,sub_123456,\nben@example.com,free,junk,\ncy@example.com,paid,junk,2024-01-01\n",
+  );
+  assert.deepEqual(
+    odd.subscribers.map((person) => [person.email, person.stripeCustomerId]),
+    [
+      ["ana@example.com", null],
+      ["ben@example.com", null],
+    ],
+  );
+  assert.deepEqual(odd.problems, [
+    {
+      line: 2,
+      message: `"sub_123456" isn't a Stripe customer id: their subscription can't move`,
+      skipped: false,
+    },
+    { line: 4, message: "Deleted in Ghost: skipped", skipped: true },
+  ]);
+});
+
 test("an import over the size limit is refused before it's read", () => {
   const big = "x".repeat(24 * 1024 * 1024 + 1);
   const parsed = newsletterImportInputSchema.safeParse({

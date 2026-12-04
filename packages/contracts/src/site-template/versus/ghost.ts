@@ -88,8 +88,8 @@ export const ghost: Competitor = {
     },
     {
       feature: "Import from Substack, paid subscribers included",
-      us: "no",
-      usText: "Planned; your agent can script it",
+      us: "yes",
+      usText: "Linked through the same Stripe",
       them: "yes",
       themText: "Reattached through the same Stripe",
     },
@@ -188,17 +188,17 @@ export const ghost: Competitor = {
     },
     {
       title: "Bring your posts",
-      text: "Your agent reads the JSON and saves each post as a draft with the draft_post tool. A Ghost importer is planned, not built.",
-      icon: "bot",
+      text: "Admin → Newsletter → Import reads the JSON. Posts keep their dates, members-only and paid posts stay locked, and nothing is emailed. Give your old site's address and Ghost's images come too.",
+      icon: "newsletter",
     },
     {
       title: "Keep paid members on your Stripe",
-      text: "Their subscriptions are already in your Stripe account. Your agent writes the script that links them to accounts here, so nobody is billed twice, and Stripe's webhook records them.",
+      text: "Their subscriptions are already in your Stripe account. Import the members CSV and each one links to whoever signs in here with that address, at the price they pay now. Nobody is billed twice, and Stripe's webhook records them.",
       icon: "card",
     },
     {
-      title: "Ask free members to confirm",
-      text: "The starter emails only people who confirmed by double opt-in, so send free members your signup link from Ghost.",
+      title: "Bring free members",
+      text: "The same CSV brings them. Anyone still subscribed on Ghost joins confirmed, with the day they subscribed there as their consent, and gets no email.",
       icon: "mail",
     },
     {
@@ -216,7 +216,7 @@ export const ghost: Competitor = {
     {
       question: "Do my paid members keep their subscriptions?",
       answer:
-        "They stay in your Stripe account, and Ghost's members CSV carries each one's Stripe customer id. The starter has to adopt those subscriptions rather than bill again. That's a script your agent writes, and Stripe's webhook stays the only thing that records them.",
+        "Yes. They stay in your Stripe account, and Ghost's members CSV carries each one's Stripe customer id. The import checks each against Stripe, says which move and why any can't, then links each to whoever signs in here with that address. Nobody checks out again, and Stripe's webhook stays the only thing that records them.",
     },
     {
       question: "Who sends the newsletter?",
@@ -226,7 +226,7 @@ export const ghost: Competitor = {
     {
       question: "Can I bring my posts?",
       answer:
-        "Ghost's JSON export has your posts, pages, tags, tiers and settings, but not comments or email analytics. A Ghost importer isn't built yet; your agent reads the export and saves each post as a draft with draft_post.",
+        "Yes. Ghost's JSON export has your posts, pages, tags, tiers and settings, but not comments or email analytics. Admin → Newsletter → Import brings the posts with their dates and locks, and the images from your old site.",
     },
   ],
   sources: [

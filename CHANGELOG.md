@@ -2,6 +2,27 @@
 
 ## 2026-12-04
 
+### Paid subscribers keep paying when you import them (PRD 100, part C3) · New
+- **Bring your paying subscribers over at their price.** Substack, Ghost and beehiiv bill
+  through your own Stripe account, so their subscriptions are already there. Import the
+  subscriber list with its Stripe customers and each paying person's subscription joins their
+  workspace here once they sign in with that address: no new charge, no checkout again, and no
+  "thanks for upgrading" email.
+- **Check** says it row by row before anything is written: "pays £5.00 a month on Pro: moves
+  when they sign in", or why it can't (another address in Stripe, nothing live, not paying, a
+  price that's on no plan yet, or no Stripe customer, as for comped subscribers).
+- An old price that's on no plan says so: add its id to the plan's price setting after a comma
+  and check again.
+- Earlier imports show how many paid subscriptions are linked, moving, waiting for their
+  person, or refused by Stripe and being tried again.
+- While someone's subscription is on its way, their workspace's checkout waits a minute rather
+  than charging them twice.
+- Fixed: agents' links to a newsletter post opened a page that doesn't exist; they open its
+  editor now.
+- Fixed: the Substack, Ghost and WordPress comparison pages said importing was planned and
+  that readers had to confirm again. They now say what the importer does, paid subscribers
+  included.
+
 ### An installed site is labelled with its name, not its first word (PRD 102, part D) · Fixed
 - On a phone's home screen the site's name now stops before its tagline and keeps whole words,
   so "React SaaS Starter: the platform you own" reads **React SaaS**, not **React**.

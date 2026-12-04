@@ -5,6 +5,7 @@ import { organization } from "better-auth/plugins";
 import type { Environment } from "../../config/env.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { type createEmailSender, emailConfigured } from "../auth/email.js";
+import type { Claims } from "../billing/claims.js";
 import { missingBillingSettings, planPrices } from "../billing/config.js";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
@@ -48,6 +49,9 @@ export function createOrganizationPlugin(
   }),
   // The buyer's guard and hooks (PRD 105).
   appEvents?: AppEvents,
+  // Subscriptions moved from a newsletter platform (PRD 100, part C3): a
+  // new workspace is somewhere to put one.
+  claims?: Pick<Claims, "attachFor">,
 ) {
   const secret = env.BETTER_AUTH_SECRET;
   const logoStorage = () => storageFromEnv(env).storage;
@@ -79,6 +83,7 @@ export function createOrganizationPlugin(
           organizationId: organization.id,
         });
         void appEvents?.organizationCreated({ organization, user });
+        void claims?.attachFor(user);
       },
       afterUpdateOrganization: async ({ organization, user }) => {
         if (!organization) return;

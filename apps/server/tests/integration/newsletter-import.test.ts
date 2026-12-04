@@ -289,6 +289,10 @@ test("newsletter import: dry run, posts, re-run, subscribers, consent, the viewe
     assert.equal(people.counts.subscribers, 3);
     assert.equal(people.counts.paid, 1);
     assert.equal(people.counts.unsubscribed, 1);
+    // With billing off, a paying subscriber's subscription can't move: said.
+    assert.equal(people.counts.subscriptions, 0);
+    assert.equal(people.counts.unmatched, 1);
+    assert.match(people.notes[0] ?? "", /^Billing is off/);
     const ana = (await peopleOfRun()).find(
       (row) => row.email === address("ana"),
     );

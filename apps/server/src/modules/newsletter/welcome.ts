@@ -286,8 +286,10 @@ export function createWelcome(db: Database, deps: WelcomeDeps) {
      */
     hooks: {
       planChanged: [
-        async ({ organizationId, from, to }, _tx, { afterCommit }) => {
-          if (from.plan !== "free" || to.plan === "free") return;
+        async ({ organizationId, from, to, moved }, _tx, { afterCommit }) => {
+          // A subscription moved from another platform (part C3) was paid
+          // for there: no paid welcome, as an import emails nobody.
+          if (moved || from.plan !== "free" || to.plan === "free") return;
           afterCommit(
             () =>
               void (async () => {
