@@ -2,7 +2,8 @@
 title: Site search
 summary: Let visitors search your pages, answers, guides and tools from a button in the header or a search section, with ⌘K and the keyboard.
 section: Your site
-updated: 2026-11-30
+covers-features: site-search
+sources: apps/server/src/modules/seo/search*.ts, packages/contracts/src/site-search.ts, apps/web/src/features/site/search/**, apps/web/src/features/site/blocks/search.tsx
 ---
 
 Site search finds what you've published on your site as visitors type: pages, answers, guides and free tools. Results show the best match first, with the words they searched for highlighted.

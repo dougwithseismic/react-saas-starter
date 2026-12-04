@@ -2,7 +2,10 @@
 title: Edit pages in place
 summary: How the marketing site's pages are built from blocks, edited in the full editor or on the live page, kept as drafts and published without a deploy.
 section: Your site
-updated: 2026-12-02
+covers-features: page-editor
+covers-screens: /admin/pages, /admin/pages/$pageId/edit
+covers-api: Pages
+sources: apps/server/src/modules/pages/service.ts, apps/server/src/modules/pages/routes.ts, apps/server/src/modules/pages/gate.ts, packages/contracts/src/pages.ts, apps/web/src/features/editor/**, apps/web/src/features/admin/pages.tsx, apps/web/src/features/admin/page-folders.tsx
 ---
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.

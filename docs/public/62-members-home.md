@@ -2,7 +2,11 @@
 title: Members' home
 summary: Give each signed-in member their own page on your site, at /home, with where they left off, their courses, downloads, orders, plan, newsletter choices and profile, designed once in the page editor and where a sign-in from your site lands.
 section: Your site
-updated: 2026-12-04
+covers-features: members-home
+covers-screens: /admin/site/members
+covers-settings: members-home
+covers-api: Members
+sources: packages/contracts/src/members-home.ts, packages/contracts/src/members-site.ts, apps/server/src/modules/members/**, apps/web/src/features/members/**, apps/web/src/features/admin/site-members.tsx
 ---
 
 Members' home is each member's own page on your site. When someone signs in from one of your pages, they land there and see only their own things, in your site's look: the course they were taking, what they bought, their plan and their profile. Nobody has to find their way into an app to pick up where they left off.

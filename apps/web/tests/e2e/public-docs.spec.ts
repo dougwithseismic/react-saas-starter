@@ -84,7 +84,25 @@ async function site(page: BrowserPage) {
     (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/docs")
-        return route.fulfill({ json: { sections } });
+        return route.fulfill({
+          json: { sections, updatedAt: "2026-11-28T16:30:00.000Z" },
+        });
+      if (url.pathname === "/api/docs/changes")
+        return route.fulfill({
+          json: {
+            updatedAt: "2026-11-28T16:30:00.000Z",
+            changes: [
+              {
+                slug: "billing",
+                title: "Plans and billing",
+                section: "Billing",
+                date: "2026-11-28T16:30:00.000Z",
+                line: "Plans include usage",
+                added: false,
+              },
+            ],
+          },
+        });
       if (url.pathname === "/api/docs/search") {
         const q = (url.searchParams.get("q") ?? "").toLowerCase();
         const results = q.includes("test card")
@@ -112,6 +130,25 @@ async function site(page: BrowserPage) {
   );
   return errors;
 }
+
+test("a visitor sees when the docs changed and what changed", async ({
+  page,
+}) => {
+  const errors = await site(page);
+  await page.goto("/docs");
+  await expect(page.getByText("Last changed 28 Nov 2026")).toBeVisible();
+  await page.getByRole("link", { name: "What changed", exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/changes$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "What changed in the docs" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Follow in a feed reader" }),
+  ).toHaveAttribute("href", "/docs/changes/rss.xml");
+  await page.getByRole("link", { name: /Plans and billing/ }).click();
+  await expect(page).toHaveURL(/\/docs\/billing$/);
+  expect(errors).toEqual([]);
+});
 
 test("a visitor searches the docs and lands on the matching section", async ({
   page,

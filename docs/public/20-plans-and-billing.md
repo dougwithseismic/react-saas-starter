@@ -2,7 +2,11 @@
 title: Plans and billing
 summary: How plans, prices and entitlements are set, how Stripe Checkout and the webhook keep subscriptions in sync, and how to test payments in Stripe test mode.
 section: Billing
-updated: 2026-12-04
+covers-features: billing
+covers-screens: /organisation/billing
+covers-api: Billing
+covers-env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM, STRIPE_USAGE_PRICE_PRO, STRIPE_USAGE_PRICE_TEAM
+sources: apps/server/src/modules/billing/**, packages/contracts/src/billing.ts, apps/web/src/features/billing/**
 ---
 
 Each organisation is on a plan, and organisations pay through Stripe. You define plans and what they unlock in one file; Stripe holds the prices charged. Owners and admins subscribe in Stripe Checkout and manage their card, plan and cancellation in Stripe's Customer Portal. Billing is optional: without Stripe keys every organisation is on Free.

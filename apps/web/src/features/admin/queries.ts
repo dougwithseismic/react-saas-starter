@@ -13,6 +13,7 @@ import {
   automationListSchema,
   automationRunListSchema,
   developersOverviewSchema,
+  docsCoverageSchema,
   type HookRunQuery,
   handbookListSchema,
   handbookPageSchema,
@@ -473,6 +474,15 @@ export const pageEditsOptions = (pageId?: string) =>
         signal,
       ),
   });
+
+// What the public docs cover, and the docs behind their sources (PRD 117).
+export const docsCoverageOptions = queryOptions({
+  queryKey: [...adminKey, "docs-coverage"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/docs/coverage", docsCoverageSchema, signal),
+  // It changes only with a deploy.
+  staleTime: Number.POSITIVE_INFINITY,
+});
 
 export const handbookOptions = queryOptions({
   queryKey: [...adminKey, "handbook"],

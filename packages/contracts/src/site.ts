@@ -283,7 +283,7 @@ export function decodedPath(path: string) {
 // Paths the API and its reference own (deploy/Caddyfile's @backend sends them
 // to the server); never a page, and never an old address that redirects.
 export const backendPath =
-  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog|status)\/rss\.xml$/i;
+  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog|status|docs\/changes)\/rss\.xml$/i;
 
 /** Whether page content links to `path`: some value in it is that whole address. */
 export const contentLinksTo = (content: unknown, path: string) =>

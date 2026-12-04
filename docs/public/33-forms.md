@@ -2,7 +2,12 @@
 title: Forms
 summary: Build forms with steps and show/hide rules in Admin, drop them on any page, and work every answer in an inbox with the page, campaign and first visit it came from.
 section: Your site
-updated: 2026-12-02
+covers-features: forms
+covers-screens: /admin/forms, /admin/forms/new, /admin/forms/$formId
+covers-settings: form
+covers-api: Forms, Forms admin
+covers-env: TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY
+sources: apps/server/src/modules/forms/**, packages/contracts/src/form*.ts, apps/web/src/features/forms/**
 ---
 
 Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.

@@ -2,7 +2,8 @@
 title: Preview links and scheduled publishing
 summary: Share a page's draft with anyone through a link that expires, and publish or take down a page at a time you pick, even when nobody's signed in.
 section: Your site
-updated: 2026-11-30
+covers-features: preview-and-schedule
+sources: apps/server/src/modules/pages/preview-*.ts, apps/server/src/modules/pages/schedule*.ts, packages/contracts/src/page-preview.ts, apps/web/src/features/admin/page-share.tsx, apps/web/src/features/admin/page-schedule.tsx, apps/web/src/features/site/preview.tsx
 ---
 
 Two ways to get a page out without standing over it. A **preview link** shows someone your draft before it's live, without an account. A **schedule** publishes or unpublishes the page at a time you choose.

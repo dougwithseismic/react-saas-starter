@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -18,6 +18,7 @@ import {
 import {
   createHandbook,
   extractHeadings,
+  findDocsFolder,
   parseFrontmatter,
   parsePage,
   searchPages,
@@ -224,4 +225,14 @@ test("the reference lists the agent tools with who can use them", () => {
   );
   assert.match(table, /\| `set_experiment_status` \| admin \| writes \|/);
   assert.equal(agentToolsMarkdown([]), "No agent tools are registered.");
+});
+
+test("no handbook page takes the coverage tab's address", async () => {
+  // Admin → Docs → Coverage is /admin/docs/coverage (PRD 117).
+  const dir = findDocsFolder("handbook");
+  assert.ok(dir, "docs/handbook is in the repo");
+  const slugs = (await readdir(dir)).map((file) =>
+    file.replace(/^\d+-/, "").replace(/\.md$/, ""),
+  );
+  assert.ok(!slugs.includes("coverage"));
 });

@@ -2,7 +2,12 @@
 title: Analytics and the audience
 summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
-updated: 2026-12-03
+covers-features: analytics, audience
+covers-screens: /admin/analytics, /admin/audience
+covers-tools: course_funnel
+covers-api: Analytics, Audience, Audience admin
+covers-env: CONTACT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST
+sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.

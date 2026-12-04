@@ -2,7 +2,11 @@
 title: Single sign-on and the audit log
 summary: Let a team sign in through Okta, Google Workspace, Microsoft Entra or any OpenID Connect provider, make it the only way in for their email domain, and see who changed what in the organisation, with a CSV export.
 section: Accounts and teams
-updated: 2026-11-30
+covers-features: sso
+covers-screens: /organisation/sso, /organisation/audit
+covers-settings: sso
+covers-api: Single sign-on, Sso
+sources: apps/server/src/modules/sso/**, packages/contracts/src/sso.ts, apps/web/src/features/sso/**, apps/server/src/modules/audit/**, packages/contracts/src/audit.ts, apps/web/src/features/organisations/audit.tsx
 ---
 
 Bigger customers ask two things before they buy: can our people sign in through our own identity provider, and can we see who changed what? Each organisation answers both itself. An owner connects the team's provider, so anyone with the organisation's email domain signs in through it, and can make it the only way in. Owners and admins read an audit log of every change to the organisation, ready to export.

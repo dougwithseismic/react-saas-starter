@@ -2,7 +2,11 @@
 title: Coming soon and maintenance mode
 summary: Show visitors a coming soon page with a waitlist before you launch, or a maintenance page while you work, and keep seeing the real site yourself.
 section: Your site
-updated: 2026-11-30
+covers-features: site-status
+covers-screens: /admin/site/status
+covers-tools: get_site_status, set_site_status
+covers-api: Site status
+sources: apps/server/src/modules/site-status/**, packages/contracts/src/site-status.ts, apps/web/src/features/site-status/**, apps/web/src/features/admin/site-status.tsx, apps/web/src/features/site/blocks/site-status.tsx
 ---
 
 One switch in **Admin → Site settings → Site status** puts the whole public site behind one of two pages: **Coming soon**, with a waitlist and a countdown to your launch, or **Maintenance**, with the time you'll be back. You design both in the page editor, and you keep seeing the real site while visitors see the page.

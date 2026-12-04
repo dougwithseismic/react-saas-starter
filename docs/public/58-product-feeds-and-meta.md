@@ -2,7 +2,12 @@
 title: Product feeds for Meta, Google, Pinterest and TikTok
 summary: Put your store in Meta's catalogue for Facebook and Instagram ads, Google Merchant Center for Shopping ads, and Pinterest's and TikTok's catalogues with a product feed each, send Meta, Pinterest and TikTok the events that match their rows, and send Meta and Google your changes within minutes, so catalogue ads, retargeting and return on ad spend work.
 section: Growth
-updated: 2026-12-04
+covers-features: product-feeds
+covers-screens: /admin/store/feeds, /admin/store/feeds/events, /admin/store/feeds/$feedId
+covers-settings: event-platform, meta
+covers-tools: ad_returns, create_feed, events_status, feed_health, update_feed_rules
+covers-env: META_DATASET_ID, META_CAPI_ACCESS_TOKEN, META_CATALOG_ID, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, PINTEREST_AD_ACCOUNT_ID, PINTEREST_CONVERSIONS_TOKEN, TIKTOK_PIXEL_CODE, TIKTOK_EVENTS_ACCESS_TOKEN, GOOGLE_MERCHANT_ACCOUNT_ID, GOOGLE_MERCHANT_DATA_SOURCE_ID, GOOGLE_MERCHANT_SERVICE_ACCOUNT, GOOGLE_MERCHANT_FEED_LABEL, GOOGLE_MERCHANT_LANGUAGE
+sources: apps/server/src/modules/feeds/**, apps/server/src/modules/ads/**, packages/contracts/src/feeds.ts, packages/contracts/src/ads.ts, apps/web/src/features/feeds/**, apps/web/src/features/admin/ads-report.tsx
 ---
 
 Admin → Store → Feeds makes product feeds for Meta's catalogue, Google Merchant Center, Pinterest and TikTok: every product on sale, one row per size and colour, at a private address the platform fetches on a schedule. You paste the address in; there's nothing to connect and no keys to add. With a platform's keys on the server, the same page connects Meta's pixel and Conversions API, Pinterest's Conversions API and TikTok's Events API, which send what shoppers do with the same ids as the feed. That match is what lets each platform show the right product in an ad, retarget the people who looked at it and count the sales it brought. Meta's and Google's feeds can also send each change straight away instead of waiting for the next fetch.

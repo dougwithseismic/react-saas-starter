@@ -2,7 +2,10 @@
 title: Deploy to Railway
 summary: Deploy the starter in one click with the Railway template, the quickest and recommended way, then connect your repository, add your own domain and switch on the extras.
 section: Get started
-updated: 2026-12-03
+covers-features: deploy
+covers-api: Health
+covers-env: BETTER_AUTH_URL, APP_ORIGIN, MCP_URL, BETTER_AUTH_SECRET, DATABASE_URL, PWNED_PASSWORD_CHECK, ADMIN_PASSKEY_STEP_UP
+sources: deploy/**, apps/server/src/config/env.ts, apps/server/src/migrate.ts, apps/server/src/site-patch.ts, apps/server/src/modules/pages/template-patch.ts
 ---
 
 The quickest and recommended way to put the starter live is the one-click Railway template:

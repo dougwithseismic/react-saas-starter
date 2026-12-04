@@ -2,7 +2,13 @@
 title: MCP analytics
 summary: See which agents call your MCP server, how often, how fast, how each call ended and what they were helping someone do, tool by tool, agent by agent and session by session, at Admin → Agents → Analytics, along with the tools agents asked for and didn't find. An admin's agent can ask for the same numbers, and with PostHog set up the calls go there too.
 section: Operate
-updated: 2026-12-03
+covers-features: mcp-analytics
+covers-screens: /admin/agents/analytics
+covers-settings: mcp-analytics
+covers-tools: get_mcp_usage, request_capability
+covers-api: MCP analytics
+covers-env: POSTHOG_PROJECT_KEY
+sources: apps/server/src/modules/mcp-analytics/**, packages/contracts/src/mcp-analytics.ts, apps/web/src/features/admin/agents-analytics.tsx, apps/web/src/features/admin/agents-intents.tsx
 ---
 
 Every site ships with an MCP server for AI agents (see [Agents and the API](/docs/agents-and-the-api)). MCP analytics tells you what those agents do with it: which agents call, which tools they use, which tools fail or run slowly, what each agent did in one sitting, what the people they help are trying to do, and what agents looked for and didn't find. It's built in, so there's nothing to sign up for, and the numbers sit in **Admin → Agents → Analytics** beside the rest of the admin.

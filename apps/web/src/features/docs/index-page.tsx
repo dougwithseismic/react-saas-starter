@@ -6,14 +6,16 @@
 import {
   apiReferencePath,
   type DocSection,
+  docsChangesFeedPath,
+  docsChangesPath,
   docsCopy,
   sitemap,
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Rss } from "lucide-react";
 import { useCallback } from "react";
-import { plural } from "../answers/format";
+import { formatDay, plural } from "../answers/format";
 import { SearchBox } from "../answers/library-view";
 import { AnswersFrame } from "../answers/site-frame";
 import { BOTTOM, searchWords, TOP } from "../answers/ui";
@@ -79,7 +81,7 @@ export default function DocsIndexPage() {
   const { q } = route.useSearch();
   const navigate = route.useNavigate();
   const term = searchable(q);
-  const { sections } = useSuspenseQuery(docsIndexOptions()).data;
+  const { sections, updatedAt } = useSuspenseQuery(docsIndexOptions()).data;
   const results = useQuery({
     ...docsSearchOptions(term ?? ""),
     enabled: Boolean(term),
@@ -110,6 +112,25 @@ export default function DocsIndexPage() {
             >
               {docsCopy.lead}
             </p>
+            {updatedAt && (
+              <p
+                className="t-sm mt-6 flex flex-wrap items-center gap-x-3 gap-y-1"
+                style={{ color: "var(--muted)" }}
+              >
+                <span>
+                  Last changed{" "}
+                  <time dateTime={updatedAt}>{formatDay(updatedAt)}</time>
+                </span>
+                <span aria-hidden="true">·</span>
+                <Link to={docsChangesPath} className="docs-feed">
+                  What changed
+                </Link>
+                <span aria-hidden="true">·</span>
+                <a href={docsChangesFeedPath} className="docs-feed">
+                  <Rss aria-hidden="true" size={14} /> RSS
+                </a>
+              </p>
+            )}
           </header>
           {count > 0 && (
             <div

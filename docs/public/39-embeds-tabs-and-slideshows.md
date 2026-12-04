@@ -2,7 +2,8 @@
 title: Videos, maps, tabs and slideshows
 summary: Put YouTube, Vimeo and Loom videos, your own videos from the media library, Google Maps and your own embed code on any page, organise content into tabs, an FAQ accordion or a slideshow, and let visitors open images full screen.
 section: Your site
-updated: 2026-11-30
+covers-features: embeds
+sources: packages/contracts/src/embeds.ts, packages/contracts/src/doc-video.ts, apps/web/src/features/site/primitives/embeds.tsx, apps/web/src/features/site/primitives/interactive.tsx, apps/web/src/features/site/primitives/lightbox*.tsx, apps/web/src/features/site/kit/video*.tsx
 ---
 
 The page editor's **Insert** tab has two groups for richer pages: **Interactive** (Tabs, Accordion, Slideshow) and **Embeds** (Video, Map, HTML embed). Each works on phones and desktops, with the keyboard and a screen reader, and uses your site's colours and type.

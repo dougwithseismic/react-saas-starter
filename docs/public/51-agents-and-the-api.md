@@ -2,7 +2,12 @@
 title: Agents and the API
 summary: How AI agents use the app through MCP and WebMCP tools scoped to who's signed in or their personal access token, how writes wait for approval, how to add tools of your own, and where to find the API reference.
 section: Operate
-updated: 2026-12-02
+covers-features: agents
+covers-screens: /admin/agents
+covers-tools: get_proposal, create_experiment, set_experiment_status, get_experiment_results, show_variant_to_audience, get_page_text, save_page_translation, propose_section_test, propose_page_edit, get_site_audit, list_forms, get_form, list_form_submissions, draft_form, list_answers, get_answer, draft_answer, draft_article
+covers-api: Agent tools
+covers-env: MCP_URL
+sources: apps/server/src/modules/agent-tools/**, packages/contracts/src/agent-tools.ts, apps/web/src/features/agent-tools/**, apps/web/src/features/admin/agents.tsx, apps/web/src/features/admin/agents-shared.tsx
 ---
 
 Agents can use your app through tools instead of scraping pages. A remote agent, such as a coding agent or a desktop assistant, connects to the MCP endpoint at `/api/mcp`. A visitor's browser agent gets the same tools through WebMCP on every page. Both run the same code on the server, and each caller sees only the tools for who they are.

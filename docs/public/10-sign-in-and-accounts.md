@@ -2,7 +2,11 @@
 title: Sign-in and accounts
 summary: The sign-in methods your users get, how two-factor and passkeys work, what the account page offers, and the settings that switch each method on.
 section: Accounts and teams
-updated: 2026-12-04
+covers-features: sign-in
+covers-screens: /sign-in, /sign-up, /two-factor, /account, /dashboard
+covers-api: Default, Magic-link, Passkey, Two-factor, Multi-session, Account
+covers-env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, APP_NAME, PWNED_PASSWORD_CHECK
+sources: apps/server/src/modules/auth/**, apps/server/src/modules/account/**, apps/server/src/modules/data-export/**, packages/contracts/src/auth.ts, apps/web/src/features/auth/**, apps/web/src/features/account/**, apps/web/src/features/onboarding/**
 ---
 
 Your users sign up with an email and password, then sign in by password, emailed link, passkey, Google or GitHub. They can add two-factor, keep several accounts signed in on one browser, and manage everything from the account page. Better Auth handles all of it; the starter never writes its own password or cookie code.

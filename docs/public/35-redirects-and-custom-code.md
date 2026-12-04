@@ -2,7 +2,9 @@
 title: Redirects and custom code
 summary: Send old addresses to new ones with permanent or temporary redirects, cover whole sections with a wildcard, import and export them as CSV, and add analytics, chat widgets and verification tags to every page or just one.
 section: Your site
-updated: 2026-11-30
+covers-features: redirects
+covers-screens: /admin/site/redirects, /admin/site/code
+sources: apps/server/src/modules/seo/redirect*.ts, apps/server/src/modules/seo/settings.ts, packages/contracts/src/redirects.ts, packages/contracts/src/site-code.ts, apps/web/src/features/admin/site-redirects.tsx, apps/web/src/features/admin/site-code.tsx
 ---
 
 Admin → Site settings has two cards for moving to this site from another one: **Redirects**, so old links and search rankings carry over, and **Custom code**, for the analytics, chat widget and verification tags your old site had.

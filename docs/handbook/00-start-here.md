@@ -58,6 +58,7 @@ Product
 - [Site editor](site-editor): site pages, blocks, the page editor and on-page editing, members-only pages, paywalls and their lead-ins, and coming soon and maintenance mode.
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
+- [Public docs](public-docs): each doc's last change on main, `/docs/changes` and its feed, and coverage: what each doc declares it covers of the features, screens, settings, agent tools, API areas and server settings, what no doc covers, and the docs behind their code, in Admin → Docs → Coverage, `pnpm docs:coverage` and the `docs_coverage` tool.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.
 - [Comparisons and case studies](comparisons-and-case-studies): "X vs Y" and alternatives pages, and case studies that wait for the client's approval.
 - [Use-case and integration pages](use-cases-and-integrations): pages for what buyers run on the starter and the services it connects to, each with demo steps and docs links.

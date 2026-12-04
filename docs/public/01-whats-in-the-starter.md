@@ -2,7 +2,7 @@
 title: What's in the starter
 summary: The parts the starter ships with, the stack they're built on, and which ones need an outside account before they switch on.
 section: Get started
-updated: 2026-12-03
+sources: package.json, deploy/**, apps/server/src/config/env.ts, packages/contracts/src/feature-catalogue.ts
 ---
 
 The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests and an affiliate programme are already built.

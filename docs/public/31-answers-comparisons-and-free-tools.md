@@ -2,7 +2,10 @@
 title: Answers, comparisons and free tools
 summary: The answers library, the comparison, alternatives and case study blocks, and the free calculators, and how each one turns a buyer's question into a next step.
 section: Your site
-updated: 2026-12-01
+covers-features: answers, comparisons, free-tools
+covers-screens: /admin/answers, /admin/answers/$answerId/edit
+covers-api: Answers
+sources: apps/server/src/modules/answers/**, packages/contracts/src/answers.ts, apps/web/src/features/answers/**, apps/web/src/features/site/blocks/compare.tsx, apps/web/src/features/site/blocks/story.tsx, apps/web/src/features/tools/**
 ---
 
 Buyers ask questions before they pay, compare you with the alternatives, and try something useful if it's free. The starter has a page type for each: an answers library, three blocks for comparison and case study pages, and free tools at `/tools`. All of them are server-rendered and listed in the sitemap.

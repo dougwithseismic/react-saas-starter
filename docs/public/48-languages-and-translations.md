@@ -2,7 +2,10 @@
 title: Languages and translations
 summary: Add languages in Site settings, translate pages, answers and docs by hand or with a connected agent, and serve each language at its own address with language tags for search engines and a switcher in the footer.
 section: Your site
-updated: 2026-11-30
+covers-features: languages
+covers-screens: /admin/site/languages, /admin/answers/$answerId/translations/$language
+covers-tools: save_page_translation
+sources: packages/contracts/src/languages.ts, apps/server/src/modules/pages/translation*.ts, apps/server/src/modules/answers/translation*.ts, apps/web/src/features/admin/site-languages.tsx, apps/web/src/features/admin/page-translations.tsx, apps/web/src/features/editor/translate.tsx
 ---
 
 Your site can speak more than one language. Each language lives at its own address, like `/fr/pricing`, and every translation is a copy of the page that you edit and publish like the page itself. Translate by hand beside the original, or hand the words to a connected agent and review its draft. Search engines are told which page is which language, and visitors get a switcher in the footer.

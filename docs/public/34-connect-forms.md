@@ -2,7 +2,9 @@
 title: Connect forms
 summary: Send each form's answers to the team's inbox, a Slack channel, the newsletter, an auto-reply, a download's link or a signed webhook for Zapier, Make, Google Sheets, HubSpot or your own server, and see where every answer went.
 section: Your site
-updated: 2026-12-03
+covers-features: forms
+covers-screens: /admin/forms/$formId
+sources: apps/server/src/modules/forms/destination*.ts, packages/contracts/src/form-destinations.ts, apps/web/src/features/forms/admin/connect.tsx, apps/web/src/features/forms/admin/sent-to.tsx, apps/server/src/modules/webhooks/service.ts
 ---
 
 Every form has a **Connect** tab that sets where its answers go. Answers always land in the form's inbox first. Connect sends them on from there, and the inbox shows what happened to each one.

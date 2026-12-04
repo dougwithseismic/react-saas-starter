@@ -50,6 +50,10 @@ export default defineConfig(({ mode }) => {
         },
         // The status page's incidents (PRD 72).
         "/status/rss.xml": { target: env.API_URL || "http://localhost:4301" },
+        // What changed in the docs (PRD 117).
+        "/docs/changes/rss.xml": {
+          target: env.API_URL || "http://localhost:4301",
+        },
         // The newsletter's feed, and its tracked links and open pixel.
         "/newsletter/rss.xml": {
           target: env.API_URL || "http://localhost:4301",

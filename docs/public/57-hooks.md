@@ -2,7 +2,10 @@
 title: "Hooks: run your code when things happen"
 summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, tools give your AI agents your own tools beside ours, your own React blocks appear in the page editor, and any event can be replayed to your hooks and integrations.
 section: Operate
-updated: 2026-12-03
+covers-features: hooks
+covers-screens: /admin/developers
+covers-tools: list_app_events, list_hooks, hook_runs, list_jobs, job_runs, list_blocks
+sources: apps/server/src/modules/hooks/**, apps/server/src/app/**, packages/contracts/src/app/**, packages/contracts/src/app-events.ts, packages/contracts/src/app-block*.ts, apps/web/src/app/blocks.tsx, apps/web/src/features/admin/developers*.tsx
 ---
 
 Hooks are for the code only your business needs: a welcome email on sign-up, a row in your CRM when a customer first pays, a lead tagged when a form comes in. You write a function, register it for an event in one file, and the app runs it every time that thing happens. It runs after the change is saved, is retried for about a day if it fails, and every run is in **Admin → Developers**.

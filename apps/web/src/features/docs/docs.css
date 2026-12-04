@@ -108,6 +108,32 @@
     text-underline-offset: 4px;
   }
 
+  /* What changed (PRD 117): the changes by day, and the feed link. */
+  .site .docs-feed {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    transition: color 0.2s var(--ease-tween);
+  }
+  .site .docs-feed:hover {
+    color: var(--ink);
+  }
+  .site .docs-day + .docs-day {
+    margin-top: 40px;
+  }
+  .site .docs-day-date {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .site .docs-new {
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink);
+  }
+
   /* Cards that lead on: previous and next, the API reference, a question. */
   .site .docs-card {
     display: flex;

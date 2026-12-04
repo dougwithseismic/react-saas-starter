@@ -2,7 +2,12 @@
 title: The admin panel
 summary: What each Admin screen does, who can open it, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
 section: Operate
-updated: 2026-12-04
+covers-features: admin-panel
+covers-screens: /admin, /admin/setup, /admin/users, /admin/organisations, /admin/subscriptions, /admin/alerts, /admin/audit
+covers-settings: alert
+covers-api: Admin
+covers-env: ADMIN_PASSKEY_STEP_UP, DEMO_EMAIL, DEMO_PASSWORD
+sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/**, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.

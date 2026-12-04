@@ -3,6 +3,7 @@ import {
   answersFeedPath,
   atMembersHome,
   changelogFeedPath,
+  docsChangesFeedPath,
   latestChangelogDate,
   newsletterAddress,
   newsletterFeedPath,
@@ -87,6 +88,7 @@ import {
   openApiDocument,
   registerDocumentation,
 } from "./modules/docs/routes.js";
+import { docsChangesFeedRoutes } from "./modules/docs/rss.js";
 import { createPublicDocs } from "./modules/docs/service.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
@@ -655,6 +657,7 @@ export function createApp(
   app.use(changelogFeedPath, gate.feed);
   app.use(newsletterFeedPath, gate.feed);
   app.use(statusFeedPath, gate.feed);
+  app.use(docsChangesFeedPath, gate.feed);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -745,6 +748,8 @@ export function createApp(
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
       seoSources: [docsSource(publicDocs)],
       handbook,
+      publicDocs,
+      openApi: () => openApiDocument(app, auth),
       events,
       audit,
       components,
@@ -829,6 +834,13 @@ export function createApp(
   app.route(
     "/",
     changelogFeedRoutes(changelog, {
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+    }),
+  );
+  app.route(
+    "/",
+    docsChangesFeedRoutes(publicDocs, {
       origin: env.APP_ORIGIN,
       siteName: env.APP_NAME,
     }),

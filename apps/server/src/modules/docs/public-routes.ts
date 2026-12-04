@@ -2,6 +2,10 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   docPageSchema,
   docPath,
+  docsChangesCopy,
+  docsChangesListed,
+  docsChangesPath,
+  docsChangesSchema,
   docsCopy,
   docsIndexSchema,
   docsPath,
@@ -20,7 +24,7 @@ import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { errorResponse, invalidRequest, json } from "../../lib/openapi.js";
 import type { SeoSource } from "../seo/files.js";
-import type { PublicDocs } from "./service.js";
+import { latestOf, type PublicDocs } from "./service.js";
 
 const tags = ["Docs"];
 // The files change only with a deploy.
@@ -84,6 +88,24 @@ export function publicDocsRoutes(
     .openapi(
       createRoute({
         method: "get",
+        path: "/docs/changes",
+        tags,
+        responses: {
+          200: {
+            description:
+              "Every change to a doc on main, newest first, with the page, the date and a line saying what changed (PRD 117)",
+            content: json(docsChangesSchema),
+          },
+        },
+      }),
+      async (c) => {
+        cached(c);
+        return c.json(await docs.changes(), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
         path: "/docs/{slug}",
         tags,
         request: {
@@ -136,15 +158,13 @@ export function docsSource(docs: PublicDocs): SeoSource {
   return {
     name: "docs",
     async entries() {
-      const [list, translated] = await Promise.all([
+      const [list, translated, { changes }] = await Promise.all([
         docs.all(),
         docs.translated(),
+        docs.changes(),
       ]);
-      if (!list.length) return [];
-      const latest = list.reduce(
-        (max, doc) => (doc.updatedAt > max ? doc.updatedAt : max),
-        list[0]?.updatedAt ?? "",
-      );
+      const latest = latestOf(list);
+      if (!latest) return [];
       const alternatesOf = (slug: string) => {
         const codes = translated.languagesOf(slug);
         if (codes.length === 0) return undefined;
@@ -170,6 +190,26 @@ export function docsSource(docs: PublicDocs): SeoSource {
           text: list.map((doc) => `${doc.title}: ${doc.summary}`).join("\n"),
           hub: true,
         },
+        // What changed (PRD 117), once the history has a change to list.
+        ...(changes.length
+          ? [
+              {
+                path: docsChangesPath,
+                title: docsChangesCopy.title,
+                description: docsChangesCopy.lead,
+                lastmod: latest,
+                text: changes
+                  .slice(0, docsChangesListed)
+                  .map(
+                    (change) =>
+                      `${change.date.slice(0, 10)} ${change.title}: ${change.line}`,
+                  )
+                  .join("\n"),
+                // Its lines repeat the docs' titles, which the search finds.
+                unsearched: true,
+              },
+            ]
+          : []),
         ...list.map((doc) => ({
           path: docPath(doc.slug),
           title: doc.title,
