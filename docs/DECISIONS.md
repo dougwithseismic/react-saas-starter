@@ -8,7 +8,10 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 - **Ship rights:** granted on 2026-11-28 ("i give you ship rights yes."). Autopilot may push to
   GitHub's `main`, merge and deploy to the Railway project below without asking, and install or
   patch site pages in production through `railway ssh`. Never bypass branch protection, and
-  never set passwords or secrets: the user sets those.
+  never set passwords or secrets: the user sets those. One exception, on 2026-12-04: the user
+  had autopilot generate the web push keys ("please generate the keys for me i give you full
+  permission"). `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
+  (`https://starter.withseismic.com`) are set on the `server` service, and no copy is kept.
 - **Base branch:** `main`. Claims are made in `docs/BACKLOG.md` on the base branch.
 - **Deploy targets:** Railway project `react-saas-starter` (5e10994d-94a2-407d-b5b7-fba9ca0ad710),
   environment `production` (1ef231c6-3448-4b89-80f3-68bfd6a6d413), services `web`, `server` and
