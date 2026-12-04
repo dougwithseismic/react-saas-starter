@@ -52,3 +52,17 @@ let them add their own fields to member profiles. Ours can do neither.
   old link still works and says nothing about private answers.
 - Handbook: [Community → Joining](../handbook/45-community.md#joining) and
   [Members' home → Profiles](../handbook/44-members-home.md#profiles).
+
+### Part A in production (2026-12-04)
+
+- Merged as b7cb86b3 (#224); server and web deployed 21:43Z. Production has 126 migrations, the
+  `community_join_requests`, `member_profile_fields` and `member_profile_values` tables, and the
+  `join` column on `community_settings` and `community_spaces`. No requests or fields yet:
+  approval is off until an owner turns it on.
+- `/api/admin/members/profile-fields` answers 401 signed out; `/docs/the-community` describes
+  asking to join and profile fields.
+- Fixed after the lead's review, before merge: showing a private field clears its answers (they
+  were given as private), and turning on a space's approval also lets in its followers, people
+  who reacted or answered its events, and every visitor its rule lets read it now.
+- Left open: level-locked courses ignore community approval (levels are also earned from
+  courses), and members-only profiles open to any signed-in account (this predates the PRD).
