@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 const runtimeErrors = new WeakMap<Page, string[]>();
 test.afterEach(async ({ page }) => {
@@ -68,12 +68,53 @@ test("missing reset tokens give a recovery link instead of submitting an invalid
 }) => {
   await page.goto("/reset-password");
   await expect(page.getByRole("alert")).toContainText(/invalid or expired/i);
+  await expect(page.getByRole("alert")).toContainText(
+    "Reset links work once and expire after an hour.",
+  );
   await expect(
     page.getByRole("link", { name: "Get a new reset link" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save new password" }),
   ).toHaveCount(0);
+});
+
+test("the inbox screens say how long each emailed link works", async ({
+  page,
+}) => {
+  const ok = (route: Route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: true }),
+    });
+  await page.route("**/api/auth/request-password-reset", ok);
+  await page.route("**/api/auth/sign-in/magic-link", ok);
+  await page.route("**/api/auth-methods", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        magicLink: true,
+        passkey: false,
+        twoFactor: true,
+        social: [],
+        emailVerification: true,
+        passwordReset: true,
+      }),
+    }),
+  );
+
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email", { exact: true }).fill("member@example.com");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText("It expires in an hour.")).toBeVisible();
+
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: /email me a link instead/i }).click();
+  await page.getByLabel("Email", { exact: true }).fill("member@example.com");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByText("It expires in 5 minutes.")).toBeVisible();
 });
 
 test("sign-up shows password strength and keeps the destination", async ({

@@ -1,6 +1,9 @@
 import {
   demoAccountResponseSchema,
+  linkLifetime,
   opensAdmin,
+  resetLinkMinutes,
+  signInLinkMinutes,
   signUpRefusedCode,
   ssoEmailOutsideDomainCode,
   ssoRequiredCode,
@@ -203,12 +206,15 @@ function QuickSignIn({ mode }: { mode: "sign-in" | "sign-up" }) {
 function CheckInbox({
   email,
   what,
+  expires,
   onResend,
   resending,
   onBack,
 }: {
   email: string;
   what: string;
+  /** How long the link works, as "5 minutes" or "an hour". */
+  expires: string;
   onResend: () => void;
   resending: boolean;
   onBack: () => void;
@@ -243,8 +249,8 @@ function CheckInbox({
         </h2>
         <p className="text-[14px] text-muted-foreground leading-[1.55]">
           We sent {what} to{" "}
-          <b className="font-[550] text-foreground">{email}</b>. It expires in
-          15 minutes.
+          <b className="font-[550] text-foreground">{email}</b>. It expires in{" "}
+          {expires}.
         </p>
       </div>
       {inbox && (
@@ -489,6 +495,7 @@ function SignIn() {
         <CheckInbox
           email={email}
           what="a sign-in link"
+          expires={linkLifetime(signInLinkMinutes)}
           resending={magicLink.isPending}
           onResend={() => magicLink.mutate()}
           onBack={() => setSent(false)}
@@ -897,6 +904,7 @@ function ForgotPassword() {
         <CheckInbox
           email={email}
           what="a password reset link (if an account exists)"
+          expires={linkLifetime(resetLinkMinutes)}
           resending={request.isPending}
           onResend={() => request.mutate()}
           onBack={() => setSent(false)}
@@ -995,7 +1003,8 @@ function ResetPassword() {
             </Button>
           }
         >
-          Reset links work once and expire after an hour.
+          Reset links work once and expire after{" "}
+          {linkLifetime(resetLinkMinutes)}.
         </Alert>
       ) : (
         <form

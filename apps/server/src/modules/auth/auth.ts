@@ -2,7 +2,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
-import { impersonationMinutes, isReadOnly } from "@repo/contracts";
+import {
+  impersonationMinutes,
+  isReadOnly,
+  resetLinkMinutes,
+  signInLinkMinutes,
+} from "@repo/contracts";
 import { and, asc, type Database, eq, isNotNull, or, schema } from "@repo/db";
 import { betterAuth } from "better-auth";
 import {
@@ -173,6 +178,7 @@ export function createAuth(
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
+      resetPasswordTokenExpiresIn: resetLinkMinutes * 60,
       sendResetPassword: async ({ user, url }) =>
         sendEmail({
           kind: "resetPassword",
@@ -367,6 +373,7 @@ export function createAuth(
         origin: env.APP_ORIGIN,
       }),
       magicLink({
+        expiresIn: signInLinkMinutes * 60,
         // Without email set up the sender refuses with
         // "Email delivery is not configured", and /api/auth-methods tells
         // the sign-in page not to offer it.

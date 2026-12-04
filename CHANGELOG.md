@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### The inbox screen says how long your link works · Fixed
+- After **Forgot password**, "Check your inbox" said the link expires in 15 minutes. It works
+  for an hour, which is what the reset page says. After asking for a sign-in link, it now says
+  5 minutes, which is how long that link works.
+- Try it: **Forgot password?** on the sign-in page.
+
 ### Docs for the design workspace, the status page and comments (PRD 117, part C) · Improved
 - **The design workspace** has its own doc: the Components, Pages, Map, Explore and Reviews
   views, one component at every width and state, asking your agent for variants, pinning notes
