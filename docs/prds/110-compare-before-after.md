@@ -337,8 +337,8 @@ What was checked in production, read-only:
 Still open:
 - ~~A component's variants against its baseline waits for PRD 109 part A.~~ Done in PRD 111
   part A (below).
-- A header or footer test is compared on the header's or footer's own page.
-- A test on one product's page is compared on the general Product page.
+- ~~A header or footer test is compared on the header's or footer's own page.~~ Done in part C.
+- ~~A test on one product's page is compared on the general Product page.~~ Done in part C.
 - The workshop's component view keeps its own width controls.
 
 ### A component's variants (PRD 111, part A, 2026-12-03)
@@ -355,3 +355,49 @@ PRD 111's Ready to review links to it.
   (`VariantCompare` in `compare/view.tsx`), with menus for each side. The frames
   (`/admin/design/compare/frame?component=…&variant=…`) read the side through that route, so the
   address only names it. There's no share link for these sides; a public link can't name one.
+
+### Part C (2026-12-04)
+
+Compare's open items: variant pairs reached from where variants are listed, header and footer
+tests on a real page, and a product test on its product.
+
+- **Variants against their baseline.** A reusable component's variant pair (PRD 111, part A) is
+  now one click from its card in the component's view: **Compare** opens it against Current.
+  PRD 109's code variant files (part B) are a new pair,
+  `/admin/design/compare?component=<workshop id>&file=<slug>&baseFile=<slug>` (`CodeVariantCompare`
+  in `compare/view.tsx`), reached from **Compare** on each file in the row and from the
+  "Showing …" line once one is open. Both sides are the workshop's own frame drawing the file,
+  so a file is comparable wherever it's in the build. An Explore or design task's variant is one
+  of the two (PRD 109: a reusable component's variant in part A, a code variant file in part B),
+  so either compares against its baseline.
+- **Header and footer tests on their own page.** `PageCompare` moves a section test on a site
+  part off the part's own page (empty in the middle) to the home page, or the first published
+  page with an address of its own (`pageHasAddress`), and a **Page it's drawn on** menu draws it
+  on any other.
+  The server already accepted any page for such a test.
+- **A product test on its product.** The server adds `store` to a product test's sides
+  (`store.productStore`): the product's store page as visitors see it. The frame puts it in
+  `SiteContext`, so Product details draws that product. A product not on sale, and the page's
+  draft, live and version sides, draw the general Product page.
+
+Notes:
+
+- Compare names a code component by its manifest record (`code`) rather than the workshop
+  entry, and lists its files with `useCodeVariants` from `explore/code-variants-list.ts`, apart
+  from the row's cards, so opening Compare loads neither the feature workshops nor the row.
+- "Runs on every page" is one rule, `runsOnEveryPage` (contracts), for the server's check and
+  Compare's page menu.
+- A share link of a product test carries the visitor view only ('active', listed), so it never
+  shows a draft product.
+- No migration, no new route.
+
+Open items:
+
+- The experiment's own **Compare variants** (`experiments/compare.tsx`) previews each arm at the
+  test's page path, so a header test still opens on the header's page there and a product test
+  on the general Product page. Compare itself handles both.
+- A product test's arm against the page's live or draft side draws the general Product page on
+  that side: only an experiment's side names the product. The pair the test opens with, control
+  against a variant, shows the product on both.
+- A test on a course page is still compared as Compare draws that page.
+- The workshop's component view keeps its own width controls.

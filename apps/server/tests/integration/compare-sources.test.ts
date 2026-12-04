@@ -18,8 +18,9 @@ import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 
 // Compare (PRD 110, part B), against a database: an agent's suggested edit
-// and an experiment's variants as sides, and share links that open two
-// sides for someone signed out.
+// and an experiment's variants as sides (a product test's with its
+// product, part C), and share links that open two sides for someone signed
+// out.
 test("compare: suggested edits, experiment variants and share links", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -39,6 +40,7 @@ test("compare: suggested edits, experiment variants and share links", {
   const users: string[] = [];
   const pageIds: string[] = [];
   const experimentIds: string[] = [];
+  const productIds: string[] = [];
   // The site's header, as it was, to put back after.
   let headerBefore: typeof schema.pages.$inferSelect | undefined;
   const call = (
@@ -369,6 +371,55 @@ test("compare: suggested edits, experiment variants and share links", {
       assert.deepEqual(offer.arms, { [blockTestId]: "b" });
       assert.equal(offer.header?.title, "Header");
     }
+    // A test of one product's page (PRD 93, part D2) shows that product on
+    // every side, as visitors see it (PRD 110, part C); a product they
+    // can't see leaves the page as it shows with none.
+    const productId = `cmp-product-${suffix}`;
+    const hiddenId = `cmp-hidden-${suffix}`;
+    productIds.push(productId, hiddenId);
+    await db.insert(schema.storeProducts).values([
+      { id: productId, slug: productId, title: "Trail shoe", status: "active" },
+      { id: hiddenId, slug: hiddenId, title: "Prototype" },
+    ]);
+    const productTestId = `exp-product-${suffix}`;
+    const hiddenTestId = `exp-hidden-${suffix}`;
+    experimentIds.push(productTestId, hiddenTestId);
+    await db.insert(schema.experiments).values([
+      { ...experiment(productTestId, "page", otherId), productId },
+      { ...experiment(hiddenTestId, "page", otherId), productId: hiddenId },
+    ]);
+    await db
+      .insert(schema.experimentVariants)
+      .values([
+        variant(productTestId, "a", "Shoe control"),
+        variant(productTestId, "b", "Shoe story", tree("Built for mud")),
+        variant(hiddenTestId, "a", "Prototype control"),
+      ]);
+    for (const key of ["a", "b"]) {
+      const shown = await side(
+        path(otherId, variantSide(productTestId, key)),
+        demo.cookie,
+      );
+      assert.equal(shown.store?.kind, "product", key);
+      assert.equal(shown.store?.product?.title, "Trail shoe", key);
+      assert.equal(shown.store?.preview, undefined, key);
+    }
+    assert.equal(
+      heading(
+        await side(
+          path(otherId, variantSide(productTestId, "b")),
+          admin.cookie,
+        ),
+      ),
+      "Built for mud",
+    );
+    for (const sideId of [variantSide(hiddenTestId, "a"), "live", "draft"])
+      assert.equal(
+        (await side(path(otherId, sideId), admin.cookie)).store,
+        undefined,
+        sideId,
+      );
+
     // A section test on another page, a missing variant and a page that
     // isn't published are 404; a variant needs admin like the rest.
     for (const [id, sideId, why] of [
@@ -634,6 +685,10 @@ test("compare: suggested edits, experiment variants and share links", {
       await db
         .delete(schema.experiments)
         .where(inArray(schema.experiments.id, experimentIds));
+    if (productIds.length)
+      await db
+        .delete(schema.storeProducts)
+        .where(inArray(schema.storeProducts.id, productIds));
     if (pageIds.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
     if (users.length)

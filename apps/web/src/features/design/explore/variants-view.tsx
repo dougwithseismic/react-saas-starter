@@ -34,7 +34,14 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Check, History, PenLine, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  GitCompareArrows,
+  History,
+  PenLine,
+  Trash2,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
@@ -49,6 +56,7 @@ import {
 import { formsOptions } from "../../forms/api";
 import { siteStylesOptions } from "../../site-styles/queries";
 import { useNotes } from "../annotate/use-notes";
+import { comparePath } from "../compare/search";
 import { useRoom } from "../frames";
 import { Inspector, panelLabels, useWide } from "../inspector";
 import { fitCards, plural } from "../layout";
@@ -588,6 +596,22 @@ function VariantCard({
             onClick={() => void apply()}
           >
             Apply
+          </Button>
+        )}
+        {/* Against Current, slider or overlay (PRD 110, part C). */}
+        {variant && (
+          <Button asChild size="sm" variant="secondary">
+            <Link
+              to={comparePath}
+              search={{
+                component: componentTarget(component.id),
+                variant: variant.id,
+              }}
+              aria-label={`Compare ${name} with Current`}
+            >
+              <GitCompareArrows />
+              Compare
+            </Link>
           </Button>
         )}
         {editPage && (

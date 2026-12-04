@@ -1,15 +1,18 @@
 /*
  * Compare (PRD 110) as data: what an address shows, the shortcuts, where
- * the frames sit, the slider and two frames scrolling together, and part
- * B's sides and share links.
+ * the frames sit, the slider and two frames scrolling together, part B's
+ * sides and share links, and part C's code variant files.
  */
 import {
+  codeVariantPath,
+  codeVariantSlug,
   compareShareTokenOf,
   compareSideKind,
   editIdOf,
   editSide,
   isCompareShareFrame,
   isPreviewLinkPath,
+  runsOnEveryPage,
   variantOf,
   variantSide,
 } from "@repo/contracts";
@@ -91,6 +94,40 @@ describe("compare's address", () => {
     });
     expect(designCompareSearch.parse({ width: 390.5 }).width).toBeUndefined();
     expect(designCompareSearch.parse({ width: "768" }).width).toBe(768);
+  });
+
+  it("names a code component's variant files by slug (part C)", () => {
+    expect(
+      designCompareSearch.parse({
+        component: "ui:Button",
+        file: "rounded-pill",
+        baseFile: "flat",
+      }),
+    ).toMatchObject({
+      component: "ui:Button",
+      file: "rounded-pill",
+      baseFile: "flat",
+    });
+    for (const bad of ["../button", "Rounded", "a/b", "-pill", "x".repeat(61)])
+      expect(
+        designCompareSearch.parse({ file: bad, baseFile: bad }),
+        bad,
+      ).toMatchObject({ file: undefined, baseFile: undefined });
+  });
+
+  it("finds a variant file's path from its slug, and back (part C)", () => {
+    const path = codeVariantPath("packages/ui/src/button.tsx", "ringed");
+    expect(path).toBe("packages/ui/src/button.variants/ringed.tsx");
+    expect(codeVariantSlug(path)).toBe("ringed");
+  });
+
+  it("draws a header or footer section test on any page (part C)", () => {
+    for (const pageSlug of ["site-header", "site-footer"])
+      expect(runsOnEveryPage({ kind: "block", pageSlug })).toBe(true);
+    expect(runsOnEveryPage({ kind: "page", pageSlug: "site-header" })).toBe(
+      false,
+    );
+    expect(runsOnEveryPage({ kind: "block", pageSlug: "home" })).toBe(false);
   });
 
   it("gives a frame a side it can draw", () => {

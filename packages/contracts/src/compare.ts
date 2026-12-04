@@ -10,6 +10,7 @@ import {
 } from "./page-preview.js";
 import { publicPageSchema, sitePaywallSchema } from "./pages.js";
 import { siteStylesSchema } from "./site-styles.js";
+import { siteStoreSchema } from "./store.js";
 
 /*
  * Compare (PRD 110): two versions of something drawn live, side by side, as
@@ -119,6 +120,9 @@ export const comparePageSideDataSchema = z.object({
   arms: z.record(z.string(), z.string()).optional(),
   paywalled: z.boolean().optional(),
   paywalls: z.array(sitePaywallSchema).optional(),
+  // A test of one product's page (PRD 93, part D2): the store's Product
+  // page shows that product, as visitors see it (PRD 110, part C).
+  store: siteStoreSchema.optional(),
 });
 export type ComparePageSideData = z.infer<typeof comparePageSideDataSchema>;
 

@@ -8,8 +8,8 @@
  * Part B adds the props and tokens panels and the code dock (live-view.tsx).
  */
 import {
+  codeVariantPath,
   codeVariantSlugPattern,
-  codeVariantsFolder,
   componentTargetPrefix,
   type DesignRecord,
   designKindLabels,
@@ -37,7 +37,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, GitCompareArrows } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -49,12 +49,10 @@ import {
 import { siteStylesOptions } from "../site-styles/queries";
 import { useNotes } from "./annotate/use-notes";
 import { kindBadge } from "./card";
+import { comparePath } from "./compare/search";
 import { entryFor } from "./entry";
-import {
-  CodeVariantsRow,
-  useCodeVariants,
-  variantName,
-} from "./explore/code-variants-row";
+import { useCodeVariants, variantName } from "./explore/code-variants-list";
+import { CodeVariantsRow } from "./explore/code-variants-row";
 import { VariantsView } from "./explore/variants-view";
 import { useWide } from "./inspector";
 import { LiveFrame, useAppTheme } from "./live-frame";
@@ -259,7 +257,7 @@ function ComponentView({
   const variants = useCodeVariants(entry, record?.file);
   const variant =
     record && search.variant && codeVariantSlugPattern.test(search.variant)
-      ? `${codeVariantsFolder(record.file)}${search.variant}.tsx`
+      ? codeVariantPath(record.file, search.variant)
       : undefined;
   const shownVariant = variants.find((each) => each.path === variant);
   const forced = entry.workshop
@@ -450,6 +448,17 @@ function ComponentView({
               >
                 Back to Current
               </Button>
+              {shownVariant?.local && (
+                <Button asChild size="sm" variant="secondary">
+                  <Link
+                    to={comparePath}
+                    search={{ component: entry.id, file: search.variant }}
+                  >
+                    <GitCompareArrows />
+                    Compare with Current
+                  </Link>
+                </Button>
+              )}
             </p>
           )}
           <p className="text-[12px] text-muted-foreground">

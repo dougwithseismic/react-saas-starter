@@ -258,8 +258,9 @@ function SideDrawing({
                     />
                   </SiteContext.Provider>
                 )}
+                {/* A product test's side shows its product (PRD 110, C). */}
                 <SiteContext.Provider
-                  value={{ nav, part: false, preview: true }}
+                  value={{ nav, part: false, preview: true, store: data.store }}
                 >
                   <main id="main-content">
                     <Content
