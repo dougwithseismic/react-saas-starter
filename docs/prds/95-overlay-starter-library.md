@@ -409,3 +409,10 @@ empty until visitors answer. No site patch.
 - A link to a growth overlay the page leaves out still opens it, by name from
   `GET /api/site/overlays/{name}`, which doesn't ask `withoutStaleFacts`: an empty card until
   there's news or a count. Passing the facts to the overlays service would close it.
+
+**In production (2026-12-04).** Live in #198 (41a14231); server and web deployed. No migration.
+The site patch replaced the two unedited pages at template point 54 (`/` and
+`/customers/this-site`), left `/store/product` alone for its unpublished changes, and the dry run
+after it found 113 pages up to date. `GET /api/site/proof` answers `{"signups":null,"customers":null}`:
+production has fewer real sign-ups and paying organisations than the floors, so a Social proof
+overlay stays hidden until it does. `GET /api/changelog` leads with this part's entry.
