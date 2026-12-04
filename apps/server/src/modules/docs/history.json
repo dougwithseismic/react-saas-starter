@@ -7,7 +7,7 @@
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "354f1b59348f39ad79bc7e3128f81dc57f472da8",
-      "date": "2026-12-04T17:24:32.342Z",
+      "date": "2026-12-04T17:24:50.000Z",
       "commit": null
     },
     "docs/public/02-run-it-locally.md": {
@@ -16,9 +16,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "03befbbfc404ed0c3f5d45d02be37317072a8b6d",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "0bd9721c6f62395a390195798792cc66f66b2a96",
+      "date": "2026-12-04T17:27:38.450Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -243,10 +243,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-04T17:24:32.342Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-04T17:27:38.450Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-04T17:24:50.000Z",
+      "commit": null,
+      "line": "Docs: What's in the starter lists every part, grouped as on /features",
       "added": false
     },
     {
@@ -1531,15 +1538,5 @@
       "added": true
     }
   ],
-  "stale": {
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "87e90fcd0b",
-        "date": "2026-12-04T17:12:49.000Z",
-        "line": "Events that repeat, sample events and an events page",
-        "files": ["apps/server/src/site-patch.ts"],
-        "more": 0
-      }
-    ]
-  }
+  "stale": {}
 }
