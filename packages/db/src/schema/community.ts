@@ -32,6 +32,9 @@ export const communitySettings = pgTable("community_settings", {
   // cap on one person's reactions and whether the leaderboard shows
   // (communityLevelsSchema). Null until saved: the defaults.
   levels: jsonb("levels"),
+  // PRD 124, part A: whether people answer questions and wait for approval
+  // before they join (joinSettingsSchema). Null: anyone signed in joins.
+  join: jsonb("join"),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -62,6 +65,9 @@ export const communitySpaces = pgTable(
     // Slow mode (part A2): seconds a member waits between posts and
     // replies here; 0 is off. Moderators aren't slowed.
     slowModeSeconds: integer("slow_mode_seconds").notNull().default(0),
+    // PRD 124, part A: questions and approval before someone the space's
+    // rule lets in can read it (joinSettingsSchema). Null: none.
+    join: jsonb("join"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -445,6 +451,54 @@ export const communityBans = pgTable("community_bans", {
   byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: at("created_at").defaultNow().notNull(),
 });
+
+// PRD 124, part A: someone asking to join the community (no space) or a
+// space, with their answers as they were asked. Approved is in; declined
+// can ask again a week later with a new row. `existing` rows let in whoever
+// was already taking part when approval was turned on. A decision shows in
+// their bell (`read_at`) and goes by email (`emailed_at`).
+export const communityJoinRequests = pgTable(
+  "community_join_requests",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    spaceId: text("space_id").references(() => communitySpaces.id, {
+      onDelete: "cascade",
+    }),
+    // pending, approved or declined.
+    status: text("status").notNull(),
+    // asked (they answered) or existing (let in when approval came on).
+    source: text("source").notNull().default("asked"),
+    // [{ questionId, label, answer }]
+    answers: jsonb("answers").notNull().default([]),
+    decidedAt: at("decided_at"),
+    decidedBy: text("decided_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    readAt: at("read_at"),
+    emailedAt: at("emailed_at"),
+    pushedAt: at("pushed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    // One open or approved request per person for the community, and one
+    // per space; declined ones stay as history.
+    uniqueIndex("community_join_requests_community_idx")
+      .on(t.userId)
+      .where(
+        sql`${t.spaceId} is null and ${t.status} in ('pending', 'approved')`,
+      ),
+    uniqueIndex("community_join_requests_space_idx")
+      .on(t.userId, t.spaceId)
+      .where(
+        sql`${t.spaceId} is not null and ${t.status} in ('pending', 'approved')`,
+      ),
+    index("community_join_requests_queue_idx").on(t.status, t.createdAt),
+    index("community_join_requests_user_idx").on(t.userId, t.createdAt),
+  ],
+);
 
 // A post an agent drafted for a space (`draft_community_post`). An admin
 // publishes it as their own post or discards it: agents never post.

@@ -29,12 +29,17 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 
-/** A query string from the set values only. */
+/** A query string from the set values only; a list repeats its key. */
 export function queryString(query: Record<string, unknown>) {
   const params = new URLSearchParams();
+  const set = (value: unknown) =>
+    value !== undefined && value !== null && value !== "";
   for (const [key, value] of Object.entries(query))
-    if (value !== undefined && value !== null && value !== "")
-      params.set(key, String(value));
+    if (Array.isArray(value))
+      for (const each of value) {
+        if (set(each)) params.append(key, String(each));
+      }
+    else if (set(value)) params.set(key, String(value));
   const text = params.toString();
   return text ? `?${text}` : "";
 }

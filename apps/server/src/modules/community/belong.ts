@@ -20,9 +20,11 @@ import {
   communityLevelsSchema,
   courseAccessSchema,
   coursePath,
+  directoryFieldFilterPairs,
   directoryJoinedDays,
   directoryPageSize,
   directoryRecentPosts,
+  joinLockText,
   type LeaderboardWindow,
   type LevelUnlock,
   leaderboardSize,
@@ -89,7 +91,7 @@ export function createCommunityBelonging(
     now = () => new Date(),
   }: {
     community: Pick<Community, "settings">;
-    profiles?: Pick<Profiles, "cards">;
+    profiles?: Pick<Profiles, "cards" | "fields">;
     now?: () => Date;
   },
 ) {
@@ -97,6 +99,8 @@ export function createCommunityBelonging(
   function member(scope: CommunityScope) {
     if (!scope.person) throw fail(401, "Sign in to continue");
     if (scope.banned) throw fail(403, bannedText);
+    // PRD 124: not until they're let in, where the community asks first.
+    if (scope.join) throw fail(403, joinLockText(scope.join, "community"));
     return scope.person;
   }
 
@@ -299,21 +303,38 @@ export function createCommunityBelonging(
       privacy: Privacy,
     ): Promise<CommunityDirectory> {
       const me = member(scope);
-      const [levels, { path }] = await Promise.all([
+      const [levels, { path }, asked] = await Promise.all([
         readLevels(db),
         community.settings(),
+        profiles?.fields.list() ?? [],
       ]);
+      // PRD 124: only fields that aren't private show, or filter.
+      const fields = asked.filter((field) => !field.private);
+      const shownIds = new Set(fields.map((field) => field.id));
       const at = now();
       const filters: SQL[] = [];
       const words = query.q.trim();
       const place = query.location.trim();
+      const answers = directoryFieldFilterPairs(query.field).filter((each) =>
+        shownIds.has(each.fieldId),
+      );
       if (words)
         filters.push(
-          sql`(coalesce(nullif(mp.display_name, ''), u.name) ilike ${like(words)} or mp.handle ilike ${like(words)} or mp.bio ilike ${like(words)})`,
+          sql`(coalesce(nullif(mp.display_name, ''), u.name) ilike ${like(words)} or mp.handle ilike ${like(words)} or mp.bio ilike ${like(words)}
+            or exists (select 1 from member_profile_values v join member_profile_fields f on f.id = v.field_id
+              where v.user_id = u.id and f.private = false and f.kind = 'text' and v.value ilike ${like(words)}))`,
         );
       if (place) filters.push(sql`mp.location ilike ${like(place)}`);
+      for (const { fieldId, value } of answers)
+        filters.push(
+          sql`exists (select 1 from member_profile_values v where v.user_id = u.id and v.field_id = ${fieldId} and v.value = ${value})`,
+        );
       // A read-only account's search matches only the demo's people.
-      if (privacy.limitsSearch(`${words}${place}`))
+      if (
+        privacy.limitsSearch(
+          `${words}${place}${answers.map((each) => each.value).join("")}`,
+        )
+      )
         filters.push(sql`(${sampleRow(sql`u.id`)} or u.id = ${me.id})`);
       if (query.level && query.level > 1)
         filters.push(
@@ -352,7 +373,7 @@ export function createCommunityBelonging(
         limit ${directoryPageSize} offset ${(query.page - 1) * directoryPageSize}`);
       const total = rows[0]?.total ?? 0;
       const ids = rows.map((row) => row.id);
-      const [shown, moderators, posts] = await Promise.all([
+      const [shown, moderators, posts, filled] = await Promise.all([
         shownAs(scope, rows, privacy),
         ids.length
           ? db
@@ -382,6 +403,7 @@ export function createCommunityBelonging(
                 order by x.n`)
               .then((result) => result.rows)
           : [],
+        profiles?.fields.valuesOf(ids, { fields }),
       ]);
       const moderating = new Set(moderators.map((row) => row.userId));
       return {
@@ -411,8 +433,16 @@ export function createCommunityBelonging(
                     : privacy.text(titleOf(post)),
                 href: communityHref.post(path, post.slug, post.id),
               })),
+            // The demo sees which fields there are, not real answers.
+            fields: (filled?.get(row.id) ?? []).map(
+              ({ private: _private, ...field }) => ({
+                ...field,
+                value: privacy.text(field.value, row.id),
+              }),
+            ),
           };
         }),
+        fields,
         total,
         page: query.page,
         pages: Math.max(1, Math.ceil(total / directoryPageSize)),

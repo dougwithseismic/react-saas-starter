@@ -455,6 +455,23 @@ export function createAudit(
             }
           : null;
       }
+      // A profile field (PRD 124) by its name.
+      case "profile_field": {
+        const [row] = await db
+          .select({
+            label: schema.memberProfileFields.label,
+            kind: schema.memberProfileFields.kind,
+            private: schema.memberProfileFields.private,
+          })
+          .from(schema.memberProfileFields)
+          .where(eq(schema.memberProfileFields.id, id));
+        return row
+          ? {
+              label: row.label,
+              state: { kind: row.kind, private: row.private },
+            }
+          : null;
+      }
       case "community_group": {
         const [row] = await db
           .select({ name: schema.communityGroups.name })

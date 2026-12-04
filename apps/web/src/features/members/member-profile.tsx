@@ -20,7 +20,7 @@ import { cx, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { signInHref, signUpHref } from "../site/paywall/actions";
-import { ProfileAvatar } from "./profile-parts";
+import { hostOf, ProfileAvatar, ProfileFieldList } from "./profile-parts";
 import { membersLandingOptions, profileViewOptions } from "./queries";
 import { editorSampleProfile } from "./sample";
 import { MembersNote } from "./shared";
@@ -47,14 +47,6 @@ const monthYear = (iso: string) =>
     month: "long",
     year: "numeric",
   });
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
 
 function Profile({ view, editing }: { view: Shown; editing: boolean }) {
   const { profile } = view;
@@ -96,6 +88,7 @@ function Profile({ view, editing }: { view: Shown; editing: boolean }) {
         </div>
       </header>
       {profile.bio && <p className="t-body mp-bio">{profile.bio}</p>}
+      <ProfileFieldList fields={profile.fields} className="mp-fields" />
       {profile.links.length > 0 && (
         <ul className="mp-link-list" aria-label="Links">
           {profile.links.map((link) => (

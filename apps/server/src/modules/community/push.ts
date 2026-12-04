@@ -43,6 +43,7 @@ import type { Community } from "./service.js";
 
 const {
   communityEventNotices,
+  communityJoinRequests,
   communityNotifications,
   communityPushSubscriptions,
   user: users,
@@ -180,7 +181,8 @@ export function createCommunityPush(
   /** Marks a member's unlooked-at notifications; the ids it marked. */
   async function take(userId: string, since: Date) {
     const at = now();
-    const [notes, events] = await Promise.all([
+    const j = communityJoinRequests;
+    const [notes, events, joins] = await Promise.all([
       db
         .update(communityNotifications)
         .set({ pushedAt: at })
@@ -203,8 +205,21 @@ export function createCommunityPush(
           ),
         )
         .returning({ id: communityEventNotices.id }),
+      // PRD 124: a request to join, decided.
+      db
+        .update(j)
+        .set({ pushedAt: at })
+        .where(
+          and(
+            eq(j.userId, userId),
+            eq(j.source, "asked"),
+            isNull(j.pushedAt),
+            gt(j.decidedAt, since),
+          ),
+        )
+        .returning({ id: j.id }),
     ]);
-    return new Set([...notes, ...events].map((row) => row.id));
+    return new Set([...notes, ...events, ...joins].map((row) => row.id));
   }
 
   return {
@@ -269,6 +284,7 @@ export function createCommunityPush(
       const since = new Date(now().getTime() - communityPushLimits.recentMs);
       const n = communityNotifications;
       const e = communityEventNotices;
+      const j = communityJoinRequests;
       const people = await db
         .selectDistinct({
           id: users.id,
@@ -282,6 +298,7 @@ export function createCommunityPush(
           or(
             sql`exists (select 1 from ${n} where ${n.userId} = ${s.userId} and ${n.pushedAt} is null and ${n.createdAt} > ${since})`,
             sql`exists (select 1 from ${e} where ${e.userId} = ${s.userId} and ${e.pushedAt} is null and ${e.createdAt} > ${since})`,
+            sql`exists (select 1 from ${j} where ${j.userId} = ${s.userId} and ${j.source} = 'asked' and ${j.pushedAt} is null and ${j.decidedAt} > ${since})`,
           ),
         )
         .orderBy(asc(users.id))
@@ -294,7 +311,8 @@ export function createCommunityPush(
         const person = { ...row, role: row.role ?? "user" };
         if (isReadOnly(person.role)) continue;
         const scope = await community.scopeFor(person);
-        if (scope.banned || !scope.openIds.length) continue;
+        // Someone not in yet still hears how their request went.
+        if (scope.banned) continue;
         const bell = await community.notifications(scope);
         const fresh = bell.notifications.filter(
           (note) => !note.read && taken.has(note.id),

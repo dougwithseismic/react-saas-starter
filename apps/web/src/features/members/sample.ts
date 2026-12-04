@@ -147,4 +147,7 @@ export const editorSampleProfile: MyProfile = {
   memberSince: at(-120 * day),
   handleFreeAt: null,
   readOnly: false,
+  fields: [],
+  fieldDefinitions: [],
+  answers: {},
 };

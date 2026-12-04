@@ -2,7 +2,10 @@
  * Admin → Community (PRD 102, part A1): the spaces members read and post
  * in, the groups that order them, and the moderators of one space or of
  * every space. Part A2 adds slow mode per space, how moderation runs,
- * agents' drafts and bans (./moderation); part B adds events (./events). Who can read a space uses the paywall's rules (any account,
+ * agents' drafts and bans (./moderation); part B adds events (./events).
+ * PRD 124 adds questions before joining the community or a space
+ * (./join) and the fields members fill in on their profiles
+ * (./profile-fields). Who can read a space uses the paywall's rules (any account,
  * any paid plan, chosen plans, a feature) or a course's enrolments. The
  * community's address lives in Site settings → Community.
  */
@@ -14,6 +17,8 @@ import {
   accessRuleKindLabels,
   accessRuleOf,
   communityLimits,
+  type JoinSettings,
+  joinOff,
   type SpaceAccess,
   type SpaceType,
   slowModeChoices,
@@ -41,7 +46,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, MessagesSquare, Plus } from "lucide-react";
+import { MessagesSquare, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
@@ -50,8 +55,11 @@ import { RuleFields } from "../../paywalls/access";
 import { useReadOnly } from "../../store/admin/shared";
 import { adminCommunity, adminCommunityOptions } from "../queries";
 import { EventsCard } from "./events";
+import { JoiningCard, JoinSettingsFields, joinProblem } from "./join";
 import { LevelsCard, PointsCard } from "./levels";
 import { BansCard, DraftsCard, ModerationCard } from "./moderation";
+import { MoveButtons, swap } from "./move";
+import { ProfileFieldsCard } from "./profile-fields";
 
 const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
@@ -145,6 +153,7 @@ function SpaceDialog({
   );
   const [groupId, setGroupId] = useState<string | null>(space?.groupId ?? null);
   const [slowMode, setSlowMode] = useState(space?.slowModeSeconds ?? 0);
+  const [join, setJoin] = useState<JoinSettings>(space?.join ?? joinOff);
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () =>
@@ -158,6 +167,7 @@ function SpaceDialog({
           type === "course" ? { course } : kind === "level" ? { level } : rule,
         groupId,
         slowModeSeconds: slowMode,
+        join,
       }),
     onSuccess: () => {
       void refresh();
@@ -181,6 +191,8 @@ function SpaceDialog({
             if (!slug.trim()) return setError("Give the space an address");
             if (type === "course" && !course)
               return setError("Choose the course whose students read it");
+            const problem = joinProblem(join);
+            if (problem) return setError(problem);
             save.mutate();
           }}
         >
@@ -370,6 +382,12 @@ function SpaceDialog({
               ))}
             </select>
           </Field>
+          <JoinSettingsFields
+            join={join}
+            onChange={setJoin}
+            label="Approve members first"
+            hint="Members it opens for answer these questions and wait for its moderators to let them in. Everyone who's taken part already is let in."
+          />
           {error && (
             <p role="alert" className="text-destructive">
               {error}
@@ -497,51 +515,6 @@ const layoutOf = (sections: Section[]) => ({
   ),
 });
 
-const swap = <T,>(list: T[], index: number, by: number): T[] => {
-  const next = [...list];
-  const other = index + by;
-  if (other < 0 || other >= next.length) return next;
-  [next[index], next[other]] = [next[other] as T, next[index] as T];
-  return next;
-};
-
-function MoveButtons({
-  label,
-  index,
-  count,
-  disabled,
-  onMove,
-}: {
-  label: string;
-  index: number;
-  count: number;
-  disabled: boolean;
-  onMove: (by: -1 | 1) => void;
-}) {
-  return (
-    <>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={`Move ${label} up`}
-        disabled={disabled || index === 0}
-        onClick={() => onMove(-1)}
-      >
-        <ArrowUp />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={`Move ${label} down`}
-        disabled={disabled || index === count - 1}
-        onClick={() => onMove(1)}
-      >
-        <ArrowDown />
-      </Button>
-    </>
-  );
-}
-
 function SpacesCard({
   data,
   readOnly,
@@ -651,6 +624,9 @@ function SpacesCard({
                             <Badge variant="neutral">
                               {spaceTypeLabels[space.type]}
                             </Badge>
+                            {space.join.on && (
+                              <Badge variant="neutral">Approval first</Badge>
+                            )}
                             {space.slowModeSeconds > 0 && (
                               <Badge variant="neutral">
                                 Slow mode:{" "}
@@ -982,6 +958,8 @@ export default function AdminCommunityPage() {
             <PointsCard readOnly={readOnly} />
             <ModeratorsCard data={data} readOnly={readOnly} />
             <ModerationCard data={data} readOnly={readOnly} />
+            <JoiningCard data={data} readOnly={readOnly} />
+            <ProfileFieldsCard readOnly={readOnly} />
             <DraftsCard data={data} readOnly={readOnly} />
             <BansCard data={data} readOnly={readOnly} />
           </>

@@ -358,7 +358,12 @@ export async function courseClocks(
 export async function viewerOf(
   db: Database,
   userId: string,
-): Promise<{ viewer: AccessViewer; learner: Learner } | null> {
+): Promise<{
+  viewer: AccessViewer;
+  learner: Learner;
+  /** Their account's role, for callers that also tell read-only ones. */
+  role: string | null;
+} | null> {
   const [person] = await db
     .select({
       id: users.id,
@@ -374,8 +379,13 @@ export async function viewerOf(
     email: person.email,
     emailVerified: person.emailVerified,
   };
+  const role = person.role ?? null;
   if (person.role === "admin")
-    return { learner, viewer: { signedIn: true, plans: [], staff: true } };
+    return {
+      learner,
+      role,
+      viewer: { signedIn: true, plans: [], staff: true },
+    };
   const [plans, granted, clocks, owned, level] = await Promise.all([
     plansOf(db, userId),
     courseGrants(db, learner),
@@ -387,6 +397,7 @@ export async function viewerOf(
   ]);
   return {
     learner,
+    role,
     viewer: {
       signedIn: true,
       plans,

@@ -1007,6 +1007,29 @@
     font-size: 14px;
     overflow-wrap: anywhere;
   }
+  /* PRD 124, part A: asking to join, and the answers in the queue. */
+  .site .cm-ask {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .cm-ask > .cm-field,
+  .cm-ask > .cm-choices {
+    justify-self: stretch;
+  }
+  .site .cm-join-answers {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--page);
+  }
+  .site .cm-join-answers dd {
+    margin: 2px 0 0;
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
   .cm-mute {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -1332,6 +1355,13 @@
     border-radius: 12px;
     background: var(--card);
   }
+  /* With list fields to filter by (PRD 124): as many to a row as fit. */
+  .cm-filters[data-fields] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  }
+  .cm-filters[data-fields] .cm-filter-grow {
+    grid-column: 1 / -1;
+  }
   .cm-filters .cm-search input {
     height: 42px;
   }
@@ -1380,6 +1410,31 @@
     font-size: 15px;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
+  }
+  /* PRD 124: the owner's profile fields a member filled in. */
+  .site .cm-member-fields {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .cm-member-fields div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    min-width: 0;
+  }
+  .site .cm-member-fields dt {
+    color: var(--neutral);
+  }
+  .site .cm-member-fields dd {
+    margin: 0;
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+  }
+  .site .cm-member-fields dd a {
+    color: inherit;
+    text-decoration: underline;
   }
   .cm-member-posts {
     display: grid;

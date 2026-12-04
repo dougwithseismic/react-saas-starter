@@ -201,12 +201,17 @@ Part A2 of PRD 101 gives each member a profile and a page of their own at `/memb
 - a **bio** of up to 300 characters (line breaks kept), an optional **location**, and up to
   five **links**, https only, each with an optional label;
 - **who sees it**: Members only (the default), Public or Hidden, each with a line saying what
-  it means.
+  it means;
+- **the owner's fields** (PRD 124, part A), set in Admin → Community → Profile fields: a line
+  of text, one of a list (a select with "Not set") or an https link. A private one says "(only
+  you and admins see this)". Leaving one empty clears it. See
+  [Community](community#joining).
 
 A read-only account (the demo) sees the form but can't save it.
 
-**Their page** shows the photo (or initials), name, @handle, location, "Member since", bio and
-links (new tab, `rel="nofollow ugc"`). The member sees who can see it and **Edit your
+**Their page** shows the photo (or initials), name, @handle, location, "Member since", bio,
+the owner's fields they filled in (not private ones; a link field opens in a new tab with
+`rel="nofollow ugc"`, and only an https one is a link) and links (new tab, `rel="nofollow ugc"`). The member sees who can see it and **Edit your
 profile**; an admin sees **Open in Admin**. A visitor who may not see it gets the page's
 **No profile here** heading and text (editable in the editor), with Sign in and Create an
 account when signed out. The page is never indexed.
@@ -230,8 +235,8 @@ anyone. Beside posts, `community/privacy.ts` shows a real member to it by their 
 no photo and no link to their page.
 
 **Admins**, in Admin → Users, get a **Profile** section in the user's inspector: the handle
-(linking to the page), names, who sees it, photo, bio, location, links and dates. **Change…**
-edits any field and takes off links that break the rules; **Take photo off** deletes the photo;
+(linking to the page), names, who sees it, photo, bio, location, links and dates, then the
+owner's fields they filled in, private ones marked "(private)". **Change…** edits any field and takes off links that break the rules; **Take photo off** deletes the photo;
 **Reset…** clears the display name, bio, location, links and photo and gives a new
 `member-…` handle, its old addresses no longer working. Who sees it stays, and the member can
 pick a handle again at once. A read-only account
@@ -287,6 +292,11 @@ would show one. Mentions, the mention picker and the reactions list still show a
 | `GET /api/admin/members/profiles/{userId}` | admins and viewers (`requireAdmin`) | `AdminProfile`, a real member `masked` for a viewer |
 | `PATCH /api/admin/members/profiles/{userId}` | admins | any field, or `removeAvatar`; audited as `user.profile_updated` with the fields' names |
 | `POST /api/admin/members/profiles/{userId}/reset` | admins | resets it; audited as `user.profile_reset` with the handle it had |
+| `GET /api/admin/members/profile-fields` | admins and viewers | the owner's fields, in order |
+| `POST /api/admin/members/profile-fields` | admins | adds one (12 at most); audited as `profile_field.created` |
+| `PATCH /api/admin/members/profile-fields/{fieldId}` | admins | changes one, clearing answers a new kind or a removed list answer leaves behind; `profile_field.updated` |
+| `DELETE /api/admin/members/profile-fields/{fieldId}` | admins | deletes it and its answers; `profile_field.deleted` |
+| `PUT /api/admin/members/profile-fields/order` | admins | every field's id, once, in the new order (400 otherwise); `profile_field.reordered` |
 
 ## Comments
 

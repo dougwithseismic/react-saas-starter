@@ -267,11 +267,13 @@ const community: CommunityOverview = {
       moderator: false,
       unread: 0,
       slowModeSeconds: 0,
+      join: null,
     },
   ],
   freshCount: 0,
   queue: null,
   lastVisitAt: null,
+  join: null,
 };
 
 const overflowsSideways = (page: Page) =>

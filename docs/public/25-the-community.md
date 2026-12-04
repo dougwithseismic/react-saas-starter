@@ -1,13 +1,13 @@
 ---
 title: The community
-summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, and reports, slow mode, holds, mutes and bans to keep it calm.
+summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
 covers-features: community
 covers-screens: /admin/community
 covers-settings: community, community-email
 covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate
 covers-api: Community
-sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, apps/web/src/features/community/**
+sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.
@@ -32,6 +32,8 @@ A thread shows new replies while it's open, and the feed says when there's new a
 2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply) or **course** (for a course's students).
 3. Choose who reads it: everyone signed in, any paid plan, some plans, or a feature.
 4. Set **slow mode** if you want members to wait between posts and replies there: from 10 seconds to an hour. Moderators and admins aren't slowed.
+
+To ask people a few questions before they join a space, open it and turn on **Approve members first**. See [Joining](#joining) for the community as a whole.
 
 A new site starts with three spaces, Announcements, Introductions and Questions, with a welcome post and two starter threads by its first admin. Edit or delete them like any other.
 
@@ -62,6 +64,14 @@ Your site installs like an app, with no app store:
 - **Notifications on their devices.** Under **Notifications**, a member taps **Turn on notifications** and from then on what lands in their bell reaches that phone or computer, even with the site closed. Nobody is asked on arrival. On iPhone and iPad it works once the site is on the home screen. Signing out, or someone else signing in on that browser, turns it off there.
 
 Push needs three server settings, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`: run `pnpm --filter @repo/server push:keys` once, set the pair on your server with a `mailto:` address, and keep it (a new pair turns every member's notifications off). Until then the Notifications page says device notifications aren't set up, and the bell and emails work as before.
+
+## Joining
+
+To let people in one by one, go to **Admin → Community → Joining** and turn on **Approve new members first**. Add up to five questions, each a written answer or one of a list, needed or optional. Until someone is approved, every space is locked to them, and the community shows your questions with **Ask to join**. Everyone who has already visited the community is let in when you turn it on, so nobody already taking part is shut out.
+
+Requests wait in the **Moderation** queue under **Asking to join**, with the answers. Admins decide them; a space's moderators decide requests for that space. **Approve** lets them in; **Decline** tells them, and they can ask again a week later. Either way they hear in the bell, by email and on their devices. Admins, moderators and your team are never asked. Turning it off lets in everyone still waiting.
+
+**Profile fields.** Under **Admin → Community → Profile fields**, add up to 12 questions every member's profile asks, such as what they do or where they're at: a line of text, one of a list, or a link. Members fill them in on their profile. The answers show on their page and in the member directory, where a list's answers filter it. Mark a field **private** to see it yourself, in **Admin → Users**, without showing it to other members.
 
 ## Moderation
 

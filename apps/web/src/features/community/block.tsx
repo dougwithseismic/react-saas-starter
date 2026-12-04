@@ -49,6 +49,7 @@ import { PostComposer } from "./composer";
 import { EventPage, EventsView } from "./events";
 import { Feed, SearchResults } from "./feed";
 import { SignInCard } from "./gate";
+import { JoinCard } from "./join";
 import { ModerationView } from "./moderation";
 import { overviewOptions, problemOf, visitCommunity } from "./queries";
 import { CommunitySettingsView } from "./settings";
@@ -373,10 +374,17 @@ function Home({
           since your last visit
         </p>
       )}
+      {overview.join && (
+        <JoinCard
+          join={overview.join}
+          space={null}
+          readOnly={overview.readOnly}
+        />
+      )}
       {writable && postable.length > 0 && (
         <NewPost spaces={postable} base={base} />
       )}
-      {overview.spaces.length === 0 ? (
+      {overview.join ? null : overview.spaces.length === 0 ? (
         <div className="cm-empty">
           <p>The community has no spaces yet.</p>
         </div>
@@ -423,6 +431,8 @@ function SpaceView({
         </SiteLink>
       </div>
     );
+  // The community's approval comes first, as the lock says.
+  const join = overview.join ?? space.join;
   return (
     <>
       <header className="cm-space-head">
@@ -434,7 +444,13 @@ function SpaceView({
         {space.description && <p>{space.description}</p>}
       </header>
       {!space.open ? (
-        overview.signedIn ? (
+        join ? (
+          <JoinCard
+            join={join}
+            space={overview.join ? null : space.slug}
+            readOnly={overview.readOnly}
+          />
+        ) : overview.signedIn ? (
           <div className="cm-gate">
             <Lock size={18} aria-hidden="true" />
             <p>{space.lock}</p>

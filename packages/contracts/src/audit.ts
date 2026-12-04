@@ -25,6 +25,11 @@ export const auditActions = {
   // A member's profile, changed or reset by an admin (PRD 101, part A2).
   "user.profile_updated": "Changed a member's profile",
   "user.profile_reset": "Reset a member's profile",
+  // Fields every profile asks for (PRD 124, part A).
+  "profile_field.created": "Added a profile field",
+  "profile_field.updated": "Changed a profile field",
+  "profile_field.deleted": "Deleted a profile field",
+  "profile_field.reordered": "Reordered the profile fields",
   // A copy of everything held about the person, which they asked for (PRD 71).
   "user.data_exported": "Asked for a copy of their data",
   // An organisation owner's single sign-on settings (PRD 64).
@@ -447,6 +452,9 @@ export const auditActions = {
   "community.post_approved": "Approved a held community post",
   "community.post_declined": "Declined a held community post",
   "community.report_resolved": "Settled a reported community post",
+  // PRD 124, part A.
+  "community.join_approved": "Approved a request to join the community",
+  "community.join_declined": "Declined a request to join the community",
   "community.member_muted": "Muted someone in the community",
   "community.member_unmuted": "Unmuted someone in the community",
   "community.member_banned": "Banned someone from the community",
@@ -577,6 +585,8 @@ export const auditTargetTypes = [
   "app_job",
   // The status page's incidents (PRD 72).
   "status_incident",
+  // A field every profile asks for (PRD 124).
+  "profile_field",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

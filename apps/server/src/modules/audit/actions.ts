@@ -1329,6 +1329,35 @@ export const auditRules: AuditRule[] = [
     target: { type: "user", param: "userId" },
     routeDetails: true,
   },
+  // Profile fields the owner chooses (PRD 124, part A): its kind and
+  // whether it's private, never members' answers.
+  {
+    method: "POST",
+    path: "/api/admin/members/profile-fields",
+    action: "profile_field.created",
+    target: { type: "profile_field", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/members/profile-fields/{fieldId}",
+    action: "profile_field.updated",
+    target: { type: "profile_field", param: "fieldId" },
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/members/profile-fields/{fieldId}",
+    action: "profile_field.deleted",
+    target: { type: "profile_field", param: "fieldId" },
+    routeDetails: true,
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/members/profile-fields/order",
+    action: "profile_field.reordered",
+    routeDetails: true,
+  },
   // Site styles (PRD 77, part B): the draft's counts, and the Google
   // family copied into the library.
   {
@@ -2202,6 +2231,23 @@ export const auditRules: AuditRule[] = [
     path: "/api/community/posts/{postId}/decline",
     action: "community.post_declined",
     target: { type: "community_post", param: "postId" },
+    everyone: true,
+  },
+  // PRD 124, part A: a request to join, decided; the member is the target.
+  {
+    method: "POST",
+    path: "/api/community/join-requests/{requestId}/approve",
+    action: "community.join_approved",
+    target: { type: "user", response: "userId" },
+    routeDetails: true,
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/community/join-requests/{requestId}/decline",
+    action: "community.join_declined",
+    target: { type: "user", response: "userId" },
+    routeDetails: true,
     everyone: true,
   },
   {

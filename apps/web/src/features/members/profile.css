@@ -185,6 +185,27 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
+  /* PRD 124: the owner's fields the member filled in. */
+  .mp-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    gap: 12px 20px;
+    margin: 0;
+  }
+  .mp-fields dt {
+    color: var(--disable);
+    font-size: 14px;
+  }
+  .mp-fields dd {
+    margin: 2px 0 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .mp-fields a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .mp-link-list {
     display: flex;
     flex-wrap: wrap;

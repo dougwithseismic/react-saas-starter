@@ -35,6 +35,11 @@ import {
   communitySettingsSchema,
   communityThreadSchema,
   communityUnsubscribeSchema,
+  type JoinDecision,
+  type JoinRequestInput,
+  joinDecisionResultSchema,
+  joinRequestInputSchema,
+  joinStateSchema,
   mediaFilenameSchema,
   mediaLimits,
   reactionCountSchema,
@@ -93,6 +98,20 @@ const slugParams = z.object({ slug: z.string().min(1).max(60) });
 const muteParams = z.object({ muteId: z.string().min(1).max(100) });
 const userParams = z.object({ userId: z.string().min(1).max(100) });
 const draftParams = z.object({ draftId: z.string().min(1).max(100) });
+const joinParams = z.object({ requestId: z.string().min(1).max(100) });
+// PRD 124: asking to join, and deciding.
+const askErrors = {
+  ...memberErrors,
+  400: errorResponse(
+    "A required question unanswered, or an answer not on its list",
+  ),
+  409: errorResponse("In already, waiting, or declined in the last 7 days"),
+  429: errorResponse("Too many at once"),
+};
+const decideErrors = {
+  ...memberErrors,
+  409: errorResponse("Decided already"),
+};
 const unsubscribeToken = z.string().trim().min(16).max(600);
 const ok = z.object({ ok: z.literal(true) });
 const created = z.object({ id: z.string() });
@@ -246,6 +265,30 @@ export function communityRoutes(
       });
       throw new HTTPException(error.status, { message: error.message });
     }
+  }
+
+  /** PRD 124: asks to join the community (null) or a space. */
+  async function askToJoin(
+    c: Context<AppEnv>,
+    slug: string | null,
+    input: JoinRequestInput,
+  ) {
+    const { scope, person } = await member(c);
+    spend(c, "post", person.id);
+    return community.askToJoin(scope, slug, input);
+  }
+
+  /** PRD 124: a decision on a request; the audit row names its space. */
+  async function decideJoin(
+    c: Context<AppEnv>,
+    requestId: string,
+    action: JoinDecision,
+  ) {
+    const done = await moderated(c, (scope) =>
+      community.decideJoin(scope, requestId, action),
+    );
+    c.set("auditDetails", { spaceId: done.spaceId });
+    return { ok: true as const, userId: done.userId };
   }
 
   const moderation = (
@@ -1151,6 +1194,96 @@ export function communityRoutes(
           await moderated(c, (scope) => community.decline(scope, postId));
           return c.json({ ok: true as const }, 200);
         },
+      )
+      /* Asking to join (PRD 124, part A) -------------------------------- */
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/join",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(joinRequestInputSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Asks to join the community, answering its questions. Every space stays locked until an admin approves.",
+              content: json(joinStateSchema),
+            },
+            ...askErrors,
+          },
+        }),
+        async (c) => c.json(await askToJoin(c, null, c.req.valid("json")), 201),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/spaces/{slug}/join",
+          tags,
+          security: signedIn,
+          request: {
+            params: slugParams,
+            body: { required: true, content: json(joinRequestInputSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Asks to join a space its rule lets this member into, answering its questions. It stays locked until one of its moderators approves.",
+              content: json(joinStateSchema),
+            },
+            ...askErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await askToJoin(c, c.req.valid("param").slug, c.req.valid("json")),
+            201,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/join-requests/{requestId}/approve",
+          tags,
+          security: signedIn,
+          request: { params: joinParams },
+          responses: {
+            200: {
+              description:
+                "Approves a request to join: the community's (admins) or a space's (its moderators). They're told in the bell, by email and by push.",
+              content: json(joinDecisionResultSchema),
+            },
+            ...decideErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await decideJoin(c, c.req.valid("param").requestId, "approve"),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/join-requests/{requestId}/decline",
+          tags,
+          security: signedIn,
+          request: { params: joinParams },
+          responses: {
+            200: {
+              description:
+                "Declines a request to join. They're told, and can ask again after 7 days.",
+              content: json(joinDecisionResultSchema),
+            },
+            ...decideErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await decideJoin(c, c.req.valid("param").requestId, "decline"),
+            200,
+          ),
       )
       .openapi(
         createRoute({

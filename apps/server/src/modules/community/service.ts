@@ -65,11 +65,20 @@ import {
   eventWhen,
   everyoneViewer,
   isReadOnly,
+  type JoinDecision,
+  type JoinOutcome,
+  type JoinRequestInput,
+  type JoinSettings,
+  type JoinState,
+  joinAnswersFor,
+  joinLockText,
+  joinRetryAt,
   opensCourse,
   pageHasAddress,
   type ReactionKey,
   reactionKeys,
   readCourseAccess,
+  readJoinSettings,
   readSpaceAccess,
   type SpaceAccess,
   type SpaceCourse,
@@ -129,6 +138,7 @@ const {
   communityDrafts,
   communityEvents,
   communityEventNotices,
+  communityJoinRequests,
   courses,
   pages,
   user: users,
@@ -161,6 +171,11 @@ type SpaceState = {
   canPost: boolean;
   /** Why they can't post, reply or react here: a mute (part A2). */
   muted: string | null;
+  /**
+   * PRD 124, part A: the space's questions and their request, when its
+   * rule lets them in but it asks for approval and they aren't in yet.
+   */
+  join: JoinState | null;
 };
 
 type CourseRow = { id: string; title: string; access: unknown };
@@ -178,6 +193,11 @@ export type CommunityScope = {
   courses: Map<string, CourseRow>;
   /** Banned from the community (part A2): every space is closed to them. */
   banned: boolean;
+  /**
+   * PRD 124, part A: the community's questions and their request, while it
+   * asks for approval and they aren't in yet: every space is closed.
+   */
+  join: JoinState | null;
 };
 
 /** What a banned member reads on every space. */
@@ -200,15 +220,91 @@ function emailSettingsOf(
 
 /** What a locked space says to this person. */
 export function lockOf(
-  scope: Pick<CommunityScope, "banned" | "person">,
-  space: Pick<SpaceState, "access" | "courseTitle">,
+  scope: Pick<CommunityScope, "banned" | "person" | "join">,
+  space: Pick<SpaceState, "access" | "courseTitle" | "join">,
 ) {
-  return scope.banned
-    ? bannedText
-    : spaceLockText(space.access, {
-        signedIn: !!scope.person,
-        courseTitle: space.courseTitle,
-      });
+  if (scope.banned) return bannedText;
+  if (scope.join) return joinLockText(scope.join, "community");
+  if (space.join) return joinLockText(space.join, "space");
+  return spaceLockText(space.access, {
+    signedIn: !!scope.person,
+    courseTitle: space.courseTitle,
+  });
+}
+
+type JoinRow = {
+  spaceId: string | null;
+  status: string;
+  createdAt: Date;
+  decidedAt: Date | null;
+};
+
+/**
+ * PRD 124, part A: where someone stands with the community's or a space's
+ * approval, from their requests (newest first). Null: they're in, or it
+ * doesn't ask. A decline holds for `joinRetryDays`, then they can ask again.
+ */
+export function joinStateOf(
+  join: JoinSettings,
+  rows: readonly JoinRow[],
+  spaceId: string | null,
+  at: Date,
+): JoinState | null {
+  if (!join.on) return null;
+  const mine = rows.filter((row) => row.spaceId === spaceId);
+  if (mine.some((row) => row.status === "approved")) return null;
+  const state = (
+    status: JoinState["status"],
+    askedAt: Date | null = null,
+    retryAt: Date | null = null,
+  ): JoinState => ({
+    questions: join.questions,
+    status,
+    askedAt: askedAt?.toISOString() ?? null,
+    retryAt: retryAt?.toISOString() ?? null,
+  });
+  const pending = mine.find((row) => row.status === "pending");
+  if (pending) return state("pending", pending.createdAt);
+  const declined = mine.find((row) => row.status === "declined");
+  if (declined) {
+    const retry = joinRetryAt(declined.decidedAt ?? declined.createdAt);
+    if (retry > at) return state("declined", declined.createdAt, retry);
+  }
+  return state("none");
+}
+
+/**
+ * PRD 124: who waits for approval, and where they stand. Staff and
+ * read-only accounts never wait; a moderator of any space doesn't for the
+ * community, nor a space's own moderators for it. The community's
+ * approval comes first: until then no space asks.
+ */
+export function joinGate(
+  who: { staff: boolean; readOnly: boolean; moderatesAny: boolean },
+  community: JoinSettings,
+  rows: readonly JoinRow[],
+  at: Date,
+) {
+  const exempt = who.staff || who.readOnly;
+  const communityJoin =
+    exempt || who.moderatesAny ? null : joinStateOf(community, rows, null, at);
+  return {
+    community: communityJoin,
+    space: (join: JoinSettings, spaceId: string, moderator: boolean) =>
+      exempt || moderator || communityJoin
+        ? null
+        : joinStateOf(join, rows, spaceId, at),
+  };
+}
+
+/** A request's stored answers, as the queue shows them: what can't be read is left out. */
+function joinAnswersOf(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((each) =>
+    typeof each?.label === "string" && typeof each?.answer === "string"
+      ? [{ label: each.label as string, answer: each.answer as string }]
+      : [],
+  );
 }
 
 /**
@@ -329,14 +425,18 @@ export function createCommunity(
           path: communitySettings.path,
           escalateHours: communitySettings.escalateHours,
           holdFirstPosts: communitySettings.holdFirstPosts,
+          join: communitySettings.join,
         })
         .from(communitySettings)
         .where(eq(communitySettings.id, settingsId))
-        .then(
-          ([row]) =>
-            communitySettingsSchema.safeParse(row ?? {}).data ??
-            defaultCommunitySettings,
-        ),
+        .then(([row]) => {
+          const { join, ...rest } = row ?? { join: null };
+          const read =
+            communitySettingsSchema.safeParse(rest).data ??
+            defaultCommunitySettings;
+          // PRD 124: read apart, so one that can't be read still asks.
+          return { ...read, join: readJoinSettings(join) };
+        }),
     };
     settingsCache = entry;
     entry.read.catch(() => {
@@ -379,7 +479,7 @@ export function createCommunity(
   async function scopeFor(
     person: CommunityPerson | null,
   ): Promise<CommunityScope> {
-    const [found, spaceRows, moderators, groups, bans, mutes] =
+    const [found, spaceRows, moderators, groups, bans, mutes, joins, saved] =
       await Promise.all([
         person ? viewerOf(db, person.id) : null,
         db
@@ -413,12 +513,30 @@ export function createCommunity(
                 ),
               )
           : [],
+        person ? joinRowsOf(person.id) : [],
+        settings(),
       ]);
     const viewer = found?.viewer ?? everyoneViewer;
     const readOnly = isReadOnly(person?.role);
     // Staff can't be banned or muted; a row left from before they were
     // made an admin counts for nothing.
     const banned = !viewer.staff && bans.length > 0;
+    // PRD 124: where they stand with approval (a banned member is told
+    // that instead).
+    const gate =
+      person && !banned
+        ? joinGate(
+            {
+              staff: viewer.staff,
+              readOnly,
+              moderatesAny: moderators.some((row) => row.userId === person.id),
+            },
+            saved.join,
+            joins,
+            now(),
+          )
+        : null;
+    const communityJoin = gate?.community ?? null;
     const courseIds = [
       ...new Set(
         spaceRows.flatMap((row) => {
@@ -452,7 +570,14 @@ export function createCommunity(
         !!person &&
         (viewer.staff || moderatesIn(moderators, person.id, row.id));
       const course = courseFor(access, viewer, known);
-      const open = !banned && spaceOpens(access, viewer, { moderator, course });
+      const passes =
+        !banned && spaceOpens(access, viewer, { moderator, course });
+      // A space's own questions, for someone its rule already lets in.
+      const join =
+        passes && gate
+          ? gate.space(readJoinSettings(row.join), row.id, moderator)
+          : null;
+      const open = passes && !communityJoin && !join;
       const mute = moderator
         ? undefined
         : mutes.find((each) => !each.spaceId || each.spaceId === row.id);
@@ -474,6 +599,7 @@ export function createCommunity(
         muted: mute
           ? communityMuteNote(mute.spaceId ? row.name : null, iso(mute.until))
           : null,
+        join,
       };
     });
     return {
@@ -489,7 +615,22 @@ export function createCommunity(
       moderators,
       courses: known,
       banned,
+      join: communityJoin,
     };
+  }
+
+  /** PRD 124: someone's requests to join, newest first. */
+  function joinRowsOf(userId: string) {
+    return db
+      .select({
+        spaceId: communityJoinRequests.spaceId,
+        status: communityJoinRequests.status,
+        createdAt: communityJoinRequests.createdAt,
+        decidedAt: communityJoinRequests.decidedAt,
+      })
+      .from(communityJoinRequests)
+      .where(eq(communityJoinRequests.userId, userId))
+      .orderBy(desc(communityJoinRequests.createdAt));
   }
 
   /** Whether someone else can read a space now: for whom to notify. */
@@ -498,16 +639,33 @@ export function createCommunity(
     userId: string,
     space: SpaceState,
   ) {
-    const [found, [ban]] = await Promise.all([
+    const [found, [ban], saved] = await Promise.all([
       viewerOf(db, userId),
       db
         .select({ userId: communityBans.userId })
         .from(communityBans)
         .where(eq(communityBans.userId, userId)),
+      settings(),
     ]);
     if (!found || (ban && !found.viewer.staff)) return false;
     const moderator =
       found.viewer.staff || moderatesIn(scope.moderators, userId, space.row.id);
+    // PRD 124: not yet approved for the community or the space.
+    const spaceJoin = readJoinSettings(space.row.join);
+    if (saved.join.on || spaceJoin.on) {
+      const gate = joinGate(
+        {
+          staff: found.viewer.staff,
+          readOnly: isReadOnly(found.role),
+          moderatesAny: scope.moderators.some((row) => row.userId === userId),
+        },
+        saved.join,
+        await joinRowsOf(userId),
+        now(),
+      );
+      if (gate.community || gate.space(spaceJoin, space.row.id, moderator))
+        return false;
+    }
     return spaceOpens(space.access, found.viewer, {
       moderator,
       course: courseFor(space.access, found.viewer, scope.courses),
@@ -1115,6 +1273,21 @@ export function createCommunity(
       isNotNull(communityEvents.publishedAt),
     ) as SQL;
   }
+  /**
+   * PRD 124: a member's requests to join that were decided: the bell tells
+   * them. Not the ones let in when approval came on: they never asked.
+   */
+  function joinBellWhere(userId: string, { unread = false } = {}) {
+    const r = communityJoinRequests;
+    return and(
+      eq(r.userId, userId),
+      eq(r.source, "asked"),
+      inArray(r.status, ["approved", "declined"]),
+      isNotNull(r.decidedAt),
+      unread ? isNull(r.readAt) : undefined,
+    ) as SQL;
+  }
+
   async function eventBellUnread(scope: CommunityScope, userId: string) {
     const [row] = await db
       .select({ count: count() })
@@ -1401,12 +1574,75 @@ export function createCommunity(
     return { reports, held };
   }
 
-  /** How many items wait in their queue: reported posts and held posts. */
+  /**
+   * PRD 124: the waiting requests to join this person decides: the
+   * community's for an admin, and those for the spaces they moderate.
+   * Null: none.
+   */
+  function joinsDecided(scope: CommunityScope) {
+    const r = communityJoinRequests;
+    const spaceIds = moderatedIds(scope);
+    const which = [
+      ...(scope.viewer.staff ? [isNull(r.spaceId)] : []),
+      ...(spaceIds.length ? [inArray(r.spaceId, spaceIds)] : []),
+    ];
+    return which.length ? and(eq(r.status, "pending"), or(...which)) : null;
+  }
+
+  /**
+   * PRD 124: approval is coming on for the community (null) or a space.
+   * Whoever already takes part is let in: anyone who's visited the
+   * community, or who's posted, replied or read in the space. Their rows
+   * are marked read, emailed and pushed, so nobody is told.
+   */
+  async function letInExisting(spaceId: string | null) {
+    const at = now();
+    const who =
+      spaceId === null
+        ? sql`select v.user_id from community_visits v`
+        : sql`select p.author_id as user_id from community_posts p
+            left join community_posts t on t.id = p.parent_id
+            where coalesce(t.space_id, p.space_id) = ${spaceId} and p.author_id is not null
+          union
+          select r.user_id from community_reads r
+            join community_posts p on p.id = r.post_id
+            left join community_posts t on t.id = p.parent_id
+            where coalesce(t.space_id, p.space_id) = ${spaceId}`;
+    await db.execute(sql`
+      insert into community_join_requests
+        (id, user_id, space_id, status, source, answers, decided_at, read_at, emailed_at, pushed_at, created_at)
+      select gen_random_uuid()::text, who.user_id, ${spaceId}, 'approved', 'existing', '[]'::jsonb, ${at}, ${at}, ${at}, ${at}, ${at}
+      from (${who}) as who
+      where not exists (
+        select 1 from community_join_requests j
+        where j.user_id = who.user_id
+          and j.space_id is not distinct from ${spaceId}
+          and j.status in ('pending', 'approved')
+      )
+      on conflict do nothing`);
+  }
+
+  /** PRD 124: approval went off: whoever was waiting is let in, and told. */
+  async function letInWaiting(spaceId: string | null) {
+    const r = communityJoinRequests;
+    await db
+      .update(r)
+      .set({ status: "approved", decidedAt: now(), decidedBy: null })
+      .where(
+        and(
+          eq(r.status, "pending"),
+          spaceId === null ? isNull(r.spaceId) : eq(r.spaceId, spaceId),
+        ),
+      );
+  }
+
+  /** How many items wait in their queue: reported posts, held posts and requests to join. */
   async function queueCount(scope: CommunityScope) {
     const spaceIds = moderatedIds(scope);
-    if (!spaceIds.length) return 0;
+    const joins = joinsDecided(scope);
+    if (!spaceIds.length && !joins) return 0;
     const thread = alias(communityPosts, "thread");
-    const [[reported], [held]] = await Promise.all([
+    const [[reported], [held], [asking]] = await Promise.all([
       db
         .select({
           count: sql<number>`count(distinct ${communityReports.postId})::int`,
@@ -1436,8 +1672,15 @@ export function createCommunity(
             inArray(communityPosts.spaceId, spaceIds),
           ),
         ),
+      joins
+        ? db.select({ count: count() }).from(communityJoinRequests).where(joins)
+        : [{ count: 0 }],
     ]);
-    return Number(reported?.count ?? 0) + Number(held?.count ?? 0);
+    return (
+      Number(reported?.count ?? 0) +
+      Number(held?.count ?? 0) +
+      Number(asking?.count ?? 0)
+    );
   }
 
   /**
@@ -1627,10 +1870,12 @@ export function createCommunity(
           moderator: space.moderator,
           unread: unread.get(space.row.id) ?? 0,
           slowModeSeconds: space.row.slowModeSeconds,
+          join: space.join,
         })),
         freshCount,
         lastVisitAt: iso(visit?.previousAt),
         queue,
+        join: scope.join,
       };
     },
 
@@ -2505,6 +2750,115 @@ export function createCommunity(
       return { asModerator: true };
     },
 
+    /* PRD 124, part A: asking to join ------------------------------------- */
+
+    /**
+     * Asks to join the community (no slug) or a space, answering its
+     * questions. The request waits for an admin (the community's) or the
+     * space's moderators; after a decline they can ask again in
+     * `joinRetryDays`.
+     */
+    async askToJoin(
+      scope: CommunityScope,
+      slug: string | null,
+      input: JoinRequestInput,
+    ): Promise<JoinState> {
+      const me = signedIn(scope);
+      if (scope.banned) throw fail(403, bannedText);
+      let state = scope.join;
+      let spaceId: string | null = null;
+      if (slug === null) {
+        if (!state)
+          throw fail(409, "You can take part in the community already");
+      } else {
+        const space = scope.bySlug.get(slug);
+        if (!space) throw fail(404, "There's no space at that address");
+        // The community's own approval comes first.
+        if (state) throw fail(403, lockOf(scope, space));
+        state = space.join;
+        if (!state)
+          throw space.open
+            ? fail(409, "You can take part in this space already")
+            : fail(403, lockOf(scope, space));
+        spaceId = space.row.id;
+      }
+      if (state.status !== "none")
+        throw fail(409, joinLockText(state, spaceId ? "space" : "community"));
+      const checked = joinAnswersFor(state.questions, input);
+      if ("problem" in checked) throw fail(400, checked.problem);
+      const at = now();
+      try {
+        await db.insert(communityJoinRequests).values({
+          id: crypto.randomUUID(),
+          userId: me.id,
+          spaceId,
+          status: "pending",
+          source: "asked",
+          answers: checked.answers,
+          createdAt: at,
+        });
+      } catch (error) {
+        if (isUniqueViolation(error))
+          throw fail(409, "You've asked already: it's waiting for approval");
+        throw error;
+      }
+      return {
+        questions: state.questions,
+        status: "pending",
+        askedAt: at.toISOString(),
+        retryAt: null,
+      };
+    },
+
+    /**
+     * Approves or declines a request to join: the community's by an admin,
+     * a space's by its moderators or an admin. They hear in the bell, by
+     * email and by push (from the request's row).
+     */
+    async decideJoin(scope: CommunityScope, id: string, action: JoinDecision) {
+      const me = signedIn(scope);
+      const r = communityJoinRequests;
+      const gone = "That request isn't here any more";
+      const [row] = await db.select().from(r).where(eq(r.id, id));
+      if (!row) throw fail(404, gone);
+      const details = {
+        userId: row.userId,
+        spaceId: row.spaceId,
+        action: `join_${action}`,
+      };
+      const space = row.spaceId ? scope.byId.get(row.spaceId) : null;
+      const decides = row.spaceId
+        ? !!space?.open && space.moderator
+        : scope.viewer.staff;
+      if (!decides) {
+        // Someone who moderates nowhere isn't told it exists.
+        if (!moderatesSomewhere(scope)) throw fail(404, gone);
+        if (row.spaceId && !space?.open)
+          throw new CommunityRefusal(gone, details, 404);
+        throw new CommunityRefusal(
+          row.spaceId
+            ? "Only this space's moderators can decide who joins it"
+            : "Only admins can decide who joins the community",
+          details,
+        );
+      }
+      if (row.status !== "pending")
+        throw fail(
+          409,
+          row.status === "approved"
+            ? "That request was approved already"
+            : "That request was declined already",
+        );
+      const status = action === "approve" ? "approved" : "declined";
+      const [done] = await db
+        .update(r)
+        .set({ status, decidedAt: now(), decidedBy: me.id })
+        .where(and(eq(r.id, id), eq(r.status, "pending")))
+        .returning({ id: r.id });
+      if (!done) throw fail(409, "Someone decided that request a moment ago");
+      return { userId: row.userId, spaceId: row.spaceId };
+    },
+
     /* Part A2: a member's settings ---------------------------------------- */
 
     async preferences(scope: CommunityScope): Promise<CommunityPreferences> {
@@ -2727,10 +3081,12 @@ export function createCommunity(
     async queue(scope: CommunityScope): Promise<CommunityQueue> {
       const me = signedIn(scope);
       const spaceIds = moderatedIds(scope);
-      if (!spaceIds.length)
+      // An admin decides the community's requests with no space open.
+      const joinsWhere = joinsDecided(scope);
+      if (!spaceIds.length && !joinsWhere)
         throw fail(403, "Only moderators and admins have a moderation queue");
       const everywhere = moderatesAll(scope);
-      const [{ reports, held }, { path, escalateHours }, mutes] =
+      const [{ reports, held }, { path, escalateHours }, mutes, asking] =
         await Promise.all([
           waiting(spaceIds),
           settings(),
@@ -2751,6 +3107,14 @@ export function createCommunity(
             )
             .orderBy(desc(communityMutes.createdAt))
             .limit(200),
+          joinsWhere
+            ? db
+                .select()
+                .from(communityJoinRequests)
+                .where(joinsWhere)
+                .orderBy(asc(communityJoinRequests.createdAt))
+                .limit(100)
+            : [],
         ]);
       const byPost = new Map<string, typeof reports>();
       for (const row of reports) {
@@ -2765,7 +3129,7 @@ export function createCommunity(
             .filter((id): id is string => !!id),
         ),
       ];
-      const [threads, people] = await Promise.all([
+      const [threads, people, askers] = await Promise.all([
         threadIds.length
           ? db
               .select()
@@ -2776,6 +3140,11 @@ export function createCommunity(
           ...reports.map((row) => row.post.authorId),
           ...held.map((p) => p.authorId),
         ]),
+        peopleById(
+          asking.map((row) => row.userId),
+          scope,
+          { levels: false },
+        ),
       ]);
       const threadOf = new Map(threads.map((row) => [row.id, row]));
       const cutoff = now().getTime() - escalateHours * 60 * 60_000;
@@ -2846,6 +3215,21 @@ export function createCommunity(
       );
       return {
         items: items.slice(0, 100).map(({ since: _since, ...item }) => item),
+        joins: asking.map((row) => {
+          const person = askers.get(row.userId);
+          const space = row.spaceId ? scope.byId.get(row.spaceId) : null;
+          return {
+            id: row.id,
+            person: {
+              id: row.userId,
+              name: person?.name ?? "Former member",
+              path: person?.path ?? null,
+            },
+            space: space ? spaceRef(space.row.id, space) : null,
+            answers: joinAnswersOf(row.answers),
+            createdAt: row.createdAt.toISOString(),
+          };
+        }),
         mutes: mutes.map(({ mute, name }) => {
           const space = mute.spaceId ? scope.byId.get(mute.spaceId) : null;
           return {
@@ -3180,7 +3564,7 @@ export function createCommunity(
       const me = signedIn(scope);
       const n = communityNotifications;
       const { thread, setting, where } = bellRows(scope, me.id);
-      const [rows, [unread], { path }, eventRows, eventUnread] =
+      const [rows, [unread], { path }, eventRows, eventUnread, joinRows] =
         await Promise.all([
           db
             .select({ note: n, post: communityPosts, thread })
@@ -3222,6 +3606,12 @@ export function createCommunity(
             .orderBy(desc(communityEventNotices.createdAt))
             .limit(communityLimits.notifications),
           eventBellUnread(scope, me.id),
+          db
+            .select()
+            .from(communityJoinRequests)
+            .where(joinBellWhere(me.id))
+            .orderBy(desc(communityJoinRequests.decidedAt))
+            .limit(communityLimits.notifications),
         ]);
       const people = await peopleById(
         rows.flatMap((row) => row.note.actors.slice(0, 3)),
@@ -3243,6 +3633,27 @@ export function createCommunity(
           at: note.createdAt.toISOString(),
         }),
       );
+      const joinNotes = joinRows.map((row): CommunityNotification => {
+        const space = row.spaceId ? scope.byId.get(row.spaceId) : undefined;
+        const approved = row.status === "approved";
+        return {
+          id: row.id,
+          kind: "join",
+          detail: (approved ? "join_approved" : "join_declined") as JoinOutcome,
+          space: space?.row.name ?? "",
+          actors: [],
+          count: 1,
+          title: "",
+          excerpt: "",
+          // In: the space (or the community); not: where they'd ask again.
+          href:
+            space && approved
+              ? communityHref.space(path, space.row.slug)
+              : communityHref.home(path),
+          read: !!row.readAt,
+          at: (row.decidedAt ?? row.createdAt).toISOString(),
+        };
+      });
       const postNotes = rows.map(({ note, post, thread: top }) => {
         const space = scope.byId.get(top.spaceId);
         const detail = (note.detail ?? null) as CommunityOutcome | null;
@@ -3279,10 +3690,13 @@ export function createCommunity(
       });
       return {
         // Newest first across both, as many as the bell holds.
-        notifications: [...postNotes, ...eventNotes]
+        notifications: [...postNotes, ...eventNotes, ...joinNotes]
           .sort((a, b) => b.at.localeCompare(a.at))
           .slice(0, communityLimits.notifications),
-        unread: Number(unread?.count ?? 0) + eventUnread,
+        unread:
+          Number(unread?.count ?? 0) +
+          eventUnread +
+          joinRows.filter((row) => !row.readAt).length,
         settings: communityHref.settings(path),
       };
     },
@@ -3290,10 +3704,21 @@ export function createCommunity(
     /** The bell's number alone, polled: the same rows `notifications` shows. */
     async unreadCount(scope: CommunityScope) {
       const me = signedIn(scope);
-      if (!scope.openIds.length) return { unread: 0, active: false };
+      const joinsUnread = db
+        .select({ count: count() })
+        .from(communityJoinRequests)
+        .where(joinBellWhere(me.id, { unread: true }))
+        .then(([row]) => Number(row?.count ?? 0));
+      // Someone not in yet still hears how their request went.
+      if (!scope.openIds.length) {
+        const joins = await joinsUnread;
+        return joins
+          ? { unread: joins, active: true, path: (await settings()).path }
+          : { unread: 0, active: false };
+      }
       const n = communityNotifications;
       const { thread, setting, where } = bellRows(scope, me.id);
-      const [[row], events, { path }] = await Promise.all([
+      const [[row], events, { path }, joins] = await Promise.all([
         db
           .select({ count: count() })
           .from(n)
@@ -3309,9 +3734,10 @@ export function createCommunity(
           .where(and(where, isNull(n.readAt))),
         eventBellUnread(scope, me.id),
         settings(),
+        joinsUnread,
       ]);
       return {
-        unread: Number(row?.count ?? 0) + events,
+        unread: Number(row?.count ?? 0) + events + joins,
         active: true,
         path,
       };
@@ -3341,6 +3767,15 @@ export function createCommunity(
               ids ? inArray(communityEventNotices.id, ids) : undefined,
             ),
           ),
+        db
+          .update(communityJoinRequests)
+          .set({ readAt: at })
+          .where(
+            and(
+              joinBellWhere(me.id, { unread: true }),
+              ids ? inArray(communityJoinRequests.id, ids) : undefined,
+            ),
+          ),
       ]);
     },
 
@@ -3357,6 +3792,7 @@ export function createCommunity(
         page,
         banRows,
         draftRows,
+        [joinsWaiting],
       ] = await Promise.all([
         settings({ fresh: true }),
         db
@@ -3406,6 +3842,10 @@ export function createCommunity(
           .from(communityDrafts)
           .leftJoin(users, eq(users.id, communityDrafts.createdBy))
           .orderBy(desc(communityDrafts.createdAt)),
+        db
+          .select({ count: count() })
+          .from(communityJoinRequests)
+          .where(eq(communityJoinRequests.status, "pending")),
       ]);
       const titles = new Map(courseRows.map((row) => [row.id, row.title]));
       const { reports, held } = await waiting(spaceRows.map((row) => row.id));
@@ -3447,6 +3887,7 @@ export function createCommunity(
               counts.find((each) => each.spaceId === row.id)?.count ?? 0,
             ),
             slowModeSeconds: row.slowModeSeconds,
+            join: readJoinSettings(row.join),
           };
         }),
         moderators: moderatorRows.map(
@@ -3488,6 +3929,7 @@ export function createCommunity(
           open: reported.size,
           escalated: [...reported.values()].filter(Boolean).length,
           held: held.length,
+          joins: Number(joinsWaiting?.count ?? 0),
         },
       };
     },
@@ -3519,12 +3961,20 @@ export function createCommunity(
       const at = now();
       try {
         if (id) {
+          const [before] = await db
+            .select({ join: communitySpaces.join })
+            .from(communitySpaces)
+            .where(eq(communitySpaces.id, id));
+          if (!before) throw fail(404, "That space doesn't exist");
+          const was = readJoinSettings(before.join).on;
+          if (input.join?.on && !was) await letInExisting(id);
           const [row] = await db
             .update(communitySpaces)
             .set({ ...input, updatedAt: at })
             .where(eq(communitySpaces.id, id))
             .returning({ id: communitySpaces.id });
           if (!row) throw fail(404, "That space doesn't exist");
+          if (input.join && !input.join.on && was) await letInWaiting(id);
           return row;
         }
         const [{ count: spaces = 0 } = {}] = await db
@@ -3728,7 +4178,11 @@ export function createCommunity(
         path: input.path ?? saved.path,
         escalateHours: input.escalateHours ?? saved.escalateHours,
         holdFirstPosts: input.holdFirstPosts ?? saved.holdFirstPosts,
+        join: input.join ?? saved.join,
       };
+      // PRD 124: who's taking part already is let in before approval
+      // comes on; whoever is waiting when it goes off is let in after.
+      if (next.join.on && !saved.join.on) await letInExisting(null);
       const at = now();
       await db
         .insert(communitySettings)
@@ -3738,6 +4192,7 @@ export function createCommunity(
           set: { ...next, updatedAt: at },
         });
       settingsCache = null;
+      if (!next.join.on && saved.join.on) await letInWaiting(null);
       return settings({ fresh: true });
     },
   };
