@@ -809,6 +809,36 @@
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
   },
+  "members-home": {
+    "site": "starter.withseismic.com",
+    "title": "Members' home",
+    "alt": "A member's own page on the site: the lesson they left off at, their courses with progress, their newsletter choices and their profile.",
+    "docs": "members-home",
+    "duration": 17.051,
+    "files": {
+      "video": {
+        "id": "c6717f2c44a3efab7b5cb5cac1a9e8e3",
+        "revision": "af81b75d",
+        "bytes": 952700
+      },
+      "webm": {
+        "id": "be1de4fe8deec1eceb930b5f9118e632",
+        "revision": "127bc7db",
+        "bytes": 538805
+      },
+      "poster": {
+        "id": "8af8b7ca71925b4541451b4a910f9d77",
+        "revision": "429136b3",
+        "bytes": 144182
+      },
+      "captions": {
+        "id": "d0ba81c87a3b9354b19e0759742c0389",
+        "revision": "ef574ad1",
+        "bytes": 420
+      }
+    },
+    "publishedAt": "2026-12-04T09:15:30.242Z"
+  },
   "montage": {
     "site": "starter.withseismic.com",
     "title": "A tour of the starter",
