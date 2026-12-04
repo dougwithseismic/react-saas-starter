@@ -531,3 +531,11 @@ See [Site editor](../handbook/23-site-editor.md) ("Let's talk and Page hero").
   for visitors, Let's talk deleted across every page with pricing unchanged, Install on the
   shared database. E2E: the demo viewer sees about's hero and Let's talk drawn from them and all
   four in Insert.
+
+**Part B3 in production (2026-12-04).** Live in #200 (c633bf73); server and web deployed. No
+migration. The site patch at template point 55 added and published the Let's talk and Page hero
+samples (production now has all four `sample_component_*` rows) and replaced the 89 untouched
+pages with their instance versions. It left `/store/product` alone for its unpublished changes,
+and the dry run after it found 113 pages up to date. All 89 pages return 200, and `/about` draws
+its hero and the closing "Ready to build your product on the starter?" from the components. In
+the lead's gate the full e2e passed 1473 with none failing. Part B is complete, which closes the PRD.
