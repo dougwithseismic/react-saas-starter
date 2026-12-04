@@ -152,3 +152,10 @@ The research's section 7 lists the files, settings, tests and docs that change. 
   explicit null, broken edit falls back), integration `email-templates.test.ts` (1, the whole
   flow incl. versions, a refused test draft and audit), e2e `email-templates.spec.ts` (2 ×
   desktop/mobile).
+
+**Part B in production (2026-12-04).** Live in #199 (412139c3); server and web deployed.
+- Migration 0112_email-templates is applied (113 in all), and `email_templates` exists, empty
+  until an admin saves an edit.
+- `/api/admin/email/templates` answers 401 signed out, and `/admin/email/templates` loads.
+- No template point: the site patch's dry run found 113 pages up to date.
+- The edits only reach inboxes once the Resend settings are set (BACKLOG, Needs you).
