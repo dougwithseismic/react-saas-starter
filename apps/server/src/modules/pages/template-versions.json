@@ -1,6 +1,6 @@
 {
-  "commits": 198,
-  "point": 62,
+  "commits": 199,
+  "point": 63,
   "earlier": [
     "about",
     "account/member-profile",
@@ -343,6 +343,8 @@
     "compare/starter-vs-ghost": [
       "057fa6dbcd8d2d2b",
       "3b746d49845ab41d",
+      "6f09d9a6a60859b0",
+      "7d52724773684abd",
       "a7e3514140dad315",
       "d61bf5ee05ee2539",
       "ff6d81149547d06e"
@@ -375,8 +377,10 @@
     ],
     "compare/starter-vs-substack": [
       "1116abfaa8f0310b",
+      "18f05912e8879902",
       "61f0a04737d9a7ca",
-      "662928c8b268a52b"
+      "662928c8b268a52b",
+      "fe7990153f75e4c6"
     ],
     "compare/starter-vs-webflow": [
       "2b8adff9a2e54795",
@@ -387,7 +391,9 @@
     "compare/starter-vs-wordpress": [
       "0a6feb6aeb08f9c0",
       "326c5afbdfb2d78b",
-      "775b32cf4cf2e4f3"
+      "5864a0ec2b12fda1",
+      "775b32cf4cf2e4f3",
+      "88fec0c0d9ccd818"
     ],
     "contact": [
       "1326b8b1cba47494",
@@ -1192,6 +1198,8 @@
     "compare/starter-vs-ghost": {
       "057fa6dbcd8d2d2b": 58,
       "3b746d49845ab41d": 55,
+      "6f09d9a6a60859b0": 63,
+      "7d52724773684abd": 63,
       "a7e3514140dad315": 58,
       "d61bf5ee05ee2539": 55,
       "ff6d81149547d06e": 48
@@ -1224,8 +1232,10 @@
     },
     "compare/starter-vs-substack": {
       "1116abfaa8f0310b": 48,
+      "18f05912e8879902": 63,
       "61f0a04737d9a7ca": 55,
-      "662928c8b268a52b": 55
+      "662928c8b268a52b": 55,
+      "fe7990153f75e4c6": 63
     },
     "compare/starter-vs-webflow": {
       "2b8adff9a2e54795": 55,
@@ -1236,7 +1246,9 @@
     "compare/starter-vs-wordpress": {
       "0a6feb6aeb08f9c0": 55,
       "326c5afbdfb2d78b": 48,
-      "775b32cf4cf2e4f3": 55
+      "5864a0ec2b12fda1": 63,
+      "775b32cf4cf2e4f3": 55,
+      "88fec0c0d9ccd818": 63
     },
     "contact": {
       "1326b8b1cba47494": 23,

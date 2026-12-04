@@ -285,10 +285,14 @@ async function syncSubscription(
   const item = planItem(context.prices, subscription.items?.data ?? []);
   const priceId = item?.price?.id ?? null;
   // The plan before this event, to see what changed.
-  const before = planState(
-    (await organizationSubscriptions(context.tx, organizationId)).current,
-  );
+  const earlier = await organizationSubscriptions(context.tx, organizationId);
+  const before = planState(earlier.current);
   const plan = planForPrice(context.prices, priceId);
+  // A subscription moved from elsewhere (PRD 100, part C3) arrives through
+  // the event its claim caused: new here, and named in its metadata.
+  const moved =
+    Boolean(subscription.metadata?.movedFrom) &&
+    !earlier.rows.some((row) => row.id === subscription.id);
   if (priceId && !plan)
     context.logger.warn(
       { eventId: context.event.id, priceId },
@@ -348,7 +352,13 @@ async function syncSubscription(
   if (before.plan !== after.plan || before.seats !== after.seats)
     for (const listener of context.hooks.planChanged ?? [])
       await listener(
-        { eventId: context.event.id, organizationId, from: before, to: after },
+        {
+          eventId: context.event.id,
+          organizationId,
+          from: before,
+          to: after,
+          ...(moved ? { moved } : {}),
+        },
         context.tx,
         context.hookContext,
       );

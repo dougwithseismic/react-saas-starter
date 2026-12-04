@@ -69,6 +69,10 @@ export type PlanChanged = {
   organizationId: string;
   from: { plan: PlanId; seats: number | null };
   to: { plan: PlanId; seats: number | null };
+  // The first this site hears of a subscription moved from elsewhere (PRD
+  // 100, part C3): the person paid for it already, so nothing welcomes
+  // them as a new subscriber.
+  moved?: boolean;
 };
 
 // A store checkout session (PRD 93): a session whose metadata names a store

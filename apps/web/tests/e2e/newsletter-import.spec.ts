@@ -13,8 +13,11 @@ import { stubShell } from "./shell";
 // import), dry-runs it, imports it and reads the report; a Kit list can't
 // be imported until the admin says its people subscribed there; Ghost asks
 // for the old site's address; a viewer can look but not import; and it
-// fits a phone. Parsing, idempotence, consent, suppressions and who may
-// call what are tested against a database in apps/server.
+// fits a phone. A Ghost list's paying members (part C3): the check says
+// which Stripe subscriptions move and why the rest can't, and the earlier
+// imports count them as they link. Parsing, idempotence, consent,
+// suppressions, Stripe's side and who may call what are tested against a
+// database in apps/server.
 const now = "2026-12-04T10:00:00.000Z";
 
 const session = (role: "admin" | "viewer") => ({
@@ -91,6 +94,7 @@ const postsCheck: NewsletterImportCheck = {
   ],
   problems: [],
   moreProblems: 0,
+  notes: [],
 };
 const peopleCheck: NewsletterImportCheck = {
   platform: "kit",
@@ -120,6 +124,40 @@ const peopleCheck: NewsletterImportCheck = {
     { line: 4, message: "Never confirmed on Kit: skipped", skipped: true },
   ],
   moreProblems: 0,
+  notes: [],
+};
+const paidCheck: NewsletterImportCheck = {
+  platform: "ghost",
+  kind: "subscribers",
+  rows: 3,
+  counts: {
+    ...emptyNewsletterImportCounts(),
+    subscribers: 3,
+    paid: 3,
+    subscriptions: 1,
+    unmatched: 2,
+  },
+  sample: [
+    {
+      line: 2,
+      label: "ana@example.com",
+      action: "create",
+      detail:
+        "Subscribed · pays £5.00 a month on Pro: moves when they sign in with this address",
+    },
+  ],
+  problems: [
+    {
+      line: 3,
+      message:
+        "cus_Bo2 has another address in Stripe: not moved, the free copy",
+      skipped: false,
+    },
+  ],
+  moreProblems: 0,
+  notes: [
+    "1 paying subscriber has no Stripe customer in the file, so their subscription can't move: they join with the free copy. Comped and gifted subscribers never had one.",
+  ],
 };
 const doneOf = (check: NewsletterImportCheck): NewsletterImportDone => ({
   id: `import_${check.kind}`,
@@ -130,6 +168,7 @@ const doneOf = (check: NewsletterImportCheck): NewsletterImportDone => ({
   createdAt: now,
   problems: check.problems,
   moreProblems: check.moreProblems,
+  notes: check.notes,
 });
 
 async function importPage(page: Page, role: "admin" | "viewer" = "admin") {
@@ -148,13 +187,15 @@ async function importPage(page: Page, role: "admin" | "viewer" = "admin") {
     applies: [] as Record<string, unknown>[],
   };
   let imports: NewsletterImportDone[] = [];
+  const subscribersCheck = (platform: string) =>
+    platform === "ghost" ? paidCheck : peopleCheck;
   await page.route("**/api/admin/newsletter/imports/check", (route) => {
     const body = route.request().postDataJSON();
     sent.checks.push(body);
     return route.fulfill({
       json:
         body.kind === "subscribers"
-          ? peopleCheck
+          ? subscribersCheck(body.platform)
           : { ...postsCheck, platform: body.platform },
     });
   });
@@ -165,14 +206,28 @@ async function importPage(page: Page, role: "admin" | "viewer" = "admin") {
         const body = route.request().postDataJSON();
         sent.applies.push(body);
         const done = doneOf(
-          body.kind === "subscribers" ? peopleCheck : postsCheck,
+          body.kind === "subscribers"
+            ? subscribersCheck(body.platform)
+            : postsCheck,
         );
         imports = [done];
         return route.fulfill({ json: done });
       }
       return route.fulfill({
         json: {
-          imports: imports.map(({ problems, moreProblems, ...row }) => row),
+          imports: imports.map(
+            ({ problems, moreProblems, notes, ...row }) => row,
+          ),
+          // The moved subscription is waiting for its person to sign in.
+          subscriptions: {
+            linked: 0,
+            requested: 0,
+            waiting: imports.reduce(
+              (sum, row) => sum + row.counts.subscriptions,
+              0,
+            ),
+            failed: 0,
+          },
         },
       });
     },
@@ -293,6 +348,47 @@ test("a Kit list waits for the admin's word that its people subscribed there", a
       files: [{ name: "subscribers.csv", text: list }],
     },
   ]);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a Ghost list's paying members: the check says whose subscription moves", async ({
+  page,
+}) => {
+  const sent = await importPage(page);
+  await page.goto("/admin/newsletter/import?platform=ghost&kind=subscribers");
+  const list =
+    "email,name,status,stripe_customer_id\nana@example.com,Ana,paid,cus_Q1w2E3r4\n";
+  await page.getByLabel("Export (zip, CSV, JSON or feed)").setInputFiles({
+    name: "members.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(list),
+  });
+  await page.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByTestId("import-summary")).toHaveText(
+    "3 subscribers · 3 paying there · 1 paid subscription moves · 2 paid subscriptions can't move",
+  );
+  await expect(page.getByText(/at the price they pay now/)).toBeVisible();
+  await expect(
+    page.getByText(/1 paying subscriber has no Stripe customer/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Rows to look at" }).getByText("Line 3"),
+  ).toBeVisible();
+  await page
+    .getByRole("checkbox", {
+      name: "These people subscribed to my newsletter on Ghost",
+    })
+    .check();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByTestId("import-report")).toHaveText(
+    "3 subscribers · 3 paying there · 1 paid subscription moves · 2 paid subscriptions can't move",
+  );
+  await expect(
+    page.getByText(
+      "Paid subscriptions brought over: 1 waiting for their person to sign in.",
+    ),
+  ).toBeVisible();
+  expect(sent.applies).toHaveLength(1);
   expect(await overflowsSideways(page)).toBe(false);
 });
 

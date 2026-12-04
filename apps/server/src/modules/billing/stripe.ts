@@ -76,6 +76,68 @@ export interface BillingGateway {
     identifier: string;
     timestamp: Date;
   }): Promise<void>;
+  // The subscriptions that haven't ended of these customers in this
+  // Stripe account (PRD 100, part C3), to move subscribers who paid on
+  // another platform. A customer with none, or that Stripe doesn't have,
+  // is left out. Optional so a fake without it can't move anyone.
+  liveSubscriptions?(
+    customerIds: readonly string[],
+  ): Promise<Map<string, StripeCustomerSubscriptions>>;
+  // Names a workspace in a subscription's metadata (part C3), merged with
+  // what's there. Nothing is charged; the webhook that follows writes the
+  // subscription. Optional so a fake without it can't move anyone.
+  claimSubscription?(input: {
+    subscriptionId: string;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+  }): Promise<void>;
+}
+
+/** A customer's subscriptions as a move reads them (PRD 100, part C3). */
+export type StripeCustomerSubscriptions = {
+  /** The address on the Stripe customer. */
+  email: string | null;
+  subscriptions: Array<{
+    id: string;
+    status: string;
+    items: Array<{
+      priceId: string;
+      /** In the currency's smallest unit; null for a tiered price. */
+      amount: number | null;
+      currency: string;
+      interval: string | null;
+    }>;
+  }>;
+};
+
+// Customers looked up one at a time up to this many; past it, one pass over
+// the account's live subscriptions costs fewer calls.
+const customerLookups = 50;
+
+function customerSubscriptionsOf(
+  found: Map<string, StripeCustomerSubscriptions>,
+  subscription: Stripe.Subscription,
+) {
+  const customer = subscription.customer;
+  const id = typeof customer === "string" ? customer : customer.id;
+  const entry = found.get(id) ?? {
+    email:
+      typeof customer === "object" && !customer.deleted
+        ? (customer.email ?? null)
+        : null,
+    subscriptions: [],
+  };
+  entry.subscriptions.push({
+    id: subscription.id,
+    status: subscription.status,
+    items: subscription.items.data.map((item) => ({
+      priceId: item.price.id,
+      amount: item.price.unit_amount,
+      currency: item.price.currency,
+      interval: item.price.recurring?.interval ?? null,
+    })),
+  });
+  found.set(id, entry);
 }
 
 // The Stripe calls coupon codes make (PRD 45), for the affiliate module.
@@ -262,6 +324,54 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
           timestamp: Math.floor(timestamp.getTime() / 1000),
         },
         { idempotencyKey: `usage-${identifier}` },
+      );
+    },
+    async liveSubscriptions(customerIds) {
+      const wanted = new Set(customerIds);
+      const found = new Map<string, StripeCustomerSubscriptions>();
+      if (wanted.size > customerLookups) {
+        // Subscriptions that haven't ended are Stripe's default list.
+        for await (const subscription of stripe.subscriptions.list({
+          limit: 100,
+          expand: ["data.customer"],
+        })) {
+          const customer = subscription.customer;
+          const id = typeof customer === "string" ? customer : customer.id;
+          if (wanted.has(id)) customerSubscriptionsOf(found, subscription);
+        }
+        return found;
+      }
+      const ids = [...wanted];
+      // A few at a time, inside Stripe's rate limit.
+      for (let i = 0; i < ids.length; i += 8)
+        await Promise.all(
+          ids.slice(i, i + 8).map(async (customer) => {
+            try {
+              const page = await stripe.subscriptions.list({
+                customer,
+                limit: 10,
+                expand: ["data.customer"],
+              });
+              for (const subscription of page.data)
+                customerSubscriptionsOf(found, subscription);
+            } catch (error) {
+              // A customer this account doesn't have is one with none.
+              if (
+                error instanceof Stripe.errors.StripeInvalidRequestError &&
+                error.code === "resource_missing"
+              )
+                return;
+              throw error;
+            }
+          }),
+        );
+      return found;
+    },
+    async claimSubscription({ subscriptionId, metadata, idempotencyKey }) {
+      await stripe.subscriptions.update(
+        subscriptionId,
+        { metadata },
+        { idempotencyKey },
       );
     },
   };

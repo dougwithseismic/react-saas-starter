@@ -66,12 +66,19 @@ const managerRoles = (role: string) =>
  * The workspace a person's plan checkout bills: one they manage with no
  * open subscription, their active one first. Else why not: they manage
  * none, or each they manage already pays (its billing page). Paywalls'
- * checkout and a store bundle's plan (PRD 93, part D2) both use it.
+ * checkout and a store bundle's plan (PRD 93, part D2) both use it, and a
+ * moved subscription (PRD 100, part C3) with `fits` to pass over more.
  */
 export async function payingWorkspace(
   db: Database,
   userId: string,
   activeOrganizationId: string | null | undefined,
+  options: {
+    fits?: (
+      organizationId: string,
+      subscriptions: Awaited<ReturnType<typeof organizationSubscriptions>>,
+    ) => Promise<boolean>;
+  } = {},
 ): Promise<PaywallPayer> {
   const rows = await db
     .select({
@@ -103,8 +110,14 @@ export async function payingWorkspace(
       billing: null,
     };
   for (const row of manages) {
-    const { open } = await organizationSubscriptions(db, row.organizationId);
-    if (!open)
+    const subscriptions = await organizationSubscriptions(
+      db,
+      row.organizationId,
+    );
+    if (
+      !subscriptions.open &&
+      (!options.fits || (await options.fits(row.organizationId, subscriptions)))
+    )
       return {
         workspace: { id: row.organizationId, name: row.name },
         workspaces,

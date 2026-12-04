@@ -141,8 +141,7 @@ export function newsletterTools({
       );
     return newsletter;
   };
-  const editor = (id: string) =>
-    `/admin/newsletter/${encodeURIComponent(id)}/edit`;
+  const editor = (id: string) => `/admin/newsletter/${encodeURIComponent(id)}`;
   return [
     defineTool({
       name: "draft_post",

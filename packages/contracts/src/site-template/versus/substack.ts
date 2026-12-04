@@ -179,8 +179,8 @@ export const substack: Competitor = {
     },
     {
       title: "Bring your posts",
-      text: "Your agent reads the export and saves each post as a draft with the draft_post tool. A one-click Substack importer is planned, not built.",
-      icon: "bot",
+      text: "Admin → Newsletter → Import reads the export zip. Posts arrive with their own dates, paid ones locked at Substack's paywall break, and nothing is emailed. Check shows every row before anything is written.",
+      icon: "newsletter",
     },
     {
       title: "Set up sending",
@@ -188,13 +188,13 @@ export const substack: Competitor = {
       icon: "send",
     },
     {
-      title: "Ask free readers to confirm",
-      text: "The starter emails only people who confirmed by double opt-in, so send your readers the signup link from Substack.",
+      title: "Bring your readers",
+      text: "Import the subscriber list too. Anyone still subscribed on Substack joins confirmed, with the day they subscribed there as their consent, and gets no email. Anyone who unsubscribed stays off the list.",
       icon: "mail",
     },
     {
       title: "Move paid subscribers",
-      text: "Web subscriptions are on your own Stripe; linking them to accounts here is a script your agent writes. iOS subscribers subscribe again, because Apple doesn't move billing.",
+      text: "Web subscriptions are already on your own Stripe. The import links each one to whoever signs in here with that address, at the price they pay now, with no new charge. iOS subscribers subscribe again, because Apple doesn't move billing.",
       icon: "card",
     },
   ],
@@ -202,12 +202,12 @@ export const substack: Competitor = {
     {
       question: "Can I import my Substack archive?",
       answer:
-        "Not with a button yet: a Substack importer is planned for the newsletter. Today your agent reads the export and saves each post as a draft with the draft_post tool, and you publish them from Admin → Newsletter.",
+        "Yes. Admin → Newsletter → Import reads Substack's export zip, and Check says what comes over, row by row, before anything is written. Published posts keep their dates, paid posts stay paid, and nobody is emailed.",
     },
     {
       question: "Do my subscribers come over?",
       answer:
-        "Free subscribers confirm once by email: the starter never adds anyone to the list without double opt-in. Web paid subscriptions already sit in your Stripe account, and linking them to accounts here is a script your agent writes. iOS subscribers move as email addresses only and subscribe again.",
+        "Yes, without asking anyone to confirm again. Anyone still subscribed on Substack joins the list with their Substack signup date as consent, once you confirm they subscribed to your newsletter. Web paid subscriptions already sit in your Stripe account: the import links each to whoever signs in with that address, at the same price, and Stripe charges nobody twice. iOS subscribers move as email addresses only and subscribe again.",
     },
     {
       question: "Will my emails reach the inbox?",

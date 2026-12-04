@@ -592,3 +592,59 @@ Live in #211 (f8d18b95); server and web deployed with #210 and #209.
 - Linking imported paid subscribers to their Stripe subscriptions, the rest of part C as
   written, is part C3 (creator lane).
 
+### Part C3: paid subscribers move (2026-12-04)
+
+- **Where it lives.** `apps/server/src/modules/billing/claims.ts` (new) holds the moves, with
+  two optional `BillingGateway` methods in `stripe.ts` (`liveSubscriptions`,
+  `claimSubscription`), the `subscription_claims` table (`schema/billing.ts`) and
+  the counts' shape in `packages/contracts/src/billing.ts`. The
+  import (`newsletter/imports.ts`) matches and records; the list parser reads each platform's
+  Stripe customer column. Better Auth's `afterEmailVerification` and user hook and
+  `afterCreateOrganization` try a person when they're verified or make a workspace, and
+  `index.ts` sweeps every 15 minutes. Handbook:
+  `41-newsletter.md` and `20-billing.md`.
+- **Design.**
+  - The subscription already bills in the creator's Stripe, so nothing moves money. The
+    server asks Stripe to put the person's workspace in the subscription's metadata, and the
+    `customer.subscription.updated` that follows goes through the webhook, which links the
+    customer and writes the subscription as for a checkout. The webhook stays the only writer,
+    and the plan comes from the price as for every subscription.
+  - The check reads Stripe for every paying customer named, before anything is written, and
+    says per row whether it moves or why not: another address on the customer, nothing live,
+    not paying, two live subscriptions, a price on no plan, no customer in the row (comped and
+    gifted). With billing off it says once that paying subscribers come with the free copy.
+  - A claim goes to an account that verified the address and manages a workspace with nothing
+    open to pay for and no other Stripe customer. Taking it is one conditional update, and
+    Stripe's call has an idempotency key per subscription and workspace, so two tries ask
+    once. A refusal is asked again after 15 minutes, doubling, eight times.
+  - Checkout (and a bundle's subscription) answers 409 `MOVING` for 15 minutes after asking,
+    until the webhook writes it, so nobody pays twice in the gap.
+  - `PlanChanged.moved` is set on the subscription's first event here, so the paid welcome
+    email isn't sent to someone who paid on the old platform.
+- **Also fixed.** `newsletter-tools.ts` linked agents to `/admin/newsletter/<id>/edit`; it's
+  now `/admin/newsletter/<id>`, the editor's address. The comparison pages
+  (`packages/contracts/src/site-template/versus/`): Substack's and Ghost's said an importer was
+  planned, that free readers had to confirm by double opt-in and that paid subscriptions needed
+  a script; Ghost's "Import from Substack, paid subscribers included" row was "no". They say
+  what C1 and C3 do now. WordPress's posts step names the feed import.
+- **Migration** `0122_newsletter-paid-moves`, generated with drizzle-kit after main's `0121`,
+  numbered at merge. No template point.
+- **Known gaps.**
+  - Someone who signs up with a different address from the one on the old platform isn't
+    matched. Their subscription waits until an account verifies that address.
+  - Someone who checks out here before their subscription links pays twice; the check can't
+    know they will.
+  - A claim Stripe accepted whose webhook never arrives stays "moving now". Stripe retries
+    webhooks for three days.
+  - Substack's export zip lists subscribers in `email_list.<name>.csv`, which may not carry
+    the Stripe customer. The subscriber CSV from the dashboard does
+    (`stripe_connected_customer_id`).
+  - A price in another currency than the plan's is moved and billed in that currency.
+  - Several workspaces: the claim goes to the first the person manages with nothing open
+    (and no prepaid term that gives the plan).
+  - Past 50 paying customers the check lists the account's live subscriptions in one pass, so
+    a large account's check takes longer.
+- **Needs you.**
+  - Which plan the old platform's prices are: add each price id to that plan's
+    `STRIPE_PRICE_<PLAN>` after a comma, then check the import again.
+  - The webhook endpoint sends `customer.subscription.updated` (it already must).

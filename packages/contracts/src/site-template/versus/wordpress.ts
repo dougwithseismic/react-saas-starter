@@ -187,8 +187,8 @@ export const wordpress: Competitor = {
       icon: "bot",
     },
     {
-      title: "Turn posts into drafts",
-      text: "Your agent reads the export and drafts each post with the draft_post tool for the newsletter, or draft_article for a site page. Nothing publishes until you've read it.",
+      title: "Bring your posts",
+      text: "Admin → Newsletter → Import takes your site's RSS feed saved as a file (its Kit option reads any feed), and Check shows each post before anything is written. A feed lists only your latest posts, ten unless Settings → Reading says more, so raise that first. Your agent drafts anything else with draft_post or draft_article.",
       icon: "newsletter",
     },
     {

@@ -323,6 +323,39 @@ the transaction; affiliate coupon codes use it (see the affiliates page).
   `store-subscription-cancel-<id>`) to cancel it at once, after the webhook's commit;
   `customer.subscription.deleted` records the end. It never writes `subscriptions` itself.
 
+**Subscriptions moved from elsewhere** (`claims.ts`, PRD 100 part C3). A newsletter's paid
+subscribers on Substack, Ghost or beehiiv already pay through the creator's own Stripe
+account; the newsletter import names their customers, and `createBilling` returns `claims`:
+
+- `match(people)` reads Stripe (`BillingGateway.liveSubscriptions`: per customer, eight at a
+  time, or one pass over the account's live subscriptions past 50 customers) and says, per
+  customer, whether its one paying subscription moves (its plan from `planForPrice`, so an old
+  price must be in `STRIPE_PRICE_<PLAN>` after a comma) or why not. It writes nothing;
+- `record(rows)` keeps each that moves as a `subscription_claims` row, keyed by the Stripe
+  subscription id (once), `waiting` for its address;
+- a claim is taken when an account with that address is verified and manages a workspace a
+  plan checkout would bill (`payingWorkspace`, with no prepaid term giving the plan and no
+  other Stripe customer): one
+  conditional update marks it `requested`, then the server asks Stripe
+  (`claimSubscription`, idempotency key `claim-<subscription>-<workspace>`) to set
+  `organizationId`, `userId` and `movedFrom` in the subscription's metadata. The
+  `customer.subscription.updated` that follows goes through the webhook like any other: the
+  metadata's workspace links the customer in `billing_customers` and the subscription is
+  written. `PlanChanged` carries `moved: true` for its first event, so the newsletter's paid
+  welcome isn't sent. A refusal is `failed`, asked again after 15 minutes, doubling, eight
+  times at most;
+- accounts are tried when one is created verified (a Google or GitHub sign-up) or verifies an
+  address (Better Auth's `afterEmailVerification`, for a sign-up's or a changed address), when
+  a workspace is made (`afterCreateOrganization`), after an import (`attachSource`, its people
+  who manage a workspace, 50 at a time) and every 15 minutes (`sweep`, in `index.ts`, the
+  same, never-tried first). None of them throws;
+- for 15 minutes after asking, until the webhook writes it, checkout and a bundle's
+  subscription for that workspace answer 409 `MOVING` (`refuseMoving`), so nobody pays twice;
+- `counts(source)` gives linked (a `subscriptions` row with the claim's id), moving, waiting
+  and failed, for the import page.
+
+Nothing here writes `subscriptions` or `billing_customers` or charges anyone.
+
 **Web**: the Billing tab of organisation settings, `/organisation/billing`
 (`features/billing/page.tsx`, PRD 90), shows the active organisation's plan, plan cards, Manage
 billing, invoices and alerts. Owners and admins see the tab and the sidebar's Billing; the
@@ -352,13 +385,18 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
   `report` (the outbox and the warning emails) and `usagePeriod`.
 - `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
   `usagePrices`, `planForPrice`, `priceRole`, `planItem`.
-- `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`.
+- `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`, and
+  `payingWorkspace` (the workspace a plan checkout bills; `fits` passes over more).
+- `apps/server/src/modules/billing/claims.ts`: `createClaims`; subscriptions moved from a
+  newsletter platform (`match`, `record`, `attachFor`, `attachSource`, `sweep`, `moving`,
+  `counts`).
 - `apps/server/src/modules/billing/plan-grants.ts`: prepaid terms from store bundles
   (`grantPlan`, `revokePlanGrants`, `runningGrants`, `withGrant`, `lineGrants`).
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
-  `seat_changes`, `plan_grants`, `usage_events`, `usage_periods`, `usage_alerts`.
+  `seat_changes`, `plan_grants`, `usage_events`, `usage_periods`, `usage_alerts`,
+  `subscription_claims`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/server/tests/fixtures/stripe/`: hand-written event fixtures.
 
@@ -469,6 +507,9 @@ In test mode first:
   A store bundle's prepaid term (`plan_grants`) is written only by the order writer inside the
   webhook's transaction; a subscription a bundle started is ended by asking Stripe, never by
   writing the row.
+- A subscription moved from elsewhere is linked only by asking Stripe to name the workspace in
+  its metadata, for an account that verified the address; the webhook writes it. Never insert
+  its `subscriptions` or `billing_customers` row from a claim.
 - Record the event id and its effects in one transaction; keep the stale-event guard.
 - Listeners do side effects through `context.afterCommit`, and must not throw unless the whole
   event should retry.
@@ -524,6 +565,12 @@ In test mode first:
   address, the metadata and the trial once per buyer, against the fake gateway), both 409s and
   the webhook's `paywall_converted`; `tests/unit/paywalls.test.ts` covers `monthlyAmount` and
   `paywallConversion` (the plan item, trials at no MRR, discounts).
+- `tests/integration/newsletter-paid-moves.test.ts` checks subscriptions moved from a
+  newsletter platform against a fake gateway and the signed
+  `customer.subscription.updated.moved` fixture: each verdict before anything is written, the
+  claims an import keeps, the metadata Stripe is asked for, checkout's `MOVING` meanwhile, the
+  webhook writing the plan at the old price with `moved`, the counts, a retry once due and a
+  later sign-up linked when they make a workspace.
 - `tests/unit/billing.test.ts` also covers `priceRole`, `planItem` and the gateway finding the
   plan price's item among others.
 - `tests/unit/usage.test.ts`: the levels, overage cost, the message naming the plan that lifts

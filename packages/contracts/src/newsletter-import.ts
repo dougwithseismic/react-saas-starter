@@ -13,9 +13,12 @@
  * Subscribers come from each platform's CSV. Anyone still subscribed
  * there comes over subscribed; anyone who unsubscribed, bounced or
  * complained comes over kept off the list; anyone who never confirmed
- * there doesn't come over at all.
+ * there doesn't come over at all. A paying subscriber's Stripe customer id
+ * comes too (Substack's `stripe_connected_customer_id`, Ghost's and
+ * beehiiv's `stripe_customer_id`), so their subscription can move (part C3).
  */
 import { z } from "zod";
+import { subscriptionClaimCountsSchema } from "./billing.js";
 import {
   type CsvRow,
   cellOf,
@@ -150,6 +153,8 @@ export type ImportedSubscriber = {
   paid: boolean;
   /** When they subscribed there, if the file says. */
   since: Date | null;
+  /** Their customer in the creator's Stripe account, if the file says. */
+  stripeCustomerId: string | null;
 };
 
 const fileName = (file: NewsletterImportFile) =>
@@ -702,7 +707,8 @@ const subscriberColumns = {
   // Ghost.
   emails: ["subscribedtoemails"],
   comp: ["complimentaryplan"],
-  stripe: ["stripecustomerid"],
+  // Substack's own name for it, and Ghost's and beehiiv's.
+  stripe: ["stripeconnectedcustomerid", "stripecustomerid"],
   deleted: ["deletedat"],
   // beehiiv and Kit (Ghost's newer exports too).
   status: ["status", "state", "subscriberstatus"],
@@ -772,6 +778,9 @@ function standing(
   return { status: "subscribed", paid };
 }
 
+/** A Stripe customer id: `cus_` and letters and digits. */
+const stripeCustomerPattern = /^cus_[A-Za-z0-9]{4,}$/;
+
 type Subscribers = {
   subscribers: ImportedSubscriber[];
   problems: ImportProblem[];
@@ -839,12 +848,23 @@ export function parseNewsletterSubscribers(
       });
       continue;
     }
+    const customer = cellOf(row, at.stripe).trim();
+    const stripeCustomerId = stripeCustomerPattern.test(customer)
+      ? customer
+      : null;
+    if (customer && !stripeCustomerId && where.paid)
+      problems.push({
+        line: row.line,
+        message: `"${customer.slice(0, 40)}" isn't a Stripe customer id: their subscription can't move`,
+        skipped: false,
+      });
     subscribers.push({
       line: row.line,
       email,
       status: where.status,
       paid: where.paid,
       since: readDate(cellOf(row, at.since)),
+      stripeCustomerId,
     });
   }
   return { subscribers, problems, rows: list.rows.length };
@@ -872,6 +892,12 @@ export const newsletterImportCountsSchema = z.object({
   /** Posts or people already here. */
   unchanged: z.number().int().default(0),
   skipped: z.number().int().default(0),
+  /**
+   * Part C3: paying subscribers' Stripe subscriptions that move here
+   * (linked when they sign in), and paying subscribers whose can't.
+   */
+  subscriptions: z.number().int().default(0),
+  unmatched: z.number().int().default(0),
 });
 export type NewsletterImportCounts = z.infer<
   typeof newsletterImportCountsSchema
@@ -901,6 +927,8 @@ export const newsletterImportCheckSchema = z.object({
   problems: z.array(newsletterImportProblemSchema),
   /** Problems past the list's cap. */
   moreProblems: z.number().int(),
+  /** What applies to the whole list: billing off, paying people without a Stripe customer. */
+  notes: z.array(z.string()).default([]),
 });
 export type NewsletterImportCheck = z.infer<typeof newsletterImportCheckSchema>;
 
@@ -918,10 +946,13 @@ export type NewsletterImport = z.infer<typeof newsletterImportSchema>;
 export const newsletterImportDoneSchema = newsletterImportSchema.extend({
   problems: z.array(newsletterImportProblemSchema),
   moreProblems: z.number().int(),
+  notes: z.array(z.string()).default([]),
 });
 export type NewsletterImportDone = z.infer<typeof newsletterImportDoneSchema>;
 
 export const newsletterImportListSchema = z.object({
   imports: z.array(newsletterImportSchema),
+  /** Part C3: imported subscriptions, by where each stands. */
+  subscriptions: subscriptionClaimCountsSchema,
 });
 export type NewsletterImportList = z.infer<typeof newsletterImportListSchema>;

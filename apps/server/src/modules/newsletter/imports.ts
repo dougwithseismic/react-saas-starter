@@ -14,9 +14,15 @@
  * here is left as it is. Nobody imported is emailed: no confirmation, no
  * welcome emails, no referral counted. Someone who'd unsubscribed there
  * comes over unsubscribed; someone who'd bounced or complained comes over
- * unsubscribed and suppressed, so no send ever reaches them. Paying
- * subscribers come over as subscribers; their subscriptions stay in the
- * creator's Stripe until part C2 links them to a plan here.
+ * unsubscribed and suppressed, so no send ever reaches them.
+ *
+ * Paying subscribers' subscriptions move (part C3): they already bill in
+ * the creator's Stripe account, at their price. The dry run reads Stripe
+ * for each paying person's customer and says, row by row, whether their
+ * subscription moves or why it can't; the import records each that moves
+ * as one of billing's claims, linked to the workspace of whoever verifies
+ * that address, through Stripe's webhook. Nothing is charged and nothing
+ * here writes a subscription.
  *
  * Addresses leave this module only in the dry run's sample, masked for a
  * read-only account (PRD 114). The import's record keeps counts, never the
@@ -24,6 +30,7 @@
  */
 import {
   emptyNewsletterImportCounts,
+  emptySubscriptionClaimCounts,
   type ImportedPost,
   type ImportedSubscriber,
   type ImportProblem,
@@ -42,6 +49,7 @@ import { type Database, desc, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import type { Audience } from "../audience/service.js";
+import type { ClaimMatch, Claims } from "../billing/claims.js";
 
 const {
   newsletterPosts: posts,
@@ -79,9 +87,13 @@ export function createNewsletterImports(
   db: Database,
   {
     audience,
+    claims,
     now = () => new Date(),
   }: {
     audience: Pick<Audience, "existingAddresses" | "importSubscribers">;
+    // Billing's moved subscriptions (part C3); without them paying
+    // subscribers join with the free copy, as while billing is off.
+    claims?: Pick<Claims, "match" | "record" | "attachSource" | "counts">;
     now?: () => Date;
   },
 ) {
@@ -217,15 +229,94 @@ export function createNewsletterImports(
 
   /* Subscribers --------------------------------------------------------- */
 
-  const readPeople = (input: NewsletterImportInput) =>
-    read(() => parseNewsletterSubscribers(input.platform, input.files));
+  /**
+   * The file's people and what happens to each paying person's Stripe
+   * subscription, with those already here when the check asks. Stripe is
+   * read before anything is written.
+   */
+  async function planPeople(
+    input: NewsletterImportInput,
+    { withHere = false } = {},
+  ) {
+    const file = read(() =>
+      parseNewsletterSubscribers(input.platform, input.files),
+    );
+    const paying = file.subscribers.filter((person) => person.paid);
+    const [here, matches] = await Promise.all([
+      withHere
+        ? audience.existingAddresses(
+            file.subscribers.map((person) => person.email),
+          )
+        : new Set<string>(),
+      claims
+        ? claims.match(
+            paying.flatMap((person) =>
+              person.stripeCustomerId
+                ? [{ email: person.email, customerId: person.stripeCustomerId }]
+                : [],
+            ),
+          )
+        : null,
+    ]);
+    const matchOf = (person: ImportedSubscriber) =>
+      person.paid && person.stripeCustomerId
+        ? (matches?.get(person.stripeCustomerId) ?? null)
+        : null;
+    // Each subscription that moves; every other paying person is unmatched,
+    // and named in the problems when Stripe says why.
+    const moving: Parameters<Claims["record"]>[0][number][] = [];
+    const problems: ImportProblem[] = [...file.problems];
+    let unmatched = 0;
+    for (const person of paying) {
+      const match = matchOf(person);
+      if (match?.kind === "here") continue;
+      if (match?.kind === "moves" && person.stripeCustomerId) {
+        moving.push({
+          subscriptionId: match.subscriptionId,
+          customerId: person.stripeCustomerId,
+          email: person.email,
+          plan: match.plan,
+        });
+        continue;
+      }
+      unmatched += 1;
+      if (match?.kind === "unmatched")
+        problems.push({
+          line: person.line,
+          message: match.detail,
+          skipped: false,
+        });
+    }
+    problems.sort((a, b) => a.line - b.line);
+    const notes: string[] = [];
+    if (paying.length && !matches)
+      notes.push(
+        "Billing is off, so paying subscribers' Stripe subscriptions can't be checked or moved: they join with the free copy. Set the Stripe keys, then import again to move them.",
+      );
+    const noCustomer = paying.filter(
+      (person) => !person.stripeCustomerId,
+    ).length;
+    if (noCustomer && matches)
+      notes.push(
+        `${noCustomer.toLocaleString("en-GB")} paying ${noCustomer === 1 ? "subscriber has" : "subscribers have"} no Stripe customer in the file, so ${noCustomer === 1 ? "their subscription" : "their subscriptions"} can't move: they join with the free copy. Comped and gifted subscribers never had one.`,
+      );
+    return { ...file, problems, here, matchOf, moving, unmatched, notes };
+  }
+  type PeoplePlan = Awaited<ReturnType<typeof planPeople>>;
 
   function countPeople(
+    plan: PeoplePlan,
     added: readonly ImportedSubscriber[],
     unchanged: number,
-    skipped: number,
+    subscriptions: number,
   ): NewsletterImportCounts {
-    const counts = { ...emptyNewsletterImportCounts(), unchanged, skipped };
+    const counts = {
+      ...emptyNewsletterImportCounts(),
+      unchanged,
+      skipped: skippedOf(plan.problems),
+      subscriptions,
+      unmatched: plan.unmatched,
+    };
     for (const person of added) {
       if (person.status === "subscribed") {
         counts.subscribers += 1;
@@ -236,36 +327,60 @@ export function createNewsletterImports(
     return counts;
   }
 
-  const personDetail = (person: ImportedSubscriber) =>
-    person.status === "subscribed"
-      ? [
-          "Subscribed",
-          person.paid
-            ? "paying there: the free copy until linked to a plan"
+  /** What a paying person's subscription does, said in their row. */
+  function paidDetail(person: ImportedSubscriber, match: ClaimMatch | null) {
+    if (!person.paid) return "";
+    if (match?.kind === "moves")
+      return `pays ${match.price}: moves when they sign in with this address`;
+    if (match) return match.detail;
+    return person.stripeCustomerId
+      ? "paying there: the free copy while billing is off"
+      : "paying there, with no Stripe customer in the file: the free copy";
+  }
+
+  const personDetail = (
+    person: ImportedSubscriber,
+    match: ClaimMatch | null,
+    here: boolean,
+  ) =>
+    (here
+      ? ["Already here: left as it is", paidDetail(person, match)]
+      : [
+          person.status === "subscribed"
+            ? "Subscribed"
+            : person.status === "unsubscribed"
+              ? "Unsubscribed there: kept off the list"
+              : person.status === "bounced"
+                ? "Bounced there: suppressed"
+                : "Complained there: suppressed",
+          paidDetail(person, match),
+          person.status === "subscribed" && person.since
+            ? `since ${day(person.since)}`
             : "",
-          person.since ? `since ${day(person.since)}` : "",
         ]
-          .filter(Boolean)
-          .join(" · ")
-      : person.status === "unsubscribed"
-        ? "Unsubscribed there: kept off the list"
-        : person.status === "bounced"
-          ? "Bounced there: suppressed"
-          : "Complained there: suppressed";
+    )
+      .filter(Boolean)
+      .join(" · ");
 
   /**
    * Adds the people not here yet. The Audience leaves an address it
-   * already has as it is, and says which it added.
+   * already has as it is, and says which it added. Each paying person's
+   * subscription that moves is kept for them, whether or not their address
+   * was here already.
    */
-  async function importPeople(input: NewsletterImportInput, actorId: string) {
+  async function importPeople(
+    input: NewsletterImportInput,
+    actorId: string,
+    importId: string,
+  ) {
     const name = newsletterImportPlatformNames[input.platform];
     if (!input.consent)
       throw new HTTPException(400, {
         message: `Confirm these people subscribed to this newsletter on ${name}: only they can be added without confirming again`,
       });
-    const file = readPeople(input);
+    const plan = await planPeople(input);
     const added = await audience.importSubscribers(
-      file.subscribers.map((person) => ({
+      plan.subscribers.map((person) => ({
         email: person.email,
         subscribed: person.status === "subscribed",
         since: person.since,
@@ -275,7 +390,7 @@ export function createNewsletterImports(
         consentText: `Subscribed on ${name}, brought over by an import`,
       },
     );
-    const people = file.subscribers.filter((person) => added.has(person.email));
+    const people = plan.subscribers.filter((person) => added.has(person.email));
     const blocked = people.filter(
       (person) => person.status === "bounced" || person.status === "complained",
     );
@@ -295,13 +410,26 @@ export function createNewsletterImports(
           })),
         )
         .onConflictDoNothing();
+    const subscriptions =
+      claims && plan.moving.length
+        ? await claims.record(plan.moving, {
+            source: `newsletter-import:${input.platform}`,
+            sourceId: importId,
+            actorId,
+          })
+        : 0;
+    // Anyone with a verified account and a workspace is linked now; the
+    // rest when they sign in.
+    if (claims && subscriptions) await claims.attachSource(importId);
     return {
-      rows: file.rows,
-      problems: file.problems,
+      rows: plan.rows,
+      problems: plan.problems,
+      notes: plan.notes,
       counts: countPeople(
+        plan,
         people,
-        file.subscribers.length - people.length,
-        skippedOf(file.problems),
+        plan.subscribers.length - people.length,
+        subscriptions,
       ),
     };
   }
@@ -327,6 +455,7 @@ export function createNewsletterImports(
       let plan: { rows: number; problems: ImportProblem[] };
       let counts: NewsletterImportCounts;
       let sample: NewsletterImportRow[];
+      let notes: string[] = [];
       if (input.kind === "posts") {
         const posts = await planPosts(input);
         plan = posts;
@@ -340,23 +469,24 @@ export function createNewsletterImports(
             : postDetail(post),
         }));
       } else {
-        const file = readPeople(input);
-        const here = await audience.existingAddresses(
-          file.subscribers.map((person) => person.email),
-        );
-        plan = file;
+        const people = await planPeople(input, { withHere: true });
+        plan = people;
+        notes = people.notes;
         counts = countPeople(
-          file.subscribers.filter((person) => !here.has(person.email)),
-          here.size,
-          skippedOf(file.problems),
+          people,
+          people.subscribers.filter((person) => !people.here.has(person.email)),
+          people.here.size,
+          people.moving.length,
         );
-        sample = file.subscribers.slice(0, take).map((person) => ({
+        sample = people.subscribers.slice(0, take).map((person) => ({
           line: person.line,
           label: privacy.email(person.email),
-          action: here.has(person.email) ? "unchanged" : "create",
-          detail: here.has(person.email)
-            ? "Already here: left as it is"
-            : personDetail(person),
+          action: people.here.has(person.email) ? "unchanged" : "create",
+          detail: personDetail(
+            person,
+            people.matchOf(person),
+            people.here.has(person.email),
+          ),
         }));
       }
       return {
@@ -366,6 +496,7 @@ export function createNewsletterImports(
         counts,
         sample,
         ...capped(plan.problems),
+        notes,
       };
     },
 
@@ -374,14 +505,15 @@ export function createNewsletterImports(
      * Subscribers need the admin's word that they subscribed there.
      */
     async apply(input: NewsletterImportInput, actorId: string) {
-      const { rows, problems, counts } =
+      const id = crypto.randomUUID();
+      const { rows, problems, counts, notes } =
         input.kind === "posts"
-          ? await importPosts(input, actorId)
-          : await importPeople(input, actorId);
+          ? { ...(await importPosts(input, actorId)), notes: [] }
+          : await importPeople(input, actorId, id);
       const [row] = await db
         .insert(imports)
         .values({
-          id: crypto.randomUUID(),
+          id,
           platform: input.platform,
           kind: input.kind,
           rows,
@@ -391,7 +523,7 @@ export function createNewsletterImports(
         })
         .returning();
       if (!row) throw new Error("The import wasn't recorded");
-      return { ...recordOf(row), ...capped(problems) };
+      return { ...recordOf(row), ...capped(problems), notes };
     },
 
     /** The latest imports, newest first. */
@@ -401,7 +533,12 @@ export function createNewsletterImports(
         .from(imports)
         .orderBy(desc(imports.createdAt), desc(imports.id))
         .limit(20);
-      return { imports: rows.map(recordOf) };
+      return {
+        imports: rows.map(recordOf),
+        subscriptions: claims
+          ? await claims.counts("newsletter-import:")
+          : emptySubscriptionClaimCounts(),
+      };
     },
   };
 }

@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first, and paying subscribers keep their Stripe subscriptions at their price.
 area: Product
 order: 41
 ---
@@ -12,7 +12,7 @@ A of PRD 100 is writing, publishing and sending. Part B grows it: welcome emails
 milestone rewards, subject line tests, revenue per post in Analytics and a "Sent by a friend"
 overlay starter. Part C1 imports posts and subscribers from Substack, beehiiv, Ghost and Kit.
 Part C2 adds posts translated into the site's other languages and recommendations of other
-newsletters. Linking imported paid subscribers to their Stripe subscriptions is still to come.
+newsletters. Part C3 moves imported paid subscribers' Stripe subscriptions to them here.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -145,9 +145,29 @@ over:
 - **Check** first: the dry run says what would come over, row by row, with every row it can't
   use, and writes nothing. Running the same export again adds only what's missing.
 
-People paying on the old platform come over with the free posts for now. Linking their
-existing Stripe subscriptions, without moving or writing any subscription itself, is still to
-come: part C2 shipped as translated posts and recommendations.
+People paying on the old platform keep paying as they do (part C3). Substack, Ghost and
+beehiiv bill paid subscribers through the creator's own Stripe account, so their subscriptions
+are already in it, at their price. When the list names each one's Stripe customer (Substack's
+subscriber CSV, `stripe_connected_customer_id`; Ghost's members CSV and beehiiv's
+subscribers, `stripe_customer_id`), the check reads Stripe and says in each paying row
+"pays £5.00 a month on Pro: moves when they sign in with this address", or why it can't:
+
+- the customer has another address in Stripe;
+- Stripe has nothing live for it, or it isn't paying (canceled, unpaid);
+- it has two live subscriptions;
+- its price is on no plan. Add the old price's id to the plan's `STRIPE_PRICE_<PLAN>` after
+  a comma (see [Billing](billing)), then check again;
+- the row has no customer: comped and gifted subscribers never had one, and come over with
+  the free copy, said once above the rows.
+
+Importing keeps each subscription that moves for its person. Once someone with that address
+is verified here and manages a workspace with nothing to pay for, the subscription joins that
+workspace: whoever is here already when the import runs, the moment it runs; anyone else
+when they verify their address or make their workspace. Nobody is charged, nobody checks out
+again, and the plan's paid welcome email isn't sent (they paid for it already). The earlier
+imports say how many are linked, moving, waiting for their person, or refused by Stripe (asked
+again later). With billing off, paying subscribers come over with the free copy, as the check
+says; import again once the Stripe keys are set.
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
@@ -327,6 +347,15 @@ no confirmation, welcome email or referral follows. Bounces and complaints are a
 `newsletter_suppressions`. Each import is a `newsletter_imports` row with its counts, and is
 audited as `newsletter.imported` with counts only; `/check` writes nothing and isn't audited.
 
+Paying subscribers' subscriptions (part C3) are billing's: `imports.ts` passes each paying
+person's address and Stripe customer to `billing.claims.match`, which reads Stripe (the
+gateway's `liveSubscriptions`) and says whether it moves or why not, before anything is
+written; a Stripe error fails the check with a 502 rather than guessing. The import's
+`claims.record` keeps each that moves as a `subscription_claims` row (source
+`newsletter-import:<platform>`, the import's id) and `claims.attachSource` links those whose
+person is here; the rest wait. How a claim becomes a subscription, through Stripe's webhook,
+is in [Billing](billing). `GET /api/admin/newsletter/imports` carries the claims' counts.
+
 **Translations** (`translations.ts`, part C2). `newsletter_post_translations` keeps one row
 per post and language: `fields` is the draft by field key, `published` the copy readers get,
 `source` each field's original when it was last translated (a field whose original differs now
@@ -387,8 +416,9 @@ PRD 114 set out.
 | `apps/web/src/features/newsletter/blocks/recommendations.tsx`, `recommended.tsx` | The recommendations block, its cards and the list after a signup. |
 | `packages/contracts/src/newsletter-grow.ts` | Part B: welcome email ids, campaigns and input; referral codes, rewards, limits, `mailboxOf`, `isDisposableEmail`; the Grow overview and referral page shapes. Subject tests, post revenue and the revenue report are in `newsletter.ts`. |
 | `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`; from part C1 `newsletter_imports` and `newsletter_posts.origin`. |
-| `packages/contracts/src/newsletter-import.ts` | Part C1: the import's input and limits, reading each platform's posts and subscribers, and the dry run's and record's shapes. |
+| `packages/contracts/src/newsletter-import.ts` | Part C1: the import's input and limits, reading each platform's posts and subscribers (with their Stripe customer, part C3), and the dry run's and record's shapes. |
 | `apps/server/src/modules/newsletter/imports.ts`, `import-routes.ts` | The dry run, the import, the earlier imports, and their admin routes. |
+| `apps/server/src/modules/billing/claims.ts` | Part C3: paying subscribers' Stripe subscriptions matched, kept and linked to their person's workspace (see [Billing](billing)). |
 | `apps/server/src/modules/newsletter/welcome.ts` | Welcome emails: saves, tests, enrolling at confirmation and on a paid plan, skipping late ones. |
 | `apps/server/src/modules/newsletter/referrals.ts` | Referral codes, counting and refusing referrals, milestones, grants and the subscriber's page. |
 | `apps/server/src/modules/newsletter/subject-test.ts` | The split, the winner and sending it to the rest. |
@@ -467,7 +497,10 @@ warning is the writer's call.
 - Imports never email anyone and never call the signup or confirmation listeners. Imported
   posts are published web only or saved as drafts; only an admin sends a post.
 - Paid subscribers' payments stay in the creator's Stripe. An import never writes subscription
-  rows: Stripe's webhook is their only writer.
+  rows and never charges anyone: it asks Stripe to name the workspace on an existing
+  subscription, and Stripe's webhook, their only writer, writes it.
+- A moved subscription goes only to someone who verified its address. Don't match by name or
+  link an unverified account.
 - Sending past the test list stays blocked until SPF, DKIM and DMARC pass. Don't bypass the
   block for a deadline: a domain that sends unauthenticated mail to Gmail and Yahoo is
   rejected or filtered, and its reputation takes weeks to recover.
@@ -554,6 +587,22 @@ Kit's lists with no listener heard, suppresses bounces and complaints, leaves an
 already here alone, refuses the viewer and members, and checks the audit holds counts only.
 The Playwright spec unpacks a Substack zip in the browser, dry-runs and imports it, holds a Kit
 list until the box is ticked, sends Ghost's site address, and checks the viewer and a phone.
+
+Part C3:
+
+```bash
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/newsletter-paid-moves.test.ts
+```
+
+Against a fake Stripe gateway and the signed `customer.subscription.updated.moved` fixture
+(nothing reaches Stripe), it dry-runs a Ghost list whose paying members' customers move or
+can't (another address, a price on no plan, nothing live, canceled, no customer), with nothing
+written; imports it, linking the member who's here at once with the workspace in the
+metadata Stripe is asked for; refuses checkout meanwhile (`MOVING`); delivers the webhook,
+which writes Pro at the old price with `moved` set; counts the claims; adds nothing on a second
+import; asks again after a refusal once due; and links a member who signs up later when they
+make a workspace. The unit test reads each platform's Stripe customer column, and the
+Playwright spec shows a check with moves, notes and the earlier imports' counts.
 
 Part C2:
 
