@@ -107,4 +107,23 @@ writes and refreshes pages until nothing is left.
 
 ## Implementation Notes
 
-(Filled in after each part ships.)
+### Part A in production (2026-12-04)
+
+- Merged as #218 (fe7b1133); no migration, no template change. The gate passed 1550 browser
+  tests; the failures were flakes seen on main too (design-explore's variant files, a WebKit
+  "access control checks" error on organisation settings), and the rest passed alone.
+- `/docs` shows "Last changed 4 Dec 2026", each doc shows its own "Updated" date, and
+  `/docs/changes` lists the changes by day. `/docs/changes/rss.xml` has 50 items and is in the
+  sitemap. `/api/admin/docs/coverage` answers 401 signed out.
+- Coverage at merge: features 47/47, screens 77/91, settings 16/21, agent tools 63/112, API
+  areas 38/46, server settings 51/73, 0 stale. #219 added the events doc right after (features
+  48/48).
+- Different from the PRD as written: dates count only reader-visible changes (frontmatter edits
+  are ignored, so the declarations didn't date every doc today); screens come from the design
+  manifest and API areas from OpenAPI tags, so surfaces with no entry there (/partners,
+  onboarding, public /courses and /community, the cookie-banner and custom-code settings,
+  /api/app, MCP_HOST, VITE_POSTHOG_*) can't be counted yet; the typed `updated:` field is
+  ignored; renaming a doc starts its history again.
+- Open: `pnpm docs:coverage --check` passed while a live feature had no declaring doc (only
+  `public-docs.test.ts` caught it); sent to part B. Every docs edit must run `pnpm docs:history`
+  or the docs test fails on the blob hash.
