@@ -1237,7 +1237,10 @@ publish, and its versions (PRD 81) keep the main it had.
   only when drawn and a production build has the ones merged. The module accepts its own hot
   update and keeps its listeners in `import.meta.hot.data`, so a file added or deleted reaches
   `useCodeVariantFiles` (a `useSyncExternalStore`) without a reload. Vite watches only the web
-  app's folder, so `vite.config.ts`'s `watchUiKit` adds the UI kit's.
+  app's folder, so `vite.config.ts`'s `watchUiKit` adds the UI kit's. It watches with Node's
+  `fs.watch` (`server.watch.useFsEvents: false`): on a busy Mac the fsevents module held events
+  back 10 seconds or more and merged an add with its delete, so a variant written or removed
+  often never showed.
 - The design manifest generator and the feature workshops' coverage test skip variant files
   (`isVariantFile`), so a variant never shifts a component's id or asks for a workshop, and the
   server's dev rebuild (`manifest.ts`) ignores a change in a `.variants/` folder.

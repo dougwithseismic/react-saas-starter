@@ -28,6 +28,12 @@ export default defineConfig(({ mode }) => {
       // WEB_PORT lets parallel worktrees run side by side.
       port: Number(env.WEB_PORT) || 4300,
       strictPort: true,
+      // Node's own file watching, not the fsevents module: on a busy Mac
+      // fsevents held events back for 10 seconds or more and merged an add
+      // with its delete, so a code variant an agent wrote (or removed)
+      // often never reached the view. fs.watch reports it in a tenth of a
+      // second.
+      watch: { useFsEvents: false },
       proxy: {
         "/api": {
           target: env.API_URL || "http://localhost:4301",
