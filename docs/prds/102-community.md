@@ -212,6 +212,11 @@ activity: no invented "online now" counts or seeded posts from pretend members.
   into lessons.
 - **Part C: belong.** The member directory, levels and points, unlocks and the leaderboard.
 - **Part D: install.** The PWA, the phone tab bar, offline, and web push.
+- **Part E: events on show** (the user, 2026-12-04: "If events are live, then we need a page and
+  demo usage on the starter"). A public `/features/events` page with its catalogue entry and
+  public docs page; recurring events (weekly, fortnightly or monthly series), so a sample never
+  goes stale; sample events on a new site, hosted by the first admin like the sample spaces (an
+  upcoming series and a past event with a replay); and an events demo clip on `/demos`.
 
 Part A depends on PRD 101 (profiles and moderation basics). Part B's replays need PRD 99A. Part D
 can follow any part.
