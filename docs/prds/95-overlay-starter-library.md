@@ -485,3 +485,13 @@ overlay stays hidden until it does. `GET /api/changelog` leads with this part's 
 - Migration `0114_stock-alerts` and template point 56 (the home page's hero and
   `customers/this-site` count the site blocks, 97 to 99), both renumbered at merge. Production
   needs only the server's email set up (PRD 116) for the emails.
+
+**Part C in production (2026-12-04).** Live in #202 (7636c64d); server and web deployed.
+- Migration 0114_stock-alerts is applied (115 in all), and `store_stock_alerts` exists, empty
+  until a visitor asks about a sold-out product.
+- Template point 56: the site patch replaced `/` and `/customers/this-site` (the block count, now
+  99), and the dry run after it found 113 pages up to date. `/store/product` was left alone
+  because an admin's unpublished draft from 2026-12-01 is on it.
+- `/api/admin/store/products/{productId}/stock-alerts` answers 401 signed out, and
+  `/admin/overlays/new` loads.
+- Back in stock emails go out once the email settings are set (BACKLOG, Needs you).
