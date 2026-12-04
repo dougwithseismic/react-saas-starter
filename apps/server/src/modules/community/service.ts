@@ -3293,7 +3293,7 @@ export function createCommunity(
       if (!scope.openIds.length) return { unread: 0, active: false };
       const n = communityNotifications;
       const { thread, setting, where } = bellRows(scope, me.id);
-      const [[row], events] = await Promise.all([
+      const [[row], events, { path }] = await Promise.all([
         db
           .select({ count: count() })
           .from(n)
@@ -3308,8 +3308,13 @@ export function createCommunity(
           )
           .where(and(where, isNull(n.readAt))),
         eventBellUnread(scope, me.id),
+        settings(),
       ]);
-      return { unread: Number(row?.count ?? 0) + events, active: true };
+      return {
+        unread: Number(row?.count ?? 0) + events,
+        active: true,
+        path,
+      };
     },
 
     async readNotifications(scope: CommunityScope, ids?: string[]) {

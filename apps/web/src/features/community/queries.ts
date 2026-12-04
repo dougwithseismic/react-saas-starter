@@ -20,6 +20,7 @@ import {
   type CommunityPostEdit,
   type CommunityPostInput,
   type CommunityPreferencesInput,
+  type CommunityPushSubscription,
   type CommunityReplyInput,
   type CommunityReportInput,
   type CommunityResolution,
@@ -40,6 +41,7 @@ import {
   communityNotificationsSchema,
   communityOverviewSchema,
   communityPreferencesSchema,
+  communityPushKeySchema,
   communityQueueSchema,
   communityReactorsSchema,
   communitySearchSchema,
@@ -305,6 +307,21 @@ export const unmuteMember = (muteId: string) =>
 
 export const readNotifications = (ids?: string[]) =>
   post(`${base}/notifications/read`, ok, ids ? { ids } : {});
+
+/* Notifications on this device (part D) ------------------------------- */
+
+/** Whether the site sends web push, and the key a browser subscribes with. */
+export const pushKeyOptions = queryOptions({
+  queryKey: [...communityKey, "push"],
+  queryFn: ({ signal }) => api(`${base}/push`, communityPushKeySchema, signal),
+  staleTime: 5 * 60_000,
+});
+
+export const subscribePush = (subscription: CommunityPushSubscription) =>
+  post(`${base}/push/subscriptions`, ok, subscription);
+
+export const unsubscribePush = (endpoint: string) =>
+  post(`${base}/push/subscriptions`, ok, { endpoint }, "DELETE");
 
 export const searchMembers = (space: string, q: string, signal: AbortSignal) =>
   api(

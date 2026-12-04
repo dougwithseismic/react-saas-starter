@@ -417,6 +417,35 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.url().optional(),
   ),
+  // Web push for the community's notifications (PRD 102, part D): the
+  // site's VAPID key pair (`pnpm --filter @repo/server push:keys` makes
+  // one) and an address push services can reach the owner at, mailto: or
+  // https:. With any of the three unset, push isn't set up: the app says
+  // so where a member would turn notifications on, and nothing is sent.
+  VAPID_PUBLIC_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{80,100}$/, "Use the public key push:keys made")
+      .optional(),
+  ),
+  VAPID_PRIVATE_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{40,50}$/, "Use the private key push:keys made")
+      .optional(),
+  ),
+  VAPID_SUBJECT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(
+        /^(mailto:\S+@\S+|https:\/\/\S+)$/,
+        "Use mailto:you@example.com or an https address",
+      )
+      .optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

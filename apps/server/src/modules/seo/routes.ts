@@ -22,6 +22,7 @@ import {
   type SiteIdentity,
   sitemapXml,
 } from "./files.js";
+import type { WebManifest } from "./manifest.js";
 import { cardPath, createShareCards, type ShareCards } from "./og.js";
 import type { Redirect } from "./redirects.js";
 import type { Renderer } from "./renderer.js";
@@ -41,6 +42,8 @@ type Deps = {
   renderer: Renderer;
   sources: SeoSource[];
   identity?: () => Promise<SiteIdentity>;
+  /** The web app manifest (PRD 102, part D), for installing the site. */
+  manifest?: () => Promise<WebManifest>;
   /** Share cards; built from the sources and identity when not given. */
   cards?: ShareCards;
   logger?: Pick<Logger, "error">;
@@ -176,6 +179,13 @@ export function seoRoutes(deps: Deps) {
       ? { ...text(type), "Cache-Control": `public, max-age=${seconds}` }
       : text(type);
   };
+  app.get("/manifest.webmanifest", async (c) => {
+    if (!deps.manifest) return c.body("Not found", 404, answered);
+    return c.body(JSON.stringify(await deps.manifest()), 200, {
+      ...text("application/manifest+json"),
+      "Cache-Control": `public, max-age=${listMaxAge}`,
+    });
+  });
   app.get("/robots.txt", async (c) =>
     c.body(robotsTxt(deps.origin, await identity()), 200, text("text/plain")),
   );

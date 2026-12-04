@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys.
 area: Product
 order: 45
 ---
@@ -10,7 +10,8 @@ order: 45
 The community is where members talk to each other and to the team, on the site's own domain,
 with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
 emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events. Part C adds
-points, levels, the member directory and the leaderboard, and the installable app comes in part D.
+points, levels, the member directory and the leaderboard. Part D makes the site an app members
+put on their home screen.
 
 Members get, at `/community`:
 
@@ -237,6 +238,42 @@ The community's page is a system page designed in the editor, like the newslette
 Community block with its heading and intro. The pages list badges it Community, and it can't be
 deleted. Its feed is never invented: the editor's canvas says what members see, and an empty
 space says so plainly.
+
+### The installed app
+
+Part D lets members put the site on their phone's home screen and use it like an app:
+
+- **installing**: the site has a manifest (`/manifest.webmanifest`) with its name, the App icon
+  from Site settings (and the starter's own icons at the sizes it doesn't cover), Primary as
+  the theme colour and Page as the background. It opens at members' home. On a phone's browser,
+  a signed-in member gets **Add this site to your home screen** from their third visit, never
+  the first: an **Install** button where the browser offers one (Chrome, Edge), and Safari's
+  steps on iPhone and iPad ("Tap Share, then Add to Home Screen"). **Not now** keeps it away
+  for two months;
+- **the tab bar**: opened from the home screen on a phone, a bar along the bottom leads to
+  **Home** (members' home), **Community**, **Courses**, **Notifications** (with the bell's
+  unread count) and **Profile** (their page once they've saved one, else members' home, where
+  they make it). Community and Notifications show once the member can read a space. The
+  lesson player's bar and the cookie banner sit above it. Videos go full screen from their own
+  controls;
+- **offline**: pages the server let be stored are kept as they're opened, the 30 most recent,
+  and the build's files once fetched. Offline, a kept page shows; any other shows **You're
+  offline** with the member's last lesson (its title, course and text, kept in this browser
+  when they opened it, only a lesson they could read in full) and the pages they opened
+  recently. A members-only page rendered for someone is marked private, so it's never kept.
+  Signing out (or switching account) forgets the lesson and the kept pages, and turns push off
+  in that browser unless the member who turned it on is the one signed in now;
+- **notifications on this device**: the Notifications page (`/community/settings`) now opens
+  with **Recent**, the bell's list, and **On this device**. A member taps **Turn on
+  notifications**, the browser asks, and from then on what lands in their bell is pushed to
+  that browser within a minute: one notification says what the bell says ("Bo replied to you",
+  with the post's title) and opens it; several at once say "3 new notifications" and open the
+  community. Each browser is turned on on its own, up to 10 per member, and **Turn off**
+  stops it. Push is never asked for on load. A browser that can't, an iPhone not yet added to
+  the home screen, and notifications blocked in the browser each say so. Until the server has
+  its VAPID keys, the section says "Notifications on your devices aren't set up on this site
+  yet. You'll still see them in the bell." and nothing is asked for. The read-only demo
+  account can't turn it on.
 
 ## How it works
 
@@ -499,6 +536,61 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   correction reasons masked, profile links dropped, and a search limited to sample rows
   (`sampleRow`) or itself.
 
+**The installed app** (part D, migration `0119_community-push`).
+
+- **The manifest.** `seo/manifest.ts` builds it from `site.identity()`, members' home's path
+  (`/dashboard` until members' home is published, as the tab bar's Home), the App icon and the published colours; `seoRoutes` serves it with `X-Render: on` (so Caddy
+  answers with it, not `index.html`), cached for five minutes. The App icon is listed only when
+  it's a square public image in the media library (`appIconOf`), at the size it was measured,
+  since a phone given the wrong size won't install. The renderer adds `<meta name="theme-color">`.
+- **The service worker** is `apps/web/public/sw.js`, served as a file (`/srv` in production),
+  registered by `features/install/device.ts` once the page has loaded, never in a frame.
+  Navigations go to the network first; a response that's `ok`, same-origin HTML and not
+  `private` or `no-store` is kept in `pages-v1` (newest last, 30 kept). `/assets/` files come
+  from `files-v1` once fetched (the 200 most recent). `/offline.html`, the manifest and the
+  icons are fetched fresh and kept as a fallback; only `offline.html` must be there for the
+  worker to install. What the server answers (`serverPaths`: Caddy's `@backend` list, `/mcp`
+  and `/preview`) is never touched, navigations to it included, nor is anything else. A new
+  `version` drops the old caches.
+- **The offline page** (`public/offline.html`) is static: it reads the lesson from
+  `localStorage["offline-lesson"]` (written by `rememberLesson` from the site page, for a lesson
+  with nothing sealed and not a preview), the kept pages' titles from `pages-v1`, and the
+  site's name and colour from the kept manifest, all written with `textContent`.
+- **Signing out, or in.** `useResetAuthState` (after sign-out, sign-in, sign-up, two-factor and
+  switching account) calls `forgetThisDevice`: the lesson goes and the worker is told
+  `signed-out` and empties `pages-v1`. Push stays only when the member who turned it on
+  (`localStorage["push-owner"]`, noted when the server took the subscription) is the one signed
+  in now, so signing in again after a session ran out keeps it; otherwise the subscription is
+  unsubscribed (the push service then answers 410 and the server drops the row). On this
+  device re-sends a subscription only for its owner, so the server keeps it among their 10.
+  A subscription made with an older VAPID key is replaced when they turn it on again.
+- **The tab bar and the prompt** (`features/install/host.tsx`) are drawn from the router's root
+  for a signed-in member on a phone (`max-width: 767px`), not on `/admin`, each loading its
+  code and stylesheet only when it shows. `display-mode: standalone` (or Safari's
+  `navigator.standalone`) picks the tab bar, which sets `data-tab-bar` on `<html>` for the room
+  it needs. The prompt counts visits with `lib/visit.ts` (it listens for `site:visit-started`,
+  since the site page counts the visit after the prompt may have drawn), holds Chrome's
+  `beforeinstallprompt` in `device.ts`, and waits while the cookie banner shows. The bell's
+  count now carries the community's `path`, which the tab bar links to.
+- **Web push.** `community_push_subscriptions` holds each browser's endpoint and keys (unique by
+  endpoint, so a browser moves to whoever subscribed with it last; each member keeps their 10
+  newest). `GET /api/community/push` says whether push is on and gives the public key;
+  `POST /api/community/push/subscriptions` (signed in, not banned; 409 with the sentence above
+  while push is off) and `DELETE` with `{ endpoint }` (their own only). An endpoint must be a
+  known push service over https on the default port (`communityPushEndpointOk`: Google's,
+  Mozilla's, Apple's and Microsoft's), so the server never posts anywhere else. The read-only
+  middleware refuses the demo account's writes.
+- **The tick** (`push.ts`, every minute from `src/index.ts`) finds members with a subscription
+  and notifications or event notices from the last hour that weren't pushed, claims them by
+  setting `pushed_at` (so two servers never push one twice), and skips the demo account, banned
+  members and anyone with no open space. It reads `community.notifications(scope)`, the bell's
+  own list, and pushes only unread ones it claimed, so a push never says more than the bell
+  would: a space they can no longer read, a hidden post or a muted space sends nothing. A 404
+  or 410 from the push service deletes the subscription. Without `VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (`pushKeysFrom`), `createCommunityPush` has no sender:
+  the tick does nothing, subscribing is refused with the sentence, and production logs
+  `pushSetupHint` once at start. Nothing throws.
+
 ## Where it lives
 
 - `packages/contracts/src/community.ts`: limits, space types and access (`spaceOpens`,
@@ -552,6 +644,14 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   levels page and admin) and `belong-routes.ts`; in the web app `belong.tsx` (Members and the
   Leaderboard), `LevelBadge` in `body.tsx`, `admin/levels.tsx` (Levels and Members' points) and
   the rings in `moderation.tsx`.
+- The installed app (part D): `apps/server/src/modules/seo/manifest.ts` (the manifest) and its
+  route in `seo/routes.ts`; `apps/web/public/sw.js`, `public/offline.html` and
+  `public/icons/`; `apps/web/src/features/install/` (`device.ts` for the worker, the lesson,
+  the device checks and push in the browser; `host.tsx`, `tab-bar.tsx`, `install-prompt.tsx`
+  and `install.css`); `community/on-device.tsx` (Recent and On this device on the
+  Notifications page). Push: `communityPush*` in `community.ts`,
+  `packages/db/drizzle/0119_community-push.sql`, `apps/server/src/modules/community/push.ts`
+  and `push-routes.ts`, the VAPID settings in `config/env.ts`.
 
 ## Change it
 
@@ -609,6 +709,12 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `held_at` out of every other read, count and notification (`visibleSql`).
 - Agents draft; they never post as anyone.
 - Points are counted, never stored. Only an admin's correction is written, with a reason.
+- Push says only what the bell says: build a push from `community.notifications(scope)`, never
+  from rows read around it, and claim rows (`pushed_at`) before sending.
+- Without VAPID keys push is off and says so; it never throws, as email works without its keys.
+- Never ask for notification permission on load: only after the member taps the button.
+- The service worker keeps only what the server let be stored. A personal render must keep
+  `Cache-Control: private, no-store`, and the worker must keep refusing those.
 
 ## Check it
 
@@ -670,5 +776,22 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
 - `pnpm --filter @repo/web exec playwright test community-levels`: the directory's filters in the
   address, the leaderboard by period with what each level opens, and Admin → Community → Levels
   with a correction.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/community-install.test.ts` (part D):
+  which push services are taken, a subscription's keys, push off without all three settings,
+  what a push says (one or a count), and the manifest's name, colours and icons.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-push.test.ts` (part D): without keys, off, refused with the
+  sentence and the tick idle; with keys, who may subscribe (not signed out, not the demo
+  account), endpoints refused (http, a port, credentials, localhost, a lookalike host), an
+  endpoint moving to its last subscriber, someone else's endpoint left alone, 10 browsers each,
+  and the tick: one push or a count, once, nothing older than an hour, nothing from a closed
+  space, nothing to the demo account, and a gone endpoint removed. No push service is called.
+- `pnpm --filter @repo/web exec playwright test install`: the tab bar opened from the home screen
+  (each tab, the unread count, where it leads), the install prompt waiting for the third visit
+  (Chrome's Install, Safari's steps, Not now), and the offline page with the last lesson
+  (Chromium). `community` checks push saying it isn't set up; `courses` checks a lesson kept
+  for the offline page and a locked one not.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
-  moderator, then open `/community` as that member in another browser.
+  moderator, then open `/community` as that member in another browser. For push, set the VAPID
+  keys (see the deployment page), add the site to a phone's home screen, turn notifications on
+  and reply to that member from another account.

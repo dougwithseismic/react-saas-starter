@@ -350,6 +350,12 @@ const overflowsSideways = (page: Page) =>
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
 
+/** The lesson this browser kept for the offline page, if any. */
+const offlineLesson = (page: Page) =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("offline-lesson") ?? "null"),
+  );
+
 test("a visitor meets the course's offer in place of a locked lesson", async ({
   page,
 }) => {
@@ -360,6 +366,8 @@ test("a visitor meets the course's offer in place of a locked lesson", async ({
   ).toBeVisible();
   await expect(page.getByText("Part of Growth for challengers")).toBeVisible();
   await expect(page.getByText("Set the price on value")).toHaveCount(0);
+  // A lesson they can't read isn't kept for the offline page.
+  expect(await offlineLesson(page)).toBeNull();
   // Free with an account: sign up, coming back to this lesson.
   const join = page.getByRole("link", { name: "Enrol free" });
   await expect(join).toBeVisible();
@@ -417,6 +425,15 @@ test("a student marks a lesson complete and the course's count moves", async ({
   await page.goto("/courses/growth/price");
   await expect(page.getByText("Set the price on value")).toBeVisible();
   await expect(page.getByText("Module 2 · Lesson 1").first()).toBeVisible();
+  // Kept on this device for the offline page (PRD 102, part D).
+  await expect
+    .poll(() => offlineLesson(page))
+    .toMatchObject({
+      title: "Price on value",
+      course: course.title,
+      path: "/courses/growth/price",
+      text: expect.stringContaining("Set the price on value"),
+    });
   // The frame's button on a computer, the bar's on a phone.
   await page
     .getByRole("button", { name: "Mark complete" })

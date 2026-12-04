@@ -56,7 +56,8 @@ export function post<T extends z.ZodType>(
   path: string,
   schema: T,
   body: unknown = {},
-  method: "POST" | "PATCH" | "PUT" = "POST",
+  // DELETE too, for one that says which to remove in its body.
+  method: "POST" | "PATCH" | "PUT" | "DELETE" = "POST",
 ): Promise<z.infer<T>> {
   return request(path, schema, {
     method,

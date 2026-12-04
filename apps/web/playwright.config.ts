@@ -12,7 +12,13 @@ export default defineConfig({
   // row under load, which blocked merges on unrelated tests. Locally a
   // failure fails.
   retries: process.env.CI ? 2 : 0,
-  use: { baseURL: origin, trace: "retain-on-failure" },
+  use: {
+    baseURL: origin,
+    trace: "retain-on-failure",
+    // The site's service worker (PRD 102, part D) would answer pages and
+    // build files ahead of a spec's routes; install.spec.ts allows it.
+    serviceWorkers: "block",
+  },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["iPhone 13"] } },

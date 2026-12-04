@@ -1,6 +1,6 @@
 {
-  "commits": 195,
-  "point": 61,
+  "commits": 198,
+  "point": 62,
   "earlier": [
     "about",
     "account/member-profile",
@@ -325,8 +325,10 @@
       "ae5eba28eae1bf5a"
     ],
     "compare/starter-vs-circle": [
+      "1c15401ea522b321",
       "386861e4fe9a6220",
       "4a8e924a7692156a",
+      "704bdab25eaa4ea0",
       "778cee34a601f637",
       "83c7ca452d7d0239",
       "87e0f120dbccd3cc",
@@ -349,6 +351,8 @@
       "4a3750f83304e75a",
       "7507becd096bfbf5",
       "9c6c751c4b0a5b72",
+      "c8fc524ebdb58d5a",
+      "de16b67e6e5a59ed",
       "f23b94b932ae5609",
       "fad6450a2947a3f3"
     ],
@@ -1170,8 +1174,10 @@
       "ae5eba28eae1bf5a": 10
     },
     "compare/starter-vs-circle": {
+      "1c15401ea522b321": 62,
       "386861e4fe9a6220": 55,
       "4a8e924a7692156a": 57,
+      "704bdab25eaa4ea0": 62,
       "778cee34a601f637": 59,
       "83c7ca452d7d0239": 48,
       "87e0f120dbccd3cc": 59,
@@ -1194,6 +1200,8 @@
       "4a3750f83304e75a": 55,
       "7507becd096bfbf5": 59,
       "9c6c751c4b0a5b72": 59,
+      "c8fc524ebdb58d5a": 62,
+      "de16b67e6e5a59ed": 62,
       "f23b94b932ae5609": 48,
       "fad6450a2947a3f3": 55
     },

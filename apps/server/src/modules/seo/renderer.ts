@@ -100,6 +100,8 @@ type Options = {
 export type SiteHtml = SiteCodeInput & {
   favicon?: string;
   appIcon?: string;
+  /** The site's Primary, for the phone's toolbar (PRD 102, part D). */
+  themeColor?: string;
   consent?: Pick<SiteConsentInput, "mode" | "regional">;
 };
 
@@ -167,14 +169,17 @@ function withoutDefaultHead(html: string) {
     .replace(/<meta name="description"[^>]*>/, "");
 }
 
-/** The tab and home-screen icons, when the site has them. */
+/** The tab and home-screen icons, when the site has them, and its colour. */
 function iconLinks(site?: SiteHtml) {
   const links = [
     ...(site?.favicon ? [{ rel: "icon", href: site.favicon }] : []),
     ...(site?.appIcon ? [{ rel: "apple-touch-icon", href: site.appIcon }] : []),
   ];
-  return links.length > 0
-    ? headHtml({ meta: [], links }, "data-site-icon")
+  const meta = site?.themeColor
+    ? [{ name: "theme-color", content: site.themeColor }]
+    : [];
+  return links.length + meta.length > 0
+    ? headHtml({ meta, links }, "data-site-icon")
     : "";
 }
 

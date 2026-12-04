@@ -74,8 +74,8 @@ export const kajabi: Competitor = {
     },
     {
       feature: "A members' app in the app stores",
-      us: "no",
-      usText: "A site that works on phones",
+      us: "partly",
+      usText: "Your site on their home screen, with notifications",
       them: "yes",
       themText: "A shared app; your own brand on Pro",
     },

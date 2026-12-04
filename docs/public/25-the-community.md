@@ -1,8 +1,8 @@
 ---
 title: The community
-summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, and reports, slow mode, holds, mutes and bans to keep it calm.
+summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.
@@ -58,6 +58,17 @@ Each member chooses what they hear at **Notifications** (the link under the bell
 Every email has a one-click link that turns that kind of email off, with no sign-in, and a link back to these settings. Members can choose their digest on members' home too.
 
 Community emails go out through your newsletter's sending: the same domain, provider and suppression list. Until sending is set up in **Admin → Newsletter → Sending**, nothing is sent and nothing piles up to send later. An address that bounced or was marked as spam gets no community email either.
+
+## On members' phones
+
+Your site installs like an app, with no app store:
+
+- **Add to home screen.** On a phone, a signed-in member who has come back a few times (never on their first visit) sees **Add this site to your home screen**: an **Install** button in Chrome and Edge, and Safari's two steps on iPhone and iPad. **Not now**, or turning down the browser's own dialog, puts it away for two months. It uses your **App icon** and **Primary** colour (**Admin → Site settings**), and opens at members' home (the dashboard until you publish it).
+- **A tab bar.** Opened from the home screen, a bar along the bottom leads to **Home**, **Community**, **Courses**, **Notifications** (with the unread count) and **Profile**.
+- **Offline.** Pages they've opened stay readable without a connection. Anything else shows an offline page with the last lesson they opened, so a member on a train can keep reading. Signing out clears it.
+- **Notifications on their devices.** Under **Notifications**, a member taps **Turn on notifications** and from then on what lands in their bell reaches that phone or computer, even with the site closed. Nobody is asked on arrival. On iPhone and iPad it works once the site is on the home screen. Signing out, or someone else signing in on that browser, turns it off there.
+
+Push needs three server settings, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`: run `pnpm --filter @repo/server push:keys` once, set the pair on your server with a `mailto:` address, and keep it (a new pair turns every member's notifications off). Until then the Notifications page says device notifications aren't set up, and the bell and emails work as before.
 
 ## Moderation
 

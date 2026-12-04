@@ -40,6 +40,11 @@ import { createBilling } from "./modules/billing/service.js";
 import { createComments } from "./modules/comments/service.js";
 import { createCommunityEvents } from "./modules/community/events.js";
 import { createCommunityMail } from "./modules/community/mail.js";
+import {
+  createCommunityPush,
+  pushKeysFrom,
+  pushSetupHint,
+} from "./modules/community/push.js";
 import { createCommunity } from "./modules/community/service.js";
 import { createComponents } from "./modules/components/service.js";
 import { createCourseImports } from "./modules/courses/imports.js";
@@ -816,6 +821,35 @@ async function tickCommunityMail() {
 }
 const communityMailTicks = setInterval(tickCommunityMail, 60 * 1000);
 communityMailTicks.unref();
+// Web push (PRD 102, part D), every minute: the bell's new notifications to
+// the browsers members turned notifications on in. Without VAPID keys it
+// does nothing, and the app says push isn't set up.
+const communityPush = createCommunityPush(db, {
+  community: mailCommunity,
+  keys: pushKeysFrom(env),
+  logger,
+});
+if (env.NODE_ENV === "production" && !pushKeysFrom(env))
+  logger.info(pushSetupHint);
+let communityPushTicking = false;
+async function tickCommunityPush() {
+  if (communityPushTicking) return;
+  communityPushTicking = true;
+  try {
+    const done = await communityPush.tick();
+    if (done.sent || done.failed || done.removed)
+      logger.info(done, "Web pushes ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Web pushes failed; the next run looks again",
+    );
+  } finally {
+    communityPushTicking = false;
+  }
+}
+const communityPushTicks = setInterval(tickCommunityPush, 60 * 1000);
+communityPushTicks.unref();
 // Student imports (PRD 99, part C2) too large for their request, and any a
 // restart cut short, every minute. Each is held by one worker at a time.
 const courseImports = createCourseImports(db, {
@@ -989,6 +1023,7 @@ async function shutdown() {
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);
   clearInterval(communityMailTicks);
+  clearInterval(communityPushTicks);
   clearInterval(courseImportTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);

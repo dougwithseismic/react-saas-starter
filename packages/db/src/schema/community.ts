@@ -278,6 +278,8 @@ export const communityNotifications = pgTable(
     detail: text("detail"),
     readAt: at("read_at"),
     emailedAt: at("emailed_at"),
+    // Part D: looked at by the web push tick (sent, or nothing to send).
+    pushedAt: at("pushed_at"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -293,6 +295,10 @@ export const communityNotifications = pgTable(
     index("community_notifications_unmailed_idx")
       .on(t.createdAt)
       .where(sql`${t.emailedAt} is null`),
+    // The push tick's, by member (part D).
+    index("community_notifications_unpushed_idx")
+      .on(t.userId, t.createdAt)
+      .where(sql`${t.pushedAt} is null`),
   ],
 );
 
@@ -556,6 +562,8 @@ export const communityEventNotices = pgTable(
     key: text("key").notNull(),
     readAt: at("read_at"),
     emailedAt: at("emailed_at"),
+    // Part D: looked at by the web push tick.
+    pushedAt: at("pushed_at"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -604,4 +612,27 @@ export const communityPointReviews = pgTable(
     byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
   },
   (t) => [primaryKey({ columns: [t.userA, t.userB] })],
+);
+
+// Part D: a browser a member turned notifications on in, for web push. One
+// row per push endpoint: signing in as someone else on the same browser
+// moves it to them. Removed when they turn notifications off, sign out, or
+// the push service says the endpoint is gone (404 or 410).
+export const communityPushSubscriptions = pgTable(
+  "community_push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    // The browser's keys the payload is encrypted to.
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("community_push_subscriptions_endpoint_idx").on(t.endpoint),
+    index("community_push_subscriptions_user_idx").on(t.userId, t.createdAt),
+  ],
 );

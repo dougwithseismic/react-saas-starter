@@ -150,6 +150,7 @@ import { createReaders } from "./modules/paywalls/readers.js";
 import { socialProofRoutes } from "./modules/proof/routes.js";
 import { createSocialProof } from "./modules/proof/service.js";
 import { pathsOf } from "./modules/seo/files.js";
+import { appIconOf, siteColor, webManifest } from "./modules/seo/manifest.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
@@ -441,12 +442,15 @@ export function createApp(
     entry: env.WEB_SSR_ENTRY,
     logger,
     site: () =>
-      siteSettings.current().then((saved) => ({
-        ...saved.code,
-        favicon: saved.favicon,
-        appIcon: saved.appIcon,
-        consent: saved.consent,
-      })),
+      Promise.all([siteSettings.current(), siteStyles.published()]).then(
+        ([saved, styles]) => ({
+          ...saved.code,
+          favicon: saved.favicon,
+          appIcon: saved.appIcon,
+          themeColor: siteColor(styles, "primary"),
+          consent: saved.consent,
+        }),
+      ),
     // Signed out on purpose: a rendered page never holds anyone's data.
     // A members-only page for a signed-in visitor (PRD 94) is rendered
     // with their cookie, and never kept. The render's own method, body and
@@ -863,6 +867,27 @@ export function createApp(
       origin: env.APP_ORIGIN,
       sources: siteSources,
       identity: site.identity,
+      // Installing the site as an app (PRD 102, part D).
+      // It opens on the members' home, or the dashboard until that's
+      // published, as the phone tab bar's Home does.
+      manifest: async () => {
+        const [identity, styles, ready, saved] = await Promise.all([
+          site.identity(),
+          siteStyles.published(),
+          membersHomeReady(db),
+          siteSettings.current().then(async (settings) => ({
+            home: settings.membersHome.path,
+            icon: await appIconOf(db, env.APP_ORIGIN, settings.appIcon),
+          })),
+        ]);
+        return webManifest({
+          name: identity.name,
+          summary: identity.summary,
+          start: ready ? saved.home : "/dashboard",
+          styles,
+          icon: saved.icon,
+        });
+      },
       redirects: siteRedirects.resolve,
       files: siteFiles.serve,
       renderer,

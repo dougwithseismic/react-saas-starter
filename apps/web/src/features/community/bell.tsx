@@ -61,6 +61,60 @@ function Item({
   );
 }
 
+/**
+ * The member's notifications, and opening one: it's marked read and its
+ * page opens. The bell's panel and the notifications page (part D) share it.
+ */
+export function useNotificationList(readOnly: boolean, onOpen?: () => void) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const list = useQuery(notificationsOptions);
+  const markRead = useMutation({
+    mutationFn: (ids?: string[]) => readNotifications(ids),
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: [...communityKey, "notifications"],
+      }),
+  });
+  const open = (notification: CommunityNotification) => {
+    if (!notification.read && !readOnly) markRead.mutate([notification.id]);
+    onOpen?.();
+    void router.navigate({ href: notification.href });
+  };
+  return { list, markRead, open };
+}
+
+/** The list, or why there's nothing in it. */
+export function NotificationItems({
+  list,
+  open,
+}: Pick<ReturnType<typeof useNotificationList>, "list" | "open">) {
+  if (list.isPending) return <p className="cm-bell-empty">Loading…</p>;
+  if (list.isError)
+    return (
+      <p className="cm-bell-empty" role="alert">
+        {problemOf(list.error)}
+      </p>
+    );
+  if (list.data.notifications.length === 0)
+    return (
+      <p className="cm-bell-empty">
+        Nothing yet. Replies to you, mentions, reactions to your posts, new
+        posts in the spaces you follow and reminders for events you answered
+        show here.
+      </p>
+    );
+  return (
+    <ul className="cm-bell-list">
+      {list.data.notifications.map((notification) => (
+        <li key={notification.id}>
+          <Item notification={notification} onOpen={open} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Panel({
   id,
   anchor,
@@ -73,9 +127,8 @@ function Panel({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const client = useQueryClient();
   const panel = useRef<HTMLDivElement>(null);
-  const list = useQuery(notificationsOptions);
+  const { list, markRead, open } = useNotificationList(readOnly, onClose);
   // Under the button, right-aligned, kept inside the window.
   const shift = useFitted(true, anchor, panel, "end");
   useEffect(() => {
@@ -98,18 +151,6 @@ function Panel({
       document.removeEventListener("pointerdown", close);
     };
   }, [anchor, onClose]);
-  const markRead = useMutation({
-    mutationFn: (ids?: string[]) => readNotifications(ids),
-    onSettled: () =>
-      client.invalidateQueries({
-        queryKey: [...communityKey, "notifications"],
-      }),
-  });
-  const open = (notification: CommunityNotification) => {
-    if (!notification.read && !readOnly) markRead.mutate([notification.id]);
-    onClose();
-    void router.navigate({ href: notification.href });
-  };
   const unread = list.data?.unread ?? 0;
   return (
     <div
@@ -135,27 +176,7 @@ function Panel({
           </button>
         )}
       </div>
-      {list.isPending ? (
-        <p className="cm-bell-empty">Loading…</p>
-      ) : list.isError ? (
-        <p className="cm-bell-empty" role="alert">
-          {problemOf(list.error)}
-        </p>
-      ) : list.data.notifications.length === 0 ? (
-        <p className="cm-bell-empty">
-          Nothing yet. Replies to you, mentions, reactions to your posts, new
-          posts in the spaces you follow and reminders for events you answered
-          show here.
-        </p>
-      ) : (
-        <ul className="cm-bell-list">
-          {list.data.notifications.map((notification) => (
-            <li key={notification.id}>
-              <Item notification={notification} onOpen={open} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <NotificationItems list={list} open={open} />
       {list.data && (
         <a
           href={list.data.settings}

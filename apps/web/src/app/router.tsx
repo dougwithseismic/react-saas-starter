@@ -368,6 +368,7 @@ import {
   glossaryImportSearch,
   glossarySearch,
 } from "../features/glossary/search";
+import { InstallHost } from "../features/install/host";
 import {
   landingAfterSignIn,
   noteNavigation,
@@ -562,6 +563,7 @@ function Root() {
           <AgentTools />
           <TourHost />
           <CartHost />
+          <InstallHost />
         </>
       )}
     </>

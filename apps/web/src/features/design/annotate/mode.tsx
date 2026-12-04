@@ -13,11 +13,11 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useMediaQuery } from "../../../lib/media-query";
 import { sessionOptions } from "../../auth/queries";
 import { Composer } from "../../editor/comments/composer";
 import { commentPeopleOptions } from "../../editor/comments/queries";
 import { typingIn } from "../compare/state";
-import { useMediaQuery } from "../page-map";
 import type { PinDraft } from "./layer";
 import { useAnnotationActions } from "./queries";
 

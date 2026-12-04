@@ -404,7 +404,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
         />
         <ImageField
           label="App icon"
-          hint="A square PNG, 180×180, without transparency: phones round its corners."
+          hint="A square PNG from the media library, 512×512, without transparency: phones round its corners, and the installed app uses it."
           value={draft.appIcon}
           error={issue("appIcon")}
           onChange={set("appIcon")}

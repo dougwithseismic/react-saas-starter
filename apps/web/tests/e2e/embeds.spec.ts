@@ -412,7 +412,14 @@ test("maps and embeds wait for consent or their own button; a video's poster sta
 }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    // Playwright blocks service workers (playwright.config.ts) with a script
+    // it runs in every frame; the HTML embed's sandbox, without
+    // allow-same-origin, refuses that script's read of
+    // navigator.serviceWorker. The error is Playwright's, not the page's.
+    if (!error.message.includes("context is sandboxed"))
+      errors.push(error.message);
+  });
   const elsewhere: string[] = [];
   page.on("request", (request) => {
     if (/ytimg|youtube|google\.com/.test(request.url()))

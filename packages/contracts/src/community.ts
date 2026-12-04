@@ -995,6 +995,8 @@ export const communityNotificationCountSchema = z.object({
   unread: z.number().int(),
   /** Whether the member can read any space: the bell shows only then. */
   active: z.boolean(),
+  /** The community's address, when active (the phone tab bar's, part D). */
+  path: z.string().optional(),
 });
 
 export const communityNotificationsReadSchema = z.strictObject({
@@ -1048,6 +1050,76 @@ export function communityNotificationSentence(
       : `${who} posted`;
   return `${who} reacted to your post`;
 }
+
+/* Web push (part D) ------------------------------------------------------ */
+
+/**
+ * Whether this site sends web push, and the public (VAPID) key a browser
+ * subscribes with. Off until the server has its VAPID keys: the app then
+ * says notifications on this device aren't set up.
+ */
+export const communityPushKeySchema = z.object({
+  enabled: z.boolean(),
+  publicKey: z.string().nullable(),
+});
+export type CommunityPushKey = z.infer<typeof communityPushKeySchema>;
+
+/** What a member reads while the site has no VAPID keys yet. */
+export const communityPushOffText =
+  "Notifications on your devices aren't set up on this site yet. You'll still see them in the bell.";
+
+/**
+ * The push services a browser's subscription may point at: Chrome's and
+ * Android's (FCM), Firefox's, Safari's and Edge's. The server posts to
+ * the endpoint, so anything else (another host, plain http, a port, a
+ * login in the address) is refused rather than fetched.
+ */
+const pushHosts = [
+  /^fcm\.googleapis\.com$/,
+  /^android\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^([a-z0-9-]+\.)*push\.apple\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/,
+];
+
+/** Whether `endpoint` is a known push service's https address. */
+export function communityPushEndpointOk(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "https:" &&
+    !url.port &&
+    !url.username &&
+    !url.password &&
+    pushHosts.some((host) => host.test(url.hostname))
+  );
+}
+
+const base64url = /^[A-Za-z0-9_-]+={0,2}$/;
+
+/** A browser's push subscription, as `PushSubscription.toJSON()` gives it. */
+export const communityPushSubscriptionSchema = z.object({
+  endpoint: z
+    .string()
+    .max(1000)
+    .refine(communityPushEndpointOk, "Use a browser's push service address"),
+  keys: z.object({
+    // An uncompressed P-256 point (65 bytes) and a 16-byte secret.
+    p256dh: z.string().regex(base64url).min(86).max(90),
+    auth: z.string().regex(base64url).min(22).max(26),
+  }),
+});
+export type CommunityPushSubscription = z.infer<
+  typeof communityPushSubscriptionSchema
+>;
+
+export const communityPushRemoveSchema = z.strictObject({
+  endpoint: z.string().min(1).max(1000),
+});
 
 /* Admin ----------------------------------------------------------------- */
 

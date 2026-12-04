@@ -17,6 +17,7 @@ import {
   communityHref,
   communityMentions,
   communityPageSlug,
+  communityPushOffText,
   type SitePage,
   type SpaceCard,
   siteTemplate,
@@ -332,7 +333,11 @@ class FakeCommunity {
       return json({
         unread: this.mine().filter((note) => !note.read).length,
         active: true,
+        path: base,
       });
+    // Web push (part D): off until the server has its VAPID keys.
+    if (method === "GET" && path === "/push")
+      return json({ enabled: false, publicKey: null });
     if (method === "GET" && path === "/notifications")
       return json({
         notifications: this.mine()
@@ -964,6 +969,14 @@ test("a member's notification settings save as they change them", async ({
   // Until the site sends email, the choices are kept for later.
   await expect(
     page.getByText("This site isn't sending email yet."),
+  ).toBeVisible();
+  // Push too, until the server has its keys (part D): nothing to turn on.
+  await expect(page.getByText(communityPushOffText)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Turn on notifications" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Recent" }),
   ).toBeVisible();
   await expect(page.getByRole("radio", { name: "Every week" })).toBeChecked();
   expect(await overflowsSideways(page)).toBe(false);
