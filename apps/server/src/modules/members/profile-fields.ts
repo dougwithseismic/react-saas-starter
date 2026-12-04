@@ -221,14 +221,15 @@ export function createProfileFields(
     },
 
     /**
-     * Changes a field. A new kind clears everyone's answers to it, and an
-     * answer taken off a list is cleared for those who chose it.
+     * Changes a field. A new kind clears everyone's answers to it, and so
+     * does showing a private one: what members gave as private never goes
+     * public. An answer taken off a list is cleared for those who chose it.
      */
     async update(id: string, raw: ProfileFieldInput) {
       const input = profileFieldInputSchema.parse(raw);
       const before = fieldOf(await rowOf(id));
       const row = await db.transaction(async (tx) => {
-        if (before.kind !== input.kind)
+        if (before.kind !== input.kind || (before.private && !input.private))
           await tx.delete(values).where(eq(values.fieldId, id));
         else if (input.kind === "choice")
           await tx

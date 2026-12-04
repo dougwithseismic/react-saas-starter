@@ -327,8 +327,9 @@ PRD 124, part A lets the owner ask people a few questions before they join, and 
   list (2 to 10 answers), needed or optional. A space can ask its own the same way, in its
   dialog (**Approve members first**), for the people its rule already lets in. Turning it on
   lets in everyone who already took part: for the community, everyone who has visited it; for a
-  space, everyone who posted, replied or opened a thread there. Turning it off lets in everyone
-  waiting. The questions are kept for next time;
+  space, everyone who posted, replied, opened a thread, reacted, followed it or answered one of
+  its events there, and every visitor who can read it now (its feed's readers leave no other
+  trace). Turning it off lets in everyone waiting. The questions are kept for next time;
 - **asking**: until they're in, every space is locked to a new member (or the one space), and so
   are the member directory and the levels page while the community asks; the home page or the
   space shows the questions with **Ask to join**. Once they've asked it
@@ -355,7 +356,8 @@ every member's profile asks for, each a line of text (up to 200 characters), one
 20 answers) or an https link, in the order set with the arrows. A **private** one shows only to
 admins and the member. Members fill them in under Profile on members' home; the filled-in ones
 show on their page and their directory card, and a list's answers filter the directory. A new
-kind clears everyone's answers to the field, an answer taken off a list clears it for those who
+kind clears everyone's answers to the field, so does showing a private one (they were given as
+private, and the dialog says so), an answer taken off a list clears it for those who
 chose it, and deleting a field deletes the answers. The demo account sees which fields there
 are, never a real member's answers.
 
@@ -403,8 +405,10 @@ lock says why (`lockOf`: banned, then the community's, then the space's, then th
 a space's state is worked out only for someone its rule lets in. `joinGate` says who's asked,
 for `scopeFor` and `readsSpace` alike: staff and read-only accounts never, a moderator of any
 space not by the community, and a space's moderators not by that space. While the community
-asks, `belong.ts` refuses the directory and levels with the lock's words (403). Turning approval on runs `letInExisting` (visitors for the
-community; a space's authors and readers for a space) before it's saved, and turning it off
+asks, `belong.ts` refuses the directory and levels with the lock's words (403). Turning approval on runs `letInExisting` before it's saved:
+visitors for the community; for a space, its authors, readers, reactors, followers and event
+answers in SQL, then each remaining visitor `readsSpace` lets in by the rule as it stands (20 at
+a time), and turning it off
 runs `letInWaiting`. Deciding (`decideJoin`) updates the row only while it's pending, so two
 moderators at once get one decision and a 409. Asking spends the member's post budget. The
 bell's join notices are read from the decided `asked` rows (`kind: "join"`), the email is
@@ -934,7 +938,9 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   decided by its moderator, turning it off letting everyone waiting in; profile fields made,
   refused for members and the demo, checked, shown without the private one, masked for the demo,
   all of them in Admin, the directory's filters and search, an answer taken off a list cleared,
-  a new kind clearing all, the order and deleting.
+  a new kind clearing all, a private field shown clearing all (a shown one hidden keeping them),
+  the order and deleting; a space's approval letting in its followers, reactors and a visitor who
+  reads its feed, but not a visitor the community hasn't let in.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test
   tests/integration/community-samples.test.ts`: the sample spaces, on a database of their own:
   kept out by spaces already there or added or deleted before, the spaces without posts when

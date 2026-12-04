@@ -483,6 +483,33 @@ test("asking to join, the queue's decisions and profile fields", {
 
     /* A space asks its own ----------------------------------------------- */
 
+    // Club's readers who leave no post: Fay reads its feed (she's visited
+    // and the community let her in), Gus follows it, Hal reacted there.
+    // Dee has visited too, but the community hasn't let her in, so she
+    // couldn't read it.
+    const fay = await signup("fay");
+    const gus = await signup("gus");
+    const hal = await signup("hal");
+    await db
+      .insert(schema.communityVisits)
+      .values([{ userId: fay.id }, { userId: dee.id }]);
+    await db.insert(schema.communityJoinRequests).values({
+      id: crypto.randomUUID(),
+      userId: fay.id,
+      spaceId: null,
+      status: "approved",
+      source: "existing",
+      answers: [],
+      decidedAt: new Date(),
+    });
+    await db
+      .insert(schema.communitySpaceSettings)
+      .values({ userId: gus.id, spaceId: club.id, app: "all", email: "none" });
+    await db.insert(schema.communityReactions).values({
+      postId: anaPost.id,
+      userId: hal.id,
+      reaction: "like",
+    });
     await ok(
       await call(
         "PATCH",
@@ -512,6 +539,17 @@ test("asking to join, the queue's decisions and profile fields", {
       await ok(await call("GET", "/api/admin/community", admin.cookie))
     ).spaces.find((each: Json) => each.id === club.id);
     assert.equal(adminSpace.join.on, true);
+    for (const who of [fay, gus, hal]) {
+      const [row] = await requestOf(who.id, club.id);
+      assert.equal(row?.status, "approved", who.name);
+      assert.equal(row?.source, "existing");
+    }
+    assert.equal((await requestOf(dee.id, club.id)).length, 0);
+    assert.equal(
+      (await overview(fay)).spaces.find((each: Json) => each.id === club.id)
+        .open,
+      true,
+    );
     // Ana posted there already: in. Bo wasn't: asked.
     const anaClub = (await overview(ana)).spaces.find(
       (each: Json) => each.id === club.id,
@@ -784,6 +822,48 @@ test("asking to join, the queue's decisions and profile fields", {
         what.id
       ],
       undefined,
+    );
+    // Showing a private field clears what was given as private, so her
+    // phone number never reaches her page; hiding a shown one keeps them.
+    const patchField = (id: string, body: Json) =>
+      call(
+        "PATCH",
+        `/api/admin/members/profile-fields/${id}`,
+        admin.cookie,
+        body,
+      );
+    await ok(
+      await patchField(stage.id, {
+        label: `Stage ${suffix}`,
+        kind: "choice",
+        options: ["Idea", "Scaling"],
+        private: true,
+      }),
+    );
+    assert.equal(
+      (await ok(await call("GET", "/api/members/profile", bo.cookie))).answers[
+        stage.id
+      ],
+      "Idea",
+    );
+    await ok(
+      await patchField(phone.id, {
+        label: `Phone ${suffix}`,
+        kind: "text",
+        private: false,
+      }),
+    );
+    assert.equal(
+      (await ok(await call("GET", "/api/members/profile", ana.cookie))).answers[
+        phone.id
+      ],
+      undefined,
+    );
+    const shownPage = await ok(
+      await call("GET", `/api/members/profiles/ana-${suffix}`, bo.cookie),
+    );
+    assert.ok(
+      !shownPage.profile.fields.some((each: Json) => each.id === phone.id),
     );
 
     // The order is every field, once.

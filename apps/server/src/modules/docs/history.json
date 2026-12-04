@@ -66,8 +66,8 @@
       "commit": "807c47d243"
     },
     "docs/public/25-the-community.md": {
-      "hash": "c9b8283721f6682eb14ef50c5a0708c66135a85c",
-      "date": "2026-12-04T20:58:07.569Z",
+      "hash": "0db3e7ffc9b0fc1a4c89001dff87861f566d3661",
+      "date": "2026-12-04T21:03:45.370Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -232,7 +232,7 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "4396751d138eaed9c5c726b9fe56b6e5553e9cfa",
-      "date": "2026-12-04T20:58:07.569Z",
+      "date": "2026-12-04T20:58:15.000Z",
       "commit": null
     },
     "docs/public/63-events.md": {
@@ -244,16 +244,16 @@
   "changes": [
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-04T20:58:07.569Z",
+      "date": "2026-12-04T21:03:45.370Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
       "file": "docs/public/62-members-home.md",
-      "date": "2026-12-04T20:58:07.569Z",
+      "date": "2026-12-04T20:58:15.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Ask questions before people join the community or a space, and let owners add profile fields",
       "added": false
     },
     {

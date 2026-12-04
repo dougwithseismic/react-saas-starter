@@ -81,13 +81,18 @@ function FieldDialog({
         ? setError(failure.message)
         : toast.error(failure.message),
   });
-  // A new kind clears what members wrote; a list's answer taken away
-  // clears it for those who chose it.
-  const clears =
-    field &&
-    (field.kind !== kind ||
-      (kind === "choice" &&
-        field.options.some((each) => !input.options.includes(each))));
+  // What the server clears (members/profile-fields.ts): everything for a
+  // new kind or a private field shown, and a list's answers taken away.
+  const clears = !field
+    ? null
+    : field.kind !== kind
+      ? "Changing the answer clears what members wrote in this field."
+      : field.private && !hidden
+        ? "Showing it clears what members wrote: they gave it as private, so they fill it in again."
+        : kind === "choice" &&
+            field.options.some((each) => !input.options.includes(each))
+          ? "Members who chose an answer you've taken away lose it."
+          : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -158,13 +163,7 @@ function FieldDialog({
             checked={hidden}
             onCheckedChange={(checked) => setHidden(checked === true)}
           />
-          {clears && (
-            <p className="text-muted-foreground">
-              {field.kind !== kind
-                ? "Changing the answer clears what members wrote in this field."
-                : "Members who chose an answer you've taken away lose it."}
-            </p>
-          )}
+          {clears && <p className="text-muted-foreground">{clears}</p>}
           {error && (
             <p role="alert" className="text-destructive">
               {error}

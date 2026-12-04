@@ -1591,35 +1591,84 @@ export function createCommunity(
 
   /**
    * PRD 124: approval is coming on for the community (null) or a space.
-   * Whoever already takes part is let in: anyone who's visited the
-   * community, or who's posted, replied or read in the space. Their rows
-   * are marked read, emailed and pushed, so nobody is told.
+   * Whoever already takes part is let in: for the community, anyone who's
+   * visited it; for a space, anyone who's posted, replied, read, reacted,
+   * followed it or answered one of its events, and every visitor who can
+   * read it now (its feed's readers leave no trace of their own). Their
+   * rows are marked read, emailed and pushed, so nobody is told.
    */
   async function letInExisting(spaceId: string | null) {
     const at = now();
-    const who =
-      spaceId === null
-        ? sql`select v.user_id from community_visits v`
-        : sql`select p.author_id as user_id from community_posts p
-            left join community_posts t on t.id = p.parent_id
-            where coalesce(t.space_id, p.space_id) = ${spaceId} and p.author_id is not null
-          union
-          select r.user_id from community_reads r
-            join community_posts p on p.id = r.post_id
-            left join community_posts t on t.id = p.parent_id
-            where coalesce(t.space_id, p.space_id) = ${spaceId}`;
-    await db.execute(sql`
-      insert into community_join_requests
-        (id, user_id, space_id, status, source, answers, decided_at, read_at, emailed_at, pushed_at, created_at)
-      select gen_random_uuid()::text, who.user_id, ${spaceId}, 'approved', 'existing', '[]'::jsonb, ${at}, ${at}, ${at}, ${at}, ${at}
-      from (${who}) as who
-      where not exists (
-        select 1 from community_join_requests j
-        where j.user_id = who.user_id
-          and j.space_id is not distinct from ${spaceId}
-          and j.status in ('pending', 'approved')
-      )
-      on conflict do nothing`);
+    const letIn = (who: SQL) =>
+      db.execute(sql`
+        insert into community_join_requests
+          (id, user_id, space_id, status, source, answers, decided_at, read_at, emailed_at, pushed_at, created_at)
+        select gen_random_uuid()::text, who.user_id, ${spaceId}, 'approved', 'existing', '[]'::jsonb, ${at}, ${at}, ${at}, ${at}, ${at}
+        from (${who}) as who
+        where not exists (
+          select 1 from community_join_requests j
+          where j.user_id = who.user_id
+            and j.space_id is not distinct from ${spaceId}
+            and j.status in ('pending', 'approved')
+        )
+        on conflict do nothing`);
+    if (spaceId === null) {
+      await letIn(sql`select v.user_id from community_visits v`);
+      return;
+    }
+    const inSpace = sql`coalesce(t.space_id, p.space_id) = ${spaceId}`;
+    await letIn(sql`
+      select p.author_id as user_id from community_posts p
+        left join community_posts t on t.id = p.parent_id
+        where ${inSpace} and p.author_id is not null
+      union
+      select r.user_id from community_reads r
+        join community_posts p on p.id = r.post_id
+        left join community_posts t on t.id = p.parent_id
+        where ${inSpace}
+      union
+      select x.user_id from community_reactions x
+        join community_posts p on p.id = x.post_id
+        left join community_posts t on t.id = p.parent_id
+        where ${inSpace}
+      union
+      select f.user_id from community_space_settings f where f.space_id = ${spaceId}
+      union
+      select e.user_id from community_event_rsvps e
+        join community_events ev on ev.id = e.event_id
+        where ev.space_id = ${spaceId}
+      union
+      select e.user_id from community_event_series_rsvps e
+        join community_event_series es on es.id = e.series_id
+        where es.space_id = ${spaceId}`);
+    // Visitors who can read it now, by its rule as it stands (before the
+    // save), and the community's approval if that's on.
+    const scope = await scopeFor(null);
+    const space = scope.byId.get(spaceId);
+    if (!space) return;
+    const left = await db
+      .select({ userId: communityVisits.userId })
+      .from(communityVisits)
+      .where(
+        sql`not exists (
+          select 1 from community_join_requests j
+          where j.user_id = ${communityVisits.userId}
+            and j.space_id = ${spaceId}
+            and j.status in ('pending', 'approved')
+        )`,
+      );
+    const readers: string[] = [];
+    for (let from = 0; from < left.length; from += 20) {
+      const chunk = left.slice(from, from + 20);
+      const reads = await Promise.all(
+        chunk.map((row) => readsSpace(scope, row.userId, space)),
+      );
+      readers.push(
+        ...chunk.filter((_, index) => reads[index]).map((row) => row.userId),
+      );
+    }
+    if (readers.length)
+      await letIn(sql`select unnest(${sql.param(readers)}::text[]) as user_id`);
   }
 
   /** PRD 124: approval went off: whoever was waiting is let in, and told. */
