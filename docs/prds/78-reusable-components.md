@@ -500,3 +500,5 @@ See [Site editor](../handbook/23-site-editor.md) ("Components inside components"
   (`component-nesting.test.ts`): cycles, published edges and depth refused, nested live render
   and delete inside a holder. E2E: the nested card live and on the canvas, Insert on the card's
   canvas, and a badge placed inside it.
+
+**Part B2 in production (2026-12-04).** Live in #197 (a9c00b65); server and web deployed. No migration or template point: the site patch's dry run found 113 pages up to date and the sample components up to date, `/about` and `/` return 200, and `/api/admin/components` is 401 signed out. In the lead's gate the full e2e had one failure, `rich-text.spec.ts:750` (an autosave under load, outside this part); it passed in the gates just before.
