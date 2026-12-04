@@ -2,8 +2,9 @@
  * The Community block (PRD 102, part A1), on the community's system page:
  * the home feed of recent posts across the spaces a member can read, with
  * the spaces beside it (a drawer on phones), a space's own feed, a thread,
- * search (kept in the address as `q`), the events (part B), and the
- * members and leaderboard (part C). Which of these it shows comes
+ * search (kept in the address as `q`), the events (part B), the members
+ * and leaderboard (part C), and direct messages (PRD 118, part A). Which
+ * of these it shows comes
  * from the address under the community's base (Site settings → Community).
  *
  * Everything here is read with the member's session, so the server render
@@ -24,6 +25,7 @@ import {
   CalendarDays,
   Lock,
   Menu,
+  MessageCircle,
   Search,
   Settings,
   ShieldCheck,
@@ -50,8 +52,14 @@ import { EventPage, EventsView } from "./events";
 import { Feed, SearchResults } from "./feed";
 import { SignInCard } from "./gate";
 import { JoinCard } from "./join";
+import { ConversationView, InboxView } from "./messages";
 import { ModerationView } from "./moderation";
-import { overviewOptions, problemOf, visitCommunity } from "./queries";
+import {
+  notificationCountOptions,
+  overviewOptions,
+  problemOf,
+  visitCommunity,
+} from "./queries";
 import { CommunitySettingsView } from "./settings";
 import { Thread } from "./thread";
 import "../answers/answers.css";
@@ -505,6 +513,10 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
   });
   const ready = session.isFetched && (!user || readOnly || visit.isFetched);
   const overview = useQuery({ ...overviewOptions, enabled: ready });
+  const count = useQuery({
+    ...notificationCountOptions,
+    enabled: !!overview.data?.signedIn,
+  });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const q = new URLSearchParams(searchStr).get("q")?.trim() ?? "";
@@ -537,6 +549,8 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
           : at.view === "members" || at.view === "leaderboard"
             ? at.view
             : null;
+  const unreadMessages = count.data?.messages ?? 0;
+  const inMessages = at.view === "messages" || at.view === "conversation";
   return (
     <Frame
       heading={at.view === "home"}
@@ -547,6 +561,20 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
           {data.signedIn && <SearchBox base={base} q={q} />}
           {data.signedIn && (
             <span className="cm-tools-end">
+              <SiteLink
+                href={communityHref.messages(base)}
+                className="cm-tool"
+                aria-current={inMessages ? "page" : undefined}
+              >
+                <MessageCircle size={16} aria-hidden="true" />
+                <span className="cm-tool-label">Messages</span>
+                {unreadMessages > 0 && (
+                  <span className="cm-count">
+                    {unreadMessages}
+                    <span className="cm-sr"> unread</span>
+                  </span>
+                )}
+              </SiteLink>
               {data.queue !== null && (
                 <SiteLink
                   href={communityHref.moderation(base)}
@@ -577,11 +605,21 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
         </>
       }
     >
-      {!data.signedIn &&
-      (at.view === "settings" || at.view === "moderation") ? (
+      {!data.signedIn && inMessages ? (
+        <SignInCard path={pathname} text="Sign in to read your messages." />
+      ) : !data.signedIn &&
+        (at.view === "settings" || at.view === "moderation") ? (
         <SignInCard
           path={pathname}
           text="Sign in to change what the community tells you."
+        />
+      ) : at.view === "messages" ? (
+        <InboxView base={base} />
+      ) : at.view === "conversation" ? (
+        <ConversationView
+          key={at.conversation}
+          base={base}
+          conversationId={at.conversation}
         />
       ) : at.view === "settings" ? (
         <CommunitySettingsView base={base} readOnly={data.readOnly} />

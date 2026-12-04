@@ -417,6 +417,13 @@ can't be impersonated. While it lasts:
 - `impersonationGuard(auth)` refuses, with 403 `IMPERSONATING`, writes that change how the
   person signs in (password, email, two-factor, passkeys, linked accounts, sessions), delete
   their account or an organisation, or touch billing and payouts (`blockedWhileImpersonating`).
+  It refuses reads too (`readsBlockedWhileImpersonating`): a data export's download, and the
+  person's direct messages, `/api/community/messages*` and the real-time stream
+  `/api/realtime` (PRD 118: admins don't read members' messages), and every method on
+  `/api/community/push/subscriptions`, since a device subscribed then would keep getting the
+  member's pushes after the impersonation ends. The message agent tools (`my_messages`,
+  `read_my_conversation`) refuse it themselves, over `/api/agent/tools` and `/api/mcp`. The
+  bell's count still shows.
 - Analytics stop: the web app pauses `analytics` and `POST /api/events` drops events from an
   impersonation session.
 - Every other write is recorded in the audit log as `impersonation.write` under the admin's

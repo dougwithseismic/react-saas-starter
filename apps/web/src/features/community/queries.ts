@@ -78,7 +78,7 @@ import { queryString } from "../store/queries";
 export const communityKey = ["community"] as const;
 const base = "/api/community";
 /** Try again after a server's error, twice; never after a refusal. */
-const retryServerErrors = (count: number, error: Error) =>
+export const retryServerErrors = (count: number, error: Error) =>
   !(error instanceof ApiError && error.status < 500) && count < 2;
 const postApi = (id: string) => `${base}/posts/${encodeURIComponent(id)}`;
 const ok = z.object({ ok: z.literal(true) });

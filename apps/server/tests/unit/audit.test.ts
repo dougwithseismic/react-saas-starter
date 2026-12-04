@@ -213,6 +213,21 @@ test("an impersonation can't change sign-in, delete, or touch money", () => {
     blockedForImpersonation("GET", "/api/account/data-export"),
     false,
   );
+  // Nor are their messages, read or sent, in the inbox or live.
+  for (const [method, path] of [
+    ["GET", "/api/community/messages"],
+    ["GET", "/api/community/messages/c1"],
+    ["POST", "/api/community/messages/c1"],
+    ["GET", "/api/realtime"],
+    ["POST", "/api/community/push/subscriptions"],
+    ["DELETE", "/api/community/push/subscriptions"],
+  ] as const)
+    assert.equal(blockedForImpersonation(method, path), true, path);
+  for (const path of [
+    "/api/community/notifications/count",
+    "/api/community/push",
+  ])
+    assert.equal(blockedForImpersonation("GET", path), false, path);
 });
 
 test("request bodies are kept short and without credentials", () => {

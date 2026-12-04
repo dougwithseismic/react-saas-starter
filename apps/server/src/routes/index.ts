@@ -192,6 +192,8 @@ import {
   createMembersHome,
   membersHomeReady,
 } from "../modules/members/service.js";
+import { messageRoutes } from "../modules/messages/routes.js";
+import { createMessages, type Messages } from "../modules/messages/service.js";
 import { newsletterImportRoutes } from "../modules/newsletter/import-routes.js";
 import { createNewsletterImports } from "../modules/newsletter/imports.js";
 import {
@@ -264,6 +266,8 @@ import {
   createPageRules,
   type PageRules,
 } from "../modules/personalisation/service.js";
+import { createRealtime, type Realtime } from "../modules/realtime/hub.js";
+import { realtimeRoutes } from "../modules/realtime/routes.js";
 import { pathsOf, type SeoSource } from "../modules/seo/files.js";
 import { redirectRoutes } from "../modules/seo/redirect-routes.js";
 import {
@@ -501,6 +505,14 @@ export function apiRoutes(
       community,
       keys: pushKeysFrom(env),
     }),
+    // The real-time channel (PRD 118, part A). The server's is closed at
+    // shutdown and its old events pruned; tests close their own.
+    realtime = createRealtime(db, {
+      url: env.DATABASE_URL,
+      logger: createLogger(env),
+    }),
+    // Direct messages (PRD 118, part A), live on the real-time channel.
+    messages = createMessages(db, { community, profiles, realtime }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -604,6 +616,8 @@ export function apiRoutes(
     memberComments?: CommentsService;
     communityEvents?: CommunityEventsService;
     communityPush?: CommunityPush;
+    realtime?: Realtime;
+    messages?: Messages;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
@@ -873,6 +887,7 @@ export function apiRoutes(
       community,
       memberComments,
       communityEvents,
+      messages,
       appEvents,
       feeds,
       meta,
@@ -1092,6 +1107,8 @@ export function apiRoutes(
     .route("/api", communityEventRoutes(auth, community, communityEvents))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))
+    .route("/api", messageRoutes(auth, community, messages))
+    .route("/api", realtimeRoutes(auth, realtime))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

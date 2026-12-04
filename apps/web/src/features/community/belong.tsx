@@ -37,6 +37,7 @@ import { SiteLink } from "../site/kit/editable";
 import { queryString } from "../store/queries";
 import { AuthorBadge, AuthorName, Avatar, LevelBadge } from "./body";
 import { SignInCard } from "./gate";
+import { MessageButton } from "./message-button";
 import { directoryOptions, levelsOptions, problemOf } from "./queries";
 
 const number = new Intl.NumberFormat("en-GB");
@@ -172,6 +173,13 @@ function MemberCard({ member }: { member: DirectoryCard }) {
           </ul>
         </div>
       )}
+      <div className="cm-actions-row">
+        <MessageButton
+          userId={member.id}
+          name={member.name}
+          className="cm-action"
+        />
+      </div>
     </li>
   );
 }

@@ -894,7 +894,8 @@ the width from Tanker's metrics), and the copyright, credit and language switche
 **Header mega menu** (`SiteNav` in `features/site/blocks/nav.tsx`, bar and motion in
 `blocks/nav.css`). The bar is #1e1e1e with 8px corners, its links Tanker in grey that turn
 off-white on hover (the current page's link is white), the orange button on the right; it
-slides away while scrolling down and returns while scrolling up. Each entry in the header's
+slides away while scrolling down and returns while scrolling up or on a new page (a page too
+short to scroll has no scroll up to bring it back). Each entry in the header's
 `links` is a plain link unless it has `items` or `features`; then it opens a mega menu, a white
 card 8px under the bar. With `items` it has three columns: the intro (`kicker`, `intro`, and `more`, the label of a
 link to the entry's own `href`), the items (`label`, `text`, `icon` from `featureIcons`, `href`)

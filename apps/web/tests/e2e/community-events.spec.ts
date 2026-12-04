@@ -84,6 +84,7 @@ class FakeEvents {
       mentionEmails: true,
       replyEmails: true,
       eventEmails: true,
+      messageEmails: true,
     },
     spaces: [{ ...general, app: "mentions", email: "mentions" }],
     sending: true,

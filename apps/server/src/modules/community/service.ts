@@ -114,6 +114,7 @@ import { HTTPException } from "hono/http-exception";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
+import { openMessageReports, unreadMessages } from "../messages/counts.js";
 import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
 import { standingsOf } from "./points.js";
@@ -209,12 +210,14 @@ function emailSettingsOf(
   saved?: Omit<CommunityEmailSettings, "digest"> & { digest: string },
 ): CommunityEmailSettings {
   if (!saved) return defaultCommunityEmailSettings;
-  const { digest, mentionEmails, replyEmails, eventEmails } = saved;
+  const { digest, mentionEmails, replyEmails, eventEmails, messageEmails } =
+    saved;
   return {
     digest: digest as CommunityEmailSettings["digest"],
     mentionEmails,
     replyEmails,
     eventEmails,
+    messageEmails,
   };
 }
 
@@ -1691,7 +1694,7 @@ export function createCommunity(
     const joins = joinsDecided(scope);
     if (!spaceIds.length && !joins) return 0;
     const thread = alias(communityPosts, "thread");
-    const [[reported], [held], [asking]] = await Promise.all([
+    const [[reported], [held], [asking], messages] = await Promise.all([
       db
         .select({
           count: sql<number>`count(distinct ${communityReports.postId})::int`,
@@ -1724,11 +1727,14 @@ export function createCommunity(
       joins
         ? db.select({ count: count() }).from(communityJoinRequests).where(joins)
         : [{ count: 0 }],
+      // Reported direct messages (PRD 118, part A), for those who see them.
+      moderatesAll(scope) ? openMessageReports(db) : 0,
     ]);
     return (
       Number(reported?.count ?? 0) +
       Number(held?.count ?? 0) +
-      Number(asking?.count ?? 0)
+      Number(asking?.count ?? 0) +
+      messages
     );
   }
 
@@ -2731,6 +2737,8 @@ export function createCommunity(
     },
 
     moderatesAnywhere: moderatesSomewhere,
+    /** Admins and moderators of every space: who sees reported messages. */
+    moderatesAll,
 
     /* Part A2: held posts ------------------------------------------------- */
 
@@ -3758,16 +3766,22 @@ export function createCommunity(
         .from(communityJoinRequests)
         .where(joinBellWhere(me.id, { unread: true }))
         .then(([row]) => Number(row?.count ?? 0));
-      // Someone not in yet still hears how their request went.
+      // Someone not in yet still hears how their request went; they have no
+      // conversations, since only members message.
       if (!scope.openIds.length) {
         const joins = await joinsUnread;
         return joins
-          ? { unread: joins, active: true, path: (await settings()).path }
-          : { unread: 0, active: false };
+          ? {
+              unread: joins,
+              active: true,
+              path: (await settings()).path,
+              messages: 0,
+            }
+          : { unread: 0, active: false, messages: 0 };
       }
       const n = communityNotifications;
       const { thread, setting, where } = bellRows(scope, me.id);
-      const [[row], events, { path }, joins] = await Promise.all([
+      const [[row], events, { path }, joins, messages] = await Promise.all([
         db
           .select({ count: count() })
           .from(n)
@@ -3784,11 +3798,14 @@ export function createCommunity(
         eventBellUnread(scope, me.id),
         settings(),
         joinsUnread,
+        // Direct messages (PRD 118, part A).
+        unreadMessages(db, me.id),
       ]);
       return {
         unread: Number(row?.count ?? 0) + events + joins,
         active: true,
         path,
+        messages,
       };
     },
 

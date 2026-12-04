@@ -48,7 +48,10 @@
 }
 
 {$SITE_ADDRESS:http://} {
-	encode zstd gzip
+	# Everything but the real-time stream (PRD 118): compressing it would
+	# hold its events back until a buffer fills.
+	@compressible not path /api/realtime
+	encode @compressible zstd gzip
 	@preview path /preview /preview/*
 	import preview_headers
 

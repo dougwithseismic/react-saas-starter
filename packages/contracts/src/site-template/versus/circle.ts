@@ -17,7 +17,7 @@ export const circle: Competitor = {
     "Circle or the starter for a members' community: where Circle is ahead today, what you own here instead, what each costs as you grow, and how to move over.",
   hero: {
     title: "Circle has more community tools. The starter gives you the code.",
-    text: "Circle runs chat, breakout rooms and apps for members today. The starter's community is spaces, threads, moderators and events, beside courses, a newsletter and a store, in code you own.",
+    text: "Circle runs chat, breakout rooms and apps for members today. The starter's community is spaces, threads, moderators, events and direct messages, beside courses, a newsletter and a store, in code you own.",
     stats: [
       {
         value: "$2,616",
@@ -82,8 +82,8 @@ export const circle: Competitor = {
     },
     {
       feature: "Chat",
-      us: "no",
-      usText: "Not built yet",
+      us: "partly",
+      usText: "Live direct messages; no chat spaces yet",
       them: "yes",
     },
     {
@@ -205,7 +205,7 @@ export const circle: Competitor = {
     {
       question: "Does the starter have events, chat and apps?",
       answer:
-        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Members can add your site to their home screen, where it opens like an app with a tab bar and can show their notifications. Chat is a later part of the community.",
+        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Members can add your site to their home screen, where it opens like an app with a tab bar and can show their notifications. Members message each other one to one, live, with an inbox; chat spaces are a later part of the community.",
     },
     {
       question: "What happens to my Stripe account?",

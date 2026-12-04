@@ -843,7 +843,12 @@ test("the community: spaces, posts, threads, moderators and the bell", {
     const count = await ok(
       await call("GET", "/api/community/notifications/count", ana.cookie),
     );
-    assert.deepEqual(count, { unread: bell.unread, active: true, path: base });
+    assert.deepEqual(count, {
+      unread: bell.unread,
+      active: true,
+      path: base,
+      messages: 0,
+    });
     assert.ok(count.unread >= 2);
     await ok(
       await call("POST", "/api/community/notifications/read", ana.cookie, {

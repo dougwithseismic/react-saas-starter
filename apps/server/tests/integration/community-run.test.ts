@@ -202,6 +202,7 @@ test("the community's part A2: email, the digest, reports and moderation", {
       mentionEmails: true,
       replyEmails: true,
       eventEmails: true,
+      messageEmails: true,
     });
     const generalLevel = defaults.spaces.find(
       (each: Json) => each.id === general.id,

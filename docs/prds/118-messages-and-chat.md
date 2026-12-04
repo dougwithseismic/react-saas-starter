@@ -59,3 +59,73 @@ one-to-one messages with an inbox, chat spaces, and (part C) a live room on an e
 
 - Read PRD 102 (community, moderation, events, push), PRD 101 (profiles) and handbook 45.
 - Part A fixes the real-time contract (channel, event names, auth); B and C build on it.
+
+## Built
+
+### Part A (messages and the real-time channel)
+
+Built 2026-12-04 on `autopilot/118a-messages`. Migration `0127_messages` (numbered at merge):
+`realtime_events`, `direct_conversations`, `direct_participants`, `direct_messages`,
+`direct_message_reports`, and `who_can_message` and `message_emails` on
+`community_member_settings`. The Circle and Substack comparisons now say members message each
+other (Circle's Chat row moves to `partly`: no chat spaces yet), so the template moves a point:
+65 (numbered at merge).
+
+- **The real-time channel** (`packages/contracts/src/realtime.ts`, `modules/realtime/`): one SSE
+  stream per tab at `GET /api/realtime`, signed in only, 10 per person per instance. Topics are
+  `user:<id>` (always) plus `space:<id>` and `event:<id>` asked for with `?topics=` (parts B and
+  C register who may read them with `authorise`, checked at open and every 25-second
+  heartbeat). `publish` inserts into `realtime_events` and `NOTIFY`s the id in one statement, so
+  events go out on commit; each instance `LISTEN`s once and fans out. Ids only go up:
+  `Last-Event-ID` (or `?lastEventId=`) replays up to 500 events from the last 10 minutes, else
+  `reset`. A read-only account's events go through `mask`. Events are kept an hour. In the
+  browser `lib/realtime.ts` shares one `EventSource` per tab (`useRealtime`,
+  `useRealtimeEvent`, `useRealtimeTopic`): a new topic reopens it from the last event, a refused
+  stream backs off from 2 seconds to 5 minutes, a tab hidden for a minute closes it. Part C's chat
+  and Q&A add event types to `realtimeEventData` and an `event:` topic; nothing else changes.
+- **Messages** (`modules/messages/`): one conversation per pair (`pair_key`), unread counted
+  from `last_read_at`, never stored. Both people must be in the community (signed in, not
+  banned, able to read a space); muted everywhere can't send; the demo can't be written to and
+  reads counts only. Who can message me (everyone, people I've messaged, nobody) is checked on
+  each send; an existing conversation stays readable. Nobody works both ways (a member on Nobody
+  can't send either), so no one writes into a conversation the other can't answer. An admin
+  impersonating a member can't open their messages or stream, subscribe a device to their
+  pushes, or read them through the agent tools. Blocks: what a blocked person sends is
+  `withheld`, shown only to them, with no count, push, email or event for the blocker; a block,
+  a ban or a mute everywhere also stops the count, push and email for what was already sent. 20
+  messages a minute, 100 an hour to one person, 50 new conversations a day (opening one that's
+  there is free), 4,000 characters.
+- **Reports**: the excerpt (five before, two after, as they were) is stored with the report, one
+  per reporter and message (`{ already }` on a repeat). Only admins and moderators of every space
+  list and resolve them: leave up, remove, mute everywhere, or ban (admins). Removing clears
+  the text from the stream's replay too.
+- **Notifications**: the bell's count carries `messages`; the bell has a Messages row, the tab
+  bar's Notifications badge adds them, and the Notifications page links the inbox. Push runs
+  every 10 seconds, once a message has waited 10 seconds unread, one per conversation (the
+  sender's name and 140 characters, or a count). The email waits 15 minutes and batches every
+  such conversation for a member, saying who and how many, never what; **Messages you haven't
+  read after a while** turns it off.
+- **Agent tools**: `my_messages` and `read_my_conversation` read the caller's own messages
+  only, and don't mark them read.
+- **The web app**: the inbox and a conversation (`messages.tsx`), Message on directory cards and
+  profiles (a profile now gives its account's id to a signed-in member who can write), the
+  Messages section on the Notifications page, Reported messages in the moderation queue, and
+  `live.tsx` writing events into the cache.
+- **Fixed on the way**: saving any email preference turned message emails back on (zod 4's
+  `.partial()` still applies `.default()`), so `messageEmails` has no default in the input.
+- **Tests**: `apps/server/tests/integration/messages.test.ts`, additions to
+  `demo-privacy.test.ts` and `member-profiles.test.ts`, `apps/web/tests/realtime.test.tsx`,
+  `apps/web/tests/e2e/messages.spec.ts` (desktop and mobile), and the tab bar's badge in
+  `install.spec.ts`.
+- Open, from the build: no search in messages; no typing indicators or read receipts; the
+  reporter isn't told the outcome of a message report (post reports do tell them); deleting an
+  account deletes its messages and the reports on them; stream and sending limits are per
+  instance, not per cluster (counted in memory, as the server's other limits are); old links to
+  posts in a space that sat at `messages` (moved by the migration to `messages-space`, or
+  `messages-space-` and the start of its id) land on a conversation that isn't there, with no
+  redirect (community addresses resolve in the browser, so a cheap one wasn't to be had).
+- **From review**: an impersonating admin could read the member's messages through the agent
+  tools and subscribe a device to their pushes; both refuse now. Blocks, bans and mutes now stop
+  push and email for messages already delivered. Tabs opened at once can't pass the 10-tab
+  limit together. The stream's `ready` carries a random `retry:` and the browser spreads its
+  refetch after `reset`.

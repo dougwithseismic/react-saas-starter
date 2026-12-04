@@ -1,6 +1,6 @@
 {
-  "commits": 201,
-  "point": 64,
+  "commits": 204,
+  "point": 65,
   "earlier": [
     "about",
     "account/member-profile",
@@ -50,6 +50,7 @@
     "features/effects",
     "features/email",
     "features/embeds",
+    "features/events",
     "features/forms",
     "features/free-tools",
     "features/glossary",
@@ -333,7 +334,9 @@
       "778cee34a601f637",
       "83c7ca452d7d0239",
       "87e0f120dbccd3cc",
+      "a02462d0ce18e67a",
       "e08f15927f04026c",
+      "e36f61763f650453",
       "e99ca5456ece89bf"
     ],
     "compare/starter-vs-framer": [
@@ -379,8 +382,10 @@
       "b5e15d1cbc95a142"
     ],
     "compare/starter-vs-substack": [
+      "020812722f589ba1",
       "1116abfaa8f0310b",
       "18f05912e8879902",
+      "41632ee0b7636a89",
       "61f0a04737d9a7ca",
       "662928c8b268a52b",
       "fe7990153f75e4c6"
@@ -1204,7 +1209,9 @@
       "778cee34a601f637": 59,
       "83c7ca452d7d0239": 48,
       "87e0f120dbccd3cc": 59,
+      "a02462d0ce18e67a": 65,
       "e08f15927f04026c": 55,
+      "e36f61763f650453": 65,
       "e99ca5456ece89bf": 57
     },
     "compare/starter-vs-framer": {
@@ -1250,8 +1257,10 @@
       "b5e15d1cbc95a142": 59
     },
     "compare/starter-vs-substack": {
+      "020812722f589ba1": 65,
       "1116abfaa8f0310b": 48,
       "18f05912e8879902": 63,
+      "41632ee0b7636a89": 65,
       "61f0a04737d9a7ca": 55,
       "662928c8b268a52b": 55,
       "fe7990153f75e4c6": 63

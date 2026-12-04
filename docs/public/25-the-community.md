@@ -1,13 +1,13 @@
 ---
 title: The community
-summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, and reports, slow mode, holds, mutes and bans to keep it calm.
+summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
 covers-features: community
 covers-screens: /admin/community
-covers-settings: community, community-email
-covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate
-covers-api: Community
-sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**
+covers-settings: community, community-email, direct
+covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, my_messages, read_my_conversation
+covers-api: Community, Messages
+sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.
@@ -73,6 +73,17 @@ Requests wait in the **Moderation** queue under **Asking to join**, with the ans
 
 **Profile fields.** Under **Admin → Community → Profile fields**, add up to 12 questions every member's profile asks, such as what they do or where they're at: a line of text, one of a list, or a link. Members fill them in on their profile. The answers show on their page and in the member directory, where a list's answers filter it. Mark a field **private** to see it yourself, in **Admin → Users**, without showing it to other members. Showing a private field later clears its answers, since members gave them as private.
 
+## Direct messages
+
+Members write to each other one to one. **Message** on a member's card under **Members**, or on their profile, opens a private conversation; replies arrive while it's open, without a reload. **Messages** (in the community's toolbar, at the top of the bell and on the Notifications page) lists their conversations, newest first, with what's unread.
+
+- **Who can message me.** On the Notifications page each member picks **Everyone in the community**, **People I've messaged** or **Nobody**. It applies to conversations they already have too, which stay to read. With **Nobody** they can't send messages either, so nobody is left unable to answer them.
+- **Blocking.** **Block** in a conversation stops that person's messages, counts and notifications reaching them. The blocked person isn't told; what they send still looks sent to them. **Unblock** is on the Notifications page.
+- **Knowing there's one.** Unread messages count in the bell and the phone tab bar, and go to members' devices with push turned on. A message still unread after 15 minutes comes in one email with any others, saying who wrote but not what. Members turn that email off under **Notifications**.
+- **Privacy.** You and your team can't read members' messages. A member who reports a message sends it, with the few around it, to **Reported messages** in the moderation queue, which admins and moderators of every space see. From there they leave it up, remove it, mute the sender in every space, or (admins) ban them. The demo login sees how many messages there are, never what they say.
+
+The messages arrive over a live connection to your own server, so there's no chat service to sign up for.
+
 ## Moderation
 
 Give members a role in **Admin → Community → Moderators**, for one space or for all of them. Admins moderate every space. In their spaces, moderators can hide, delete and restore (for 30 days), pin, close and move posts.
@@ -89,7 +100,7 @@ Every moderation action is in the audit log.
 
 ## Agent drafts
 
-Your connected agent can draft a post in a space with `draft_community_post`. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`) and the moderation queue, and admins' agents can act on it (`community_moderate`). Turn them on in **Admin → Agents** first.
+Your connected agent can draft a post in a space with `draft_community_post`. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`) and the moderation queue, and admins' agents can act on it (`community_moderate`). A member's own agent can read their direct messages (`my_messages` lists their conversations, `read_my_conversation` opens one), never anyone else's, and reading doesn't mark them read. Turn them on in **Admin → Agents** first.
 
 ## Analytics
 

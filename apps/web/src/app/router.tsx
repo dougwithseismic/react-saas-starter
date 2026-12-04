@@ -337,6 +337,7 @@ import {
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
 import { adminCommentsSearch } from "../features/comments/search";
+import { LiveUpdates } from "../features/community/live";
 import {
   certificateHead,
   loadCertificate,
@@ -583,6 +584,7 @@ function Root() {
           <TourHost />
           <CartHost />
           <InstallHost />
+          <LiveUpdates />
         </>
       )}
     </>

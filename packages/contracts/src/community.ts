@@ -193,7 +193,8 @@ const segment = "[a-z0-9]+(?:-[a-z0-9]+)*";
 /**
  * Addresses inside the community that it or later parts use, so no space
  * takes them: a member's settings and the moderation queue (part A2),
- * events (part B), the member directory and leaderboard (part C).
+ * events (part B), the member directory and leaderboard (part C), and
+ * direct messages (PRD 118, part A).
  */
 export const reservedSpaceSlugs = [
   "events",
@@ -204,6 +205,7 @@ export const reservedSpaceSlugs = [
   "settings",
   "moderation",
   "new",
+  "messages",
 ] as const;
 export const spaceSlugSchema = z
   .string()
@@ -358,7 +360,8 @@ const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
  * What a community address shows: the home feed, a space, a thread, the
- * member's notification settings or the moderation queue (part A2).
+ * member's notification settings or the moderation queue (part A2), and
+ * the community's other pages (events, members, messages).
  */
 export type CommunityView =
   | { view: "home" }
@@ -368,6 +371,8 @@ export type CommunityView =
   | { view: "event"; event: string }
   | { view: "members" }
   | { view: "leaderboard" }
+  | { view: "messages" }
+  | { view: "conversation"; conversation: string }
   | { view: "space"; space: string }
   | { view: "post"; space: string; post: string };
 export const communityViewSchema = z.union([
@@ -380,6 +385,9 @@ export const communityViewSchema = z.union([
   // The member directory and the leaderboard with its levels (part C).
   z.object({ view: z.literal("members") }),
   z.object({ view: z.literal("leaderboard") }),
+  // Direct messages (PRD 118, part A): the inbox, and one conversation.
+  z.object({ view: z.literal("messages") }),
+  z.object({ view: z.literal("conversation"), conversation: z.string() }),
   z.object({ view: z.literal("space"), space: z.string() }),
   z.object({ view: z.literal("post"), space: z.string(), post: z.string() }),
 ]);
@@ -391,6 +399,7 @@ const pageViews = [
   "events",
   "members",
   "leaderboard",
+  "messages",
 ] as const satisfies readonly (typeof reservedSpaceSlugs)[number][];
 type PageView = (typeof pageViews)[number];
 const isPageView = (slug: string): slug is PageView =>
@@ -414,10 +423,10 @@ export function communityAddress(
   if (post === undefined)
     return isPageView(space) ? { view: space } : { view: "space", space };
   if (!new RegExp(`^${uuid}$`).test(post)) return null;
-  // `events` is a reserved slug, so no space sits at that address.
-  return space === "events"
-    ? { view: "event", event: post }
-    : { view: "post", space, post };
+  // `events` and `messages` are reserved slugs: no space sits there.
+  if (space === "events") return { view: "event", event: post };
+  if (space === "messages") return { view: "conversation", conversation: post };
+  return { view: "post", space, post };
 }
 
 export const communityHref = {
@@ -428,6 +437,8 @@ export const communityHref = {
   event: (base: string, id: string) => `${base}/events/${id}`,
   members: (base: string) => `${base}/members`,
   leaderboard: (base: string) => `${base}/leaderboard`,
+  messages: (base: string) => `${base}/messages`,
+  conversation: (base: string, id: string) => `${base}/messages/${id}`,
   space: (base: string, space: string) => `${base}/${space}`,
   post: (base: string, space: string, post: string, reply?: string) =>
     `${base}/${space}/${post}${reply ? `#reply-${reply}` : ""}`,
@@ -1028,6 +1039,8 @@ export const communityNotificationCountSchema = z.object({
   active: z.boolean(),
   /** The community's address, when active (the phone tab bar's, part D). */
   path: z.string().optional(),
+  /** Unread direct messages (PRD 118, part A). */
+  messages: z.number().int().default(0),
 });
 
 export const communityNotificationsReadSchema = z.strictObject({
@@ -1271,6 +1284,12 @@ export const communityEmailSettingsSchema = z.strictObject({
   replyEmails: z.boolean(),
   /** Reminders and changes for events they're going to (part B). */
   eventEmails: z.boolean(),
+  /**
+   * Unread direct messages, batched into one email after a while (PRD 118,
+   * part A). No default here: a save of other settings, parsed with
+   * `.partial()`, would take it and turn these back on.
+   */
+  messageEmails: z.boolean(),
 });
 export type CommunityEmailSettings = z.infer<
   typeof communityEmailSettingsSchema
@@ -1280,6 +1299,7 @@ export const defaultCommunityEmailSettings: CommunityEmailSettings = {
   mentionEmails: true,
   replyEmails: true,
   eventEmails: true,
+  messageEmails: true,
 };
 
 export const communitySpacePreferenceSchema = communitySpaceRefSchema.extend({
@@ -1337,6 +1357,8 @@ export const communityEmailTopicOff = {
   events: { eventEmails: false },
   // Comments on lessons and posts (PRD 101, part B), set on their own.
   comments: { commentEmails: false },
+  // Unread direct messages (PRD 118, part A).
+  messages: { messageEmails: false },
 } as const;
 export const communityEmailTopicSchema = z
   .string()
@@ -1357,6 +1379,7 @@ export function communityEmailTopicSentence(
   if (topic === "comments")
     return "emails about comments on your lessons and posts";
   if (topic === "events") return "event reminders and changes";
+  if (topic === "messages") return "emails about unread messages";
   return spaceName
     ? `emails about new posts in ${spaceName}`
     : "emails about new posts in that space";

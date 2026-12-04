@@ -2,6 +2,28 @@
 
 ## 2026-12-04
 
+### Members message each other, live, with an inbox (PRD 118, part A) · New
+- **Message** on a member's card in the directory and on their profile opens a private
+  conversation. Replies arrive while it's open, without a reload, over your own server (no chat
+  service to pay for).
+- **An inbox** at `/community/messages`, newest first with unread counts, linked from the
+  community's toolbar, the Notifications page and the bell. Unread messages count in the bell and
+  the phone tab bar, are pushed to members' devices, and anything left unread for 15 minutes
+  comes in one email that says who wrote, never what.
+- **Who can message me** (everyone in the community, people I've messaged, or nobody) and
+  **Block** on the Notifications page. A blocked person isn't told.
+- **Reports**: a reported message goes to the moderation queue with the messages around it, for
+  admins and moderators of every space, who can remove it, mute the sender or ban them. Nobody
+  else on your team reads members' messages, and the demo login sees counts only.
+- Agents can read the signed-in member's own messages (`my_messages`, `read_my_conversation`).
+  An admin acting as a member can't read their messages, here or anywhere else.
+- If your community already had a space at `/community/messages`, it moves to
+  `/community/messages-space`: the inbox lives there now.
+- Fixed: on a phone, the site's header stayed hidden after a link from far down one page to a
+  page too short to scroll, so there was no way to bring it back. A new page shows it again.
+- Try it: open `/community/members` as two members in two browsers and message one from the
+  other.
+
 ### Podcasts, with a private feed for each paying member (PRD 122, part A) · New
 - **Give a post audio and it's a podcast episode.** Upload an MP3 or M4A to the media library,
   choose it in the post's **Podcast episode** field, and add its episode and season numbers,

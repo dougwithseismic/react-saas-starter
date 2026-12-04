@@ -152,6 +152,7 @@ import { createPages } from "./modules/pages/service.js";
 import { createReaders } from "./modules/paywalls/readers.js";
 import { socialProofRoutes } from "./modules/proof/routes.js";
 import { createSocialProof } from "./modules/proof/service.js";
+import type { Realtime } from "./modules/realtime/hub.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { appIconOf, siteColor, webManifest } from "./modules/seo/manifest.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
@@ -278,6 +279,10 @@ export function createApp(
   // from Meta daily; without one, the app makes its own from the
   // environment, which nothing ticks.
   ads: Ads = adsFromEnv(db, env, logger),
+  // The real-time channel (PRD 118, part A). The server's is closed at
+  // shutdown, which ends its streams; without one, the routes make their
+  // own.
+  givenRealtime?: Realtime,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -790,6 +795,7 @@ export function createApp(
       mcpAnalytics: givenMcpAnalytics,
       status,
       dataExports: givenDataExports,
+      realtime: givenRealtime,
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),

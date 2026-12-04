@@ -1,0 +1,538 @@
+/*
+ * Direct messages (PRD 118, part A), at the community's `/messages`: the
+ * inbox, newest first with unread counts, and a conversation with one other
+ * member. Only the two of them read it; moderators see a message, with the
+ * few around it, only when one of them reports it. Each person can remove
+ * what they sent and block the other, who isn't told. New messages arrive
+ * over the real-time channel (live.tsx); an open conversation is marked
+ * read as they come in. A read-only account sees counts, not words.
+ */
+import {
+  type CommunityReportInput,
+  communityHref,
+  type DirectConversation,
+  type DirectMessage,
+  type DirectPerson,
+  directMessageLimits,
+} from "@repo/contracts";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ApiError } from "../../lib/auth-client";
+import { SiteLink } from "../site/kit/editable";
+import { AuthorName, Avatar, ConfirmButton, When } from "./body";
+import { useViewer } from "./message-button";
+import {
+  blockMember,
+  type ConversationPages,
+  conversationKey,
+  conversationOptions,
+  inboxOptions,
+  messageSettingsOptions,
+  readConversation,
+  refreshInbox,
+  removeMessage,
+  reportMessage,
+  sendMessage,
+  unblockMember,
+  withMessage,
+  withRemoved,
+} from "./message-queries";
+import { ReportButton } from "./moderation";
+import { problemOf } from "./queries";
+
+function Crumbs({ base, name }: { base: string; name?: string }) {
+  return (
+    <nav className="cm-crumbs" aria-label="Breadcrumb">
+      <SiteLink href={communityHref.home(base)}>Community</SiteLink>
+      <span aria-hidden="true">/</span>
+      {name ? (
+        <>
+          <SiteLink href={communityHref.messages(base)}>Messages</SiteLink>
+          <span aria-hidden="true">/</span>
+          <span>{name}</span>
+        </>
+      ) : (
+        <span>Messages</span>
+      )}
+    </nav>
+  );
+}
+
+/* The inbox ------------------------------------------------------------- */
+
+function lastLine(last: DirectMessage | null, me: string | null) {
+  if (!last) return "No messages yet";
+  if (last.removed) return "Message removed";
+  return last.senderId === me ? `You: ${last.body}` : last.body;
+}
+
+export function InboxView({ base }: { base: string }) {
+  const viewer = useViewer();
+  const inbox = useQuery(inboxOptions);
+  if (inbox.isPending)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+          <span className="cm-sr">Loading your messages</span>
+        </div>
+      </div>
+    );
+  if (inbox.isError)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        <div className="cm-empty" role="alert">
+          <p>{problemOf(inbox.error)}</p>
+        </div>
+      </div>
+    );
+  const { conversations, readOnly } = inbox.data;
+  return (
+    <div className="cm-thread">
+      <Crumbs base={base} />
+      <header className="cm-space-head">
+        <h1 className="cm-space-title">Messages</h1>
+        <p className="cm-muted cm-small">
+          Conversations with other members. Only the two of you read them;
+          moderators see a message only if one of you reports it. Who can
+          message you is in{" "}
+          <SiteLink
+            href={communityHref.settings(base)}
+            className="cm-text-link"
+          >
+            your settings
+          </SiteLink>
+          .
+        </p>
+      </header>
+      {readOnly && (
+        <p className="cm-note">
+          This account sees how many messages there are, not what they say, and
+          can't send any.
+        </p>
+      )}
+      {conversations.length === 0 ? (
+        <div className="cm-empty">
+          <p>
+            No messages yet. Start one from a member's card in Members, or from
+            their profile.
+          </p>
+          <SiteLink
+            href={communityHref.members(base)}
+            className="cm-link-button"
+          >
+            Find members
+          </SiteLink>
+        </div>
+      ) : (
+        <ul className="cm-list cm-inbox">
+          {conversations.map((each) => (
+            <li key={each.id}>
+              <SiteLink
+                href={communityHref.conversation(base, each.id)}
+                className="cm-card cm-inbox-item"
+                data-unread={each.unread > 0 || undefined}
+              >
+                <Avatar author={each.other} size={40} />
+                <span className="cm-inbox-text">
+                  <span className="cm-strong">{each.other.name}</span>
+                  <span className="cm-inbox-last">
+                    {lastLine(each.last, viewer.id)}
+                  </span>
+                </span>
+                <span className="cm-inbox-side">
+                  {each.lastMessageAt && <When at={each.lastMessageAt} />}
+                  {each.unread > 0 && (
+                    <span className="cm-count">
+                      {each.unread}
+                      <span className="cm-sr"> unread</span>
+                    </span>
+                  )}
+                </span>
+              </SiteLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* A conversation -------------------------------------------------------- */
+
+function BlockButton({
+  conversationId,
+  other,
+  blocked,
+}: {
+  conversationId: string;
+  other: DirectPerson;
+  blocked: boolean;
+}) {
+  const client = useQueryClient();
+  const change = useMutation({
+    mutationFn: () =>
+      blocked ? unblockMember(other.id) : blockMember(other.id),
+    onSuccess: () => {
+      void client.invalidateQueries({
+        queryKey: conversationKey(conversationId),
+      });
+      void client.invalidateQueries({
+        queryKey: messageSettingsOptions.queryKey,
+      });
+      refreshInbox(client);
+    },
+  });
+  return (
+    <>
+      {blocked ? (
+        <button
+          type="button"
+          className="cm-action"
+          disabled={change.isPending}
+          onClick={() => change.mutate()}
+        >
+          Unblock
+        </button>
+      ) : (
+        <ConfirmButton
+          label="Block"
+          question={`Block ${other.name}? Their messages stop reaching you, and they aren't told.`}
+          disabled={change.isPending}
+          onConfirm={() => change.mutate()}
+        />
+      )}
+      {change.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(change.error)}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Bubble({
+  message,
+  mine,
+  conversation,
+}: {
+  message: DirectMessage;
+  mine: boolean;
+  conversation: DirectConversation;
+}) {
+  const client = useQueryClient();
+  const takeDown = useMutation({
+    mutationFn: () => removeMessage(conversation.id, message.id),
+    onSuccess: () => {
+      client.setQueryData<ConversationPages>(
+        conversationKey(conversation.id),
+        (pages) => withRemoved(pages, message.id),
+      );
+      refreshInbox(client);
+    },
+  });
+  return (
+    <li
+      className="cm-bubble"
+      data-mine={mine || undefined}
+      data-removed={message.removed || undefined}
+    >
+      <p className="cm-bubble-body">
+        {message.removed ? (
+          <span className="cm-muted">Message removed</span>
+        ) : (
+          message.body
+        )}
+      </p>
+      <span className="cm-bubble-meta">
+        <span className="cm-sr">
+          {mine ? "You, " : `${conversation.other.name}, `}
+        </span>
+        <When at={message.createdAt} />
+        {message.removed || conversation.readOnly ? null : mine ? (
+          <ConfirmButton
+            label="Remove"
+            question="Remove it for both of you?"
+            disabled={takeDown.isPending}
+            onConfirm={() => takeDown.mutate()}
+          />
+        ) : (
+          <ReportButton
+            send={(input: CommunityReportInput) =>
+              reportMessage(conversation.id, message.id, input)
+            }
+            told="The community's moderators see this message and the few around it, nothing else you've written."
+          />
+        )}
+      </span>
+      {takeDown.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(takeDown.error)}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function MessageBox({ conversation }: { conversation: DirectConversation }) {
+  const id = useId();
+  const client = useQueryClient();
+  const [text, setText] = useState("");
+  const send = useMutation({
+    mutationFn: (body: string) => sendMessage(conversation.id, body),
+    onSuccess: (message) => {
+      setText("");
+      client.setQueryData<ConversationPages>(
+        conversationKey(conversation.id),
+        (pages) => withMessage(pages, message),
+      );
+      refreshInbox(client);
+    },
+  });
+  if (!conversation.canSend)
+    return (
+      <p className="cm-note" role="status">
+        {conversation.cannotSend ?? "You can't send messages here."}
+      </p>
+    );
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const body = text.trim();
+    if (body && !send.isPending) send.mutate(body);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter sends; Shift+Enter starts a new line.
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    event.preventDefault();
+    submit();
+  };
+  return (
+    <form className="cm-message-box" onSubmit={submit}>
+      <label htmlFor={id} className="cm-sr">
+        Message {conversation.other.name}
+      </label>
+      <textarea
+        id={id}
+        className="cm-input cm-textarea"
+        rows={2}
+        value={text}
+        maxLength={directMessageLimits.body}
+        placeholder={`Message ${conversation.other.name}`}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <button
+        type="submit"
+        className="site-btn"
+        data-variant="dark"
+        disabled={send.isPending || !text.trim()}
+      >
+        {send.isPending ? "Sending…" : "Send"}
+      </button>
+      {send.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(send.error)}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/**
+ * Marks the conversation read when the other person's latest message is
+ * one it hasn't marked yet, while the tab is in view.
+ */
+function useMarkRead(
+  conversation: DirectConversation | undefined,
+  latest?: DirectMessage,
+) {
+  const client = useQueryClient();
+  const marked = useRef<string | null>(null);
+  const read = useMutation({
+    mutationFn: (id: string) => readConversation(id),
+    onSuccess: () => refreshInbox(client),
+  });
+  const { mutate } = read;
+  const id = conversation?.id;
+  const skip = !conversation || conversation.readOnly;
+  const latestId = latest?.id ?? null;
+  useEffect(() => {
+    if (skip || !id || !latestId) return;
+    const check = () => {
+      if (document.visibilityState !== "visible" || marked.current === latestId)
+        return;
+      marked.current = latestId;
+      mutate(id);
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [id, latestId, skip, mutate]);
+}
+
+export function ConversationView({
+  base,
+  conversationId,
+}: {
+  base: string;
+  conversationId: string;
+}) {
+  const viewer = useViewer();
+  const pages = useInfiniteQuery(conversationOptions(conversationId));
+  const list = useRef<HTMLOListElement>(null);
+  // Kept at the newest message unless the member has scrolled up to read.
+  const stick = useRef(true);
+  // Where the list was before older messages loaded above it.
+  const anchor = useRef<{ height: number; top: number } | null>(null);
+  const first = pages.data?.pages[0];
+  const messages = pages.data
+    ? [...pages.data.pages].reverse().flatMap((page) => page.messages)
+    : [];
+  const fromOther = messages.filter(
+    (message) => message.senderId !== viewer.id && !message.removed,
+  );
+  useMarkRead(first, fromOther.at(-1));
+  const newest = messages.at(-1)?.id;
+  const loaded = pages.data?.pages.length ?? 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message or page
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    if (anchor.current) {
+      element.scrollTop =
+        element.scrollHeight - anchor.current.height + anchor.current.top;
+      anchor.current = null;
+    } else if (stick.current) element.scrollTop = element.scrollHeight;
+  }, [newest, loaded]);
+  if (pages.isPending)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} name="…" />
+        <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+          <span className="cm-sr">Loading the conversation</span>
+        </div>
+      </div>
+    );
+  if (pages.isError || !first)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        <div className="cm-empty" role="alert">
+          <p>
+            {pages.error instanceof ApiError && pages.error.status === 404
+              ? "This conversation isn't here."
+              : problemOf(pages.error)}
+          </p>
+          <SiteLink
+            href={communityHref.messages(base)}
+            className="cm-link-button"
+          >
+            Back to your messages
+          </SiteLink>
+        </div>
+      </div>
+    );
+  const conversation = first;
+  const { other } = conversation;
+  return (
+    <div className="cm-thread cm-conversation">
+      <Crumbs base={base} name={other.name} />
+      <header className="cm-chat-head">
+        <Avatar author={other} size={44} />
+        <h1 className="cm-space-title">
+          <AuthorName author={other} />
+        </h1>
+        {!conversation.readOnly && (
+          <span className="cm-actions-row cm-chat-tools">
+            <BlockButton
+              conversationId={conversation.id}
+              other={other}
+              blocked={conversation.blocked}
+            />
+          </span>
+        )}
+      </header>
+      {conversation.readOnly && (
+        <p className="cm-note">
+          This account sees that messages are here, not what they say.
+        </p>
+      )}
+      {conversation.blocked && (
+        <p className="cm-note">
+          You blocked {other.name}. Their new messages don't reach you; unblock
+          them to see what they send from now on.
+        </p>
+      )}
+      <section className="cm-chat" aria-label={`Messages with ${other.name}`}>
+        {pages.hasNextPage && (
+          <button
+            type="button"
+            className="cm-action cm-chat-older"
+            disabled={pages.isFetchingNextPage}
+            onClick={() => {
+              const element = list.current;
+              if (element)
+                anchor.current = {
+                  height: element.scrollHeight,
+                  top: element.scrollTop,
+                };
+              void pages.fetchNextPage();
+            }}
+          >
+            {pages.isFetchingNextPage ? "Loading…" : "Load older messages"}
+          </button>
+        )}
+        {messages.length === 0 ? (
+          <p className="cm-muted cm-small cm-chat-empty">
+            No messages yet. Say hello.
+          </p>
+        ) : (
+          <ol
+            ref={list}
+            className="cm-chat-list"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus for the keyboard
+            tabIndex={0}
+            aria-label="Messages, oldest first"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              stick.current =
+                element.scrollHeight -
+                  element.scrollTop -
+                  element.clientHeight <
+                80;
+            }}
+          >
+            {messages.map((message) => (
+              <Bubble
+                key={message.id}
+                message={message}
+                mine={message.senderId === viewer.id}
+                conversation={conversation}
+              />
+            ))}
+          </ol>
+        )}
+      </section>
+      <MessageBox conversation={conversation} />
+    </div>
+  );
+}

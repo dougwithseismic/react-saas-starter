@@ -67,8 +67,6 @@ export const featureWorkshopSkip: readonly string[] = [
 
 /** Components over the threshold without a workshop, by `<path>#<name>`, and why. */
 export const featureWorkshopsLeftOut: Record<string, string> = {
-  "community/body#AuthorName":
-    "A member's name as a SiteLink to their page, which asks the page editor whether it's editing, so it needs the editor's context, like the site's blocks. Its look is the community's text style; the feed, threads and queue draw it.",
   "answers/site-frame#AnswersFrame":
     "A public page's chrome: it reads the published site from the server and sets the document's language.",
   "glossary/links#GlossaryTerms":

@@ -327,6 +327,11 @@ export const communityMemberSettings = pgTable("community_member_settings", {
   // secret in their calendar feed's address (made when first asked for).
   eventEmails: boolean("event_emails").notNull().default(true),
   calendarToken: text("calendar_token").unique(),
+  // PRD 118, part A: who can message them (everyone in the community,
+  // people they've messaged, or nobody), and whether unread messages are
+  // emailed, batched, after a while.
+  whoCanMessage: text("who_can_message").notNull().default("everyone"),
+  messageEmails: boolean("message_emails").notNull().default(true),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 

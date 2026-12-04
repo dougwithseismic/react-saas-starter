@@ -110,6 +110,7 @@ class FakeCommunity {
       mentionEmails: true,
       replyEmails: true,
       eventEmails: true,
+      messageEmails: true,
     },
     spaces: [{ ...general, app: "mentions", email: "mentions" }],
     sending: false,
@@ -934,7 +935,7 @@ test("a member reports a post, a moderator leaves it up and mutes its author, an
   await card.getByRole("button", { name: "Leave it up" }).click();
   await expect(
     page.getByText(
-      "Nothing waiting. Reports, held posts and requests to join show up here.",
+      "Nothing waiting. Reports, held posts, requests to join and reported messages show up here.",
     ),
   ).toBeVisible();
   expect(fake.resolutions).toEqual([{ postId: laptop.id, action: "dismiss" }]);
