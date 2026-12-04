@@ -68,6 +68,12 @@ const words: Record<
     use: "Use document",
     empty: "Drop a PDF here or upload one.",
   },
+  audio: {
+    one: "an audio file",
+    many: "audio files",
+    use: "Use audio",
+    empty: "Drop an MP3 or M4A here or upload one.",
+  },
   other: { one: "a file", many: "files", use: "Use file", empty: "" },
 };
 

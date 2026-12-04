@@ -16,7 +16,11 @@ import {
   type DnsCheck,
   dnsBlock,
   dnsCheckSchema,
+  type Episode,
+  episodeAudioPath,
+  episodeSchema,
   hasPaidPart,
+  isPodcastAudio,
   type LockCheck,
   type NewsletterPreferences,
   type NewsletterSettings,
@@ -24,6 +28,7 @@ import {
   newsletterPageSlugList,
   newsletterPageSlugs,
   newsletterSettingsSchema,
+  type PodcastAudioMime,
   type PostAccess,
   type PostCard,
   type PostCover,
@@ -32,6 +37,8 @@ import {
   type PostStatus,
   type PostUpdate,
   type PublicPost,
+  paidEpisode,
+  podcastAudio,
   postAccessSchema,
   postCoverSchema,
   type postCreateSchema,
@@ -83,6 +90,7 @@ const {
   topics,
   subscribers,
   pages,
+  mediaAssets,
 } = schema;
 // A search term matched anywhere in a column, with LIKE wildcards escaped.
 const contains = (term: string) =>
@@ -107,7 +115,7 @@ const slugTaken = (error: unknown) => {
     found.constraint === "newsletter_posts_slug_unique"
   );
 };
-const refused = (message: string, code = "INVALID") =>
+export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
 /** The post as it went out, which a send renders from. */
@@ -126,6 +134,8 @@ export type SendContent = {
   webPath: string | null;
   /** A subject line test's second subject (part B). */
   subjectB?: string;
+  /** Its podcast episode (PRD 122): the email links to the player. */
+  episode?: { duration: number; paid: boolean } | null;
 };
 
 /**
@@ -224,6 +234,34 @@ const subjectTestOf = (value: unknown): SubjectTest | null => {
   const parsed = subjectTestSchema.nullable().safeParse(value);
   return parsed.success ? parsed.data : null;
 };
+/** A post's podcast episode (PRD 122), or null when it isn't one. */
+export const episodeOf = (row: Pick<PostRow, "episode">): Episode | null => {
+  const parsed = episodeSchema.safeParse(row.episode);
+  return parsed.success ? parsed.data : null;
+};
+const episodeCard = (row: PostRow) => {
+  const episode = episodeOf(row);
+  return episode ? { episodeSeconds: episode.duration } : {};
+};
+/** Audio files' types and sizes, by id (PRD 122): an episode's enclosure. */
+export async function audioFiles(db: Db, ids: string[]) {
+  const found = new Map<string, { mime: PodcastAudioMime; bytes: number }>();
+  const unique = [...new Set(ids)];
+  if (!unique.length) return found;
+  const rows = await db
+    .select({
+      id: mediaAssets.id,
+      kind: mediaAssets.kind,
+      mime: mediaAssets.mime,
+      bytes: mediaAssets.bytes,
+    })
+    .from(mediaAssets)
+    .where(inArray(mediaAssets.id, unique));
+  for (const row of rows)
+    if (row.kind === "audio" && isPodcastAudio(row.mime))
+      found.set(row.id, { mime: row.mime, bytes: row.bytes });
+  return found;
+}
 
 /** Send summaries by send id. */
 export async function summariesOf(
@@ -358,6 +396,7 @@ export function createNewsletterPosts(
       createdAt: found.createdAt.toISOString(),
       updatedAt: found.updatedAt.toISOString(),
       comments: found.comments,
+      episode: episodeOf(found),
       agentDrafted: !!found.agentDraftedAt,
       scheduleRequest: found.scheduleRequestedAt
         ? { at: found.scheduleRequestedAt.toISOString() }
@@ -413,6 +452,7 @@ export function createNewsletterPosts(
   /** The post's content as a send keeps it. */
   async function contentOf(found: PostRow, tx: Db = db): Promise<SendContent> {
     const names = (await authorsOf(tx, [found.id])).get(found.id) ?? [];
+    const episode = episodeOf(found);
     return {
       slug: found.slug,
       subject: found.subject.trim() || found.title,
@@ -426,6 +466,9 @@ export function createNewsletterPosts(
       authors: names.map((author) => author.name),
       webPath: showsOnWeb(found.delivery as PostDelivery)
         ? postPath(found.slug)
+        : null,
+      episode: episode
+        ? { duration: episode.duration, paid: paidEpisode(found) }
         : null,
       ...(found.subjectTest && found.subjectB.trim()
         ? { subjectB: found.subjectB.trim() }
@@ -664,6 +707,14 @@ export function createNewsletterPosts(
             "A published post keeps its address, so links to it keep working.",
           );
         const { baseUpdatedAt: _base, authorIds, topicIds, ...fields } = input;
+        // An episode's audio is a library audio file (PRD 122).
+        if (
+          fields.episode &&
+          !(await audioFiles(tx, [fields.episode.audioId])).size
+        )
+          throw refused(
+            "That audio file isn't in the library any more. Choose another.",
+          );
         const at = now();
         try {
           await tx
@@ -729,6 +780,7 @@ export function createNewsletterPosts(
             sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
               ? subjectTestOf(found.subjectTest)
               : null,
+          episode: episodeOf(found),
         });
         if (issue) throw refused(issue);
         const emails =
@@ -962,11 +1014,40 @@ export function createNewsletterPosts(
       const access = hasPaidPart(found) ? accessOf(found) : null;
       const check = access ? await lock(access) : null;
       const open = !check || check.open;
+      const episode = episodeOf(found);
+      const audio = episode
+        ? (await audioFiles(db, [episode.audioId])).get(episode.audioId)
+        : undefined;
+      const paid = paidEpisode(found);
       const post: PublicPost = {
         ...(card as PostCard),
         id: found.id,
         body: found.body,
         paidBody: access ? (open ? found.paidBody : null) : null,
+        // The player's audio for this reader (PRD 122): an admin's preview
+        // of a post that isn't out plays the library's original.
+        episode: episode
+          ? {
+              duration: episode.duration,
+              number: episode.number,
+              season: episode.season,
+              type: episode.type,
+              explicit: episode.explicit,
+              paid,
+              audio:
+                audio && (open || !paid)
+                  ? {
+                      mime: audio.mime,
+                      src: visible
+                        ? episodeAudioPath(
+                            found.id,
+                            podcastAudio[audio.mime].extension,
+                          )
+                        : `/api/admin/media/${episode.audioId}/original`,
+                    }
+                  : null,
+            }
+          : null,
         sealed:
           access && !open
             ? { rule: access.rule, paywall: check?.paywall?.id ?? "" }
@@ -1003,7 +1084,11 @@ export function createNewsletterPosts(
     /** Whether the post at this slug has a part only some readers get. */
     async sealedAt(slug: string) {
       const [found] = await db
-        .select({ access: posts.access, paidBody: posts.paidBody })
+        .select({
+          access: posts.access,
+          paidBody: posts.paidBody,
+          episode: posts.episode,
+        })
         .from(posts)
         .where(and(eq(posts.slug, slug), eq(posts.status, "published")));
       return !!found && hasPaidPart(found);
@@ -1111,6 +1196,7 @@ export function createNewsletterPosts(
       topicsOf(db, ids),
     ]);
     return rows.map((post) => ({
+      ...episodeCard(post),
       slug: post.slug,
       title: post.title,
       subtitle: post.subtitle,

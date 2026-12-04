@@ -86,6 +86,17 @@ test("files are recognised by their bytes, not their names", () => {
     [text("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"), "text/vtt"],
     [text("\uFEFFWEBVTT - Captions\r\n\r\n"), "text/vtt"],
     [text("WEBVTT"), "text/vtt"],
+    // Podcast audio (PRD 122).
+    [ascii("ID3\x04\0\0"), "audio/mpeg"],
+    [bytes(0xff, 0xfb, 0x90, 0x64, 0, 0), "audio/mpeg"],
+    [bytes(0xff, 0xf3, 0x84, 0xc4, 0, 0), "audio/mpeg"],
+    [ftyp("M4A ", "M4A ", "mp42", "isom"), "audio/mp4"],
+    [ftyp("M4B "), "audio/mp4"],
+    [ftyp("mp42", "M4A ", "isom"), "audio/mp4"],
+    // An iPhone or QuickTime .m4v lists M4A too, but is video.
+    [ftyp("M4V ", "M4V ", "M4A ", "mp42", "isom"), "video/mp4"],
+    [ftyp("M4VH", "M4A ", "mp42"), "video/mp4"],
+    [ftyp("M4VP", "M4A ", "mp42"), "video/mp4"],
   ];
   for (const [input, mime] of cases) {
     const result = sniff(input);
@@ -100,13 +111,15 @@ test("files are recognised by their bytes, not their names", () => {
   );
   assert.equal((sniff(text("%PDF-1.4")) as { kind: string }).kind, "document");
   assert.equal((sniff(text("WEBVTT\n")) as { kind: string }).kind, "captions");
+  assert.equal((sniff(ascii("ID3\x04")) as { kind: string }).kind, "audio");
+  assert.equal((sniff(ftyp("M4A ")) as { kind: string }).kind, "audio");
 });
 
 test("files the library doesn't take are refused, named, with what to do", () => {
   const refused: [Uint8Array, RegExp][] = [
     [ftyp("heic", "mif1"), /HEIC.*export it as JPEG/i],
     [ftyp("qt  "), /QuickTime.*MP4/],
-    [ftyp("M4A "), /audio/],
+    [ftyp("M4P "), /protected.*MP3 or M4A/],
     [
       bytes(0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x82, 0x88, ...text("matroska")),
       /MKV.*MP4 or WebM/,
@@ -115,8 +128,10 @@ test("files the library doesn't take are refused, named, with what to do", () =>
     [ascii("BM6\0\0\0"), /BMP/],
     [bytes(0x50, 0x4b, 0x03, 0x04, 0, 0), /ZIP.*PDF/],
     [ascii("MZ\x90\0"), /program/],
-    [ascii("ID3\x04"), /MP3/],
-    [ascii("RIFF\0\0\0\0WAVEfmt "), /WAV/],
+    [ascii("RIFF\0\0\0\0WAVEfmt "), /WAV.*MP3 or M4A/],
+    [ascii("OggS\0\x02"), /Ogg.*MP3 or M4A/],
+    [ascii("fLaC\0\0"), /FLAC/],
+    [bytes(0xff, 0xf1, 0x50, 0x80, 0, 0), /raw AAC.*MP3 or M4A/],
     [text("<!DOCTYPE html><html><body>hi</body></html>"), /HTML/],
     [text("just some notes in a text file"), /doesn't recognise/],
     // A PDF signature anywhere but the start doesn't make a PDF.

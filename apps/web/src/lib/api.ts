@@ -96,3 +96,10 @@ export function remove<T extends z.ZodType>(
 export function remove(path: string, schema: z.ZodType = z.null()) {
   return request(path, schema, { method: "DELETE" });
 }
+
+/** A request's error as one sentence for the screen. */
+export function problemOf(error: unknown) {
+  return error instanceof Error && error.message
+    ? error.message
+    : "That didn't work. Check your connection and try again.";
+}

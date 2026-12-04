@@ -4,9 +4,9 @@
  * email form, so a signup is confirmed from an email like every other), and
  * the notes the editor shows where a visitor would see something else.
  */
-import { authorPath, type PostCard } from "@repo/contracts";
+import { authorPath, episodeLength, type PostCard } from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
+import { Podcast, TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { formatDay } from "../../answers/format";
 import { EmailForm } from "../../audience/email-form";
@@ -58,24 +58,38 @@ function Avatar({ author }: { author: PostCard["authors"][number] }) {
 }
 
 /** "A, B and C", each part drawn by `draw`. */
-export function joined<T>(items: readonly T[], draw: (item: T) => ReactNode) {
+export function joined<T>(
+  items: readonly T[],
+  draw: (item: T) => ReactNode,
+  last = " and ",
+) {
   return items.map((item, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, in order
     <Fragment key={index}>
-      {index > 0 && (index === items.length - 1 ? " and " : ", ")}
+      {index > 0 && (index === items.length - 1 ? last : ", ")}
       {draw(item)}
     </Fragment>
   ));
 }
 
-/** The date and reading time: "24 Nov 2026 · 4 min read". */
+/**
+ * The date and reading time: "24 Nov 2026 · 4 min read", or an episode's
+ * length (PRD 122): "24 Nov 2026 · Episode, 45 min".
+ */
 export function PostWhen({ post }: { post: PostCard }) {
   return (
     <>
       <time dateTime={post.publishedAt}>{formatDay(post.publishedAt)}</time>
       <span aria-hidden="true"> · </span>
       <span className="nl-sr">, </span>
-      {post.readingMinutes} min read
+      {post.episodeSeconds ? (
+        <span className="nl-ep-badge">
+          <Podcast size={14} aria-hidden="true" />
+          Episode, {episodeLength(post.episodeSeconds)}
+        </span>
+      ) : (
+        `${post.readingMinutes} min read`
+      )}
     </>
   );
 }

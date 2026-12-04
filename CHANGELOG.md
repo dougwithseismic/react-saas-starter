@@ -2,6 +2,26 @@
 
 ## 2026-12-04
 
+### Podcasts, with a private feed for each paying member (PRD 122, part A) · New
+- **Give a post audio and it's a podcast episode.** Upload an MP3 or M4A to the media library,
+  choose it in the post's **Podcast episode** field, and add its episode and season numbers,
+  its type and whether it's explicit. It keeps everything a post has: its page, the archive,
+  the paywall and the email.
+- **A player on the episode's page**, with back 15 seconds, on 30 seconds and speed. The
+  archive shows the episode's length, and the email has a **Listen to the episode** button.
+- **A public feed for Apple Podcasts and Spotify** at `/newsletter/podcast.xml`, with the tags
+  Apple asks for. **Admin → Newsletter → Podcast** describes the show (artwork, category,
+  owner), lists what Apple and Spotify still need, and says when it's ready to submit.
+- **Members-only episodes.** Tick **Members only** and the post's lock decides who hears it.
+  Everyone else sees the player locked, with the paywall below, and the audio never has a
+  public address.
+- **A private feed for each paying member.** **Listen in your podcast app** gives a signed-in
+  member their own feed address, with the members' episodes their plan opens. It's checked on
+  every fetch, so a cancelled plan stops getting them, and **Make a new address** replaces one
+  that's been shared.
+- Try it: upload an MP3 in Admin → Media, give a post that audio, publish it, then open
+  Admin → Newsletter → Podcast.
+
 ### The docs cover more, and an agent can keep them up to date (PRD 117, part B) · New
 - **What's in the starter** lists every part of the product, grouped as on `/features`: building
   your site, growth, selling, teaching and community, and running it, with a link to each doc.

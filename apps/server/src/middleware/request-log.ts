@@ -7,9 +7,13 @@ import type { Logger } from "../lib/logger.js";
 // (/api/preview/<token>) are logged without it, as are a compare share
 // link's (PRD 110, part B: /preview/compare/<token>). So is a product
 // feed's (PRD 103): /feeds/<id>/<token>.xml is logged as
-// /feeds/<id>/:token.xml.
+// /feeds/<id>/:token.xml. And a member's private podcast feed (PRD 122):
+// /newsletter/podcast/<token>.xml and its audio, /newsletter/podcast/
+// <token>/<file>.
 const previewToken = /^(\/api)?\/preview\/(compare\/)?[^/]+/;
 const feedToken = /^\/feeds\/([^/]+)\/[^/]*?(\.(xml|csv|tsv))?$/;
+const podcastToken =
+  /^\/newsletter\/podcast\/(?!audio\/|artwork\/)[^/]+?(\.xml)?(?=\/|$)/;
 
 /** The path as it's logged: a preview link's or a feed's token left out. */
 export const loggedPath = (path: string) =>
@@ -21,6 +25,10 @@ export const loggedPath = (path: string) =>
     .replace(
       feedToken,
       (_, id: string, extension = "") => `/feeds/${id}/:token${extension}`,
+    )
+    .replace(
+      podcastToken,
+      (_, extension = "") => `/newsletter/podcast/:token${extension}`,
     );
 
 export function requestLog(logger: Logger) {

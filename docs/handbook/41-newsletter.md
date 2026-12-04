@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first, and paying subscribers keep their Stripe subscriptions at their price.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first, and paying subscribers keep their Stripe subscriptions at their price. A post with audio is a podcast episode: a player on its page, a public feed for Apple Podcasts and Spotify, and a private feed for each paying member.
 area: Product
 order: 41
 ---
@@ -12,7 +12,9 @@ A of PRD 100 is writing, publishing and sending. Part B grows it: welcome emails
 milestone rewards, subject line tests, revenue per post in Analytics and a "Sent by a friend"
 overlay starter. Part C1 imports posts and subscribers from Substack, beehiiv, Ghost and Kit.
 Part C2 adds posts translated into the site's other languages and recommendations of other
-newsletters. Part C3 moves imported paid subscribers' Stripe subscriptions to them here.
+newsletters. Part C3 moves imported paid subscribers' Stripe subscriptions to them here. PRD 122 part A makes
+a post with audio a podcast episode, with a public feed and a private feed for each paying
+member.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -26,6 +28,9 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 - add a **paywall break**: everything below "Paid subscribers only below this line" is the
   paid part, and the post's lock (any [members-only rule](site-editor): signed in, any paid
   plan, some plans, or a feature) says who reads it;
+- give a post **audio** from the media library to make it a podcast episode (PRD 122), with
+  its number, season, type, explicit flag and **Members only**, and describe the show in
+  Admin → Newsletter → Podcast;
 - choose where it goes: web and email, web only, or email only; and who it emails: everyone,
   free subscribers, paid ones (whose plan passes the lock) and topics they chose. The exact
   count shows before it goes;
@@ -388,6 +393,64 @@ masked is a coupon milestone's promotion code, which works for whoever reads it:
 "Hidden in the demo" (`privacyOf`). The test list on Sending and the suppressions are masked as
 PRD 114 set out.
 
+### Podcasts (PRD 122, part A)
+
+An episode is a post with `newsletter_posts.episode` set: `{ audioId, duration, number,
+season, type, explicit, paid }` (`episodeSchema`), so the archive, the paywall and the email
+come with it. The audio is a library file of kind `audio`, MP3 or M4A up to 100 MB (see
+[Media library](media)). The editor's **Podcast episode** field reads its length in the browser
+when it's chosen, and asks for minutes when it can't. A paid episode needs the post's lock
+(`postIssues`): **Members only** adds a paywall break when the post has none, and
+`hasPaidPart` counts a paid episode, so a post can be paid with no paid words. A web-only
+episode publishes without the sending block, like any web-only post.
+
+**The page.** The post's page API gives `episode` (`siteEpisodeSchema`): its facts and, for a
+reader who hears it, `audio: { src, mime }`. A paid episode the reader doesn't pass has
+`audio: null`, and the player shows locked above the paywall. The player
+(`blocks/episode.tsx`) plays, seeks, goes back 15 and on 30 seconds and changes speed.
+**Listen in your podcast app** shows the public feed with Copy and Open in Apple Podcasts,
+Overcast or Pocket Casts, Follow links once the show's Apple and Spotify pages are saved, and,
+when paid episodes are published, the signed-in reader's private feed (made when they ask,
+`POST /api/newsletter/podcast/feed`) or a link to sign in. The archive's card says
+"Episode, 45 min" instead of the reading time, and the email has a Listen button to the post's
+page, since email can't play audio.
+
+**Audio is never at /media.** `media.open` refuses kind `audio`, so a file's address can't
+outlive who may hear it. The podcast routes serve it, outside `/api` so podcast apps find it on
+the site's domain (Caddy and Vite send `/newsletter/podcast.xml` and `/newsletter/podcast/` to
+the server; a post whose address starts "podcast" stays a page):
+
+| Address | What it is |
+| --- | --- |
+| `/newsletter/podcast.xml` | The public feed: the free episodes, newest first, up to 1,000, with Apple's tags (`itunes:image`, `itunes:category`, `itunes:explicit`, `itunes:type`, each episode's `itunes:duration`, `itunes:episode`, `itunes:season` and `itunes:episodeType`, and `itunes:owner` once an email is set). Cached 5 minutes. |
+| `/newsletter/podcast/audio/<postId>.<mp3\|m4a>` | A free episode's audio, or a paid one for a signed-in reader past its lock (the site's player). Range, HEAD, ETag, 304 and 416. A free one is cached 5 minutes, so an episode made paid soon stops coming from caches. |
+| `/newsletter/podcast/<nonce>.<signature>.xml` | A member's private feed: the free episodes and the paid ones their plan passes, checked on every fetch (`viewers.ofMember`), with `itunes:block`, `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`. |
+| `/newsletter/podcast/<token>/<postId>.<ext>` | A private feed's audio, checked the same way on every request. |
+| `/newsletter/podcast/artwork/<id>-<revision>.jpg` | The show's artwork as a square JPEG of 1400 to 3000 pixels, cropped around its focal point, cached a year (the revision changes on Replace). Made on its first request, in the media library's image queue under its pixel limit; a library file replaced by one Apple doesn't take (an SVG or GIF, or under 1400 pixels) answers 404, and one that didn't come out is tried again after ten minutes. |
+
+The feeds answer 404 until the newsletter's post page is published. Audio and artwork, public and
+private, carry `Cross-Origin-Resource-Policy: cross-origin` like the media library's files, so
+players on other sites (Apple Podcasts or Pocket Casts on the web) can load them.
+
+**Private feeds.** `newsletter_podcast_feeds` holds a row per member who asked: a random
+nonce. The address is the nonce and an HMAC of the user and the nonce under the server's secret
+(`signatureOf`, as the events calendar feed signs its own). A wrong signature, a banned account
+or a read-only one answers 404, and the demo login gets 403 when it asks for an address.
+Two first requests at once get the same address (the first nonce written is kept).
+**Make a new address** (`{ "reset": true }`) replaces the nonce, so the old address and its
+audio links stop working. When a plan is cancelled, the next fetch drops the paid episodes and
+their audio answers 404. The request log leaves the token out (`loggedPath`).
+
+**Admin → Newsletter → Podcast** (`/admin/newsletter/podcast`; `GET` and `PUT
+/api/admin/newsletter/podcast`, the save audited as `newsletter.podcast_updated`) keeps the show
+in the one `newsletter_podcast` row: its name (blank uses the site's), description, author,
+artwork (a library image at least 1400 pixels on its shorter side; the save refuses a smaller
+one), Apple's category and subcategory, language, order (episodic or serial), explicit, the
+owner's name and email, copyright, and the show's Apple Podcasts and Spotify pages. Its checks
+(`podcastChecks`) say what Apple and Spotify still need, and it says **Ready to submit** when
+every required one passes. It shows the public feed to submit once, and counts of episodes and
+of members with a private feed (a count, never who).
+
 ### Environment
 
 | Variable | What it does |
@@ -439,6 +502,11 @@ PRD 114 set out.
 | `apps/web/src/features/newsletter/blocks/` | The post and archive blocks the system pages use, and the signup block any page can hold (`signup.tsx`). |
 | `apps/web/src/features/newsletter/preferences.tsx` | `/email/preferences`. |
 | `packages/contracts/src/feature-catalogue.ts`, `site-template/pages/features.ts` | The Newsletter entry (group grow) and its page, `/features/newsletter`. |
+| `packages/contracts/src/podcast.ts` | PRD 122: the episode and show schemas, Apple's categories, the addresses, the checks, `episodeLength`, `playerTime` and `podcastAppLinks`. |
+| `packages/db/src/schema/podcasts.ts` | `newsletter_podcast` and `newsletter_podcast_feeds`; an episode is `newsletter_posts.episode`. |
+| `apps/server/src/modules/newsletter/podcast.ts`, `podcast-routes.ts` | The show, the feeds' XML, private feed addresses, who hears an episode, the artwork and their routes. |
+| `apps/web/src/features/newsletter/admin/episode.tsx`, `podcast.tsx` | The editor's episode field, and Admin → Newsletter → Podcast. |
+| `apps/web/src/features/newsletter/blocks/episode.tsx` | The player and Listen in your podcast app. |
 | `docs/public/56-the-newsletter.md`, `apps/web/tests/demos/recipes.ts` | The public guide and the `newsletter` clip's recipe. |
 
 ## Change it
@@ -523,6 +591,11 @@ warning is the writer's call.
   paid part the server already gave that reader.
 - A translation keeps the original's links and images. Agents can't add, drop or change one,
   and a person publishes what an agent wrote.
+- A paid episode's audio never reaches someone its lock keeps out: not at `/media`, not in the
+  public feed, and not in a private feed whose member's plan has stopped. Check who may listen
+  on every request; don't cache it.
+- A private feed is its member's alone. Admin shows how many there are, never whose or their
+  addresses, and the demo login gets none.
 - Recommendations go out through `/go` and count clicks only. Don't add the reader's address,
   a cookie or a referral code to the click or the newsletter's address.
 
@@ -552,6 +625,22 @@ WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/newslette
 The server render test checks a sealed post, the head and the archive; the Playwright spec
 drives the archive's search, a post's signup, `/email/preferences` and Admin → Newsletter
 against a stubbed API, including a subject test and a sent post's results.
+
+Podcasts (PRD 122):
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/podcasts.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/podcasts.test.ts
+WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/podcasts.spec.ts
+```
+
+The unit test checks both feeds' XML (well formed, Apple's required tags, escaping), the
+artwork's crop, the checks and the email's Listen button. The integration test uploads audio,
+publishes a free and a paid episode, checks the public feed and Range requests, refuses paid
+audio to visitors, gives a member a private feed through Stripe's signed fixtures, drops the
+paid episode when the plan is cancelled, resets the address and checks the artwork. The spec
+drives the player, Listen in your podcast app, the editor's Members only and Admin → Newsletter
+→ Podcast against a stubbed API.
 
 Part B:
 

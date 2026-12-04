@@ -52,6 +52,8 @@ export function limitConcurrency(size: number) {
 // Decoding a large photo takes hundreds of megabytes; two at a time keeps
 // a burst of uploads from exhausting the server's memory.
 const imageWork = limitConcurrency(2);
+/** Runs other decoding work (a podcast's artwork) in the same queue. */
+export const queuedImageWork = <T>(task: () => Promise<T>) => imageWork(task);
 
 /**
  * Reads a raster image's size and writes its WebP sizes (PRD 75): each of

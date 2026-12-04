@@ -12,7 +12,7 @@ import {
   type PostStatus,
   postStatusLabels,
 } from "@repo/contracts";
-import { Alert, Badge, Button, tabTriggerClass, toast } from "@repo/ui";
+import { Alert, Badge, Button, cn, tabTriggerClass, toast } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
@@ -36,19 +36,25 @@ const tabs = [
   { to: "/admin/newsletter/grow", label: "Grow" },
   // Posts and subscribers from Substack, beehiiv, Ghost and Kit (part C1).
   { to: "/admin/newsletter/import", label: "Import" },
+  // The show episodes' feeds describe (PRD 122, part A).
+  { to: "/admin/newsletter/podcast", label: "Podcast" },
 ] as const;
 export type NewsletterTab = (typeof tabs)[number]["to"];
 
-/** Posts, Sending, Grow and Import, as links (each has its own address). */
+/** Posts, Sending, Grow, Import and Podcast, as links (each has its own address). */
 export function NewsletterTabs({ current }: { current: NewsletterTab }) {
   return (
-    <nav aria-label="Newsletter" className="flex items-center gap-0.5">
+    // Five tabs don't fit beside a phone's toolbar buttons: they scroll.
+    <nav
+      aria-label="Newsletter"
+      className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
       {tabs.map((tab) => (
         <Link
           key={tab.to}
           to={tab.to}
           aria-current={tab.to === current ? "page" : undefined}
-          className={tabTriggerClass}
+          className={cn(tabTriggerClass, "shrink-0")}
         >
           {tab.label}
         </Link>

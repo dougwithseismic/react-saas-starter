@@ -198,6 +198,11 @@ import {
   createNewsletter,
   type Newsletter,
 } from "../modules/newsletter/index.js";
+import { createPodcast } from "../modules/newsletter/podcast.js";
+import {
+  podcastFileRoutes,
+  podcastRoutes,
+} from "../modules/newsletter/podcast-routes.js";
 import {
   newsletterReachRoutes,
   translatedNewsletterPages,
@@ -741,6 +746,18 @@ export function apiRoutes(
     // "Unlock this page" is priced in the store's currency (PRD 94, part C).
     storeCurrency: () => store.settings().then((saved) => saved.currency),
   });
+  // Podcasts (PRD 122, part A): episodes are newsletter posts; a member's
+  // private feed is signed like the calendar feed and reads their plan on
+  // every fetch.
+  const podcast = createPodcast(db, {
+    posts: newsletter.posts,
+    media,
+    viewers,
+    origin: env.APP_ORIGIN,
+    siteName: () =>
+      siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+    secret: env.BETTER_AUTH_SECRET,
+  });
   // The store's cart and checkout (PRD 93, part B), on billing's Stripe.
   const cart = createCart(db, {
     settings: () => store.settings(),
@@ -1082,6 +1099,13 @@ export function apiRoutes(
         siteName: env.APP_NAME,
       }),
     )
+    .route(
+      "/",
+      podcastFileRoutes(podcast, media, (c, access) =>
+        paywalls.lockCheck(c, access),
+      ),
+    )
+    .route("/api", podcastRoutes(auth, podcast))
     .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", feedRoutes(auth, feeds, meta))
     .route("/api", adsRoutes(auth, ads))

@@ -3,6 +3,7 @@ import { answerSlugSchema, topicRefSchema } from "./answers.js";
 import { subscriberStatusSchema } from "./audience.js";
 import { postCoverSchema } from "./newsletter-site.js";
 import { type AccessRule, accessRuleSchema } from "./paywalls.js";
+import { episodeSchema, isPaidEpisode } from "./podcast.js";
 
 /*
  * The newsletter (PRD 100). A post is written in the rich text editor and
@@ -183,17 +184,27 @@ export const postInputSchema = z.strictObject({
   segment: segmentSchema.default(everyoneSegment),
   /** Members comment on it (PRD 101, part B), while comments are on. */
   comments: z.boolean().default(true),
+  /** Its audio, which makes it a podcast episode (PRD 122, part A). */
+  episode: episodeSchema.nullable().default(null),
 });
 export type PostInput = z.infer<typeof postInputSchema>;
 
+/** Whether a post's episode (PRD 122) is one only readers past its lock hear. */
+export const paidEpisode = (post: {
+  access: unknown;
+  episode?: unknown;
+}): boolean => !!post.access && isPaidEpisode(post.episode);
+
 /**
  * A post has a part only some readers get once its break has a lock and
- * words below it; otherwise the whole post is free.
+ * words below it, or a paid episode under the lock; otherwise the whole
+ * post is free.
  */
 export const hasPaidPart = (post: {
   access: unknown;
   paidBody: string;
-}): boolean => !!post.access && !!post.paidBody.trim();
+  episode?: unknown;
+}): boolean => (!!post.access && !!post.paidBody.trim()) || paidEpisode(post);
 
 export const postCreateSchema = z.strictObject({
   title: postInputSchema.shape.title,
@@ -238,11 +249,15 @@ export function postIssues(post: {
   subject?: string;
   subjectB?: string;
   subjectTest?: SubjectTest | null;
+  episode?: { paid: boolean } | null;
 }): string | null {
   if (!post.title.trim()) return "Give the post a title before publishing.";
-  if (!post.body.trim() && !post.paidBody.trim())
+  // An episode's audio is the post: its words may be a line of notes.
+  if (!post.body.trim() && !post.paidBody.trim() && !post.episode)
     return "Write the post before publishing.";
-  if (post.access && !post.paidBody.trim())
+  if (post.episode?.paid && !post.access)
+    return "A paid episode needs a lock: add the paywall break, or make the episode free.";
+  if (post.access && !post.paidBody.trim() && !post.episode?.paid)
     return "Write something below the paywall break, or remove the break.";
   if (post.subjectTest) {
     const second = post.subjectB?.trim() ?? "";

@@ -6,11 +6,13 @@
  */
 import {
   type EmailCopy,
+  episodeLength,
   fillEmail,
   fromAddress,
   hasPaidPart,
   type NewsletterSettings,
   type PostInput,
+  paidEpisode,
   paywallBreakLine,
   postPath,
   renderNewsletterEmail,
@@ -18,7 +20,7 @@ import {
   subjectOf,
 } from "@repo/contracts";
 import { Alert, Button, Segmented, SegmentedItem } from "@repo/ui";
-import { ExternalLink, LockKeyhole } from "lucide-react";
+import { ExternalLink, LockKeyhole, Podcast } from "lucide-react";
 import { useMemo } from "react";
 import { siteOrigin } from "../../../lib/ssr";
 import { AnswerMarkdown } from "../../answers/markdown";
@@ -39,6 +41,7 @@ export type PreviewDraft = Pick<
   | "preheader"
   | "slug"
   | "delivery"
+  | "episode"
 >;
 
 const blankPixel = /<img src="" [^>]*>/g;
@@ -63,6 +66,10 @@ function emailHtml(
       access: paid ? draft.access : null,
       preheader: draft.preheader,
       authors,
+      episode: draft.episode && {
+        duration: draft.episode.duration,
+        paid: paidEpisode(draft),
+      },
     },
     paid ? copy : "full",
     {
@@ -215,6 +222,13 @@ export function WebPreview({
         )}
         {authors.length > 0 && (
           <p className="mt-2 text-muted-foreground">By {authors.join(", ")}</p>
+        )}
+        {settled.episode && (
+          <p className="mt-3 flex items-center gap-2 rounded-md border border-(--fr-card-border) px-3 py-2.5 text-muted-foreground">
+            <Podcast className="size-4 shrink-0" aria-hidden />
+            The episode's player, {episodeLength(settled.episode.duration)}
+            {paidEpisode(settled) ? ", for members" : ""}.
+          </p>
         )}
         <div className="mt-4">
           <AnswerMarkdown body={settled.body} />

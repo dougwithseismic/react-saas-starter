@@ -1126,6 +1126,7 @@ test("a digital product takes its file from Media, and an agent's description is
           document: 1,
           captions: 0,
           font: 0,
+          audio: 0,
           other: 0,
           missingAlt: 0,
         },

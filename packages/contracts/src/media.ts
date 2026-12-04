@@ -16,6 +16,9 @@ export const mediaKinds = [
   // Fonts (PRD 77, part B): uploaded, or copied from Google Fonts, for
   // the site's styles.
   "font",
+  // Podcast episodes' audio (PRD 122, part A): never served at /media;
+  // the podcast's addresses check who may listen.
+  "audio",
   "other",
 ] as const;
 export type MediaKind = (typeof mediaKinds)[number];
@@ -25,6 +28,7 @@ export const mediaKindLabels: Record<MediaKind, string> = {
   document: "Documents",
   captions: "Captions",
   font: "Fonts",
+  audio: "Audio",
   other: "Other",
 };
 export const mediaVisibilities = ["public", "private"] as const;
@@ -50,6 +54,9 @@ export const mediaTypes = {
   "font/woff": { kind: "font", extension: "woff", label: "WOFF" },
   "font/ttf": { kind: "font", extension: "ttf", label: "TrueType" },
   "font/otf": { kind: "font", extension: "otf", label: "OpenType" },
+  // Podcast episodes (PRD 122, part A).
+  "audio/mpeg": { kind: "audio", extension: "mp3", label: "MP3" },
+  "audio/mp4": { kind: "audio", extension: "m4a", label: "M4A" },
 } as const satisfies Record<
   string,
   { kind: MediaKind; extension: string; label: string }
@@ -68,6 +75,8 @@ export const mediaLimits = {
     video: megabytes(100),
     captions: megabytes(1),
     font: megabytes(5),
+    // About an hour and three quarters at 128 kbps.
+    audio: megabytes(100),
     other: 0,
   } satisfies Record<MediaKind, number>,
   /** The largest upload of any kind, checked before the type is known. */
@@ -171,6 +180,8 @@ export const mediaUsageTypes = [
   // The store (PRD 93): a product's images or a category's image.
   "product",
   "category",
+  // A newsletter post's episode (PRD 122, part A).
+  "post",
 ] as const;
 export const mediaUsageSchema = z.object({
   type: z.enum(mediaUsageTypes),
@@ -304,6 +315,7 @@ export const mediaListSchema = z.object({
     document: z.number().int(),
     captions: z.number().int(),
     font: z.number().int(),
+    audio: z.number().int(),
     other: z.number().int(),
     missingAlt: z.number().int(),
   }),

@@ -618,9 +618,4 @@ export const adminPoints = {
     post(`${adminBase}/point-flags/dismiss`, ok, { a, b }),
 };
 
-/** A request's error as one sentence for the screen. */
-export function problemOf(error: unknown) {
-  return error instanceof Error && error.message
-    ? error.message
-    : "That didn't work. Check your connection and try again.";
-}
+export { problemOf } from "../../lib/api";

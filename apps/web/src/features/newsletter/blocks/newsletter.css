@@ -223,6 +223,209 @@
   .nl-sealed {
     min-width: 0;
   }
+  /* --- A podcast episode (PRD 122) ------------------------------------- */
+  .nl-ep {
+    display: grid;
+    gap: 14px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    background: var(--card);
+  }
+  .nl-ep-player {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .nl-ep-play {
+    display: grid;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--off-white);
+    cursor: pointer;
+  }
+  .nl-ep-play:focus-visible,
+  .nl-ep-tool:focus-visible,
+  .nl-ep-link:focus-visible,
+  .nl-ep-seek:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  [data-locked] > .nl-ep-play {
+    background: var(--stroke);
+    color: var(--grey);
+    cursor: default;
+  }
+  .nl-ep-locked {
+    margin: 0;
+    color: var(--dark-text);
+  }
+  .nl-ep-track {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+  }
+  .nl-ep-seek {
+    width: 100%;
+    height: 6px;
+    margin: 0;
+    border-radius: 999px;
+    background: linear-gradient(var(--primary), var(--primary)) no-repeat
+      var(--stroke);
+    appearance: none;
+    cursor: pointer;
+  }
+  .nl-ep-seek::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    appearance: none;
+  }
+  .nl-ep-seek::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .nl-ep-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .nl-ep-time {
+    margin-right: auto;
+    color: var(--grey);
+    font-variant-numeric: tabular-nums;
+  }
+  .nl-ep-tool {
+    display: inline-flex;
+    min-height: 32px;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .nl-ep-tool:hover {
+    border-color: var(--stroke);
+    background: #fff;
+  }
+  .nl-ep-tool[data-tone="danger"] {
+    color: #b42318;
+  }
+  .nl-ep-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .nl-ep-facts {
+    margin: 0;
+    color: var(--grey);
+  }
+  .nl-ep-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .nl-ep-panel,
+  .nl-ep-private,
+  .nl-ep-feed {
+    display: grid;
+    gap: 10px;
+  }
+  .nl-ep-panel {
+    gap: 16px;
+    border-top: 1px dashed var(--stroke);
+    padding-top: 14px;
+  }
+  .nl-ep-private {
+    justify-items: start;
+  }
+  .nl-ep-private > .nl-ep-feed {
+    justify-self: stretch;
+  }
+  .nl-ep-panel p {
+    margin: 0;
+  }
+  .site .nl-ep-panel a {
+    color: var(--ink);
+    text-underline-offset: 3px;
+  }
+  .nl-ep-label {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .nl-ep-copy {
+    display: flex;
+    gap: 8px;
+  }
+  .nl-ep-input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+  }
+  .nl-ep-apps,
+  .nl-ep-muted {
+    color: var(--grey);
+  }
+  .nl-ep-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .nl-ep-confirm legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 4px;
+    color: var(--dark-text);
+  }
+  .nl-ep-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    vertical-align: bottom;
+  }
+  .nl-ep-problem {
+    margin: 0;
+    color: #b42318;
+  }
   .nl-post-signup {
     max-width: 760px;
     margin: 64px auto 0;

@@ -24,6 +24,7 @@ import audienceFields from "../audience/fields.workshop";
 import communityBody from "../community/body.workshop";
 import mediaPicker from "../media/picker.workshop";
 import mediaTiles from "../media/tiles.workshop";
+import newsletterAdminShared from "../newsletter/admin/shared.workshop";
 import storeAdminShared from "../store/admin/shared.workshop";
 import storeCartLink from "../store/cart/link.workshop";
 import storeCartPreviewLabel from "../store/cart/preview-label.workshop";
@@ -42,6 +43,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "community/body": communityBody,
   "media/picker": mediaPicker,
   "media/tiles": mediaTiles,
+  "newsletter/admin/shared": newsletterAdminShared,
   "store/admin/shared": storeAdminShared,
   "store/cart/link": storeCartLink,
   "store/cart/preview-label": storeCartPreviewLabel,

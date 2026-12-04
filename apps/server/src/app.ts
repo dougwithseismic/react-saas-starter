@@ -133,6 +133,7 @@ import {
   createNewsletter,
   type Newsletter,
 } from "./modules/newsletter/index.js";
+import { isPodcastFile } from "./modules/newsletter/podcast-routes.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
 import { createPostTranslations } from "./modules/newsletter/translations.js";
@@ -360,7 +361,8 @@ export function createApp(
     siteHeaders(() => siteSettings.current().then((saved) => saved.headers)),
   );
   // Library files (PRD 75) may be shown on other sites (a newsletter, a
-  // partner's page), so they allow cross-origin embedding.
+  // partner's page), so they allow cross-origin embedding, as do podcast
+  // audio and artwork (PRD 122) for players on other sites.
   const pageHeaders = secureHeaders();
   const mediaHeaders = secureHeaders({
     crossOriginResourcePolicy: "cross-origin",
@@ -376,7 +378,7 @@ export function createApp(
   app.use("*", (c, next) =>
     (isGlossaryEmbed(c.req.path)
       ? glossaryEmbedHeaders
-      : isMediaFile(c.req.path)
+      : isMediaFile(c.req.path) || isPodcastFile(c.req.path)
         ? mediaHeaders
         : pageHeaders)(c, next),
   );

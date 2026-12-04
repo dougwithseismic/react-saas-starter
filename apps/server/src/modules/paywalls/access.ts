@@ -183,6 +183,27 @@ export async function renameFolderAccess(
 }
 
 /**
+ * Whether a confirmed subscriber backs this account's verified address,
+ * which opens "Free with your email" for them anywhere.
+ */
+export async function confirmedSubscriber(
+  db: Database,
+  user: { email: string; emailVerified: boolean },
+) {
+  if (!user.emailVerified) return false;
+  const [row] = await db
+    .select({ id: schema.subscribers.id })
+    .from(schema.subscribers)
+    .where(
+      and(
+        eq(schema.subscribers.email, user.email.toLowerCase()),
+        eq(schema.subscribers.status, "confirmed"),
+      ),
+    );
+  return !!row;
+}
+
+/**
  * The plans of every organisation a person belongs to: each one's live
  * subscription's (active, trialing, or past due while Stripe retries),
  * raised by a prepaid term a store bundle granted (PRD 93, part D2), else
@@ -315,13 +336,24 @@ export function createViewers(
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
-    const [plans, granted, started, gave, owned, reached] = await Promise.all([
-      plansOf(db, session.user.id),
-      courses?.(session.user) ?? [],
-      clocks?.(session.user.id) ?? {},
-      email ? (subscriber?.(c, session.user) ?? false) : false,
-      products?.(session.user) ?? [],
-      (levels && level?.(session.user.id)) || 1,
+    return member(session.user, {
+      gave: email ? (subscriber?.(c, session.user) ?? false) : false,
+      levels,
+    });
+  }
+
+  /** A signed-in member as a lock sees them; `gave` opens "Free with your email". */
+  async function member(
+    user: Member,
+    { gave, levels }: { gave: boolean | Promise<boolean>; levels: boolean },
+  ): Promise<AccessViewer> {
+    const [plans, granted, started, given, owned, reached] = await Promise.all([
+      plansOf(db, user.id),
+      courses?.(user) ?? [],
+      clocks?.(user.id) ?? {},
+      gave,
+      products?.(user) ?? [],
+      (levels && level?.(user.id)) || 1,
     ]);
     return {
       signedIn: true,
@@ -331,9 +363,28 @@ export function createViewers(
       ...(owned.length ? { products: owned } : {}),
       ...(reached > 1 ? { level: reached } : {}),
       ...(Object.keys(started).length ? { courseClocks: started } : {}),
-      ...(gave ? { subscriber: true } : {}),
+      ...(given ? { subscriber: true } : {}),
     };
   }
-  return { of };
+
+  /**
+   * A member as a lock sees them away from their browser: the owner of a
+   * private podcast feed (PRD 122), read on each fetch so a cancelled plan
+   * closes what it opened. An admin is staff. "Free with your email" opens
+   * when a confirmed subscriber has their verified address.
+   */
+  async function ofMember(
+    user: Member & { role: string | null },
+  ): Promise<AccessViewer> {
+    if (user.role === "admin")
+      return { signedIn: true, plans: [], staff: true };
+    // A post's lock never asks for a community level, so none is counted.
+    return member(user, {
+      gave: confirmedSubscriber(db, user),
+      levels: false,
+    });
+  }
+  return { of, ofMember };
 }
+type Member = { id: string; email: string; emailVerified: boolean };
 export type Viewers = ReturnType<typeof createViewers>;

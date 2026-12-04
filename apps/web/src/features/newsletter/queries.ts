@@ -17,6 +17,7 @@ import {
   newsletterRevenueReportSchema,
   type PostStatus,
   type PostTranslationSave,
+  podcastAdminSchema,
   postResultsSchema,
   postTranslationListSchema,
   postTranslationSchema,
@@ -116,6 +117,13 @@ export const suppressionsOptions = (page: number) =>
  * Growing it (part B): the welcome emails with their counts, referrals'
  * settings, milestones and totals, and why nothing sends now.
  */
+/** Admin → Newsletter → Podcast (PRD 122, part A). */
+export const podcastOptions = queryOptions({
+  queryKey: [...newsletterKey, "podcast"],
+  queryFn: ({ signal }) =>
+    api(`${newsletterApi}/podcast`, podcastAdminSchema, signal),
+});
+
 export const growOptions = queryOptions({
   queryKey: [...newsletterKey, "grow"],
   queryFn: ({ signal }) =>

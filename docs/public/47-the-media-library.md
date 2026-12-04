@@ -21,11 +21,14 @@ Drop files anywhere on **Admin → Media**, or choose **Upload**. Each file show
 | Images | JPEG, PNG, WebP, AVIF, GIF, SVG | 20 MB |
 | Documents | PDF | 25 MB |
 | Videos | MP4, WebM | 100 MB |
+| Audio | MP3, M4A | 100 MB |
 | Captions | WebVTT (`.vtt`) | 1 MB |
 
-A file is judged by what's in it, not by its name. Anything else, like a HEIC photo, an MP3 or a ZIP or Office file, is refused with what to upload instead. An SRT captions file is refused with a note to export WebVTT. An SVG that could run code or load other files is refused rather than cleaned up, and a captions file a browser couldn't show is refused with the line that's wrong.
+A file is judged by what's in it, not by its name. Anything else, like a HEIC photo, a WAV recording or a ZIP or Office file, is refused with what to upload instead. An SRT captions file is refused with a note to export WebVTT. An SVG that could run code or load other files is refused rather than cleaned up, and a captions file a browser couldn't show is refused with the line that's wrong.
 
-Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents** and **Captions** filters, and folders. Switch between a grid and a list at the top.
+Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents**, **Captions** and **Audio** filters, and folders. Switch between a grid and a list at the top.
+
+Audio is for podcast episodes (see [The newsletter](/docs/the-newsletter#podcasts)). It has no public address of its own: it plays on the episode's page and in podcast apps, only for the listeners the episode is for.
 
 ## Use a file on a page
 

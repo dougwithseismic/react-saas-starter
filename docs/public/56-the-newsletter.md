@@ -1,13 +1,13 @@
 ---
 title: The newsletter
-summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust.
+summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust. Add audio to a post and it's a podcast episode, with a public feed for Apple Podcasts and Spotify and a private feed for each paying member.
 section: Growth
 covers-features: newsletter
-covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/$postId
+covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/podcast, /admin/newsletter/$postId
 covers-settings: newsletter
 covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health
 covers-api: Newsletter
-sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, apps/web/src/features/newsletter/**
+sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, apps/web/src/features/newsletter/**
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
@@ -50,6 +50,35 @@ A new domain starts with a **warm-up**: a daily cap that starts at 50 emails and
 6. Choose **Publish and send**. The dialog shows exactly who gets it and runs the **pre-send check**: an empty post, images without alt text, an email too long for Gmail to show in full, a subject inboxes will cut, phrasing spam filters dislike, and links that look broken.
 7. Choose **Send a test** to get both copies yourself: the whole post, and the free copy that stops at the break.
 8. Publish now, or choose **Schedule** to pick a time. While it sends, the post's **Results** tab shows how far it's got, with **Cancel** and, for a paused send, **Resume send**.
+
+## Podcasts
+
+A post with audio is a podcast episode. It gets everything a post has (its page, the archive, the paywall, the email) and a player, and it goes into your podcast's feed for Apple Podcasts, Spotify and every other podcast app.
+
+### Publish an episode
+
+1. Upload the episode to **Admin → Media** as an MP3 or M4A file, up to 100 MB.
+2. In a post, choose **Choose audio** beside **Podcast episode** and pick the file. Its length is read from the file; if it can't be, type the minutes.
+3. Add its episode and season numbers if you use them, and choose **Full episode**, **Trailer** or **Bonus**. Tick **Explicit** if it is.
+4. Tick **Members only** to keep it for paying members. If the post has no paywall break, one is added, and its lock decides who hears the episode, as it decides who reads the paid part.
+5. Write the show notes in the post, and publish. Choose **Web only** if you don't want to email it.
+
+On the episode's page, visitors get a player with play, back 15 seconds, on 30 seconds and speed. In the archive, the episode shows its length instead of a reading time. The email can't play audio, so it has a **Listen to the episode** button to the post's page. A members' episode shows its player locked to anyone the lock keeps out, with the paywall below.
+
+### Set up the show
+
+In **Admin → Newsletter → Podcast**, describe the show: its name (your site's name if blank), description, host, artwork, Apple's category, language, whether it's explicit, and the owner's name and email. The artwork is a library image at least 1400 × 1400 pixels; it's sent as a square, cropped around its focal point.
+
+The page lists what Apple and Spotify still need and says **Ready to submit** once your show has them, with at least one free episode published. Then submit the public feed's address it shows, once, at [Apple Podcasts Connect](https://podcastsconnect.apple.com) and [Spotify for Creators](https://creators.spotify.com). Spotify sends a code to the owner's email to prove the show is yours, and the email is in the feed, so use one you don't mind being public. New free episodes reach both apps on their own. Paste the show's Apple and Spotify pages back in, so episode pages link to them.
+
+### Private feeds for paying members
+
+The public feed, at `/newsletter/podcast.xml`, carries your free episodes. Members' episodes are never in it. Instead, each signed-in reader can choose **Listen in your podcast app** on an episode, then **Show my private feed**, to get their own feed address. It carries the free episodes and the members' episodes their plan opens, and they paste it into their podcast app.
+
+- The feed is checked every time their app fetches it. If their plan ends, the members' episodes drop out of it and stop playing; if they subscribe again, the episodes come back.
+- **Make a new address** replaces it if they've shared it. The old address stops working, along with every episode link in it.
+- Private feeds ask podcast directories not to list them, and Admin only shows how many there are, never whose.
+- The demo login doesn't get one.
 
 ## Bring your newsletter over
 

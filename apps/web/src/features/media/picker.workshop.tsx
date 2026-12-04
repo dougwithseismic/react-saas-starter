@@ -70,6 +70,7 @@ const library = (list: MediaAsset[]): MediaList => ({
     document: 0,
     captions: 0,
     font: 0,
+    audio: 0,
     other: 0,
     missingAlt: list.filter((each) => !each.alt).length,
   },
