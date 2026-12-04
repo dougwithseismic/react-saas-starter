@@ -1,5 +1,6 @@
 import { liveFeatures } from "../feature-catalogue.js";
 import { featureHref } from "../feature-index.js";
+import { newsletterPath } from "../newsletter-site.js";
 import type { TemplatePage } from "./build.js";
 import { sitemap, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
@@ -142,6 +143,13 @@ export const navProps = {
           icon: "book",
           href: sitemap.blog,
         },
+        // The site's own newsletter (PRD 106, part B).
+        {
+          label: "Newsletter",
+          text: "Every issue on the web, and the next one by email.",
+          icon: "newsletter",
+          href: newsletterPath,
+        },
         {
           label: "Changelog",
           text: "Every user-visible change, newest first.",
@@ -263,6 +271,8 @@ export const footerProps = {
         { label: "Answers", href: sitemap.answers },
         { label: "Glossary", href: sitemap.glossary },
         { label: "Blog", href: sitemap.blog },
+        // The site's own newsletter (PRD 106, part B).
+        { label: "Newsletter", href: newsletterPath },
         { label: "Changelog", href: sitemap.changelog },
         // The status page (PRD 72): the footer shows a dot beside it while
         // something is degraded.

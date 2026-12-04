@@ -5,7 +5,8 @@
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
  * organisation's sample data (PRD 56 and 85), the store's sample
  * products (PRD 93) and the community's sample spaces and posts (PRD 102)
- * with the community clip's thread, report and held post.
+ * with the community clip's thread, report and held post, and the admin
+ * part way through the sample course for members' home.
  * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
@@ -44,6 +45,7 @@ import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
 import { stageCommunityClip } from "./demos-stage-community.js";
+import { stageMembersHome } from "./demos-stage-members.js";
 import { stageSite } from "./demos-stage-site.js";
 
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -197,6 +199,8 @@ try {
   });
   await stageSite(db, ids.admin ?? "");
   await stageBusinessClips(db, { adminId: ids.admin ?? "" });
+  // The admin part way through the sample course, for members' home.
+  await stageMembersHome(db, ids.admin ?? "");
   // The demo account opens on its organisation, Northwind Studio.
   const [membership] = await db
     .select({ organizationId: schema.member.organizationId })

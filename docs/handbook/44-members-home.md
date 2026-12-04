@@ -75,6 +75,12 @@ each shows sample content, so the whole design can be checked. The Member's page
 design every member's page uses: one Member's page block, edited like any page and never
 deleted.
 
+Members' home has its own feature page, `/features/members-home`, in the Teach and community
+group, with its public docs page (`docs/public/62-members-home.md`) and a clip recipe (PRD 106,
+part B; see [Feature pages and demos](feature-pages)). Its Try it is "Make a free account", sign-up
+that comes back to `/home`. Feature spotting outlines the Members' welcome block and a member's
+page as members' home.
+
 ## How it works
 
 **Where a sign-in lands** (`apps/web/src/features/members/landing.ts`). The router notes the page

@@ -1,6 +1,6 @@
 {
-  "commits": 191,
-  "point": 59,
+  "commits": 194,
+  "point": 60,
   "earlier": [
     "about",
     "account/member-profile",
@@ -174,6 +174,7 @@
     "features/languages": 38,
     "features/mcp-analytics": 42,
     "features/media": 38,
+    "features/members-home": 60,
     "features/newsletter": 31,
     "features/organisation-settings": 38,
     "features/organisations": 1,
@@ -430,9 +431,11 @@
     ],
     "demos": [
       "0a8a865ccb67ad35",
+      "0ce67d145c66c699",
       "31e48b0ca10f1ce7",
       "3460b71eaa8ab580",
       "85912e571c32d431",
+      "a70dbf8da1f88510",
       "c4fb3db59bfcb308",
       "c77263a1e0f0a281",
       "f3d3793e13380f34"
@@ -441,11 +444,13 @@
       "0e94c4e3f2508d1c",
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
+      "47d46feca5dad292",
       "4c30cf2e7bebf6ea",
       "4cf21a980adb8f4c",
       "56a6349ee0e06c2b",
       "5f899a7bdc9978d3",
       "72321eeff2afa448",
+      "79ecca6632837f9e",
       "8e0ba04b0011d5a9",
       "9cd4e4f18e14967f",
       "9d2c7e180bc1d667",
@@ -652,6 +657,7 @@
       "fb8f6db0da26818d",
       "fe3a31268523dbdf"
     ],
+    "features/members-home": ["7168ebcff2515342", "8d8a50c864b169cb"],
     "features/newsletter": [
       "2b6dc9be80bf4a10",
       "4c3fb697f9161a2b",
@@ -857,6 +863,7 @@
       "b91045d83ddf5018",
       "ba5b69f9ceacefef",
       "c02781676a9cca70",
+      "c2cd65114fde4765",
       "ca53f4ef85fed255",
       "ccf520567f9b5f2d",
       "cdb9a441a00f929c",
@@ -923,7 +930,7 @@
       "5e15212a1e8739b4",
       "f2095337285d52f4"
     ],
-    "newsletter/archive": ["4a636960bc55bee6"],
+    "newsletter/archive": ["4a636960bc55bee6", "fa9dd3278d646db4"],
     "newsletter/post": ["9a92f39d1b38f6c0"],
     "not-found": ["2b9c8f1a8836f938", "c99cecce6b72e6d9", "ce3730f08df76f14"],
     "overlays/launch-checklist": ["2c27161c3ef726b2"],
@@ -944,6 +951,7 @@
       "cb0ff4a58228c39a"
     ],
     "pricing": [
+      "034fa53fe490b856",
       "19cf8a6ebcbd7e31",
       "2c2c6d02657d1efc",
       "2e9cd4b6fc0ebe1b",
@@ -954,10 +962,13 @@
       "493dbcc965c6c5e1",
       "4b83793c1844ee76",
       "5d5525dfeec85c07",
+      "5e7ff27435072351",
+      "6715444fb23cecef",
       "67991399ac798dc3",
       "6f46f2e8781850eb",
       "7ea4cc8fb7a1e111",
       "881e8efa9ca64fcd",
+      "8ff3e20e585721fb",
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
@@ -982,9 +993,11 @@
       "b3e67a0710dce041",
       "d00541fec6ddac54",
       "ded115adc89dfca7",
+      "e9ba3ff277c9edb1",
       "fc3246d83373da87"
     ],
     "site-header": [
+      "00b84749430170e8",
       "17156e063580445d",
       "35b8116d32ac1e48",
       "416f6e29327105fd",
@@ -1260,9 +1273,11 @@
     },
     "demos": {
       "0a8a865ccb67ad35": 38,
+      "0ce67d145c66c699": 60,
       "31e48b0ca10f1ce7": 55,
       "3460b71eaa8ab580": 49,
       "85912e571c32d431": 41,
+      "a70dbf8da1f88510": 60,
       "c4fb3db59bfcb308": 53,
       "c77263a1e0f0a281": 42,
       "f3d3793e13380f34": 55
@@ -1271,11 +1286,13 @@
       "0e94c4e3f2508d1c": 57,
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
+      "47d46feca5dad292": 60,
       "4c30cf2e7bebf6ea": 19,
       "4cf21a980adb8f4c": 38,
       "56a6349ee0e06c2b": 35,
       "5f899a7bdc9978d3": 36,
       "72321eeff2afa448": 41,
+      "79ecca6632837f9e": 60,
       "8e0ba04b0011d5a9": 31,
       "9cd4e4f18e14967f": 55,
       "9d2c7e180bc1d667": 27,
@@ -1481,6 +1498,10 @@
       "d7d4ca33aee791c2": 55,
       "fb8f6db0da26818d": 47,
       "fe3a31268523dbdf": 38
+    },
+    "features/members-home": {
+      "7168ebcff2515342": 60,
+      "8d8a50c864b169cb": 60
     },
     "features/newsletter": {
       "2b6dc9be80bf4a10": 38,
@@ -1691,6 +1712,7 @@
       "b91045d83ddf5018": 40,
       "ba5b69f9ceacefef": 38,
       "c02781676a9cca70": 32,
+      "c2cd65114fde4765": 60,
       "ca53f4ef85fed255": 27,
       "ccf520567f9b5f2d": 33,
       "cdb9a441a00f929c": 44,
@@ -1758,7 +1780,8 @@
       "f2095337285d52f4": 1
     },
     "newsletter/archive": {
-      "4a636960bc55bee6": 31
+      "4a636960bc55bee6": 31,
+      "fa9dd3278d646db4": 60
     },
     "newsletter/post": {
       "9a92f39d1b38f6c0": 31
@@ -1798,6 +1821,7 @@
       "cb0ff4a58228c39a": 3
     },
     "pricing": {
+      "034fa53fe490b856": 60,
       "19cf8a6ebcbd7e31": 27,
       "2c2c6d02657d1efc": 1,
       "2e9cd4b6fc0ebe1b": 24,
@@ -1808,10 +1832,13 @@
       "493dbcc965c6c5e1": 16,
       "4b83793c1844ee76": 41,
       "5d5525dfeec85c07": 5,
+      "5e7ff27435072351": 60,
+      "6715444fb23cecef": 60,
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,
       "7ea4cc8fb7a1e111": 49,
       "881e8efa9ca64fcd": 55,
+      "8ff3e20e585721fb": 60,
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
@@ -1836,9 +1863,11 @@
       "b3e67a0710dce041": 10,
       "d00541fec6ddac54": 8,
       "ded115adc89dfca7": 12,
+      "e9ba3ff277c9edb1": 60,
       "fc3246d83373da87": 28
     },
     "site-header": {
+      "00b84749430170e8": 60,
       "17156e063580445d": 47,
       "35b8116d32ac1e48": 38,
       "416f6e29327105fd": 12,
@@ -1942,6 +1971,7 @@
       "83645c27ccba6499",
       "8d3515048eee0dcc",
       "94b79871af0c906d",
+      "a2340dc62b6345ac",
       "ad1be41e12b07c3e",
       "b88f6b1836114cde",
       "bbd53d4e6d5818fe",

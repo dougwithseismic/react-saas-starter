@@ -178,6 +178,11 @@ The store's Product and Category pages (PRD 93, template point 26) arrive the sa
 the patch (or Admin → Store's "Add it") adds them, `/products/…` and `/shop/…` answer 404 and
 the store is left out of the sitemap. The same release updates the home and
 `customers/this-site` pages where a site hasn't edited them, since they count the site's blocks.
+Sample content comes the same way, each only once and only where there's none: the sample
+course, the store's sample products, the community's sample spaces, the newsletter's first issue (on the web only, never
+emailed), the sample components and MCP analytics' sample calls. Each has a line in the report,
+and all but the course have their own `--skip` (`community-samples`, `newsletter-samples`, `sample-components`,
+`agent-samples`, `store-samples`).
 
 ### Change browser analytics settings
 

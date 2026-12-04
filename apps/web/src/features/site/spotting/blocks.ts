@@ -40,6 +40,10 @@ const blockFeatures: Partial<Record<SiteBlockName, string>> = {
   NewsletterSignup: "newsletter",
   NewsletterPost: "newsletter",
   Community: "community",
+  // Once per page: the welcome heads members' home, and a member's page is
+  // one block.
+  MembersWelcome: "members-home",
+  MemberProfile: "members-home",
 };
 
 /** The feature a block shows, as its section's `data-spot`. */

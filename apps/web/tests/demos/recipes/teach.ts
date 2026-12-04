@@ -170,4 +170,47 @@ export const teachRecipes: Recipe[] = [
       await d.hold(2200);
     },
   },
+  {
+    feature: "members-home",
+    title: "Members' home",
+    alt: "A member's own page on the site: the lesson they left off at, their courses with progress, their newsletter choices and their profile.",
+    docs: "members-home",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      // Demo staging puts the admin part way through the sample course
+      // (demos-stage-members.ts).
+      const resume = page.getByRole("link", {
+        name: /Pick up where you left off/,
+      });
+      await d.open("/home", resume);
+      await revealed(d);
+      d.caption("Each member's own page on your site, in your site's look.");
+      await d.point(page.getByRole("heading", { level: 1 }));
+      await d.hold(2400);
+      d.caption("Where they left off, at the lesson they had open.");
+      await d.point(resume);
+      d.poster();
+      await d.hold(2600);
+      d.caption("Their courses with progress, and what their plan includes.");
+      await d.scrollTo(
+        page.getByRole("heading", { level: 2, name: "Your courses" }),
+        "start",
+      );
+      await d.hold(2600);
+      d.caption("Their newsletter choices, changed right here.");
+      await d.scrollTo(
+        page.getByRole("heading", { level: 2, name: "Email" }),
+        "start",
+      );
+      await d.hold(2400);
+      d.caption("And their profile, with a page of their own.");
+      await d.scrollTo(
+        page.getByRole("heading", { level: 2, name: "Profile" }),
+        "start",
+      );
+      await d.point(page.getByText("Display name").first());
+      await d.hold(2600);
+    },
+  },
 ];

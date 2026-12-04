@@ -19,6 +19,7 @@ import {
   Handshake,
   HistoryIcon,
   Hourglass,
+  House,
   ImageIcon,
   KeyRound,
   Languages,
@@ -140,6 +141,8 @@ export const featureIcons = {
   activity: Activity,
   // The community (PRD 102)
   community: MessagesSquare,
+  // Members' home (PRD 101)
+  home: House,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

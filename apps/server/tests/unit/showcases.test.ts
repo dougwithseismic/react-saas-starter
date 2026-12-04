@@ -1,21 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  defaultMembersHome,
   formDefinitionSchema,
   formDestinationConfigSchema,
   formKeepsAnswersOnly,
+  freeLessonPath,
   isSampleData,
+  newsletterFeedPath,
+  newsletterPath,
   overlayFolder,
   overlayHasAutoTrigger,
   overlayInterrupts,
   overlayIssue,
   overlaySettingsOf,
   overlayShowsOn,
+  pageHasAddress,
+  pagePath,
   showcaseForms,
   showcaseOverlayIds,
   showcasePages,
+  sitemap,
   siteTemplate,
   templateContent,
+  templateNewsletterIssue,
 } from "@repo/contracts";
 import {
   planSitePatch,
@@ -218,4 +226,62 @@ test("a showcase a person moved or deleted stays as they left it, whatever the r
     installed: true,
   }).find((action) => action.slug === moved.slug);
   assert.equal(fresh?.kind, "add");
+});
+
+// PRD 106, part B: the features that landed since part A, running on the
+// site itself.
+const templatePage = (slug: string) => {
+  const found = siteTemplate.find((each) => each.slug === slug);
+  assert.ok(found, slug);
+  return nodes(templateContent(found));
+};
+const marks = (slug: string) =>
+  templatePage(slug)
+    .filter((node) => node.type.resolvedName === "BuiltWith")
+    .map((node) => node.props.feature);
+
+test("the home page shows the community, and the newsletter's archive says what it's built with", () => {
+  assert.ok(marks("home").includes("community"));
+  const join = templatePage("home").find(
+    (node) =>
+      node.type.resolvedName === "Button" &&
+      node.props.label === "Join with a free account",
+  );
+  // Sign-up comes back to the community.
+  assert.equal(
+    join?.props.href,
+    `${sitemap.signUp}?redirect=${encodeURIComponent(sitemap.community)}`,
+  );
+  assert.deepEqual(marks("newsletter/archive"), ["newsletter"]);
+});
+
+test("the header's Resources menu and the footer link the newsletter", () => {
+  const linked = (slug: string) =>
+    JSON.stringify(templatePage(slug)).match(
+      new RegExp(`"label":"Newsletter"[^}]*"href":"${newsletterPath}"`),
+    );
+  assert.ok(linked("site-header"), "the header");
+  assert.ok(linked("site-footer"), "the footer");
+});
+
+test("the first newsletter issue links only to pages a new site has, and goes on the web", () => {
+  const known = new Set([
+    ...siteTemplate
+      .filter((page) => pageHasAddress(page.slug))
+      .map((page) => pagePath(page.slug)),
+    // Addresses the template's features answer at, not pages of their own.
+    sitemap.shop,
+    sitemap.community,
+    defaultMembersHome.path,
+    newsletterFeedPath,
+    freeLessonPath,
+  ]);
+  const post = templateNewsletterIssue;
+  assert.ok(templateOwned(post.id), post.id);
+  assert.match(post.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  const links = [...post.body.matchAll(/\]\(([^)]+)\)/g)].map(
+    (match) => match[1] ?? "",
+  );
+  assert.ok(links.length > 0, post.id);
+  for (const href of links) assert.ok(known.has(href), `links to ${href}`);
 });

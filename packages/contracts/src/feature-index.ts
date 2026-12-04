@@ -373,6 +373,15 @@ export const featureIndex: FeatureSummary[] = [
     docs: "the-community",
     clip: "community",
   },
+  {
+    key: "members-home",
+    name: "Members' home",
+    short: "Each member's own page on your site",
+    group: "teach",
+    icon: "home",
+    docs: "members-home",
+    clip: "members-home",
+  },
   // ------------------------------------------------------------------ Run
   {
     key: "sign-in",
