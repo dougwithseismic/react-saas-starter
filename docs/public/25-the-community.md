@@ -7,7 +7,7 @@ covers-screens: /admin/community
 covers-settings: community, community-email, direct
 covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, my_messages, read_my_conversation
 covers-api: Community, Messages
-sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
+sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**/*.tsx, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.

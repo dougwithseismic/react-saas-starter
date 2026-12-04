@@ -5,7 +5,7 @@ section: Get started
 covers-features: deploy
 covers-api: Health
 covers-env: BETTER_AUTH_URL, APP_ORIGIN, MCP_URL, BETTER_AUTH_SECRET, DATABASE_URL, PWNED_PASSWORD_CHECK, ADMIN_PASSKEY_STEP_UP
-sources: deploy/**, apps/server/src/config/env.ts, apps/server/src/migrate.ts, apps/server/src/site-patch.ts, apps/server/src/modules/pages/template-patch.ts
+sources: deploy/.env.example, deploy/RAILWAY.md, deploy/compose.yaml, deploy/*.Dockerfile, apps/server/src/config/env.ts, apps/server/src/migrate.ts, apps/server/src/site-patch.ts, apps/server/src/modules/pages/template-patch.ts
 ---
 
 The quickest and recommended way to put the starter live is the one-click Railway template:

@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "5c2014f36c",
-    "date": "2026-12-04T22:27:30.000Z"
+    "commit": "67f76b8e77",
+    "date": "2026-12-04T23:21:02.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "354f1b59348f39ad79bc7e3128f81dc57f472da8",
-      "date": "2026-12-04T20:40:07.000Z",
-      "commit": "807c47d243"
+      "hash": "6dc5f1c470dbbd09cfe222dc5fcb81745165583a",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -16,9 +16,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "b998d6605b7361118cabf210ad82c7ceb1957420",
+      "hash": "0e2ae7dbfbf917b9551c17230ead7153c9db448c",
       "date": "2026-12-04T20:40:07.000Z",
-      "commit": "807c47d243"
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -41,9 +41,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
-      "hash": "38fc607e3b98361e1fc0143c5fd9ba3fbb9cd198",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "b95d9d9f50121996a9bbbf155b9675242b4d7f0f",
@@ -51,23 +51,23 @@
       "commit": "fe7b11332a"
     },
     "docs/public/21-the-affiliate-program.md": {
-      "hash": "bf76b736149423b4fb591ead7ac98d193947e191",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/22-members-only-content.md": {
-      "hash": "968b70482a1cd8980431fca5a11e621cceed045e",
-      "date": "2026-12-03T16:00:57.000Z",
-      "commit": "fe7b11332a"
+      "hash": "acd4f0ee8af3c0fd5c38d679bcdb38ca9310254d",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/24-courses.md": {
-      "hash": "f0440b3ee9d2ec5568f419f065a753c1c1c1be9f",
-      "date": "2026-12-04T20:40:07.000Z",
-      "commit": "807c47d243"
+      "hash": "caa0fc974289660d059a72080bd76d724ef70e2a",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "689ab7afd09ad959ad94606dd6ce4bb6a08db0f6",
-      "date": "2026-12-04T22:39:44.000Z",
+      "hash": "7fd43d713659d1c7fac2946be5f4dd51d8cdcf76",
+      "date": "2026-12-04T23:17:57.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -136,9 +136,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
-      "hash": "18b1675f33bbf27148e14d45f6046077f49d47d1",
-      "date": "2026-12-04T04:26:25.000Z",
-      "commit": "fe7b11332a"
+      "hash": "b72db7af1f815c11dad57aa4548e48d2f1567a14",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -171,9 +171,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "66c254b2d168368ee01649932eb306a5dd8ba629",
+      "hash": "8fbd46db1b7aad477a5f62d3f8f021c6a8437aa5",
       "date": "2026-12-04T01:50:16.000Z",
-      "commit": "fe7b11332a"
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "ac16fae6ff0c714cebf72cafefcee5054e109cd7",
@@ -191,9 +191,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/54-the-glossary.md": {
-      "hash": "10698b0a18e35ff13c8ac6fb84771fde94764c34",
-      "date": "2026-12-03T05:37:50.000Z",
-      "commit": "fe7b11332a"
+      "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/55-writing-formatted-text.md": {
       "hash": "1e61106904c694a49336a157f7bc075f54a31395",
@@ -201,9 +201,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "3d96582a2e890b6e494e5d5f9c44e33da2356498",
-      "date": "2026-12-04T22:23:50.000Z",
-      "commit": "8253650ecc"
+      "hash": "f1bbf36e3e1778ebac39ee001015a249399b8f52",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -216,9 +216,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/59-the-store.md": {
-      "hash": "7aae9420170a8a94f99634ff12afff1846439990",
+      "hash": "da5f961a5de8e5e4f5f05cf2b8379957b2fb477e",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -232,27 +232,119 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "550b79ff75e4db3bda89adeb1cd333daee3f7434",
-      "date": "2026-12-04T22:39:44.000Z",
-      "commit": null
+      "date": "2026-12-04T23:17:57.000Z",
+      "commit": "28a9fd57a1"
     },
     "docs/public/63-events.md": {
       "hash": "abbb1ffcceeef165e5a06e6beae7a387a2987ce6",
       "date": "2026-12-04T17:12:49.000Z",
       "commit": "87e90fcd0b"
+    },
+    "docs/public/64-comments.md": {
+      "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
+    },
+    "docs/public/65-the-design-workspace.md": {
+      "hash": "3ef7e4b4caa1a14e9f66f5381f32fca05ed0d8f6",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
+    },
+    "docs/public/66-the-status-page.md": {
+      "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-04T22:39:44.000Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-04T23:21:48.000Z",
       "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/13-single-sign-on-and-the-audit-log.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/54-the-glossary.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": false
+    },
+    {
+      "file": "docs/public/64-comments.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": true
+    },
+    {
+      "file": "docs/public/65-the-design-workspace.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": true
+    },
+    {
+      "file": "docs/public/66-the-status-page.md",
+      "date": "2026-12-04T23:21:48.000Z",
+      "commit": null,
+      "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
+      "added": true
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T23:17:57.000Z",
+      "commit": "28a9fd57a1",
       "line": "Members message each other, live, with an inbox",
       "added": false
     },
     {
       "file": "docs/public/62-members-home.md",
-      "date": "2026-12-04T22:39:44.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:17:57.000Z",
+      "commit": "28a9fd57a1",
       "line": "Members message each other, live, with an inbox",
       "added": false
     },
@@ -1588,93 +1680,15 @@
     }
   ],
   "stale": {
-    "docs/public/01-whats-in-the-starter.md": [
+    "docs/public/51-agents-and-the-api.md": [
       {
-        "commit": "8253650ecc",
-        "date": "2026-12-04T22:23:50.000Z",
-        "line": "Podcasts: episodes, a player, and public and private member feeds",
-        "files": ["deploy/Caddyfile"],
-        "more": 0
-      }
-    ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "8253650ecc",
-        "date": "2026-12-04T22:23:50.000Z",
-        "line": "Podcasts: episodes, a player, and public and private member feeds",
-        "files": ["deploy/Caddyfile"],
-        "more": 0
-      }
-    ],
-    "docs/public/13-single-sign-on-and-the-audit-log.md": [
-      {
-        "commit": "8253650ecc",
-        "date": "2026-12-04T22:23:50.000Z",
-        "line": "Podcasts: episodes, a player, and public and private member feeds",
+        "commit": "28a9fd57a1",
+        "date": "2026-12-04T23:17:57.000Z",
+        "line": "Members message each other, live, with an inbox",
         "files": [
-          "apps/server/src/modules/audit/actions.ts",
-          "packages/contracts/src/audit.ts"
+          "apps/server/src/modules/agent-tools/message-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
         ],
-        "more": 0
-      },
-      {
-        "commit": "b7cb86b3ad",
-        "date": "2026-12-04T21:42:23.000Z",
-        "line": "Ask questions before people join, and let owners add profile fields",
-        "files": [
-          "apps/server/src/modules/audit/actions.ts",
-          "apps/server/src/modules/audit/service.ts",
-          "packages/contracts/src/audit.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/22-members-only-content.md": [
-      {
-        "commit": "8253650ecc",
-        "date": "2026-12-04T22:23:50.000Z",
-        "line": "Podcasts: episodes, a player, and public and private member feeds",
-        "files": [
-          "apps/server/src/modules/paywalls/access.ts",
-          "apps/server/src/modules/paywalls/readers.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "b7cb86b3ad",
-        "date": "2026-12-04T21:42:23.000Z",
-        "line": "Ask questions before people join, and let owners add profile fields",
-        "files": ["apps/server/src/modules/courses/service.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/50-the-admin-panel.md": [
-      {
-        "commit": "8253650ecc",
-        "date": "2026-12-04T22:23:50.000Z",
-        "line": "Podcasts: episodes, a player, and public and private member feeds",
-        "files": ["apps/server/src/modules/audit/actions.ts"],
-        "more": 0
-      },
-      {
-        "commit": "b7cb86b3ad",
-        "date": "2026-12-04T21:42:23.000Z",
-        "line": "Ask questions before people join, and let owners add profile fields",
-        "files": [
-          "apps/server/src/modules/audit/actions.ts",
-          "apps/server/src/modules/audit/service.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "b7cb86b3ad",
-        "date": "2026-12-04T21:42:23.000Z",
-        "line": "Ask questions before people join, and let owners add profile fields",
-        "files": ["apps/web/src/features/store/queries.ts"],
         "more": 0
       }
     ]

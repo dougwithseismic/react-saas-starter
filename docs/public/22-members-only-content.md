@@ -31,6 +31,8 @@ A member passes when any organisation they belong to is on a plan that opens the
 
 A read-only **Viewer** account (a demo login, for example) sees the live site as a visitor on its own plans does. It can still read every page's draft in the admin, locked parts included, so don't give a viewer login to anyone who shouldn't read your members' content.
 
+A members-only podcast episode follows its newsletter post's lock: only people who pass it can play the audio on your site. In a member's private podcast feed, the lock is checked each time their podcast app asks, so when their plan ends, the episode drops out of the feed and stops playing. See [Podcasts](/docs/the-newsletter#podcasts).
+
 ## Lock a page
 
 1. Open the page in the editor, and open **Page settings**.

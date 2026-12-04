@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-05
+
+### Docs for the design workspace, the status page and comments (PRD 117, part C) · Improved
+- **The design workspace** has its own doc: the Components, Pages, Map, Explore and Reviews
+  views, one component at every width and state, asking your agent for variants, pinning notes
+  for it to fix, and sending changes to a review board before they're published.
+- **The status page** has its own doc: what visitors see at `/status`, what's checked every
+  minute, and how to post, update and resolve an incident in Admin → Status.
+- **Comments on lessons and posts** has its own doc: who can comment, what waits for approval,
+  the queue and its keys, mutes and the emails members get.
+- The affiliate program doc covers payout details, and the overlays, glossary, newsletter and
+  affiliate docs say what an agent can do with each. Docs for the starter, deploying, the audit
+  log, members-only content, the admin panel, the store and the community are brought up to date.
+
 ## 2026-12-04
 
 ### Members message each other, live, with an inbox (PRD 118, part A) · New

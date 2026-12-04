@@ -6,7 +6,7 @@ covers-features: sso
 covers-screens: /organisation/sso, /organisation/audit
 covers-settings: sso
 covers-api: Single sign-on, Sso
-sources: apps/server/src/modules/sso/**, packages/contracts/src/sso.ts, apps/web/src/features/sso/**, apps/server/src/modules/audit/**, packages/contracts/src/audit.ts, apps/web/src/features/organisations/audit.tsx
+sources: apps/server/src/modules/sso/**, packages/contracts/src/sso.ts, apps/web/src/features/sso/**, apps/server/src/modules/audit/workspace.ts, apps/server/src/modules/audit/billing.ts, apps/web/src/features/organisations/audit.tsx
 ---
 
 Bigger customers ask two things before they buy: can our people sign in through our own identity provider, and can we see who changed what? Each organisation answers both itself. An owner connects the team's provider, so anyone with the organisation's email domain signs in through it, and can make it the only way in. Owners and admins read an audit log of every change to the organisation, ready to export.
@@ -65,9 +65,9 @@ Turn it on only after someone has signed in through the provider successfully.
 
 Owners and admins open organisation settings and choose the **Audit log** tab, at `/organisation/audit`. It lists who changed what at the organisation, when and from which IP address, newest first, for the last 365 days:
 
-- invitations sent and cancelled, people joining, leaving and being removed, and role changes;
+- invitations sent, cancelled and declined, people joining, leaving and being removed, and role changes;
 - single sign-on saved or removed, its domain verified, and required single sign-on turned on or off;
-- the organisation renamed or edited, or deleted;
+- the organisation created, renamed or edited, or deleted, and its data exported;
 - plan changes and seat changes, recorded as made by **Stripe**, because Stripe confirms them.
 
 Narrow it with **Person** and **Action**. The filters live in the address, so you can share a filtered view. **Export CSV** downloads every entry that matches, ready for a security review.

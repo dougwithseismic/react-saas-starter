@@ -2,7 +2,7 @@
 title: What's in the starter
 summary: The parts the starter ships with, the stack they're built on, and which ones need an outside account before they switch on.
 section: Get started
-sources: package.json, deploy/**, apps/server/src/config/env.ts, packages/contracts/src/feature-catalogue.ts
+sources: package.json, deploy/.env.example, deploy/RAILWAY.md, deploy/compose.yaml, deploy/*.Dockerfile, apps/server/src/config/env.ts, packages/contracts/src/feature-catalogue.ts
 ---
 
 The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests, an affiliate programme, a store, courses, a newsletter and a community are already built.
@@ -42,7 +42,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 ### Teach and community
 
 - **Courses** of modules and lessons, each lesson a page you write in the editor, with free preview lessons. See [Courses](/docs/courses).
-- **A newsletter** at `/newsletter`, emailed from your own domain, with paid posts. See [The newsletter](/docs/the-newsletter).
+- **A newsletter** at `/newsletter`, emailed from your own domain, with paid posts, and podcast episodes with a public feed for Apple Podcasts and Spotify and a private one for each paying member. See [The newsletter](/docs/the-newsletter).
 - **A community** at `/community`, with spaces by plan, threads, a digest and moderation, and an app members add to their phone's home screen. See [The community](/docs/the-community).
 - **Events**: calls, workshops and meetups, once or as a series, with RSVPs, reminders and replays. See [Events](/docs/events).
 - **A members' home** at `/home`, each signed-in member's own page. See [Members' home](/docs/members-home).

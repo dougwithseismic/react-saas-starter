@@ -4,7 +4,8 @@ summary: How people apply and promote the product, how referrals turn into commi
 section: Billing
 covers-features: affiliates
 covers-screens: /affiliates, /admin/affiliates
-covers-settings: group, notification
+covers-settings: group, notification, payout
+covers-tools: get_affiliate_terms, get_my_affiliate_summary, list_affiliate_applications, decide_affiliate_application, list_commissions
 covers-api: Affiliates, Affiliate admin
 covers-env: AFFILIATES_READ_TOKEN
 sources: apps/server/src/modules/affiliates/**, packages/contracts/src/affiliates.ts, apps/web/src/features/affiliates/**, apps/web/src/features/admin/affiliate*.tsx
@@ -50,6 +51,8 @@ Any signed-in user applies at `/affiliates` with a pitch, an optional website an
 
 The first affiliate to bring a visitor wins: a live cookie isn't replaced. Nobody earns from their own organisation. Known crawlers and link previews are redirected without counting.
 
+An affiliate can change where they're paid later, under **Payouts** on `/affiliates`: the method (bank, PayPal or Wise) and the details, up to 500 characters, then **Save payout details**. Only they and the programme's admins see them.
+
 Approved affiliates see a dashboard at `/affiliates` with 30-day trends, conversion from visit to sign-up and sign-up to paid, pending, approved and paid balances, the next payout date, a link builder, their short links and numbers per tag. They get emails when their application is decided, when they earn and when they're paid, and can switch each off. The emails go once email is set up; see [Email](/docs/email).
 
 ## From payment to payout
@@ -77,3 +80,11 @@ Flags help you spot abuse. Nothing is rejected automatically:
 You can dismiss a flag, or reverse the referral so its unpaid commissions are voided and later payments earn nothing. A paused affiliate's link stops counting and new invoices earn nothing; what they already earned still gets paid.
 
 To let a script or agent read reports, set `AFFILIATES_READ_TOKEN` (at least 32 characters) and send it as `Authorization: Bearer <token>`. It reads the programme reports, such as affiliates, applications and statements, and never payout details. See [Agents and the API](/docs/agents-and-the-api).
+
+## Agents
+
+Through [agents and the API](/docs/agents-and-the-api):
+
+- anyone's agent can read the terms for joining without a group link: the rate, how long it's paid, the cookie window, the refund hold and the payout minimums (`get_affiliate_terms`);
+- a signed-in member's agent can read their own status, link, earnings and latest commissions, or the terms if they haven't applied (`get_my_affiliate_summary`);
+- an admin's agent can list the applications waiting for a decision, with each applicant's website and pitch (`list_affiliate_applications`), and approve, reject, suspend or reinstate an affiliate (`decide_affiliate_application`). It can list commissions 50 at a time, with totals per currency and status, filtered by status, affiliate, group, campaign tag, dates or a search (`list_commissions`). Payouts are still recorded by a person, in Admin → Affiliates.

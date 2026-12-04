@@ -8,7 +8,7 @@ covers-settings: store
 covers-tools: bundle_results, create_bundle, draft_product, get_product, list_products, orders_summary
 covers-api: Store
 covers-env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PUBLISHABLE_KEY
-sources: apps/server/src/modules/store/**, packages/contracts/src/store*.ts, apps/web/src/features/store/**, packages/emails/src/templates/order.tsx
+sources: apps/server/src/modules/store/**, packages/contracts/src/store*.ts, apps/web/src/features/store/**/*.tsx, apps/web/src/features/store/blocks/summary.ts, packages/emails/src/templates/order.tsx
 ---
 
 Admin → Store sells from the site itself. You add products and categories; each gets a page at `/products/…` and `/shop/…`, built from the same blocks as any other page. Visitors put things in a cart and pay with Stripe's form on your own `/checkout` page. Paid orders arrive in **Store → Orders**, where you send them, cancel them or refund them, and buyers follow them in their account.
