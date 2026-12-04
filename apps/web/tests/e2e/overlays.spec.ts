@@ -629,7 +629,15 @@ test("an admin filters the gallery by its URL and starts from a card, at any wid
   await expect(page.getByText(/No starting point is both/)).toBeVisible();
   await page.getByRole("link", { name: "Show them all" }).click();
   await expect(page).toHaveURL(/\/admin\/overlays\/new$/);
+  // The URL changes before the router settles: wait for the cleared filters
+  // to show, as someone would, or a tap on Corner meanwhile is overtaken.
+  await expect(page.getByText(/No starting point is both/)).toBeHidden();
+  await expect(goal.getByRole("link", { name: /^All/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await kind.getByRole("link", { name: /^Corner/ }).click();
+  await expect(page).toHaveURL(/kind=corner/);
   await expect(cards).toHaveCount(21);
 
   // The keyboard reaches Use this, and Enter makes it.
