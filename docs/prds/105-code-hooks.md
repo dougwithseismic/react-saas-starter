@@ -712,3 +712,9 @@ Open:
   panel's minimum and a new list item's value, which the save then refuses.
 - The Style panel's header says "Block"; the section below it has the block's title.
 
+### Part C2 in production (2026-12-04)
+
+Live in #203 (6aa511ed); server and web deployed. No migration, and no template point: the site
+patch's dry run found 113 pages up to date. Production serves the editor and Developers chunks
+with **Your blocks**, and `/admin/developers` loads. The starter ships no blocks of the buyer's
+own, so Insert → Your blocks shows its empty state until a buyer registers one.
