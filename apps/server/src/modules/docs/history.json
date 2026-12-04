@@ -16,8 +16,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "0bd9721c6f62395a390195798792cc66f66b2a96",
-      "date": "2026-12-04T17:28:05.000Z",
+      "hash": "b998d6605b7361118cabf210ad82c7ceb1957420",
+      "date": "2026-12-04T17:31:23.833Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -62,7 +62,7 @@
     },
     "docs/public/24-courses.md": {
       "hash": "f0440b3ee9d2ec5568f419f065a753c1c1c1be9f",
-      "date": "2026-12-04T17:29:41.873Z",
+      "date": "2026-12-04T17:30:21.000Z",
       "commit": null
     },
     "docs/public/25-the-community.md": {
@@ -243,17 +243,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/24-courses.md",
-      "date": "2026-12-04T17:29:41.873Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-04T17:31:23.833Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-04T17:28:05.000Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-04T17:30:21.000Z",
       "commit": null,
-      "line": "Docs: the site patch's samples, how to skip them and --replace",
+      "line": "Docs: what an agent can do with courses",
       "added": false
     },
     {

@@ -91,13 +91,13 @@ A new release can add pages or sections to the site template, such as a feature'
 
 It adds pages the template gained and replaces pages nobody has changed, keeping the old copy in their history. On a new site where the template was never installed, it adds every page, as **Install site template** does. If you skipped releases, pages any of them added are added too. A page you edited gets only the new sections, in its draft, each once. Pages you deleted, renamed or restored to an older copy, and pages with a test, translations, audience rules, unpublished changes or a scheduled publish, are left alone. Each page it changes is in the audit log, by "Site patch".
 
-It also adds the samples that let a feature show itself, each only where that feature is still empty, so it never touches what you've made:
+It also adds samples, so each feature has something to show. It adds each one only as the table says, and never changes what you've made:
 
 | What it adds | When | Leave it out with |
 | --- | --- | --- |
 | The template's glossary terms | Terms whose address and names aren't taken, unless you deleted or renamed them | `--skip glossary` |
 | Sample products | A store with nothing in it yet. On one that had them before, the sample bundle and the course sold on its own, if they're missing | `--skip store-samples` |
-| The sample course | A site with no courses, unless you deleted it | |
+| The sample course | A site with no courses, unless you deleted the sample course before | |
 | Sample spaces and posts | A community with no spaces | `--skip community-samples` |
 | Sample events: weekly office hours and a past live lesson, with no meeting link until you add one | A calendar with no events | `--skip event-samples` |
 | The newsletter's first issue, on the web only | A newsletter with no posts | `--skip newsletter-samples` |
