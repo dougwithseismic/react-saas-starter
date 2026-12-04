@@ -4,16 +4,18 @@
  * again every minute and when the tab comes back. Opening it lists them;
  * following one marks it read. Part A2 adds new posts in followed spaces,
  * moderators' outcomes and a link to the notification settings. Not in the
- * editor.
+ * editor. Its number counts unread direct messages too (PRD 118, part A),
+ * with a way into the inbox at the top of the list.
  */
 import {
   type CommunityNotification,
+  communityHref,
   communityNotificationSentence,
   isReadOnly,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { Bell } from "lucide-react";
+import { Bell, MessageCircle } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
@@ -121,11 +123,14 @@ function Panel({
   id,
   anchor,
   readOnly,
+  messages,
   onClose,
 }: {
   id: string;
   anchor: RefObject<HTMLElement | null>;
   readOnly: boolean;
+  /** The inbox's address and its unread messages. */
+  messages: { href: string; unread: number } | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -178,6 +183,27 @@ function Panel({
           </button>
         )}
       </div>
+      {messages && (
+        <a
+          href={messages.href}
+          className="cm-bell-messages"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            onClose();
+            void router.navigate({ href: messages.href });
+          }}
+        >
+          <MessageCircle size={16} aria-hidden="true" />
+          <span>Messages</span>
+          {messages.unread > 0 && (
+            <span className="cm-bell-messages-count">
+              {messages.unread > 99 ? "99+" : messages.unread}
+              <span className="cm-bell-sr"> unread</span>
+            </span>
+          )}
+        </a>
+      )}
       <NotificationItems list={list} open={open} />
       {list.data && (
         <a
@@ -219,7 +245,11 @@ export function NavBellButton() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: on a new address
   useEffect(() => setOpen(false), [pathname]);
   if (editing || !user || !count.data?.active) return null;
-  const unread = count.data.unread;
+  const messages = count.data.messages;
+  const unread = count.data.unread + messages;
+  const inbox = count.data.path
+    ? { href: communityHref.messages(count.data.path), unread: messages }
+    : null;
   return (
     <span className="nav-bell-root">
       <button
@@ -248,6 +278,7 @@ export function NavBellButton() {
           id={id}
           anchor={button}
           readOnly={readOnly}
+          messages={inbox}
           onClose={() => setOpen(false)}
         />
       )}

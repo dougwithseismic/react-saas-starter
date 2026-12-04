@@ -84,6 +84,7 @@ import { createPageSchedules } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
 import { prunePaywallReaders } from "./modules/paywalls/readers.js";
+import { createRealtime } from "./modules/realtime/hub.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
 import { createStatus, statusChecksFor } from "./modules/status/service.js";
@@ -272,6 +273,21 @@ const status = createStatus(db, {
   checks: statusChecksFor(db, env),
   logger,
 });
+// The real-time channel (PRD 118, part A): its streams end at shutdown, and
+// events older than an hour go every ten minutes.
+const realtime = createRealtime(db, { url: env.DATABASE_URL, logger });
+async function pruneRealtime() {
+  try {
+    await realtime.prune();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning real-time events failed; the next run retries",
+    );
+  }
+}
+const realtimePruning = setInterval(() => void pruneRealtime(), 10 * 60 * 1000);
+realtimePruning.unref();
 const app = createApp(
   db,
   auth,
@@ -299,6 +315,7 @@ const app = createApp(
   status,
   dataExports,
   ads,
+  realtime,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -861,6 +878,27 @@ async function tickCommunityPush() {
 }
 const communityPushTicks = setInterval(tickCommunityPush, 60 * 1000);
 communityPushTicks.unref();
+// Direct messages' pushes (PRD 118, part A), every ten seconds: each
+// conversation's unread messages, once they've waited unread a moment.
+let messagePushTicking = false;
+async function tickMessagePush() {
+  if (messagePushTicking) return;
+  messagePushTicking = true;
+  try {
+    const done = await communityPush.messages();
+    if (done.sent || done.failed || done.removed)
+      logger.info(done, "Message pushes ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Message pushes failed; the next run looks again",
+    );
+  } finally {
+    messagePushTicking = false;
+  }
+}
+const messagePushTicks = setInterval(tickMessagePush, 10 * 1000);
+messagePushTicks.unref();
 // Student imports (PRD 99, part C2) too large for their request, and any a
 // restart cut short, every minute. Each is held by one worker at a time.
 const courseImports = createCourseImports(db, {
@@ -1036,6 +1074,7 @@ async function shutdown() {
   clearInterval(courseMailTicks);
   clearInterval(communityMailTicks);
   clearInterval(communityPushTicks);
+  clearInterval(messagePushTicks);
   clearInterval(courseImportTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);
@@ -1045,6 +1084,9 @@ async function shutdown() {
   clearInterval(adImports);
   clearInterval(statusChecks);
   clearInterval(dataExportSweeps);
+  clearInterval(realtimePruning);
+  // Open streams would hold the server open: end them first.
+  await realtime.close();
   server.close(async () => {
     // Hooks and jobs still running get up to 7 s, alongside analytics'
     // flush, inside the 10 s below; a hook that doesn't finish is claimed

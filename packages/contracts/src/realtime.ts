@@ -1,0 +1,86 @@
+/*
+ * The real-time channel (PRD 118, part A): one Server-Sent Events stream
+ * per browser tab at `realtimePath`, from the site's own server. Messages
+ * use it first; chat spaces (part B) and an event's live room (part C) add
+ * their topics and events here.
+ *
+ * - Topics. A stream always hears its person's own topic, `user:<id>`.
+ *   `?topics=` asks for more, comma separated (`space:<id>`, `event:<id>`);
+ *   the server checks each against who may read it, and leaves out any it
+ *   doesn't know or the person can't read (the `ready` event lists those
+ *   it took).
+ * - Events. Each is an SSE message with `id` (a number that only goes up),
+ *   `event` (its type, below) and `data` (JSON `{ topic, data }`). A
+ *   comment line every `realtimeHeartbeatMs` keeps proxies from closing the
+ *   stream. A browser that reconnects sends `Last-Event-ID` and gets what
+ *   it missed from the last few minutes; after longer it gets `reset`, and
+ *   refetches.
+ * - Sign-in. The session cookie decides who's listening; signed out is
+ *   401. At each heartbeat the session is checked again (signed out ends
+ *   the stream) and so is each topic (one they may no longer read is
+ *   dropped).
+ */
+import { z } from "zod";
+import { directMessageSchema } from "./messages.js";
+
+export const realtimePath = "/api/realtime";
+export const realtimeHeartbeatMs = 25_000;
+/** How far back a reconnecting stream catches up, in minutes. */
+export const realtimeReplayMinutes = 10;
+
+export const realtimeTopicKinds = ["user", "space", "event"] as const;
+export type RealtimeTopicKind = (typeof realtimeTopicKinds)[number];
+export const realtimeTopicSchema = z
+  .string()
+  .regex(/^(?:user|space|event):[A-Za-z0-9_-]{1,100}$/);
+export const realtimeTopic = {
+  user: (id: string) => `user:${id}`,
+  space: (id: string) => `space:${id}`,
+  event: (id: string) => `event:${id}`,
+};
+/** A topic's kind and id, or null. */
+export function realtimeTopicOf(topic: string) {
+  if (!realtimeTopicSchema.safeParse(topic).success) return null;
+  const at = topic.indexOf(":");
+  return {
+    kind: topic.slice(0, at) as RealtimeTopicKind,
+    id: topic.slice(at + 1),
+  };
+}
+
+/** Each event's data, by its type. */
+export const realtimeEventData = {
+  /**
+   * The stream is open, on these topics. Events sent before it (between a
+   * page's fetch and the stream, or committed out of id order while it was
+   * away) may not come, so a client refetches what's on screen here, and
+   * handles every event as if it might arrive twice.
+   */
+  ready: z.object({ topics: z.array(z.string()) }),
+  /** Too much was missed to catch up: refetch what's on screen. */
+  reset: z.object({}),
+  /** A message in a conversation the listener is in. */
+  "message.created": z.object({
+    conversationId: z.string(),
+    message: directMessageSchema,
+  }),
+  /** A message was taken down by its sender or a moderator. */
+  "message.removed": z.object({
+    conversationId: z.string(),
+    messageId: z.string(),
+  }),
+  /** The listener read a conversation (in another tab, say). */
+  "conversation.read": z.object({ conversationId: z.string() }),
+} as const;
+export type RealtimeEventType = keyof typeof realtimeEventData;
+export const realtimeEventTypes = Object.keys(
+  realtimeEventData,
+) as RealtimeEventType[];
+export type RealtimeData<T extends RealtimeEventType> = z.infer<
+  (typeof realtimeEventData)[T]
+>;
+/** What arrives in an event's `data`. */
+export type RealtimeMessage<T extends RealtimeEventType = RealtimeEventType> = {
+  topic: string;
+  data: RealtimeData<T>;
+};

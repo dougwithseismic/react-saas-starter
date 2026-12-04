@@ -4,6 +4,7 @@ import {
   type AdminProfileInput,
   handleFromName,
   isProfileHandle,
+  isReadOnly,
   type MemberProfileInput,
   type MyProfile,
   memberProfilePageSlug,
@@ -535,6 +536,8 @@ export function createProfiles(
         level: { level, name },
         visibility: visibilityOf(profile.visibility),
         mine: viewer?.id === profile.userId,
+        userId:
+          viewer && !isReadOnly(viewer.role ?? "user") ? profile.userId : null,
         manage:
           viewer?.role === "admin"
             ? `/admin/users?selected=${encodeURIComponent(profile.userId)}`

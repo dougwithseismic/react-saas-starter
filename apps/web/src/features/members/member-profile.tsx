@@ -16,6 +16,7 @@ import { Award, ExternalLink, MapPin } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
+import { MessageButton } from "../community/message-button";
 import { cx, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
@@ -110,8 +111,17 @@ function Profile({ view, editing }: { view: Shown; editing: boolean }) {
           {note}
         </p>
       )}
-      {(view.mine || view.manage) && (
+      {(view.mine || view.manage || view.userId) && (
         <div className="mh-actions">
+          {!view.mine && view.userId && (
+            <MessageButton
+              userId={view.userId}
+              name={profile.displayName}
+              className="site-btn mh-btn-sm"
+              variant="dark"
+              problemClassName="mp-visibility"
+            />
+          )}
           {view.mine && landing.data?.ready && (
             <SiteLink
               href={landing.data.path}

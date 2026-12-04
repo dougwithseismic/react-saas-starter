@@ -69,7 +69,8 @@ export default function TabBar() {
             label: "Notifications",
             href: communityHref.settings(community),
             icon: Bell,
-            badge: count.data?.unread ?? 0,
+            // Notifications and unread messages (PRD 118, part A).
+            badge: (count.data?.unread ?? 0) + (count.data?.messages ?? 0),
           },
         ]
       : []),

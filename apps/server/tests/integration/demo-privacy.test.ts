@@ -160,6 +160,7 @@ test("the read-only demo login never shows a real person", {
     proposals: [] as string[],
     boards: [] as string[],
     tasks: [] as string[],
+    conversations: [] as string[],
   };
   // The note tools' settings before the sweep sets them to approval.
   const noteWriters = ["reply_to_annotation", "mark_annotation_fixed"];
@@ -1575,6 +1576,48 @@ test("the read-only demo login never shows a real person", {
       ),
     );
 
+    // Direct messages (PRD 118, part A): they write to an admin, and the
+    // demo login has a conversation with them (made by hand: nobody can
+    // message it). Its inbox and the conversation carry initials and
+    // "Hidden in the demo", never their name or words.
+    const toAdmin = await ok<{ id: string }>(
+      await call("POST", "/api/community/messages", real.cookie, {
+        userId: admin.id,
+      }),
+    );
+    created.conversations.push(toAdmin.id);
+    await ok(
+      await call("POST", `/api/community/messages/${toAdmin.id}`, real.cookie, {
+        body: `${person.words}. Reach me on 07700 900461`,
+      }),
+    );
+    const demoConversation = crypto.randomUUID();
+    created.conversations.push(demoConversation);
+    await db.insert(schema.directConversations).values({
+      id: demoConversation,
+      pairKey: [real.id, viewer.id].sort().join(":"),
+    });
+    await db.insert(schema.directParticipants).values([
+      {
+        conversationId: demoConversation,
+        userId: viewer.id,
+        otherId: real.id,
+        lastMessageAt: new Date(),
+      },
+      {
+        conversationId: demoConversation,
+        userId: real.id,
+        otherId: viewer.id,
+        lastMessageAt: new Date(),
+      },
+    ]);
+    await db.insert(schema.directMessages).values({
+      id: crypto.randomUUID(),
+      conversationId: demoConversation,
+      senderId: real.id,
+      body: `${person.words}, from ${person.name}`,
+    });
+
     // An event they host in the space (PRD 102, part B), about them, at
     // their address, which they answer going: its page, Admin's list, Who
     // answered and its calendar file all carry them.
@@ -1761,6 +1804,7 @@ test("the read-only demo login never shows a real person", {
         // Their profile's page (members-only), which the demo login can't open.
         handle: `margot-quill-${tag}`,
         organizationId: ids.sharedOrg,
+        conversationId: demoConversation,
         slug,
         // Nothing of a person's lives under these; they answer 404.
         id: "missing",
@@ -2718,6 +2762,11 @@ test("the read-only demo login never shows a real person", {
       await db
         .delete(schema.pages)
         .where(inArray(schema.pages.id, created.pages))
+        .catch(() => {});
+    if (created.conversations.length)
+      await db
+        .delete(schema.directConversations)
+        .where(inArray(schema.directConversations.id, created.conversations))
         .catch(() => {});
     if (created.spaces.length) {
       await db

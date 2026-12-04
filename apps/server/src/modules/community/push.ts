@@ -15,11 +15,21 @@
  * that reason, and the tick does nothing, so nothing builds up. Only
  * what's new in the last hour is pushed, so keys added later don't send
  * old news. A push that fails isn't tried again: the bell still has it.
+ *
+ * Direct messages (PRD 118, part A) have their own run, every few seconds:
+ * unread messages a member wasn't pushed yet (`direct_participants.
+ * pushed_at`), once they've waited a moment unread, so a conversation open
+ * on screen is read first. One push per conversation, which the next
+ * replaces on the device. Withheld and removed messages never go, nor
+ * messages from someone the member has blocked or who's been banned or
+ * muted everywhere since (`stillReaches`).
  */
 import {
   type CommunityNotification,
   type CommunityPushKey,
   type CommunityPushSubscription,
+  communityExcerpt,
+  communityHref,
   communityNotificationSentence,
   isReadOnly,
 } from "@repo/contracts";
@@ -39,6 +49,7 @@ import {
 } from "@repo/db";
 import { sendNotification, WebPushError } from "web-push";
 import type { Logger } from "../../lib/logger.js";
+import { stillReaches } from "../messages/counts.js";
 import type { Community } from "./service.js";
 
 const {
@@ -46,6 +57,8 @@ const {
   communityJoinRequests,
   communityNotifications,
   communityPushSubscriptions,
+  directMessages,
+  directParticipants,
   user: users,
 } = schema;
 
@@ -59,6 +72,8 @@ export const communityPushLimits = {
   // How long a push service keeps a push for a browser that's offline.
   ttlSeconds: 24 * 60 * 60,
   timeoutMs: 10_000,
+  // A message waits this long unread before it's pushed.
+  messageSettleMs: 10_000,
 } as const;
 
 /** What's missing for web push, in words for the deployment log. */
@@ -222,6 +237,54 @@ export function createCommunityPush(
     return new Set([...notes, ...events, ...joins].map((row) => row.id));
   }
 
+  /** Sends one push to each of a member's browsers, dropping gone ones. */
+  async function deliver(
+    run: CommunityPushRun,
+    sender: PushSender,
+    userId: string,
+    message: PushMessage,
+  ) {
+    const payload = JSON.stringify(message);
+    const devices = await db
+      .select({
+        id: s.id,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+      })
+      .from(s)
+      .where(eq(s.userId, userId));
+    const gone: string[] = [];
+    // A member's browsers at once (at most `devices` of them).
+    const sent = await Promise.all(
+      devices.map(async (device) => ({
+        device,
+        result: await sender(
+          {
+            endpoint: device.endpoint,
+            keys: { p256dh: device.p256dh, auth: device.auth },
+          },
+          payload,
+        ),
+      })),
+    );
+    for (const { device, result } of sent) {
+      if (result.ok) run.sent++;
+      else if (result.gone) gone.push(device.id);
+      else {
+        run.failed++;
+        logger?.warn(
+          { error: result.error },
+          "A web push couldn't go; the app still has it",
+        );
+      }
+    }
+    if (gone.length) {
+      await db.delete(s).where(inArray(s.id, gone));
+      run.removed += gone.length;
+    }
+  }
+
   return {
     /** For the browser: whether push is on here, and the key to use. */
     key(): CommunityPushKey {
@@ -318,45 +381,116 @@ export function createCommunityPush(
           (note) => !note.read && taken.has(note.id),
         );
         if (!fresh.length) continue;
-        const payload = JSON.stringify(pushMessageFor(fresh, { home: path }));
-        const devices = await db
-          .select({
-            id: s.id,
-            endpoint: s.endpoint,
-            p256dh: s.p256dh,
-            auth: s.auth,
-          })
-          .from(s)
-          .where(eq(s.userId, person.id));
-        const gone: string[] = [];
-        // A member's browsers at once (at most `devices` of them).
-        const sent = await Promise.all(
-          devices.map(async (device) => ({
-            device,
-            result: await live.sender(
-              {
-                endpoint: device.endpoint,
-                keys: { p256dh: device.p256dh, auth: device.auth },
-              },
-              payload,
-            ),
-          })),
+        await deliver(
+          run,
+          live.sender,
+          person.id,
+          pushMessageFor(fresh, { home: path }),
         );
-        for (const { device, result } of sent) {
-          if (result.ok) run.sent++;
-          else if (result.gone) gone.push(device.id);
-          else {
-            run.failed++;
-            logger?.warn(
-              { error: result.error },
-              "A web push couldn't go; the bell still has it",
-            );
-          }
-        }
-        if (gone.length) {
-          await db.delete(s).where(inArray(s.id, gone));
-          run.removed += gone.length;
-        }
+      }
+      return run;
+    },
+
+    /**
+     * Every few seconds: each conversation's unread messages a member
+     * wasn't pushed yet, once they've waited unread for a moment.
+     */
+    async messages(): Promise<CommunityPushRun> {
+      const run: CommunityPushRun = { sent: 0, failed: 0, removed: 0 };
+      if (!live) return run;
+      const at = now();
+      const since = new Date(at.getTime() - communityPushLimits.recentMs);
+      const settled = new Date(
+        at.getTime() - communityPushLimits.messageSettleMs,
+      );
+      const p = directParticipants;
+      const m = directMessages;
+      const waiting = sql`${m.conversationId} = ${p.conversationId}
+        and ${m.senderId} = ${p.otherId}
+        and not ${m.withheld} and ${m.removedAt} is null
+        and ${m.createdAt} > coalesce(${p.lastReadAt}, '-infinity'::timestamptz)
+        and ${m.createdAt} > coalesce(${p.pushedAt}, '-infinity'::timestamptz)
+        and ${m.createdAt} > ${since}
+        and ${m.createdAt} <= ${at}
+        and ${stillReaches(p)}`;
+      // Up to the run's start only: what arrives during it is marked by the
+      // next run, not this one's `pushed_at`, so it's pushed once.
+      const rows = await db
+        .select({
+          conversationId: p.conversationId,
+          userId: p.userId,
+          otherId: p.otherId,
+          pushedAt: p.pushedAt,
+        })
+        .from(p)
+        .where(
+          and(
+            sql`exists (select 1 from ${s} where ${s.userId} = ${p.userId})`,
+            sql`exists (select 1 from ${m} where ${waiting} and ${m.createdAt} <= ${settled})`,
+          ),
+        )
+        .limit(communityPushLimits.batch);
+      if (!rows.length) return run;
+      const { path } = await community.settings();
+      for (const row of rows) {
+        // What's waiting, read before it's marked.
+        const [latest] = await db
+          .select({
+            body: m.body,
+            unread: sql<number>`count(*) over ()::int`,
+          })
+          .from(m)
+          .innerJoin(
+            p,
+            and(
+              eq(p.conversationId, row.conversationId),
+              eq(p.userId, row.userId),
+            ),
+          )
+          .where(waiting)
+          .orderBy(desc(m.createdAt))
+          .limit(1);
+        // Ours once marked; another server's run that got here first has it.
+        const [taken] = await db
+          .update(p)
+          .set({ pushedAt: at })
+          .where(
+            and(
+              eq(p.conversationId, row.conversationId),
+              eq(p.userId, row.userId),
+              row.pushedAt ? eq(p.pushedAt, row.pushedAt) : isNull(p.pushedAt),
+            ),
+          )
+          .returning({ userId: p.userId });
+        if (!taken || !latest) continue;
+        const [person, sender] = await db
+          .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+            role: users.role,
+          })
+          .from(users)
+          .where(inArray(users.id, [row.userId, row.otherId]))
+          .then((found) => [
+            found.find((each) => each.id === row.userId),
+            found.find((each) => each.id === row.otherId),
+          ]);
+        if (!person || isReadOnly(person.role)) continue;
+        const scope = await community.scopeFor({
+          ...person,
+          role: person.role ?? "user",
+        });
+        if (scope.banned || !scope.openIds.length) continue;
+        await deliver(run, live.sender, person.id, {
+          title: sender?.name ?? "A new message",
+          body:
+            latest.unread === 1
+              ? communityExcerpt(latest.body, 140)
+              : `${latest.unread} new messages`,
+          url: communityHref.conversation(path, row.conversationId),
+          tag: `message-${row.conversationId}`,
+        });
       }
       return run;
     },

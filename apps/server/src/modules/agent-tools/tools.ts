@@ -110,6 +110,7 @@ import type { AppEvents } from "../hooks/service.js";
 import type { McpAnalytics } from "../mcp-analytics/index.js";
 import { mcpAnalyticsTools } from "../mcp-analytics/tools.js";
 import type { Media } from "../media/service.js";
+import type { Messages } from "../messages/service.js";
 import type { Newsletter } from "../newsletter/index.js";
 import type { PostTranslations } from "../newsletter/translations.js";
 import type { Overlays } from "../overlays/service.js";
@@ -136,6 +137,7 @@ import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
 import { refusedLinks } from "./links.js";
+import { messageTools } from "./message-tools.js";
 import { newsletterTools } from "./newsletter-tools.js";
 import { overlayTools } from "./overlay-tools.js";
 import { paywallTools } from "./paywall-tools.js";
@@ -211,6 +213,8 @@ export type AgentToolServices = {
   memberComments?: CommentsService;
   // Events (PRD 102, part B): an agent drafts one for an admin to publish.
   communityEvents?: Pick<CommunityEventsService, "create">;
+  // Direct messages (PRD 118, part A): a member reads their own.
+  messages?: Pick<Messages, "inbox" | "conversation">;
   // Hooks (PRD 105): read the events, the hooks and their runs.
   appEvents?: AppEvents;
   // Product feeds and Meta's events (PRD 103): start and change feeds,
@@ -1838,6 +1842,11 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...communityTools({
       community: services.community,
       events: services.communityEvents,
+    }),
+    // A member's own messages (PRD 118, part A).
+    ...messageTools({
+      community: services.community,
+      messages: services.messages,
     }),
     // Comments on lessons and posts (PRD 101, part B).
     ...commentTools({ comments: services.memberComments }),

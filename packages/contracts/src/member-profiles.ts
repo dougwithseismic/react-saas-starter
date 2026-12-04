@@ -355,6 +355,9 @@ export const profileViewSchema = z.discriminatedUnion("kind", [
     manage: z.string().nullable(),
     // Their community level and its name (PRD 102, part C).
     level: z.object({ level: z.number().int(), name: z.string() }).optional(),
+    // Their account's id, for a signed-in visitor who can write (not the
+    // read-only demo): what a message to them is started with (PRD 118).
+    userId: z.string().nullable().optional(),
   }),
   z.object({ kind: z.literal("moved"), handle: z.string() }),
 ]);

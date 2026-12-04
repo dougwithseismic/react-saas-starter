@@ -94,6 +94,7 @@ const preferences: CommunityPreferences = {
     mentionEmails: true,
     replyEmails: true,
     eventEmails: true,
+    messageEmails: true,
   },
   spaces: [],
   sending: false,
@@ -204,7 +205,13 @@ async function site(page: Page) {
       );
       const json = (body: unknown) => route.fulfill({ json: body });
       if (path === "/notifications/count")
-        return json({ unread: 2, active: true, path: "/community" });
+        // One notification and one unread message: the badge counts both.
+        return json({
+          unread: 1,
+          messages: 1,
+          active: true,
+          path: "/community",
+        });
       if (path === "/notifications")
         return json({
           notifications: notes,

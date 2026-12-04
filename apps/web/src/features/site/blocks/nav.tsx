@@ -575,12 +575,15 @@ function SiteNavView({ links = [], search = false }: NavProps) {
     return () => window.removeEventListener("scroll", onScroll);
   }, [editing]);
 
-  // A new page closes every menu.
+  // A new page closes every menu and shows the header again: a page that
+  // doesn't scroll (a conversation on a phone) has no scroll up to bring
+  // it back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation
   useEffect(() => {
     setOpen(false);
     setActive(null);
     setHovered(null);
+    setHidden(false);
   }, [pathname]);
 
   useEffect(

@@ -331,7 +331,7 @@ test("a moderator approves one request and declines another from the queue", asy
   await expect.poll(() => decided).toEqual(["approve jr_bo", "decline jr_cy"]);
   await expect(
     page.getByText(
-      /Nothing waiting\. Reports, held posts and requests to join/,
+      /Nothing waiting\. Reports, held posts, requests to join and reported messages/,
     ),
   ).toBeVisible();
 });

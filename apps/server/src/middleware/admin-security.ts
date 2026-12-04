@@ -140,9 +140,17 @@ const blockedWhileImpersonating = [
   /^\/api\/organizations\/[^/]+\/data-export$/,
 ];
 
-// What an admin acting as someone may not read either: a copy of their data.
+// What an admin acting as someone may not read either: a copy of their
+// data, and their direct messages (PRD 118: admins don't read members'
+// messages), in the inbox, live, or pushed to a device. A push
+// subscription made while impersonating would keep bringing the member's
+// message previews to the admin's device after it ends. The message agent
+// tools refuse an impersonation themselves (agent-tools/message-tools.ts).
 const readsBlockedWhileImpersonating = [
   /^\/api\/data-exports\/[^/]+\/download$/,
+  /^\/api\/community\/messages(\/|$)/,
+  /^\/api\/realtime$/,
+  /^\/api\/community\/push\/subscriptions$/,
 ];
 
 /** True when an impersonation session may not make this request. */
@@ -153,7 +161,7 @@ export function blockedForImpersonation(method: string, path: string) {
   return blockedWhileImpersonating.some((pattern) => pattern.test(path));
 }
 
-/** Refuses sign-in, billing and deletion changes from an impersonation. */
+/** Refuses sign-in, billing and deletion changes, and reading messages, from an impersonation. */
 export function impersonationGuard(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
     if (!blockedForImpersonation(c.req.method, c.req.path)) return next();

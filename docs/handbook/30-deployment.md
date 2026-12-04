@@ -47,6 +47,11 @@ serves `/index.html` itself, the SPA fallback. Health checks never reach the ser
 (`Host: healthcheck.railway.app`) gets 200 and `/healthz` gets `ok`, both from Caddy, so a deploy
 goes through while the site is in maintenance mode (PRD 92), whose pages answer 503. A 503 from
 the server passes through untouched: `handle_errors` steps in only when the server can't be reached.
+Responses are compressed (zstd or gzip) except the real-time stream, `/api/realtime` (PRD 118),
+which compressing would hold back until a buffer filled; Caddy's proxy sends a
+`text/event-stream` response on as it comes, and the server's heartbeat every 25 seconds keeps
+the connection from idling out. Each API instance keeps one extra Postgres connection for
+`LISTEN`, so instances share the stream's events without anything else to run.
 With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
 `PORT`.
 

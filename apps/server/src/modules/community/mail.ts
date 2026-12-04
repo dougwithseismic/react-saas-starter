@@ -2,7 +2,8 @@
  * Community email (PRD 102, part A2): instant emails for mentions, replies
  * and new posts in followed spaces, a daily or weekly digest, and an email
  * to admins when a report waits too long. Part B adds events' reminders
- * and changes, from community_event_notices. The server ticks this every
+ * and changes, from community_event_notices. PRD 118 (part A) adds one
+ * email for direct messages left unread a while. The server ticks this every
  * minute. Everything goes through PRD 100's sending: its provider, its
  * block (no provider, unverified records, a pause) and its suppressions,
  * with a one-click unsubscribe per topic. While sending is blocked nothing
@@ -42,6 +43,7 @@ import {
   isNull,
   lt,
   lte,
+  or,
   schema,
   sql,
 } from "@repo/db";
@@ -52,6 +54,7 @@ import {
   type Transport,
   TransportError,
 } from "../email/transport.js";
+import { stillReaches } from "../messages/counts.js";
 import { readSettings } from "../newsletter/service.js";
 import type { CommunityEventsService } from "./events.js";
 import {
@@ -76,6 +79,8 @@ const {
   communitySpaceSettings,
   communitySpaces,
   communityVisits,
+  directMessages,
+  directParticipants,
   newsletterSuppressions,
   user: users,
 } = schema;
@@ -95,6 +100,8 @@ const communityMailTimes = {
   digestHour: 8,
   // Claims are kept this long, then pruned once a day.
   keep: 180 * day,
+  // A direct message waits this long unread before it's emailed.
+  messageDelay: 15 * minute,
 } as const;
 
 type CommunityMailRun = {
@@ -550,6 +557,179 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         );
       },
     );
+  }
+
+  /* Direct messages (PRD 118, part A) ----------------------------------- */
+
+  /**
+   * One email per member for the messages they've left unread: each
+   * conversation whose unread messages (not yet emailed) began at least
+   * `messageDelay` ago. It says who wrote and how many, never what: the
+   * messages are read in the app. Members who turned message emails off
+   * get none, and nobody hears of messages from someone they've blocked or
+   * who's been banned or muted everywhere since (`stillReaches`).
+   */
+  async function messageEmails(
+    run: CommunityMailRun,
+    sender: Transport,
+    from: string,
+  ) {
+    const p = directParticipants;
+    const m = directMessages;
+    const other = alias(users, "other");
+    const at = now();
+    const rows = await db
+      .select({
+        conversationId: p.conversationId,
+        emailedAt: p.emailedAt,
+        user: recipient,
+        otherName: other.name,
+        unread: sql<number>`count(${m.id})::int`,
+        latest: sql<string>`max(${m.createdAt})::text`,
+        mailable: sql<boolean>`${mailable}`,
+      })
+      .from(p)
+      .innerJoin(users, eq(users.id, p.userId))
+      .innerJoin(other, eq(other.id, p.otherId))
+      .innerJoin(
+        m,
+        and(
+          eq(m.conversationId, p.conversationId),
+          eq(m.senderId, p.otherId),
+          eq(m.withheld, false),
+          isNull(m.removedAt),
+          sql`${m.createdAt} > coalesce(${p.lastReadAt}, '-infinity'::timestamptz)`,
+          sql`${m.createdAt} > coalesce(${p.emailedAt}, '-infinity'::timestamptz)`,
+          // Up to the run's start: `emailed_at` is set to it below.
+          lte(m.createdAt, at),
+        ),
+      )
+      .leftJoin(
+        communityMemberSettings,
+        eq(communityMemberSettings.userId, p.userId),
+      )
+      .where(
+        and(
+          sql`coalesce(${communityMemberSettings.messageEmails}, true)`,
+          stillReaches(p),
+        ),
+      )
+      .groupBy(p.conversationId, p.userId, p.emailedAt, users.id, other.name)
+      .having(
+        and(
+          lte(
+            sql`min(${m.createdAt})`,
+            new Date(at.getTime() - communityMailTimes.messageDelay),
+          ),
+          gt(
+            sql`max(${m.createdAt})`,
+            new Date(at.getTime() - communityMailTimes.recent),
+          ),
+        ),
+      )
+      .orderBy(sql`min(${m.createdAt})`)
+      .limit(communityMailTimes.batch);
+    if (!rows.length) return;
+    const byUser = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const list = byUser.get(row.user.id) ?? [];
+      list.push(row);
+      byUser.set(row.user.id, list);
+    }
+    const { path } = await community.settings();
+    const home = await membersHome();
+    for (const found of byUser.values()) {
+      const [first] = found;
+      if (!first) continue;
+      const person = { ...first.user, role: first.user.role ?? "user" };
+      // Ours once marked, each conversation only if no other server's run
+      // marked it since we read it: each message is emailed at most once.
+      const marked = await db
+        .update(p)
+        .set({ emailedAt: at })
+        .where(
+          and(
+            eq(p.userId, person.id),
+            or(
+              ...found.map((row) =>
+                and(
+                  eq(p.conversationId, row.conversationId),
+                  row.emailedAt
+                    ? eq(p.emailedAt, row.emailedAt)
+                    : isNull(p.emailedAt),
+                ),
+              ),
+            ),
+          ),
+        )
+        .returning({ id: p.conversationId });
+      const ours = new Set(marked.map((row) => row.id));
+      const group = found.filter((row) => ours.has(row.conversationId));
+      const scope = group.length ? await community.scopeFor(person) : null;
+      if (
+        !scope ||
+        !first.mailable ||
+        isReadOnly(person.role) ||
+        scope.banned ||
+        !scope.openIds.length
+      ) {
+        run.skipped++;
+        continue;
+      }
+      const latest =
+        group
+          .map((row) => row.latest)
+          .sort()
+          .at(-1) ?? "";
+      const key = `messages:${latest}`;
+      const claimId = await claim(person.id, "messages", key);
+      if (!claimId) continue;
+      const total = group.reduce((sum, row) => sum + row.unread, 0);
+      const messages = (n: number) => (n === 1 ? "1 message" : `${n} messages`);
+      const inbox = `${origin}${communityHref.messages(path)}`;
+      const email = render(
+        person,
+        from,
+        {
+          subject:
+            group.length === 1 && group[0]
+              ? `${group[0].otherName} sent you ${messages(total)}`
+              : `You have ${messages(total)} waiting`,
+          intro: `You have unread messages in ${siteName}'s community.`,
+          items: group.map((row) => ({
+            title: row.otherName,
+            meta: `${messages(row.unread)} unread`,
+            excerpt: "",
+            href: `${origin}${communityHref.conversation(path, row.conversationId)}`,
+          })),
+          action: { label: "Read your messages", href: inbox },
+          footer: `You get this from ${siteName}'s community when messages wait unread. Choose what you hear at ${origin}${home}.`,
+        },
+        "messages",
+      );
+      await transmit(
+        run,
+        sender,
+        claimId,
+        `community-${person.id}-${key}`,
+        email,
+        // Too busy: the next run emails them again.
+        () =>
+          Promise.all(
+            group.map((row) =>
+              db
+                .update(p)
+                .set({ emailedAt: row.emailedAt })
+                .where(
+                  and(
+                    eq(p.userId, person.id),
+                    eq(p.conversationId, row.conversationId),
+                  ),
+                ),
+            ),
+          ),
+      );
+    }
   }
 
   /* Events (part B) ------------------------------------------------------ */
@@ -1089,6 +1269,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       await commentEmails(run, sender, from);
       await eventNotices(run, sender, from);
       await joinDecisions(run, sender, from);
+      await messageEmails(run, sender, from);
       await digests(run, sender, from);
       await alerts(run, sender, from);
       return run;

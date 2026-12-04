@@ -8,7 +8,9 @@
  * and see pairs who react to each other enough to look like a ring
  * (part C), to dismiss or correct in Admin → Community → Levels. Requests
  * to join (PRD 124, part A) wait here too, with their answers: the
- * community's for admins, a space's for its moderators.
+ * community's for admins, a space's for its moderators. Admins and
+ * moderators of every space also see reported direct messages (PRD 118,
+ * part A), each with the few messages around it and nothing more.
  */
 import {
   type CommunityMuteInput,
@@ -23,6 +25,7 @@ import {
   communityReportLimits,
   communityReportReasonLabels,
   communityReportReasons,
+  type DirectMessageReportItem,
   type JoinDecision,
   type JoinRequest,
   pointRingDays,
@@ -32,6 +35,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
 import { AuthorName, ConfirmButton, Popover, When } from "./body";
+import {
+  messageReportsOptions,
+  messagesKey,
+  resolveMessageReport,
+} from "./message-queries";
 import {
   adminCommunity,
   adminPoints,
@@ -319,7 +327,7 @@ export function ApprovalButtons({ postId }: { postId: string }) {
 }
 
 /** An admin's ban: out of the community, with billing and courses kept. */
-function BanButton({ userId, name }: { userId: string; name: string }) {
+export function BanButton({ userId, name }: { userId: string; name: string }) {
   const client = useQueryClient();
   const ban = useMutation({
     mutationFn: () => adminCommunity.ban({ userId }),
@@ -545,6 +553,115 @@ function JoinRequests({ joins }: { joins: JoinRequest[] }) {
   );
 }
 
+/** A reported direct message, the messages around it, and what to do. */
+function MessageReportCard({
+  item,
+  queue,
+}: {
+  item: DirectMessageReportItem;
+  queue: CommunityQueue;
+}) {
+  const client = useQueryClient();
+  const act = useMutation({
+    mutationFn: (action: "dismiss" | "remove") =>
+      resolveMessageReport(item.id, action),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: messagesKey });
+      void refreshCommunity(client);
+    },
+  });
+  return (
+    <article className="cm-card cm-queue-card">
+      <div className="cm-flags">
+        <span className="cm-flag" data-tone="removed">
+          {communityReportReasonLabels[item.reason]}
+        </span>
+      </div>
+      <p className="cm-muted cm-small">
+        A message from <span className="cm-strong">{item.sender.name}</span> to{" "}
+        <span className="cm-strong">{item.reporter.name}</span>, who reported it
+        · <When at={item.createdAt} />
+      </p>
+      <ol
+        className="cm-excerpt"
+        aria-label="The reported message and those around it"
+      >
+        {item.excerpt.map((message) => (
+          <li key={message.id} data-reported={message.reported || undefined}>
+            <span className="cm-strong">{message.name}</span>{" "}
+            <span className="cm-muted cm-small">
+              <When at={message.createdAt} />
+            </span>
+            {message.reported && <span className="cm-sr"> (reported)</span>}
+            <p className="cm-excerpt-body">{message.body}</p>
+          </li>
+        ))}
+      </ol>
+      {item.note && <p className="cm-queue-notes">“{item.note}”</p>}
+      <div className="cm-actions-row">
+        <button
+          type="button"
+          className="cm-action"
+          disabled={act.isPending}
+          onClick={() => act.mutate("dismiss")}
+        >
+          {resolutionLabels.dismiss}
+        </button>
+        <ConfirmButton
+          label="Remove"
+          question="Remove the message? Both people see it was removed."
+          disabled={act.isPending}
+          onConfirm={() => act.mutate("remove")}
+        />
+        <MuteButton
+          userId={item.sender.id}
+          name={item.sender.name}
+          spaces={[]}
+          everywhere={queue.everywhere}
+        />
+        {queue.admin && (
+          <BanButton userId={item.sender.id} name={item.sender.name} />
+        )}
+      </div>
+      {act.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(act.error)}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function MessageReports({
+  reports,
+  queue,
+}: {
+  reports: DirectMessageReportItem[];
+  queue: CommunityQueue;
+}) {
+  if (!reports.length) return null;
+  return (
+    <section
+      className="cm-replies-section"
+      aria-labelledby="cm-messages-reported"
+    >
+      <h2 id="cm-messages-reported" className="cm-section-title">
+        Reported messages
+      </h2>
+      <p className="cm-muted cm-small">
+        Direct messages a member reported, with the few around each. Nothing
+        else in their conversations is shown to anyone.
+      </p>
+      <ul className="cm-list">
+        {reports.map((item) => (
+          <li key={item.id}>
+            <MessageReportCard item={item} queue={queue} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 function Mutes({ mutes }: { mutes: CommunityQueue["mutes"] }) {
   const client = useQueryClient();
   const lift = useMutation({
@@ -663,6 +780,11 @@ function Rings() {
 
 export function ModerationView({ base }: { base: string }) {
   const queue = useQuery(moderationOptions);
+  // Reported messages are for admins and moderators of every space.
+  const messageReports = useQuery({
+    ...messageReportsOptions,
+    enabled: !!queue.data?.everywhere,
+  });
   const crumbs = (
     <nav className="cm-crumbs" aria-label="Breadcrumb">
       <SiteLink href={communityHref.home(base)}>Community</SiteLink>
@@ -691,6 +813,7 @@ export function ModerationView({ base }: { base: string }) {
   const { items, joins, mutes } = queue.data;
   const held = items.filter((item) => item.kind === "held");
   const reported = items.filter((item) => item.kind === "report");
+  const messages = messageReports.data ?? [];
   return (
     <div className="cm-thread">
       {crumbs}
@@ -704,11 +827,12 @@ export function ModerationView({ base }: { base: string }) {
       </header>
       <JoinRequests joins={joins} />
       {items.length === 0 ? (
-        joins.length === 0 && (
+        joins.length === 0 &&
+        messages.length === 0 && (
           <div className="cm-empty">
             <p>
-              Nothing waiting. Reports, held posts and requests to join show up
-              here.
+              Nothing waiting. Reports, held posts, requests to join and
+              reported messages show up here.
             </p>
           </div>
         )
@@ -746,6 +870,12 @@ export function ModerationView({ base }: { base: string }) {
             </section>
           )}
         </>
+      )}
+      <MessageReports reports={messages} queue={queue.data} />
+      {messageReports.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(messageReports.error)}
+        </p>
       )}
       <Mutes mutes={mutes} />
       {queue.data.admin && <Rings />}

@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email.
 area: Product
 order: 45
 ---
@@ -360,6 +360,44 @@ kind clears everyone's answers to the field, so does showing a private one (they
 private, and the dialog says so), an answer taken off a list clears it for those who
 chose it, and deleting a field deletes the answers. The demo account sees which fields there
 are, never a real member's answers.
+
+### Direct messages
+
+PRD 118 part A lets members write to each other one to one:
+
+- **starting one**: **Message** on a member's card in the directory and on their profile page
+  opens the conversation (one per pair of members; a second Message opens the same one). It's
+  only offered to a signed-in member who can write, never for themselves;
+- **the inbox** (`/community/messages`, the **Messages** link in the community's toolbar and
+  at the top of the Notifications page) lists conversations newest first, each with the other
+  person, the last message and how many are unread. It updates while it's open;
+- **a conversation** (`/community/messages/<id>`) shows the newest 50 with **Load older
+  messages** above, and stays at the bottom as messages arrive. Enter sends (Shift+Enter is a
+  new line), up to 4,000 characters. A message from the other person arrives without a reload,
+  and opening the conversation (while it's on screen) marks it read. A member removes their own
+  message for both people ("Message removed"), and reports the other person's with the
+  community's Report form;
+- **who can message me**: on the Notifications page, **Everyone in the community**, **People
+  I've messaged** or **Nobody**, checked on every message, in conversations already there too
+  (they stay to read). **Nobody** works both ways: a member who takes messages from nobody
+  can't send any either, so nobody writes into a conversation the other can't answer. Someone
+  who can't write is told why ("Bo isn't taking messages.");
+- **blocking**: **Block** in a conversation asks first, then the member stops hearing from that
+  person: no messages, counts, pushes or emails, for what they'd already sent too. The blocked
+  person isn't told. What they send
+  still looks sent to them. The Notifications page lists who's blocked, each with **Unblock**;
+- **reports**: a reported message goes to **Reported messages** in the moderation queue, for
+  admins and moderators of every space only, with the five messages before it and two after
+  as they were when it was reported. A moderator leaves it up, removes it, mutes the sender in
+  every space or (an admin) bans them. Nobody else on the team reads members' messages;
+- **knowing there's one**: unread messages count in the bell (with a **Messages** row at the
+  top of its list) and on the phone tab bar's Notifications. A message left unread for a moment
+  is pushed to the member's devices (the sender's name and up to 140 characters; several say
+  how many). One left unread for 15 minutes comes in one email for all such conversations,
+  saying who wrote and how many, never what. **Messages you haven't read after a while** on
+  the Notifications page turns that email off;
+- **the demo account** sees its inbox's counts and names, never a message's text, and can't
+  send, start or report.
 
 ## How it works
 
@@ -759,6 +797,80 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   the tick does nothing, subscribing is refused with the sentence, and production logs
   `pushSetupHint` once at start. Nothing throws.
 
+- **The real-time channel** is one Server-Sent Events stream per browser tab, `GET
+  /api/realtime` (`modules/realtime/routes.ts`), for the signed-in person (401 signed out, 429
+  past 10 tabs, counted from the check on, so tabs opened at once can't all get past it while
+  their topics are checked). It always hears `user:<their id>`; `?topics=space:<id>,event:<id>` asks for more
+  (parts B and C), each checked against who may read it when the stream opens and again at
+  every heartbeat (a comment every 25 seconds), when the session is checked too. `publish` in
+  `modules/realtime/hub.ts` inserts the event into `realtime_events` and `NOTIFY`s its id on
+  `realtime` in one statement, so an event written inside a transaction goes out only when it
+  commits; each server instance `LISTEN`s on one connection of its own (`listen` in
+  `packages/db`, with TCP keepalive and a `select 1` every 30 seconds, so one dropped without a
+  word is replaced and its streams told `reset`) and sends the event to
+  its streams on that topic, so any number of instances share it. Event ids only go up: a
+  browser that reconnects sends `Last-Event-ID` (or `?lastEventId=` after the tab reopened it)
+  and gets what it missed from the last 10 minutes, or `reset` (refetch) after longer, past
+  500 events, or when this instance lost its `LISTEN` for a moment. Events are pruned after an
+  hour, every 10 minutes. A read-only account hears events masked (`mask`): no message text.
+  `ready` carries an SSE `retry:` of 1 to 10 seconds at random, so the tabs a restart drops
+  reconnect spread out rather than all at once. In the browser, `lib/realtime.ts` keeps one `EventSource` for the tab
+  (`useRealtime`, `useRealtimeEvent`, `useRealtimeTopic`): a new topic reopens it and catches
+  up, a stream the server refused is tried again after 2 seconds, then 4, up to 5 minutes, and
+  a tab hidden for a minute closes its stream and reopens it when it's back.
+  `community/live.tsx` (from the router's root) opens it for a member who can read a space and
+  writes each event into TanStack Query's cache; on `ready` and `reset` it refetches the
+  messages and the bell's count, so nothing sent before the stream opened (or committed out of
+  id order while it was away) is missed. A `reset` reaches every tab at once when an instance
+  lost its `LISTEN`, so each waits up to 5 seconds at random before refetching. Handle every event as if it might come twice. Caddy doesn't compress `/api/realtime`, which
+  would hold events back.
+- **Direct messages** (`modules/messages/service.ts`). `direct_conversations` has one row per
+  pair (`pair_key`: both ids, lower first, unique), `direct_participants` each side's
+  `last_read_at`, `pushed_at` and `emailed_at`, and `direct_messages` the bodies. Both people
+  must be in the community: signed in, not banned and able to read a space; a member muted in
+  every space can't send (staff and moderators of every space can't be muted, as in spaces),
+  and the read-only account can't be written to. An admin impersonating a member can't open
+  their messages or stream (`readsBlockedWhileImpersonating` in `admin-security.ts`), subscribe
+  a device to their pushes, or read their messages through the agent tools. Who may write is
+  checked on every send (`canSend`): a block either way, the other person's `whoCanMessage`
+  (`community_member_settings`), and for **People I've messaged** whether they've written to
+  the sender before; a sender on **Nobody** is refused too (`nobodyText`). Sending is limited to
+  20 a minute, 100 an hour to one person, and 50 new conversations a day (opening one that's
+  there spends none); like the server's other limits, these are counted in memory, per
+  instance. A
+  message to someone who blocked the sender is kept with `withheld`: the sender sees it as
+  sent, and it's left out of everything the other person reads, counts, is pushed, emailed or
+  streamed. Each send, removal and read publishes `message.created`, `message.removed` or
+  `conversation.read` to both people's `user:` topics (the read to the reader only). Unread is
+  counted from the other person's messages after `last_read_at`, never stored, and only while
+  the sender still reaches the member: not blocked by them, not banned, not muted everywhere
+  (`stillReaches` in `counts.ts`, which push and email use too, so a block or a ban stops them
+  for messages already sent). The bell's count (`GET /api/community/notifications/count`)
+  carries it as `messages`.
+- **Reports.** `direct_message_reports` keeps the reason, the note and the excerpt (the five
+  messages before and two after, with names, as they were), unique per reporter and message;
+  a second report from the same member answers `{ already: true }`. `GET
+  /api/community/messages/reports` and resolving one need an admin or a moderator of every
+  space (`everywhere` in the moderation queue). Removing sets `removed_at` and empties the
+  body, in the message's `message.created` event in `realtime_events` too, so a reconnecting
+  tab's replay doesn't carry it.
+- **Push and email.** `communityPush.messages()` runs every 10 seconds from `src/index.ts`:
+  each conversation's unread messages, once the latest has waited 10 seconds (so one read on
+  screen isn't pushed), claimed by `pushed_at`; one push per conversation with tag
+  `message-<id>`, which the next replaces. `messageEmails` in `mail.ts` runs with the instant
+  emails: per member, every conversation whose unread messages began at least 15 minutes ago
+  and weren't emailed, in one email, claimed by `emailed_at`, through the newsletter's sending
+  and suppressions. Neither goes to the demo account, a banned member or for a withheld or
+  removed message, nor for one from a sender who no longer reaches the member (`stillReaches`).
+- **Agent tools.** `my_messages` and `read_my_conversation`
+  (`agent-tools/message-tools.ts`) read the calling member's own inbox and conversations only,
+  read-only, and never mark anything read. Over `/api/agent/tools` or a cookie's `/api/mcp`
+  they refuse an admin impersonating the member (403 `FORBIDDEN`).
+- **The `messages` address.** `/community/messages` is the inbox, so migration `0127_messages`
+  moves a space that sat at `messages` to `messages-space`, or `messages-space-` and the start
+  of its id when that's taken. Old links to that space's posts land on a conversation that
+  isn't there.
+
 ## Where it lives
 
 - `packages/contracts/src/community.ts`: limits, space types and access (`spaceOpens`,
@@ -836,6 +948,18 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   in `moderation.tsx`, `admin/join.tsx` (Joining and the questions editor), `admin/move.tsx` (the
   arrows), `admin/profile-fields.tsx`, and the fields in `belong.tsx`.
 
+- Direct messages (PRD 118 part A): `packages/contracts/src/messages.ts` (limits, who can
+  message me, every request and response) and `realtime.ts` (the stream's topics and events);
+  `packages/db/src/schema/messages.ts` and `packages/db/drizzle/0127_messages.sql`;
+  `apps/server/src/modules/realtime/` (`hub.ts`: publish, LISTEN, replay and masks;
+  `routes.ts`: the stream); `apps/server/src/modules/messages/` (`service.ts`, `routes.ts`,
+  `counts.ts`); `messageEmails` in `community/mail.ts` and `messages()` in `community/push.ts`;
+  `agent-tools/message-tools.ts`. In the web app `lib/realtime.ts`; in `features/community/`
+  `messages.tsx` (the inbox and a conversation), `message-queries.ts`, `message-button.tsx`,
+  `live.tsx`, the Messages section and link in `settings.tsx`, the bell's Messages row,
+  `MessageReportCard` in `moderation.tsx`; the Message button in `belong.tsx` and
+  `members/member-profile.tsx`; `deploy/Caddyfile` leaves the stream uncompressed.
+
 ## Change it
 
 ### Add a space type
@@ -903,6 +1027,14 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   directory's cards, its filters and its search.
 - The service worker keeps only what the server let be stored. A personal render must keep
   `Cache-Control: private, no-store`, and the worker must keep refusing those.
+- Nobody on the team reads members' messages. Only a reported message's excerpt reaches the
+  moderation queue, and only admins and moderators of every space see it.
+- Never tell a blocked member they're blocked: keep `withheld` messages out of every read,
+  count, push, email and event for the person who blocked them.
+- Publish real-time events with `publish` in `realtime/hub.ts`, inside the transaction that
+  writes what they say, and check who may hear a new topic in `allowed` and at each heartbeat.
+- The read-only account never sees message text: not in the inbox, a conversation, the
+  stream or an agent tool.
 
 ## Check it
 
@@ -1008,7 +1140,26 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   (Chrome's Install, Safari's steps, Not now), and the offline page with the last lesson
   (Chromium). `community` checks push saying it isn't set up; `courses` checks a lesson kept
   for the offline page and a locked one not.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/messages.test.ts` (PRD 118 part A): starting and sending, who can message
+  me (each choice, an existing conversation kept), blocks (withheld, nothing for the blocker,
+  nothing said to the blocked), a member muted everywhere, a banned member, unread counts and
+  reading, removing, reports (the excerpt, `already`, staff only, dismiss and remove), push
+  and the batched email once each, the email preference kept when another is saved, the
+  stream (401, the person's own topic, a topic they can't read left out, catching up with
+  `Last-Event-ID`, `reset`, the demo's masked events) and the agent tools.
+  `demo-privacy.test.ts` checks the demo login sees no message text; `member-profiles.test.ts`
+  that a profile gives its account's id only to a signed-in member who can write.
+- `pnpm --filter @repo/web exec vitest run tests/realtime.test.tsx`: one stream per tab,
+  topics reopening it from the last event, the backoff, a hidden tab closing and reopening,
+  and new or removed messages in the cache.
+- `pnpm --filter @repo/web exec playwright test messages`: a member messages another from the
+  directory, the reply arrives live and is read, the inbox, the bell and its Messages row; a
+  report, a block, who can message me, unblocking, the email preference, and a moderator of
+  every space muting everywhere and removing the reported message. `install` checks the tab
+  bar's badge counts messages too.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
   moderator, then open `/community` as that member in another browser. For push, set the VAPID
   keys (see the deployment page), add the site to a phone's home screen, turn notifications on
-  and reply to that member from another account.
+  and reply to that member from another account. For messages, open `/community/members` as
+  two members in two browsers and message one from the other.

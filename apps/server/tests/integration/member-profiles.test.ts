@@ -257,6 +257,8 @@ test("member profiles: handles, who sees a page, the photo, admins and community
     assert.equal(seen.profile.bio, "Builds things.\n\nLikes maps.");
     assert.equal(seen.mine, false);
     assert.equal(seen.manage, null);
+    // A signed-in member gets the account's id, to message them (PRD 118).
+    assert.equal(seen.userId, ada.id);
     assert.equal(
       JSON.stringify(seen).includes("example.com/ada"),
       true,
@@ -284,6 +286,8 @@ test("member profiles: handles, who sees a page, the photo, admins and community
     );
     const visitor = await viewAs(handle("ada"));
     assert.equal(visitor.status, 200);
+    const visited = (await visitor.clone().json()) as ProfileView;
+    assert.equal(visited.kind === "profile" && visited.userId, null);
     assert.equal(visitor.headers.get("x-robots-tag"), "noindex");
 
     // Hidden: only the member and admins (not a read-only account).

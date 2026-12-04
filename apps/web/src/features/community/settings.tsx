@@ -5,6 +5,8 @@
  * and by email, and their calendar feed (part B). Each change saves at once.
  * Part D puts the recent notifications on top (the phone tab bar's
  * Notifications opens here) and web push for this device (on-device.tsx).
+ * Direct messages (PRD 118, part A) add who can message the member, whom
+ * they blocked, the unread-messages email and a way into the inbox.
  */
 import {
   type CommunityDigest,
@@ -16,19 +18,149 @@ import {
   communityHref,
   communityNoticeLabels,
   communityNoticeLevels,
+  type WhoCanMessage,
+  whoCanMessageChoices,
+  whoCanMessageLabels,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, MessageCircle } from "lucide-react";
 import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
-import { ConfirmButton } from "./body";
+import { Avatar, ConfirmButton } from "./body";
+import {
+  messageSettingsOptions,
+  refreshInbox,
+  saveMessageSettings,
+  unblockMember,
+} from "./message-queries";
 import { DevicePushSection, RecentNotifications } from "./on-device";
 import {
   calendarFeed,
+  notificationCountOptions,
   preferencesOptions,
   problemOf,
   savePreferences,
 } from "./queries";
+
+/** The way into the inbox, with what's unread (the phone's tab bar opens this page). */
+function MessagesLink({ base }: { base: string }) {
+  const count = useQuery(notificationCountOptions);
+  const unread = count.data?.messages ?? 0;
+  return (
+    <SiteLink
+      href={communityHref.messages(base)}
+      className="cm-card cm-messages-link"
+    >
+      <MessageCircle size={18} aria-hidden="true" />
+      <span className="cm-strong">Messages</span>
+      {unread > 0 && (
+        <span className="cm-count">
+          {unread}
+          <span className="cm-sr"> unread</span>
+        </span>
+      )}
+    </SiteLink>
+  );
+}
+
+/** Who can message the member, and the people they blocked. */
+function MessageSettings({ readOnly }: { readOnly: boolean }) {
+  const client = useQueryClient();
+  const settings = useQuery(messageSettingsOptions);
+  const key = messageSettingsOptions.queryKey;
+  const save = useMutation({
+    mutationFn: (choice: WhoCanMessage) => saveMessageSettings(choice),
+    onMutate: async (choice) => {
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData(key);
+      if (before)
+        client.setQueryData(key, { ...before, whoCanMessage: choice });
+      return { before };
+    },
+    onError: (_error, _choice, context) => {
+      if (context?.before) client.setQueryData(key, context.before);
+    },
+  });
+  const unblock = useMutation({
+    mutationFn: (userId: string) => unblockMember(userId),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: key });
+      refreshInbox(client);
+    },
+  });
+  return (
+    <section
+      className="cm-card cm-settings-section"
+      aria-labelledby="cm-messages-heading"
+    >
+      <h2 id="cm-messages-heading" className="cm-section-title">
+        Messages
+      </h2>
+      {settings.isPending ? (
+        <p className="cm-muted cm-small">Loading…</p>
+      ) : settings.isError ? (
+        <p role="alert" className="cm-problem">
+          {problemOf(settings.error)}
+        </p>
+      ) : (
+        <>
+          <fieldset className="cm-choices">
+            <legend className="cm-strong">Who can message me</legend>
+            <p className="cm-muted cm-small">
+              It applies to conversations you already have too. With Nobody, you
+              can't send messages either, so nobody is left unable to answer
+              you.
+            </p>
+            {whoCanMessageChoices.map((choice) => (
+              <label key={choice} className="cm-check">
+                <input
+                  type="radio"
+                  name="community-who-can-message"
+                  value={choice}
+                  checked={settings.data.whoCanMessage === choice}
+                  disabled={readOnly || save.isPending}
+                  onChange={() => save.mutate(choice)}
+                />
+                {whoCanMessageLabels[choice]}
+              </label>
+            ))}
+          </fieldset>
+          <div className="cm-choices">
+            <p className="cm-strong">Blocked</p>
+            {settings.data.blocked.length === 0 ? (
+              <p className="cm-muted cm-small">
+                Nobody. Block someone from your conversation with them; they
+                aren't told.
+              </p>
+            ) : (
+              <ul className="cm-blocked">
+                {settings.data.blocked.map((person) => (
+                  <li key={person.id} className="cm-blocked-row">
+                    <Avatar author={person} size={28} />
+                    <span>{person.name}</span>
+                    <button
+                      type="button"
+                      className="cm-action"
+                      disabled={readOnly || unblock.isPending}
+                      onClick={() => unblock.mutate(person.id)}
+                    >
+                      Unblock
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+      {(save.isError || unblock.isError) && (
+        <p role="alert" className="cm-problem">
+          {problemOf(save.error ?? unblock.error)}
+        </p>
+      )}
+    </section>
+  );
+}
 
 /**
  * The member's own calendar feed (part B): a private address their
@@ -228,6 +360,7 @@ export function CommunitySettingsView({
           This account can look at these settings but not change them.
         </p>
       )}
+      <MessagesLink base={base} />
       <RecentNotifications readOnly={readOnly} />
       <DevicePushSection readOnly={readOnly} />
       <section
@@ -305,8 +438,21 @@ export function CommunitySettingsView({
             Events you answered: reminders the day and the hour before, a new
             time, a cancellation, a place opening for you
           </label>
+          <label className="cm-check">
+            <input
+              type="checkbox"
+              checked={email.messageEmails}
+              disabled={off}
+              onChange={(event) =>
+                save.mutate({ email: { messageEmails: event.target.checked } })
+              }
+            />
+            Messages you haven't read after a while, together in one email (it
+            says who wrote, not what)
+          </label>
         </fieldset>
       </section>
+      <MessageSettings readOnly={readOnly} />
       <CalendarFeed readOnly={readOnly} />
       <section
         className="cm-card cm-settings-section"
