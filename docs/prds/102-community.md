@@ -693,6 +693,6 @@ comparisons). Sample events: 9 rows, 8 of them in the weekly Office hours series
 live lesson with its replay. `/features/events` and `/docs/events` return 200. Signed out,
 `/api/community/events` returns empty lists, as designed: no space is public.
 
-Open: the events clip (recipe `events` in `apps/web/tests/demos/recipes/teach.ts`) is published
-separately with `pnpm demos:record events` then `pnpm demos:publish events --apply`; until then the
-page's clip slot shows nothing.
+The events clip (recipe `events` in `apps/web/tests/demos/recipes/teach.ts`, 18.1 s, recorded as
+the admin) was published the same day with `pnpm demos:publish events --apply`: 9 files, 3.0 MB.
+`/features/events` and `/docs/events` play it, and its MP4, WebM and captions load from `/media/`.

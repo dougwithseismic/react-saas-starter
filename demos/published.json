@@ -569,6 +569,36 @@
     },
     "publishedAt": "2026-12-02T12:04:21.699Z"
   },
+  "events": {
+    "site": "starter.withseismic.com",
+    "title": "Events",
+    "alt": "The community's events calendar, weekly office hours with an answer for one date or every date, and a past live lesson with its notes and the chat's summary.",
+    "docs": "events",
+    "duration": 18.103,
+    "files": {
+      "video": {
+        "id": "35bce2cc6db17264bef0eb57fc45bee5",
+        "revision": "14a0768d",
+        "bytes": 1850933
+      },
+      "webm": {
+        "id": "204c6d3814b3fc4afd3ec28498f4262f",
+        "revision": "8066d3e9",
+        "bytes": 1078606
+      },
+      "poster": {
+        "id": "805c1093fd6f812c1c2e8658d5859ba8",
+        "revision": "9cde69a7",
+        "bytes": 96386
+      },
+      "captions": {
+        "id": "6a14c43ff4b7614b1e50fffd958f1cc5",
+        "revision": "69c9afd0",
+        "bytes": 376
+      }
+    },
+    "publishedAt": "2026-12-04T17:22:08.153Z"
+  },
   "forms": {
     "site": "starter.withseismic.com",
     "title": "Forms",
