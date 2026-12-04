@@ -1664,6 +1664,12 @@ test("the read-only demo login never shows a real person", {
       if (name === "id" && path.startsWith("/api/admin/media/")) return upload;
       if (name === "postId")
         return path.startsWith("/api/community") ? post.id : "missing";
+      // An account email's template and a saved version of it: the site's
+      // own words with sample values, nobody's details.
+      if (path.startsWith("/api/admin/email/templates/")) {
+        if (name === "kind") return "resetPassword";
+        if (name === "version") return "1";
+      }
       const values: Record<string, string> = {
         formId: form.id,
         submissionId: ids.submission,
