@@ -480,7 +480,7 @@ test("the check fails on a live feature no doc declares, as on a missing page, a
   );
 });
 
-test("the autopilot's next work: fix, then the stalest doc, then a doc declaring nothing, then the largest gap, then done", () => {
+test("the autopilot's next work: fix, then undeclared features, then the stalest doc, then a doc declaring nothing, then the largest gap, then done", () => {
   const kind = (
     k: DocsCoverage["kinds"][number]["kind"],
     uncovered: string[],
@@ -545,6 +545,17 @@ test("the autopilot's next work: fix, then the stalest doc, then a doc declaring
       { key: "NODE_ENV", label: "NODE_ENV" },
     ],
   });
+  // A live feature no doc declares fails the check, so it goes before
+  // stale docs.
+  assert.deepEqual(
+    nextDocsWork({ ...stale, kinds: [kind("features", ["events"])] }),
+    {
+      work: "cover",
+      kind: "features",
+      total: 2,
+      uncovered: [{ key: "events", label: "events" }],
+    },
+  );
   assert.deepEqual(nextDocsWork(done), { work: "done" });
 });
 

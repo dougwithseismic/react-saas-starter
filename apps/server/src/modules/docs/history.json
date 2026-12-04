@@ -1,13 +1,13 @@
 {
   "version": 1,
   "base": {
-    "commit": "6a7faa3fa9",
-    "date": "2026-12-04T17:27:20.000Z"
+    "commit": "e0ea430201",
+    "date": "2026-12-04T20:22:35.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "354f1b59348f39ad79bc7e3128f81dc57f472da8",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null
     },
     "docs/public/02-run-it-locally.md": {
@@ -17,7 +17,7 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "b998d6605b7361118cabf210ad82c7ceb1957420",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -62,7 +62,7 @@
     },
     "docs/public/24-courses.md": {
       "hash": "f0440b3ee9d2ec5568f419f065a753c1c1c1be9f",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null
     },
     "docs/public/25-the-community.md": {
@@ -244,21 +244,21 @@
   "changes": [
     {
       "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null,
       "line": "Docs: What's in the starter lists every part, grouped as on /features",
       "added": false
     },
     {
       "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null,
       "line": "Docs: say which samples the site patch adds where content exists",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-04T17:33:49.000Z",
+      "date": "2026-12-04T20:38:18.000Z",
       "commit": null,
       "line": "Docs: what an agent can do with courses",
       "added": false

@@ -101,7 +101,8 @@ design manifest when the code changed since it was written. `public-docs.test.ts
 that each live feature's page declares the feature.
 
 **The next work.** `nextDocsWork` (`coverage.ts`) turns the report into one piece of work, in
-this order: `fix` (the problems), `refresh` (the stalest doc, with its changes), `declare` (a doc
+this order: `fix` (the problems), `cover` for live features no doc declares (they fail the
+check too), `refresh` (the stalest doc, with its changes), `declare` (a doc
 that declares nothing), `cover` (the kind with the most uncovered items, with the items), and
 `done` when coverage is complete and nothing is stale. `pnpm docs:coverage --next` prints it,
 and `--json` prints it as data.

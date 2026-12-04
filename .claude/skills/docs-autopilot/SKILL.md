@@ -42,6 +42,7 @@ in this order:
 | Work | Means | Do |
 | --- | --- | --- |
 | `fix` | a doc declares a key its registry doesn't have, or a source glob that matches no file | correct the key to the registry's spelling, or remove it; repoint or remove the glob |
+| `cover` (features) | a live feature no doc declares, which fails the check | declare it in its catalogue page's `covers-features`, and explain it there |
 | `refresh` | the stalest doc: commits changed its sources after the doc's last commit | read each change (`git show <commit> -- <files>`) and update what it changed for readers |
 | `declare` | a doc declares nothing | add its `covers-*` and `sources` lines |
 | `cover` | the kind with the most items no doc covers, with the items | group the items by topic and document the largest group |

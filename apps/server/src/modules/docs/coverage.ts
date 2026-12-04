@@ -270,13 +270,23 @@ export type DocsWork =
 
 /**
  * What a docs autopilot round does next, in this order: fix declarations
- * the check fails on; refresh the stalest doc, since a doc behind its code
+ * the check fails on; cover live features no doc declares, which fail it
+ * too; refresh the stalest doc, since a doc behind its code
  * may now be wrong; make a doc that declares nothing say what it covers;
  * cover the kind with the most items no doc covers. With none of those
  * left, the docs are done and the autopilot stops.
  */
 export function nextDocsWork(report: DocsCoverage): DocsWork {
   if (report.problems.length) return { work: "fix", problems: report.problems };
+  // A live feature no doc declares fails the check too, so it comes next.
+  const features = report.kinds.find((each) => each.kind === "features");
+  if (features?.uncovered.length)
+    return {
+      work: "cover",
+      kind: "features",
+      total: features.total,
+      uncovered: features.uncovered,
+    };
   const [stalest] = report.stale;
   if (stalest) return { work: "refresh", ...stalest };
   const [undeclared] = report.undeclared;
