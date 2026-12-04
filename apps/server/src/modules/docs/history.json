@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "fe7b11332a",
-    "date": "2026-12-04T17:10:50.000Z"
+    "commit": "2c285edbee",
+    "date": "2026-12-04T17:14:14.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "2e9a493a08bc9c69a0e711847bee009ae2a071ae",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "354f1b59348f39ad79bc7e3128f81dc57f472da8",
+      "date": "2026-12-04T17:24:32.342Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -67,8 +67,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "fec0366842e08e6fc3f629477df83e328d7ed67f",
-      "date": "2026-12-04T17:11:03.000Z",
-      "commit": null
+      "date": "2026-12-04T17:12:49.000Z",
+      "commit": "87e90fcd0b"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
@@ -237,23 +237,30 @@
     },
     "docs/public/63-events.md": {
       "hash": "abbb1ffcceeef165e5a06e6beae7a387a2987ce6",
-      "date": "2026-12-04T17:11:03.000Z",
-      "commit": null
+      "date": "2026-12-04T17:12:49.000Z",
+      "commit": "87e90fcd0b"
     }
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-04T17:11:03.000Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-04T17:24:32.342Z",
       "commit": null,
-      "line": "Add repeating events, sample events and the /features/events page",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T17:12:49.000Z",
+      "commit": "87e90fcd0b",
+      "line": "Events that repeat, sample events and an events page",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-04T17:11:03.000Z",
-      "commit": null,
-      "line": "Add repeating events, sample events and the /features/events page",
+      "date": "2026-12-04T17:12:49.000Z",
+      "commit": "87e90fcd0b",
+      "line": "Events that repeat, sample events and an events page",
       "added": true
     },
     {
@@ -1524,5 +1531,15 @@
       "added": true
     }
   ],
-  "stale": {}
+  "stale": {
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "87e90fcd0b",
+        "date": "2026-12-04T17:12:49.000Z",
+        "line": "Events that repeat, sample events and an events page",
+        "files": ["apps/server/src/site-patch.ts"],
+        "more": 0
+      }
+    ]
+  }
 }

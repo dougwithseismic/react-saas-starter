@@ -5,23 +5,59 @@ section: Get started
 sources: package.json, deploy/**, apps/server/src/config/env.ts, packages/contracts/src/feature-catalogue.ts
 ---
 
-The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests and an affiliate programme are already built.
+The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests, an affiliate programme, a store, courses, a newsletter and a community are already built.
 
 ::video{demo="montage" title="A tour of the starter"}
 
 ## What you get
 
+Every part below is built in. Most work as soon as the app runs; a few switch on when you add an outside account (see below). Each has its own page in these docs, and they're grouped as on your site's `/features` page.
+
+### Build your site
+
+- **A page editor**: the marketing site's pages are built from blocks, edited in the full editor or on the live page, published without a deploy and served as finished HTML. See [Edit pages in place](/docs/edit-pages-in-place).
+- **Reusable components** with variants and props: edit one and every copy follows. See [Reusable components](/docs/reusable-components).
+- **Forms** with steps and show/hide rules, an inbox for the answers, and connections to Slack, the newsletter and your own tools. See [Forms](/docs/forms) and [Connect forms](/docs/connect-forms).
+- **Overlays**: modals, slide-ins, banners and more, from over 40 ready-made ones. See [Overlays](/docs/overlays).
+- **A media library** for images, PDFs, videos and captions. See [The media library](/docs/the-media-library).
+- **Videos, maps, tabs and slideshows**, and **hover, press and scroll effects**. See [Videos, maps, tabs and slideshows](/docs/embeds-tabs-and-slideshows) and [Hover, press and scroll effects](/docs/hover-press-and-scroll-effects).
+- **Page history**, **preview links and scheduled publishing**, and **comments and presence**, for working on pages as a team. See [Page history](/docs/page-history), [Preview links and scheduled publishing](/docs/preview-links-and-scheduling) and [Comments and presence](/docs/comments-and-presence).
+- **Site search**, **languages** with each translation at its own address, and **formatted text** written as it will look. See [Site search](/docs/site-search), [Languages and translations](/docs/languages-and-translations) and [Writing formatted text](/docs/writing-formatted-text).
+- **Redirects and custom code**, a **cookie banner**, **response headers and files**, and **coming soon and maintenance mode**. See [Redirects and custom code](/docs/redirects-and-custom-code), [Cookie banner](/docs/cookie-banner), [Response headers and files](/docs/headers-and-files) and [Coming soon and maintenance mode](/docs/coming-soon-and-maintenance-mode).
+
+### Grow
+
+- **A/B and multi-armed bandit tests** on site pages, with audiences that keep seeing what won for them. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
+- **First-party analytics** stored in your own database, real visitors' page speed, and email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience).
+- **Sitemap, robots, llms files and share cards** for search engines and AI assistants. See [Search engines and assistants](/docs/search-engines-and-assistants).
+- **An answers library, comparison pages and free tools** for the questions buyers ask before they pay, and **a glossary** that links every mention of a term to its definition. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools) and [The glossary](/docs/the-glossary).
+- **An affiliate programme** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate programme](/docs/the-affiliate-program).
+
+### Sell
+
+- **A store** for physical and digital products and bundles, with a cart, Stripe's checkout on your own page, and orders you fulfil from Admin. See [The store](/docs/the-store).
+- **Product feeds** for Meta, Google, Pinterest and TikTok, with the events their ads need. See [Product feeds for Meta, Google, Pinterest and TikTok](/docs/product-feeds-and-meta).
+- **Members-only content**: lock pages, sections and answers to plans, signed-in visitors or buyers, and design the paywall everyone else sees. See [Members-only content](/docs/members-only-content).
+
+### Teach and community
+
+- **Courses** of modules and lessons, each lesson a page you write in the editor, with free preview lessons. See [Courses](/docs/courses).
+- **A newsletter** at `/newsletter`, emailed from your own domain, with paid posts. See [The newsletter](/docs/the-newsletter).
+- **A community** at `/community`, with spaces by plan, threads, a digest and moderation, and an app members add to their phone's home screen. See [The community](/docs/the-community).
+- **Events**: calls, workshops and meetups, once or as a series, with RSVPs, reminders and replays. See [Events](/docs/events).
+- **A members' home** at `/home`, each signed-in member's own page. See [Members' home](/docs/members-home).
+
+### Run
+
 - **Accounts and sign-in** by password, emailed link, passkey, Google or GitHub, with two-factor, several accounts per browser, email verification and password reset. See [Sign-in and accounts](/docs/sign-in-and-accounts).
 - **Organisations** with members, roles (owner, admin, member) and invitations. See [Organisations, members and roles](/docs/organisations-members-and-roles).
+- **Single sign-on and an audit log**, for teams on Okta, Google Workspace, Microsoft Entra or any OpenID Connect provider. See [Single sign-on and the audit log](/docs/single-sign-on-and-the-audit-log).
 - **Stripe billing per organisation**, with example Free, Pro and Team plans and the entitlements each one grants. See [Plans and billing](/docs/plans-and-billing).
-- **An affiliate programme** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate programme](/docs/the-affiliate-program).
-- **A marketing site** whose pages you edit in place and publish without a deploy, served as finished HTML. See [Edit pages in place](/docs/edit-pages-in-place).
-- **An answers library, comparison pages and free tools** for the questions buyers ask before they pay. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools).
-- **Sitemap, robots, llms files and share cards** for search engines and AI assistants. See [Search engines and assistants](/docs/search-engines-and-assistants).
-- **A/B and multi-armed bandit tests** on site pages. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
-- **First-party analytics** stored in your own database, plus email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience).
-- **An admin panel** for users, organisations, subscriptions, pages, experiments, affiliates and an audit log. See [The admin panel](/docs/the-admin-panel).
-- **Tools for AI agents** over MCP and WebMCP, and an OpenAPI reference for the API. See [Agents and the API](/docs/agents-and-the-api).
+- **Email** from your own domain, with every email one you can reword in Admin. See [Email](/docs/email).
+- **An admin panel** for users, organisations, subscriptions, content and an audit log, with a read-only viewer role. See [The admin panel](/docs/the-admin-panel).
+- **Tools for AI agents** over MCP and WebMCP, analytics of what agents call, and an OpenAPI reference for the API. See [Agents and the API](/docs/agents-and-the-api) and [MCP analytics](/docs/mcp-analytics).
+- **Automations, webhooks and alerts, and hooks**: weekly reports and site audits, signed webhooks and Slack alerts, and your own code that runs when things happen. See [Automations](/docs/automations), [Webhooks and alerts](/docs/webhooks-and-alerts) and [Hooks](/docs/hooks).
+- **A one-click deploy** with the Railway template. See [Deploy to Railway](/docs/deploy-to-railway).
 
 ## The stack
 
@@ -48,8 +84,11 @@ The app runs with none of these. Each one turns on when you add its keys.
 | Resend, or Amazon SES | Every email: password reset, verification, sign-in links, invitations, audience emails, orders, courses and the newsletter | No email is sent, each feature says email isn't set up, and the sign-in page leaves out emailed links |
 | PostHog | Funnels and retention in PostHog | Analytics still work from your own database |
 | Google or GitHub | Social sign-in buttons | Password, emailed link and passkey sign-in still work |
+| Cloudflare Turnstile | A bot check on forms | Forms work without the check |
+| S3-compatible storage | Media library uploads kept in a bucket | Uploads are kept on the server's disk (`MEDIA_DIR`). In production they're refused until a bucket or a disk is set |
+| Meta, Google Merchant Center, Pinterest or TikTok | Catalogue ads, events sent from the server, and catalogue changes within minutes | The product feeds still serve, and nothing is sent to the ad platforms |
 
-Passkeys and two-factor need no outside account.
+Passkeys and two-factor need no outside account. Nor do notifications on members' phones and computers: they use a key pair you make with `pnpm --filter @repo/server push:keys`.
 
 ## How it runs in production
 
