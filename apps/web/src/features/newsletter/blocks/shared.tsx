@@ -4,19 +4,33 @@
  * email form, so a signup is confirmed from an email like every other), and
  * the notes the editor shows where a visitor would see something else.
  */
-import { authorPath, newsletterPath, type PostCard } from "@repo/contracts";
+import { authorPath, type PostCard } from "@repo/contracts";
+import { useRouterState } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { formatDay } from "../../answers/format";
 import { EmailForm } from "../../audience/email-form";
 import { signup } from "../../site/blocks/audience";
 import { cx } from "../../site/blocks/pages/shared";
-import { EText, SiteLink, useEditing } from "../../site/kit/editable";
+import { EText, SiteLink, useEditing, useSite } from "../../site/kit/editable";
+import { addressLanguage, archivePath } from "./data";
+import { AfterSignup } from "./recommended";
 import "./newsletter.css";
 
-/** The archive filtered to a topic. */
-export const topicHref = (slug: string) =>
-  `${newsletterPath}?topic=${encodeURIComponent(slug)}`;
+/** The archive filtered to a topic, in the language given. */
+export const topicHref = (slug: string, language: string | null = null) =>
+  `${archivePath(language)}?topic=${encodeURIComponent(slug)}`;
+
+/**
+ * The page's language when it's one of the site's other ones (part C2),
+ * from its address: links stay in it. Null in the default language and in
+ * the editor.
+ */
+export function useAddressLanguage() {
+  const { language } = useSite();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  return addressLanguage(pathname, language);
+}
 
 const initials = (name: string) =>
   name
@@ -101,9 +115,12 @@ export function Byline({ post }: { post: PostCard }) {
 export function NewsletterNote({
   children,
   warn,
+  action = { label: "Open Admin → Newsletter", href: "/admin/newsletter" },
 }: {
   children: ReactNode;
   warn?: boolean;
+  /** Where the note's link goes in the admin, as StoreNote's. */
+  action?: { label: string; href: string };
 }) {
   return (
     <p className="nl-note t-sm" data-warn={warn || undefined}>
@@ -115,8 +132,8 @@ export function NewsletterNote({
         />
       )}
       <span className="min-w-0 flex-1">{children}</span>
-      <a href="/admin/newsletter" target="_blank" rel="noreferrer">
-        Open Admin → Newsletter
+      <a href={action.href} target="_blank" rel="noreferrer">
+        {action.label}
       </a>
     </p>
   );
@@ -129,7 +146,8 @@ export const newsletterConsent =
 /**
  * The signup: the audience's email form in the newsletter card's light
  * tone, its heading (and text) the block's own props, edited in place.
- * `source` tags the signups in Admin → Audience.
+ * `source` tags the signups in Admin → Audience. Once someone subscribes,
+ * the first few recommendations (part C2) show under it.
  */
 export function SignupCard({
   source,
@@ -175,6 +193,7 @@ export function SignupCard({
         send={signup(source, newsletterConsent)}
         className="mk-news-form mk-news-form-light nl-signup-form"
         note={<p className="t-sm mk-news-note">{newsletterConsent}</p>}
+        after={<AfterSignup />}
       />
     </div>
   );

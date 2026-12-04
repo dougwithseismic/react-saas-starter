@@ -44,6 +44,8 @@ export type EmailFormProps = {
   ) => Promise<Outcome>;
   sentTitle?: string;
   sentText?: (email: ReactNode) => ReactNode;
+  /** Under the done state: what to read next (the newsletter's recommendations). */
+  after?: ReactNode;
   className?: string;
 };
 
@@ -62,6 +64,7 @@ export function EmailForm({
   sentText = (email) => (
     <>We sent a link to {email}. Open it to confirm, and you're in.</>
   ),
+  after,
   className,
 }: EmailFormProps) {
   const id = useId();
@@ -163,6 +166,7 @@ export function EmailForm({
           >
             {already ? "Use a different address" : "Wrong address? Fix it"}
           </button>
+          {after}
         </div>
       </div>
     );

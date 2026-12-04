@@ -160,7 +160,9 @@ export function pageRoutes(
     } | null>;
     // The newsletter's archive or a post's address (PRD 100): its system
     // page and what it shows, with the post's paywall break sealed for
-    // this visitor. Null for any other address.
+    // this visitor. Null for any other address. Under one of the site's
+    // other languages (part C2), the system page in that language where
+    // it's translated, and a post's own alternates.
     newsletter?: (
       path: string,
       c: Context<AppEnv>,
@@ -172,6 +174,8 @@ export function pageRoutes(
       paywalled?: boolean;
       signedIn?: boolean;
       paywalls?: SitePaywall[];
+      language?: string | null;
+      alternates?: PageAlternate[];
     } | null>;
     // Members' home's address (PRD 101): its system page. Null for any
     // other address. Asked first: "/home" is otherwise the home page's slug.
@@ -319,11 +323,15 @@ export function pageRoutes(
             member;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
-          // A course's address in another language (part C2) shows its
-          // system page in that language, or the default's where the page
-          // isn't translated.
+          // A course's or a newsletter post's address in another language
+          // (PRD 99 and 100, part C2) shows its system page in that
+          // language, or the default's where the page isn't translated.
           const systemLanguage =
-            system && system === learn ? (learn.language ?? null) : null;
+            system && system === learn
+              ? (learn.language ?? null)
+              : system && system === letter
+                ? (letter.language ?? null)
+                : null;
           const at = system
             ? { slug: system.slug, language: systemLanguage }
             : address;
@@ -372,6 +380,10 @@ export function pageRoutes(
                       ...shown,
                       newsletter: letter.newsletter,
                       path: letter.path,
+                      // A post's or the archive's own languages (part
+                      // C2), never its system page's, whose addresses no
+                      // one visits.
+                      alternates: letter.alternates,
                       // A post's paid part, sealed: the page's own locks and
                       // the post's break vary by visitor alike.
                       ...(letter.paywalled

@@ -2,7 +2,8 @@
  * Admin → Newsletter → Grow (PRD 100, part B): the welcome emails new
  * subscribers and paid upgrades get, each written in the rich text editor
  * with its delay, and referrals: on or off, the milestones and their
- * rewards, and totals. Counts only: no subscriber's address is listed here,
+ * rewards, and totals; and recommendations of other newsletters (part
+ * C2). Counts only: no subscriber's address is listed here,
  * so a viewer sees the same page without the controls.
  */
 import {
@@ -71,6 +72,7 @@ import { queryClient } from "../../../lib/query-client";
 import { EmptyRow, ListToolbar, Tile } from "../../admin/list";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { growOptions, newsletterApi, refreshNewsletter } from "../queries";
+import { RecommendationsCard } from "./recommendations";
 import { count, counter, NewsletterTabs, people, useReadOnly } from "./shared";
 
 const after: Record<WelcomeSequence, string> = {
@@ -920,6 +922,7 @@ export default function AdminNewsletterGrowPage() {
             <WelcomeCard data={data} readOnly={readOnly} />
             <ReferralsCard data={data} readOnly={readOnly} />
             <MilestonesCard data={data} readOnly={readOnly} />
+            <RecommendationsCard readOnly={readOnly} />
           </div>
         )}
       </div>

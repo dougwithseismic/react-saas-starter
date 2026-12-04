@@ -378,6 +378,17 @@ export const auditActions = {
   "newsletter.reward_created": "Added a referral milestone",
   "newsletter.reward_updated": "Changed a referral milestone",
   "newsletter.reward_deleted": "Deleted a referral milestone",
+  "newsletter.translation_saved": "Saved a newsletter post's translation",
+  "newsletter.translation_published":
+    "Published a newsletter post's translation",
+  "newsletter.translation_unpublished":
+    "Unpublished a newsletter post's translation",
+  "newsletter.translation_deleted": "Deleted a newsletter post's translation",
+  "newsletter.recommendation_created": "Added a recommended newsletter",
+  "newsletter.recommendations_reordered":
+    "Reordered the recommended newsletters",
+  "newsletter.recommendation_updated": "Changed a recommended newsletter",
+  "newsletter.recommendation_deleted": "Removed a recommended newsletter",
   "newsletter.reward_granted": "Granted a referral reward",
   "newsletter.reward_claimed": "Enrolled a subscriber in a referral course",
   "newsletter.subject_test_decided": "Picked a subject line test's winner",
@@ -545,6 +556,8 @@ export const auditTargetTypes = [
   "referral_reward",
   // Part C1: an import from another platform.
   "newsletter_import",
+  // Part C2: a newsletter it recommends.
+  "newsletter_recommendation",
   // Product feeds (PRD 103).
   "feed",
   // The community (PRD 102).

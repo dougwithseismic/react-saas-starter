@@ -6,11 +6,11 @@
  * otherwise, with the newsletter's consent line. A read-only account (the
  * demo login) is refused by the server and sees why; nothing is stored.
  */
-import { newsletterPath } from "@repo/contracts";
 import { cx, PAD_Y, Section, WRAP } from "../../site/blocks/pages/shared";
 import { SiteLink } from "../../site/kit/editable";
 import { defineBlock } from "../../site/kit/ui";
-import { SignupCard } from "./shared";
+import { archivePath } from "./data";
+import { SignupCard, useAddressLanguage } from "./shared";
 
 export type NewsletterSignupProps = {
   heading?: string;
@@ -25,6 +25,7 @@ function NewsletterSignupView({
   archiveLink = true,
   source = "",
 }: NewsletterSignupProps) {
+  const language = useAddressLanguage();
   return (
     <Section className="bg-white">
       <div className={cx(WRAP, PAD_Y)}>
@@ -36,7 +37,7 @@ function NewsletterSignupView({
         />
         {archiveLink && (
           <p className="t-sm nl-signup-more">
-            <SiteLink href={newsletterPath}>Read past issues</SiteLink>
+            <SiteLink href={archivePath(language)}>Read past issues</SiteLink>
           </p>
         )}
       </div>

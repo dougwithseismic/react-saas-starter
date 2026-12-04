@@ -1111,6 +1111,55 @@ export const auditRules: AuditRule[] = [
     target: { type: "newsletter_import", response: "id" },
     routeDetails: true,
   },
+  // Translated posts and recommendations (PRD 100, part C2).
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/posts/{postId}/translations/{language}",
+    action: "newsletter.translation_saved",
+    target: { type: "newsletter_post", param: "postId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/translations/{language}/publish",
+    action: "newsletter.translation_published",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/translations/{language}/unpublish",
+    action: "newsletter.translation_unpublished",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/newsletter/posts/{postId}/translations/{language}",
+    action: "newsletter.translation_deleted",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/recommendations",
+    action: "newsletter.recommendation_created",
+    target: { type: "newsletter_recommendation", response: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/recommendations/order",
+    action: "newsletter.recommendations_reordered",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/recommendations/{id}",
+    action: "newsletter.recommendation_updated",
+    target: { type: "newsletter_recommendation", param: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/newsletter/recommendations/{id}",
+    action: "newsletter.recommendation_deleted",
+    target: { type: "newsletter_recommendation", param: "id" },
+  },
   // Product feeds and Meta's events (PRD 103, part A). A feed's address
   // holds its token, so a rotation records no details.
   {

@@ -1,6 +1,6 @@
 {
-  "commits": 194,
-  "point": 60,
+  "commits": 195,
+  "point": 61,
   "earlier": [
     "about",
     "account/member-profile",
@@ -58,6 +58,7 @@
     "features/languages",
     "features/mcp-analytics",
     "features/media",
+    "features/members-home",
     "features/newsletter",
     "features/organisation-settings",
     "features/organisations",
@@ -416,11 +417,13 @@
       "59bc25b2c57e1d28",
       "5c8d3d5cef915573",
       "5ece4aa0dfb0d376",
+      "6b0b70495e208f29",
       "6f5ab83ce587575c",
       "78c959a454ebf018",
       "79818a6177785adb",
       "7e429e7f86e5cca9",
       "7f371eabcf06287f",
+      "84767385ed885679",
       "9d554b3c3a18bd1b",
       "a9a153f4aa8935f7",
       "c3d6c27b77369a46",
@@ -832,6 +835,7 @@
     ],
     "home": [
       "02d626290cc09bf1",
+      "03b71c2f880ddf83",
       "0c1f457cadfb9b4e",
       "0c9daab5aa098a9f",
       "0ff86ca6fe1e4c1a",
@@ -930,7 +934,11 @@
       "5e15212a1e8739b4",
       "f2095337285d52f4"
     ],
-    "newsletter/archive": ["4a636960bc55bee6", "fa9dd3278d646db4"],
+    "newsletter/archive": [
+      "4a636960bc55bee6",
+      "d0183ff763bf8080",
+      "fa9dd3278d646db4"
+    ],
     "newsletter/post": ["9a92f39d1b38f6c0"],
     "not-found": ["2b9c8f1a8836f938", "c99cecce6b72e6d9", "ce3730f08df76f14"],
     "overlays/launch-checklist": ["2c27161c3ef726b2"],
@@ -1258,11 +1266,13 @@
       "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
       "5ece4aa0dfb0d376": 30,
+      "6b0b70495e208f29": 61,
       "6f5ab83ce587575c": 10,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
       "7e429e7f86e5cca9": 19,
       "7f371eabcf06287f": 28,
+      "84767385ed885679": 61,
       "9d554b3c3a18bd1b": 55,
       "a9a153f4aa8935f7": 26,
       "c3d6c27b77369a46": 54,
@@ -1681,6 +1691,7 @@
     },
     "home": {
       "02d626290cc09bf1": 28,
+      "03b71c2f880ddf83": 61,
       "0c1f457cadfb9b4e": 43,
       "0c9daab5aa098a9f": 26,
       "0ff86ca6fe1e4c1a": 31,
@@ -1781,6 +1792,7 @@
     },
     "newsletter/archive": {
       "4a636960bc55bee6": 31,
+      "d0183ff763bf8080": 61,
       "fa9dd3278d646db4": 60
     },
     "newsletter/post": {
@@ -1958,6 +1970,7 @@
       "3dc10b4768da9462",
       "426bea08a4d06adf",
       "44e5d287dfe68504",
+      "534d86c9ba327273",
       "595b5f0f90110492",
       "5d1fdda83f4a0518",
       "65513587acfec514",

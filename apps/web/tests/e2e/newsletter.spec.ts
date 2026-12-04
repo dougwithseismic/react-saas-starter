@@ -14,9 +14,11 @@ import {
   newsletterPageSlugs,
   type PageList,
   type PostResults,
+  type PostTranslation,
   type PresendCheck,
   type PublicPost,
   paywallBreakLine,
+  postTextLimit,
   type SendingOverview,
   type SiteNewsletter,
   type SitePage,
@@ -36,8 +38,11 @@ import { stubShell } from "./shell";
 // holds the real send; publishing a copy someone changed since it opened
 // stops and shows the changes. Part B: a subject test is set in the editor
 // and the send dialog says how it splits; a sent post's results show the
-// winner and what the post brought. What's sealed, the block and the queue
-// are tested against a database in apps/server.
+// winner and what the post brought. Part C2: the editor's Translations
+// panel opens a language from the URL, marks what changed in the original,
+// saves only the fields changed and publishes. What's sealed, the block,
+// the queue and translated pages are tested against a database in
+// apps/server.
 const now = "2026-12-01T10:00:00.000Z";
 
 /** Words only paid subscribers read: never on a sealed post's page. */
@@ -729,6 +734,157 @@ test("publishing a copy someone changed since it opened stops and shows the chan
 });
 
 // --- Part B: subject tests and what a post brought ----------------------
+
+const later = "2026-12-01T10:10:00.000Z";
+const french: PostTranslation = {
+  postId: adminPost.id,
+  language: "fr",
+  status: "draft",
+  hasUnpublishedChanges: true,
+  translated: 2,
+  total: 3,
+  outdated: ["body"],
+  draftedByAgent: true,
+  path: `/fr/newsletter/${adminPost.slug}`,
+  publishedAt: null,
+  updatedAt: now,
+  baseUpdatedAt: now,
+  fields: [
+    {
+      key: "title",
+      label: "Title",
+      original: adminPost.title,
+      text: "Notes de notre première saison de renouvellement",
+      max: postTextLimit("title"),
+    },
+    {
+      key: "body",
+      label: "Body (Markdown)",
+      original: adminPost.body,
+      text: "Les e-mails de renouvellement sont partis tôt.",
+      max: postTextLimit("body"),
+    },
+    {
+      key: "paidBody",
+      label: "Below the paywall break (Markdown)",
+      original: paidWords,
+      text: "",
+      max: postTextLimit("paidBody"),
+    },
+  ],
+};
+
+test("an admin opens a post's French translation from the URL, sees what changed, saves and publishes it", async ({
+  page,
+}) => {
+  await admin(page);
+  const api = `/api/admin/newsletter/posts/${adminPost.id}/translations`;
+  let state = structuredClone(french);
+  const writes: { method: string; path: string; body: unknown }[] = [];
+  await page.route(`**${api}`, (route) => {
+    const {
+      postId: _post,
+      fields: _fields,
+      baseUpdatedAt: _base,
+      ...row
+    } = state;
+    return route.fulfill({
+      json: {
+        defaultLanguage: "en",
+        languages: ["fr", "de"],
+        translations: [row],
+      },
+    });
+  });
+  await page.route(`**${api}/fr**`, (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: state });
+    const path = new URL(request.url()).pathname;
+    const body = request.postDataJSON() as { fields?: Record<string, string> };
+    writes.push({ method: request.method(), path, body });
+    const saved = body.fields ?? {};
+    state = path.endsWith("/publish")
+      ? {
+          ...state,
+          status: "published",
+          hasUnpublishedChanges: false,
+          publishedAt: later,
+          baseUpdatedAt: later,
+        }
+      : {
+          ...state,
+          fields: state.fields.map((field) => ({
+            ...field,
+            text: saved[field.key] ?? field.text,
+          })),
+          outdated: state.outdated.filter((key) => !(key in saved)),
+          draftedByAgent: false,
+          updatedAt: "2026-12-01T10:05:00.000Z",
+          baseUpdatedAt: "2026-12-01T10:05:00.000Z",
+        };
+    return route.fulfill({ json: state });
+  });
+
+  await page.goto(`/admin/newsletter/${adminPost.id}?panel=translations`);
+  const panel = page.getByRole("tabpanel", { name: "Translations" });
+  const frenchRow = panel.getByRole("listitem").filter({ hasText: "French" });
+  await expect(frenchRow.getByText("Draft")).toBeVisible();
+  await expect(frenchRow.getByText("Original changed")).toBeVisible();
+  await expect(
+    panel.getByRole("listitem").filter({ hasText: "German" }),
+  ).toContainText("Not translated");
+  await expect(panel.getByText("Emails go out in English.")).toBeVisible();
+  await frenchRow.getByRole("button", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/language=fr/);
+
+  // The body's original changed since it was translated, so it's marked.
+  const editor = page.getByRole("region", { name: "French translation" });
+  await expect(
+    editor.getByText("The post changed since one field was translated"),
+  ).toBeVisible();
+  await expect(editor.getByText("2 of 3")).toBeVisible();
+  const publish = editor.getByRole("button", { name: "Publish", exact: true });
+  await expect(publish).toBeEnabled();
+  await editor
+    .getByLabel("Body (Markdown)")
+    .fill(
+      "Les e-mails de renouvellement sont partis **trente jours** plus tôt cette année.",
+    );
+  // A change is saved before it can be published.
+  await expect(publish).toBeDisabled();
+  await editor.getByRole("button", { name: "Save draft" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual({
+    method: "PUT",
+    path: `${api}/fr`,
+    body: {
+      fields: {
+        body: "Les e-mails de renouvellement sont partis **trente jours** plus tôt cette année.",
+      },
+      baseUpdatedAt: now,
+    },
+  });
+  await expect(editor.getByText("Original changed")).toHaveCount(0);
+  await publish.click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1]).toEqual({
+    method: "POST",
+    path: `${api}/fr/publish`,
+    body: { baseUpdatedAt: "2026-12-01T10:05:00.000Z" },
+  });
+  // The post itself is still a draft, so the translation waits for it.
+  await expect(
+    editor.getByText(
+      `It shows at /fr/newsletter/${adminPost.slug} once the post is published.`,
+    ),
+  ).toBeVisible();
+  await expect(frenchRow.getByText("Published")).toBeVisible();
+
+  // The open language is in the URL, so a reload keeps it open.
+  await page.reload();
+  await expect(editor.getByRole("button", { name: "Unpublish" })).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
 
 test("an admin tests two subject lines, typing the share a key at a time, and the send dialog says how it splits", async ({
   page,

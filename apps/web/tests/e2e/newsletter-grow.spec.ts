@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type AdminRecommendation,
   type Archive,
   coursePath,
   formatPrice,
@@ -11,7 +12,10 @@ import {
   overlayStarterContent,
   overlayStarterForm,
   type PublicPost,
+  type PublicRecommendation,
   type ReferralPage,
+  recommendationHost,
+  recommendationHref,
   type SiteNewsletter,
   type SiteOverlay,
   type SitePage,
@@ -31,8 +35,12 @@ import { stubShell } from "./shell";
 // tested with its place in the URL, referrals turn on, and milestones are
 // added and deleted; a viewer sees the counts and can change nothing.
 // Analytics → Newsletter credits posts last or first touch, the choice in
-// the URL. Counting, refusals, rewards granted once, the welcome queue and
-// revenue are tested against a database in apps/server.
+// the URL. Part C2: the archive lists recommended newsletters through this
+// site's counting link, and the first few show under a signup once it's
+// done; an admin adds, reorders and removes them in Grow, and a viewer only
+// reads them. Counting, refusals, rewards granted once, the welcome queue,
+// revenue and recommendation clicks are tested against a database in
+// apps/server.
 const now = "2026-12-01T10:00:00.000Z";
 const friend = "abc23xyz9k";
 
@@ -180,6 +188,138 @@ test("a friend's link is kept for the visit and sent with the signup", async ({
       }),
     ]);
   await expect(signup.getByText("Check your inbox")).toBeVisible();
+});
+
+// Made up, on example domains: no real newsletter.
+const recommended: AdminRecommendation[] = [
+  {
+    id: "rec_margin",
+    name: "Margin Notes Weekly",
+    url: "https://margin.example.com",
+    description: "One pricing teardown every Friday.",
+    image: "",
+    position: 0,
+    clicks: 14,
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "rec_batch",
+    name: "The Small Batch Letter",
+    url: "https://www.smallbatch.example.org/subscribe",
+    description: "",
+    image: "",
+    position: 1,
+    clicks: 3,
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "rec_desk",
+    name: "Support Desk Diaries",
+    url: "https://desk.example.net",
+    description: "What a five-person support team learns each week.",
+    image: "",
+    position: 2,
+    clicks: 0,
+    createdAt: now,
+    updatedAt: now,
+  },
+  {
+    id: "rec_ledger",
+    name: "Ledger Lines",
+    url: "https://ledger.example.com",
+    description: "",
+    image: "",
+    position: 3,
+    clicks: 1,
+    createdAt: now,
+    updatedAt: now,
+  },
+];
+const publicOf = (row: AdminRecommendation): PublicRecommendation => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  image: row.image,
+  host: recommendationHost(row.url),
+  href: recommendationHref(row.id),
+});
+
+test("the archive lists recommended newsletters through the counting link, and the first few show once someone subscribes", async ({
+  page,
+}) => {
+  await signedOut(page);
+  const archivePage = sitePage(newsletterPageSlugs.archive, "/newsletter", {
+    kind: "archive",
+    archive,
+  });
+  const postPage = sitePage(
+    newsletterPageSlugs.post,
+    `/newsletter/${post.slug}`,
+    { kind: "post", post, preview: false },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      return route.fulfill({
+        json: path === `/newsletter/${post.slug}` ? postPage : archivePage,
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/newsletter/recommendations",
+    (route) =>
+      route.fulfill({
+        json: { recommendations: recommended.map(publicOf) },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/newsletter/archive",
+    (route) => route.fulfill({ json: archive }),
+  );
+  await page.route("**/api/audience/subscribe", (route) =>
+    route.fulfill({ json: { result: "sent" } }),
+  );
+
+  await page.goto("/newsletter");
+  await expect(
+    page.getByRole("heading", { name: "Newsletters we read" }),
+  ).toBeVisible();
+  const list = page.locator(".nl-recs-block");
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  const margin = list.getByRole("link", { name: /Margin Notes Weekly/ });
+  await expect(margin).toHaveAttribute(
+    "href",
+    "/api/newsletter/recommendations/rec_margin/go",
+  );
+  await expect(margin).toHaveAttribute("target", "_blank");
+  await expect(list.getByText("smallbatch.example.org")).toBeVisible();
+  await expect(
+    list.getByText("One pricing teardown every Friday."),
+  ).toBeVisible();
+  // Real ones aren't marked as samples.
+  await expect(list.getByText("Sample", { exact: true })).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Under the post's signup, once it's done: the first three only.
+  await page.getByRole("link", { name: post.title }).click();
+  const signup = page.locator(".nl-post-signup");
+  await expect(
+    signup.getByText("While you wait, newsletters we read"),
+  ).toHaveCount(0);
+  await signup.getByLabel("Email address").fill("reader@example.com");
+  await signup.getByRole("button", { name: "Subscribe" }).click();
+  await expect(signup.getByText("Check your inbox")).toBeVisible();
+  const after = signup.getByRole("region", {
+    name: "While you wait, newsletters we read",
+  });
+  await expect(after.getByRole("listitem")).toHaveCount(3);
+  await expect(after.getByRole("link", { name: /Ledger Lines/ })).toHaveCount(
+    0,
+  );
+  expect(await overflowsSideways(page)).toBe(false);
 });
 
 test("the “Sent by a friend” starter greets only a referral link, and its signup carries the code", async ({
@@ -543,6 +683,37 @@ async function growAdmin(page: Page, role: "admin" | "viewer" = "admin") {
     state.referrals.rewards.push(added);
     return route.fulfill({ json: added });
   });
+  const recommendations = structuredClone(recommended);
+  const listed = () => ({ recommendations, max: 12 });
+  await page.route(`**${api}/recommendations**`, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") return route.fulfill({ json: listed() });
+    const body = request.postDataJSON() as Record<string, unknown> | null;
+    writes.push({ method: request.method(), path, body });
+    if (path.endsWith("/order")) {
+      const ids = (body as { ids: string[] }).ids;
+      recommendations.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return route.fulfill({ json: listed() });
+    }
+    if (request.method() === "DELETE") {
+      recommendations.splice(
+        recommendations.findIndex((each) => path.endsWith(`/${each.id}`)),
+        1,
+      );
+      return route.fulfill({ json: { ok: true } });
+    }
+    const added = {
+      id: "rec_new",
+      position: recommendations.length,
+      clicks: 0,
+      createdAt: now,
+      updatedAt: now,
+      ...(body as object),
+    } as AdminRecommendation;
+    recommendations.push(added);
+    return route.fulfill({ json: added });
+  });
   return writes;
 }
 
@@ -661,6 +832,78 @@ test("while sending is off, an admin edits and tests a welcome email, turns on r
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+test("an admin recommends a newsletter, moves it up and removes one, with each one's clicks", async ({
+  page,
+}) => {
+  const writes = await growAdmin(page);
+  await page.goto("/admin/newsletter/grow");
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
+  await expect(row("Margin Notes Weekly")).toContainText("margin.example.com");
+  await expect(row("Margin Notes Weekly").getByRole("cell").nth(1)).toHaveText(
+    "14",
+  );
+
+  // An http address is refused before anything is sent.
+  await page.getByRole("button", { name: "Recommend a newsletter" }).click();
+  const dialog = page.getByRole("dialog", { name: "Recommend a newsletter" });
+  await dialog.getByLabel("Name").fill("Quiet Quarter");
+  await dialog.getByLabel("Address").fill("http://quiet.example.com");
+  await dialog.getByRole("button", { name: "Add it" }).click();
+  await expect(
+    dialog.getByText("Use the newsletter's https:// address"),
+  ).toBeVisible();
+  expect(writes).toEqual([]);
+  await dialog.getByLabel("Address").fill("https://quiet.example.com");
+  await dialog
+    .getByLabel("Why you recommend it")
+    .fill("A calm read on Sundays.");
+  await dialog.getByRole("button", { name: "Add it" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/admin/newsletter/recommendations",
+    body: {
+      name: "Quiet Quarter",
+      url: "https://quiet.example.com",
+      description: "A calm read on Sundays.",
+      image: "",
+    },
+  });
+  await expect(row("Quiet Quarter")).toContainText("quiet.example.com");
+
+  // Order is what readers see: up one sends the whole new order.
+  await page.getByRole("button", { name: "Move Ledger Lines up" }).click();
+  await expect
+    .poll(() => writes.at(-1))
+    .toEqual({
+      method: "POST",
+      path: "/api/admin/newsletter/recommendations/order",
+      body: {
+        ids: ["rec_margin", "rec_batch", "rec_ledger", "rec_desk", "rec_new"],
+      },
+    });
+  await expect(
+    page.getByRole("button", { name: "Move Margin Notes Weekly up" }),
+  ).toBeDisabled();
+
+  // Removing one says what goes with it.
+  await page
+    .getByRole("button", { name: "Remove The Small Batch Letter" })
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText(
+    "Readers stop seeing The Small Batch Letter, and its 3 clicks go with it.",
+  );
+  await confirm.getByRole("button", { name: "Remove" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(writes.at(-1)).toMatchObject({
+    method: "DELETE",
+    path: "/api/admin/newsletter/recommendations/rec_batch",
+  });
+  await expect(row("The Small Batch Letter")).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
 test("a viewer sees Grow's counts and can change nothing", async ({ page }) => {
   const writes = await growAdmin(page, "viewer");
   await page.goto("/admin/newsletter/grow");
@@ -673,6 +916,15 @@ test("a viewer sees Grow's counts and can change nothing", async ({ page }) => {
   ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Delete The pricing teardown" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("cell", { name: /Margin Notes Weekly/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Recommend a newsletter" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Remove Margin Notes Weekly" }),
   ).toHaveCount(0);
   const newcomers = page.getByRole("region", { name: "New subscribers" });
   await newcomers

@@ -98,6 +98,8 @@ export const siteBlockNames = [
   "NewsletterPost",
   "NewsletterArchive",
   "NewsletterSignup",
+  // Recommendations (PRD 100, part C2)
+  "NewsletterRecommendations",
   // Members' home (PRD 101, part A)
   "MembersWelcome",
   "MembersContinue",

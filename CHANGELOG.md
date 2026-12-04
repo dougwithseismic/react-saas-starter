@@ -2,6 +2,23 @@
 
 ## 2026-12-04
 
+### Newsletter posts in your other languages, and newsletters you recommend (PRD 100, part C2) · New
+- **Translate a post** in its editor's new **Translations** panel: each of your site's other
+  languages, with the title, subtitle, body, the paid part and the search words beside the
+  original. Save a draft, publish it, and readers find it at `/fr/newsletter/<post>`, in the
+  French archive at `/fr/newsletter`, in your sitemap and in search. Fields whose original
+  changed since are marked **Original changed**.
+- The part below the paywall break stays behind the post's lock in every language. Emails
+  still go out in your main language.
+- Agents can translate a post with `get_post_text` and `save_post_translation`; their draft
+  keeps the post's links exactly and waits for you to publish it.
+- **Recommendations** in Admin → Newsletter → Grow: up to twelve other newsletters you vouch
+  for, in your order, with how many readers clicked through to each.
+- The archive page shows them in a new **Newsletter recommendations** section (any page can
+  add it from Insert → Newsletter), and the first three appear right after someone subscribes.
+  With none, visitors see nothing.
+- Try it: add a language in Site settings → Languages, open a post and choose
+  **Translations**; then add a newsletter under Grow → Recommendations and open `/newsletter`.
 ### Plans include usage, with a usage bar, warnings and overage billed by Stripe (PRD 70) · New
 - Each plan can include an amount of something your customers use every billing period (API
   calls in the example: Pro 10,000, Team 100,000) and then either bill what's past it through

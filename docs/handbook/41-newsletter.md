@@ -10,9 +10,9 @@ order: 41
 The newsletter is the site's own Substack, on the business's domain and Stripe account. Part
 A of PRD 100 is writing, publishing and sending. Part B grows it: welcome emails, referrals with
 milestone rewards, subject line tests, revenue per post in Analytics and a "Sent by a friend"
-overlay starter. Part C1 imports posts and subscribers from Substack, beehiiv, Ghost and Kit;
-linking paid subscribers to their Stripe subscriptions, translated posts and recommendations
-come in part C2.
+overlay starter. Part C1 imports posts and subscribers from Substack, beehiiv, Ghost and Kit.
+Part C2 adds posts translated into the site's other languages and recommendations of other
+newsletters. Linking imported paid subscribers to their Stripe subscriptions is still to come.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -36,6 +36,14 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 - run the **pre-send check** and send a **test** to themselves and the test list, in both
   copies (the whole post, and the free copy that stops at the break);
 - publish now, or schedule it, and cancel or resume a send part way through;
+- **translate** a post (part C2) in the editor's **Translations** panel
+  (`?panel=translations&language=fr`), once the site has another language (Site settings →
+  Languages, PRD 54): each language's status, a field per piece of the post (title, subtitle,
+  body, the part below the paywall break and the search title and description) beside its
+  original, **Save draft** and **Publish**, Unpublish and Delete. A field whose original
+  changed since it was translated is marked "Original changed". Copy the panel's prompt to have
+  an agent translate it; a person publishes what an agent wrote. Emails still go out in the
+  default language;
 - read each post's **results**: delivered, bounces, complaints and their rate, unsubscribes,
   clicks per link, and opens labelled "Opens (includes Apple Mail privacy opens)" with the
   ones that look automatic counted apart. Judge posts by clicks. A post with a subject test
@@ -58,6 +66,9 @@ Admin → Newsletter → **Grow** (`/admin/newsletter/grow`) holds:
 - **Milestones**: up to ten, each a number of confirmed referrals and a reward: a download, a
   course, a promotion code made in Stripe (such as a month of Pro), or a thank-you message.
   Each shows how many subscribers have unlocked it.
+- **Recommendations** (part C2): up to twelve other newsletters the creator vouches for, each
+  with a name, its https address, why they recommend it and a logo, in an order changed with
+  the arrows, and the clicks each has had from readers.
 
 Admin → Analytics → **Newsletter** (`view=newsletter`, `touch=first` for first touch) lists
 every post and welcome email by what its readers brought: visits from email links, sign-ups,
@@ -101,6 +112,17 @@ Visitors get:
   referrals, and each milestone, locked or with its reward (the download's link, the promotion
   code, the message, or a button to claim the course, which enrols them once they have a
   verified account with the same address);
+- each published translation at `/<language>/newsletter/<slug>` (part C2), with `hreflang`
+  alternates between the languages, and the archive at `/<language>/newsletter`, whose cards
+  link to a post's translation where it has one and to the original where it doesn't. A
+  translation goes live with its post: a draft, scheduled or archived post has none. Each is in
+  the sitemap and site search like the original;
+- the **Newsletter recommendations** block (`NewsletterRecommendations`, on the archive by
+  default and in Insert → Newsletter for any page): the recommendations as cards, each a link
+  through `/api/newsletter/recommendations/<id>/go`, which counts the click and goes on in a new
+  tab. With none, visitors see nothing and the editor shows three made-up samples on example
+  domains, marked Sample. After someone subscribes from any newsletter signup, the first three
+  show under "Check your inbox" as "While you wait, newsletters we read";
 - the **Sent by a friend** overlay starter (Admin → Overlays → New, goal list, a corner), which
   shows only to visitors whose address has `?friend=`, says a friend sent them, and signs them up
   to the newsletter. It's in the library, never published by itself.
@@ -123,8 +145,9 @@ over:
 - **Check** first: the dry run says what would come over, row by row, with every row it can't
   use, and writes nothing. Running the same export again adds only what's missing.
 
-People paying on the old platform come over with the free posts for now: part C2 links their
-existing Stripe subscriptions, without moving or writing any subscription itself.
+People paying on the old platform come over with the free posts for now. Linking their
+existing Stripe subscriptions, without moving or writing any subscription itself, is still to
+come: part C2 shipped as translated posts and recommendations.
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
@@ -304,6 +327,32 @@ no confirmation, welcome email or referral follows. Bounces and complaints are a
 `newsletter_suppressions`. Each import is a `newsletter_imports` row with its counts, and is
 audited as `newsletter.imported` with counts only; `/check` writes nothing and isn't audited.
 
+**Translations** (`translations.ts`, part C2). `newsletter_post_translations` keeps one row
+per post and language: `fields` is the draft by field key, `published` the copy readers get,
+`source` each field's original when it was last translated (a field whose original differs now
+is outdated), and `drafted_by_agent`. Only the site's other languages are accepted. A save
+carries the `updatedAt` it started from, like a post's, and only the fields sent change; a
+field left blank falls back to the original for readers. Publishing needs a title, and an
+agent's draft is published only from the editor, with the copy it was opened at. The page hook
+in `reach-routes.ts` answers `/<language>/newsletter/<slug>` with the post as the original's
+hook made it (so the lock is checked once) translated by `translatePost`: a sealed post stays
+sealed, and an opened one gets the translated paid part. The response carries the page's
+language and alternates, so the server render writes `hreflang` and the canonical. `GET
+/api/newsletter/archive/<language>` is the archive with each card translated where it can be.
+`sources.ts` adds each published translation to the sitemap and search with the original's
+alternates. Agents read a post with `get_post_text` and save a language with
+`save_post_translation`, which keeps every link and image address exactly as in the original
+(PRD 60's `linkChanges`).
+
+**Recommendations** (`recommendations.ts`, part C2). `newsletter_recommendations` holds up to
+twelve, by `position`. Addresses must be https. `GET /api/newsletter/recommendations` is the
+public list (name, description, logo, host and this site's link); the address itself is only
+in the redirect. `GET /api/newsletter/recommendations/<id>/go` adds one to `clicks` unless the
+request has no user agent, is a known crawler, link preview or script (`isBot`, the site's rule
+for counting visits) or a browser's prefetch, then redirects with `302`. Clicks are a count: no reader, cookie
+or address is stored. The block reads the list once per tab (`["newsletter-site",
+"recommendations"]`), and admin writes clear it.
+
 **What the demo login sees** (PRD 114). Grow, the Analytics view and a post's results are
 counts, sums and the creator's own words, so a viewer reads them as they are. The one value
 masked is a coupon milestone's promotion code, which works for whoever reads it: a viewer gets
@@ -330,6 +379,12 @@ PRD 114 set out.
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
 | `packages/contracts/src/site-template/newsletter-issue.ts`, `apps/server/src/modules/newsletter/samples.ts` | The template's first issue (PRD 106, part B), and adding it once to a newsletter with no posts. |
+| `packages/contracts/src/newsletter-translations.ts`, `newsletter-recommendations.ts` | Part C2: a post's text fields, limits, `translatePost` and `translatePostCard`, outdated fields and the translation shapes; recommendation limits, input, host and link. |
+| `packages/db/src/schema/newsletter-reach.ts` | `newsletter_post_translations` and `newsletter_recommendations`. |
+| `apps/server/src/modules/newsletter/translations.ts`, `recommendations.ts`, `reach-routes.ts` | Translated posts, recommendations and their routes, and the page hook for `/<language>/newsletter`. |
+| `apps/server/src/modules/agent-tools/post-translation-tools.ts` | `get_post_text`, `save_post_translation`. |
+| `apps/web/src/features/newsletter/admin/translations.tsx`, `recommendations.tsx` | The editor's Translations panel and Grow's Recommendations card. |
+| `apps/web/src/features/newsletter/blocks/recommendations.tsx`, `recommended.tsx` | The recommendations block, its cards and the list after a signup. |
 | `packages/contracts/src/newsletter-grow.ts` | Part B: welcome email ids, campaigns and input; referral codes, rewards, limits, `mailboxOf`, `isDisposableEmail`; the Grow overview and referral page shapes. Subject tests, post revenue and the revenue report are in `newsletter.ts`. |
 | `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`; from part C1 `newsletter_imports` and `newsletter_posts.origin`. |
 | `packages/contracts/src/newsletter-import.ts` | Part C1: the import's input and limits, reading each platform's posts and subscribers, and the dry run's and record's shapes. |
@@ -431,6 +486,12 @@ warning is the writer's call.
   confirmed double opt-ins count, and each reward is granted once and audited.
 - A subscriber sees only their own referrals. Admin shows referral counts, not who referred whom.
 - Revenue per post reads what Analytics and billing stored. It never calls Stripe.
+- A translation never opens what the lock keeps shut: the translated paid part only replaces a
+  paid part the server already gave that reader.
+- A translation keeps the original's links and images. Agents can't add, drop or change one,
+  and a person publishes what an agent wrote.
+- Recommendations go out through `/go` and count clicks only. Don't add the reader's address,
+  a cookie or a referral code to the click or the newsletter's address.
 
 ## Check it
 
@@ -493,6 +554,24 @@ Kit's lists with no listener heard, suppresses bounces and complaints, leaves an
 already here alone, refuses the viewer and members, and checks the audit holds counts only.
 The Playwright spec unpacks a Substack zip in the browser, dry-runs and imports it, holds a Kit
 list until the box is ticked, sends Ghost's site address, and checks the viewer and a phone.
+
+Part C2:
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/newsletter-reach.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/newsletter-reach.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-newsletter-reach.test.tsx
+```
+
+The unit test covers a sealed post in a language, cards, outdated fields, field checks and
+recommendation addresses. The integration test drives the admin routes as an admin, a viewer
+and no one, an agent's translation (a changed link refused, publishing only from the editor),
+the French page sealed and opened, the archive, the sitemap, an outdated field, and
+recommendations' limits, order and click counting (crawlers and prefetches left out). The
+server render test checks the French post's alternates and topic links, the French archive's
+cards and the block. The Playwright specs drive the Translations panel (`newsletter.spec.ts`),
+Grow's Recommendations as an admin and a viewer, and the block and the list after a signup
+(`newsletter-grow.spec.ts`).
 
 In the app: set the domain to one you control, check the records, send a test to yourself,
 then open `/newsletter` signed out and signed in as a member.

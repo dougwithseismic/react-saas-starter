@@ -2,6 +2,7 @@ import {
   newsletterImportKinds,
   newsletterImportPlatforms,
   postStatuses,
+  siteLanguageCodeSchema,
   welcomeEmailIdSchema,
 } from "@repo/contracts";
 import { z } from "zod";
@@ -15,13 +16,20 @@ export const newsletterPostsSearch = z.object({
 export type NewsletterPostsSearch = z.infer<typeof newsletterPostsSearch>;
 
 /** The editor's right-hand panel, and what its preview shows. */
-export const postPanels = ["settings", "preview", "results"] as const;
+export const postPanels = [
+  "settings",
+  "preview",
+  "translations",
+  "results",
+] as const;
 export type PostPanel = (typeof postPanels)[number];
 export const newsletterPostSearch = z.object({
   panel: z.enum(postPanels).optional().catch(undefined),
   view: z.enum(["email", "web"]).optional().catch(undefined),
   /** The email's free copy (stops at the paywall break) or the whole post. */
   copy: z.enum(["full", "free"]).optional().catch(undefined),
+  /** The translation open in the Translations panel (part C2). */
+  language: siteLanguageCodeSchema.optional().catch(undefined),
 });
 export type NewsletterPostSearch = z.infer<typeof newsletterPostSearch>;
 

@@ -38,7 +38,13 @@ import { useEditorViewing, usePagePaywalls } from "../../site/paywall/context";
 import { FallbackPaywall, PaywallView } from "../../site/paywall/view";
 import { newsletterBreakNode } from "./data";
 import { samplePaidBody, samplePost } from "./sample";
-import { Byline, NewsletterNote, SignupCard, topicHref } from "./shared";
+import {
+  Byline,
+  NewsletterNote,
+  SignupCard,
+  topicHref,
+  useAddressLanguage,
+} from "./shared";
 
 export type NewsletterPostProps = {
   showCover?: boolean;
@@ -160,6 +166,7 @@ function NewsletterPostView({
   const shown = useShown();
   const editing = useEditing();
   const viewing = useEditorViewing();
+  const language = useAddressLanguage();
   const post = shown?.post;
   // The sample's break opens as Viewing as says; a real post's is the
   // server's to open.
@@ -212,7 +219,10 @@ function NewsletterPostView({
               <ul className="nl-chips" aria-label="Topics">
                 {post.topics.map((topic) => (
                   <li key={topic.slug}>
-                    <SiteLink href={topicHref(topic.slug)} className="nl-chip">
+                    <SiteLink
+                      href={topicHref(topic.slug, language)}
+                      className="nl-chip"
+                    >
                       {topic.name}
                     </SiteLink>
                   </li>
