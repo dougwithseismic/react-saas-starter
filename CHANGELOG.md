@@ -2,6 +2,11 @@
 
 ## 2026-12-04
 
+### An installed site is labelled with its name, not its first word (PRD 102, part D) · Fixed
+- On a phone's home screen the site's name now stops before its tagline and keeps whole words,
+  so "React SaaS Starter: the platform you own" reads **React SaaS**, not **React**.
+- Try it: add the site to your home screen from a phone.
+
 ### Members put your site on their phone's home screen, with a tab bar, offline reading and notifications (PRD 102, part D) · New
 - **Add to home screen**: on a phone, signed-in members who've come back a few times are offered
   it, never on a first visit: an Install button in Chrome and Edge, Safari's two steps on iPhone

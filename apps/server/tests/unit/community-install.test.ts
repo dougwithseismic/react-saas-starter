@@ -189,4 +189,11 @@ test("colours drop their alpha, and names shorten for the home screen", () => {
   assert.equal(siteColor(styles, "primary"), "#123456");
   assert.equal(shortName("  Short  "), "Short");
   assert.equal(shortName("Supercalifragilistic school"), "Supercalifra");
+  assert.equal(
+    shortName("React SaaS Starter: the platform you own, down to the code"),
+    "React SaaS",
+  );
+  assert.equal(shortName("Bloom | Yoga at home"), "Bloom");
+  assert.equal(shortName("Northwind — courses"), "Northwind");
+  assert.equal(shortName("Well-Being Club"), "Well-Being");
 });
