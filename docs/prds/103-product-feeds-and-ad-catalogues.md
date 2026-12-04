@@ -507,3 +507,13 @@ registration).
   whether Google's Merchant API answers a missing permission with 403 (it's treated as the key,
   like 401); which of Google's checks only show later as item issues rather than at insert; and
   when Google made developer registration mandatory.
+
+### Part C2 in production (2026-12-04)
+
+Live in #212 (9a8cc3f9); server and web deployed at 10:51Z.
+- Migration 0119_ad-platforms is applied (120 in all). `meta_events.platform` defaults to
+  'meta', and the event and due indexes are now per platform. Production has no queued events.
+- `/api/admin/store/meta` and `/api/admin/store/meta/platforms/{platform}` answer 401 signed out.
+- No template point.
+- Production has none of the Pinterest, TikTok or Google Merchant settings, so each platform is
+  off (BACKLOG, Needs you). Meta's part A settings are still unset too.

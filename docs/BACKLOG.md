@@ -35,7 +35,14 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   - For ad spend and return on ad spend (PRD 103, part B, live since 2026-12-04): set
     `META_AD_ACCOUNT_ID` and `META_ADS_ACCESS_TOKEN` (a system user token with `ads_read`) on the
     server service. Without them Analytics → Ads says what to set and nothing imports.
-  - Part B also needs `META_AD_ACCOUNT_ID` and a token with `ads_read`.
+- **Pinterest, TikTok and Google Merchant (PRD 103, part C2, live since 2026-12-04)**: each stays
+  off until its settings are on Railway's server service (steps in `deploy/RAILWAY.md`).
+  - Pinterest's Conversions API: `PINTEREST_AD_ACCOUNT_ID` and `PINTEREST_CONVERSIONS_TOKEN`.
+  - TikTok's Events API: `TIKTOK_PIXEL_CODE` and `TIKTOK_EVENTS_ACCESS_TOKEN`.
+  - Google's Merchant API push: `GOOGLE_MERCHANT_ACCOUNT_ID`, `GOOGLE_MERCHANT_DATA_SOURCE_ID`,
+    `GOOGLE_MERCHANT_SERVICE_ACCOUNT`, `GOOGLE_MERCHANT_FEED_LABEL` and
+    `GOOGLE_MERCHANT_LANGUAGE`, after the one-time developer registration and a product source
+    "Using API" in Merchant Center.
 - **Country targeting (optional)**: Railway's edge sends no visitor-country header, so PRD 61
   records no countries in production. To turn it on, proxy starter.withseismic.com through
   Cloudflare (orange cloud; a DNS change), keep the `*.up.railway.app` address private, then
@@ -287,7 +294,7 @@ a cut."
     - the site patch.
   - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
     members' home, community and bundles as each ships.
-- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 LIVE 2026-12-02 f21d571 (#131, no migration; site patch refreshed /, /features and /features/product-feeds): Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys; part B LIVE 2026-12-04 093cf433 (#210, migration 0117_ad-returns, no site patch): Meta ad spend from the Insights API beside Stripe revenue from the same traffic, return on ad spend net of refunds in Analytics → Ads, the `ad_returns` agent tool, rates from the ECB through Frankfurter; nothing imports until production has the Meta ads settings (Needs you); part C2 building since 2026-12-04, side session lane-commerce: branch `autopilot/103c2-platform-apis`, ports 8580/8581, migration and template point numbered at merge: Pinterest's Conversions API and TikTok's Events API (server events whose ids match the feeds, behind the same consent) and pushing Google feeds through the Merchant API, each with the user's keys) — Product feeds and ad catalogues:
+- [x] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 LIVE 2026-12-02 f21d571 (#131, no migration; site patch refreshed /, /features and /features/product-feeds): Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys; part B LIVE 2026-12-04 093cf433 (#210, migration 0117_ad-returns, no site patch): Meta ad spend from the Insights API beside Stripe revenue from the same traffic, return on ad spend net of refunds in Analytics → Ads, the `ad_returns` agent tool, rates from the ECB through Frankfurter; nothing imports until production has the Meta ads settings (Needs you); part C2 LIVE 2026-12-04 9a8cc3f9 (#212, migration 0119_ad-platforms, no site patch): Pinterest's Conversions API and TikTok's Events API beside Meta's (same ids as the feeds, same consent), click ids kept after a yes, a card per platform in Events, and Google feeds that send their changes through the Merchant API; each platform stays off until its settings are set (Needs you); part C done) — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
       field, `item_group_id` and UTM-tagged links;
