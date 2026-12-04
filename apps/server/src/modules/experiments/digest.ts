@@ -44,7 +44,7 @@ export function createFlagDigest(
 
   return {
     async run(now = new Date()): Promise<FlagDigestResult> {
-      if (!emailConfigured(env, "notice")) return "off";
+      if (!emailConfigured(env)) return "off";
       const due = new Date(now);
       due.setUTCHours(hour, 0, 0, 0);
       if (now < due || !(await claim(now, due))) return "not-due";

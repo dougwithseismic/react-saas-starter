@@ -281,7 +281,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   const sendEmail =
     options.email ??
     (async () => {
-      throw new Error("Email isn't set up: add RESEND_API_KEY and EMAIL_FROM");
+      throw new Error(
+        "Email isn't set up: add an email provider and EMAIL_FROM",
+      );
     });
   const entitlements =
     options.entitlements ?? (async () => entitlementsFor("free"));

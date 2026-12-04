@@ -127,6 +127,8 @@ export type OrderAdminDeps = {
   stripeLive?: boolean;
   sendEmail?: (message: TransactionalEmail) => Promise<void>;
   emailReady?: boolean;
+  /** What email still needs, for the provider chosen (`emailSetupHint`). */
+  emailSetup?: string;
   logger?: Pick<Logger, "info" | "warn" | "error">;
   media?: Pick<Media, "original" | "read">;
   /** The app's `order.fulfilled` event, inside the change's transaction. */
@@ -263,6 +265,7 @@ function refundFailure(type: string, error: unknown) {
 
 export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
   const logger = deps.logger;
+  const emailSetup = deps.emailSetup ?? "an email provider and EMAIL_FROM";
 
   async function pricesIncludeTax() {
     const [row] = await db
@@ -553,7 +556,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         { orderId: order.id, number: order.number },
         "Shipping email skipped: email isn't set up",
       );
-      return "The buyer wasn't emailed: email isn't set up (RESEND_API_KEY and EMAIL_FROM).";
+      return `The buyer wasn't emailed: email isn't set up (${emailSetup}).`;
     }
     const name = order.name?.split(" ")[0] || "there";
     try {
@@ -983,8 +986,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         throw refused(orderActionRules.resendDownloads);
       if (!deps.sendEmail || !deps.emailReady)
         throw new HTTPException(503, {
-          message:
-            "Email isn't set up (RESEND_API_KEY and EMAIL_FROM), so the links can't be sent.",
+          message: `Email isn't set up (${emailSetup}), so the links can't be sent.`,
         });
       const links = downloadLinks(deps.appOrigin, deps.secret, id, files);
       const name = order.name?.split(" ")[0] || "there";

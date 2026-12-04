@@ -231,7 +231,7 @@ export function emailTemplateRoutes(
       async (c) => {
         const { kind } = c.req.valid("param");
         const { draft } = c.req.valid("json");
-        if (!emailConfigured(env, kind))
+        if (!emailConfigured(env))
           throw new HTTPException(409, {
             message: `Email isn't set up: add ${emailSetupHint(env)}`,
           });

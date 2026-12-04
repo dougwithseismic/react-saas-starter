@@ -363,6 +363,7 @@ async function audienceAdmin(page: BrowserPage, role: "admin" | "viewer") {
           download: true,
           enquiry: true,
           paywallLink: true,
+          settings: ["AWS_SES_REGION", "EMAIL_FROM"],
         },
       },
     }),
@@ -451,7 +452,10 @@ test("an admin reads the audience, filters subscribers and works through enquiri
   await page.goto("/admin/audience");
   await expect(page.getByText("Email isn't set up")).toBeVisible();
   await expect(page.getByText("Signups can't be confirmed.")).toBeVisible();
+  // The settings for the provider chosen (SES here), not always Resend's.
+  await expect(page.getByText("AWS_SES_REGION")).toBeVisible();
   await expect(page.getByText("EMAIL_FROM")).toBeVisible();
+  await expect(page.getByText("RESEND_API_KEY")).toHaveCount(0);
   await expect(page.getByText("42", { exact: true })).toBeVisible();
   await expect(page.getByText("75% opened the link")).toBeVisible();
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(

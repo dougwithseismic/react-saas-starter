@@ -328,7 +328,7 @@ export function createPageComments(
       .filter((id) => id !== actor.id && !already.has(id));
     if (!ids.length) return;
     const work = (async () => {
-      if (!emailConfigured(env, "notice")) {
+      if (!emailConfigured(env)) {
         logger.info(
           {
             reason: `Email isn't set up on this server: add ${emailSetupHint(env)} to send it`,

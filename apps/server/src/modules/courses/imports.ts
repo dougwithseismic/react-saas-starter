@@ -174,6 +174,7 @@ export function createCourseImports(
   {
     auth,
     invitesReady,
+    emailSetup = "an email provider and EMAIL_FROM",
     appOrigin,
     siteName = async () => "",
     logger,
@@ -184,6 +185,8 @@ export function createCourseImports(
     auth: Pick<Auth, "api">;
     /** Whether course emails can send (email is set up). */
     invitesReady: boolean;
+    /** What email still needs, for the provider chosen (`emailSetupHint`). */
+    emailSetup?: string;
     appOrigin: string;
     siteName?: () => Promise<string>;
     logger?: Pick<Logger, "warn">;
@@ -246,8 +249,7 @@ export function createCourseImports(
     if (!input.invite) return;
     if (!invitesReady)
       throw new HTTPException(400, {
-        message:
-          "Email isn't set up, so invitations can't be sent. Set RESEND_API_KEY and EMAIL_FROM, or import without them.",
+        message: `Email isn't set up, so invitations can't be sent. Set ${emailSetup}, or import without them.`,
       });
     // An invitation links to the course, which a draft doesn't show.
     if (course && course.status !== "published")

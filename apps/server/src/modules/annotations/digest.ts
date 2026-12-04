@@ -58,7 +58,7 @@ export function createNotesDigest(
 
   return {
     async run(now = new Date()): Promise<NotesDigestResult> {
-      if (!emailConfigured(env, "notice")) return "off";
+      if (!emailConfigured(env)) return "off";
       const due = new Date(now);
       due.setUTCHours(hour, 0, 0, 0);
       if (now < due) return "not-due";

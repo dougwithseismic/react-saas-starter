@@ -308,7 +308,7 @@ export function createApp(
           appOrigin: env.APP_ORIGIN,
           events,
           sendEmail: createEmailSender(env),
-          emailReady: emailConfigured(env, "order"),
+          emailReady: emailConfigured(env),
           experiments,
           logger,
           onPaid: appEvents.orderPaid,

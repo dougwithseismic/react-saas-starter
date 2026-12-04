@@ -44,7 +44,11 @@ import { auditRoutes } from "../modules/audit/routes.js";
 import { type Audit, createAudit } from "../modules/audit/service.js";
 import { workspaceAuditRoutes } from "../modules/audit/workspace.js";
 import type { Auth } from "../modules/auth/auth.js";
-import { createEmailSender, emailConfigured } from "../modules/auth/email.js";
+import {
+  createEmailSender,
+  emailConfigured,
+  emailSetupHint,
+} from "../modules/auth/email.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { automationRoutes } from "../modules/automations/routes.js";
@@ -372,7 +376,8 @@ export function apiRoutes(
     }),
     courseImports = createCourseImports(db, {
       auth,
-      invitesReady: emailConfigured(env, "course"),
+      invitesReady: emailConfigured(env),
+      emailSetup: emailSetupHint(env),
       appOrigin: env.APP_ORIGIN,
       siteName: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
@@ -687,7 +692,7 @@ export function apiRoutes(
     products: store,
     appOrigin: env.APP_ORIGIN,
     sendEmail: createEmailSender(env),
-    emailReady: emailConfigured(env, "order"),
+    emailReady: emailConfigured(env),
     logger: createLogger(env),
   });
   const storeOrders = createOrderAdmin(db, {
@@ -696,7 +701,8 @@ export function apiRoutes(
     secret: env.BETTER_AUTH_SECRET,
     stripeLive: env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ?? false,
     sendEmail: createEmailSender(env),
-    emailReady: emailConfigured(env, "order"),
+    emailReady: emailConfigured(env),
+    emailSetup: emailSetupHint(env),
     logger: createLogger(env),
     media,
     onFulfilled: appEvents.orderFulfilled,

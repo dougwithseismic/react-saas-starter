@@ -59,17 +59,19 @@ export function missingEmailSettings(env: EmailEnv) {
   return missing;
 }
 
-/** The settings to add, as a phrase: "RESEND_API_KEY and EMAIL_FROM". */
+/**
+ * The settings to add, as a phrase for the chosen provider: "RESEND_API_KEY
+ * and EMAIL_FROM", or SES's keys and region.
+ */
 export function emailSetupHint(env: EmailEnv) {
   return missingEmailSettings(env).join(" and ");
 }
 
 /**
- * Whether an email of this kind can be sent: a provider and EMAIL_FROM are
- * set. Every kind has its template in code, so they're ready together; the
- * kind says which one a caller means.
+ * Whether account mail can be sent: a provider (Resend or SES) and
+ * EMAIL_FROM are set. Every kind has its template, so they're ready together.
  */
-export function emailConfigured(env: EmailEnv, _kind: EmailKind) {
+export function emailConfigured(env: EmailEnv) {
   const kind = providerKind(env);
   return (
     (kind === "resend" || kind === "ses") &&

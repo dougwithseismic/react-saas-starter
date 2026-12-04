@@ -491,7 +491,7 @@ export function dataExportsFromEnv(
     appName: env.APP_NAME,
     logger,
     audit,
-    sendEmail: emailConfigured(env, "notice") ? createEmailSender(env) : null,
+    sendEmail: emailConfigured(env) ? createEmailSender(env) : null,
     invoices: billing
       ? (organizationId, userId) => billing.invoices(organizationId, userId)
       : undefined,
