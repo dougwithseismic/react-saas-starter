@@ -127,3 +127,12 @@ writes and refreshes pages until nothing is left.
 - Open: `pnpm docs:coverage --check` passed while a live feature had no declaring doc (only
   `public-docs.test.ts` caught it); sent to part B. Every docs edit must run `pnpm docs:history`
   or the docs test fails on the blob hash.
+
+### Part B in production (2026-12-04)
+
+Merged as 807c47d2 (#221) and deployed (server; the web build had no change). No migration, no site
+patch. `/docs/whats-in-the-starter`, `/docs/deploy-to-railway` and `/docs/courses` return 200 with
+the refreshed text (the outside accounts list names Turnstile; Courses lists `check_course_import`).
+Coverage at merge: features 48/48, screens 77/91, settings 16/21, agent tools 69/112, API areas
+38/46, server settings 51/73, 0 stale; the baseline holds features 48 and tools 69. The check now
+fails on a live feature no doc declares (closing part A's open item).
