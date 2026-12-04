@@ -661,6 +661,20 @@ test("a reusable component's variants row draws Current and each variant live wi
     "href",
     "/admin/pages/page_pricing/edit?component=component_stat&variant=bold",
   );
+  // Compare opens it against Current, slider or overlay (PRD 110, part C).
+  await expect(
+    row.getByRole("listitem", { name: "Bold" }).getByRole("link", {
+      name: "Compare Bold with Current",
+    }),
+  ).toHaveAttribute(
+    "href",
+    /^\/admin\/design\/compare\?component=component(:|%3A)component_stat&variant=bold$/,
+  );
+  await expect(
+    row.getByRole("listitem", { name: "Current" }).getByRole("link", {
+      name: /^Compare/,
+    }),
+  ).toHaveCount(0);
 
   // Apply: Calm becomes the main, and leaves the row; nothing is live yet.
   await row
@@ -777,6 +791,39 @@ test("a code component's variant file shows in its view as the agent writes it: 
     await expect(main.locator("[data-e2e-variant]").first()).toBeVisible({
       timeout: 30_000,
     });
+    // Compare draws it against Current, both in every state (PRD 110,
+    // part C), and Back returns to the view.
+    await page.getByRole("link", { name: "Compare with Current" }).click();
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/admin/design/compare\\?component=ui(:|%3A)Button&file=${slug}`,
+      ),
+    );
+    for (const which of ["before", "after"])
+      await expect(
+        page.locator(`[data-compare-box="${which}"]`),
+      ).toHaveAttribute("data-status", "ready", { timeout: 30_000 });
+    await expect(page.getByRole("combobox", { name: "After" })).toHaveText(
+      "Ringed",
+    );
+    await expect(
+      page
+        .frameLocator('iframe[title="After: Ringed"]')
+        .locator("[data-e2e-variant]")
+        .first(),
+    ).toBeVisible();
+    await expect(
+      page
+        .frameLocator('iframe[title="Before: Current"]')
+        .locator("[data-e2e-variant]"),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Back" }).first().click();
+    await expect(page).toHaveURL(
+      new RegExp(`/admin/design/c/ui:Button.*variant=${slug}`),
+    );
+    await expect(
+      card.getByRole("link", { name: "Compare Ringed with Current" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Back to Current" }).click();
     await expect(page).not.toHaveURL(/variant=/);
 

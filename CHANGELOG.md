@@ -2,6 +2,15 @@
 
 ## 2026-12-04
 
+### Compare a variant with what it would replace, and site tests on the right page (PRD 110, part C) · Improved
+- Every variant in **Admin → Design** now has **Compare**: it opens beside Current, as a
+  slider, overlay or side by side. That covers a reusable component's variants and a code
+  component's variant files, including the ones agents make from Explore or a design task.
+- A header or footer test now compares on your home page rather than an empty page with only
+  the header, and **Page it's drawn on** shows it on any other published page.
+- A test on one product's page compares on that product's page, as shoppers see it.
+- Try it: open a component with variants in **Admin → Design** and press **Compare**.
+
 ### Events in the community: RSVPs, reminders, calendars and replays (PRD 102, part B) · New
 - **Events** at `/community/events`: a month calendar on wide screens and an agenda on phones,
   in each member's own time zone, with past events below. Each event sits in a space, so only

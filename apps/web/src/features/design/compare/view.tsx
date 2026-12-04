@@ -15,6 +15,8 @@
  */
 import {
   type ComparePageSide,
+  codeVariantPath,
+  codeVariantSlug,
   compareSideKind,
   componentTargetPrefix,
   designMainFramePath,
@@ -22,8 +24,12 @@ import {
   type Experiment,
   editIdOf,
   editSide,
+  homeSlug,
   isReadOnly,
   type PageVersionSummary,
+  pageHasAddress,
+  runsOnEveryPage,
+  sitePartSlugs,
   variantOf,
   variantSide,
   versionIdOf,
@@ -52,13 +58,19 @@ import { ArrowLeftRight, GitCompareArrows, Link2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { PageLoading, QueryError } from "../../../components/query-state";
 import { ShareDialog } from "../../admin/page-share";
-import { pageOptions, pageVersionsOptions } from "../../admin/queries";
+import {
+  pageOptions,
+  pagesOptions,
+  pageVersionsOptions,
+} from "../../admin/queries";
 import { sessionOptions } from "../../auth/queries";
 import { componentOptions } from "../../editor/components/queries";
 import { experimentOptions } from "../../experiments/queries";
 import { siteStylesOptions } from "../../site-styles/queries";
 import { useNotes } from "../annotate/use-notes";
+import { useCodeVariants, variantName } from "../explore/code-variants-list";
 import { Inspector, useWide } from "../inspector";
+import { designManifestOptions } from "../queries";
 import { frameSrc } from "../workshop";
 import { designMainOptions } from "./queries";
 import {
@@ -196,7 +208,12 @@ function useBack(fallback: () => void) {
   };
 }
 
-function useCompareUrl(phone: boolean) {
+/**
+ * The compare's URL. What a phone or a desktop opens on goes in it, so a
+ * shared link opens the same view on either: how it's shown, and for a
+ * page (`sides`) which two sides.
+ */
+function useCompareUrl(phone: boolean, { sides = false } = {}) {
   const search = useSearch({ from: comparePath });
   const navigate = useNavigate({ from: comparePath });
   /**
@@ -215,26 +232,26 @@ function useCompareUrl(phone: boolean) {
       }),
     [navigate, phone],
   );
+  const missing =
+    !search.mode ||
+    !search.width ||
+    (sides && (!search.before || !search.after));
+  useEffect(() => {
+    if (!missing) return;
+    void update(({ mode, width, before, after }) =>
+      sides ? { mode, width, before, after } : { mode, width },
+    );
+  }, [missing, sides, update]);
   return { search, navigate, update, view: resolveCompare(search, { phone }) };
 }
 
 /** A page's two sides. */
 function PageCompare({ pageId }: { pageId: string }): ReactNode {
   const phone = usePhone();
-  const { search, navigate, update, view } = useCompareUrl(phone);
+  const { search, navigate, update, view } = useCompareUrl(phone, {
+    sides: true,
+  });
   const [sharing, setSharing] = useState(false);
-
-  // What a phone or a desktop opens on goes in the URL, so a shared link
-  // opens the same view on either.
-  useEffect(() => {
-    if (search.mode && search.width && search.before && search.after) return;
-    void update(({ mode, width, before, after }) => ({
-      mode,
-      width,
-      before,
-      after,
-    }));
-  }, [search.mode, search.width, search.before, search.after, update]);
 
   const page = useQuery(pageOptions(pageId));
   const versionList = useQuery(pageVersionsOptions(pageId));
@@ -245,6 +262,29 @@ function PageCompare({ pageId }: { pageId: string }): ReactNode {
     ...experimentOptions(experimentId ?? ""),
     enabled: experimentId !== null,
   });
+  // A header or footer section test runs on every page, so it's drawn on
+  // one of them (the home page to start with), never on the part alone,
+  // where the middle of the page would be empty. PRD 110, part C.
+  const everywhere = Boolean(
+    experiment.data && runsOnEveryPage(experiment.data),
+  );
+  const pageList = useQuery({ ...pagesOptions, enabled: everywhere });
+  const hosts = (pageList.data?.pages ?? [])
+    .filter((each) => each.status === "published" && pageHasAddress(each.slug))
+    .sort(
+      (a, b) =>
+        Number(b.slug === homeSlug) - Number(a.slug === homeSlug) ||
+        a.title.localeCompare(b.title),
+    );
+  const onPart = Boolean(page.data && sitePartSlugs.includes(page.data.slug));
+  const hostId = everywhere && onPart ? hosts[0]?.id : undefined;
+  useEffect(() => {
+    if (hostId) void update(() => ({ page: hostId }));
+  }, [hostId, update]);
+  const moving =
+    onPart &&
+    experimentId !== null &&
+    (experiment.isPending || pageList.isLoading || hostId !== undefined);
   const versions = versionList.data?.versions;
   const published = page.data?.status === "published";
   const readOnly = isReadOnly(session.data?.user.role);
@@ -269,6 +309,8 @@ function PageCompare({ pageId }: { pageId: string }): ReactNode {
         <QueryError error={page.error} retry={() => page.refetch()} />
       </main>
     );
+
+  if (moving) return <PageLoading />;
 
   const labels = {
     before: sideLabel(view.before, versions, experiment.data),
@@ -310,19 +352,46 @@ function PageCompare({ pageId }: { pageId: string }): ReactNode {
         darkMode={darkMode}
         pending={page.isPending}
         actions={
-          !readOnly && (
-            <Tooltip content="Share these two sides with a link">
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label="Share"
-                onClick={() => setSharing(true)}
+          <>
+            {everywhere && hosts.length > 0 && (
+              <Select
+                value={pageId}
+                onValueChange={(next) => void update(() => ({ page: next }))}
               >
-                <Link2 />
-                <span className="max-md:hidden">Share</span>
-              </Button>
-            </Tooltip>
-          )
+                <SelectTrigger
+                  aria-label="Page it's drawn on"
+                  className="w-40 max-sm:w-28"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {hosts.map((each) => (
+                    <SelectItem key={each.id} value={each.id}>
+                      {each.title}
+                    </SelectItem>
+                  ))}
+                  {!hosts.some((each) => each.id === pageId) && (
+                    <SelectItem value={pageId} disabled>
+                      {page.data?.title ?? "This page"}
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            )}
+            {!readOnly && (
+              <Tooltip content="Share these two sides with a link">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-label="Share"
+                  onClick={() => setSharing(true)}
+                >
+                  <Link2 />
+                  <span className="max-md:hidden">Share</span>
+                </Button>
+              </Tooltip>
+            )}
+          </>
         }
         sides={
           <>
@@ -371,15 +440,11 @@ function PageCompare({ pageId }: { pageId: string }): ReactNode {
  */
 function ComponentCompare({ id }: { id: string }): ReactNode {
   const phone = usePhone();
-  const { search, navigate, update, view } = useCompareUrl(phone);
+  const { navigate, update, view } = useCompareUrl(phone);
   const main = useQuery({
     ...designMainOptions,
     enabled: import.meta.env.DEV,
   });
-  useEffect(() => {
-    if (search.mode && search.width) return;
-    void update(({ mode, width }) => ({ mode, width }));
-  }, [search.mode, search.width, update]);
   const back = useBack(
     () => void navigate({ to: "/admin/design/c/$id", params: { id } }),
   );
@@ -432,8 +497,98 @@ function ComponentCompare({ id }: { id: string }): ReactNode {
   );
 }
 
-/** Current in a reusable component's pickers: no variant id looks like it. */
+/** Current in a component's pickers: no variant id or file looks like it. */
 const current = "@current";
+
+/**
+ * A component pair's two pickers, each side Current (the before side only:
+ * it's the baseline) or one of its variants, by id or file. Undefined is
+ * Current.
+ */
+function VariantSides({
+  before,
+  after,
+  options,
+  name,
+  onBefore,
+  onAfter,
+}: {
+  before: string | undefined;
+  after: string | undefined;
+  options: { value: string; name: string }[];
+  /** What a side is called, for one no longer among the options. */
+  name: (value: string) => string;
+  onBefore: (value: string | undefined) => void;
+  onAfter: (value: string | undefined) => void;
+}) {
+  const shared = { options, name };
+  return (
+    <>
+      <VariantPicker
+        label="Before"
+        value={before}
+        onChange={onBefore}
+        {...shared}
+      />
+      <span />
+      <div className="flex min-w-0 justify-end">
+        <VariantPicker
+          label="After"
+          value={after}
+          onChange={onAfter}
+          {...shared}
+        />
+      </div>
+    </>
+  );
+}
+
+function VariantPicker({
+  label,
+  value,
+  options,
+  name,
+  onChange,
+}: {
+  label: "Before" | "After";
+  /** Undefined for Current. */
+  value: string | undefined;
+  options: { value: string; name: string }[];
+  /** What a side is called, for one no longer among the options. */
+  name: (value: string) => string;
+  onChange: (value: string | undefined) => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="shrink-0 text-(--fr-text-muted) max-sm:sr-only">
+        {label}
+      </span>
+      <Select
+        value={value ?? current}
+        onValueChange={(next) => onChange(next === current ? undefined : next)}
+      >
+        <SelectTrigger aria-label={label} className="w-44 max-sm:w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {label === "Before" && (
+            <SelectItem value={current}>Current</SelectItem>
+          )}
+          {options.map((each) => (
+            <SelectItem key={each.value} value={each.value}>
+              {each.name}
+            </SelectItem>
+          ))}
+          {value && !options.some((each) => each.value === value) && (
+            <SelectItem value={value} disabled>
+              {name(value)}
+            </SelectItem>
+          )}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 /**
  * A reusable component's variant against Current or another of its
@@ -448,10 +603,6 @@ function VariantCompare({ target }: { target: string }): ReactNode {
   const { search, navigate, update, view } = useCompareUrl(phone);
   const component = useQuery(componentOptions(id));
   const styles = useQuery(siteStylesOptions);
-  useEffect(() => {
-    if (search.mode && search.width) return;
-    void update(({ mode, width }) => ({ mode, width }));
-  }, [search.mode, search.width, update]);
   const back = useBack(
     () => void navigate({ to: "/admin/design/c/$id", params: { id: target } }),
   );
@@ -532,42 +683,6 @@ function VariantCompare({ target }: { target: string }): ReactNode {
     }),
     label: name(variantId),
   });
-  const picker = (
-    label: "Before" | "After",
-    value: string | undefined,
-    onChange: (variantId: string | undefined) => void,
-  ) => (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <span className="shrink-0 text-(--fr-text-muted) max-sm:sr-only">
-        {label}
-      </span>
-      <Select
-        value={value ?? current}
-        onValueChange={(next) => onChange(next === current ? undefined : next)}
-      >
-        <SelectTrigger aria-label={label} className="w-44 max-sm:w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {/* The after side is always a variant: Current is the baseline. */}
-          {label === "Before" && (
-            <SelectItem value={current}>Current</SelectItem>
-          )}
-          {variants.map((each) => (
-            <SelectItem key={each.id} value={each.id}>
-              {each.name}
-            </SelectItem>
-          ))}
-          {value && !variants.some((each) => each.id === value) && (
-            <SelectItem value={value} disabled>
-              {name(value)}
-            </SelectItem>
-          )}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-
   return (
     <>
       <CompareStage
@@ -597,17 +712,17 @@ function VariantCompare({ target }: { target: string }): ReactNode {
           </>
         }
         sides={
-          <>
-            {picker("Before", before, (base) => void update(() => ({ base })))}
-            <span />
-            <div className="flex min-w-0 justify-end">
-              {picker(
-                "After",
-                after,
-                (variant) => void update(() => ({ variant })),
-              )}
-            </div>
-          </>
+          <VariantSides
+            before={before}
+            after={after}
+            options={variants.map((each) => ({
+              value: each.id,
+              name: each.name,
+            }))}
+            name={name}
+            onBefore={(base) => void update(() => ({ base }))}
+            onAfter={(variant) => void update(() => ({ variant }))}
+          />
         }
         before={side("before", before)}
         after={side("after", after)}
@@ -643,12 +758,123 @@ function VariantCompare({ target }: { target: string }): ReactNode {
   );
 }
 
+/**
+ * A code component's variant file (PRD 109, part B) against Current or
+ * another of its files (PRD 110, part C). Both sides are the workshop's
+ * frame, every state, the variant drawn in place of the component, so it
+ * works wherever the files are in the build. They're listed as the
+ * component's variants row lists them.
+ */
+function CodeVariantCompare({ id }: { id: string }): ReactNode {
+  const phone = usePhone();
+  const { search, navigate, update, view } = useCompareUrl(phone);
+  const manifest = useQuery(designManifestOptions);
+  const record = manifest.data?.records.find((item) => item.id === id);
+  // Variant files export the component under its name in the code.
+  const files = useCodeVariants({ id, name: record?.code ?? "" }, record?.file);
+  const back = useBack(
+    () =>
+      void navigate({
+        to: "/admin/design/c/$id",
+        params: { id },
+        search: { variant: search.file },
+      }),
+  );
+  const listed = files.map((each) => ({
+    value: codeVariantSlug(each.path),
+    name: variantName(each),
+    local: each.local,
+  }));
+  // Those in this build, which the frames can draw.
+  const options = listed.filter((each) => each.local);
+  // The last file by name unless one is named; Current unless another is.
+  const after = search.file ?? options.at(-1)?.value;
+  const before = search.baseFile;
+  const name = (slug: string | undefined) =>
+    slug
+      ? (listed.find((each) => each.value === slug)?.name ?? slug)
+      : "Current";
+
+  if (manifest.isError && !manifest.data)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-content-center gap-2.5 bg-panel p-6"
+      >
+        <QueryError error={manifest.error} retry={() => manifest.refetch()} />
+      </main>
+    );
+  // The sides name files by the component's folder, so they wait for it.
+  if (!manifest.data) return <PageLoading />;
+  if (!record || !after)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-items-center bg-panel p-6"
+      >
+        <EmptyState
+          icon={<GitCompareArrows />}
+          title={
+            record
+              ? "No variant files to compare yet"
+              : "There's no such component"
+          }
+          description={
+            record
+              ? "Ask your agent for some in Explore: the files it writes beside the component show here against Current."
+              : `Nothing in the design manifest is called “${id}”.`
+          }
+          action={
+            <Button asChild>
+              <Link to="/admin/design">Back to Design</Link>
+            </Button>
+          }
+        />
+      </main>
+    );
+
+  const side = (slot: "before" | "after", slug: string | undefined) => ({
+    key: `${slot}-${id}-${slug ?? "current"}`,
+    src: frameSrc({
+      id,
+      ...(slug ? { variant: codeVariantPath(record.file, slug) } : {}),
+    }),
+    label: name(slug),
+    protocol: "workshop" as const,
+  });
+
+  return (
+    <CompareStage
+      view={view}
+      update={update}
+      phone={phone}
+      title={record.name}
+      onBack={back}
+      darkMode
+      sides={
+        <VariantSides
+          before={before}
+          after={after}
+          options={options}
+          name={name}
+          onBefore={(baseFile) => void update(() => ({ baseFile }))}
+          onAfter={(file) => void update(() => ({ file }))}
+        />
+      }
+      before={side("before", before)}
+      after={side("after", after)}
+    />
+  );
+}
+
 // The return type is written out: inferring it reads the router's types,
 // which include this page.
 export default function CompareView(): ReactNode {
   const search = useSearch({ from: comparePath });
   if (search.component?.startsWith(componentTargetPrefix))
     return <VariantCompare target={search.component} />;
+  if (search.component && (search.file || search.baseFile))
+    return <CodeVariantCompare id={search.component} />;
   if (search.component) return <ComponentCompare id={search.component} />;
   if (search.page) return <PageCompare pageId={search.page} />;
   return (

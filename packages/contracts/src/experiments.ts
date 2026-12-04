@@ -7,6 +7,7 @@ import {
   pageContentSchema,
   sitePaywallSchema,
 } from "./pages.js";
+import { sitePartSlugs } from "./site.js";
 
 // A/B and multi-armed tests on site pages (PRD 22).
 
@@ -681,3 +682,11 @@ export const experimentDashboardSchema = z.object({
   experiments: z.array(experimentInsightSchema),
 });
 export type ExperimentDashboard = z.infer<typeof experimentDashboardSchema>;
+
+/**
+ * Whether a test runs on every page: a section test in the header or
+ * footer, which are on all of them. Compare draws it on any page (PRD 110).
+ */
+export function runsOnEveryPage(test: { kind: string; pageSlug: string }) {
+  return test.kind === "block" && sitePartSlugs.includes(test.pageSlug);
+}

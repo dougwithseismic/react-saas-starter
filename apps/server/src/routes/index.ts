@@ -962,6 +962,7 @@ export function apiRoutes(
               ? expandDrafts(value, components)
               : expandLive(value, components),
           components,
+          productStore: (productId) => store.productStore(productId),
         }),
         {
           links: previewLinks,

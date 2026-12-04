@@ -7,8 +7,10 @@ import {
   type PageContent,
   type PageEdit,
   type PagePreviewLink,
+  type PublicProduct,
   type SiteStylesState,
   starterPageContent,
+  storePageSlugs,
 } from "@repo/contracts";
 import { expectControlsApart } from "./layout";
 import { stubShell } from "./shell";
@@ -16,7 +18,8 @@ import { stubShell } from "./shell";
 // Compare's other sources (PRD 110, part B): an experiment's variant against
 // its control, an agent's suggested edit against the draft, a compare shared
 // with a link someone signed out opens, and on a local checkout a component
-// against the same one on main. The API is stubbed; who may read or share a
+// against the same one on main. Part C: a header test drawn on a real page,
+// and a product test's sides showing its product. The API is stubbed; who may read or share a
 // side, what each side holds and what a link can't be made to show are
 // tested against a database in
 // apps/server/tests/integration/compare-sources.test.ts.
@@ -319,6 +322,252 @@ test("an experiment's variant compares with its control, named as the test names
       .frameLocator('iframe[title="After: Draft"]')
       .getByRole("heading", { level: 1, name: "Simple pricing" }),
   ).toBeVisible();
+});
+
+/** A test's variant drawn on a page, the header around it if it has one. */
+function testSide(
+  page: Pick<Page, "slug" | "title">,
+  heading: string,
+  header?: string,
+): ComparePageSideData {
+  const drawn = side("variant", heading);
+  return {
+    ...drawn,
+    page: { ...drawn.page, slug: page.slug, title: page.title },
+    header: header
+      ? {
+          slug: "site-header",
+          title: "Header",
+          description: "",
+          content: contentWith(header),
+          publishedAt: now,
+          noindex: true,
+        }
+      : null,
+  };
+}
+
+test("a header test opens on the home page, and draws on any page picked", async ({
+  page,
+}) => {
+  await stubAdmin(page);
+  const home: Page = {
+    ...draftPage,
+    id: "page_home",
+    slug: "home",
+    title: "Home",
+  };
+  const header: Page = {
+    ...draftPage,
+    id: "page_header",
+    slug: "site-header",
+    title: "Header",
+  };
+  const headerTest = {
+    ...experiment,
+    id: "exp_head",
+    name: "Offer in the header",
+    kind: "block",
+    pageId: header.id,
+    pageSlug: header.slug,
+    pageTitle: header.title,
+    variants: [
+      {
+        id: "var_ha",
+        key: "a",
+        name: "Header control",
+        weight: 50,
+        content: null,
+      },
+      {
+        id: "var_hb",
+        key: "b",
+        name: "Header with offer",
+        weight: 50,
+        content: null,
+      },
+    ],
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({
+      json: { pages: [header, draftPage, home], folderPasswords: [] },
+    }),
+  );
+  for (const each of [home, header]) {
+    await page.route(`**/api/admin/pages/${each.id}`, (route) =>
+      route.fulfill({ json: each }),
+    );
+    await page.route(`**/api/admin/pages/${each.id}/versions`, (route) =>
+      route.fulfill({ json: { versions: [], keep: 100 } }),
+    );
+  }
+  await page.route("**/api/admin/experiments/exp_head", (route) =>
+    route.fulfill({ json: headerTest }),
+  );
+  // Each variant's header, around whichever page it's drawn on.
+  const headers: Record<string, string> = {
+    "x.exp_head.a": "Header control",
+    "x.exp_head.b": "Header with offer",
+  };
+  const asked: string[] = [];
+  for (const [shown, heading] of [
+    [home, "Welcome home"],
+    [draftPage, "Plans for teams"],
+    [header, ""],
+  ] as const)
+    await page.route(`**/api/admin/compare/pages/${shown.id}/*`, (route) => {
+      const key = route.request().url().split("/").at(-1) ?? "";
+      asked.push(`${shown.id}/${key}`);
+      return route.fulfill({ json: testSide(shown, heading, headers[key]) });
+    });
+
+  await page.goto(
+    "/admin/design/compare?page=page_header&before=x.exp_head.a&after=x.exp_head.b",
+  );
+  // Never drawn on the header alone: the home page, with the header round it.
+  await expect(page).toHaveURL(/page=page_home/);
+  await ready(page, { before: "Header control", after: "Header with offer" });
+  const after = page.frameLocator('iframe[title="After: Header with offer"]');
+  await expect(
+    after.getByRole("heading", { level: 1, name: "Header with offer" }),
+  ).toBeVisible();
+  await expect(
+    after.getByRole("heading", { level: 1, name: "Welcome home" }),
+  ).toBeVisible();
+  expect(asked.filter((each) => each.startsWith("page_header/"))).toEqual([]);
+
+  // Any published page that isn't a part, the home page first.
+  const picker = page.getByRole("combobox", { name: "Page it's drawn on" });
+  await expect(picker).toHaveText("Home");
+  await picker.click();
+  await expect(page.getByRole("option")).toHaveText([
+    "Home",
+    "Pricing and plans",
+  ]);
+  await page.getByRole("option", { name: "Pricing and plans" }).click();
+  await expect(page).toHaveURL(/page=page_pricing/);
+  await expect(page).toHaveURL(/before=x\.exp_head\.a/);
+  await ready(page, { after: "Header with offer" });
+  await expect(
+    page
+      .frameLocator('iframe[title="After: Header with offer"]')
+      .getByRole("heading", { level: 1, name: "Plans for teams" }),
+  ).toBeVisible();
+});
+
+test("a product test's sides show the product it's tested on", async ({
+  page,
+}) => {
+  await stubAdmin(page);
+  const productPage: Page = {
+    ...draftPage,
+    id: "page_product",
+    slug: storePageSlugs.product,
+    title: "Product",
+  };
+  const shoe: PublicProduct = {
+    id: "p_shoe",
+    slug: "trail-shoe",
+    title: "Trail shoe",
+    description: "Grips in mud.",
+    kind: "physical",
+    status: "active",
+    media: [],
+    price: 9000,
+    compareAtPrice: null,
+    options: [],
+    variants: [
+      {
+        id: "v_shoe",
+        options: [],
+        sku: "SHOE-1",
+        price: null,
+        compareAtPrice: null,
+        image: null,
+        available: true,
+        inStock: true,
+        left: null,
+      },
+    ],
+    tags: [],
+    seoTitle: "",
+    seoDescription: "",
+    shareImage: "",
+    sellWhenOut: false,
+    categories: [],
+    updatedAt: now,
+  };
+  const productTest = {
+    ...experiment,
+    id: "exp_shoe",
+    name: "Shoe story",
+    pageId: productPage.id,
+    pageSlug: productPage.slug,
+    pageTitle: productPage.title,
+    productId: shoe.id,
+  };
+  // The Product page: a heading, then the product's details.
+  const content = (heading: string) => {
+    const tree = contentWith(heading) as Record<
+      string,
+      Record<string, unknown> & { nodes: string[] }
+    >;
+    tree.ROOT?.nodes.push("details");
+    tree.details = {
+      type: { resolvedName: "ProductDetails" },
+      isCanvas: false,
+      props: {},
+      displayName: "ProductDetails",
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: "ROOT",
+    };
+    return tree as unknown as PageContent;
+  };
+  await page.route(`**/api/admin/pages/${productPage.id}`, (route) =>
+    route.fulfill({ json: productPage }),
+  );
+  await page.route(`**/api/admin/pages/${productPage.id}/versions`, (route) =>
+    route.fulfill({ json: { versions: [], keep: 100 } }),
+  );
+  await page.route("**/api/admin/experiments/exp_shoe", (route) =>
+    route.fulfill({ json: productTest }),
+  );
+  await page.route(
+    `**/api/admin/compare/pages/${productPage.id}/*`,
+    (route) => {
+      const key = route.request().url().split("/").at(-1) ?? "";
+      const drawn = testSide(
+        productPage,
+        key.endsWith(".b") ? "Built for mud" : "Every product",
+      );
+      return route.fulfill({
+        json: {
+          ...drawn,
+          page: { ...drawn.page, content: content(drawn.page.title) },
+          store: {
+            kind: "product",
+            currency: "GBP",
+            pricesIncludeTax: true,
+            product: shoe,
+          },
+        } satisfies ComparePageSideData,
+      });
+    },
+  );
+
+  await page.goto(
+    "/admin/design/compare?page=page_product&before=x.exp_shoe.a&after=x.exp_shoe.b",
+  );
+  await ready(page, { before: "Control", after: "Shorter headline" });
+  for (const title of ["Before: Control", "After: Shorter headline"])
+    await expect(
+      page
+        .frameLocator(`iframe[title="${title}"]`)
+        .getByRole("heading", { name: "Trail shoe" }),
+    ).toBeVisible();
 });
 
 test("a suggested edit opens from its review, over the draft", async ({

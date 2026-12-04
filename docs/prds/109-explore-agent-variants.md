@@ -221,8 +221,9 @@ Open items:
 - The cap of 50 open tasks is read, then written, without a lock. Two requests at the same
   moment can pass it by one.
 - PRD 111's Inbox count isn't wired in yet; Explore lists the tasks.
-- Opening a variant in Compare (PRD 110) waits for Compare to take a component pair; the row
-  draws them side by side and one large.
+- ~~Opening a variant in Compare (PRD 110) waits for Compare to take a component pair; the row
+  draws them side by side and one large.~~ Done: PRD 111 part A's pair, opened from each
+  variant's **Compare** since PRD 110 part C.
 - Part B: code variants drawn with hot reload, Apply as a follow-up task for code, and Try a new
   feature making a component with its workshop file.
 
@@ -302,7 +303,8 @@ Acceptance criteria:
 
 Open items:
 
-- Opening a code variant in Compare (PRD 110) still waits for Compare to take a component pair.
+- ~~Opening a code variant in Compare (PRD 110) still waits for Compare to take a component
+  pair.~~ Done in PRD 110 part C (`?component=<id>&file=<slug>`).
 - A code variant attached to a task older than the component's newest 100 shows without its
   task (no rationale, Discard or Keep).
 - A part's variant replaces the part's elements in its owner's states and frame, not what a

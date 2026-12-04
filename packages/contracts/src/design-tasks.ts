@@ -181,6 +181,10 @@ export const isVariantFile = (path: string) => /\.variants[\\/]/.test(path);
 export const codeVariantSlug = (path: string) =>
   path.slice(path.lastIndexOf("/") + 1, -".tsx".length);
 
+/** The other way: a code variant's path, from its component's file and slug. */
+export const codeVariantPath = (file: string, slug: string) =>
+  `${codeVariantsFolder(file)}${slug}.tsx`;
+
 /**
  * Where Try a new feature's component may be written (part B): a UI kit
  * component, or a feature's, outside the design workspace itself.

@@ -164,8 +164,10 @@ Part B adds more sides, share links and main:
   variant over the control. Compare variants (`/admin/experiments/<id>/compare`) has a button for
   the same two with the slider and the overlay. The side menus then list the test's variants,
   named as the test names them. A page test's variant is its own copy of the page. A section
-  test's is the live page with that arm showing. A header or footer section test compares on any
-  page. Variants draw on the live page, so the page has to be published.
+  test's is the live page with that arm showing. A header or footer section test opens on the home
+  page (part C), and the toolbar's page menu draws it on any other published page. A test of one
+  product's page shows that product (part C). Variants draw on the live page, so the page has to
+  be published.
 - **An agent's suggested edit.** The suggested edits card in the editor has a compare button. It
   saves your own edits first, then opens the draft against the draft with the agent's waiting
   text applied: what **Accept all** would write now. Once the edit is accepted or declined, that
@@ -187,6 +189,23 @@ PRD 111 part A adds a reusable component's variants as sides. `/admin/design/com
 component:<id>` draws a variant (the newest, unless `variant=` names one) against Current, or
 against another variant (`base=`), each picked from a menu. It's for admins only and has no
 share link. A note that's ready to review links here.
+
+PRD 110 part C closes Compare's open items:
+
+- **Compare from a variant's card.** Each variant in a reusable component's view has **Compare**:
+  that variant against Current. So does each variant file in a code component's row (PRD 109,
+  part B), and the "Showing … in place of …" line once one is open. A code component's pair is
+  `/admin/design/compare?component=<workshop id>&file=<slug>`, with `baseFile=` for another file
+  on the before side. Both are drawn in every state by the workshop's frame, so it works wherever
+  the files are in the build: as they're written in development, and in production once merged.
+  A file attached to a task but not in this build has no Compare.
+- **A header or footer test on a real page.** It opens on the home page rather than the header's
+  or footer's own page, whose middle is empty. The toolbar's **Page it's drawn on** menu lists
+  every published page with an address of its own (not a header, footer, overlay or a system
+  page such as the store's Product page), the home page first.
+- **A product test on its product.** A test of one product's page (PRD 93, part D2) draws the
+  store's Product page with that product, as visitors see it. A product that's not on sale
+  draws the general Product page, as do the Product page's other sides (draft, live, versions).
 
 **Explore** (PRD 109, part A) asks your own coding agent, such as Claude Code, for variants of a
 component, and draws them live next to the one you have. The server keeps the request and calls
@@ -993,6 +1012,18 @@ with, at the device width the history shows (1440, 810 or 390). Part B adds:
 - `live-view.tsx`'s **Compare with main**, in development, for an admin, once main is built
   (`designMainOptions` answers), opening `?component=<id>`.
 
+Part C adds **Compare** on each variant card of a reusable component's view
+(`explore/variants-view.tsx`, `?component=component:<id>&variant=<id>`) and on each variant file
+in this build in a code component's row (`explore/code-variants-row.tsx`) and its "Showing …"
+line (`component-view.tsx`), both `?component=<id>&file=<slug>`.
+
+**A header or footer test** (part C). `PageCompare` reads the experiment the pair names. When it
+runs on every page (`runsOnEveryPage` in `experiments.ts`: a section test on a site part, which
+the server's `variantOnPage` checks too) and the address's page is that part, it waits
+(`PageLoading`) for the pages list, then replaces `page=` with the first published page that has
+an address of its own (`pageHasAddress`), the home page first. The same list fills the **Page
+it's drawn on** menu, which sets `page=`.
+
 **Part B's sides** (`service.ts`):
 
 - `e.<editId>`: the draft with each of the edit's pending fields applied where its text still
@@ -1003,7 +1034,11 @@ with, at the device width the history shows (1440, 810 or 390). Part B adds:
   `variant.content` (the control, or a variant not yet changed, is the live page). A section
   test's is the live page with `arms: { [experimentId]: key }`, which the frame puts in
   `ExperimentContext`. Published header, footer and styles. 404 for an unknown experiment or key,
-  another page's test, or an unpublished page.
+  another page's test, or an unpublished page. A test of one product's page (PRD 93, part D2;
+  `experiments.product_id`) carries `store`, the product's store page as visitors see it
+  (`store.productStore`, wired in as `productStore`): 'active' and a listed kind, else none, so a
+  share link never shows a draft product. The frame puts it in `SiteContext`, where Product
+  details reads it. Part C.
 
 A suggested edit's component instances come from the components' drafts, like the draft's; a
 variant's from what's published, like the live side's (`drafted` in `service.ts`). On a share
@@ -1055,6 +1090,17 @@ only in `app.ts`'s development branch, so the production build never has it. The
 (`ComponentCompare` in `compare/view.tsx`) frames main's frame and this branch's
 `/admin/design/frame?id=…`, both on the workshop's frame protocol (a `size` message means drawn;
 the scheme goes as a `view` message).
+
+**Code variant files** (part C). `CodeVariantCompare` (`compare/view.tsx`) takes `file=` (the
+after side) and `baseFile=` (the before side; Current when left out), each a slug
+`codeVariantSlugPattern` checks. It reads the component's file from the design manifest and the
+files with `useCodeVariants` (`explore/code-variants-list.ts`, apart from the row's cards so
+Compare doesn't load them), by the manifest record's `code` name, never the workshop entry, so
+Compare never loads the feature workshops. It waits for the manifest, since each side is the
+workshop's frame, `frameSrc({ id, variant: codeVariantPath(file, slug) })`, on the workshop
+protocol. Its pickers, like `VariantCompare`'s, are `VariantSides`: Current on the before side
+only, then the files in this build. `useCompareUrl` puts the mode and width in the address for
+every pair, and a page's two sides too.
 
 ### Explore
 
@@ -1195,7 +1241,8 @@ publish, and its versions (PRD 81) keep the main it had.
 - The design manifest generator and the feature workshops' coverage test skip variant files
   (`isVariantFile`), so a variant never shifts a component's id or asks for a workshop, and the
   server's dev rebuild (`manifest.ts`) ignores a change in a `.variants/` folder.
-- `CodeVariantsRow` (`explore/code-variants-row.tsx`) joins the bundle's files in the component's
+- `CodeVariantsRow` (`explore/code-variants-row.tsx`) lists them with `useCodeVariants`
+  (`explore/code-variants-list.ts`), which joins the bundle's files in the component's
   folder with the files its tasks attached (the newest task's word on each), and draws each
   through `LiveFrame` with the frame address `variant=<repo path>`. A local file no task of this
   component attached is listed once `drawsComponent` has loaded it and found its export (one
@@ -1708,8 +1755,9 @@ action goes inside `if (extras)`.
 
 ### Compare another kind of pair
 
-Compare draws a site page's sides, or a component on this branch against main. A component's
-baseline and variants (PRD 109) are another kind of pair:
+Compare draws a site page's sides, a component on this branch against main, a reusable
+component's variants (PRD 111, part A) and a code component's variant files (PRD 110, part C).
+Another kind of pair:
 
 1. Add the pair's side ids to `packages/contracts/src/compare.ts`, next to
    `comparePageSideSchema`, and a route in `modules/compare/routes.ts` that checks the
@@ -1968,6 +2016,8 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
   - `tests/e2e/design-explore.spec.ts`, on desktop and on a phone: a variant file written into the
     UI kit while the view is open is drawn in the row with no reload, opens in the view's frame,
     is discarded and kept, and applied through a task; deleted, it's listed as not in this build.
+    Opened, its Compare with Current draws the file against Current, and Back returns to it.
+    A reusable variant's Compare link names the variant (PRD 110, part C).
     A card header's variant is drawn in the card's states, and the card's view doesn't list it.
     The reusable row's Publish ticks draft variants to publish with it.
 
@@ -2102,6 +2152,8 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
     the agent read them apply;
   - a page test's variant, a header section test's from any page (with its arm), and 404 for
     another page's test, a missing key or an unpublished page;
+  - a product test's sides with the product's store page for the demo account (part C), and none
+    for a product that's not on sale or for the page's live and draft sides;
   - share links: 401, 403 for a member, the demo account refused, and a side that doesn't
     resolve refused before a link is made. Then the link's names and sides with `no-store` and
     `noindex`, members-only content sealed, tampered paths and slots refused, a compare token
@@ -2114,9 +2166,13 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
   content type, 404 when main isn't built, refusals for another machine, signed out, a member and
   the demo account, and traversal.
 - `tests/design-compare.test.ts` also covers part B's side ids and labels, the component id, the
-  share token in an address, and a share link's address keeping only how the sides are shown.
+  share token in an address, and a share link's address keeping only how the sides are shown;
+  and part C's variant file slugs, `codeVariantPath` and `runsOnEveryPage`.
 - `tests/e2e/design-compare-sources.spec.ts`, on desktop and on a phone:
   - a variant against its control, named as the test names them, and the picker's variants;
+  - a header test opened on the header's page drawn on the home page instead (the header's page
+    never asked for), and moved to another page from the page menu, which lists no part (part C);
+  - a product test's sides drawing the product it's tested on (part C);
   - a suggested edit opened from the editor's card, over the draft (desktop);
   - Share: the dialog's link with the view's mode and width and no sides, the body sent, and the
     link listed as Compare; the demo account sees no Share;

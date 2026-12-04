@@ -7,131 +7,32 @@
  * a task that this build hasn't got (production, before it's merged) is
  * listed with its path.
  *
- * A card opens its variant in the whole view (`variant` in the URL). Apply
+ * A card opens its variant in the whole view (`variant` in the URL), or in
+ * Compare against Current (PRD 110, part C). Apply
  * asks the agent, in a task of its own, to make it the baseline and remove
  * the rest; Discard marks an attached file for the agent to delete when it
  * next picks the task up, and Keep takes that back. Nothing here writes a
  * file: the agent does, on its branch.
  */
-import {
-  codeVariantSlug,
-  codeVariantsFolder,
-  type DesignTask,
-  type DesignTaskFile,
-  isReadOnly,
-} from "@repo/contracts";
+import { codeVariantSlug, isReadOnly } from "@repo/contracts";
 import { Badge, Button, cn, toast } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Trash2, Undo2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Check, GitCompareArrows, Trash2, Undo2 } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { sessionOptions } from "../../auth/queries";
-import {
-  drawsComponent,
-  useCodeVariantFiles,
-  variantsIn,
-} from "../code-variants";
+import { comparePath } from "../compare/search";
 import { useRoom } from "../frames";
 import { fitCards } from "../layout";
 import { LiveFrame } from "../live-frame";
 import { message } from "../ship/state";
 import type { WorkshopEntry } from "../workshop";
-import {
-  applyCodeVariant,
-  changeTaskFile,
-  designTasksOptions,
-} from "./queries";
+import { type CodeVariant, variantName } from "./code-variants-list";
+import { applyCodeVariant, changeTaskFile } from "./queries";
 
 const gap = 16;
 /** A card in the row, on screen, at least and at most. */
 const card = { least: 240, most: 380 };
-
-/** A variant file, as the row shows it. */
-export type CodeVariant = {
-  path: string;
-  /** In this build: drawn live. */
-  local: boolean;
-  /** The task it's attached to, with what the agent said of it. */
-  task?: DesignTask;
-  file?: DesignTaskFile;
-  discarded: boolean;
-};
-
-/** What a variant is called: the name the agent gave it, or its file's. */
-export const variantName = (variant: CodeVariant) =>
-  variant.file?.name ?? codeVariantSlug(variant.path);
-
-/**
- * A code component's variant files (`file` being where it's declared): the
- * bundle's, and those its tasks attach. A file declaring several
- * components (a card and its header) has one folder, so a file in it that
- * no task here attached is listed only once it's loaded and found to draw
- * this component.
- */
-export function useCodeVariants(
-  entry: Pick<WorkshopEntry, "id" | "name">,
-  file: string | undefined,
-): CodeVariant[] {
-  const files = useCodeVariantFiles();
-  const tasks = useQuery({ ...designTasksOptions(entry.id), enabled: !!file });
-  const found = useMemo(() => {
-    if (!file) return null;
-    const folder = codeVariantsFolder(file);
-    const local = new Set(variantsIn(files, folder));
-    // Newest task first: a file attached twice shows the latest word on it.
-    const attached = new Map<
-      string,
-      { task: DesignTask; file: DesignTaskFile }
-    >();
-    for (const task of tasks.data?.tasks ?? [])
-      for (const each of task.files)
-        if (each.path.startsWith(folder) && !attached.has(each.path))
-          attached.set(each.path, { task, file: each });
-    return { local, attached };
-  }, [file, files, tasks.data]);
-
-  const unclaimed = found
-    ? [...found.local].filter((path) => !found.attached.has(path)).sort()
-    : [];
-  const unclaimedKey = unclaimed.join("\n");
-  const [draws, setDraws] = useState<ReadonlyMap<string, boolean>>(new Map());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the list is keyed by its paths, and checked again when the bundle changes
-  useEffect(() => {
-    if (!unclaimed.length) return;
-    let live = true;
-    void Promise.all(
-      unclaimed.map(
-        async (path) => [path, await drawsComponent(path, entry.name)] as const,
-      ),
-    ).then((checked) => {
-      if (live) setDraws(new Map(checked));
-    });
-    return () => {
-      live = false;
-    };
-  }, [unclaimedKey, entry.name, files]);
-
-  return useMemo(() => {
-    if (!found) return [];
-    const { local, attached } = found;
-    const paths = [...new Set([...local, ...attached.keys()])].sort();
-    return paths.flatMap((path): CodeVariant[] => {
-      const task = attached.get(path);
-      if (!task && !draws.get(path)) return [];
-      const discarded = Boolean(task?.task.discarded.includes(path));
-      // Discarded and already deleted: nothing left to show.
-      if (discarded && !local.has(path)) return [];
-      return [
-        {
-          path,
-          local: local.has(path),
-          task: task?.task,
-          file: task?.file,
-          discarded,
-        },
-      ];
-    });
-  }, [found, draws]);
-}
 
 type RowProps = {
   entry: WorkshopEntry;
@@ -387,6 +288,22 @@ function VariantActions({
           onClick={() => void apply()}
         >
           Apply
+        </Button>
+      )}
+      {/* Against Current, slider or overlay (PRD 110, part C). */}
+      {variant.local && (
+        <Button asChild size="sm" variant="secondary">
+          <Link
+            to={comparePath}
+            search={{
+              component: entry.id,
+              file: codeVariantSlug(variant.path),
+            }}
+            aria-label={`Compare ${name} with Current`}
+          >
+            <GitCompareArrows />
+            Compare
+          </Link>
         </Button>
       )}
       {task && (

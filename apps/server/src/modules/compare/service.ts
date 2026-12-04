@@ -23,7 +23,9 @@ import {
   type MediaManifest,
   type PageContent,
   type PublicPage,
+  runsOnEveryPage,
   type SitePage,
+  type SiteStore,
   setTextAt,
   sitePartSlugs,
   siteParts,
@@ -79,6 +81,7 @@ export function createCompare(
     terms,
     expand,
     components,
+    productStore,
   }: {
     versions: Pick<PageVersions, "get">;
     styles: Pick<SiteStylesStore, "state">;
@@ -92,6 +95,9 @@ export function createCompare(
     expand?: <T>(value: T, drafts: boolean) => Promise<T>;
     // Reusable components (PRD 78), for a component's sides.
     components?: Pick<Components, "get" | "live">;
+    // What one product's store page shows visitors (PRD 93), for a test
+    // of that product's page; null when they can't see it.
+    productStore?: (productId: string) => Promise<SiteStore | null>;
   },
 ) {
   /**
@@ -193,6 +199,7 @@ export function createCompare(
         kind: schema.experiments.kind,
         pageId: schema.experiments.pageId,
         pageSlug: schema.pages.slug,
+        productId: schema.experiments.productId,
         name: schema.experimentVariants.name,
         content: schema.experimentVariants.content,
       })
@@ -209,9 +216,7 @@ export function createCompare(
         ),
       );
     if (!found) throw notFound("That experiment or variant doesn't exist");
-    const everywhere =
-      found.kind === "block" && sitePartSlugs.includes(found.pageSlug);
-    if (found.pageId !== pageId && !everywhere)
+    if (found.pageId !== pageId && !runsOnEveryPage(found))
       throw notFound("That experiment doesn't run on this page");
     return found;
   }
@@ -269,7 +274,9 @@ export function createCompare(
     }
     if (!page)
       throw notFound("This page isn't published, so nothing of it is live yet");
-    return { kind, label, page, slug: row.slug, arms };
+    // A test of one product's page shows on that product only.
+    const productId = tested?.productId ?? null;
+    return { kind, label, page, slug: row.slug, arms, productId };
   }
 
   /** One side of a page, read and checked, with all it's drawn between. */
@@ -277,16 +284,24 @@ export function createCompare(
     pageId: string,
     side: ComparePageSide,
   ): Promise<SideBody> {
-    const [{ kind, page, slug, arms }, state, parts] = await Promise.all([
-      read(pageId, side),
-      styles.state(),
-      db
-        .select()
-        .from(schema.pages)
-        .where(
-          inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
+    const reading = read(pageId, side);
+    const [{ kind, page, slug, arms }, store, state, parts] = await Promise.all(
+      [
+        reading,
+        // The product it's tested on, as visitors see it; the general
+        // Product page while they can't.
+        reading.then(({ productId }) =>
+          productId && productStore ? productStore(productId) : null,
         ),
-    ]);
+        styles.state(),
+        db
+          .select()
+          .from(schema.pages)
+          .where(
+            inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
+          ),
+      ],
+    );
     const fromDraft = drafted.has(kind);
     // The header and footer draw alone.
     const part = (partSlug: string) => {
@@ -303,6 +318,7 @@ export function createCompare(
       footer: part(siteParts.footer),
       styles: fromDraft ? state.draft : state.published,
       ...(arms ? { arms } : {}),
+      ...(store ? { store } : {}),
     };
   }
 

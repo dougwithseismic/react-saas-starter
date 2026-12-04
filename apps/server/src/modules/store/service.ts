@@ -229,6 +229,29 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
   const settings = () => readStoreSettings(db);
 
+  /** What every store page carries: the currency, tax and how buying works. */
+  async function storeBase() {
+    const saved = await settings();
+    return {
+      currency: saved.currency,
+      pricesIncludeTax: saved.pricesIncludeTax,
+      ...buying(saved),
+    };
+  }
+
+  /** A product's store page: a draft's, which only admins see, says so. */
+  async function productPageStore(
+    row: ProductRow,
+    base: Awaited<ReturnType<typeof storeBase>>,
+  ): Promise<SiteStore> {
+    return {
+      kind: "product",
+      ...base,
+      product: await publicProduct(row),
+      ...(row.status !== "active" ? { preview: true } : {}),
+    };
+  }
+
   async function variantsOf(ids: string[]) {
     const byProduct = new Map<string, VariantRow[]>();
     if (!ids.length) return byProduct;
@@ -1763,12 +1786,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         | { kind: "category"; slug: string | null },
       { admin }: { admin: boolean },
     ): Promise<{ slug: string; store: SiteStore }> {
-      const saved = await settings();
-      const base = {
-        currency: saved.currency,
-        pricesIncludeTax: saved.pricesIncludeTax,
-        ...buying(saved),
-      };
+      const base = await storeBase();
       if (at.kind === "product") {
         const [row] = await db
           .select()
@@ -1783,12 +1801,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           throw notFound("product");
         return {
           slug: storePageSlugs.product,
-          store: {
-            kind: "product",
-            ...base,
-            product: await publicProduct(row),
-            ...(row.status !== "active" ? { preview: true } : {}),
-          },
+          store: await productPageStore(row, base),
         };
       }
       if (!at.slug)
@@ -1811,6 +1824,23 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           ...(row.status !== "active" ? { preview: true } : {}),
         },
       };
+    },
+
+    /**
+     * What one product's store page shows visitors, by the product's id,
+     * or null when they can't see it: a test of that product's page (PRD
+     * 93, part D2) drawn in Compare (PRD 110, part C).
+     */
+    async productStore(productId: string): Promise<SiteStore | null> {
+      const [[row], base] = await Promise.all([
+        db
+          .select()
+          .from(products)
+          .where(and(eq(products.id, productId), listedProduct))
+          .limit(1),
+        storeBase(),
+      ]);
+      return row ? productPageStore(row, base) : null;
     },
 
     /** Whether an address is a product or category visitors can't see yet. */

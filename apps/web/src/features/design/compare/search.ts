@@ -1,5 +1,6 @@
 import {
   type CompareShareSlot,
+  codeVariantSlugPattern,
   compareComponentIdSchema,
   comparePageSideSchema,
   compareShareFramePath,
@@ -45,6 +46,12 @@ const componentVariant = z
   .regex(variantIdPattern)
   .optional()
   .catch(undefined);
+/** A code component's variant file (PRD 109, part B), by its slug. */
+const codeVariantFile = z
+  .string()
+  .regex(codeVariantSlugPattern)
+  .optional()
+  .catch(undefined);
 const percent = z.coerce.number().min(0).max(100);
 
 export const designCompareSearch = z.object({
@@ -53,7 +60,10 @@ export const designCompareSearch = z.object({
   // by its workshop id. A reusable component (`component:<id>`) compares
   // one of its variants (PRD 109) against Current or another variant:
   // `variant` is the after side (its newest when left out), `base` the
-  // before (Current when left out). PRD 111.
+  // before (Current when left out). PRD 111. A code component's variant
+  // files (PRD 109, part B) compare the same way, by slug: `file` the
+  // after side, `baseFile` the before (Current when left out). PRD 110,
+  // part C.
   page: pageId.optional().catch(undefined),
   component: z
     .string()
@@ -62,6 +72,8 @@ export const designCompareSearch = z.object({
     .catch(undefined),
   variant: componentVariant,
   base: componentVariant,
+  file: codeVariantFile,
+  baseFile: codeVariantFile,
   before: comparePageSideSchema.optional().catch(undefined),
   after: comparePageSideSchema.optional().catch(undefined),
   mode: z.enum(compareModes).optional().catch(undefined),
