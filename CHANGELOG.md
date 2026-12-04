@@ -2,6 +2,21 @@
 
 ## 2026-12-04
 
+### Download a copy of your data (PRD 71) · New
+- **Account → Privacy → Download my data** builds a zip of everything held about you: your
+  profile, sign-ins and devices, organisations, consents, affiliate records, orders and
+  analytics, as JSON and CSV. Passwords, tokens and other secrets are left out, and so is
+  anything about other people.
+- An organisation's owners can export its records from **General → Export**: members,
+  invitations, subscription and invoices, and the audit log on plans that include it, with
+  secrets left out.
+- Exports build in the background. The page shows the link when it's ready, and an email says
+  so when email is set up. Each one is deleted after 24 hours; up to three a day, one at a
+  time, and every request goes in the audit log.
+- Try it: Account → Privacy → **Ask for my data**.
+
+
+
 ### The closing section and page hero are components (PRD 78, part B3) · Improved
 - The **Let's talk** section most pages end with, and the plain **Page hero** at the top of
   pages like Pricing and Changelog, are now components on every site built from the template.

@@ -41,9 +41,7 @@ export const domainsOverlap = (a: string, b: string) =>
   domainCovers(a.trim().toLowerCase(), b) ||
   domainCovers(b.trim().toLowerCase(), a);
 
-/** Owner of the organisation (Better Auth stores roles comma-separated). */
-export const isOwnerRole = (role: string | null | undefined) =>
-  (role ?? "").split(",").some((value) => value.trim() === "owner");
+export { isOwnerRole } from "@repo/contracts";
 
 /**
  * Which identity provider addresses the server may fetch while discovering

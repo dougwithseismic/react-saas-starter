@@ -762,6 +762,15 @@ export function createAudit(
       };
     },
 
+    /** Every entry the organisation's Audit log tab shows, newest first. */
+    async workspaceRows(organizationId: string) {
+      return db
+        .select(workspaceColumns)
+        .from(auditLog)
+        .where(workspaceWhere(organizationId, {}))
+        .orderBy(desc(auditLog.createdAt), desc(auditLog.id));
+    },
+
     /** The same entries, every page, as CSV. */
     async workspaceCsv(
       organizationId: string,

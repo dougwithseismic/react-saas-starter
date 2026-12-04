@@ -36,6 +36,8 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { friendlyAuthError } from "../auth/errors";
 import { organisationsOptions } from "../auth/queries";
+import { DataExportCard } from "../data-export/card";
+import { dataExportPath } from "../data-export/queries";
 import { useOrganisation, useOrganisationAction } from "./context";
 import { slugPattern, useDebounced } from "./create";
 import { listOf } from "./invite";
@@ -201,6 +203,21 @@ function SlugField() {
               : "Lowercase letters, numbers and dashes."}
       </p>
     </form>
+  );
+}
+
+/** An owner's copy of the organisation's records (PRD 71). */
+function ExportCard() {
+  const { organisation, isOwner, readOnly } = useOrganisation();
+  if (!isOwner) return null;
+  return (
+    <DataExportCard
+      path={dataExportPath(organisation.id)}
+      title="Export"
+      description="A zip of the organisation's records: members, invitations, subscription and invoices, and its audit log, as JSON and CSV. Secrets are left out."
+      askLabel="Export the organisation"
+      disabled={readOnly}
+    />
   );
 }
 
@@ -564,6 +581,7 @@ export default function OrganisationGeneral() {
   return (
     <div className="grid gap-5" key={organisation.id}>
       <DetailsCard />
+      <ExportCard />
       <DangerCard />
     </div>
   );

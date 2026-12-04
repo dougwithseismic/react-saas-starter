@@ -76,6 +76,7 @@ import { isCourseImportUpload } from "./modules/courses/import-routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
+import type { DataExports } from "./modules/data-export/service.js";
 import { designMainRoutes } from "./modules/design/main-build.js";
 import { designSourceRoutes } from "./modules/design/source.js";
 import { isDesignTaskUpload } from "./modules/design-tasks/routes.js";
@@ -263,6 +264,8 @@ export function createApp(
   // The status page (PRD 72). The server's runs the checks every minute;
   // without one, the app makes its own, which nothing ticks.
   status: StatusService = createStatus(db, { logger }),
+  // Export your data (PRD 71): the server's, whose queue it sweeps.
+  givenDataExports?: DataExports,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -755,6 +758,7 @@ export function createApp(
       readers,
       mcpAnalytics: givenMcpAnalytics,
       status,
+      dataExports: givenDataExports,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),
   );

@@ -142,6 +142,10 @@ async function signIn(page: Page, world: Partial<World> & { user: Person }) {
   await page.route("**/api/organizations/*/billing", (route) =>
     route.fulfill({ status: 404, json: {} }),
   );
+  // An owner's Export card (PRD 71), with nothing asked for yet.
+  await page.route("**/api/organizations/*/data-export", (route) =>
+    route.fulfill({ json: { export: null, remaining: 3, emails: false } }),
+  );
   return state;
 }
 

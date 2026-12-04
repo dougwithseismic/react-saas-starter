@@ -2,7 +2,7 @@
 title: Organisations, members and roles
 summary: How organisations, invitations and member roles work, how the app-wide admin and viewer roles differ, and the rules that stop a team losing its owner.
 section: Accounts and teams
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate programme hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.
@@ -17,7 +17,7 @@ Organisation settings, at `/organisation`, are always about the organisation you
 
 | Tab | Address | Who sees it |
 | --- | --- | --- |
-| General | `/organisation` | everyone: logo, name and address, leaving, transferring ownership and deleting |
+| General | `/organisation` | everyone: logo, name and address, leaving, transferring ownership and deleting; owners also export the organisation's records (members, invitations, subscription and invoices, and the audit log on plans that have it) as a zip, secrets left out |
 | Members | `/organisation/members` | everyone; owners and admins invite, change roles and remove people |
 | Billing | `/organisation/billing` | owners and admins |
 | Single sign-on | `/organisation/sso` | owners |

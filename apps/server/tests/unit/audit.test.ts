@@ -190,6 +190,8 @@ test("an impersonation can't change sign-in, delete, or touch money", () => {
     "/api/auth/organization/delete",
     "/api/organizations/o1/billing/checkout",
     "/api/affiliates/me/payout",
+    "/api/account/data-export",
+    "/api/organizations/o1/data-export",
   ])
     assert.equal(blockedForImpersonation("POST", path), true, path);
   for (const path of [
@@ -200,6 +202,15 @@ test("an impersonation can't change sign-in, delete, or touch money", () => {
     assert.equal(blockedForImpersonation("POST", path), false, path);
   assert.equal(
     blockedForImpersonation("GET", "/api/organizations/o1/billing/plan"),
+    false,
+  );
+  // A copy of someone's data is theirs, not an admin's acting as them.
+  assert.equal(
+    blockedForImpersonation("GET", "/api/data-exports/exp_1/download"),
+    true,
+  );
+  assert.equal(
+    blockedForImpersonation("GET", "/api/account/data-export"),
     false,
   );
 });

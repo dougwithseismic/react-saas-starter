@@ -118,7 +118,8 @@ export function requirePasskeyStepUp(
 }
 
 // What an admin acting as someone may not do: change how the person signs in,
-// delete their account or organisations, or touch billing and payouts.
+// delete their account or organisations, touch billing and payouts, or take
+// a copy of their data.
 const blockedWhileImpersonating = [
   /^\/api\/auth\/change-(password|email)$/,
   /^\/api\/auth\/set-password$/,
@@ -134,10 +135,20 @@ const blockedWhileImpersonating = [
   // Single sign-on decides how the organisation's people sign in.
   /^\/api\/organizations\/[^/]+\/sso(\/|$)/,
   /^\/api\/affiliates\/me\/payout$/,
+  // A copy of everything held about the person or their organisation.
+  /^\/api\/account\/data-export$/,
+  /^\/api\/organizations\/[^/]+\/data-export$/,
 ];
 
-/** True when an impersonation session may not make this write. */
+// What an admin acting as someone may not read either: a copy of their data.
+const readsBlockedWhileImpersonating = [
+  /^\/api\/data-exports\/[^/]+\/download$/,
+];
+
+/** True when an impersonation session may not make this request. */
 export function blockedForImpersonation(method: string, path: string) {
+  if (readsBlockedWhileImpersonating.some((pattern) => pattern.test(path)))
+    return true;
   if (safeMethods.has(method)) return false;
   return blockedWhileImpersonating.some((pattern) => pattern.test(path));
 }

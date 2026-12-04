@@ -86,7 +86,7 @@ The kinds, their templates and who sends them:
 | `invitation` | `invitation.tsx` | organisation invitations (`organizations/plugin.ts`) |
 | `magicLink` | `magic-link.tsx` | the `magicLink` plugin: "Email me a link instead" |
 | `affiliate` | `affiliate.tsx` | the affiliate program's notices ([Affiliates](affiliates)) |
-| `notice` | `notice.tsx` | notices to admins: the experiments digest, automations, comment mentions; also the hooks' welcome example |
+| `notice` | `notice.tsx` | notices to admins: the experiments digest, automations, comment mentions; "your data export is ready" ([Auth and organisations](auth-and-organisations)); also the hooks' welcome example |
 | `confirmSubscription` | `confirm-subscription.tsx` | the audience's double opt-in |
 | `download` | `download.tsx` | a gated download's link |
 | `enquiry` | `enquiry.tsx` | the contact form, to `CONTACT_EMAIL` or every admin |

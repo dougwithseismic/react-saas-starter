@@ -1,6 +1,6 @@
 ---
 title: Auth and organisations
-summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, an organisation's single sign-on, two-factor), manage their account, join organisations and become app admins, all through Better Auth, including the admin plugin's impersonation and bans.
+summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, an organisation's single sign-on, two-factor), manage their account, export their data, join organisations and become app admins, all through Better Auth, including the admin plugin's impersonation and bans.
 area: Platform
 order: 11
 ---
@@ -10,11 +10,13 @@ order: 11
 People create an account with an email and password, or sign in with an emailed link, a
 passkey, Google or GitHub. They can add a second factor (an authenticator app, with backup
 codes), stay signed in to several accounts on one device and switch between them, and manage
-their profile, email, password, devices and account deletion. They create organisations,
+their profile, email, password, devices and account deletion, and download a copy of their
+data. They create organisations,
 invite others by email or link, and give members a role (owner, admin or member). An
 organisation's owners can connect its identity provider (Okta, Google Workspace, Microsoft
 Entra or any OpenID Connect provider), so people with the organisation's email domain sign in
-through it, and can make that the only way in for the domain. Billing and the affiliate
+through it, and can make that the only way in for the domain; owners can also export the
+organisation's records. Billing and the affiliate
 program hang off these accounts and organisations.
 
 Separately, any user can be an app admin (`role = 'admin'` on the user). Admins open the admin
@@ -118,6 +120,50 @@ password reset, email change and the organisation endpoints are Better Auth's ow
 **Account deletion** is guarded. `guardAccountDeletion` in `modules/account/policy.ts` refuses
 it while the user is the only owner of any organisation. The affiliate plugin also closes the
 user's affiliate row before the user row goes; if that fails, the account stays.
+
+**Export your data** (PRD 71, `modules/data-export/`). Anyone asks for a copy of what's held
+about them from Account → Privacy, and an organisation's owners export it from General. A
+`POST` queues a `data_exports` row and answers 202; the build runs off the request, claimed
+with `FOR UPDATE SKIP LOCKED` and a ten-minute lease, so a crashed build is picked up again.
+The zip (fflate) holds `README.txt`, `manifest.json` (every table read and its row count) and
+`json/<table>.json` plus `csv/<table>.csv` for each table with rows. It's stored in the row's
+`file` column, so no bucket is needed, and `GET /api/data-exports/{id}/download` serves it to
+the person who asked, or to any current owner for an organisation's export, with
+`Cache-Control: no-store`; anyone else, and anything past `expires_at`, gets 404.
+
+- **A person's export** (`collect.ts`, `collectAccount`) reads every table in the schema,
+  found by its foreign keys to `user` (or a column named `email`, matched without case, once
+  they've verified their address), so a new table that references people is included without
+  a change here. A row that's theirs
+  keeps every column except other people's ids, which are emptied. A row they only acted on
+  (a column ending `_by`, `actor_id`, `inviter_id`) keeps its id, dates and their own actor
+  column. Child tables with no user column come through their parent (`throughParents`:
+  affiliate commissions and payouts, order items, certificates and the like), each row once
+  even when it also points at them. The audit log
+  gives the entries they made (with IP and user agent), and only the id, date and action of
+  entries about them or made while impersonating them.
+- **An organisation's export** (`collectOrganization`) holds the organisation, its members
+  (with name and email), invitations, subscription, billing customer, seat changes, plan
+  grants and, when billing is on, its invoices from Stripe; if Stripe fails the README says so.
+  The audit log comes on plans with `auditLog`, read by the Audit log tab's own query
+  (`audit.workspaceRows`: its actions, 365 days, its columns); otherwise the README says it's
+  left out. Webhook endpoints are site-wide (Admin → Integrations), not an organisation's, so
+  they aren't in it.
+- **Never in either:** columns matching `isSecretColumn` (password, secret, token, hash,
+  backup codes, credentials, keys, and `*_config` provider settings such as single sign-on's
+  `oidc_config`), binary columns, the `data_exports` table itself and other
+  people's rows.
+- **Limits.** One export building at a time per person and per organisation (partial unique
+  indexes; a second ask gets 409), three a day each (429), each kept 24 hours. Asking is
+  audited as `user.data_exported` or `organization.data_exported` (the organisation's on its
+  audit log), both by rules in `audit/actions.ts`. Viewers can't ask (the read-only middleware
+  refuses the `POST`), and neither can an admin impersonating someone; the impersonation guard
+  (`admin-security.ts`) also refuses them the download, the one read it blocks. Owner checks use
+  `isOwnerRole` from `@repo/contracts`, which single sign-on shares. The API and the server's
+  sweep share one exports service (`createApp`'s last argument).
+- **When it's ready** the `notice` email (see [Email](email)) links back to the page, if
+  email is set up. The server's minute sweep (`index.ts`) restarts stalled builds and deletes
+  rows past `expires_at`.
 
 **Organisations** use Better Auth's `organization` plugin, configured in
 `modules/organizations/plugin.ts`:
@@ -329,7 +375,7 @@ The screens, in `apps/web/src/features/`:
   user can hide (`checklistHidden` in the UI store, per user id), and team, plan and security
   cards. The banner, the verify step and the account page's "send verification email" only
   show when `/api/auth-methods` says the verification email can be sent.
-- **Account** (`account/`, `/account?tab=profile|orders|security|sessions|tokens`). Profile: name, email
+- **Account** (`account/`, `/account?tab=profile|orders|security|sessions|tokens|privacy`). Profile: name, email
   (verify, change) and deletion. Orders (`orders.tsx`, PRD 93): the signed-in buyer's own store
   orders, newest first; `?order=<id>` opens one with its tracking and download links (see
   [Store](39-store.md)). Security: password (or "email me a link to set one" for
@@ -338,7 +384,9 @@ The screens, in `apps/web/src/features/`:
   Sessions: accounts signed in on this browser (switch, sign out, add) and devices (revoke one
   or all others). Tokens (`tokens.tsx`): personal access tokens for the MCP endpoint through
   `apiKeyClient` (make with a name and expiry, shown once with connect snippets, last used,
-  revoke). How the server accepts them is in [Agent tools](32-agent-tools.md).
+  revoke). How the server accepts them is in [Agent tools](32-agent-tools.md). Privacy
+  (`privacy.tsx`): "Download my data", the export card from `features/data-export/` (ask,
+  watch it build, download within 24 hours, three a day).
 - **Organisation settings** (`organisations/`, `/organisation`, PRD 90) are always about the
   active organisation. `layout.tsx` heads every tab with its logo, name, plan and member count
   ("Invite people" for owners and admins), then the tabs, each its own address: General,
@@ -352,7 +400,8 @@ The screens, in `apps/web/src/features/`:
     admin, and delete after typing the name (blocked while a subscription is live). Better
     Auth has no transfer endpoint, so the transfer is two role changes (them to owner, then
     you to admin); if the second fails it says so: they're an owner, you still are, change
-    your role on Members.
+    your role on Members. Owners also get **Export**, the same card for the organisation's
+    records, between the details and the danger zone.
   - **Members** (`members.tsx`, `invite.ts`): a multi-address invite (commas, spaces or new
     lines, "Name <address>" too, read by `parseInviteEmails`; repeats and people already in or
     invited are skipped with a note, and anything that isn't an address is named) with a role
@@ -395,7 +444,7 @@ the form shows.
 | `/two-factor` | mid sign-in | the second factor |
 | `/onboarding` | signed in | first-run setup until `onboardedAt` is set |
 | `/dashboard` | signed in | getting-started checklist and summary cards |
-| `/account` | signed in | profile, security (password, two-factor, passkeys, connected accounts), sessions |
+| `/account` | signed in | profile, orders, security (password, two-factor, passkeys, connected accounts), sessions, tokens, privacy (`?tab=`) |
 | `/design-system` | anyone | the UI kit and patterns (see [Architecture](architecture)) |
 | `/organisation` | signed in | the active organisation's General tab: logo, name, address, leave, transfer, delete (`?organisationId=` switches to that one first) |
 | `/organisation/members` | signed in | invite (`#invite`), pending invitations and members; read-only for plain members |
@@ -408,6 +457,9 @@ the form shows.
 | `GET /api/organization-logos/{asset}/{file}` | anyone | a logo |
 | `/admin/*` | role `admin` | the admin panel |
 | `GET /api/me` | signed in | the current user without session credentials |
+| `GET`, `POST /api/account/data-export` | signed in | your newest export and how many are left today; ask for one (202) |
+| `GET`, `POST /api/organizations/{id}/data-export` | owners | the same for the organisation |
+| `GET /api/data-exports/{id}/download` | who asked, or the organisation's owners | the zip, until it expires |
 | `GET /api/auth-methods` | anyone | which sign-in methods this deployment offers |
 
 ## Where it lives
@@ -430,6 +482,10 @@ the form shows.
 - `apps/web/src/features/sso/`: the settings page and its query.
 - `apps/server/src/modules/account/routes.ts`: `GET /api/me`.
 - `apps/server/src/modules/account/policy.ts`: `guardAccountDeletion`.
+- `apps/server/src/modules/data-export/`: `collect.ts` (what goes in each export),
+  `zip.ts`, `service.ts` (queue, build, download, prune) and `routes.ts`.
+- `packages/contracts/src/data-export.ts` (limits, statuses, the state answer) and
+  `packages/db/src/schema/data-exports.ts` (`data_exports`).
 - `apps/server/src/middleware/authenticated.ts`: `authenticated(auth)`, 401 without a session.
 - `apps/server/src/middleware/admin.ts`: `requireAdmin(auth)`, 401 or 403.
 - `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
@@ -447,7 +503,8 @@ the form shows.
   auth methods, device sessions, organisations, passkeys, linked accounts).
 - `apps/web/src/features/account/`: `page.tsx` (tabs), `profile.tsx`, `security.tsx`,
   `two-factor.tsx` (setup dialog, backup codes), `sessions.tsx` and `shared.tsx`
-  (`useAccountAction`, `PasswordPrompt`).
+  (`useAccountAction`, `PasswordPrompt`), `privacy.tsx`.
+- `apps/web/src/features/data-export/`: `card.tsx` (the export card) and `queries.ts`.
 - `apps/web/src/features/onboarding/page.tsx` and `apps/web/src/features/dashboard/page.tsx`.
 - `apps/web/src/features/shell/`: `app-shell.tsx`, `org-switcher.tsx`, `user-menu.tsx`, `command-menu.tsx`.
 - `apps/web/src/features/organisations/`: `layout.tsx` (header, tabs, empty states),
@@ -527,6 +584,11 @@ turning it on signs out everyone in the domain except the owners.
 
 - Better Auth owns authentication. Never write password hashing, session or cookie code.
 - Authorize on the server. Hiding a link in the web app is not access control.
+- Keep secrets out of data exports. Name a new secret column so `isSecretColumn` in
+  `modules/data-export/collect.ts` matches it (password, secret, token, hash, key, config), and
+  give a
+  new table of people's data that has no column pointing at `user` a parent in
+  `throughParents`, or it won't be in anyone's export.
 - Never let a request set `role`. Keep `input: false`; grant admins in the database or at
   Admin → Users.
 - Keep the final-owner trigger and `guardAccountDeletion`; they stop orphaned organisations.
@@ -571,7 +633,10 @@ turning it on signs out everyone in the domain except the owners.
   its file surviving a copy that's replaced, removed or deleted, `logo: null` deleting the
   file, concurrent uploads leaving one file, the audit entry) and
   `tests/unit/organization-logos.test.ts` (the per-organisation folder, listing on disk and
-  in a bucket).
+  in a bucket) and `tests/integration/data-export.test.ts` (a person's zip has their rows in
+  every table and nobody else's, no secret columns, the organisation's export has no other
+  organisation, owners only, one at a time, three a day, the audit entries, gone after 24
+  hours).
 - `pnpm --filter @repo/server exec tsx --test tests/unit/auth-methods.test.ts`: the
   `/api/auth-methods` answer with and without email and providers, and the breach-check
   default.
@@ -581,8 +646,11 @@ turning it on signs out everyone in the domain except the owners.
   (tabs and their addresses, a plain member, old links switching the organisation, a
   multi-address invite with per-address problems, Join from the switcher, a switch clearing
   what was typed, a refused switch with its retry, a transfer that stops halfway, no
-  organisation, the read-only viewer), `organisations.spec.ts` (the seat limit on invite) and `admin.spec.ts`.
+  organisation, the read-only viewer), `organisations.spec.ts` (the seat limit on invite),
+  `data-export.spec.ts` (ask, build, download; a failed export and the day's limit; an
+  owner's Export, none for a member, the viewer can't ask) and `admin.spec.ts`.
 - `apps/web/tests/organisations.test.ts`: reading pasted addresses, which tabs each role sees,
-  and where old addresses go.
+  and where old addresses go. `apps/web/tests/data-export.test.ts`: the export card's status
+  line.
 - By hand: `pnpm dev`, open `http://localhost:4300/sign-up`, go through onboarding, then
   `/dashboard`, `/account?tab=security` and `/organisation`. The API reference is at `/docs/api`.
