@@ -491,3 +491,13 @@ subscriptions and adds translated posts and recommendations.
   - The import report on the admin screen is a near copy of the course import's; a shared
     report component would serve both, and the glossary import.
 - **Needs you.** Nothing new: no new Railway settings or keys.
+
+### Part C1 in production (2026-12-04)
+
+Live in #211 (f8d18b95); server and web deployed with #210 and #209.
+- Migration 0118_newsletter-imports is applied (119 in all), and `newsletter_imports` exists.
+- `/api/admin/newsletter/imports` answers 401 signed out.
+- No template point.
+- The squash commit's description is wrong on two points: people paying on the old platform keep
+  paying in Stripe untouched (nothing is reattached yet), and there are no redirects from old
+  paths. The changelog entry is right.

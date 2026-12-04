@@ -441,3 +441,13 @@ Decisions made while building:
   usually has no `ads_read`; it falls back to that token when unset.
 - Meta visits aren't backfilled from past events: they count from the day this shipped.
 - A store order's own invoice (a bundle that started a plan) is counted once, as the order.
+
+### Part B in production (2026-12-04)
+
+Live in #210 (093cf433); server and web deployed with #211 and #209.
+- Migration 0117_ad-returns is applied (119 in all with #211): `ad_accounts`, `ad_spend`,
+  `ad_visits`, `exchange_rates` and `paid_invoices.amount_refunded` exist.
+- `/api/admin/analytics/ads` answers 401 signed out.
+- No template point: the site patch had nothing of this part's.
+- Production has no `META_AD_ACCOUNT_ID` or `META_ADS_ACCESS_TOKEN`, so nothing imports yet
+  (BACKLOG, Needs you).

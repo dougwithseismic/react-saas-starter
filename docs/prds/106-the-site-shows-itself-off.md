@@ -347,3 +347,19 @@ A2's, so neither is touched.
 - The site patch at this part's template point (taken at merge) adds the first issue and the
   feature page, refreshes an unedited header, footer, home, `/features` and newsletter archive,
   and drafts the edited ones' new sections and links. No migration.
+
+### Part B in production (2026-12-04)
+
+Live in #209 (59c301f4); server and web deployed with #210 and #211.
+- No migration. Template point 60: the site patch added `/features/members-home` and replaced
+  `/site-header`, `/site-footer`, `/`, `/features`, `/demos`, `/pricing` and
+  `/newsletter/archive`; the dry run after it found 114 pages up to date.
+- `/newsletter` shows "Built with Newsletter", Newsletter is in the header's Resources menu and
+  the footer, and the home page has "Ask, share and hear from the team" with Join with a free
+  account.
+- The members' home clip was recorded and published (`demos/published.json`). Its poster shows
+  the page editor's Edit page button, since the recipe records as the admin.
+- Production's newsletter has one draft, "Hello World", by an admin (2026-12-02), and the audit
+  log records it, so the template's first issue isn't added there and `/newsletter` shows no
+  issues. That's the rule working as written; BACKLOG, Needs you, has the choice.
+- The draft Fit for Business bundle (PRD 93, part D) is still a draft (BACKLOG, Needs you).
