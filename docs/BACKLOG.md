@@ -437,6 +437,11 @@ so it follows 68.
 - [x] PRD 71 — Export your data (account and workspace), after 68 (LIVE 2026-12-04 cbe641be (#201, migration 0113_data-exports, no template point): Account → Privacy asks for a zip of your data, built in the background, kept 24 hours, three a day; organisation owners export the organisation's records; audited; the ready email waits for the Resend settings; no part B)
 - [x] PRD 72 (LIVE 2026-12-03 6ed71035 (#188, migration 0106_status-page, site patch template point 50 added `/status` and the footer link): live checks every minute, 90-day bars, incidents in Admin → Status, an RSS feed, the footer's dot, agent tools; open: the intro names email and payments while they aren't set up) — Public status page with incidents
 
+- [ ] PRD 117 — Docs that cover everything and say how current they are: dates from git on every
+  page and `/docs/changes`, coverage of every feature, screen, setting, agent tool, API area and
+  server setting, stale pages flagged in Admin → Docs, and a docs autopilot (a project skill)
+  that writes pages until nothing is left (user ask 2026-12-04)
+
 ### Wave: complete everything written (planned 2026-12-03, user's call: "lets complete everything currently written with /autopilot - you can generate sub sessions")
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock `~/.cache/starter-e2e.lock`):
@@ -444,6 +449,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Commerce and growth** (side session, ports 8580/8581, `_l2`): 94 C → one currency (GBP, the user's call 2026-12-03) → 95 B1 → 95 B2 → 95 C → 103 B → 103 C2 → 70.
 - **Design, editor and agents** (side session, ports 8590/8591, `_l3`): 109 B → 111 B → 112 B → 113 B → 78 B → 105 C2 → 71.
 - **Lead** (this session, ports 8600/8601, `_l0`): bookkeeping and the flaky row → 75 polish → 72 → 116 A (built by the side session email-one-provider, ports 8610/8611, `_l4`) → 116 B → 106 B with catalogue pages for 101, 107–112 (after 102 A2) → 106 A2 and the reposition (need the user's copy call) → 83 B → 98 B and 89 C (publish only with the user's yes).
+- **Docs** (side session, ports 8750/8751, DB prefix `_l5`, the user's ask 2026-12-04): 117 A → 117 B → 117 C.
 - Shared files across lanes: `contracts/paywalls.ts` (94 C before 102 C), billing (100 C1 reads only), the site template (78 B vs 106 B), and the add-only lists (agent tools, site blocks, Analytics tabs, feature catalogue, changelog).
 
 ## UX
