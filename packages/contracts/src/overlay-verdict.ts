@@ -30,6 +30,7 @@ import {
   overlayOrdinal,
   overlayUpgradeSettings,
 } from "./overlays.js";
+import { formatPrice } from "./store.js";
 
 /*
  * Whether an overlay would open by itself for a visitor, and why (PRD 88,
@@ -81,6 +82,17 @@ export type OverlayFacts = {
   signedIn?: boolean;
   plan?: PlanId | null;
   trial?: boolean;
+  /**
+   * The store (PRD 95, part C). From the server: whether they've ordered
+   * (this browser's own checkout counts without asking), and the total
+   * that ships free where they are (null for none). From this browser: the
+   * items in its cart, and whether the product page it's on is sold out
+   * (null off a product page; left out until it's loaded).
+   */
+  ordered?: boolean;
+  freeDelivery?: { amount: number; currency: string } | null;
+  cartCount?: number;
+  soldOut?: boolean | null;
   /** The host the visit came from; null for none. */
   referrer: string | null;
   /** Read from the referrer and UTM tags unless given. */
@@ -161,7 +173,13 @@ export type OverlayReason = {
   depth: 0 | 1;
   conditionId?: string;
 };
-export type OverlayServerFact = "country" | "signedIn" | "plan" | "trial";
+export type OverlayServerFact =
+  | "country"
+  | "signedIn"
+  | "plan"
+  | "trial"
+  | "ordered"
+  | "freeDelivery";
 export type OverlayVerdict = {
   show: boolean;
   verdict: "yes" | "no" | "maybe";
@@ -245,6 +263,13 @@ export function overlayShareNumber(seed: string, overlayId: string) {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0) % 100;
+}
+
+/** Whether a rule asks if the page's product is sold out (PRD 95, part C). */
+export function overlayReadsProduct(settings: OverlaySettings) {
+  return overlayConditionsOf(overlayUpgradeSettings(settings).audience).some(
+    (condition) => condition.type === "soldOut",
+  );
 }
 
 /** Which of the server's facts a rule reads. */
@@ -387,6 +412,26 @@ export function overlayConditionSentence(
       return `Their plan ${not ? "isn't" : "is"} ${list(condition.values.map(planName)) || "…"}`;
     case "trial":
       return not ? "They aren't on a trial" : "They're on a trial";
+    case "cart":
+      if (not)
+        return condition.min === 1
+          ? "Their cart is empty"
+          : `They have fewer than ${plural(condition.min, "item")} in their cart`;
+      return condition.min === 1
+        ? "They have something in their cart"
+        : `They have ${plural(condition.min, "item")} or more in their cart`;
+    case "ordered":
+      return not
+        ? "They haven't ordered from the store"
+        : "They've ordered from the store";
+    case "soldOut":
+      return not
+        ? "The page's product isn't sold out"
+        : "The page's product is sold out";
+    case "freeDelivery":
+      return not
+        ? "Free delivery doesn't reach them"
+        : "Free delivery reaches them";
     case "form": {
       const name = names.forms?.[condition.formId];
       const form = name ? quote(name) : "a form";
@@ -605,6 +650,53 @@ function check(
         facts.trial,
         facts.trial ? "They're on a trial." : "They aren't on a trial.",
       );
+    case "cart": {
+      const items = facts.cartCount ?? 0;
+      return turn(
+        items >= condition.min,
+        items
+          ? `They have ${plural(items, "item")} in their cart.`
+          : "Their cart is empty.",
+      );
+    }
+    case "ordered":
+      if (facts.ordered === undefined)
+        return {
+          ok: null,
+          why: "The server knows whether they've ordered; the page asks only when a rule needs it.",
+        };
+      return turn(
+        facts.ordered,
+        facts.ordered
+          ? "They've ordered from the store."
+          : "They haven't ordered from the store.",
+      );
+    case "soldOut":
+      if (facts.soldOut === undefined)
+        return {
+          ok: null,
+          why: "The page loads its product's stock only when a rule needs it.",
+        };
+      return turn(
+        facts.soldOut === true,
+        facts.soldOut === true
+          ? "This product is sold out."
+          : facts.soldOut === false
+            ? "This product is in stock."
+            : "This isn't a product page.",
+      );
+    case "freeDelivery":
+      if (facts.freeDelivery === undefined)
+        return {
+          ok: null,
+          why: "The server knows where they are and the store's delivery; the page asks only when a rule needs it.",
+        };
+      return turn(
+        facts.freeDelivery !== null,
+        facts.freeDelivery
+          ? `Orders over ${formatPrice(facts.freeDelivery.amount, facts.freeDelivery.currency)} ship free to them.`
+          : "No delivery rate ships free to them.",
+      );
     case "form": {
       const sent = facts.formsSent.includes(condition.formId);
       const window = overlayFormWindow(condition);
@@ -682,12 +774,16 @@ const serverFactOf: Partial<Record<OverlayConditionType, OverlayServerFact>> = {
   signedIn: "signedIn",
   plan: "plan",
   trial: "trial",
+  ordered: "ordered",
+  freeDelivery: "freeDelivery",
 };
 const serverFactWords: Record<OverlayServerFact, string> = {
   country: "their country",
   signedIn: "whether they're signed in",
   plan: "their plan",
   trial: "whether they're on a trial",
+  ordered: "whether they've ordered",
+  freeDelivery: "whether free delivery reaches them",
 };
 
 function oftenReasons(

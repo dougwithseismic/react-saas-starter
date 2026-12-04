@@ -290,6 +290,13 @@ test("a component's tree is one layer, with no header, test or lock; its main is
     "card",
   );
   assert.equal(componentTreeIssue(nested), null);
+  // PRD 95, part C: only an overlay's own Discount code gets its code.
+  const coded = card().tree;
+  coded.title = node("DiscountCode", { code: "WELCOME15" }, "card");
+  assert.equal(
+    componentTreeIssue(coded),
+    "A component can't hold a discount code",
+  );
   const main = card().tree;
   main.card = node(
     "ComponentInstance",

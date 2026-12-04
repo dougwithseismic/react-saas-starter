@@ -128,6 +128,10 @@ export const siteBlockNames = [
   "SocialProof",
   "LatestChange",
   "PlanQuiz",
+  // The store's overlay starters (PRD 95, part C): Free delivery goes on
+  // pages too; Discount code only in an overlay, whose code the server adds
+  "FreeDelivery",
+  "DiscountCode",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 /** The marketing blocks of PRD 95, part B: the editor lists them together. */

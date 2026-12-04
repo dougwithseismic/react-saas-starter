@@ -5,8 +5,12 @@
  * any loads no overlay code.
  */
 import {
+  discountCodeBlockName,
+  discountCodesIn,
+  discountWords,
   everyoneViewer,
   hasSocialProof,
+  hasUnchosenDiscountCode,
   isOverlaySlug,
   isPopupKind,
   isRecentChange,
@@ -26,9 +30,11 @@ import {
   overlayShowsOn,
   overlayWithPause,
   type PageContent,
+  type PublicDiscount,
   type SiteOverlay,
   type SocialProofCounts,
   socialProofReady,
+  withOverlayWords,
 } from "@repo/contracts";
 import {
   and,
@@ -41,6 +47,7 @@ import {
   schema,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { DiscountLookup } from "../store/promos.js";
 
 const { pages } = schema;
 /** The rows that are overlays: pages under `overlays/`. */
@@ -106,6 +113,69 @@ export async function overlaysInLanguage(
       },
     };
   });
+}
+
+/**
+ * The overlays with their discount codes filled in (PRD 95, part C): each
+ * Discount code block carries what its code takes off, and `{code}` and
+ * `{discount}` in the layers say the first one's. An overlay whose code
+ * isn't chosen, or doesn't work now, is left out.
+ */
+export async function withDiscountCodes<Row extends OverlayRow>(
+  rows: Row[],
+  usable: DiscountLookup,
+): Promise<Row[]> {
+  const codesOf = new Map<Row, string[]>();
+  for (const row of rows) {
+    const content = row.published?.content;
+    const codes = discountCodesIn(content);
+    if (codes.length || hasUnchosenDiscountCode(content))
+      codesOf.set(row, codes);
+  }
+  if (!codesOf.size) return rows;
+  const found = await usable([...new Set([...codesOf.values()].flat())]);
+  return rows.flatMap((row) => {
+    const codes = codesOf.get(row);
+    if (!codes || !row.published) return [row];
+    const content = row.published.content as PageContent;
+    const discounts = codes.map((code) => found.get(code));
+    if (
+      !discounts.length ||
+      hasUnchosenDiscountCode(content) ||
+      discounts.some((discount) => !discount)
+    )
+      return [];
+    return [
+      {
+        ...row,
+        published: {
+          ...row.published,
+          content: withDiscounts(
+            content,
+            found,
+            discounts[0] as PublicDiscount,
+          ),
+        },
+      },
+    ];
+  });
+}
+
+function withDiscounts(
+  content: PageContent,
+  found: Map<string, PublicDiscount>,
+  first: PublicDiscount,
+): PageContent {
+  const filled = withOverlayWords(content, discountWords(first));
+  for (const [id, node] of Object.entries(filled)) {
+    if (node.type.resolvedName !== discountCodeBlockName) continue;
+    const code = (node.props as { code?: string }).code ?? "";
+    filled[id] = {
+      ...node,
+      props: { ...node.props, discount: found.get(code) },
+    };
+  }
+  return filled;
 }
 
 /** A published overlay as the site gets it. */

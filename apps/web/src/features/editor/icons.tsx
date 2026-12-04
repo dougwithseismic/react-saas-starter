@@ -26,7 +26,9 @@ import {
   Square,
   SquarePlay,
   SquareStack,
+  TicketPercent,
   Timer,
+  Truck,
   Type,
   Users,
 } from "lucide-react";
@@ -61,6 +63,8 @@ export const blockIcons: Record<string, LucideIcon> = {
   SocialProof: Users,
   LatestChange: Megaphone,
   PlanQuiz: ListChecks,
+  FreeDelivery: Truck,
+  DiscountCode: TicketPercent,
   Item: Square,
 };
 

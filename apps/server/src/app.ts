@@ -469,21 +469,23 @@ export function createApp(
   // Reusable components (PRD 78): every public answer from pages has their
   // instances expanded into plain layers.
   const components = createComponents(db, { logger });
-  // The changelog and the Social proof counts, also read by pages for the
-  // overlays that show them (PRD 95, part B).
+  // The changelog and the Social proof counts, also read by pages and by
+  // overlays opened by link, for the overlays that show them (PRD 95,
+  // part B).
   const socialProof = createSocialProof(db);
   const changelog = createChangelog({
     reload: env.NODE_ENV === "development",
     logger,
   });
+  const siteFacts = {
+    newestChange: async () => latestChangelogDate(await changelog.get()),
+    socialProof: () => socialProof.get(),
+  };
   const pages = withLiveComponents(
     createPages(db, {
       languages: () => siteSettings.current(),
       onPublished: appEvents.pagePublished,
-      siteFacts: {
-        newestChange: async () => latestChangelogDate(await changelog.get()),
-        socialProof: () => socialProof.get(),
-      },
+      siteFacts,
     }),
     components,
   );
@@ -759,6 +761,7 @@ export function createApp(
       mcpAnalytics: givenMcpAnalytics,
       status,
       dataExports: givenDataExports,
+      siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),
   );

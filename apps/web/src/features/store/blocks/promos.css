@@ -1,0 +1,66 @@
+/*
+ * The store's overlay blocks (PRD 95, part C): a line about free delivery
+ * with a bar that fills, and a discount code with a copy button. Both take
+ * the colour of what they're in, so they read on light and dark overlays.
+ */
+@layer components {
+  .site-free-delivery,
+  .site-discount-code {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: stretch;
+  }
+  .site-free-delivery-text,
+  .site-discount-code-terms {
+    margin: 0;
+  }
+  .site-free-delivery-bar {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .site-free-delivery-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
+    transition: width 300ms ease;
+  }
+  .site-discount-code-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .site-discount-code-value {
+    flex: 1 1 auto;
+    border: 1px dashed color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: var(--font-mono);
+    font-size: 1.05em;
+    letter-spacing: 0.08em;
+    text-align: center;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+  }
+  .site-discount-code-copy {
+    flex: 0 0 auto;
+  }
+  .site-discount-code-terms {
+    opacity: 0.75;
+  }
+  .site-promo-missing {
+    margin: 0;
+    border: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: 8px;
+    padding: 10px 12px;
+    opacity: 0.75;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-free-delivery-bar > span {
+      transition: none;
+    }
+  }
+}

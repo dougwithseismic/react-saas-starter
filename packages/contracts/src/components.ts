@@ -34,6 +34,7 @@ import {
 } from "./pages.js";
 import { lockBlockNames } from "./paywalls.js";
 import { sitePartBlockNames } from "./site.js";
+import { discountCodeBlockName } from "./store-promos.js";
 import {
   parseFieldKey,
   setTextAt,
@@ -126,6 +127,8 @@ const refusedBlocks: ReadonlyMap<string, string> = new Map([
   ...experimentBlockNames.map((name) => [name, "a split test"] as const),
   ...lockBlockNames.map((name) => [name, "members-only content"] as const),
   ["InPlaceOverlay", "an overlay's spot"],
+  // Only an overlay's own gets its code from the server (PRD 95, part C).
+  [discountCodeBlockName, "a discount code"],
 ]);
 
 /** The blocks a component can't hold (the editor's Insert leaves them out). */

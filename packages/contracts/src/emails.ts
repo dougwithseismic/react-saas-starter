@@ -162,7 +162,8 @@ export const emailKindLabels: Record<
   },
   order: {
     label: "Order",
-    description: "Receipts, downloads and refunds from the store.",
+    description:
+      "Receipts, downloads, refunds and back in stock emails from the store.",
   },
   course: {
     label: "Course",

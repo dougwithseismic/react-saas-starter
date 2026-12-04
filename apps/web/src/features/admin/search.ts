@@ -142,6 +142,7 @@ export const overlayGalleryGoals = [
   "convert",
   "announce",
   "engage",
+  "shop",
   "blank",
 ] as const satisfies readonly ((typeof overlayGoals)[number] | "blank")[];
 export const overlayGallerySearch = z.object({

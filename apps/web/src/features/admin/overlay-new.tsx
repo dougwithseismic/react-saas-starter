@@ -64,6 +64,7 @@ const goalNotes: Record<GalleryGoal, string> = {
   convert: "Towards signing up, booking a call or buying, and paywalls.",
   announce: "Something new, an event, or a notice for everyone.",
   engage: "Referrals, and following along elsewhere.",
+  shop: "Free delivery, a first-order code, a saved cart and back in stock.",
   blank: "One of each kind, to make your own.",
 };
 

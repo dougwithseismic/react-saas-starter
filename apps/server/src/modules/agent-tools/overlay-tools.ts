@@ -64,7 +64,7 @@ const createInputSchema = z
     starter: z
       .enum(overlayStarters)
       .describe(
-        "The gallery starter, like newsletter, content-upgrade, nps, heard-about, page-helpful, limited-offer, new-feature or refer-friend, or a blank of a kind (blank-modal, blank-drawer, blank-banner, blank-fullscreen, blank-corner, blank-inline). Words in braces in its copy, like {code} or {date}, are for you to fill in before it goes live",
+        "The gallery starter, like newsletter, content-upgrade, nps, heard-about, page-helpful, limited-offer, new-feature, refer-friend, free-delivery or first-order, or a blank of a kind (blank-modal, blank-drawer, blank-banner, blank-fullscreen, blank-corner, blank-inline). Words in braces in its copy, like {date}, are for you to fill in before it goes live; first-order's {code} and {discount} come from the code a person chooses for its Discount code block in the editor",
       ),
     title: z
       .string()

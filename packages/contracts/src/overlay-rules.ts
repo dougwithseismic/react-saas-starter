@@ -33,6 +33,8 @@ export const overlayRuleLimits = {
   quietMinutes: { min: 1, max: 1440 },
   /** Days for "Sent a form" in the last N days, or more than N days ago. */
   formDays: 365,
+  /** Items for "Items in the cart" (PRD 95, part C). */
+  cartItems: 99,
 } as const;
 
 /** Where a visit came from (PRD 49's buckets, with email split out). */
@@ -304,6 +306,16 @@ export const overlayConditionSchema = z.discriminatedUnion("type", [
     values: some(z.enum(planIds), "plan"),
   }),
   z.object({ ...base, type: z.literal("trial") }),
+  // The store (PRD 95, part C): what's in their cart, whether they've
+  // ordered, the product page's stock, and free delivery where they are.
+  z.object({
+    ...base,
+    type: z.literal("cart"),
+    min: count(1, overlayRuleLimits.cartItems, "items"),
+  }),
+  z.object({ ...base, type: z.literal("ordered") }),
+  z.object({ ...base, type: z.literal("soldOut") }),
+  z.object({ ...base, type: z.literal("freeDelivery") }),
   z.object({
     ...base,
     type: z.literal("form"),
@@ -477,6 +489,8 @@ export const overlayServerConditions: readonly OverlayConditionType[] = [
   "signedIn",
   "plan",
   "trial",
+  "ordered",
+  "freeDelivery",
 ];
 
 /** The conditions as the builder offers them, by kind. */
@@ -489,6 +503,10 @@ export const overlayConditionGroups = [
   },
   { label: "The visitor", types: ["visitor", "visits", "pages", "time"] },
   { label: "Their account", types: ["signedIn", "plan", "trial"] },
+  {
+    label: "Their shopping",
+    types: ["cart", "ordered", "soldOut", "freeDelivery"],
+  },
   { label: "What they've done", types: ["form", "overlay", "variant"] },
   { label: "When", types: ["dates", "days", "hours"] },
   { label: "Other", types: ["share", "consent"] },
@@ -512,6 +530,10 @@ export const overlayConditionLabels: Record<OverlayConditionType, string> = {
   signedIn: "Signed in",
   plan: "Plan",
   trial: "On a trial",
+  cart: "Items in the cart",
+  ordered: "Has ordered",
+  soldOut: "Product sold out",
+  freeDelivery: "Free delivery reaches them",
   form: "Sent a form",
   overlay: "Another overlay",
   variant: "Split-test variant",
@@ -556,7 +578,12 @@ export function newOverlayCondition(
     case "signedIn":
     case "trial":
     case "consent":
+    case "ordered":
+    case "soldOut":
+    case "freeDelivery":
       return { ...at, type };
+    case "cart":
+      return { ...at, type, min: 1 };
     case "plan":
       return { ...at, type, values: ["free"] };
     case "form":
@@ -658,5 +685,16 @@ export const siteVisitorSchema = z.object({
   /** The active organisation's plan; null when signed out or without one. */
   plan: z.enum(planIds).nullable(),
   trial: z.boolean(),
+  /**
+   * The store (PRD 95, part C): whether their account has a paid order,
+   * and the order total that ships free where they are (their country's
+   * zone; with no country, the highest of the zones', when every zone has
+   * one), in the store's currency's smallest unit. Null for none.
+   */
+  ordered: z.boolean().default(false),
+  freeDelivery: z
+    .object({ amount: z.number().int(), currency: z.string() })
+    .nullable()
+    .default(null),
 });
 export type SiteVisitor = z.infer<typeof siteVisitorSchema>;

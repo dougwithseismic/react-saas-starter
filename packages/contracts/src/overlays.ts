@@ -21,6 +21,7 @@ import {
 } from "./overlay-starters/placeholders.js";
 import type { PageContent } from "./pages.js";
 import { notFoundSlug, pagePath, sitePartSlugs } from "./site.js";
+import { hasUnchosenDiscountCode } from "./store-promos.js";
 
 /*
  * Overlays (PRD 79, part C; PRD 88): a modal, slide-in, banner, full-screen
@@ -1294,6 +1295,9 @@ export const overlayGoals = [
   "ask",
   // Refer a friend, follow along (PRD 95): the gallery's only.
   "engage",
+  // Free delivery, back in stock, cart reminder (PRD 95, part C): the
+  // gallery's only.
+  "shop",
 ] as const;
 export type OverlayGoal = (typeof overlayGoals)[number];
 export const overlayGoalLabels: Record<OverlayGoal, string> = {
@@ -1302,6 +1306,7 @@ export const overlayGoalLabels: Record<OverlayGoal, string> = {
   convert: "Convert",
   ask: "Ask",
   engage: "Engage",
+  shop: "Sell in the store",
 };
 
 const tally = z.number().int().nonnegative();
@@ -1798,6 +1803,11 @@ export const overlayStarters = [
   // Engage
   "refer-friend",
   "follow-along",
+  // Sell in the store (PRD 95, part C)
+  "free-delivery",
+  "cart-reminder",
+  "back-in-stock",
+  "first-order",
   // Start blank
   "blank-modal",
   "blank-drawer",
@@ -1892,7 +1902,8 @@ export type OverlayProblem = {
     | "country-unknown"
     | "placeholder"
     | "link-missing"
-    | "countdown-unset";
+    | "countdown-unset"
+    | "code-unset";
   message: string;
   /** Where in the Overlay tab it's fixed, when it's a setting. */
   section: OverlaySection | null;
@@ -1949,8 +1960,9 @@ export const overlayMeasuresOnPhone = (settings: OverlaySettings) =>
 /**
  * What a starter left for the admin to fill in (PRD 95): words in braces
  * like {code}, which visitors would read as they are; buttons with no
- * link, which go nowhere; and a countdown with no time, which shows
- * nothing (and never stops the overlay).
+ * link, which go nowhere; a countdown with no time, which shows
+ * nothing (and never stops the overlay); and a Discount code with no code
+ * chosen, which keeps the overlay off the site (PRD 95, part C).
  */
 function fillInProblems(content: PageContent | undefined, paywall: boolean) {
   if (!content) return [];
@@ -1975,6 +1987,13 @@ function fillInProblems(content: PageContent | undefined, paywall: boolean) {
       code: "countdown-unset",
       section: null,
       message: `${countdowns === 1 ? "Its countdown has" : `${countdowns} countdowns have`} no time to count to yet: pick one in the countdown's settings, or it shows nothing.`,
+    });
+  if (hasUnchosenDiscountCode(content))
+    problems.push({
+      code: "code-unset",
+      section: null,
+      message:
+        "Its Discount code has no code chosen yet: choose one from Store → Discounts in its settings, or visitors never see this overlay.",
     });
   return problems;
 }

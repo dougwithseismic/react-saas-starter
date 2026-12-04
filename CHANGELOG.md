@@ -2,6 +2,30 @@
 
 ## 2026-12-04
 
+### Sell with overlays: free delivery, cart reminder, back in stock and a first-order code (PRD 95, part C) · New
+- The overlay gallery has **Sell in the store**, with four starting points, none shown on the
+  cart or at checkout: a **Free delivery bar** with the order total that ships free where the
+  visitor is, a **Cart reminder** for returning visitors with something in their cart, **Back in
+  stock** on a sold-out product's page, and a **First-order discount** with one of your codes
+  for visitors who haven't ordered.
+- **Free delivery** and **Discount code** blocks, in Insert → Store (Discount code in overlays
+  only). Free delivery says the amount, then how far the cart has to go with a bar that fills,
+  then that it ships free. Change each line in its settings. Discount code shows a code from
+  Store → Discounts with its terms, and `{code}` or `{discount}` anywhere in the overlay is
+  filled in from it.
+- A first-order discount shows only while its code works. Switch the code off, let it run out,
+  or turn Discount codes off, and the overlay stops showing within a minute. Until you choose a
+  code, it isn't shown and Publish says so.
+- **Who sees it** has four rules under **Their shopping**: items in the cart, has ordered,
+  product sold out, and free delivery reaches them. Would it show? asks about each.
+- **Tell them when it's back**, a new Connect step: each address waits for the product and gets
+  one email with a link once it can be bought again, then isn't kept. A product's
+  **Inventory** shows how many people are waiting. Until the server's email is set up,
+  addresses are saved and wait.
+- A link to an overlay with nothing to say yet (Social proof with no count, old news in What's
+  new) no longer opens an empty card: it opens nothing, as the page leaves the overlay out.
+- Try it: in Admin → Overlays choose **New overlay**, then **Sell in the store**, and use the
+  First-order discount with a code from Store → Discounts.
 ### Download a copy of your data (PRD 71) · New
 - **Account → Privacy → Download my data** builds a zip of everything held about you: your
   profile, sign-ins and devices, organisations, consents, affiliate records, orders and

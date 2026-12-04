@@ -11,13 +11,14 @@ An overlay sits over your pages: a **modal** in the middle of the screen, a **sl
 
 ## Start from the gallery
 
-Go to **Admin → Overlays** and choose **New overlay**. The gallery shows over 40 starting points in your site's own styles, over a sketch of a page, grouped by what they're for:
+Go to **Admin → Overlays** and choose **New overlay**. The gallery shows over 50 starting points in your site's own styles, over a sketch of a page, grouped by what they're for:
 
 - **Grow your list**: a newsletter signup, a free guide, a discount for an email, a content upgrade after an article, a "before you go" signup, a waitlist, an event sign-up with a countdown, a two-step opt-in and a signup bar.
 - **Ask your visitors**: NPS, how did you hear about us, quick feedback, what brings you here, CSAT, was this page helpful, what stopped you today, pricing clarity, which best describes you, what should we build next, and product–market fit.
 - **Convert**: book a demo, a pricing nudge, an exit offer, a bottom bar, start free, switching from another tool, talk to a human, a limited-time offer with a countdown, pick up where you left off, and four paywalls.
 - **Announce**: a launch, a top bar, a new feature with a video, an event countdown bar, scheduled maintenance, holiday hours, we're hiring, and launch day.
 - **Engage**: refer a friend, and follow along on social.
+- **Sell in the store**: a free delivery bar, a cart reminder, back in stock, and a first-order discount.
 - **Start blank**: one of each kind.
 
 Search by name or what it does, or filter by what it's **For**, how it **Shows as**, and where it **Fits** (any page, pricing, articles and docs, or after sign-up). The search and filters stay in the address, so a view can be bookmarked or shared. Each card says what opens it. Point at a card, or tab to it, to see it arrive.
@@ -27,6 +28,8 @@ Choose **Use this** and the overlay is made and opens in the editor, named after
 ### Fill in the words in braces
 
 Starters never make up facts about you. Where one needs something only you know, its words say so in braces, like `{code}`, `{date}`, `{download}` or `{event}`: "Get {download} for this post". The gallery shows a sample in their place, so you can see how it reads. Double-click the words in the editor to fill them in. **Publish** reminds you of any still in braces, as visitors would read them as written.
+
+A first-order discount shows one of your codes from **Store → Discounts**: choose it in the Discount code block's settings. Write `{code}` or `{discount}` anywhere in the overlay and they're filled in from that code. Until a code is chosen, the overlay isn't shown and **Publish** reminds you. Visitors see it only while the code works: switched on, not expired or used up, with **Discount codes** on in **Store → Settings → Checkout**. Switch a code off and its overlays stop showing within a minute.
 
 Links work the same way. A button that needs an address only you know, like your profile on X, your contact email or your event's page, starts with no link, and a countdown starts with no date. **Publish** names each button still without a link and any countdown still without a date. The gallery's cards count to a week from now, so you can see how they look.
 
@@ -70,6 +73,15 @@ It's in the page's HTML, so it shows at once and nothing on the page jumps. It h
 ## Count down to a date
 
 Add a **Countdown** from **Insert** to count to a webinar, the end of an offer or a launch. In its settings, pick the date and time on your site's clock (**Site settings → General** sets the time zone), and choose **Tiles** or **One line**. Choose what happens when the time comes: **Say it's over** (with your words), **Hide the countdown**, or **Stop showing the overlay**, so an offer that's ended stops appearing without you unpublishing it; an In place overlay goes from the page when the time comes, even while a visitor is reading. The webinar, limited-time offer and event countdown bar starters have one with no date yet: pick yours before you publish.
+
+## Sell with an overlay
+
+Two blocks in **Insert → Store** are made for overlays:
+
+- **Free delivery** says the order total that ships free where the visitor is, from your delivery rates in **Store → Settings → Checkout**: "Free delivery on orders over £50.00" before they've added anything, "You're £15.00 away from free delivery" with a bar that fills as their cart grows, then "Your order ships free". Change each line in its settings, using `{amount}` and `{left}`, or empty one to say nothing at that stage. Where no rate ships free, it shows nothing.
+- **Discount code** shows a code from **Store → Discounts** with a **Copy** button and its terms, such as "15% off orders over £30.00".
+
+**Back in stock** asks for an email on a sold-out product's page. Each address gets one email with a link to the product once it can be bought again, and isn't kept after that. A product shows how many people are waiting in its **Inventory**. It goes like the store's order emails, so it needs the server's email set up (see [Email](/docs/email)). Until then, addresses are saved and wait.
 
 ## Forms in overlays
 
@@ -121,13 +133,14 @@ If your cookie banner is asking a visitor, an overlay waits until they've answer
 - **Where they're from**: country, how they came (search, social, email, another site or direct), the site that sent them, a UTM tag or a query parameter in the address. The site that sent them matches when its address contains what you type, so `google` matches google.com and google.co.uk.
 - **The visitor**: new or returning, which visit this is, pages seen this visit and time on the site. A visit is every tab of their browser together, and ends after 30 minutes without a page view.
 - **Their account**: signed in, their plan, and whether they're on a trial.
+- **Their shopping**: how many items are in their cart, whether they've ordered from your store, whether the product on the page is sold out, and whether free delivery reaches them (a delivery rate in their country ships free over an amount).
 - **What they've done**: sent a form, seen, closed or acted on another overlay, or which version of an A/B test they're in.
 - **When**: between two dates, on days of the week, or between hours of the day, by your site's time zone (set it in **Site settings → General**), wherever the visitor is.
 - **Other**: a share of visitors (the same visitors each time), and whether they've accepted cookies.
 
 Each condition reads as a sentence, and **is not** turns it round: "They're not on a phone". **Show when** chooses whether **all** of them have to be true, or **any** of them. **Add a group** puts a few conditions together with their own all or any, for rules like "on a computer, and from search or email". When the part is folded, it reads the whole rule as one sentence.
 
-Most of this is worked out in the visitor's browser. Country, being signed in, plan and trial come from your server, which is asked only when a rule needs them, and only gets back yes or no answers: never who the visitor is. When a visitor's country isn't known, a country condition isn't true, turned round with **is not** or not.
+Most of this is worked out in the visitor's browser. Country, being signed in, plan, trial, having ordered and free delivery come from your server, which is asked only when a rule needs them, and only gets back yes or no answers: never who the visitor is. When a visitor's country isn't known, a country condition isn't true, turned round with **is not** or not.
 
 Country needs your site to read a country header from your host or CDN: set it in **Site settings → Countries**. Until then no visitor's country is known, so a country condition never matches. The rule says so beside the condition, **Would it show?** says so in its answer, and publishing warns you.
 

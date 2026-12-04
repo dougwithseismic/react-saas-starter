@@ -21,6 +21,7 @@ import {
   overlayFactsFor,
   overlayPick,
   overlayPriorityOrder,
+  overlayReadsProduct,
   overlayRuleOnPage,
   overlayServerNeeds,
   overlaySettingsSchema,
@@ -182,6 +183,26 @@ const cases: [string, unknown, Partial<OverlayFacts>, Partial<OverlayFacts>][] =
       { plan: null },
     ],
     ["trial", { type: "trial" }, { trial: true }, { trial: false }],
+    // The store (PRD 95, part C).
+    [
+      "items in the cart",
+      { type: "cart", min: 2 },
+      { cartCount: 2 },
+      { cartCount: 1 },
+    ],
+    ["has ordered", { type: "ordered" }, { ordered: true }, { ordered: false }],
+    [
+      "product sold out",
+      { type: "soldOut" },
+      { soldOut: true },
+      { soldOut: false },
+    ],
+    [
+      "free delivery reaches them",
+      { type: "freeDelivery" },
+      { freeDelivery: { amount: 5000, currency: "GBP" } },
+      { freeDelivery: null },
+    ],
     [
       "sent a form",
       { type: "form", formId: "f1" },
@@ -1088,5 +1109,47 @@ test("a starter's rule names the form made with it", () => {
   assert.deepEqual(
     withStarterForm(alone, null).conditions.map((item) => item.type),
     ["visits"],
+  );
+});
+
+test("the store's facts: the server's and the product's are maybe until known", () => {
+  const settings = ruled([
+    { type: "ordered", not: true },
+    { type: "freeDelivery" },
+  ]);
+  // Whether they've ordered and free delivery come from the server.
+  assert.deepEqual(overlayServerNeeds(settings), ["ordered", "freeDelivery"]);
+  const unknown = verdict(settings, facts(), { skipHistory: true });
+  assert.equal(unknown.verdict, "maybe");
+  assert.deepEqual(unknown.needs, ["ordered", "freeDelivery"]);
+  const known = verdict(
+    settings,
+    facts({ ordered: false, freeDelivery: { amount: 5000, currency: "GBP" } }),
+    { skipHistory: true },
+  );
+  assert.equal(known.verdict, "yes");
+  assert.match(known.reasons[1]?.why ?? "", /Orders over £50\.00 ship free/);
+  // The cart is the browser's: an empty one isn't "at least 1".
+  assert.equal(
+    verdict(ruled([{ type: "cart", min: 1 }]), facts(), { skipHistory: true })
+      .verdict,
+    "no",
+  );
+  // A product's stock is loaded by the page, never asked of the server.
+  const stock = ruled([{ type: "soldOut" }]);
+  assert.equal(overlayReadsProduct(stock), true);
+  assert.equal(overlayReadsProduct(settings), false);
+  assert.deepEqual(overlayServerNeeds(stock), []);
+  const loading = verdict(stock, facts(), { skipHistory: true });
+  assert.equal(loading.verdict, "maybe");
+  assert.deepEqual(loading.needs, []);
+  // Off a product page it's not sold out, so "isn't sold out" holds there.
+  const elsewhere = facts({ soldOut: null });
+  assert.equal(verdict(stock, elsewhere, { skipHistory: true }).verdict, "no");
+  assert.equal(
+    verdict(ruled([{ type: "soldOut", not: true }]), elsewhere, {
+      skipHistory: true,
+    }).verdict,
+    "yes",
   );
 });

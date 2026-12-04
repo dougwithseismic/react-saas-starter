@@ -529,3 +529,31 @@ export const storeDiscounts = pgTable("store_discounts", {
   createdAt: at("created_at").defaultNow().notNull(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
+
+// Back in stock (PRD 95, part C): an address waiting for a sold-out product
+// to come back, saved by a form's "Tell them when it's back" destination.
+// When the product can be bought again each gets one email and the row
+// goes; asking again after that starts a fresh wait.
+export const storeStockAlerts = pgTable(
+  "store_stock_alerts",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => storeProducts.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    // Set while its email is being sent, so two sends never both take it.
+    sentAt: at("sent_at"),
+  },
+  (table) => [
+    uniqueIndex("store_stock_alerts_product_email_idx").on(
+      table.productId,
+      table.email,
+    ),
+    index("store_stock_alerts_waiting_idx")
+      .on(table.productId)
+      .where(sql`${table.sentAt} is null`),
+    index("store_stock_alerts_email_idx").on(table.email),
+  ],
+);

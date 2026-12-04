@@ -9,6 +9,7 @@ import {
   type CountryCode,
   countryFlag,
   countryName,
+  freeDeliveryFor,
   freshOverlayHistory,
   newOverlayCondition,
   type OverlayAudience,
@@ -37,6 +38,7 @@ import {
   overlayPageOpLabels,
   overlayPageOps,
   overlayPathCovers,
+  overlayReadsProduct,
   overlayRuleLimits,
   overlayServerConditions,
   overlayServerNeeds,
@@ -82,8 +84,13 @@ import {
 } from "../admin/queries";
 import { experimentsOptions } from "../experiments/queries";
 import { formsOptions } from "../forms/api";
-import { browserFacts, visitorOptions } from "../site/overlays/facts";
+import {
+  browserFacts,
+  pageSoldOut,
+  visitorOptions,
+} from "../site/overlays/facts";
 import { VerdictList } from "../site/overlays/verdict-list";
+import { storeOverviewOptions } from "../store/queries";
 import { Note } from "./effects-panel";
 import {
   Chip,
@@ -163,6 +170,12 @@ function notWords(condition: OverlayCondition): [string, string] {
       return ["Signed in", "Signed out"];
     case "trial":
       return ["On a trial", "Not"];
+    case "cart":
+      return ["At least", "Fewer"];
+    case "ordered":
+      return ["Has", "Hasn't"];
+    case "freeDelivery":
+      return ["Reaches", "Doesn't"];
     case "consent":
       return ["Accepted", "Not yet"];
     case "form":
@@ -809,6 +822,40 @@ function ConditionFields({
       return <Note>Their organisation's plan is on a trial.</Note>;
     case "consent":
       return <Note>They accepted the cookie banner's analytics.</Note>;
+    case "cart":
+      return (
+        <>
+          <NumberField
+            label="Items"
+            unit="or more"
+            value={condition.min}
+            onCommit={(min) => set({ ...condition, min })}
+          />
+          <Note>As this browser last saw its cart.</Note>
+        </>
+      );
+    case "ordered":
+      return (
+        <Note>
+          A paid order from the store: checked out in this browser, or on their
+          account when they're signed in.
+        </Note>
+      );
+    case "soldOut":
+      return (
+        <Note>
+          On a product's page, with nothing of it left to buy. Off a product
+          page, it never matches.
+        </Note>
+      );
+    case "freeDelivery":
+      return (
+        <Note>
+          A rate in Store → Settings → Checkout ships free where they are, once
+          the order is big enough. With no country known, only when every zone
+          has one.
+        </Note>
+      );
   }
 }
 
@@ -1280,6 +1327,9 @@ const serverDefaults = {
   signedIn: false,
   plan: null,
   trial: false,
+  ordered: false,
+  freeDelivery: null,
+  soldOut: null,
 } satisfies Partial<OverlayFacts>;
 
 /**
@@ -1325,6 +1375,18 @@ export function RuleChecker({
     enabled: uses.has("country"),
   });
   const noHeader = uses.has("country") && !!header.data && !header.data.header;
+  // The total that ships free to the visitor described, from the store.
+  const store = useQuery({
+    ...storeOverviewOptions,
+    enabled: uses.has("freeDelivery"),
+  });
+  const freeOver = store.data
+    ? freeDeliveryFor(store.data.settings.shippingZones, facts.country ?? null)
+    : null;
+  const shipsFree =
+    store.data && freeOver !== null
+      ? { amount: freeOver, currency: store.data.settings.currency }
+      : null;
   const now = (when && zonedMoment(when, timeZone)) || Date.now();
   const verdict = overlayVerdict(
     settings,
@@ -1356,6 +1418,9 @@ export function RuleChecker({
       language: facts.language,
       visitor,
       consent: consent.allowed,
+      soldOut: overlayReadsProduct(settings)
+        ? await pageSoldOut(queryClient, facts.path)
+        : null,
     });
     setFacts({
       ...serverDefaults,
@@ -1592,6 +1657,44 @@ export function RuleChecker({
           checked={facts.trial ?? false}
           onChange={(trial) => update({ trial })}
         />
+      )}
+      {uses.has("cart") && (
+        <NumberField
+          label="In the cart"
+          unit="items"
+          value={facts.cartCount ?? 0}
+          onCommit={(cartCount) =>
+            update({ cartCount: Math.max(0, cartCount) })
+          }
+        />
+      )}
+      {uses.has("ordered") && (
+        <Toggle
+          label="Has ordered"
+          checked={facts.ordered ?? false}
+          onChange={(ordered) => update({ ordered })}
+        />
+      )}
+      {uses.has("soldOut") && (
+        <Toggle
+          label="On a sold-out product"
+          checked={facts.soldOut === true}
+          onChange={(on) => update({ soldOut: on ? true : null })}
+        />
+      )}
+      {uses.has("freeDelivery") && shipsFree && (
+        <Toggle
+          label="Free delivery reaches them"
+          checked={!!facts.freeDelivery}
+          onChange={(on) => update({ freeDelivery: on ? shipsFree : null })}
+        />
+      )}
+      {uses.has("freeDelivery") && store.data && !shipsFree && (
+        <Note>
+          No delivery rate ships free
+          {facts.country ? " there" : " everywhere"} yet: set a free-over amount
+          in Store → Settings → Checkout.
+        </Note>
       )}
       {forms.map((formId) => {
         const name = lists.names.forms[formId] ?? "the form";

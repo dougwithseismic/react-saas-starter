@@ -22,6 +22,7 @@ import {
 } from "./overlay-starters/kit.js";
 import { listStarters } from "./overlay-starters/list.js";
 import { paywallStarters } from "./overlay-starters/paywalls.js";
+import { shopStarters } from "./overlay-starters/shop.js";
 import {
   defaultOverlaySettings,
   type OverlayGoal,
@@ -45,6 +46,7 @@ export {
   overlayPlaceholdersIn,
   overlaySamples,
   withOverlaySamples,
+  withOverlayWords,
 } from "./overlay-starters/placeholders.js";
 
 const starters: Record<OverlayStarter, Starter> = {
@@ -54,6 +56,7 @@ const starters: Record<OverlayStarter, Starter> = {
   ...paywallStarters,
   ...announceStarters,
   ...engageStarters,
+  ...shopStarters,
   ...blankStarters,
 };
 

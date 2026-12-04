@@ -70,6 +70,7 @@ import { categoryTree } from "../pick-field";
 import {
   adminCategoriesOptions,
   adminProductOptions,
+  adminStockAlertsOptions,
   refreshStore,
 } from "../queries";
 import { BundleItemsEditor } from "./bundle-items";
@@ -335,6 +336,21 @@ function SuggestedDescription({
 const counter = (text: string, max: number) => `${text.length} / ${max}`;
 const staleMessage =
   "Someone else saved this product. Reload to see their changes.";
+
+/**
+ * Who's waiting for it to come back (PRD 95, part C): a count, never who.
+ * The Back in stock overlay saves them; each gets one email once it's back.
+ */
+function StockAlertCount({ productId }: { productId: string }) {
+  const waiting = useQuery(adminStockAlertsOptions(productId)).data?.waiting;
+  if (!waiting) return null;
+  return (
+    <p className="text-muted-foreground">
+      {waiting === 1 ? "1 person is" : `${waiting} people are`} waiting to hear
+      it's back in stock. Each gets one email once it can be bought again.
+    </p>
+  );
+}
 
 function ProductForm({ saved: initial }: { saved: AdminProduct }) {
   const navigate = useNavigate();
@@ -1084,6 +1100,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   Set each variant's stock in the table under Options.
                 </p>
               )}
+              <StockAlertCount productId={saved.id} />
             </SettingsCard>
 
             {!saved.page && (

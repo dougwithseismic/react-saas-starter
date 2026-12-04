@@ -544,21 +544,26 @@ export function overlayRoutes(
           responses: {
             200: {
               description:
-                "What only the server knows about the visitor, for overlay rules (PRD 88, part B): their country from the proxy's header, whether the site reads one, whether they're signed in, and their organisation's plan and trial. Flags only, never who they are. Asked only when a rule needs one. Public.",
+                "What only the server knows about the visitor, for overlay rules (PRD 88, part B): their country from the proxy's header, whether the site reads one, whether they're signed in, and their organisation's plan and trial; whether they've ordered from the store, and the order total that ships free where they are (PRD 95, part C). Flags only, never who they are. Asked only when a rule needs one. Public.",
               content: json(siteVisitorSchema),
             },
           },
         }),
         async (c) => {
           c.header("Cache-Control", "private, no-store");
-          const [country, header, account] = await Promise.all([
+          const [country, header, session] = await Promise.all([
             visitorCountry(c.req.raw.headers, countryHeader),
             countryHeader?.().catch(() => "") ?? Promise.resolve(""),
-            requestSession(c, auth)
-              .catch(() => null)
-              .then((session) => overlays.account(session)),
+            requestSession(c, auth).catch(() => null),
           ]);
-          return c.json({ country, countryHeader: !!header, ...account }, 200);
+          const [account, shopper] = await Promise.all([
+            overlays.account(session),
+            overlays.shopper(session?.user ?? null, country),
+          ]);
+          return c.json(
+            { country, countryHeader: !!header, ...account, ...shopper },
+            200,
+          );
         },
       )
       .openapi(

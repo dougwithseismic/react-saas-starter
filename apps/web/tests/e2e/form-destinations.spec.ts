@@ -77,6 +77,7 @@ async function stubForm(page: Page, role: "admin" | "viewer" = "admin") {
       reply: true,
       newsletter: true,
       download: true,
+      stock: true,
       alertsChannel: true,
     },
   };

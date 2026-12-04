@@ -7,6 +7,8 @@
 import {
   articleStarter,
   type BlockSpec,
+  discountCodeDefaults,
+  freeDeliveryDefaults,
   homeProps,
   latestChangeDefaults,
   planQuizDefaults,
@@ -71,6 +73,9 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       showCounts: true,
       showImages: true,
     };
+  // The store's overlay blocks (PRD 95, part C), as their defaults.
+  if (name === "FreeDelivery") return { ...freeDeliveryDefaults };
+  if (name === "DiscountCode") return { ...discountCodeDefaults };
   // The newsletter's signup (PRD 100) isn't on a template page.
   if (name === "NewsletterSignup")
     return {

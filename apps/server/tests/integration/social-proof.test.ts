@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { overlayFolder, overlayStarterContent } from "@repo/contracts";
 import { createDatabase, schema } from "@repo/db";
 import type { AppEnv } from "../../src/lib/context.js";
+import { createOverlays } from "../../src/modules/overlays/service.js";
 import { socialProofRoutes } from "../../src/modules/proof/routes.js";
 import { createSocialProof } from "../../src/modules/proof/service.js";
 import { emptyDatabases } from "./databases.js";
@@ -146,6 +148,29 @@ test("social proof counts real, verified sign-ups and paying customers only", {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "public, max-age=300");
     assert.deepEqual(await response.json(), { signups: 120, customers: null });
+
+    // A link to a Social proof overlay opens it only while it has a count
+    // to show, as a page carrying it does.
+    const name = "join-the-others";
+    const content = overlayStarterContent("social-proof");
+    await db.insert(schema.pages).values({
+      id: crypto.randomUUID(),
+      slug: `${overlayFolder}/${name}`,
+      title: "Join the others",
+      content,
+      published: { title: "Join the others", description: "", content },
+      publishedAt: clock,
+    });
+    const overlays = createOverlays(db, {
+      pages: {} as never,
+      forms: {} as never,
+      siteFacts: { socialProof: () => proof.get() },
+    });
+    assert.ok(await overlays.published(name));
+    await db.delete(schema.user);
+    later();
+    overlays.forget();
+    assert.equal(await overlays.published(name), null);
   } finally {
     await pool.end();
     await made.drop();

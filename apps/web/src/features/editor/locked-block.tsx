@@ -17,6 +17,7 @@ import {
   accessRuleKinds,
   accessRuleOf,
   type BlockSpec,
+  discountCodeBlockName,
   type Feature,
   featureIds,
   featureLabels,
@@ -250,7 +251,12 @@ export const paywallBlockSpecs: Record<string, () => BlockSpec> = {
   }),
 };
 
-const paywallOnly: ReadonlySet<string> = new Set(paywallBlockNames);
+// Only an overlay's Discount code gets its code from the server (PRD 95,
+// part C), so a page never offers one.
+const inPage: ReadonlySet<string> = new Set([
+  ...paywallBlockNames,
+  discountCodeBlockName,
+]);
 const notInPaywall: ReadonlySet<string> = new Set([lockedBlockName]);
 const neither: ReadonlySet<string> = new Set([
   lockedBlockName,
@@ -259,13 +265,14 @@ const neither: ReadonlySet<string> = new Set([
 
 /**
  * What the Insert tab leaves out: in a paywall, the Locked block; in a
- * page, the paywall's blocks; in any other overlay (or a form), all of them.
+ * page, the paywall's blocks and Discount code; in any other overlay (or a
+ * form), the Locked and paywall blocks.
  */
-export function lockBlocksHidden(
+export function insertHidden(
   kind: OverlayKind | null | undefined,
 ): ReadonlySet<string> {
   if (kind === "paywall") return notInPaywall;
   if (kind) return neither;
-  return paywallOnly;
+  return inPage;
 }
 export const lockBlockNamesHidden = neither;

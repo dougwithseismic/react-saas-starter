@@ -446,6 +446,9 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
         signedIn: false,
         plan: null,
         trial: false,
+        // The store's (PRD 95, part C): no order, and no zones that ship free.
+        ordered: false,
+        freeDelivery: null,
       },
     );
     const signedIn = await ok<SiteVisitor>(
@@ -455,6 +458,8 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
     assert.deepEqual(Object.keys(signedIn).sort(), [
       "country",
       "countryHeader",
+      "freeDelivery",
+      "ordered",
       "plan",
       "signedIn",
       "trial",
@@ -464,6 +469,7 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
       auth,
       {
         account: async () => ({ signedIn: false, plan: null, trial: false }),
+        shopper: async () => ({ ordered: false, freeDelivery: null }),
       } as unknown as Overlays,
       { countryHeader: async () => "cf-ipcountry" },
     );
@@ -478,6 +484,7 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
       auth,
       {
         account: async () => ({ signedIn: false, plan: null, trial: false }),
+        shopper: async () => ({ ordered: false, freeDelivery: null }),
       } as unknown as Overlays,
       { countryHeader: async () => "" },
     );
