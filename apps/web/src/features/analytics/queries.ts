@@ -1,6 +1,8 @@
 import {
   type AnalyticsConversionQuery,
   type AnalyticsWindow,
+  adImportResultSchema,
+  adReturnsReportSchema,
   analyticsContentSchema,
   analyticsConversionSchema,
   analyticsOverviewSchema,
@@ -26,7 +28,7 @@ export const analyticsSearch = z.object({
   days: analyticsWindowSchema.optional(),
   // Traffic is the default view.
   view: z
-    .enum(["content", "speed", "store", "newsletter", "community"])
+    .enum(["content", "speed", "store", "ads", "newsletter", "community"])
     .optional()
     .catch(undefined),
   // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
@@ -42,7 +44,27 @@ export const analyticsSearch = z.object({
   sort: z.enum(["new", "stale"]).optional().catch(undefined),
   // The newsletter view's credit (PRD 100, part B): last touch by default.
   touch: z.enum(["first"]).optional().catch(undefined),
+  // The ads view's open campaign (PRD 103, part B): Meta's campaign id, or
+  // "none" for the visits matched to no campaign.
+  campaign: z.string().max(100).optional().catch(undefined),
 });
+
+/** Ad spend beside Stripe revenue (PRD 103, part B). */
+export const adReturnsOptions = (days: AnalyticsWindow) =>
+  queryOptions({
+    queryKey: [...analyticsKey, "ads", days],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/analytics/ads?days=${days}`,
+        adReturnsReportSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** "Import now": the last 28 days from Meta, at once. */
+export const importAdSpend = () =>
+  post("/api/admin/analytics/ads/import", adImportResultSchema);
 
 export const overviewOptions = (days: AnalyticsWindow) =>
   queryOptions({

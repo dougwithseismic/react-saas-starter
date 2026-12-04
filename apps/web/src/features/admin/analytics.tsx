@@ -33,6 +33,7 @@ import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
+import { AdsView } from "./ads-report";
 import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
@@ -366,7 +367,7 @@ export default function AdminAnalyticsPage() {
             type="single"
             aria-label="View"
             value={view}
-            className="w-auto"
+            className="w-auto max-w-full overflow-x-auto"
             onValueChange={(value) =>
               value &&
               void navigate({
@@ -376,6 +377,7 @@ export default function AdminAnalyticsPage() {
                     value === "content" ||
                     value === "speed" ||
                     value === "store" ||
+                    value === "ads" ||
                     value === "newsletter" ||
                     value === "community"
                       ? value
@@ -384,22 +386,25 @@ export default function AdminAnalyticsPage() {
               })
             }
           >
-            <SegmentedItem value="traffic" className="px-2.5">
+            <SegmentedItem value="traffic" className="flex-none px-2.5">
               Traffic
             </SegmentedItem>
-            <SegmentedItem value="content" className="px-2.5">
+            <SegmentedItem value="content" className="flex-none px-2.5">
               Content
             </SegmentedItem>
-            <SegmentedItem value="speed" className="px-2.5">
+            <SegmentedItem value="speed" className="flex-none px-2.5">
               Speed
             </SegmentedItem>
-            <SegmentedItem value="store" className="px-2.5">
+            <SegmentedItem value="store" className="flex-none px-2.5">
               Store
             </SegmentedItem>
-            <SegmentedItem value="newsletter" className="px-2.5">
+            <SegmentedItem value="ads" className="flex-none px-2.5">
+              Ads
+            </SegmentedItem>
+            <SegmentedItem value="newsletter" className="flex-none px-2.5">
               Newsletter
             </SegmentedItem>
-            <SegmentedItem value="community" className="px-2.5">
+            <SegmentedItem value="community" className="flex-none px-2.5">
               Community
             </SegmentedItem>
           </Segmented>
@@ -421,6 +426,14 @@ export default function AdminAnalyticsPage() {
           />
         ) : view === "store" ? (
           <StoreView days={days} />
+        ) : view === "ads" ? (
+          <AdsView
+            days={days}
+            campaign={search.campaign}
+            onCampaign={(campaign) =>
+              void navigate({ search: (prev) => ({ ...prev, campaign }) })
+            }
+          />
         ) : view === "speed" ? (
           <SpeedView
             days={range}

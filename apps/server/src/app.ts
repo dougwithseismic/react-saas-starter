@@ -31,6 +31,8 @@ import {
   readOnlySessions,
 } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
+import { adsFromEnv } from "./modules/ads/index.js";
+import type { Ads } from "./modules/ads/service.js";
 import {
   type Affiliates,
   createAffiliates,
@@ -266,6 +268,10 @@ export function createApp(
   status: StatusService = createStatus(db, { logger }),
   // Export your data (PRD 71): the server's, whose queue it sweeps.
   givenDataExports?: DataExports,
+  // Ad spend and return on ad spend (PRD 103, part B). The server's imports
+  // from Meta daily; without one, the app makes its own from the
+  // environment, which nothing ticks.
+  ads: Ads = adsFromEnv(db, env, logger),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -612,6 +618,8 @@ export function createApp(
   audience.onConfirmed(newsletter.referrals.confirmed);
   audience.onConfirmed(newsletter.welcome.confirmed);
   events.onRecorded(newsletter.recordVisit);
+  // Visits from Meta's ads, for return on ad spend (PRD 103, part B).
+  events.onRecorded(ads.recordVisit);
   newsletter.referrals.enrolsWith(courses.enrolStudent);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
@@ -757,6 +765,7 @@ export function createApp(
       appEvents,
       meta,
       feeds: givenFeeds,
+      ads,
       readers,
       mcpAnalytics: givenMcpAnalytics,
       status,

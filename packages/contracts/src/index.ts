@@ -40,6 +40,7 @@ export const organizationInputSchema = z.object({
 export type User = z.infer<typeof userSchema>;
 
 export * from "./admin.js";
+export * from "./ads.js";
 export * from "./affiliates.js";
 export * from "./agent-drafts.js";
 export * from "./agent-tools.js";

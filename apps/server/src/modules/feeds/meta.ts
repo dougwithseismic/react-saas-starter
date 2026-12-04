@@ -135,16 +135,19 @@ export function missingMetaSettings(config: MetaConfig) {
   ].filter((name): name is string => name !== null);
 }
 
-/** Meta's Graph API over fetch; null when there's no token to call it with. */
-export function createMetaGraph(
-  config: MetaConfig,
+/**
+ * One Graph API call with a token: a POST carries the token in its body,
+ * a GET in the Authorization header, never the address. A refusal throws
+ * MetaGraphError with its kind. Ad spend (part B) reads Insights with it.
+ */
+export function createGraphCaller(
+  config: { accessToken: string; graphVersion: string },
   options: { fetch?: typeof fetch; timeoutMs?: number } = {},
-): MetaGraph | null {
+) {
   const { accessToken } = config;
-  if (!accessToken) return null;
   const request = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
-  async function call(
+  return async function call(
     method: "GET" | "POST",
     path: string,
     body?: Record<string, unknown>,
@@ -206,7 +209,20 @@ export function createMetaGraph(
         transient: answer?.error?.is_transient === true,
       }),
     );
-  }
+  };
+}
+
+/** Meta's Graph API over fetch; null when there's no token to call it with. */
+export function createMetaGraph(
+  config: MetaConfig,
+  options: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): MetaGraph | null {
+  const { accessToken } = config;
+  if (!accessToken) return null;
+  const call = createGraphCaller(
+    { accessToken, graphVersion: config.graphVersion },
+    options,
+  );
   return {
     async sendEvents({ events, testEventCode }) {
       if (!config.datasetId)

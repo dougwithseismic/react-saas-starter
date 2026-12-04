@@ -403,3 +403,41 @@ Open (C2 and later):
 - Site patch replaced `/`, `/features` and `/features/product-feeds`; `/store/product` was left alone (unpublished changes).
 - Checked read-only as the demo viewer: `/features/product-feeds` names Google Merchant Center, Pinterest and TikTok; the admin Feeds page shows the four-platform empty state; `GET /api/admin/store/feeds` returns 200 with no feeds yet.
 - Open: part B (ad spend next to revenue) and part C2 (Pinterest and TikTok server events, Google's Merchant API push).
+
+### Part B (2026-12-04)
+
+Where things live:
+
+- **Contracts**: `ads.ts` has `adLimits` (28 days re-read, 7-day attribution, 120 days of
+  rates, 100 campaigns and 50 ads a campaign in the report), `metaAdSources` and
+  `isMetaAdSource`, `metaAdUrlParameters`, and the report, query and import schemas.
+  `page_viewed` gains `click_id`: the browser names the click id in the landing address
+  (`fbclid`, `gclid`, `msclkid`), never its value.
+- **Database** (`0117_ad-returns`, numbered at merge): `ad_spend` (one row per ad and day, in
+  the ad account's currency, with Meta's purchases), `ad_accounts` (currency, last import, last
+  error), `ad_visits` (Meta visits from the event store, with their campaign and content tags)
+  and `exchange_rates` (ECB fixings per euro). `paid_invoices` gains `amount_refunded`.
+- **Server**: `modules/ads/meta-insights.ts` reads Insights by ad and day (account currency
+  first, then pages of 500 by cursor; token in the header through `createGraphCaller`, now
+  shared with the feeds); `rates.ts` reads Frankfurter and converts; `report.ts` matches tags to
+  campaigns and ads and adds it all up; `service.ts` keeps visits, imports (a transaction under
+  an advisory lock replaces the window), claims the day in `job_runs` from 04:00 UTC, prunes past
+  Analytics' retention and builds the report; `routes.ts` serves `GET /admin/analytics/ads` and
+  `POST /admin/analytics/ads/import`. Automations' `invoiceRefunded` listener keeps
+  `paid_invoices.amount_refunded` (the highest total Stripe sent). `index.ts` checks the import
+  hourly. The `ad_returns` tool is in `agent-tools/ad-tools.ts`.
+- **Web**: `features/admin/ads-report.tsx`, the **Ads** view in Admin → Analytics (`view=ads`,
+  `campaign=`).
+
+Decisions made while building:
+
+- Exchange rates come from the European Central Bank's daily reference rates through
+  Frankfurter: keyless, free and stable. They're fetched only by an import, and only when a
+  currency other than the store's is in play; a day without a fixing uses the latest before it.
+- Revenue is credited to the last Meta visit within 7 days, which matches Meta's default 7-day
+  click window, so the two numbers compare like for like. An order without a visit falls back
+  to Meta's `fbc` cookie kept for its Purchase event.
+- `META_ADS_ACCESS_TOKEN` is separate, because the Conversions API token Events Manager makes
+  usually has no `ads_read`; it falls back to that token when unset.
+- Meta visits aren't backfilled from past events: they count from the day this shipped.
+- A store order's own invoice (a bundle that started a plan) is counted once, as the order.

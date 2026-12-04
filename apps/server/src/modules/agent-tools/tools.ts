@@ -76,6 +76,7 @@ import {
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import type { Admin } from "../admin/service.js";
+import type { Ads } from "../ads/service.js";
 import { affiliateView } from "../affiliates/privacy.js";
 import type { Affiliates } from "../affiliates/service.js";
 import type { Annotations } from "../annotations/service.js";
@@ -117,6 +118,7 @@ import type { SiteStylesStore } from "../site-styles/service.js";
 import type { StatusService } from "../status/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
+import { adTools } from "./ad-tools.js";
 import { annotationTools } from "./annotation-tools.js";
 import { commentTools } from "./comment-tools.js";
 import { communityTools } from "./community-tools.js";
@@ -206,6 +208,8 @@ export type AgentToolServices = {
   // read their health and the events' status.
   feeds?: Feeds;
   meta?: MetaEventsService;
+  // Ad spend and return on ad spend (PRD 103, part B): read it.
+  ads?: Ads;
   // The store (PRD 93, part C): read products, draft one or a
   // description, draft a bundle and read how bundles sell (part D1),
   // summarise the orders. No tool touches an order.
@@ -1784,6 +1788,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...hookTools({ appEvents: services.appEvents }),
     // Product feeds and Meta's events (PRD 103).
     ...feedTools({ feeds: services.feeds, meta: services.meta }),
+    // Return on ad spend (PRD 103, part B).
+    ...adTools({ ads: services.ads }),
     // The store (PRD 93, part C).
     ...storeTools({ store: services.store, orders: services.storeOrders }),
     // The design map (PRD 107).

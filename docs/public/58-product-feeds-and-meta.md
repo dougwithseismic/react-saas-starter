@@ -2,7 +2,7 @@
 title: Product feeds for Meta, Google, Pinterest and TikTok
 summary: Put your store in Meta's catalogue for Facebook and Instagram ads, Google Merchant Center for Shopping ads, and Pinterest's and TikTok's catalogues with a product feed each, and send Meta the pixel and Conversions API events that match its rows, so catalogue ads, retargeting and return on ad spend work.
 section: Growth
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 Admin → Store → Feeds makes product feeds for Meta's catalogue, Google Merchant Center, Pinterest and TikTok: every product on sale, one row per size and colour, at a private address the platform fetches on a schedule. You paste the address in; there's nothing to connect and no keys to add. For Meta, the same page connects Meta's pixel and the Conversions API, which send what shoppers do with the same ids as the feed. That match is what lets Meta show the right product in an ad, retarget the people who looked at it and count the sales it brought.
@@ -123,8 +123,25 @@ Then, in Meta:
 
 Until they're set, the pixel and server events stay off and nothing is sent; the Feeds page says what's missing. The token never reaches the browser or the admin.
 
+## Return on ad spend
+
+**Admin → Analytics → Ads** puts what you spent on Meta ads beside what Stripe actually took from the people those ads sent, and divides one by the other: return on ad spend, in total, each day, and for each campaign and ad. Meta's own reported purchases are shown beside it for comparison. Meta counts sales it models but can't see, so its number usually reads higher.
+
+- **Spend** is read from Meta every day from 04:00 UTC, the last 28 days each time because Meta revises them. **Import now** reads it at once. It's converted to your store's currency at each day's European Central Bank rate, and the tile shows what Meta billed too.
+- **Revenue** is paid store orders and plan invoices, less refunds and lost chargebacks, from visitors who arrived from a Meta ad up to 7 days before paying (or, for an order, whose browser carried Meta's click cookie from that time).
+- **Campaign and ad**: paste the URL parameters the page shows into each ad's Tracking section in Ads Manager, so each sale names its campaign and ad. Sales without them show as not matched to a campaign.
+
+It needs two settings on the server:
+
+| Setting | Where it comes from |
+| --- | --- |
+| `META_AD_ACCOUNT_ID` | Ads Manager → the account menu → the ad account's id (with or without `act_`) |
+| `META_ADS_ACCESS_TOKEN` | Business settings → System users → Generate token, with `ads_read` and the ad account assigned. Leave it unset to use the Conversions API token, if that one has `ads_read`. |
+
+Visits from Meta are counted from the day this was added, only for visitors analytics counts (with the cookie banner's consent), so the first week fills in as people come.
+
 ## Agents
 
-Connected agents can read a feed's health with `feed_health` and whether events are flowing with `events_status`. `feed_health` also counts feeds, rows and held-back products for each platform. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed for a platform and `update_feed_rules` changes its platform, rules, templates and labels; switching on **Send changes to Meta**, and sending again after it stopped, stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
+Connected agents can read a feed's health with `feed_health`, whether events are flowing with `events_status`, and return on ad spend with `ad_returns`. `feed_health` also counts feeds, rows and held-back products for each platform. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed for a platform and `update_feed_rules` changes its platform, rules, templates and labels; switching on **Send changes to Meta**, and sending again after it stopped, stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
 
 Every change to a feed, a product's or category's feed details and the Meta settings, and each send again, is in the audit log.
