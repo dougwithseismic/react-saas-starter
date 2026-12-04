@@ -113,6 +113,7 @@ import {
   useReadOnly,
   when,
 } from "./shared";
+import { PostTranslations } from "./translations";
 
 const staleMessage =
   "Someone else saved this post. Reload to see their changes.";
@@ -819,6 +820,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               <TabsList aria-label="Panels">
                 <TabsTrigger value="settings">Settings</TabsTrigger>
                 <TabsTrigger value="preview">Preview</TabsTrigger>
+                <TabsTrigger value="translations">Translations</TabsTrigger>
                 {saved.send && (
                   <TabsTrigger value="results">Results</TabsTrigger>
                 )}
@@ -1081,6 +1083,15 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                     published={saved.status === "published"}
                   />
                 )}
+              </TabsContent>
+
+              <TabsContent value="translations">
+                <PostTranslations
+                  post={saved}
+                  language={search.language}
+                  readOnly={readOnly}
+                  onLanguage={(language) => setSearch({ language })}
+                />
               </TabsContent>
 
               {saved.send && (

@@ -9,11 +9,15 @@ import {
   type AccessRule,
   type Archive,
   archiveSchema,
+  inLanguage,
   lockCheckSchema,
   newsletterLimits,
+  newsletterPath,
+  publicRecommendationListSchema,
   type SiteNewsletter,
+  splitLanguage,
 } from "@repo/contracts";
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, post } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
 import { ssrContext } from "../../../lib/ssr";
@@ -21,6 +25,21 @@ import { commentsOptions } from "../../comments/queries";
 
 /** The archive's search and topic, as the address keeps them. */
 export type ArchiveFilters = { q?: string; topic?: string };
+
+/**
+ * The language an address is in (part C2): `fr` for /fr/newsletter, where
+ * the page API answered in French; null for the default language's.
+ */
+export function addressLanguage(
+  pathname: string,
+  language: string | null | undefined,
+) {
+  return splitLanguage(pathname, language ? [language] : []).language;
+}
+
+/** The archive in a language: /fr/newsletter, or /newsletter. */
+export const archivePath = (language: string | null) =>
+  inLanguage(language, newsletterPath);
 
 const clip = (value: string | null) => {
   const text = value?.trim().slice(0, newsletterLimits.search) ?? "";
@@ -42,10 +61,16 @@ export const filtered = (filters: ArchiveFilters) =>
 export const loadedPosts = (pages: readonly Archive[]) =>
   pages.reduce((count, page) => count + page.posts.length, 0);
 
-/** Published posts by search and topic, a page at a time, for Load more. */
-export const archivePagesOptions = (filters: ArchiveFilters) =>
+/**
+ * Published posts by search and topic, a page at a time, for Load more; in
+ * one of the site's other languages, with translated posts' cards in it.
+ */
+export const archivePagesOptions = (
+  filters: ArchiveFilters,
+  language: string | null = null,
+) =>
   infiniteQueryOptions({
-    queryKey: ["newsletter-site", "archive", filters],
+    queryKey: ["newsletter-site", "archive", filters, language],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams();
@@ -53,11 +78,10 @@ export const archivePagesOptions = (filters: ArchiveFilters) =>
       if (filters.topic) params.set("topic", filters.topic);
       if (pageParam) params.set("offset", String(pageParam));
       const query = params.toString();
-      return api(
-        `/api/newsletter/archive${query ? `?${query}` : ""}`,
-        archiveSchema,
-        signal,
-      );
+      const base = language
+        ? `/api/newsletter/archive/${encodeURIComponent(language)}`
+        : "/api/newsletter/archive";
+      return api(`${base}${query ? `?${query}` : ""}`, archiveSchema, signal);
     },
     getNextPageParam: (last, pages) => {
       const loaded = loadedPosts(pages);
@@ -68,14 +92,26 @@ export const archivePagesOptions = (filters: ArchiveFilters) =>
     staleTime: 60_000,
   });
 
+/** The newsletters the creator recommends (part C2), in their order. */
+export const recommendationsOptions = queryOptions({
+  queryKey: ["newsletter-site", "recommendations"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/newsletter/recommendations",
+      publicRecommendationListSchema,
+      signal,
+    ),
+  staleTime: 60_000,
+});
+
 type Node = {
   type?: { resolvedName?: string };
   props?: Record<string, unknown>;
 };
 
 /**
- * Loads what the page's archive blocks show, for a server render and before
- * a navigation shows the page. The archive page's own first page comes
+ * Loads what the page's archive and recommendations blocks show, for a
+ * server render and before a navigation shows the page. The archive page's own first page comes
  * with the page; a search, a topic or the block on another page is fetched
  * here. A failure leaves the block to fetch it itself.
  */
@@ -83,6 +119,7 @@ export function prefetchNewsletter(
   content: unknown,
   newsletter: SiteNewsletter | undefined,
   search: string,
+  language: string | null = null,
 ) {
   if (!content || typeof content !== "object") return [];
   const jobs: Promise<unknown>[] = [];
@@ -100,6 +137,12 @@ export function prefetchNewsletter(
           .ensureQueryData(commentsOptions("post", newsletter.post.id))
           .catch(() => undefined),
       );
+    if (node?.type?.resolvedName === "NewsletterRecommendations")
+      jobs.push(
+        queryClient
+          .ensureQueryData(recommendationsOptions)
+          .catch(() => undefined),
+      );
     if (node?.type?.resolvedName !== "NewsletterArchive") continue;
     const props = node.props ?? {};
     const filters =
@@ -109,7 +152,7 @@ export function prefetchNewsletter(
     if (newsletter?.kind === "archive" && !filtered(filters)) continue;
     jobs.push(
       queryClient
-        .ensureInfiniteQueryData(archivePagesOptions(filters))
+        .ensureInfiniteQueryData(archivePagesOptions(filters, language))
         .catch(() => undefined),
     );
   }

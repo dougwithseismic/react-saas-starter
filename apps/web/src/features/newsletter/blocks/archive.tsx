@@ -39,7 +39,13 @@ import {
   loadedPosts,
 } from "./data";
 import { sampleArchive } from "./sample";
-import { joined, NewsletterNote, PostWhen, SignupCard } from "./shared";
+import {
+  joined,
+  NewsletterNote,
+  PostWhen,
+  SignupCard,
+  useAddressLanguage,
+} from "./shared";
 
 export type NewsletterArchiveProps = {
   heading?: string;
@@ -134,7 +140,10 @@ function PostTile({
       <div className="nl-card-text">
         {post.paid && <span className="nl-badge t-sm">Paid</span>}
         <Heading className="t-h5 nl-card-title">
-          <SiteLink href={postPath(post.slug)} className="nl-card-link">
+          <SiteLink
+            href={post.path ?? postPath(post.slug)}
+            className="nl-card-link"
+          >
             {post.title}
           </SiteLink>
         </Heading>
@@ -214,6 +223,7 @@ function NewsletterArchiveView({
 }: NewsletterArchiveProps) {
   const editing = useEditing();
   const { newsletter } = useSite();
+  const language = useAddressLanguage();
   const archive = newsletter?.kind === "archive" ? newsletter.archive : null;
   const { filters, set, hrefFor } = useFilters(showSearch || showTopics);
   const filtered = isFiltered(filters);
@@ -224,7 +234,7 @@ function NewsletterArchiveView({
   });
   const sample = editing && !archive && base.data?.pages[0]?.matching === 0;
   const paged = useInfiniteQuery({
-    ...archivePagesOptions(filters),
+    ...archivePagesOptions(filters, language),
     enabled: !sample,
     placeholderData: keepPreviousData,
     initialData:

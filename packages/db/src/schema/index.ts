@@ -24,6 +24,7 @@ export * from "./hooks.js";
 export * from "./media.js";
 export * from "./member-profiles.js";
 export * from "./newsletter.js";
+export * from "./newsletter-reach.js";
 export * from "./organizations.js";
 export * from "./page-comments.js";
 export * from "./page-rules.js";

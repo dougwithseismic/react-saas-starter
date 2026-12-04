@@ -189,12 +189,21 @@ import {
   type Newsletter,
 } from "../modules/newsletter/index.js";
 import {
+  newsletterReachRoutes,
+  translatedNewsletterPages,
+} from "../modules/newsletter/reach-routes.js";
+import { createRecommendations } from "../modules/newsletter/recommendations.js";
+import {
   newsletterPages,
   newsletterRoutes,
   newsletterTrackingRoutes,
 } from "../modules/newsletter/routes.js";
 import { newsletterFeedRoutes } from "../modules/newsletter/rss.js";
 import { newsletterSources } from "../modules/newsletter/sources.js";
+import {
+  createPostTranslations,
+  type PostTranslations,
+} from "../modules/newsletter/translations.js";
 import { createOrganizationLogos } from "../modules/organizations/logo.js";
 import { organizationRoutes } from "../modules/organizations/routes.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
@@ -387,6 +396,9 @@ export function apiRoutes(
     courseTranslations = createCourseTranslations(db, {
       languages: () => siteSettings.current(),
     }),
+    postTranslations = createPostTranslations(db, {
+      languages: () => siteSettings.current(),
+    }),
     courseImports = createCourseImports(db, {
       auth,
       invitesReady: emailConfigured(env),
@@ -535,6 +547,9 @@ export function apiRoutes(
     googleFonts?: GoogleFonts;
     // The newsletter (PRD 100); the server's sends from its ticker.
     newsletter?: Newsletter;
+    // Posts in the site's other languages (PRD 100, part C2), shared with
+    // the sitemap and search.
+    postTranslations?: PostTranslations;
     // Hooks and guards from apps/server/src/app (PRD 105).
     appEvents?: AppEvents;
     // Meta's pixel and Conversions API events (PRD 103); its Purchase
@@ -592,6 +607,8 @@ export function apiRoutes(
       audience,
       audit,
     });
+  // The newsletters it recommends (PRD 100, part C2).
+  const recommendations = createRecommendations(db);
   // Community email (PRD 102, part A2) goes by the newsletter's sending.
   const mailReady = async () =>
     !!newsletter.provider.transport && !(await newsletter.sending.block());
@@ -606,7 +623,7 @@ export function apiRoutes(
     ...storeSources(store),
     glossarySource(glossary),
     ...courseSources(courses),
-    ...newsletterSources(newsletter.posts),
+    ...newsletterSources(newsletter.posts, postTranslations),
     ...seoSources,
   ];
   const siteAddresses = async (): Promise<Set<string>> =>
@@ -858,8 +875,14 @@ export function apiRoutes(
           translations: courseTranslations,
           languages: () => siteSettings.current(),
         }),
-        newsletter: newsletterPages(newsletter.posts, auth, (c, access) =>
-          paywalls.lockCheck(c, access),
+        newsletter: translatedNewsletterPages(
+          newsletterPages(newsletter.posts, auth, (c, access) =>
+            paywalls.lockCheck(c, access),
+          ),
+          {
+            translations: postTranslations,
+            languages: () => siteSettings.current(),
+          },
         ),
         members: membersHomePages(siteSettings, () => membersHomeReady(db)),
         profile: memberProfilePage,
@@ -930,6 +953,15 @@ export function apiRoutes(
         audience,
         env,
         logger: createLogger(env),
+      }),
+    )
+    .route(
+      "/api",
+      newsletterReachRoutes(auth, {
+        translations: postTranslations,
+        recommendations,
+        posts: newsletter.posts,
+        languages: () => siteSettings.current(),
       }),
     )
     .route(
@@ -1125,6 +1157,7 @@ export function apiRoutes(
             courseTranslations,
             courseImports,
             newsletter,
+            postTranslations,
             community,
             memberComments,
             communityEvents,

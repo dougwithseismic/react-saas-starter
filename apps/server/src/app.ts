@@ -133,6 +133,7 @@ import {
 } from "./modules/newsletter/index.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
+import { createPostTranslations } from "./modules/newsletter/translations.js";
 import { paidWelcomeHooks } from "./modules/newsletter/welcome.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
@@ -612,6 +613,11 @@ export function createApp(
   // send, and a scheduled post going live changes the site.
   const newsletter =
     givenNewsletter ?? createNewsletter(db, env, { logger, audience, audit });
+  // Posts in the site's other languages (PRD 100, part C2), in the
+  // sitemap and search as well as at their own addresses.
+  const postTranslations = createPostTranslations(db, {
+    languages: () => siteSettings.current(),
+  });
   audience.onUnsubscribed(newsletter.sending.unsubscribed);
   newsletter.onPublished(clearSite);
   // Growing it (part B): a confirmation starts the welcome emails and counts
@@ -708,7 +714,7 @@ export function createApp(
     docsSource(publicDocs),
     ...storeSources(store),
     ...courseSources(courses),
-    ...newsletterSources(newsletter.posts),
+    ...newsletterSources(newsletter.posts, postTranslations),
   ];
   // Redirects admins add (PRD 80), then renamed pages'; hits are saved
   // once a minute.
@@ -764,6 +770,7 @@ export function createApp(
       store,
       courses,
       newsletter,
+      postTranslations,
       appEvents,
       meta,
       feeds: givenFeeds,

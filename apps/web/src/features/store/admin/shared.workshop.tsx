@@ -1,17 +1,23 @@
 /*
  * Admin → Store's shared pieces in the workshop (PRD 108, part C1): the
- * tabs between its pages, the field an amount is typed in and a label for
- * a group of controls.
+ * tabs between its pages, the field an amount is typed in, a label for a
+ * group of controls and the image field (a product's, a recommended
+ * newsletter's logo) with its library picker.
  */
+import { storeArt } from "@repo/contracts";
 import { CheckboxField, Segmented, SegmentedItem } from "@repo/ui";
 import { workshop } from "@repo/ui/workshop";
 import type { ReactNode } from "react";
-import { GroupField, MoneyInput, StoreTabs } from "./shared";
+import { GroupField, ImageField, MoneyInput, StoreTabs } from "./shared";
 
 const keep = () => {};
 const field = (children: ReactNode) => (
   <div className="grid max-w-60">{children}</div>
 );
+const wide = (children: ReactNode) => (
+  <div className="grid max-w-md">{children}</div>
+);
+const art = storeArt[0]?.src ?? "";
 
 export default {
   StoreTabs: workshop(StoreTabs, {
@@ -75,6 +81,20 @@ export default {
           </>
         ),
       },
+    },
+  }),
+  ImageField: workshop(ImageField, {
+    frame: wide,
+    states: {
+      default: { label: "Logo", value: "", onChange: keep },
+      chosen: { label: "Image", value: art, onChange: keep },
+      hint: {
+        label: "Logo",
+        hint: "A square image reads best.",
+        value: "",
+        onChange: keep,
+      },
+      disabled: { label: "Image", value: art, onChange: keep, disabled: true },
     },
   }),
 };

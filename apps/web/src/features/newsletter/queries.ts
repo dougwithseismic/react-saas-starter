@@ -7,6 +7,7 @@
 import {
   adminPostListSchema,
   adminPostSchema,
+  adminRecommendationListSchema,
   audienceCountSchema,
   growOverviewSchema,
   type NewsletterImportInput,
@@ -15,14 +16,18 @@ import {
   newsletterImportListSchema,
   newsletterRevenueReportSchema,
   type PostStatus,
+  type PostTranslationSave,
   postResultsSchema,
+  postTranslationListSchema,
+  postTranslationSchema,
   presendCheckSchema,
   type Segment,
   sendingOverviewSchema,
   suppressionListSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api, post } from "../../lib/api";
+import { z } from "zod";
+import { api, post, remove } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import { adminKey } from "../admin/queries";
 import { queryString } from "../store/queries";
@@ -129,6 +134,52 @@ export const newsletterRevenueOptions = (days: number) =>
       ),
     placeholderData: keepPreviousData,
   });
+
+/** Recommendations (part C2): other newsletters, in order, with their clicks. */
+export const recommendationsApi = `${newsletterApi}/recommendations`;
+export const adminRecommendationsOptions = queryOptions({
+  queryKey: [...newsletterKey, "recommendations"],
+  queryFn: ({ signal }) =>
+    api(recommendationsApi, adminRecommendationListSchema, signal),
+});
+
+/** A post's translations (part C2): its languages, and one beside the post. */
+export const postTranslationsOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "translations", id],
+    queryFn: ({ signal }) =>
+      api(`${postApi(id)}/translations`, postTranslationListSchema, signal),
+  });
+
+const translationApi = (id: string, language: string) =>
+  `${postApi(id)}/translations/${encodeURIComponent(language)}`;
+
+export const postTranslationOptions = (id: string, language: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "translations", id, language],
+    queryFn: ({ signal }) =>
+      api(translationApi(id, language), postTranslationSchema, signal),
+  });
+
+export const postTranslations = {
+  save: (id: string, language: string, input: PostTranslationSave) =>
+    post(translationApi(id, language), postTranslationSchema, input, "PUT"),
+  publish: (id: string, language: string, baseUpdatedAt?: string) =>
+    post(`${translationApi(id, language)}/publish`, postTranslationSchema, {
+      baseUpdatedAt,
+    }),
+  unpublish: (id: string, language: string) =>
+    post(
+      `${translationApi(id, language)}/unpublish`,
+      postTranslationSchema,
+      undefined,
+    ),
+  remove: (id: string, language: string) =>
+    remove(
+      translationApi(id, language),
+      z.object({ postId: z.string(), language: z.string() }),
+    ),
+};
 
 /** After a write: every newsletter list reads again, and the site's pages. */
 export function refreshNewsletter() {

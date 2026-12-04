@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -35,7 +35,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
-`set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
+`set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
 `create_community_event`,
 `draft_incident_update`, `write_review_brief`) are off until an admin
@@ -534,8 +534,20 @@ editor after the pre-send check and a test. `post_results` reads a send's result
 with Apple Mail privacy opens and machine opens apart; its note says to compare posts by clicks;
 from part B also a subject test's two subjects and winner, and the revenue the post's readers
 brought, first and last touch), and `newsletter_health` reads the sender: provider, the domain's records and what to add, why
-sending is blocked, the warm-up's cap, the 30-day complaint rate and suppressions by reason. See
-[Newsletter](newsletter).
+sending is blocked, the warm-up's cap, the 30-day complaint rate and suppressions by reason.
+
+Part C2 adds two, in `post-translation-tools.ts`. `get_post_text` (`{ postId, language }`, read
+only) returns a post's words for translating, field by field (title, subtitle, body, the part
+below the paywall break, the search title and description: key, label, the original, the
+translation so far and its length limit), with the translation's status, `outdated` (fields
+whose original changed since), `baseUpdatedAt` and instructions. Admins see the paid part
+because they write it; it reaches readers only through the lock. `save_post_translation`
+(`{ postId, language, fields: [{ key, text }], baseUpdatedAt? }`) writes them into the draft,
+marked as drafted by an agent; keys left out keep their text, a draft changed since is refused
+with CONFLICT, and a field whose links or images differ from the original's (added, dropped or
+changed, PRD 60's rule) is refused with the addresses. It never publishes: a person does, in the
+post editor's Translations panel, and the answer links there. It's a write, so it's off until an
+admin turns it on. See [Newsletter](newsletter).
 
 The community tools (PRD 102, part A2, `community-tools.ts`) read the community and draft for
 it; agents never post as anyone. `community_digest` (admins, reads) is the last seven days

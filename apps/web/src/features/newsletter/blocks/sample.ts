@@ -5,7 +5,12 @@
  * without a cover), so every part of the design can be seen and styled.
  * Visitors never see it.
  */
-import type { Archive, PostCard, PublicPost } from "@repo/contracts";
+import type {
+  Archive,
+  PostCard,
+  PublicPost,
+  PublicRecommendation,
+} from "@repo/contracts";
 
 const authors: PostCard["authors"] = [
   { slug: "sample-author", name: "Robin Hale", role: "Founder", photoUrl: "" },
@@ -144,3 +149,35 @@ export const sampleArchive: Archive = {
   ],
   matching: 4,
 };
+
+/**
+ * Made-up newsletters for the recommendations block (part C2), on reserved
+ * example domains: never a real newsletter's name.
+ */
+export const sampleRecommendations: PublicRecommendation[] = [
+  {
+    id: "sample-1",
+    name: "Margin Notes Weekly",
+    description:
+      "One pricing teardown every Friday, with the numbers behind it.",
+    image: "",
+    host: "margin.example.com",
+    href: "#",
+  },
+  {
+    id: "sample-2",
+    name: "The Small Batch Letter",
+    description: "How tiny teams ship, support and sell. Short and practical.",
+    image: "",
+    host: "smallbatch.example.org",
+    href: "#",
+  },
+  {
+    id: "sample-3",
+    name: "Support Desk Diaries",
+    description: "Real tickets, real fixes, and what they taught the product.",
+    image: "",
+    host: "desk.example.net",
+    href: "#",
+  },
+];

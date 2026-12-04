@@ -73,6 +73,8 @@ export const postCardSchema = z.object({
   /** It has a part only paid subscribers read. */
   paid: z.boolean(),
   readingMinutes: z.number().int(),
+  /** Its address in a language (part C2); /newsletter/<slug> without one. */
+  path: z.string().optional(),
 });
 export type PostCard = z.infer<typeof postCardSchema>;
 

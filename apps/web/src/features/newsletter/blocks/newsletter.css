@@ -462,7 +462,128 @@
     margin-top: 24px;
   }
 
+  /* --- Recommendations (part C2) ---------------------------------------- */
+  .nl-recs-block > .nl-note {
+    margin-bottom: 24px;
+  }
+  .nl-recs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nl-rec {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+    background: #fff;
+    transition: border-color 0.3s;
+  }
+  .nl-rec:focus-within {
+    border-color: var(--ink);
+  }
+  @media (hover: hover) {
+    .nl-rec:hover {
+      border-color: var(--ink);
+    }
+    .nl-rec:hover .nl-rec-go {
+      transform: translate(2px, -2px);
+    }
+  }
+  .nl-rec-logo {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 600;
+    object-fit: cover;
+  }
+  .nl-rec-text {
+    display: grid;
+    min-width: 0;
+    justify-items: start;
+    gap: 4px;
+  }
+  /* Inline, so the arrow follows the name's last word when it wraps. */
+  .site .nl-rec-link {
+    display: inline;
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* The name's link covers the card. */
+  .nl-rec-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+  }
+  .nl-rec-link:focus-visible {
+    outline: none;
+  }
+  .nl-rec-go {
+    display: inline-block;
+    vertical-align: -2px;
+    color: var(--primary);
+    transition: transform 0.3s var(--ease-out-expo);
+  }
+  .nl-rec-host {
+    color: var(--grey);
+    overflow-wrap: anywhere;
+  }
+  .nl-rec-description {
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+  }
+  .nl-rec-sample {
+    border-radius: 999px;
+    margin-top: 4px;
+    padding: 0 8px;
+    background: var(--card);
+    color: var(--muted);
+  }
+  /* Under the signup once someone subscribes: one column, smaller. */
+  .nl-after {
+    display: grid;
+    gap: 12px;
+    margin-top: 24px;
+  }
+  .nl-after-title {
+    margin: 0;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .nl-recs[data-compact] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .nl-recs[data-compact] .nl-rec {
+    padding: 12px 16px;
+  }
+  .nl-recs[data-compact] .nl-rec-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+
   @container page (max-width: 809.98px) {
+    .nl-recs {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .nl-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 40px 16px;

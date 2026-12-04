@@ -501,3 +501,72 @@ Live in #211 (f8d18b95); server and web deployed with #210 and #209.
 - The squash commit's description is wrong on two points: people paying on the old platform keep
   paying in Stripe untouched (nothing is reattached yet), and there are no redirects from old
   paths. The changelog entry is right.
+
+### Part C2 (2026-12-04)
+
+- **Where it lives.** `apps/server/src/modules/newsletter/` gains `translations.ts`,
+  `recommendations.ts` and `reach-routes.ts`, and agent tools gain
+  `post-translation-tools.ts`. Contracts are `newsletter-translations.ts` and
+  `newsletter-recommendations.ts`, and the tables are `newsletter_post_translations` and
+  `newsletter_recommendations` (`schema/newsletter-reach.ts`). In the web app: the editor's
+  Translations panel (`admin/translations.tsx`), Grow's Recommendations card
+  (`admin/recommendations.tsx`), and the `NewsletterRecommendations` block with the list after a
+  signup (`blocks/recommendations.tsx`, `blocks/recommended.tsx`). Handbook: `41-newsletter.md`
+  and `32-agent-tools.md`.
+- **Translated posts follow PRD 54, as courses did (PRD 99 C2).**
+  - One row per post and language: the draft by field key, the published copy, each field's
+    original when it was translated (so a field whose original changed is marked outdated) and
+    whether an agent wrote it. Only the site's other languages are accepted.
+  - The fields are the title, subtitle, body, the part below the paywall break and the search
+    title and description. A blank field falls back to the original.
+  - Saves carry `baseUpdatedAt` like posts. Publishing needs a title, and an agent's draft is
+    published only from the editor, with the copy it was opened at.
+  - `/<language>/newsletter/<slug>` wraps the default page hook, so the lock is checked once
+    and the translation is applied to what that reader already gets: a sealed post stays
+    sealed in every language. The page carries its language and alternates, so the server
+    render writes `hreflang` and the canonical. A translation is live only while its post is.
+  - `/<language>/newsletter` is the archive with each card in that language where it has a
+    published translation, and the original's address where it doesn't. Topic and search
+    fetches go to `GET /api/newsletter/archive/<language>`.
+  - The sitemap and site search list each published translation with the original's
+    alternates (`app.ts`'s `siteSources` now gets the translations).
+  - **Emails stay in the default language.** Subscribers have no language yet, so a translated
+    email would have no one to go to.
+- **Agents** read with `get_post_text` and save with `save_post_translation`. A translation
+  must keep every link and image address exactly (PRD 60's `linkChanges`, as answers and the
+  glossary use). The post's own links are relative site paths, so the answer tools' link guard
+  (published pages or `sources`) refused them.
+- **Recommendations.**
+  - Up to twelve, in an order set with arrows. The address must be https. The public list
+    gives name, description, logo, host and this site's `/go` link, never the address itself.
+  - `/go` counts a click unless the request has no user agent, is a crawler, link preview or
+    script (`isBot`, the site's rule for counting visits) or a browser prefetch, then
+    redirects. No reader, cookie or address is stored.
+  - The block is in the archive template, so a site gets it with the template point. Visitors
+    see nothing until there's one; the editor shows three made-up samples on example domains,
+    marked Sample.
+  - After any newsletter signup succeeds, the first three show under "Check your inbox". The
+    list is fetched only then.
+- **Migration** `0119_newsletter-reach`, generated with drizzle-kit after main's `0118`.
+  **Template point 61**: the archive page gains the recommendations section. Both are numbered
+  at merge: if main moves first, they're regenerated.
+- **Found in review.**
+  - The archive in each language had no `hreflang` alternates; it now lists every site
+    language.
+  - Two first saves of a language at once (an agent and a person) hit the primary key and
+    answered 500; the second is now refused like any other change since.
+- **Known gaps.**
+  - Part C1's notes leave linking imported paid subscribers to their Stripe subscriptions to
+    C2. This part was claimed and built as translated posts and recommendations only, so that
+    linking isn't here yet.
+  - Search on a translated archive matches the default language's words.
+  - There's no setting to turn the list after a signup off, short of having no
+    recommendations.
+  - Clicks are counted per request, not per reader.
+  - The newsletters recommended see no referrer: the site's `secureHeaders` sends
+    `no-referrer`, and a per-route `Referrer-Policy` is overwritten.
+  - `newsletter-tools.ts` links agents to `/admin/newsletter/<id>/edit`, but the editor is at
+    `/admin/newsletter/<id>` (from part A).
+- **Needs you.**
+  - Another site language in Site settings → Languages, to translate posts.
+  - The newsletters to recommend, and their logos.

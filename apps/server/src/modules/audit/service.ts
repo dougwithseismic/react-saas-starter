@@ -549,6 +549,17 @@ export function createAudit(
             }
           : null;
       }
+      // A newsletter this one recommends (PRD 100, part C2), by its name.
+      case "newsletter_recommendation": {
+        const [row] = await db
+          .select({
+            name: schema.newsletterRecommendations.name,
+            url: schema.newsletterRecommendations.url,
+          })
+          .from(schema.newsletterRecommendations)
+          .where(eq(schema.newsletterRecommendations.id, id));
+        return row ? { label: row.name, state: { url: row.url } } : null;
+      }
       case "status_incident": {
         const [row] = await db
           .select({

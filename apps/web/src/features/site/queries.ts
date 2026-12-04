@@ -30,7 +30,7 @@ import {
   todayTopicsIn,
 } from "../glossary/queries";
 import { prefetchMembersHome } from "../members/queries";
-import { prefetchNewsletter } from "../newsletter/blocks/data";
+import { addressLanguage, prefetchNewsletter } from "../newsletter/blocks/data";
 import {
   hasMeteredSeal,
   preloadUncounted,
@@ -240,7 +240,12 @@ export async function loadSite(
   const drawn = [...shown, data?.header?.content, data?.footer?.content];
   await Promise.all([
     ...prefetchStore(content, data?.store, search),
-    ...prefetchNewsletter(content, data?.newsletter, search),
+    ...prefetchNewsletter(
+      content,
+      data?.newsletter,
+      search,
+      addressLanguage(pathname, data?.language),
+    ),
     // The member's own home (PRD 101), drawn for them.
     ...prefetchMembersHome(data?.page?.slug, content, preload),
     ...shown

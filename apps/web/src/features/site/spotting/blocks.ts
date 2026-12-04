@@ -38,6 +38,7 @@ const blockFeatures: Partial<Record<SiteBlockName, string>> = {
   CourseList: "courses",
   NewsletterArchive: "newsletter",
   NewsletterSignup: "newsletter",
+  NewsletterRecommendations: "newsletter",
   NewsletterPost: "newsletter",
   Community: "community",
   // Once per page: the welcome heads members' home, and a member's page is

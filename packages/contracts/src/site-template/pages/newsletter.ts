@@ -32,7 +32,7 @@ export const newsletterArchivePage: TemplatePage = {
   slug: newsletterPageSlugs.archive,
   title: "Newsletter",
   description:
-    "Every issue of the newsletter, newest first, with topic filters, search and the signup.",
+    "Every issue of the newsletter, newest first, with topic filters, search, the signup and the newsletters it recommends.",
   sections: [
     {
       block: "NewsletterArchive",
@@ -45,6 +45,15 @@ export const newsletterArchivePage: TemplatePage = {
         topics: true,
         signup: true,
         signupHeading: "Get every issue by email",
+      },
+    },
+    // Hidden from visitors until the creator recommends one (part C2).
+    {
+      block: "NewsletterRecommendations",
+      name: "Recommendations",
+      props: {
+        heading: "Newsletters we read",
+        text: "Other newsletters we open every week, and think you'd like too.",
       },
     },
     // The site shows itself off (PRD 106, part B).

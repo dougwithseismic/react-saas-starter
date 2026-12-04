@@ -106,6 +106,7 @@ import type { McpAnalytics } from "../mcp-analytics/index.js";
 import { mcpAnalyticsTools } from "../mcp-analytics/tools.js";
 import type { Media } from "../media/service.js";
 import type { Newsletter } from "../newsletter/index.js";
+import type { PostTranslations } from "../newsletter/translations.js";
 import type { Overlays } from "../overlays/service.js";
 import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
@@ -133,6 +134,7 @@ import { refusedLinks } from "./links.js";
 import { newsletterTools } from "./newsletter-tools.js";
 import { overlayTools } from "./overlay-tools.js";
 import { paywallTools } from "./paywall-tools.js";
+import { postTranslationTools } from "./post-translation-tools.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -194,6 +196,8 @@ export type AgentToolServices = {
   // The newsletter (PRD 100): agents draft posts, ask for a send an admin
   // confirms, and read results and sending health.
   newsletter?: Pick<Newsletter, "posts" | "sending">;
+  // A post's translations (PRD 100, part C2): agents save drafts.
+  postTranslations?: Pick<PostTranslations, "get" | "save">;
   // The community (PRD 102, part A2): the week, drafts for an admin to
   // publish, and the moderation queue for moderators.
   community?: Community;
@@ -1777,6 +1781,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       imports: services.courseImports,
     }),
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
+    // Translated posts (PRD 100, part C2).
+    ...postTranslationTools({ translations: services.postTranslations }),
     // The community (PRD 102, part A2).
     ...communityTools({
       community: services.community,
