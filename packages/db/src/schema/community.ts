@@ -470,6 +470,64 @@ export const communityDrafts = pgTable(
 
 /* Part B: events. ---------------------------------------------------------- */
 
+// Part E: a repeating event. Its dates are ordinary events (below), made
+// ahead of time so each keeps its own answers, reminders and changes;
+// this row says how they repeat and what a new date starts as. Date n
+// starts `n - anchor_index` steps (`every`: weekly, fortnightly or
+// monthly) on from `anchor_at`, at the same wall-clock time in
+// `time_zone`; `last_index` is the latest date made, so a deleted date
+// isn't made again. Nothing starts after `until`.
+export const communityEventSeries = pgTable(
+  "community_event_series",
+  {
+    id: text("id").primaryKey(),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    every: text("every").notNull(),
+    timeZone: text("time_zone").notNull(),
+    anchorAt: at("anchor_at").notNull(),
+    anchorIndex: integer("anchor_index").notNull().default(0),
+    minutes: integer("minutes").notNull(),
+    lastIndex: integer("last_index").notNull().default(0),
+    until: at("until"),
+    hostId: text("host_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // What a new date starts as: its title, words, cover, place and links,
+    // capacity and whether it's published (contracts' eventSeriesTemplate).
+    template: jsonb("template").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("community_event_series_space_idx").on(t.spaceId)],
+);
+
+// Part E: a member's answer to every date in a series. Dates made later
+// take it, as if they'd answered each one; answering one date alone
+// changes only that date.
+export const communityEventSeriesRsvps = pgTable(
+  "community_event_series_rsvps",
+  {
+    seriesId: text("series_id")
+      .notNull()
+      .references(() => communityEventSeries.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.seriesId, t.userId] }),
+    index("community_event_series_rsvps_user_idx").on(t.userId),
+  ],
+);
+
 // An event in a space, seen by whoever reads the space. Its times are
 // instants; `time_zone` is the one it's written in. Online events keep the
 // meeting's link here, shown to who's going 15 minutes before; nothing is
@@ -506,6 +564,12 @@ export const communityEvents = pgTable(
       () => courseLessons.id,
       { onDelete: "set null" },
     ),
+    // Part E: the series it's a date of, and which date (0 is the first).
+    // Deleting the series leaves its dates as single events.
+    seriesId: text("series_id").references(() => communityEventSeries.id, {
+      onDelete: "set null",
+    }),
+    seriesIndex: integer("series_index"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -515,6 +579,7 @@ export const communityEvents = pgTable(
   (t) => [
     index("community_events_starts_idx").on(t.startsAt),
     index("community_events_space_idx").on(t.spaceId),
+    uniqueIndex("community_events_series_idx").on(t.seriesId, t.seriesIndex),
   ],
 );
 

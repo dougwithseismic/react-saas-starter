@@ -16,6 +16,7 @@ import {
   communityEventSchema,
   communityEventsSchema,
   eventReplayInputSchema,
+  eventScopeInputSchema,
   rsvpInputSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
@@ -145,11 +146,13 @@ export function communityEventRoutes(
           responses: {
             200: {
               description:
-                "Answers going, maybe or can't go. \"Going\" when it's full joins the waitlist, and a place that opens goes to the next in line.",
+                "Answers going, maybe or can't go, for this date or (`forSeries`) every date of its series still to come and the ones it makes later. \"Going\" when it's full joins the waitlist, and a place that opens goes to the next in line.",
               content: json(communityEventSchema),
             },
             ...memberErrors,
-            409: errorResponse("It's cancelled, over, or not published"),
+            409: errorResponse(
+              "It's cancelled, over, not published, or (for a series) doesn't repeat",
+            ),
             429: errorResponse("Too many answers at once"),
           },
         }),
@@ -306,11 +309,13 @@ export function communityEventRoutes(
           responses: {
             200: {
               description:
-                "Changes an event. A new start tells everyone who answered; more places fill from the waitlist.",
+                "Changes an event: this date, or (`applyTo: following`) this date and every later one in its series that hasn't started, which can also move the series' last day (`repeatUntil`). A new start tells everyone who answered; more places fill from the waitlist.",
               content: json(adminCommunityEventSchema),
             },
             ...adminErrors,
-            400: errorResponse("A change that leaves the event wrong"),
+            400: errorResponse(
+              "A change that leaves the event wrong, or a series change for an event that doesn't repeat",
+            ),
             404: errorResponse("That event isn't here any more"),
           },
         }),
@@ -332,11 +337,11 @@ export function communityEventRoutes(
           path: "/admin/community/events/{eventId}/cancel",
           tags,
           security: signedIn,
-          request: { params: eventParams },
+          request: { params: eventParams, query: eventScopeInputSchema },
           responses: {
             200: {
               description:
-                "Cancels an event: it stays listed as cancelled, and everyone who answered is told.",
+                "Cancels an event (or, `applyTo=following`, it and every later date in its series, which then makes no more): it stays listed as cancelled, and everyone who answered is told.",
               content: json(adminCommunityEventSchema),
             },
             ...adminErrors,
@@ -347,7 +352,11 @@ export function communityEventRoutes(
         async (c) => {
           const scope = await scopeOf(c);
           return c.json(
-            await events.cancel(scope, c.req.valid("param").eventId),
+            await events.cancel(
+              scope,
+              c.req.valid("param").eventId,
+              c.req.valid("query"),
+            ),
             200,
           );
         },
@@ -358,21 +367,25 @@ export function communityEventRoutes(
           path: "/admin/community/events/{eventId}",
           tags,
           security: signedIn,
-          request: { params: eventParams },
+          request: { params: eventParams, query: eventScopeInputSchema },
           responses: {
             200: {
-              description: "Deletes an event, its answers and its notices.",
+              description:
+                "Deletes an event, its answers and its notices (or, `applyTo=following`, it and every later date in its series, which then makes no more).",
               content: json(ok),
             },
             ...adminErrors,
             404: errorResponse("That event isn't here any more"),
             409: errorResponse(
-              "People answered it and it's still to come: cancel it first",
+              "People answered it (or a later date) and it's still to come: cancel it first",
             ),
           },
         }),
         async (c) => {
-          await events.remove(c.req.valid("param").eventId);
+          await events.remove(
+            c.req.valid("param").eventId,
+            c.req.valid("query"),
+          );
           return c.json({ ok: true as const }, 200);
         },
       )

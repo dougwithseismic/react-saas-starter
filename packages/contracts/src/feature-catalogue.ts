@@ -16,6 +16,7 @@
 // is marked `status: "building"`: it stays off the menu, the home page and
 // /features, gets no page, and its clip isn't required, until it ships.
 import { appEvents } from "./app-events.js";
+import { communityHref, defaultCommunityPath } from "./community.js";
 import type { FeatureGroup } from "./feature-index.js";
 import { type FeatureSummary, featureIndex, isLive } from "./feature-index.js";
 import { defaultMembersHome } from "./members-site.js";
@@ -1002,7 +1003,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       label: "Start the free lesson",
       href: freeLessonPath,
     },
-    related: ["paywalls", "billing", "page-editor"],
+    related: ["paywalls", "events", "page-editor"],
   },
   newsletter: {
     pitch:
@@ -1062,7 +1063,37 @@ const featureCopy: Record<string, FeatureCopy> = {
       label: "Open the community",
       href: "/community",
     },
-    related: ["courses", "newsletter", "paywalls"],
+    related: ["events", "courses", "paywalls"],
+  },
+  events: {
+    pitch:
+      "Calls, workshops and meetups for your members, once or as a series, with RSVPs, reminders and replays.",
+    pages: [],
+    points: [
+      "One-off events or weekly, fortnightly and monthly series, each date with its own answers and reminders.",
+      "Going, Maybe or Can't go, with a limit on places and a waitlist that gives the next in line a place that opens.",
+      "Reminders a day and an hour before, calendar files, Google and Outlook links, and a calendar feed of their own.",
+      "Online or in person. A meeting's link shows only to those going, from 15 minutes before, and never in an email.",
+    ],
+    steps: [
+      {
+        title: "Plan it",
+        text: "Add it in Admin → Community → Events: the space it's in, when, online or in person, any limit on places, and whether it repeats.",
+      },
+      {
+        title: "Members answer",
+        text: "They see the calendar in their own time zone, answer for one date or a whole series, and get reminders in the bell and by email.",
+      },
+      {
+        title: "Keep the replay",
+        text: "After it ends, add the recording and notes, and make it a lesson in a course module with one click.",
+      },
+    ],
+    tryIt: {
+      label: "Make a free account",
+      href: `${sitemap.signUp}?redirect=${encodeURIComponent(communityHref.events(defaultCommunityPath))}`,
+    },
+    related: ["community", "courses", "paywalls"],
   },
   "members-home": {
     pitch:

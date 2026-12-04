@@ -869,6 +869,13 @@
       "when": 1796396920741,
       "tag": "0123_newsletter-paid-moves",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796400968880,
+      "tag": "0124_community-event-series",
+      "breakpoints": true
     }
   ]
 }

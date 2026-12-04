@@ -5,7 +5,8 @@
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
 // the sample course (PRD 99), a community with no spaces the sample spaces
-// and posts (PRD 102, part A1 follow-up), a newsletter with no posts the
+// and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
+// office hours and a past live lesson (PRD 102, part E), a newsletter with no posts the
 // template's first issue, on the web only (PRD 106, part B), the site the
 // sample components the about page's cards are made of (PRD 78, part A2),
 // unless an admin deleted them, the showcases' pages come with the forms they use
@@ -19,6 +20,7 @@
 //   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
 //   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
+//   node apps/server/dist/site-patch.mjs --skip event-samples  # no sample events
 //   node apps/server/dist/site-patch.mjs --skip newsletter-samples  # no first issue
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
@@ -33,6 +35,10 @@ import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createAnswers } from "./modules/answers/service.js";
+import {
+  describeEventSamples,
+  installEventSamples,
+} from "./modules/community/event-samples.js";
 import {
   describeCommunitySamples,
   installCommunitySamples,
@@ -88,12 +94,14 @@ for (let index = 0; index < args.length; index++) {
 // `--skip glossary` leaves the template's glossary out (PRD 96),
 // `--skip store-samples` the store's sample products (PRD 98),
 // `--skip community-samples` the community's sample spaces (PRD 102),
+// `--skip event-samples` its sample events (PRD 102, part E),
 // `--skip newsletter-samples` the newsletter's first issue (PRD 106, part B),
 // `--skip sample-components` the sample components (PRD 78, part A2) and
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2).
 const skipGlossary = lists.skip.includes("glossary");
 const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
+const skipEvents = lists.skip.includes("event-samples");
 const skipNewsletter = lists.skip.includes("newsletter-samples");
 const skipComponents = lists.skip.includes("sample-components");
 const skipAgents = lists.skip.includes("agent-samples");
@@ -102,6 +110,7 @@ const skip = lists.skip.filter(
     slug !== "glossary" &&
     slug !== "store-samples" &&
     slug !== "community-samples" &&
+    slug !== "event-samples" &&
     slug !== "newsletter-samples" &&
     slug !== "sample-components" &&
     slug !== "agent-samples",
@@ -178,14 +187,32 @@ try {
     courses: (tx, { apply, at }) =>
       installSampleCourse(tx, { actorId: null, at, apply }),
     // The sample spaces and posts (PRD 102, part A1 follow-up), on a
-    // community with no spaces, by the first admin.
-    community: skipCommunity
-      ? undefined
-      : async (tx, { apply, at }) =>
-          describeCommunitySamples(
-            await installCommunitySamples(tx, { apply, at }),
-            apply,
-          ),
+    // community with no spaces, by the first admin; then the sample events
+    // (part E) in those spaces, on a calendar with no events.
+    community:
+      skipCommunity && skipEvents
+        ? undefined
+        : async (tx, { apply, at }) => {
+            const spaces = skipCommunity
+              ? null
+              : await installCommunitySamples(tx, { apply, at });
+            return [
+              spaces
+                ? describeCommunitySamples(spaces, apply)
+                : "Community: sample spaces left out, as --skip community-samples asks.",
+              skipEvents
+                ? "Events: sample events left out, as --skip event-samples asks."
+                : describeEventSamples(
+                    await installEventSamples(tx, {
+                      apply,
+                      at,
+                      // A dry run hasn't added the spaces they go in yet.
+                      withSampleSpaces: !apply && !!spaces?.added,
+                    }),
+                    apply,
+                  ),
+            ].join("\n");
+          },
     // The template's first newsletter issue (PRD 106, part B), to a
     // newsletter with no posts, on the web only.
     newsletter: skipNewsletter
@@ -220,9 +247,10 @@ try {
         ? "Store: sample products left out, as --skip store-samples asks."
         : patch.store,
       courses: patch.courses,
-      community: skipCommunity
-        ? "Community: sample spaces left out, as --skip community-samples asks."
-        : patch.community,
+      community:
+        skipCommunity && skipEvents
+          ? "Community: sample spaces and events left out, as --skip community-samples and --skip event-samples ask."
+          : patch.community,
       newsletter: skipNewsletter
         ? "Newsletter: first issue left out, as --skip newsletter-samples asks."
         : patch.newsletter,

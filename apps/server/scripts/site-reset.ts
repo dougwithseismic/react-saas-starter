@@ -5,8 +5,10 @@
  * answers) and glossary are added where their addresses and names are free,
  * its sample products to a store with nothing in it, the sample course on a
  * site with no courses, the sample spaces and posts (by the first admin) to
- * a community with no spaces, the first newsletter issue (on the web only)
- * to a newsletter with no posts, and the forms the showcases use (PRD 106).
+ * a community with no spaces, the sample events (weekly office hours and a
+ * past live lesson, PRD 102 part E) to a calendar with none, the first
+ * newsletter issue (on the web only) to a newsletter with no posts, and the
+ * forms the showcases use (PRD 106).
  * The sample components the about page's cards are made of (PRD 78, part
  * A2) come first, as the site patch adds them
  * (modules/pages/template-reset.ts): one an admin deleted or changed is
@@ -18,6 +20,10 @@
  */
 import { createDatabase, type Database } from "@repo/db";
 import { createAnswers } from "../src/modules/answers/service.js";
+import {
+  describeEventSamples,
+  installEventSamples,
+} from "../src/modules/community/event-samples.js";
 import {
   describeCommunitySamples,
   installCommunitySamples,
@@ -44,8 +50,8 @@ const at = new Date();
 const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
-const { slugs, components, community, newsletter } = await db.transaction(
-  async (tx) => {
+const { slugs, components, community, events, newsletter } =
+  await db.transaction(async (tx) => {
     // A showcase whose form can't be added is left out (PRD 106).
     const held = await showcasePagesHeld(tx);
     for (const page of held)
@@ -64,14 +70,15 @@ const { slugs, components, community, newsletter } = await db.transaction(
       slugs,
       components,
       community: await installCommunitySamples(tx),
+      events: await installEventSamples(tx),
       newsletter: await installNewsletterSamples(tx),
     };
-  },
-);
+  });
 const samples = createStoreSamples(db);
 console.log(`Installed ${slugs.length} template pages: ${slugs.join(", ")}`);
 console.log(describeSampleComponents(components, true));
 console.log(samples.describe(await samples.install(sitePatchActor), true));
 console.log(describeCommunitySamples(community, true));
+console.log(describeEventSamples(events, true));
 console.log(describeNewsletterSamples(newsletter, true));
 await pool.end();

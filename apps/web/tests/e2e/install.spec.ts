@@ -383,6 +383,11 @@ test.describe("offline", () => {
       .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
       .toBe(true);
 
+    // Leave the app before the network goes. Offline, the dev server's
+    // live-reload socket drops and Vite's client reloads the page it's on,
+    // which raced the navigation below ("interrupted by another
+    // navigation") or left it hanging. A blank page has nothing to reload.
+    await page.goto("about:blank");
     await context.setOffline(true);
     await page.goto("/courses/never-opened");
     await expect(

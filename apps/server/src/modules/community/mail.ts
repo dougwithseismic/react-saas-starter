@@ -216,7 +216,7 @@ export function createCommunityMail(
      */
     comments?: Pick<CommentsService, "unmailed" | "unmark" | "reads">;
     /** Events (part B): makes their reminders each tick. */
-    events?: Pick<CommunityEventsService, "remind">;
+    events?: Pick<CommunityEventsService, "remind" | "extendSeries">;
     /** PRD 100's provider adapter; null when the site has none. */
     transport: () => Transport | null;
     /** PRD 100's block: a reason sending can't go now, or null. */
@@ -959,7 +959,8 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
 
   return {
     /**
-     * One run: events' reminders that are due (part B), which the bell
+     * One run: repeating events' next dates (part E), then events'
+     * reminders that are due (part B), which the bell
      * shows whether or not email can go; then instant emails, comment
      * emails, event emails, digests that are due and reports that waited.
      * No email while sending is blocked. Once a day it prunes old claims.
@@ -972,6 +973,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         await pruneCommunityEmails(db, now());
       }
       await escalate();
+      await events?.extendSeries();
       await events?.remind();
       const sender = transport();
       if (!sender || (await block())) return run;

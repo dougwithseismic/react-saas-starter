@@ -33,6 +33,7 @@ import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
+import { installEventSamples } from "../src/modules/community/event-samples.js";
 import { installCommunitySamples } from "../src/modules/community/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
@@ -186,6 +187,15 @@ try {
   // The community's sample spaces and posts, posted by the admin.
   await installCommunitySamples(db, {
     authorId: ids.admin,
+    actor: {
+      actorId: ids.admin ?? "",
+      actorEmail: demoAccounts.admin.email,
+    },
+  });
+  // The sample events (PRD 102, part E), hosted by the admin, for the
+  // events clip.
+  await installEventSamples(db, {
+    hostId: ids.admin,
     actor: {
       actorId: ids.admin ?? "",
       actorEmail: demoAccounts.admin.email,

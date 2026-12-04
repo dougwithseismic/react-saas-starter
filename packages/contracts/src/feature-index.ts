@@ -374,6 +374,15 @@ export const featureIndex: FeatureSummary[] = [
     clip: "community",
   },
   {
+    key: "events",
+    name: "Events",
+    short: "Calls and meetups with RSVPs and replays",
+    group: "teach",
+    icon: "events",
+    docs: "events",
+    clip: "events",
+  },
+  {
     key: "members-home",
     name: "Members' home",
     short: "Each member's own page on your site",
