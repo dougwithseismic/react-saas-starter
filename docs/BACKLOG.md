@@ -412,7 +412,7 @@ so it follows 68.
 
 - [x] PRD 68 — Workspace audit log for Team (live 6740bbe, PR #54, migration 0041; verified 2026-11-29)
 - [x] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard (live c077478, PR #55, migration 0042; verified 2026-11-29)
-- [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only) (queued behind the Framer parity wave)
+- [~] PRD 70 — Usage-based billing (Stripe meters, test fixtures only) (building since 2026-12-04, email lane, ports 8610/8611, DB `starter_gate_70`, migration and template point numbered at merge)
 - [x] PRD 71 — Export your data (account and workspace), after 68 (LIVE 2026-12-04 cbe641be (#201, migration 0113_data-exports, no template point): Account → Privacy asks for a zip of your data, built in the background, kept 24 hours, three a day; organisation owners export the organisation's records; audited; the ready email waits for the Resend settings; no part B)
 - [x] PRD 72 (LIVE 2026-12-03 6ed71035 (#188, migration 0106_status-page, site patch template point 50 added `/status` and the footer link): live checks every minute, 90-day bars, incidents in Admin → Status, an RSS feed, the footer's dot, agent tools; open: the intro names email and payments while they aren't set up) — Public status page with incidents
 
