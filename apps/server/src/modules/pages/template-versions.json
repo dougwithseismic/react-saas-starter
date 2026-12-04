@@ -1,6 +1,6 @@
 {
-  "commits": 179,
-  "point": 54,
+  "commits": 184,
+  "point": 55,
   "earlier": [
     "about",
     "account/member-profile",
@@ -235,33 +235,57 @@
   },
   "versions": {
     "about": [
+      "0209db8d259a194e",
+      "08c0b6b47262d0e7",
       "367fb7fe2af6c3dc",
+      "3b44ff758156cff7",
       "3dea6f1734c8a0f6",
       "410e881fff88f913",
+      "4649722d3d29fe5e",
       "47e7400cd397a70f",
+      "6e292a1278c1b972",
+      "71b7ea36ae0e9279",
+      "89519894b0f56922",
+      "903a74317dd17dca",
       "a5ee69db97b9129c",
+      "a9130861ca98f8bf",
       "a93cee0673f3bb7d",
+      "ad47ba0ff9c894ee",
+      "afc973bfdd9a6409",
       "b5f7f8d6da6429cc",
+      "bcfd30eebb272591",
+      "bd607030dc3cab8f",
       "cc461f4bca778327",
-      "d9c40bd4c0065f88"
+      "d9c40bd4c0065f88",
+      "e08648f1c7449474",
+      "f5d2b3416338795a",
+      "fe62297412e695a5"
     ],
     "account/member-profile": ["6cc841e8e6837038"],
     "account/members-home": ["12f38affd7c45cf4", "a6560c0809f115b6"],
     "alternatives": [
+      "22ba60df97657c53",
       "8aaea6c3799628f6",
       "afb22e552a5ee27a",
-      "d33d84f37995ae4f"
+      "d33d84f37995ae4f",
+      "df74ece37d223689"
     ],
     "blog": [
       "0ac8b4c73d27a4bf",
+      "30349b9ff4c9b4bd",
       "69c3860cf590eebe",
       "729588c57329bc10",
+      "a2375012c9fc9847",
+      "ac76b0ee2dde2e23",
       "b14ab3996935298c",
+      "c96053876545fe7a",
       "cbad2e3263ec82bb"
     ],
     "blog/affiliate-program-built-in": [
       "4a8c0e8b17cd7d18",
+      "77b6e9004f4a6048",
       "a4dbd26458ce2743",
+      "b98f98cb2897daf1",
       "d070f1ac49852464",
       "e1e143fce4ed3f1b"
     ],
@@ -269,39 +293,97 @@
       "1a6d339665b3bcdf",
       "32e997b57fc067f7",
       "3ebdaa40fc57764b",
-      "99882e841853b9fe"
+      "99882e841853b9fe",
+      "be9eced246bacfbe",
+      "c1cc504a5d73193a"
     ],
     "blog/pages-without-a-deploy": [
       "10effe4c7313b264",
       "9460142c1d092152",
+      "954a05e6cfbf6e5c",
+      "abc81dceb9c58ed9",
       "c2a933ea06235e60",
       "cb47e6edee80b88b"
     ],
-    "changelog": ["164dabfa67362e18", "9e2dfaa497596f3b"],
+    "changelog": [
+      "164dabfa67362e18",
+      "3df1f19224327abd",
+      "68a8a23196eb173d",
+      "9e2dfaa497596f3b",
+      "b8167bc8541d6bbc",
+      "f6aa3b3b1cebbb40"
+    ],
     "community/home": ["53cdeb36c65b48b4"],
-    "compare": ["563fae5eb58c1b7d"],
+    "compare": ["563fae5eb58c1b7d", "9fb87fc46869b1c5", "f92c2e75d7e0dc94"],
     "compare/starter-vs-building-it-yourself": [
+      "08b556f3575666fa",
       "2a8d1ee5972c1256",
       "a23f6756aeb3a6ce",
+      "a88fea15dab00eb4",
       "ae5eba28eae1bf5a"
     ],
-    "compare/starter-vs-circle": ["83c7ca452d7d0239"],
-    "compare/starter-vs-framer": ["66af1f4b3667b735"],
-    "compare/starter-vs-ghost": ["ff6d81149547d06e"],
-    "compare/starter-vs-kajabi": ["f23b94b932ae5609"],
-    "compare/starter-vs-lovable": ["4befdd74aab70687"],
-    "compare/starter-vs-shopify": ["cfb0b751c3769e17"],
-    "compare/starter-vs-skool": ["647f4d491d1a184d"],
-    "compare/starter-vs-substack": ["1116abfaa8f0310b"],
-    "compare/starter-vs-webflow": ["6fa5459024115df2", "e7e7ceb587cbf98b"],
-    "compare/starter-vs-wordpress": ["326c5afbdfb2d78b"],
+    "compare/starter-vs-circle": [
+      "386861e4fe9a6220",
+      "83c7ca452d7d0239",
+      "e08f15927f04026c"
+    ],
+    "compare/starter-vs-framer": [
+      "1b48a793712c5efc",
+      "66af1f4b3667b735",
+      "ec76a5e1c443d86a"
+    ],
+    "compare/starter-vs-ghost": [
+      "3b746d49845ab41d",
+      "d61bf5ee05ee2539",
+      "ff6d81149547d06e"
+    ],
+    "compare/starter-vs-kajabi": [
+      "4a3750f83304e75a",
+      "f23b94b932ae5609",
+      "fad6450a2947a3f3"
+    ],
+    "compare/starter-vs-lovable": [
+      "38d88b2cf229c56e",
+      "4befdd74aab70687",
+      "e95e373fd64142ed"
+    ],
+    "compare/starter-vs-shopify": [
+      "b4a7f83dd4d6a091",
+      "cfb0b751c3769e17",
+      "f5f0efb37cc4bcaf"
+    ],
+    "compare/starter-vs-skool": [
+      "205af30dda4a9b8a",
+      "478175eea1f7e2be",
+      "647f4d491d1a184d"
+    ],
+    "compare/starter-vs-substack": [
+      "1116abfaa8f0310b",
+      "61f0a04737d9a7ca",
+      "662928c8b268a52b"
+    ],
+    "compare/starter-vs-webflow": [
+      "2b8adff9a2e54795",
+      "4dc99ea5a9fb6288",
+      "6fa5459024115df2",
+      "e7e7ceb587cbf98b"
+    ],
+    "compare/starter-vs-wordpress": [
+      "0a6feb6aeb08f9c0",
+      "326c5afbdfb2d78b",
+      "775b32cf4cf2e4f3"
+    ],
     "contact": [
       "1326b8b1cba47494",
       "19bfd2d4f5d3be60",
+      "224139610ce9daf2",
       "3b8a85b380666c7d",
       "452ed2b47accae64",
       "47f40a083b25275d",
       "5ae59e92c748f012",
+      "bf1c6481ca1572b2",
+      "c75436c4b0fbd35b",
+      "ca53d070d0355e14",
       "e77556fa3ac1a3f2",
       "fc9273b65e2a4c5c"
     ],
@@ -327,17 +409,21 @@
       "79818a6177785adb",
       "7e429e7f86e5cca9",
       "7f371eabcf06287f",
+      "9d554b3c3a18bd1b",
       "a9a153f4aa8935f7",
       "c3d6c27b77369a46",
+      "c74b2e75949c4190",
       "d9ee3899eea0f013",
       "e606112bca1f0746"
     ],
     "demos": [
       "0a8a865ccb67ad35",
+      "31e48b0ca10f1ce7",
       "3460b71eaa8ab580",
       "85912e571c32d431",
       "c4fb3db59bfcb308",
-      "c77263a1e0f0a281"
+      "c77263a1e0f0a281",
+      "f3d3793e13380f34"
     ],
     "features": [
       "18f71cbcfbb6dc5e",
@@ -348,6 +434,7 @@
       "5f899a7bdc9978d3",
       "72321eeff2afa448",
       "8e0ba04b0011d5a9",
+      "9cd4e4f18e14967f",
       "9d2c7e180bc1d667",
       "9dbbd3157454cc39",
       "a16998675489e044",
@@ -358,16 +445,24 @@
       "d27efbbe55e87086",
       "d655aa28c5d86e5d",
       "d92085377c03c1e9",
+      "daddd0d798dc152c",
       "dbdf8a5064b66810",
       "e2febb6a49c0fd73",
       "e4854c1efb503e4c",
       "ed8975cb98748928"
     ],
-    "features/ab-tests": ["29078257f9013ba1", "c0f26059b6344dce"],
+    "features/ab-tests": [
+      "0063e69cb3040ed0",
+      "29078257f9013ba1",
+      "96024cbb11c0fbd6",
+      "c0f26059b6344dce"
+    ],
     "features/admin-panel": [
       "0f051aa6938314f7",
       "3b7ec3a0141d31da",
       "411f392a9bcbbd04",
+      "7210f6b551b696d6",
+      "8611d9ba906c95d0",
       "acaaf460cbd0516e",
       "e771904679fffcef",
       "f5cac940ec15bef4"
@@ -378,128 +473,329 @@
       "5228f8393bb19dbb",
       "73decb99cc6f9362",
       "7877b8683ed6a79c",
-      "c261e8c084193507"
+      "c261e8c084193507",
+      "f69f1eb86a9f6edb",
+      "f9db0c99c5d85b2c"
     ],
-    "features/agents": ["2cd3f5abeb47c444", "74f9bbbcdada6288"],
-    "features/analytics": ["6b062135059d5274", "d8e1ee687858ca3b"],
-    "features/answers": ["d8e4650350862e09"],
+    "features/agents": [
+      "2cd3f5abeb47c444",
+      "588393ad20963b0c",
+      "74f9bbbcdada6288",
+      "b1ffc2d896b64027"
+    ],
+    "features/analytics": [
+      "67a90de88e6b27e0",
+      "6b062135059d5274",
+      "c08a8f783c7b4ffe",
+      "d8e1ee687858ca3b"
+    ],
+    "features/answers": [
+      "4b13a2e950e44208",
+      "6beb55345870a09a",
+      "d8e4650350862e09"
+    ],
     "features/audience": [
       "59e91a73bc752793",
       "8d869dd632666be2",
-      "a5f10330fb7c992a"
+      "a5f10330fb7c992a",
+      "ba6b0c84b5af7496",
+      "db2b90364a35606d"
     ],
     "features/authentication": [
       "10cad3a9f5890b3f",
       "15562bef66f9f5f7",
       "2c8778b4bd066f9c",
+      "40f60996c16a7737",
       "487190f8bff34fb2",
+      "90406a1c57ddaf10",
       "995cffe3098f0fdb",
       "b62d781ac59a4ea7"
     ],
-    "features/automations": ["620aa265a47de10c", "ad5083a4b6f057f7"],
+    "features/automations": [
+      "1ec039b19d3340b9",
+      "620aa265a47de10c",
+      "ad5083a4b6f057f7",
+      "ce5b58652318325c"
+    ],
     "features/billing": [
       "06c3aca36323b3f6",
       "0dd1da9fa34a0db4",
+      "66bdc0a9a16f8232",
       "9820a57b3d379fce",
       "a719aec8b61b1fda",
       "c6495e878cf4383b",
       "ee1da8a145a8a28d",
-      "f5edbabdf439f131"
+      "f5edbabdf439f131",
+      "fa3f7bd9f968c9a1"
     ],
-    "features/comments": ["4f6a523ae58bf6a4", "7378734ee9b02960"],
-    "features/community": ["fc89eb377aad03c8"],
-    "features/comparisons": ["9aa884a176e10f6c"],
-    "features/components": ["55941f47f3521d42", "ccd2ab19fabaa5e8"],
-    "features/cookie-banner": ["a8858a12f871a6a9", "baaafea880a1d919"],
-    "features/courses": ["0dc3fe9d286cd960", "80f4dbe64ab4843f"],
-    "features/deploy": ["2cc0af0791e007c2", "6f346c53b3195141"],
-    "features/effects": ["08eac61fc0948f9e", "80eb69e457fc2790"],
-    "features/email": ["5aa8984872689262", "92eb35f3444cf997"],
-    "features/embeds": ["1a9e709c70fd6ebb", "4945269a7ba25783"],
-    "features/forms": ["24a2e71adc91da0f", "6fda0ee608a7b753"],
-    "features/free-tools": ["5e3a73b377b2b474"],
-    "features/glossary": ["46aff55780f42e73", "e24d02707eefcfcd"],
-    "features/headers-and-files": ["5731a7f5a076503b", "8df4a1e3a3a722bd"],
+    "features/comments": [
+      "4f6a523ae58bf6a4",
+      "7378734ee9b02960",
+      "a2e8172463a6a952",
+      "cb7553d961f2f9a0"
+    ],
+    "features/community": [
+      "6e13897d474e3baf",
+      "d95d570c69452729",
+      "fc89eb377aad03c8"
+    ],
+    "features/comparisons": [
+      "4789d37325373d23",
+      "9aa884a176e10f6c",
+      "9fdf1ef7d17f2a6e"
+    ],
+    "features/components": [
+      "3fe128fcfedee5c4",
+      "55941f47f3521d42",
+      "c5d53385a26810c0",
+      "ccd2ab19fabaa5e8"
+    ],
+    "features/cookie-banner": [
+      "55dd4a5c46fa5cb9",
+      "a8858a12f871a6a9",
+      "baaafea880a1d919",
+      "e0a4e25c2ec17d94"
+    ],
+    "features/courses": [
+      "0dc3fe9d286cd960",
+      "80f4dbe64ab4843f",
+      "81549a668a3128c5",
+      "e8fd9fc6a58cb085"
+    ],
+    "features/deploy": [
+      "068080e3afd0afb5",
+      "2cc0af0791e007c2",
+      "6f346c53b3195141",
+      "e10922bec9c944ba"
+    ],
+    "features/effects": [
+      "02a420cfc2a3c129",
+      "08eac61fc0948f9e",
+      "80eb69e457fc2790",
+      "c785d7ec3fd64b2e"
+    ],
+    "features/email": [
+      "5aa8984872689262",
+      "92eb35f3444cf997",
+      "d949f39577fb1539",
+      "dfa3b2bb7b568257"
+    ],
+    "features/embeds": [
+      "1a9e709c70fd6ebb",
+      "4945269a7ba25783",
+      "aa392903906a65bc",
+      "fa7ab6d0425c0f36"
+    ],
+    "features/forms": [
+      "24a2e71adc91da0f",
+      "39deebdca2835071",
+      "6fda0ee608a7b753",
+      "d11c4e31aa74daef"
+    ],
+    "features/free-tools": [
+      "5e3a73b377b2b474",
+      "a974b60b4d1725ad",
+      "b97e8073767b84c3"
+    ],
+    "features/glossary": [
+      "46aff55780f42e73",
+      "518f23280389ae46",
+      "85801fbde91ecd76",
+      "e24d02707eefcfcd"
+    ],
+    "features/headers-and-files": [
+      "251168218af241ea",
+      "5731a7f5a076503b",
+      "8df4a1e3a3a722bd",
+      "9e461d36dcfe3e7a"
+    ],
     "features/hooks": [
       "1dd9fb8e0b5ffff4",
       "491805ce0cd810f6",
+      "978cf66663a464d5",
       "b2d02985236bc3a6",
+      "becde36d24af1587",
       "d42fe1b98c282628",
       "e821d8e97f5c70a5"
     ],
-    "features/languages": ["127337f5bf662a3f", "b70ecfac31758d48"],
-    "features/mcp-analytics": ["f0b50552bc318b5d", "f5bc28b40d61e6e0"],
-    "features/media": ["fb8f6db0da26818d", "fe3a31268523dbdf"],
-    "features/newsletter": ["2b6dc9be80bf4a10", "b0f2e227441540ae"],
-    "features/organisation-settings": ["25fab54ec88d2d09", "efe43d5f38275d6d"],
+    "features/languages": [
+      "127337f5bf662a3f",
+      "51a80b325becae68",
+      "b70ecfac31758d48",
+      "e00a78d478512c09"
+    ],
+    "features/mcp-analytics": [
+      "20da7d5ec5b422ad",
+      "3384391e1332f6df",
+      "f0b50552bc318b5d",
+      "f5bc28b40d61e6e0"
+    ],
+    "features/media": [
+      "92e315405a58286d",
+      "d7d4ca33aee791c2",
+      "fb8f6db0da26818d",
+      "fe3a31268523dbdf"
+    ],
+    "features/newsletter": [
+      "2b6dc9be80bf4a10",
+      "4c3fb697f9161a2b",
+      "b0f2e227441540ae",
+      "b237ab040987fc6e"
+    ],
+    "features/organisation-settings": [
+      "256a7c85e480edc9",
+      "25fab54ec88d2d09",
+      "772e0ab1f539a7de",
+      "efe43d5f38275d6d"
+    ],
     "features/organisations": [
       "138b3d341d80bc80",
       "1e0c46364d9a0efc",
+      "69dacc39311e6e53",
+      "6df7d6b445e1a14c",
       "b0349f29f00e8e1e",
       "d2894ad94f8d0622",
       "d4bb02906bceb841",
       "fff95c45c676eca9"
     ],
-    "features/overlays": ["cd3bb275652e7198", "d4e504dd0222e46c"],
+    "features/overlays": [
+      "38b154bc3f38ca22",
+      "b280c947262404ab",
+      "cd3bb275652e7198",
+      "d4e504dd0222e46c"
+    ],
     "features/page-editor": [
       "0b644f4b4db307c0",
+      "1c1681ef43bc0f27",
       "2e03b91ef9b1a7e2",
       "2ebb751e517c152d",
       "59806bc1e3066bea",
       "876fe3a98768367a",
+      "9c7237547545b1c0",
       "d20ef4ed2e261ca7"
     ],
-    "features/page-history": ["515fc5756fa026b9", "a611304f71e52222"],
-    "features/paywalls": ["0e0ccbc8ca6f5709", "464079de5d095428"],
-    "features/personalisation": ["5bfc41362fb9152f", "a497fb571c3e4b26"],
-    "features/preview-and-schedule": ["48d66cb214fdaad5", "a9d55c0a882dfb48"],
+    "features/page-history": [
+      "1a5a80ae10ab1baf",
+      "515fc5756fa026b9",
+      "a611304f71e52222",
+      "d57f56e1a2a0a0ac"
+    ],
+    "features/paywalls": [
+      "0e0ccbc8ca6f5709",
+      "464079de5d095428",
+      "78a6932deea2d222",
+      "8a0aff13b8ca41e4"
+    ],
+    "features/personalisation": [
+      "5bfc41362fb9152f",
+      "a497fb571c3e4b26",
+      "d1e8aa979efb034e",
+      "e587b3f6e696fc3e"
+    ],
+    "features/preview-and-schedule": [
+      "280d16f98eb5db5a",
+      "2e945b7545995fd6",
+      "48d66cb214fdaad5",
+      "a9d55c0a882dfb48"
+    ],
     "features/product-feeds": [
       "1a570469b4fec856",
       "37dd4009cda979ba",
+      "42bd3dc5a4134d36",
       "694757a4f06b4218",
+      "8ae0679cb669004f",
       "c7c7ea9ee8f8a41b"
     ],
-    "features/redirects": ["0f9ab6b29b367baa", "415045a2aeb58047"],
-    "features/rich-text": ["6dea8bfcc8ae814e", "bc6cb17e42feb418"],
-    "features/seo": ["d99c40b06543dbff"],
-    "features/site-search": ["252705bd6cd2c242"],
-    "features/site-status": ["2edea1268679675c", "b63d988fd5c4b0b3"],
-    "features/sso": ["739bf8f4303baf85"],
-    "features/store": ["6f8de131f2a4972b", "d32e053c29ff2a7c"],
-    "features/webhooks": ["36bcd90cd9828685", "677522375a564e81"],
+    "features/redirects": [
+      "0f9ab6b29b367baa",
+      "415045a2aeb58047",
+      "7ce9b818cd9f6143",
+      "a2ddc113e0958e66"
+    ],
+    "features/rich-text": [
+      "2dcfb1c605a8639b",
+      "55b9fd3e804f3925",
+      "6dea8bfcc8ae814e",
+      "bc6cb17e42feb418"
+    ],
+    "features/seo": [
+      "15871017c166a4a1",
+      "948758090435d3ae",
+      "d99c40b06543dbff"
+    ],
+    "features/site-search": [
+      "252705bd6cd2c242",
+      "b248cb3338a87045",
+      "bad5873a821195c4"
+    ],
+    "features/site-status": [
+      "2edea1268679675c",
+      "b63d988fd5c4b0b3",
+      "d6ec16e4e9e6f417",
+      "e84ced148486f182"
+    ],
+    "features/sso": [
+      "01a9c50492827bd6",
+      "739bf8f4303baf85",
+      "e98e3705cba99f43"
+    ],
+    "features/store": [
+      "42d20cbab7a5803b",
+      "6f8de131f2a4972b",
+      "87aadd3b06b7e60e",
+      "d32e053c29ff2a7c"
+    ],
+    "features/webhooks": [
+      "36bcd90cd9828685",
+      "45ceda32b751f393",
+      "677522375a564e81",
+      "8ee701411131e706"
+    ],
     "get-started": ["ff057bfb44684b8f"],
     "guides": [
       "0407caa229dd7e1d",
+      "0783d5fb1bfa8f6c",
       "0ce8869385c4e8c5",
       "1784556e253dc70f",
       "58924a84f45214ad",
+      "641290ed9e1eed3a",
       "71e12fcb4e58a41d",
-      "838be3aaad00efee"
+      "838be3aaad00efee",
+      "a29e2a7dab3a57cc",
+      "c582bdc7752baba5"
     ],
     "guides/add-a-page-block": [
       "1287c47812681ac2",
       "21abf8e06643aa69",
       "22b037da78162a95",
+      "41aef204d0635ed1",
+      "52e508f73d067643",
       "5a232e83dcbaf382"
     ],
     "guides/add-a-plan": [
       "1754f0f26488e47d",
+      "1dcafdd0e046af6c",
       "404fbfc690c3f69f",
       "8e5ee0518eb7d4ad",
       "9601ddc77c96998e",
-      "c31d3bce5ef313d6"
+      "c31d3bce5ef313d6",
+      "d4016eee45c5879b"
     ],
     "guides/deploy-to-railway": [
+      "5086b0fde8aa10ff",
       "60f5e59c66d74e04",
       "98ef374f9592bdd9",
       "bea338e9579b6a42",
+      "bfd0b8b2d9d9e618",
       "eaf5954ab13a8b3a",
       "f45f4859fc9d221d",
       "ffc00dc3e3e523e4"
     ],
     "guides/get-found": [
       "3421df1b6a242099",
+      "6ef00d22759b63fc",
       "8e5754bb9c707f6c",
+      "b8d7adf6412405f8",
       "df422f594eefbea7",
       "e6f6e5e8633e5f74"
     ],
@@ -507,8 +803,10 @@
     "guides/write-an-article": [
       "3e23c99b19b78af3",
       "96ecddf9ab59177e",
+      "9abf6dc6677aaf56",
       "e71d8e178e4d1136",
-      "efa079863bc3a1b7"
+      "efa079863bc3a1b7",
+      "f868e6b9bbe0fb1a"
     ],
     "home": [
       "02d626290cc09bf1",
@@ -557,30 +855,40 @@
       "fba5e2fa614e138d"
     ],
     "integrations": [
+      "2ccc5217de31282c",
       "39c733aede960882",
       "40810fca86704405",
+      "a00dfaa10fb1a788",
       "fe156fb732f627f0"
     ],
     "integrations/mcp-clients": [
+      "060fd7ab7c14116f",
       "093f4b6a75588b46",
       "0b98db37a8cd6ede",
-      "aed46681b514dc70"
+      "aed46681b514dc70",
+      "cf682a2e0ae1fbb3"
     ],
     "integrations/railway": [
       "46b82da47982c0d7",
       "6db8159511d18abb",
+      "961a86adcc5d9e51",
       "ad481aecd5ebd2fa",
       "c0bccca093241288",
+      "d109b3681d1251ed",
       "da29c5f610a64cd3"
     ],
     "integrations/slack": [
       "0351f3977cecd5d0",
+      "07ab5538c6bdffe8",
       "0b16228ee8ff40b3",
       "1eb77cff9040c043",
+      "42066faa9192fb16",
       "73f6058cd650902d",
       "a7290b3e7212d115"
     ],
     "integrations/stripe": [
+      "19eea489fb44cb6e",
+      "5d37de62716a8f23",
       "64dd32f7d9f02d00",
       "766ca417c854bc40",
       "fad37d03f33887ec"
@@ -608,10 +916,14 @@
     "overlays/welcome-back": ["8454efc351bb134c"],
     "overlays/whats-new": ["d04305bc71aa3520"],
     "partners": [
+      "1e615d4ba4e809b7",
       "20b933f17d4b2145",
       "2867f64ca4a94659",
       "3030a4d3025730af",
+      "3eb47a1a07120087",
+      "488c851936403531",
       "51cd1f9ed82b82fc",
+      "6cf45ce20b9efa79",
       "cb0ff4a58228c39a"
     ],
     "pricing": [
@@ -628,13 +940,17 @@
       "67991399ac798dc3",
       "6f46f2e8781850eb",
       "7ea4cc8fb7a1e111",
+      "881e8efa9ca64fcd",
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
+      "c9f41314d48d9fa5",
+      "cb7d379b211c9643",
       "d2515cbbeeef3b97",
       "d8f40c5a62338c7e",
       "f23bdd69cddcaec4",
-      "f55d15ae4741644a"
+      "f55d15ae4741644a",
+      "f650bf66109b1719"
     ],
     "site-footer": [
       "093da748d54e9049",
@@ -667,45 +983,81 @@
     ],
     "site-status/coming-soon": ["e97fee60dd015b68"],
     "site-status/maintenance": ["380595904ad386de"],
-    "status": ["e90aca873083ecd3"],
+    "status": ["8103594ac499ad51", "dfb2e25f7d8cc0da", "e90aca873083ecd3"],
     "store/category": ["d11eb862a88bdced"],
     "store/product": ["b96292d0a91273ae"],
-    "ui-kit": ["58ee27d46180af00"],
-    "use-cases": ["0a36b390ed4c873a", "4ceccd2dbf202395", "a6ad17900f30dec1"],
+    "ui-kit": [
+      "04407bb65bf55f80",
+      "408dded298a8b383",
+      "58ee27d46180af00",
+      "e147b8ad7c2255bd",
+      "feb940e301b8ad9d"
+    ],
+    "use-cases": [
+      "0a36b390ed4c873a",
+      "4ceccd2dbf202395",
+      "a6ad17900f30dec1",
+      "c94039617dbadb8b",
+      "f49780c0b4201676"
+    ],
     "use-cases/affiliate-launch": [
       "1a9bc6a4f0d2e631",
       "4afa7643b38dae87",
-      "951adac0e272845a"
+      "951adac0e272845a",
+      "9f80e30840f4ee99",
+      "c0f5c922730e5b5d"
     ],
     "use-cases/agent-run-growth": [
       "19f8ad4bf8937cda",
+      "7c99efbcd97d59a5",
+      "a6e7809e3cd00be8",
       "c3249fada667f9a2",
       "c8b017ef6ba45c86"
     ],
     "use-cases/pricing-page-tests": [
       "0cd9872ead33b9b4",
       "43836fbc2b59964a",
-      "8afe710489625165"
+      "8afe710489625165",
+      "8e35c29faf7d86a0",
+      "c43bdaf6489c9be1"
     ],
     "use-cases/self-serve-onboarding": [
       "0563b8558cfeaf17",
       "15cf64122d8e8620",
       "21a10c7d377f356b",
       "38d2d5bf7a9fbbc9",
-      "81fcffc7cd3da77a"
+      "81fcffc7cd3da77a",
+      "8a3fe1e23752e8d8",
+      "e4a00a8a2d13e598"
     ]
   },
   "points": {
     "about": {
+      "0209db8d259a194e": 55,
+      "08c0b6b47262d0e7": 55,
       "367fb7fe2af6c3dc": 2,
+      "3b44ff758156cff7": 55,
       "3dea6f1734c8a0f6": 1,
       "410e881fff88f913": 45,
+      "4649722d3d29fe5e": 55,
       "47e7400cd397a70f": 45,
+      "6e292a1278c1b972": 55,
+      "71b7ea36ae0e9279": 55,
+      "89519894b0f56922": 55,
+      "903a74317dd17dca": 55,
       "a5ee69db97b9129c": 16,
+      "a9130861ca98f8bf": 55,
       "a93cee0673f3bb7d": 45,
+      "ad47ba0ff9c894ee": 55,
+      "afc973bfdd9a6409": 55,
       "b5f7f8d6da6429cc": 19,
+      "bcfd30eebb272591": 55,
+      "bd607030dc3cab8f": 55,
       "cc461f4bca778327": 23,
-      "d9c40bd4c0065f88": 45
+      "d9c40bd4c0065f88": 45,
+      "e08648f1c7449474": 55,
+      "f5d2b3416338795a": 55,
+      "fe62297412e695a5": 55
     },
     "account/member-profile": {
       "6cc841e8e6837038": 46
@@ -715,20 +1067,28 @@
       "a6560c0809f115b6": 46
     },
     "alternatives": {
+      "22ba60df97657c53": 55,
       "8aaea6c3799628f6": 10,
       "afb22e552a5ee27a": 23,
-      "d33d84f37995ae4f": 19
+      "d33d84f37995ae4f": 19,
+      "df74ece37d223689": 55
     },
     "blog": {
       "0ac8b4c73d27a4bf": 19,
+      "30349b9ff4c9b4bd": 55,
       "69c3860cf590eebe": 2,
       "729588c57329bc10": 1,
+      "a2375012c9fc9847": 55,
+      "ac76b0ee2dde2e23": 55,
       "b14ab3996935298c": 23,
+      "c96053876545fe7a": 55,
       "cbad2e3263ec82bb": 9
     },
     "blog/affiliate-program-built-in": {
       "4a8c0e8b17cd7d18": 23,
+      "77b6e9004f4a6048": 55,
       "a4dbd26458ce2743": 2,
+      "b98f98cb2897daf1": 55,
       "d070f1ac49852464": 1,
       "e1e143fce4ed3f1b": 19
     },
@@ -736,67 +1096,103 @@
       "1a6d339665b3bcdf": 2,
       "32e997b57fc067f7": 19,
       "3ebdaa40fc57764b": 1,
-      "99882e841853b9fe": 23
+      "99882e841853b9fe": 23,
+      "be9eced246bacfbe": 55,
+      "c1cc504a5d73193a": 55
     },
     "blog/pages-without-a-deploy": {
       "10effe4c7313b264": 23,
       "9460142c1d092152": 2,
+      "954a05e6cfbf6e5c": 55,
+      "abc81dceb9c58ed9": 55,
       "c2a933ea06235e60": 1,
       "cb47e6edee80b88b": 19
     },
     "changelog": {
       "164dabfa67362e18": 19,
-      "9e2dfaa497596f3b": 4
+      "3df1f19224327abd": 55,
+      "68a8a23196eb173d": 55,
+      "9e2dfaa497596f3b": 4,
+      "b8167bc8541d6bbc": 55,
+      "f6aa3b3b1cebbb40": 55
     },
     "community/home": {
       "53cdeb36c65b48b4": 40
     },
     "compare": {
-      "563fae5eb58c1b7d": 48
+      "563fae5eb58c1b7d": 48,
+      "9fb87fc46869b1c5": 55,
+      "f92c2e75d7e0dc94": 55
     },
     "compare/starter-vs-building-it-yourself": {
+      "08b556f3575666fa": 55,
       "2a8d1ee5972c1256": 19,
       "a23f6756aeb3a6ce": 23,
+      "a88fea15dab00eb4": 55,
       "ae5eba28eae1bf5a": 10
     },
     "compare/starter-vs-circle": {
-      "83c7ca452d7d0239": 48
+      "386861e4fe9a6220": 55,
+      "83c7ca452d7d0239": 48,
+      "e08f15927f04026c": 55
     },
     "compare/starter-vs-framer": {
-      "66af1f4b3667b735": 48
+      "1b48a793712c5efc": 55,
+      "66af1f4b3667b735": 48,
+      "ec76a5e1c443d86a": 55
     },
     "compare/starter-vs-ghost": {
+      "3b746d49845ab41d": 55,
+      "d61bf5ee05ee2539": 55,
       "ff6d81149547d06e": 48
     },
     "compare/starter-vs-kajabi": {
-      "f23b94b932ae5609": 48
+      "4a3750f83304e75a": 55,
+      "f23b94b932ae5609": 48,
+      "fad6450a2947a3f3": 55
     },
     "compare/starter-vs-lovable": {
-      "4befdd74aab70687": 48
+      "38d88b2cf229c56e": 55,
+      "4befdd74aab70687": 48,
+      "e95e373fd64142ed": 55
     },
     "compare/starter-vs-shopify": {
-      "cfb0b751c3769e17": 48
+      "b4a7f83dd4d6a091": 55,
+      "cfb0b751c3769e17": 48,
+      "f5f0efb37cc4bcaf": 55
     },
     "compare/starter-vs-skool": {
+      "205af30dda4a9b8a": 55,
+      "478175eea1f7e2be": 55,
       "647f4d491d1a184d": 48
     },
     "compare/starter-vs-substack": {
-      "1116abfaa8f0310b": 48
+      "1116abfaa8f0310b": 48,
+      "61f0a04737d9a7ca": 55,
+      "662928c8b268a52b": 55
     },
     "compare/starter-vs-webflow": {
+      "2b8adff9a2e54795": 55,
+      "4dc99ea5a9fb6288": 55,
       "6fa5459024115df2": 48,
       "e7e7ceb587cbf98b": 53
     },
     "compare/starter-vs-wordpress": {
-      "326c5afbdfb2d78b": 48
+      "0a6feb6aeb08f9c0": 55,
+      "326c5afbdfb2d78b": 48,
+      "775b32cf4cf2e4f3": 55
     },
     "contact": {
       "1326b8b1cba47494": 23,
       "19bfd2d4f5d3be60": 19,
+      "224139610ce9daf2": 55,
       "3b8a85b380666c7d": 1,
       "452ed2b47accae64": 7,
       "47f40a083b25275d": 2,
       "5ae59e92c748f012": 16,
+      "bf1c6481ca1572b2": 55,
+      "c75436c4b0fbd35b": 55,
+      "ca53d070d0355e14": 55,
       "e77556fa3ac1a3f2": 9,
       "fc9273b65e2a4c5c": 15
     },
@@ -826,17 +1222,21 @@
       "79818a6177785adb": 13,
       "7e429e7f86e5cca9": 19,
       "7f371eabcf06287f": 28,
+      "9d554b3c3a18bd1b": 55,
       "a9a153f4aa8935f7": 26,
       "c3d6c27b77369a46": 54,
+      "c74b2e75949c4190": 55,
       "d9ee3899eea0f013": 47,
       "e606112bca1f0746": 50
     },
     "demos": {
       "0a8a865ccb67ad35": 38,
+      "31e48b0ca10f1ce7": 55,
       "3460b71eaa8ab580": 49,
       "85912e571c32d431": 41,
       "c4fb3db59bfcb308": 53,
-      "c77263a1e0f0a281": 42
+      "c77263a1e0f0a281": 42,
+      "f3d3793e13380f34": 55
     },
     "features": {
       "18f71cbcfbb6dc5e": 28,
@@ -847,6 +1247,7 @@
       "5f899a7bdc9978d3": 36,
       "72321eeff2afa448": 41,
       "8e0ba04b0011d5a9": 31,
+      "9cd4e4f18e14967f": 55,
       "9d2c7e180bc1d667": 27,
       "9dbbd3157454cc39": 34,
       "a16998675489e044": 33,
@@ -857,19 +1258,24 @@
       "d27efbbe55e87086": 23,
       "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
+      "daddd0d798dc152c": 55,
       "dbdf8a5064b66810": 2,
       "e2febb6a49c0fd73": 42,
       "e4854c1efb503e4c": 15,
       "ed8975cb98748928": 53
     },
     "features/ab-tests": {
+      "0063e69cb3040ed0": 55,
       "29078257f9013ba1": 38,
+      "96024cbb11c0fbd6": 55,
       "c0f26059b6344dce": 47
     },
     "features/admin-panel": {
       "0f051aa6938314f7": 2,
       "3b7ec3a0141d31da": 23,
       "411f392a9bcbbd04": 19,
+      "7210f6b551b696d6": 55,
+      "8611d9ba906c95d0": 55,
       "acaaf460cbd0516e": 1,
       "e771904679fffcef": 38,
       "f5cac940ec15bef4": 47
@@ -880,231 +1286,331 @@
       "5228f8393bb19dbb": 23,
       "73decb99cc6f9362": 47,
       "7877b8683ed6a79c": 38,
-      "c261e8c084193507": 1
+      "c261e8c084193507": 1,
+      "f69f1eb86a9f6edb": 55,
+      "f9db0c99c5d85b2c": 55
     },
     "features/agents": {
       "2cd3f5abeb47c444": 47,
-      "74f9bbbcdada6288": 38
+      "588393ad20963b0c": 55,
+      "74f9bbbcdada6288": 38,
+      "b1ffc2d896b64027": 55
     },
     "features/analytics": {
+      "67a90de88e6b27e0": 55,
       "6b062135059d5274": 38,
+      "c08a8f783c7b4ffe": 55,
       "d8e1ee687858ca3b": 47
     },
     "features/answers": {
+      "4b13a2e950e44208": 55,
+      "6beb55345870a09a": 55,
       "d8e4650350862e09": 38
     },
     "features/audience": {
       "59e91a73bc752793": 38,
       "8d869dd632666be2": 53,
-      "a5f10330fb7c992a": 47
+      "a5f10330fb7c992a": 47,
+      "ba6b0c84b5af7496": 55,
+      "db2b90364a35606d": 55
     },
     "features/authentication": {
       "10cad3a9f5890b3f": 38,
       "15562bef66f9f5f7": 53,
       "2c8778b4bd066f9c": 23,
+      "40f60996c16a7737": 55,
       "487190f8bff34fb2": 2,
+      "90406a1c57ddaf10": 55,
       "995cffe3098f0fdb": 19,
       "b62d781ac59a4ea7": 1
     },
     "features/automations": {
+      "1ec039b19d3340b9": 55,
       "620aa265a47de10c": 38,
-      "ad5083a4b6f057f7": 47
+      "ad5083a4b6f057f7": 47,
+      "ce5b58652318325c": 55
     },
     "features/billing": {
       "06c3aca36323b3f6": 16,
       "0dd1da9fa34a0db4": 1,
+      "66bdc0a9a16f8232": 55,
       "9820a57b3d379fce": 19,
       "a719aec8b61b1fda": 38,
       "c6495e878cf4383b": 2,
       "ee1da8a145a8a28d": 47,
-      "f5edbabdf439f131": 23
+      "f5edbabdf439f131": 23,
+      "fa3f7bd9f968c9a1": 55
     },
     "features/comments": {
       "4f6a523ae58bf6a4": 38,
-      "7378734ee9b02960": 47
+      "7378734ee9b02960": 47,
+      "a2e8172463a6a952": 55,
+      "cb7553d961f2f9a0": 55
     },
     "features/community": {
+      "6e13897d474e3baf": 55,
+      "d95d570c69452729": 55,
       "fc89eb377aad03c8": 49
     },
     "features/comparisons": {
-      "9aa884a176e10f6c": 38
+      "4789d37325373d23": 55,
+      "9aa884a176e10f6c": 38,
+      "9fdf1ef7d17f2a6e": 55
     },
     "features/components": {
+      "3fe128fcfedee5c4": 55,
       "55941f47f3521d42": 47,
+      "c5d53385a26810c0": 55,
       "ccd2ab19fabaa5e8": 41
     },
     "features/cookie-banner": {
+      "55dd4a5c46fa5cb9": 55,
       "a8858a12f871a6a9": 38,
-      "baaafea880a1d919": 47
+      "baaafea880a1d919": 47,
+      "e0a4e25c2ec17d94": 55
     },
     "features/courses": {
       "0dc3fe9d286cd960": 38,
-      "80f4dbe64ab4843f": 47
+      "80f4dbe64ab4843f": 47,
+      "81549a668a3128c5": 55,
+      "e8fd9fc6a58cb085": 55
     },
     "features/deploy": {
+      "068080e3afd0afb5": 55,
       "2cc0af0791e007c2": 53,
-      "6f346c53b3195141": 38
+      "6f346c53b3195141": 38,
+      "e10922bec9c944ba": 55
     },
     "features/effects": {
+      "02a420cfc2a3c129": 55,
       "08eac61fc0948f9e": 47,
-      "80eb69e457fc2790": 38
+      "80eb69e457fc2790": 38,
+      "c785d7ec3fd64b2e": 55
     },
     "features/email": {
       "5aa8984872689262": 38,
-      "92eb35f3444cf997": 53
+      "92eb35f3444cf997": 53,
+      "d949f39577fb1539": 55,
+      "dfa3b2bb7b568257": 55
     },
     "features/embeds": {
       "1a9e709c70fd6ebb": 38,
-      "4945269a7ba25783": 47
+      "4945269a7ba25783": 47,
+      "aa392903906a65bc": 55,
+      "fa7ab6d0425c0f36": 55
     },
     "features/forms": {
       "24a2e71adc91da0f": 47,
-      "6fda0ee608a7b753": 38
+      "39deebdca2835071": 55,
+      "6fda0ee608a7b753": 38,
+      "d11c4e31aa74daef": 55
     },
     "features/free-tools": {
-      "5e3a73b377b2b474": 38
+      "5e3a73b377b2b474": 38,
+      "a974b60b4d1725ad": 55,
+      "b97e8073767b84c3": 55
     },
     "features/glossary": {
       "46aff55780f42e73": 38,
+      "518f23280389ae46": 55,
+      "85801fbde91ecd76": 55,
       "e24d02707eefcfcd": 44
     },
     "features/headers-and-files": {
+      "251168218af241ea": 55,
       "5731a7f5a076503b": 47,
-      "8df4a1e3a3a722bd": 38
+      "8df4a1e3a3a722bd": 38,
+      "9e461d36dcfe3e7a": 55
     },
     "features/hooks": {
       "1dd9fb8e0b5ffff4": 34,
       "491805ce0cd810f6": 47,
+      "978cf66663a464d5": 55,
       "b2d02985236bc3a6": 38,
+      "becde36d24af1587": 55,
       "d42fe1b98c282628": 32,
       "e821d8e97f5c70a5": 36
     },
     "features/languages": {
       "127337f5bf662a3f": 38,
-      "b70ecfac31758d48": 47
+      "51a80b325becae68": 55,
+      "b70ecfac31758d48": 47,
+      "e00a78d478512c09": 55
     },
     "features/mcp-analytics": {
+      "20da7d5ec5b422ad": 55,
+      "3384391e1332f6df": 55,
       "f0b50552bc318b5d": 42,
       "f5bc28b40d61e6e0": 47
     },
     "features/media": {
+      "92e315405a58286d": 55,
+      "d7d4ca33aee791c2": 55,
       "fb8f6db0da26818d": 47,
       "fe3a31268523dbdf": 38
     },
     "features/newsletter": {
       "2b6dc9be80bf4a10": 38,
-      "b0f2e227441540ae": 31
+      "4c3fb697f9161a2b": 55,
+      "b0f2e227441540ae": 31,
+      "b237ab040987fc6e": 55
     },
     "features/organisation-settings": {
+      "256a7c85e480edc9": 55,
       "25fab54ec88d2d09": 38,
+      "772e0ab1f539a7de": 55,
       "efe43d5f38275d6d": 47
     },
     "features/organisations": {
       "138b3d341d80bc80": 23,
       "1e0c46364d9a0efc": 19,
+      "69dacc39311e6e53": 55,
+      "6df7d6b445e1a14c": 55,
       "b0349f29f00e8e1e": 47,
       "d2894ad94f8d0622": 38,
       "d4bb02906bceb841": 2,
       "fff95c45c676eca9": 1
     },
     "features/overlays": {
+      "38b154bc3f38ca22": 55,
+      "b280c947262404ab": 55,
       "cd3bb275652e7198": 38,
       "d4e504dd0222e46c": 47
     },
     "features/page-editor": {
       "0b644f4b4db307c0": 2,
+      "1c1681ef43bc0f27": 55,
       "2e03b91ef9b1a7e2": 1,
       "2ebb751e517c152d": 38,
       "59806bc1e3066bea": 19,
       "876fe3a98768367a": 47,
+      "9c7237547545b1c0": 55,
       "d20ef4ed2e261ca7": 23
     },
     "features/page-history": {
+      "1a5a80ae10ab1baf": 55,
       "515fc5756fa026b9": 47,
-      "a611304f71e52222": 38
+      "a611304f71e52222": 38,
+      "d57f56e1a2a0a0ac": 55
     },
     "features/paywalls": {
       "0e0ccbc8ca6f5709": 47,
-      "464079de5d095428": 38
+      "464079de5d095428": 38,
+      "78a6932deea2d222": 55,
+      "8a0aff13b8ca41e4": 55
     },
     "features/personalisation": {
       "5bfc41362fb9152f": 38,
-      "a497fb571c3e4b26": 47
+      "a497fb571c3e4b26": 47,
+      "d1e8aa979efb034e": 55,
+      "e587b3f6e696fc3e": 55
     },
     "features/preview-and-schedule": {
+      "280d16f98eb5db5a": 55,
+      "2e945b7545995fd6": 55,
       "48d66cb214fdaad5": 38,
       "a9d55c0a882dfb48": 47
     },
     "features/product-feeds": {
       "1a570469b4fec856": 47,
       "37dd4009cda979ba": 38,
+      "42bd3dc5a4134d36": 55,
       "694757a4f06b4218": 37,
+      "8ae0679cb669004f": 55,
       "c7c7ea9ee8f8a41b": 33
     },
     "features/redirects": {
       "0f9ab6b29b367baa": 47,
-      "415045a2aeb58047": 38
+      "415045a2aeb58047": 38,
+      "7ce9b818cd9f6143": 55,
+      "a2ddc113e0958e66": 55
     },
     "features/rich-text": {
+      "2dcfb1c605a8639b": 55,
+      "55b9fd3e804f3925": 55,
       "6dea8bfcc8ae814e": 38,
       "bc6cb17e42feb418": 47
     },
     "features/seo": {
+      "15871017c166a4a1": 55,
+      "948758090435d3ae": 55,
       "d99c40b06543dbff": 38
     },
     "features/site-search": {
-      "252705bd6cd2c242": 38
+      "252705bd6cd2c242": 38,
+      "b248cb3338a87045": 55,
+      "bad5873a821195c4": 55
     },
     "features/site-status": {
       "2edea1268679675c": 38,
-      "b63d988fd5c4b0b3": 47
+      "b63d988fd5c4b0b3": 47,
+      "d6ec16e4e9e6f417": 55,
+      "e84ced148486f182": 55
     },
     "features/sso": {
-      "739bf8f4303baf85": 38
+      "01a9c50492827bd6": 55,
+      "739bf8f4303baf85": 38,
+      "e98e3705cba99f43": 55
     },
     "features/store": {
+      "42d20cbab7a5803b": 55,
       "6f8de131f2a4972b": 38,
+      "87aadd3b06b7e60e": 55,
       "d32e053c29ff2a7c": 47
     },
     "features/webhooks": {
       "36bcd90cd9828685": 47,
-      "677522375a564e81": 38
+      "45ceda32b751f393": 55,
+      "677522375a564e81": 38,
+      "8ee701411131e706": 55
     },
     "get-started": {
       "ff057bfb44684b8f": 47
     },
     "guides": {
       "0407caa229dd7e1d": 2,
+      "0783d5fb1bfa8f6c": 55,
       "0ce8869385c4e8c5": 1,
       "1784556e253dc70f": 19,
       "58924a84f45214ad": 9,
+      "641290ed9e1eed3a": 55,
       "71e12fcb4e58a41d": 11,
-      "838be3aaad00efee": 29
+      "838be3aaad00efee": 29,
+      "a29e2a7dab3a57cc": 55,
+      "c582bdc7752baba5": 55
     },
     "guides/add-a-page-block": {
       "1287c47812681ac2": 23,
       "21abf8e06643aa69": 19,
       "22b037da78162a95": 2,
+      "41aef204d0635ed1": 55,
+      "52e508f73d067643": 55,
       "5a232e83dcbaf382": 1
     },
     "guides/add-a-plan": {
       "1754f0f26488e47d": 19,
+      "1dcafdd0e046af6c": 55,
       "404fbfc690c3f69f": 2,
       "8e5ee0518eb7d4ad": 23,
       "9601ddc77c96998e": 16,
-      "c31d3bce5ef313d6": 1
+      "c31d3bce5ef313d6": 1,
+      "d4016eee45c5879b": 55
     },
     "guides/deploy-to-railway": {
+      "5086b0fde8aa10ff": 55,
       "60f5e59c66d74e04": 53,
       "98ef374f9592bdd9": 19,
       "bea338e9579b6a42": 1,
+      "bfd0b8b2d9d9e618": 55,
       "eaf5954ab13a8b3a": 2,
       "f45f4859fc9d221d": 22,
       "ffc00dc3e3e523e4": 23
     },
     "guides/get-found": {
       "3421df1b6a242099": 19,
+      "6ef00d22759b63fc": 55,
       "8e5754bb9c707f6c": 23,
+      "b8d7adf6412405f8": 55,
       "df422f594eefbea7": 29,
       "e6f6e5e8633e5f74": 11
     },
@@ -1114,8 +1620,10 @@
     "guides/write-an-article": {
       "3e23c99b19b78af3": 19,
       "96ecddf9ab59177e": 23,
+      "9abf6dc6677aaf56": 55,
       "e71d8e178e4d1136": 29,
-      "efa079863bc3a1b7": 11
+      "efa079863bc3a1b7": 11,
+      "f868e6b9bbe0fb1a": 55
     },
     "home": {
       "02d626290cc09bf1": 28,
@@ -1164,30 +1672,40 @@
       "fba5e2fa614e138d": 19
     },
     "integrations": {
+      "2ccc5217de31282c": 55,
       "39c733aede960882": 13,
       "40810fca86704405": 23,
+      "a00dfaa10fb1a788": 55,
       "fe156fb732f627f0": 19
     },
     "integrations/mcp-clients": {
+      "060fd7ab7c14116f": 55,
       "093f4b6a75588b46": 19,
       "0b98db37a8cd6ede": 13,
-      "aed46681b514dc70": 23
+      "aed46681b514dc70": 23,
+      "cf682a2e0ae1fbb3": 55
     },
     "integrations/railway": {
       "46b82da47982c0d7": 19,
       "6db8159511d18abb": 22,
+      "961a86adcc5d9e51": 55,
       "ad481aecd5ebd2fa": 13,
       "c0bccca093241288": 53,
+      "d109b3681d1251ed": 55,
       "da29c5f610a64cd3": 23
     },
     "integrations/slack": {
       "0351f3977cecd5d0": 17,
+      "07ab5538c6bdffe8": 55,
       "0b16228ee8ff40b3": 13,
       "1eb77cff9040c043": 23,
+      "42066faa9192fb16": 55,
       "73f6058cd650902d": 19,
       "a7290b3e7212d115": 52
     },
     "integrations/stripe": {
+      "19eea489fb44cb6e": 55,
+      "5d37de62716a8f23": 55,
       "64dd32f7d9f02d00": 23,
       "766ca417c854bc40": 19,
       "fad37d03f33887ec": 13
@@ -1235,10 +1753,14 @@
       "d04305bc71aa3520": 47
     },
     "partners": {
+      "1e615d4ba4e809b7": 55,
       "20b933f17d4b2145": 23,
       "2867f64ca4a94659": 16,
       "3030a4d3025730af": 15,
+      "3eb47a1a07120087": 55,
+      "488c851936403531": 55,
       "51cd1f9ed82b82fc": 19,
+      "6cf45ce20b9efa79": 55,
       "cb0ff4a58228c39a": 3
     },
     "pricing": {
@@ -1255,13 +1777,17 @@
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,
       "7ea4cc8fb7a1e111": 49,
+      "881e8efa9ca64fcd": 55,
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
+      "c9f41314d48d9fa5": 55,
+      "cb7d379b211c9643": 55,
       "d2515cbbeeef3b97": 51,
       "d8f40c5a62338c7e": 19,
       "f23bdd69cddcaec4": 42,
-      "f55d15ae4741644a": 38
+      "f55d15ae4741644a": 38,
+      "f650bf66109b1719": 55
     },
     "site-footer": {
       "093da748d54e9049": 13,
@@ -1299,6 +1825,8 @@
       "380595904ad386de": 24
     },
     "status": {
+      "8103594ac499ad51": 55,
+      "dfb2e25f7d8cc0da": 55,
       "e90aca873083ecd3": 50
     },
     "store/category": {
@@ -1308,38 +1836,54 @@
       "b96292d0a91273ae": 26
     },
     "ui-kit": {
-      "58ee27d46180af00": 43
+      "04407bb65bf55f80": 55,
+      "408dded298a8b383": 55,
+      "58ee27d46180af00": 43,
+      "e147b8ad7c2255bd": 55,
+      "feb940e301b8ad9d": 55
     },
     "use-cases": {
       "0a36b390ed4c873a": 23,
       "4ceccd2dbf202395": 19,
-      "a6ad17900f30dec1": 13
+      "a6ad17900f30dec1": 13,
+      "c94039617dbadb8b": 55,
+      "f49780c0b4201676": 55
     },
     "use-cases/affiliate-launch": {
       "1a9bc6a4f0d2e631": 19,
       "4afa7643b38dae87": 23,
-      "951adac0e272845a": 13
+      "951adac0e272845a": 13,
+      "9f80e30840f4ee99": 55,
+      "c0f5c922730e5b5d": 55
     },
     "use-cases/agent-run-growth": {
       "19f8ad4bf8937cda": 23,
+      "7c99efbcd97d59a5": 55,
+      "a6e7809e3cd00be8": 55,
       "c3249fada667f9a2": 19,
       "c8b017ef6ba45c86": 13
     },
     "use-cases/pricing-page-tests": {
       "0cd9872ead33b9b4": 13,
       "43836fbc2b59964a": 23,
-      "8afe710489625165": 19
+      "8afe710489625165": 19,
+      "8e35c29faf7d86a0": 55,
+      "c43bdaf6489c9be1": 55
     },
     "use-cases/self-serve-onboarding": {
       "0563b8558cfeaf17": 23,
       "15cf64122d8e8620": 13,
       "21a10c7d377f356b": 16,
       "38d2d5bf7a9fbbc9": 53,
-      "81fcffc7cd3da77a": 19
+      "81fcffc7cd3da77a": 19,
+      "8a3fe1e23752e8d8": 55,
+      "e4a00a8a2d13e598": 55
     }
   },
   "components": {
     "sample_component_feature_card": ["51acbc909b67e85f"],
+    "sample_component_lets_talk": ["118c68f64d77a58e"],
+    "sample_component_page_hero": ["7e1e0a8d192ea209"],
     "sample_component_stat_card": ["d8230817d17f36d0"]
   },
   "sections": {

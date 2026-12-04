@@ -9,16 +9,16 @@ import {
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// The site template's sample components (PRD 78, part A2), as the
-// read-only demo account meets them: the about page is made of their
-// instances, Insert → Components shows them with live thumbnails, and Edit
-// component opens one on its own canvas. The API is stubbed with the
-// template's own page and components, as a site the site patch brought up
-// to the template has them; nothing is written.
+// The site template's sample components (PRD 78, parts A2 and B3), as the
+// read-only demo account meets them: the about page's cards, hero and
+// Let's talk section are their instances, Insert → Components shows them
+// with live thumbnails, and Edit component opens one on its own canvas. The
+// API is stubbed with the template's own page and components, as a site
+// the site patch brought up to the template has them; nothing is written.
 const now = "2026-12-03T10:00:00.000Z";
 const about = siteTemplate.find((page) => page.slug === "about");
 if (!about) throw new Error("The template has no about page");
-const content: PageContent = templateContent(about);
+const content: PageContent = templateContent(about, { sampleSections: true });
 const draft = {
   id: "page_about",
   slug: "about",
@@ -175,9 +175,11 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   const { writes } = await stubViewer(page);
   await page.goto(`/admin/pages/${draft.id}/edit`);
   const canvas = page.locator(".page-editor-frame");
-  // The about page's cards, drawn from the components.
+  // The about page's cards, hero and Let's talk, drawn from the components.
   await expect(canvas.getByText("Typed end to end")).toBeVisible();
   await expect(canvas.getByText("Pages without a deploy")).toBeVisible();
+  await expect(canvas.getByText("Behind The Starter")).toBeVisible();
+  await expect(canvas.getByText("Ready to build your product")).toBeVisible();
 
   // Insert → Components: both, each with its main drawn as a thumbnail.
   await page.getByRole("tab", { name: "Insert" }).click();
@@ -190,6 +192,10 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await expect(feature).toContainText("2 variants · On 1 page");
   await expect(stat.getByText("Commission an affiliate earns")).toBeVisible();
   await expect(stat).toContainText("5 variants · On 1 page");
+  for (const name of ["Let's talk", "Page hero"])
+    await expect(
+      page.getByRole("button", { name: `Add ${name}` }),
+    ).toContainText("2 variants · On 1 page");
   await feature.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath("sample-components-insert.png"),
@@ -214,6 +220,14 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(variants).toBeHidden();
   await expect(canvas.getByText("Typed end to end")).toBeVisible();
+
+  // The hero is an instance too, and its two-line title shows with its
+  // line break, in a box a blur can't flatten.
+  await canvas.getByText("Behind The Starter").click();
+  await expect(panel.getByText("Page hero")).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue(
+    "The Story\nBehind The Starter",
+  );
 
   // Looking around wrote nothing.
   expect(writes).toEqual([]);

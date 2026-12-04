@@ -386,9 +386,9 @@ test("admins manage users and pages; everyone else is refused", {
         ),
       );
     assert.equal(install?.details.templatePoint, templatePoint);
-    // With the sample components the about page's cards are made of (PRD
-    // 78, part A2), published as the template has them; live, the about
-    // page draws its cards from them. This database is shared and keeps
+    // With the sample components the template's pages are made of (PRD
+    // 78, parts A2 and B3), published as the template has them; live, the
+    // about page draws its cards, hero and Let's talk from them. This database is shared and keeps
     // its audit log, so whether this install or an earlier one added them
     // varies: tests/integration/sample-components.test.ts installs on a new
     // database and checks the adding.
@@ -415,19 +415,25 @@ test("admins manage users and pages; everyone else is refused", {
           ),
         ),
       ]),
-      [
-        [sampleComponentIds.featureCard, null, true],
-        [sampleComponentIds.statCard, null, true],
-      ],
+      Object.values(sampleComponentIds)
+        .sort()
+        .map((id) => [id, null, true]),
     );
     const shown = await ok(await call("GET", "/api/pages?path=/about"));
     const nodes = Object.values(shown.page.content as PageContent);
     assert.ok(
       !nodes.some((node) => node.type.resolvedName === componentInstanceBlock),
     );
-    for (const words of ["Checked on the server", "Pages without a deploy"])
+    for (const words of [
+      "Checked on the server",
+      "Pages without a deploy",
+      "The Story\nBehind The Starter",
+      "Ready to build your product\non the starter?",
+    ])
       assert.equal(
-        nodes.filter((node) => node.props.text === words).length,
+        nodes.filter(
+          (node) => node.props.text === words || node.props.title === words,
+        ).length,
         1,
         words,
       );

@@ -28,7 +28,10 @@ import {
 /** The template's pages as rows, each checked like a save. */
 export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
   return siteTemplate.map((page) => {
-    const content = withSampleComponents(templateContent(page), ready);
+    const content = withSampleComponents(
+      templateContent(page, { sampleSections: true }),
+      ready,
+    );
     const check = pageContentSchema.safeParse(content);
     if (!check.success)
       throw new Error(

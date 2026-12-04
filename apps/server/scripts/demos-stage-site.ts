@@ -8,8 +8,10 @@
  * same whenever they're recorded.
  */
 import {
+  componentInstanceBlock,
   pageContentSchema,
   pageVersionDiff,
+  sampleComponentIds,
   versionChanges,
 } from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
@@ -69,6 +71,22 @@ function hero(content: Content) {
   return { title, intro };
 }
 
+/**
+ * Where to pin a comment on the page's heading: its h1, or the plain hero
+ * holding it, which the template writes as an instance of the sample Page
+ * hero (PRD 78, part B3), at the title's right end.
+ */
+function heading(content: Content) {
+  const nodes = Object.entries(nodesOf(content));
+  const instance = nodes.find(
+    ([, node]) =>
+      node.type?.resolvedName === componentInstanceBlock &&
+      node.props?.component === sampleComponentIds.pageHero,
+  )?.[0];
+  if (instance) return { nodeId: instance, x: 0.78, y: 0.42 };
+  return { nodeId: hero(content).title, x: 0.94, y: 0.3 };
+}
+
 function withText(content: Content, id: string, text: string): Content {
   const next = copy(content);
   const node = nodesOf(next)[id];
@@ -106,15 +124,12 @@ export async function stageSite(db: Database, adminId: string) {
 
   // Her comment on the pricing page's heading, from this morning.
   const pricing = await page(db, "pricing");
-  const pricingHero = hero(pricing.content);
   const thread = crypto.randomUUID();
   const asked = ago(3 * 60 * 60 * 1000);
   await db.insert(schema.pageCommentThreads).values({
     id: thread,
     pageId: pricing.id,
-    nodeId: pricingHero.title,
-    x: 0.94,
-    y: 0.3,
+    ...heading(pricing.content),
     pageX: 1060,
     pageY: 330,
     breakpoint: "desktop",

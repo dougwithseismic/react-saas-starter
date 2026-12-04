@@ -21,7 +21,7 @@ Some layers can't be in a component: the header and footer, a split test, member
 
 ## Use it on a page
 
-Open **Insert**. Your components are under **Components**, each with a live thumbnail and the number of pages it's on. A new site starts with two, the **Feature card** and the **Stat card**, which the about page's cards are made of. A site update keeps them up to date, but leaves one alone if you've changed it, or if you use it on your own pages and the update would drop something your copies set. Drag one onto the canvas, or click it to add it inside the selected layer, as with any block. Search appears once you have seven or more.
+Open **Insert**. Your components are under **Components**, each with a live thumbnail and the number of pages it's on. A new site starts with four: the **Feature card** and the **Stat card**, which the about page's cards are made of, and **Let's talk** and **Page hero**, the closing section and the plain hero most pages share. Change Let's talk once and every page that ends with it changes. A site update keeps them up to date, but leaves one alone if you've changed it, or if you use it on your own pages and the update would drop something your copies set. Drag one onto the canvas, or click it to add it inside the selected layer, as with any block. Search appears once you have seven or more.
 
 Select an instance to see, in the panel on the right:
 

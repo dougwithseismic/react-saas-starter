@@ -1,4 +1,5 @@
 import { buildContent, type TemplatePage } from "./build.js";
+import { withSampleSections } from "./components.js";
 import { withFeatureClips } from "./features.js";
 import { globalParts } from "./global.js";
 import { homePage } from "./home.js";
@@ -23,6 +24,7 @@ export {
   templateComponents,
   withEachSampleSet,
   withSampleComponents,
+  withSampleSections,
 } from "./components.js";
 export {
   type SampleCourse,
@@ -101,8 +103,21 @@ export const siteTemplate: TemplatePage[] = withFeatureClips([
   homePage,
   ...innerPages,
 ]);
-export function templateContent(page: TemplatePage) {
-  return page.content
-    ? structuredClone(page.content)
-    : buildContent(page.sections, { nav: page.nav });
+/**
+ * A template page's node tree. With `sampleSections`, as the site patch,
+ * Install site template and site:reset write it: its stock Let's talk
+ * section and plain hero as instances of the sample components
+ * (withSampleSections, PRD 78 part B3). Without, those stay plain sections,
+ * for a preview or test that draws the page with no components to read
+ * (the about page's cards are instances either way, part A2).
+ */
+export function templateContent(
+  page: TemplatePage,
+  { sampleSections = false }: { sampleSections?: boolean } = {},
+) {
+  if (page.content) return structuredClone(page.content);
+  const sections = sampleSections
+    ? withSampleSections(page.sections)
+    : page.sections;
+  return buildContent(sections, { nav: page.nav });
 }

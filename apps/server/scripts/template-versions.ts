@@ -24,9 +24,11 @@
  * patched, or read from its pages' fingerprints) and adds a missing page
  * only if it came in after that.
  *
- * A page that holds instances of the template's sample components (PRD 78,
- * part A2) has a fingerprint for each set of them a site could have (the
- * rest drawn as plain layers, withEachSampleSet), all at the same point.
+ * Each page is fingerprinted as the patch writes it (templateContent with
+ * `sampleSections`). A page that holds instances of the template's sample
+ * components (PRD 78, parts A2 and B3) has a fingerprint for each set of
+ * them a site could have (the rest drawn as plain layers,
+ * withEachSampleSet), all at the same point.
  * And `components` lists the fingerprints of every version of each sample
  * component (its tree, props and variants, and its published copy), so the
  * patch knows an older template's copy from one a person changed.
@@ -61,7 +63,11 @@ import {
 
 type TemplateModule = {
   siteTemplate?: { slug: string; title: string; description: string }[];
-  templateContent?: (page: unknown) => unknown;
+  /** `sampleSections` from PRD 78 part B3 on; earlier ones ignore it. */
+  templateContent?: (
+    page: unknown,
+    options?: { sampleSections?: boolean },
+  ) => unknown;
   withEachSampleSet?: (content: unknown) => unknown[];
   templateComponents?: { id: string; data: unknown }[];
   publishedCopy?: (data: unknown) => unknown;
@@ -137,7 +143,7 @@ const stateOf = (mod: TemplateModule): State | null => {
   }
   return new Map(
     mod.siteTemplate.map((page) => {
-      const content = mod.templateContent?.(page);
+      const content = mod.templateContent?.(page, { sampleSections: true });
       const sets = mod.withEachSampleSet?.(content) ?? [content];
       for (const each of sets) noteSections(each);
       return [

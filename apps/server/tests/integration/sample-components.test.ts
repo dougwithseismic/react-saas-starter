@@ -66,6 +66,8 @@ const stat = templateComponents.find(
 );
 if (!feature || !stat) throw new Error("The template has no sample components");
 const sampleIds = [feature.id, stat.id];
+/** Every sample's id, in the order the audit log's entries for them sort. */
+const allSampleIds = templateComponents.map((component) => component.id).sort();
 const templateData = new Map(
   templateComponents.map((component) => [component.id, component.data]),
 );
@@ -94,6 +96,17 @@ const texts = (content: PageContent) =>
 const templateTexts = texts(
   expandInstances(aboutTemplate.content, templateData, { drafts: false }),
 );
+/** Pricing, which ends with the stock Let's talk under a plain hero (part B3). */
+const pricingTemplate = templateRows().find((page) => page.slug === "pricing");
+if (!pricingTemplate) throw new Error("The template has no pricing page");
+const pricingTexts = texts(
+  expandInstances(pricingTemplate.content, templateData, { drafts: false }),
+);
+/** A tree's Let's talk and Page hero instances. */
+const sections = (content: PageContent) => [
+  countInstances(content, sampleComponentIds.letsTalk),
+  countInstances(content, sampleComponentIds.pageHero),
+];
 const environment = (url: string) => ({
   DATABASE_URL: url,
   BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -229,7 +242,7 @@ function site(url: string) {
         ),
       )
       .orderBy(schema.auditLog.createdAt, schema.auditLog.targetId);
-  const about = async () => {
+  const about = async (slug = "about") => {
     const [row] = await db
       .select({
         id: schema.pages.id,
@@ -237,7 +250,7 @@ function site(url: string) {
         published: schema.pages.published,
       })
       .from(schema.pages)
-      .where(eq(schema.pages.slug, "about"));
+      .where(eq(schema.pages.slug, slug));
     assert.ok(row?.published);
     return {
       id: row.id,
@@ -245,10 +258,10 @@ function site(url: string) {
       published: row.published.content as PageContent,
     };
   };
-  /** About's live copy as visitors see it, through the public route. */
-  const shown = async () => {
+  /** A page's live copy (about's) as visitors see it, through the public route. */
+  const shown = async (path = "/about") => {
     const { page } = await ok<{ page: { content: PageContent } }>(
-      await call("GET", "/api/pages?path=/about"),
+      await call("GET", `/api/pages?path=${path}`),
     );
     assert.ok(
       !Object.values(page.content).some(
@@ -345,7 +358,7 @@ test("the site patch adds the sample components once, keeps a person's work what
     const dry = await s.patch({ apply: false });
     assert.equal(
       dry.components,
-      "Components: Adds the sample Feature card and Stat card, published, which the about page's cards are made of. Insert → Components in the page editor shows them.",
+      "Components: Adds the sample Feature card, Stat card, Let's talk and Page hero, published, which the template's pages use. Insert → Components in the page editor shows them.",
     );
     assert.equal(aboutKind(dry.actions), "add");
     assert.deepEqual(await s.samples(), []);
@@ -381,10 +394,7 @@ test("the site patch adds the sample components once, keeps a person's work what
     const created = await s.entries(sitePatchActor.actorId);
     assert.deepEqual(
       created.map((entry) => [entry.action, entry.targetId]),
-      [
-        ["component.created", feature.id],
-        ["component.created", stat.id],
-      ],
+      allSampleIds.map((id) => ["component.created", id]),
     );
     assert.deepEqual(created[0]?.details, {
       sitePatch: true,
@@ -393,8 +403,13 @@ test("the site patch adds the sample components once, keeps a person's work what
     });
     const page = await s.about();
     assert.deepEqual(instances(page.published), [8, 4]);
+    assert.deepEqual(sections(page.published), [1, 1]);
     assert.ok(sameTree(page.content, page.published));
     assert.deepEqual(texts(await s.shown()), templateTexts);
+    // Every page's stock Let's talk and plain hero are instances (part B3),
+    // drawn whole for visitors.
+    assert.deepEqual(sections((await s.about("pricing")).published), [1, 1]);
+    assert.deepEqual(texts(await s.shown("/pricing")), pricingTexts);
 
     // Again: nothing to do, and nothing written.
     const again = await s.patch();
@@ -403,7 +418,10 @@ test("the site patch adds the sample components once, keeps a person's work what
       "Components: the sample components are up to date.",
     );
     assert.equal(aboutKind(again.actions), "current");
-    assert.equal((await s.entries(sitePatchActor.actorId)).length, 2);
+    assert.equal(
+      (await s.entries(sitePatchActor.actorId)).length,
+      templateComponents.length,
+    );
     assert.deepEqual(
       (await s.samples()).map((row) => row.updatedAt.getTime()),
       added.map((row) => row.updatedAt.getTime()),
@@ -429,7 +447,7 @@ test("the site patch adds the sample components once, keeps a person's work what
     const drafts = await s.patch();
     assert.equal(
       drafts.components,
-      "Components: Left Feature card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it); left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
+      "Components: Left Feature card and Stat card alone, because they have unpublished changes (their live copies are still the template's, so pages keep using them).",
     );
     const [keptFeature, keptStat] = await s.samples();
     assert.ok(sameTree(keptFeature?.draft, theirs));
@@ -456,7 +474,7 @@ test("the site patch adds the sample components once, keeps a person's work what
     const changed = await s.patch();
     assert.equal(
       changed.components,
-      "Components: Left Feature card alone, because an admin changed it, so the template's pages draw its cards as plain layers instead; left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
+      "Components: Left Feature card alone, because an admin changed it, so the template's pages draw it as plain layers instead; left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
     );
     assert.equal(aboutKind(changed.actions), "current");
 
@@ -473,10 +491,33 @@ test("the site patch adds the sample components once, keeps a person's work what
     const deleted = await s.patch();
     assert.equal(
       deleted.components,
-      "Components: Left Feature card alone, because an admin changed it, so the template's pages draw its cards as plain layers instead; left Stat card alone, because an admin deleted it.",
+      "Components: Left Feature card alone, because an admin changed it, so the template's pages draw it as plain layers instead; left Stat card alone, because an admin deleted it.",
     );
     assert.equal(aboutKind(deleted.actions), "current");
     assert.ok((await s.samples())[1]?.deletedAt);
+
+    // Deleting Let's talk turns its instances on every page into the layers
+    // they drew, in one go, and pricing still draws the same.
+    const started = Date.now();
+    assert.equal(
+      (
+        await s.call(
+          "DELETE",
+          `/api/admin/components/${sampleComponentIds.letsTalk}`,
+          admin.cookie,
+        )
+      ).status,
+      200,
+    );
+    const took = Date.now() - started;
+    assert.ok(took < 10_000, `deleting Let's talk took ${took} ms`);
+    assert.deepEqual(sections((await s.about("pricing")).published), [0, 1]);
+    assert.deepEqual(texts(await s.shown("/pricing")), pricingTexts);
+    const talkGone = await s.patch();
+    assert.match(
+      talkGone.components ?? "",
+      /left Stat card and Let's talk alone, because an admin deleted them\.$/,
+    );
 
     // Purged a week later, once no page version holds it either (as when
     // they've been pruned), its row gone: still not added again, by the
@@ -496,19 +537,23 @@ test("the site patch adds the sample components once, keeps a person's work what
       [stat.id],
     );
     const afterPurge = await s.patch();
-    assert.equal(afterPurge.components, deleted.components);
+    assert.equal(afterPurge.components, talkGone.components);
     assert.equal(aboutKind(afterPurge.actions), "current");
     await s.ok(await s.call("POST", "/api/admin/pages/template", admin.cookie));
     assert.deepEqual(
       (await s.samples()).map((row) => row.id),
       [feature.id],
     );
-    assert.equal((await s.entries(sitePatchActor.actorId)).length, 2);
+    assert.equal(
+      (await s.entries(sitePatchActor.actorId)).length,
+      templateComponents.length,
+    );
 
-    // The next release changes about: it's replaced, and as neither sample
+    // The next release changes about: it's replaced, and as neither card
     // is the template's any more, its cards are plain layers drawing the
     // template's words, not the admin's Feature card (which would show its
-    // default title on all 8).
+    // default title on all 8). So is its Let's talk; its hero is still an
+    // instance.
     const newer = await s.patch({ apply: true, template: newerTemplate });
     assert.equal(aboutKind(newer.actions), "replace");
     const rebuilt = await s.about();
@@ -519,7 +564,7 @@ test("the site patch adds the sample components once, keeps a person's work what
         withSampleComponents(
           newerTemplate.find((each) => each.slug === "about")
             ?.content as PageContent,
-          new Set(),
+          new Set([sampleComponentIds.pageHero]),
         ),
       ),
     );
@@ -563,7 +608,7 @@ test("Install site template adds the sample components as the admin, a viewer ca
         entry.targetId,
         entry.details,
       ]),
-      [feature.id, stat.id].map((id) => [
+      allSampleIds.map((id) => [
         "component.created",
         id,
         { templateInstall: true, templatePoint, sample: true },
@@ -573,10 +618,10 @@ test("Install site template adds the sample components as the admin, a viewer ca
       .select({ details: schema.auditLog.details })
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, "page.template_installed"));
-    assert.deepEqual(install?.details.components, [
-      "Feature card",
-      "Stat card",
-    ]);
+    assert.deepEqual(
+      install?.details.components,
+      templateComponents.map((component) => component.name),
+    );
     const page = await s.about();
     assert.deepEqual(instances(page.published), [8, 4]);
     assert.deepEqual(texts(await s.shown()), templateTexts);
@@ -775,7 +820,7 @@ test("a site with no room gets about as plain layers, then the samples once ther
     const full = await s.patch();
     assert.equal(
       full.components,
-      "Components: Left Feature card out, because the site has 200 components, the most it can, so the template's pages draw its cards as plain layers; left Stat card out, because the site has 200 components, the most it can, so the template's pages draw its cards as plain layers.",
+      "Components: Left Feature card, Stat card, Let's talk and Page hero out, because the site has 200 components, the most it can, so the template's pages draw them as plain layers.",
     );
     assert.deepEqual(await s.samples(), []);
     assert.deepEqual(instances((await s.about()).published), [0, 0]);
@@ -828,7 +873,7 @@ test("a name an admin takes while the patch runs leaves that sample out, not the
     const patched = await running;
     assert.equal(
       patched.components,
-      "Components: Added the sample Stat card, published, which the about page's cards are made of; left Feature card out, because a component took its name while the patch ran, so the template's pages draw its cards as plain layers. Insert → Components in the page editor shows them.",
+      "Components: Added the sample Stat card, Let's talk and Page hero, published, which the template's pages use; left Feature card out, because a component took its name while the patch ran, so the template's pages draw it as plain layers. Insert → Components in the page editor shows them.",
     );
     assert.deepEqual(
       (await s.samples()).map((row) => row.id),
@@ -878,7 +923,7 @@ test("--skip sample-components leaves them out, and about's cards are plain laye
     // Without it, the next run adds them.
     assert.match(
       await script("src/site-patch.ts", url),
-      /\nComponents: Adds the sample Feature card and Stat card, published/,
+      /\nComponents: Adds the sample Feature card, Stat card, Let's talk and Page hero, published/,
     );
   } finally {
     await s.pool.end();
@@ -893,7 +938,7 @@ test("site:reset and demos:stage add the sample components and build about from 
     const first = await script("scripts/site-reset.ts", url);
     assert.match(
       first,
-      /\nComponents: Added the sample Feature card and Stat card/,
+      /\nComponents: Added the sample Feature card, Stat card, Let's talk and Page hero/,
     );
     assert.equal((await s.samples()).length, 2);
     let page = await s.about();
@@ -1006,7 +1051,7 @@ test("a server that read the components before the patch still draws the new abo
     );
     assert.deepEqual(texts(content), templateTexts);
     const read = await served.live();
-    assert.equal(read.size, 2);
+    assert.equal(read.size, templateComponents.length);
     // A component that doesn't exist is looked for once, not for every
     // visitor: the copies read for it are kept.
     const dangling = new Set(["no_such_component"]);
@@ -1160,7 +1205,7 @@ test("an older template's sample used on the site's own pages is brought up only
       });
     const places = "/services, /services (fr) and the page template Landing";
     const line = (apply: boolean) =>
-      `Components: ${apply ? "Brought" : "Brings"} the sample Stat card up to the template, as it was an older template's copy; Stat card ${apply ? "now shows" : "will show"} the template's copy on ${places} too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (${places}), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw its cards as plain layers instead. Insert → Components in the page editor shows them.`;
+      `Components: ${apply ? "Brought" : "Brings"} the sample Stat card up to the template, as it was an older template's copy; Stat card ${apply ? "now shows" : "will show"} the template's copy on ${places} too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (${places}), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw it as plain layers instead. Insert → Components in the page editor shows them.`;
 
     // About is the template's (up to date), so its cards aren't the site's.
     const dry = await patch(false);

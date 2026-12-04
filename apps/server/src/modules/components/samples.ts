@@ -1,6 +1,7 @@
 /*
- * The site template's sample components (PRD 78, part A2): the Feature card
- * and Stat card the about page's cards are instances of
+ * The site template's sample components (PRD 78, parts A2 and B3): the
+ * Feature card and Stat card the about page's cards are instances of, and
+ * the Let's talk section and Page hero most of its pages hold
  * (packages/contracts/src/site-template/components.ts). The site patch,
  * Install site template, site:reset and the demo stage add them, published,
  * as pages are added: a missing one once, and never one an admin deleted.
@@ -33,7 +34,7 @@
  * instances of the rest (missing, deleted, changed by an admin, or kept
  * for the site's own pages, whose props or variants may not fit the page)
  * drawn as the plain layers they'd make (withSampleComponents), so it
- * shows the template's cards whatever the site's components hold.
+ * draws what the template does whatever the site's components hold.
  *
  * Its rows are locked in the order every write that meets components
  * takes them in (pages, then translations, then site_components by id);
@@ -93,7 +94,7 @@ const recorded =
 export type SampleKept =
   /** An admin deleted it. */
   | "deleted"
-  /** A person changed it, published: pages draw its cards as layers. */
+  /** A person changed it, published: pages draw it as layers. */
   | "changed"
   /** A person has unpublished changes to it; its live copy is the template's. */
   | "draft"
@@ -524,15 +525,25 @@ export async function readySampleComponents(
   );
 }
 
-const reasons: Record<SampleKept, string> = {
-  deleted: "an admin deleted it",
-  changed:
-    "an admin changed it, so the template's pages draw its cards as plain layers instead",
-  draft:
-    "it has unpublished changes (its live copy is still the template's, so pages keep using it)",
-  full: `the site has ${componentLimits.components} components, the most it can, so the template's pages draw its cards as plain layers`,
-  name: "a component took its name while the patch ran, so the template's pages draw its cards as plain layers",
-  used: "it's used on your pages",
+/** "it" or "them". */
+const them = (many: boolean) => (many ? "them" : "it");
+
+/** Why one or more were left alone or out, in the report's words. */
+const reasons: Record<
+  Exclude<SampleKept, "used">,
+  (many: boolean) => string
+> = {
+  deleted: (many) => `an admin deleted ${them(many)}`,
+  changed: (many) =>
+    `an admin changed ${them(many)}, so the template's pages draw ${them(many)} as plain layers instead`,
+  draft: (many) =>
+    many
+      ? "they have unpublished changes (their live copies are still the template's, so pages keep using them)"
+      : "it has unpublished changes (its live copy is still the template's, so pages keep using it)",
+  full: (many) =>
+    `the site has ${componentLimits.components} components, the most it can, so the template's pages draw ${them(many)} as plain layers`,
+  name: (many) =>
+    `${many ? "components took their names" : "a component took its name"} while the patch ran, so the template's pages draw ${them(many)} as plain layers`,
 };
 
 /** Names in a sentence: "a", "a and b", "a, b and c". */
@@ -541,10 +552,24 @@ const list = (names: readonly string[]) =>
     ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
     : (names[0] ?? "");
 
-/** Why one was left alone or out, in the report's words. */
-function because(kept: SampleKeptOne): string {
-  if (kept.reason !== "used") return reasons[kept.reason];
-  return `${reasons.used} (${list(kept.places ?? [])}), and the template's copy drops its ${list(kept.drops ?? [])}, which their instances may set, so the template's pages draw its cards as plain layers instead`;
+/**
+ * The ones left alone or out, in the report's words: those for the same
+ * reason in one clause, and each one used on the site's own pages on its own.
+ */
+function keptClauses(kept: readonly SampleKeptOne[]): string[] {
+  const groups: { first: SampleKeptOne; names: string[] }[] = [];
+  for (const one of kept) {
+    const same =
+      one.reason !== "used" &&
+      groups.find((group) => group.first.reason === one.reason);
+    if (same) same.names.push(one.name);
+    else groups.push({ first: one, names: [one.name] });
+  }
+  return groups.map(({ first, names }) =>
+    first.reason === "used"
+      ? `left ${first.name} alone, because it's used on your pages (${list(first.places ?? [])}), and the template's copy drops its ${list(first.drops ?? [])}, which their instances may set, so the template's pages draw it as plain layers instead`
+      : `left ${list(names)} ${first.reason === "full" || first.reason === "name" ? "out" : "alone"}, because ${reasons[first.reason](names.length > 1)}`,
+  );
 }
 
 /** The site patch's line about the sample components. */
@@ -556,7 +581,7 @@ export function describeSampleComponents(
   const parts: string[] = [];
   if (result.added.length)
     parts.push(
-      `${apply ? "added" : "adds"} the sample ${list(result.added)}, published, which the about page's cards are made of`,
+      `${apply ? "added" : "adds"} the sample ${list(result.added)}, published, which the template's pages use`,
     );
   if (result.updated.length)
     parts.push(
@@ -566,10 +591,7 @@ export function describeSampleComponents(
     parts.push(
       `${used.name} ${apply ? "now shows" : "will show"} the template's copy on ${list(used.places)} too (it keeps every prop, variant and layer they may set)`,
     );
-  for (const kept of result.kept)
-    parts.push(
-      `left ${kept.name} ${kept.reason === "full" || kept.reason === "name" ? "out" : "alone"}, because ${because(kept)}`,
-    );
+  parts.push(...keptClauses(result.kept));
   if (!parts.length) return "Components: the sample components are up to date.";
   const line = parts.join("; ");
   return `Components: ${line[0]?.toUpperCase()}${line.slice(1)}.${result.added.length || result.updated.length ? " Insert → Components in the page editor shows them." : ""}`;

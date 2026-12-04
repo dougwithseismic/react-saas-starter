@@ -13,6 +13,8 @@ import {
   templateGlossary,
   termKey,
   versusPath,
+  withEachSampleSet,
+  withSampleComponents,
 } from "@repo/contracts";
 import {
   and,
@@ -239,8 +241,14 @@ test("the site patch brings pages up to the template without overwriting anyone'
         ),
       );
     const bySlug = new Map(rows.map((row) => [row.slug.split("-")[1], row]));
+    // A sample component's instance counts as the block it draws: whether
+    // the patch writes instances or their layers depends on whether the
+    // shared database's samples are ready (an earlier test deletes one).
     const blocks = (content: unknown) => {
-      const nodes = content as Record<string, Node>;
+      const nodes = withSampleComponents(
+        content as PageContent,
+        new Set(),
+      ) as Record<string, Node>;
       return (nodes.ROOT?.nodes ?? []).map(
         (id) => nodes[id]?.type.resolvedName,
       );
@@ -484,9 +492,13 @@ test("the site patch brings pages up to the template without overwriting anyone'
       template: next,
       known: {
         ...known,
+        // With each set of samples ready, as site:versions records it: the
+        // patch wrote it with the ones the shared database has ready.
         [slug("old")]: [
           ...(known[slug("old")] ?? []),
-          pageFingerprint(page("old")),
+          ...withEachSampleSet(page("old").content as PageContent).map(
+            (content) => pageFingerprint({ ...page("old"), content }),
+          ),
         ],
       },
       at: new Date(after.getTime() + day),

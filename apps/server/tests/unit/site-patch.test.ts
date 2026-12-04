@@ -863,18 +863,18 @@ test("a section offered before isn't offered again, so one the owner removed sta
   );
 });
 
-// The about page holds the sample components' instances (PRD 78, part A2).
-// Written with any set of them as instances (one was missing, or an admin
-// changed one, so the run drew its cards as layers), it's up to date, and
-// every set is on record at this point, so at the next one none reads as
-// edited.
+// The about page holds all four sample components' instances (PRD 78,
+// parts A2 and B3). Written with any set of them as instances (one was
+// missing, or an admin changed one, so the run drew it as layers), it's up
+// to date, and every set is on record at this point, so at the next one
+// none reads as edited.
 test("the about page with any set of the sample components is the template's, and each set is on record", () => {
   const about = row("about");
   const sets = withEachSampleSet(about.content);
-  assert.equal(sets.length, 4);
+  assert.equal(sets.length, 2 ** 4);
   assert.equal(sets[0], about.content);
   const prints = sets.map((content) => pageFingerprint({ ...about, content }));
-  assert.equal(new Set(prints).size, 4);
+  assert.equal(new Set(prints).size, 2 ** 4);
   const points = templateVersions.points as Record<
     string,
     Record<string, number>
@@ -886,8 +886,8 @@ test("the about page with any set of the sample components is the template's, an
   for (const print of prints)
     assert.equal(points.about?.[print], recorded, print);
   // Pages without instances have one set: their own content.
-  assert.deepEqual(withEachSampleSet(row("pricing").content), [
-    row("pricing").content,
+  assert.deepEqual(withEachSampleSet(row("legal/terms").content), [
+    row("legal/terms").content,
   ]);
 
   const alike = prints;
@@ -916,7 +916,7 @@ test("the about page with any set of the sample components is the template's, an
   );
   // Written with no samples (the site had none), then the site gains them:
   // still the template's.
-  const plain = storedFrom({ ...about, content: sets[3] as PageContent });
+  const plain = storedFrom({ ...about, content: sets.at(-1) as PageContent });
   assert.equal(
     plan([plain], {}, [{ ...about, alike }]).get("about")?.kind,
     "current",
