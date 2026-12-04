@@ -524,7 +524,7 @@ See [Site editor](../handbook/23-site-editor.md) ("Let's talk and Page hero").
   deleted or changed); each untouched page is replaced with its instances, and an edited page
   is left alone. Deleting Let's talk with Detach all turns it back into the layers it drew on
   every page at once. The report groups samples left out for the same reason in one clause.
-- **Template point.** Yes: the pages that hold them change (numbered at merge). No migration.
+- **Template point 55.** The pages that hold them change. No migration.
 - **Tests.** Unit: the samples' props and variants, every page's instances only with
   `sampleSections`, every page expanded equal to its plain sections, what stays plain, and the
   grouped report. Integration: four samples added and audited, pricing's instances drawn whole
