@@ -39,6 +39,7 @@ import {
   FolderTree,
   Globe,
   MessageCircleQuestion,
+  Podcast,
   RefreshCw,
   ShoppingBag,
   UserRound,
@@ -254,6 +255,7 @@ const usageIcon = {
   doc: BookOpen,
   product: ShoppingBag,
   category: FolderTree,
+  post: Podcast,
 } satisfies Record<MediaUsage["type"], unknown>;
 
 export function MediaDetails({
@@ -359,6 +361,16 @@ export function MediaDetails({
                   />
                 )}
               </video>
+            ) : data.kind === "audio" && !readOnly ? (
+              // Podcast audio (PRD 122) isn't served at /media: an admin
+              // hears the original.
+              // biome-ignore lint/a11y/useMediaCaption: an episode's audio, with its notes on the post
+              <audio
+                src={`/api/admin/media/${encodeURIComponent(id)}/original`}
+                controls
+                preload="metadata"
+                className="w-full"
+              />
             ) : (
               <AssetThumb
                 asset={data}
@@ -375,20 +387,26 @@ export function MediaDetails({
             )}
           </div>
           <div className="flex flex-wrap gap-1.5 px-2.5 pb-2.5">
-            <Button variant="secondary" onClick={() => copyAddress(data)}>
-              <Copy />
-              Copy address
-            </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Open the file in a new tab"
-            >
-              <a href={data.src} target="_blank" rel="noreferrer">
-                <ExternalLink />
-              </a>
-            </Button>
+            {/* Audio has no public address: episodes' feeds and pages
+                check who may listen (PRD 122). */}
+            {data.kind !== "audio" && (
+              <>
+                <Button variant="secondary" onClick={() => copyAddress(data)}>
+                  <Copy />
+                  Copy address
+                </Button>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Open the file in a new tab"
+                >
+                  <a href={data.src} target="_blank" rel="noreferrer">
+                    <ExternalLink />
+                  </a>
+                </Button>
+              </>
+            )}
             {!readOnly && (
               <Button
                 asChild

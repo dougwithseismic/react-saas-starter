@@ -64,6 +64,14 @@ export default defineConfig(({ mode }) => {
         "/newsletter/rss.xml": {
           target: env.API_URL || "http://localhost:4301",
         },
+        // The podcast's feeds, audio and artwork (PRD 122). Only the
+        // folder, so a post whose address starts "podcast" stays a page.
+        "/newsletter/podcast.xml": {
+          target: env.API_URL || "http://localhost:4301",
+        },
+        "/newsletter/podcast/": {
+          target: env.API_URL || "http://localhost:4301",
+        },
         "/l/": { target: env.API_URL || "http://localhost:4301" },
         // The web app manifest, for installing the site (PRD 102, part D).
         "/manifest.webmanifest": {

@@ -40,6 +40,8 @@ import {
   type PageContent,
   pagePath,
   parseVtt,
+  podcastFeedPath,
+  postPath,
   productPath,
   type SitePage,
   siteParts,
@@ -132,6 +134,7 @@ const kindWords: Record<MediaKind, string> = {
   document: "a document",
   captions: "a captions file",
   font: "a font",
+  audio: "an audio file",
   other: "a file",
 };
 
@@ -616,6 +619,8 @@ export function createMedia(db: Database, options: MediaOptions) {
       storeCategories,
       siteStyles,
       siteComponents,
+      newsletterPosts,
+      newsletterPodcast,
     } = schema;
     const proposalsSince = new Date(
       now().getTime() - agentProposalLimits.days * 24 * 60 * 60 * 1000,
@@ -662,6 +667,8 @@ export function createMedia(db: Database, options: MediaOptions) {
       categoryRows,
       styleRows,
       componentRows,
+      episodeRows,
+      podcastRows,
     ] = await Promise.all([
       db
         .select({
@@ -910,6 +917,22 @@ export function createMedia(db: Database, options: MediaOptions) {
             or(has(siteComponents.draft), has(siteComponents.published)),
           ),
         ),
+      // Podcast episodes (PRD 122): a post's audio, and the show's artwork.
+      db
+        .select({
+          id: newsletterPosts.id,
+          slug: newsletterPosts.slug,
+          title: newsletterPosts.title,
+          audioId: sql<string>`${newsletterPosts.episode}->>'audioId'`,
+        })
+        .from(newsletterPosts)
+        .where(inArray(sql`${newsletterPosts.episode}->>'audioId'`, ids)),
+      db
+        .select({
+          artworkId: sql<string>`${newsletterPodcast.show}->>'artworkId'`,
+        })
+        .from(newsletterPodcast)
+        .where(inArray(sql`${newsletterPodcast.show}->>'artworkId'`, ids)),
     ]);
     for (const row of own)
       add([row.content, row.published, row.shareImage], page(row));
@@ -1052,6 +1075,22 @@ export function createMedia(db: Database, options: MediaOptions) {
           : "/admin/pages",
       });
     }
+    for (const row of episodeRows)
+      addId(row.audioId, {
+        type: "post",
+        id: row.id,
+        title: `${row.title} (episode)`,
+        path: postPath(row.slug),
+        edit: `/admin/newsletter/${encodeURIComponent(row.id)}`,
+      });
+    for (const row of podcastRows)
+      addId(row.artworkId, {
+        type: "site",
+        id: "podcast",
+        title: "Podcast artwork",
+        path: podcastFeedPath,
+        edit: "/admin/newsletter/podcast",
+      });
     for (const doc of docRows)
       for (const id of doc.ids)
         addId(id, {
@@ -1309,6 +1348,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         document: 0,
         captions: 0,
         font: 0,
+        audio: 0,
         other: 0,
         missingAlt: missing?.value ?? 0,
       };
@@ -1713,7 +1753,9 @@ export function createMedia(db: Database, options: MediaOptions) {
     } | null> {
       if (!filePattern.test(file)) return null;
       const row = await find(id);
-      if (!row) return null;
+      // Audio is a podcast's (PRD 122): it's served only by the podcast
+      // routes, which check who may listen.
+      if (!row || row.kind === "audio") return null;
       if (
         row.visibility === "private" &&
         !validSignature(id, file, access.exp, access.sig)

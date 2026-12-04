@@ -371,6 +371,7 @@ export const auditActions = {
   "newsletter.send_paused": "Paused newsletter sending",
   "newsletter.test_sent": "Sent a test of a newsletter post",
   "newsletter.settings_updated": "Changed the newsletter's sending settings",
+  "newsletter.podcast_updated": "Changed the podcast's settings",
   "newsletter.dns_checked": "Checked the newsletter's sending domain",
   "newsletter.sending_resumed": "Resumed newsletter sending",
   "newsletter.suppression_added": "Suppressed an address",

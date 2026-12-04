@@ -61,6 +61,18 @@ export const newsletterPosts = pgTable(
     // Readers comment under it (PRD 101, part B), while comments are on
     // for the site.
     comments: boolean("comments").default(true).notNull(),
+    // Its podcast episode (PRD 122, part A): { audioId, duration, number,
+    // season, type, explicit, paid }, the audio a media library file of
+    // kind audio. Null for a post that isn't one.
+    episode: jsonb("episode").$type<{
+      audioId: string;
+      duration: number;
+      number: number | null;
+      season: number | null;
+      type: string;
+      explicit: boolean;
+      paid: boolean;
+    } | null>(),
     scheduledAt: at("scheduled_at"),
     publishedAt: at("published_at"),
     // An agent wrote it and no person has edited it since.

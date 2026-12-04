@@ -35,3 +35,27 @@ one.
 ## Tasks
 
 - Read PRD 100 (posts, paywall), the media library and the events signed feed.
+
+## Implementation Notes
+
+### Part A built (2026-12-04)
+
+- An episode is `newsletter_posts.episode` (jsonb, `episodeSchema`), not its own table, so the
+  post's save, publish, archive, paywall and email carry it. Migration `0126_podcasts` adds the
+  column, `newsletter_podcast` (the show, one row) and `newsletter_podcast_feeds` (a nonce per
+  member). No new environment variables: private feed addresses are signed with the server's
+  secret, as the events calendar feed's are.
+- Audio is a new media kind (`audio`: MP3, and M4A by its `M4A `/`M4B ` brand; 100 MB), and
+  `/media` refuses it, so every play goes through `/newsletter/podcast/…`, which checks the lock
+  on each request. That is what makes acceptance criterion 2 hold for audio links already in a
+  podcast app, not only for the feed's list.
+- The private feed reads the member's plan on every fetch (`viewers.ofMember`, the paywall's
+  own check), so cancelling drops paid episodes with no job or webhook listener of its own.
+- Criterion 3 is checked in the unit test (well-formed XML, the channel and item tags Apple
+  requires, `true`/`false` explicit, escaping) and by Admin → Podcast's checks (description,
+  1400 px artwork, a category from Apple's list, a free episode). It hasn't been through Apple's
+  own validator, which needs the show live on a public domain.
+- Different from the PRD as written: the email links to the post's player instead of carrying
+  audio; the demo login (read-only) gets no private feed; feeds answer 404 until the newsletter's
+  post page is published. No `/features` page or demo recipe (the PRD asks for neither).
+- Parked: importing episodes from Substack (the user's call, 2026-12-04).

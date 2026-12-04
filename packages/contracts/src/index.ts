@@ -133,6 +133,7 @@ export * from "./pages.js";
 export * from "./paywalls.js";
 export * from "./plan-facts.js";
 export * from "./plan-quiz.js";
+export * from "./podcast.js";
 export * from "./redirects.js";
 export * from "./sample-data.js";
 export * from "./section-tests.js";

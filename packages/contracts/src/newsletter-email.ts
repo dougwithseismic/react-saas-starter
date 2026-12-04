@@ -19,6 +19,7 @@ import {
   paywallBreakLine,
 } from "./newsletter.js";
 import type { PostCover } from "./newsletter-site.js";
+import { episodeLength } from "./podcast.js";
 import { escapeHtml } from "./seo.js";
 
 /** What a copy is: the whole post, or the free part with the break's call to action. */
@@ -34,6 +35,11 @@ export type EmailPost = {
   /** The inbox's preview line; empty uses the subtitle. */
   preheader: string;
   authors: string[];
+  /**
+   * A podcast episode (PRD 122): the email can't play it, so it links to
+   * the post's page, whose player (or paywall) the reader gets.
+   */
+  episode?: { duration: number; paid: boolean } | null;
 };
 
 export type EmailFrame = {
@@ -260,6 +266,10 @@ export function renderNewsletterEmail(
   if (hasPaidPart(post) && !sealed) parts.push(markdownTree(post.paidBody));
 
   const webLink = frame.webUrl ? linkSlot(ctx, frame.webUrl) : null;
+  const listen =
+    post.episode && webLink
+      ? `Listen to the episode (${episodeLength(post.episode.duration)})`
+      : "";
   if (post.cover)
     ctx.images.push({
       src: absolute(frame.origin, post.cover.src),
@@ -298,6 +308,9 @@ export function renderNewsletterEmail(
     byline
       ? `<p style="margin:0 0 24px;font-size:14px;color:#6b6b64">${escapeHtml(byline)}</p>`
       : `<div style="height:16px"></div>`,
+    listen
+      ? `<p style="margin:0 0 24px"><a href="${webLink}" style="display:inline-block;padding:10px 18px;background:#1a1a17;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">&#9654; ${escapeHtml(listen)}</a></p>`
+      : "",
     bodyHtml,
     breakBox,
     `</td></tr></table>`,
@@ -319,6 +332,7 @@ export function renderNewsletterEmail(
     byline,
     "",
     frame.webUrl ? `Read it on the web: ${webLink}` : "",
+    listen ? `${listen}: ${webLink}` : "",
     "",
     parts
       .map((tree) => text(tree, ctx, ""))

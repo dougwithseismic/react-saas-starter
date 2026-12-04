@@ -14,6 +14,7 @@ import {
   mediaUpdateSchema,
   mediaUploadQuerySchema,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -173,6 +174,42 @@ export function parseRange(
   }
   if (start > end || start >= size) return "invalid";
   return { start, end };
+}
+
+/**
+ * A stored file, as a browser or podcast app asks for it: 304 when its
+ * copy is current, 416 for a range outside the file, else the file or the
+ * part asked for (206). `headers` are the route's own (type, caching).
+ * Null when the stored file is gone.
+ */
+export async function sendStored(
+  c: Context<AppEnv>,
+  media: Pick<Media, "read">,
+  { key, size, etag }: { key: string; size: number; etag: string },
+  base: Record<string, string>,
+): Promise<Response | null> {
+  const headers: Record<string, string> = {
+    ...base,
+    ETag: etag,
+    "Accept-Ranges": "bytes",
+  };
+  if (c.req.header("if-none-match") === etag) return c.body(null, 304, headers);
+  const range = parseRange(c.req.header("range"), size);
+  if (range === "invalid")
+    return c.body(null, 416, {
+      ...headers,
+      "Content-Range": `bytes */${size}`,
+    });
+  if (range) {
+    headers["Content-Range"] = `bytes ${range.start}-${range.end}/${size}`;
+    headers["Content-Length"] = String(range.end - range.start + 1);
+  } else headers["Content-Length"] = String(size);
+  const status = range ? 206 : 200;
+  // Hono answers HEAD with this handler and drops the body without
+  // closing it, so a HEAD never opens the file or the bucket stream.
+  if (c.req.method === "HEAD") return c.body(null, status, headers);
+  const body = await media.read(key, range ?? undefined);
+  return body ? c.body(body, status, headers) : null;
 }
 
 const year = "public, max-age=31536000, immutable";
@@ -451,8 +488,6 @@ export function mediaRoutes(auth: Auth, media: Media) {
           // Captions are UTF-8 text, checked at upload (PRD 89).
           "Content-Type":
             found.mime === "text/vtt" ? "text/vtt; charset=utf-8" : found.mime,
-          ETag: etag,
-          "Accept-Ranges": "bytes",
           "Cache-Control":
             row.visibility === "private"
               ? `private, max-age=${privateAge}`
@@ -470,26 +505,14 @@ export function mediaRoutes(auth: Auth, media: Media) {
         if (found.mime === "application/pdf")
           headers["Content-Disposition"] =
             `inline; filename*=UTF-8''${encodeURIComponent(row.filename)}`;
-        if (c.req.header("if-none-match") === etag)
-          return c.body(null, 304, headers);
-        const range = parseRange(c.req.header("range"), found.size);
-        if (range === "invalid")
-          return c.body(null, 416, {
-            ...headers,
-            "Content-Range": `bytes */${found.size}`,
-          });
-        const status = range ? 206 : 200;
-        if (range) {
-          headers["Content-Range"] =
-            `bytes ${range.start}-${range.end}/${found.size}`;
-          headers["Content-Length"] = String(range.end - range.start + 1);
-        } else headers["Content-Length"] = String(found.size);
-        // Hono answers HEAD with this handler and drops the body without
-        // closing it, so a HEAD never opens the file or the bucket stream.
-        if (c.req.method === "HEAD") return c.body(null, status, headers);
-        const body = await media.read(found.key, range ?? undefined);
-        if (!body) throw missing();
-        return c.body(body, status, headers);
+        const sent = await sendStored(
+          c,
+          media,
+          { key: found.key, size: found.size, etag },
+          headers,
+        );
+        if (!sent) throw missing();
+        return sent;
       },
     );
 }

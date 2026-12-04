@@ -152,6 +152,10 @@ const AdminNewsletterGrowPage = lazy(
 const AdminNewsletterImportPage = lazy(
   () => import("../features/newsletter/admin/import"),
 );
+// The podcast's show and feeds (PRD 122, part A)
+const AdminNewsletterPodcastPage = lazy(
+  () => import("../features/newsletter/admin/podcast"),
+);
 const AdminFeedsPage = lazy(() => import("../features/feeds/admin/list"));
 const AdminFeedPage = lazy(() => import("../features/feeds/admin/feed"));
 const AdminMetaEventsPage = lazy(
@@ -1566,6 +1570,11 @@ const adminNewsletterImport = createRoute({
   component: AdminNewsletterImportPage,
   validateSearch: (search) => newsletterImportSearch.parse(search),
 });
+const adminNewsletterPodcast = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter/podcast",
+  component: AdminNewsletterPodcastPage,
+});
 const adminNewsletterPost = createRoute({
   getParentRoute: () => adminRoute,
   path: "newsletter/$postId",
@@ -2017,6 +2026,7 @@ const routeTree = root.addChildren([
     adminNewsletterSending,
     adminNewsletterGrow,
     adminNewsletterImport,
+    adminNewsletterPodcast,
     adminNewsletterPost,
     adminEmailTemplates,
     adminEmailTemplate,

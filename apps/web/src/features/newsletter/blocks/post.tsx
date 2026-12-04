@@ -8,6 +8,9 @@
  * server never sends sealed words, so there are none here to hide. Under
  * it, the signup.
  *
+ * A podcast episode (PRD 122, part A) has its player under the cover, locked
+ * when the reader doesn't pass a paid episode's lock.
+ *
  * Glossary terms link in the body (PRD 96) from the terms the page sent;
  * the paid part skips the ones the body already linked. An admin looking at
  * a draft or scheduled post sees it marked as a preview. In the editor,
@@ -37,6 +40,7 @@ import { defineBlock } from "../../site/kit/ui";
 import { useEditorViewing, usePagePaywalls } from "../../site/paywall/context";
 import { FallbackPaywall, PaywallView } from "../../site/paywall/view";
 import { newsletterBreakNode } from "./data";
+import { EpisodeCard } from "./episode";
 import { samplePaidBody, samplePost } from "./sample";
 import {
   Byline,
@@ -237,6 +241,13 @@ function NewsletterPostView({
           </header>
           {showCover && post.cover && (
             <Cover src={post.cover.src} alt={post.cover.alt} />
+          )}
+          {post.episode && (
+            <EpisodeCard
+              episode={post.episode}
+              title={post.title}
+              editing={editing}
+            />
           )}
           <div className="nl-body">
             <AnswerMarkdown body={body} termLinks={bodyLinks} />

@@ -10,7 +10,8 @@ export type Sniffed =
   | { ok: false; reason: string };
 
 const takes =
-  "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM, WebVTT captions or a WOFF2, WOFF, TTF or OTF font";
+  "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM, WebVTT captions, MP3 or M4A audio, or a WOFF2, WOFF, TTF or OTF font";
+const asAudio = "Export it as MP3 or M4A and upload that.";
 const refuse = (what: string, instead = `Upload ${takes}.`): Sniffed => ({
   ok: false,
   reason: `This is ${what}, which the library doesn't take. ${instead}`,
@@ -59,8 +60,15 @@ function sniffIso(brands: string[]): Sniffed {
       "a QuickTime (MOV) video",
       "Export it as MP4 and upload that.",
     );
-  if (/^(M4A |M4B |M4P |F4A |F4B )$/.test(major ?? ""))
-    return refuse("an audio file", `Upload ${takes}.`);
+  // Apple's .m4v exports list M4A among their compatible brands, so an
+  // M4V major brand is video before anything else.
+  if (/^(M4V |M4VH|M4VP)$/.test(major ?? "")) return found("video/mp4");
+  // Podcast audio (PRD 122): iTunes-style AAC in MP4. A protected track
+  // (M4P) or Flash audio isn't.
+  if (/^(M4A |M4B )$/.test(major ?? "") || brands.includes("M4A "))
+    return found("audio/mp4");
+  if (/^(M4P |F4A |F4B )$/.test(major ?? ""))
+    return refuse("a protected or Flash audio file", asAudio);
   if (/^(3gp|3g2)/.test(major ?? ""))
     return refuse("a 3GP video", "Export it as MP4 and upload that.");
   if (/^(crx |CR3 )$/.test(major ?? ""))
@@ -78,6 +86,23 @@ function sniffEbml(bytes: Uint8Array): Sniffed {
     "Export it as MP4 or WebM and upload that.",
   );
 }
+
+// An MPEG audio frame header: eleven sync bits, a version that isn't the
+// reserved one, Layer III, and a bitrate and sample rate that aren't bad.
+function isMp3Frame(bytes: Uint8Array) {
+  const [a = 0, b = 0, c = 0] = bytes;
+  return (
+    a === 0xff &&
+    (b & 0xe0) === 0xe0 &&
+    ((b >> 3) & 0b11) !== 0b01 &&
+    ((b >> 1) & 0b11) === 0b01 &&
+    c >> 4 !== 0b1111 &&
+    ((c >> 2) & 0b11) !== 0b11
+  );
+}
+// AAC in ADTS frames: the same sync with layer 00.
+const isAdts = (bytes: Uint8Array) =>
+  bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xf6) === 0xf0;
 
 function text(bytes: Uint8Array, length = 4096) {
   return new TextDecoder("utf-8", { fatal: false }).decode(
@@ -119,7 +144,7 @@ export function sniff(bytes: Uint8Array): Sniffed {
   if (ascii(bytes, 0, 4) === "RIFF") {
     const form = ascii(bytes, 8, 4);
     if (form === "WEBP") return found("image/webp");
-    if (form === "WAVE") return refuse("a WAV audio file");
+    if (form === "WAVE") return refuse("a WAV audio file", asAudio);
     if (form === "AVI ")
       return refuse("an AVI video", "Export it as MP4 and upload that.");
   }
@@ -161,15 +186,12 @@ export function sniff(bytes: Uint8Array): Sniffed {
     startsWith(bytes, [0xcf, 0xfa, 0xed, 0xfe])
   )
     return refuse("a program");
-  if (
-    ascii(bytes, 0, 3) === "ID3" ||
-    startsWith(bytes, [0xff, 0xfb]) ||
-    startsWith(bytes, [0xff, 0xf3]) ||
-    startsWith(bytes, [0xff, 0xf2])
-  )
-    return refuse("an MP3 audio file");
+  // MP3 (PRD 122): an ID3 tag, or straight into an MPEG Layer III frame.
+  if (ascii(bytes, 0, 3) === "ID3" || isMp3Frame(bytes))
+    return found("audio/mpeg");
+  if (isAdts(bytes)) return refuse("a raw AAC audio file", asAudio);
   if (ascii(bytes, 0, 4) === "OggS" || ascii(bytes, 0, 4) === "fLaC")
-    return refuse("an audio file");
+    return refuse("an Ogg or FLAC audio file", asAudio);
 
   if (looksLikeSvg(bytes)) return found("image/svg+xml");
   // A video's captions (PRD 89): WebVTT says so on its first line, after

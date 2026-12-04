@@ -1,6 +1,6 @@
 ---
 title: Media library
-summary: Admin → Media and the editor's Upload and Library buttons put the business's own images, PDFs, videos and their captions on its pages, checked by their bytes, resized to WebP and served with srcset from a bucket or the server's disk.
+summary: Admin → Media and the editor's Upload and Library buttons put the business's own images, PDFs, videos and their captions on its pages, and hold podcast episodes' audio, checked by their bytes, resized to WebP and served with srcset from a bucket or the server's disk.
 area: Product
 order: 37
 ---
@@ -10,7 +10,7 @@ order: 37
 Admins upload their own files and use them on the site without a deploy:
 
 - **Admin → Media** (`/admin/media`) lists every file in a grid or a list, with search (name and
-  alt text), a kind filter (images, videos, documents, captions, fonts, with counts), "Missing alt text", and
+  alt text), a kind filter (images, videos, documents, captions, audio, fonts, with counts), "Missing alt text", and
   folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
   with its progress, then "Making sizes…", and a refused file says why with Retry and Dismiss.
 - Selecting a file opens its details: the preview (click it to set the focal point, or focus it
@@ -68,12 +68,16 @@ can report progress (`features/media/upload.ts`). Three files go at a time
 2. refuses a `Content-Length` over 100 MB at once, and reads the type from the first 4 KB
    (`modules/media/sniff.ts`), never the name or the type the browser claimed. It takes JPEG,
    PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM, WebVTT captions (a file whose first line is
-   `WEBVTT`, after at most a byte-order mark) and WOFF2, WOFF, TrueType and OpenType fonts (by
+   `WEBVTT`, after at most a byte-order mark), MP3 (an ID3 tag or an MPEG Layer III frame) and
+   M4A audio (an MP4 whose brand is `M4A ` or `M4B `, or that lists `M4A ` and isn't an Apple
+   `M4V ` video) for podcast episodes, and WOFF2, WOFF,
+   TrueType and OpenType fonts (by
    their first four bytes: `wOF2`, `wOFF`, `OTTO`, `00 01 00 00` or `true`), and names what it refuses (an SRT file is told to
-   export WebVTT instead) ("a HEIC photo", "an
-   MP3 audio file", "a ZIP archive (or a Word, Excel or PowerPoint file)") with what to upload
+   export WebVTT instead, and WAV, Ogg, FLAC, raw AAC and protected M4P audio to export MP3 or
+   M4A) ("a HEIC photo", "a WAV audio file", "a ZIP archive (or a Word, Excel or PowerPoint
+   file)") with what to upload
    instead (415). A PDF must start with `%PDF-` (after at most a byte-order mark and blank space);
-3. checks the size for that kind, images 20 MB, PDFs 25 MB, video 100 MB, fonts 5 MB (413), from the
+3. checks the size for that kind, images 20 MB, PDFs 25 MB, video and audio 100 MB, fonts 5 MB (413), from the
    `Content-Length` before reading the rest, or while reading when there's none, with the same
    message the browser shows before sending (`mediaSizeProblem` in contracts). With a length, the
    body is read into one buffer of that size;
@@ -146,6 +150,13 @@ storage".
   sizes and videos load from there (`S3_PUBLIC_URL/<key>`); SVGs and PDFs always go through
   `/media`, which adds their sandboxing headers.
 - `thumb`, the 640 px rendition for previews.
+
+**Audio** (PRD 122, part A) is a podcast episode's. `/media` never serves it (`open` answers
+404 for kind `audio`): the podcast routes do, checking on each request who may hear it (see
+[Newsletter](newsletter)). Admins hear it at `/api/admin/media/<id>/original`. Its bucket key
+holds the asset's random id, which no public address shows, and `src` never points at
+`S3_PUBLIC_URL` for it. **Used on** lists the post it's the episode of, and the show's artwork
+says "Podcast artwork".
 
 **Videos** (PRD 89). A video row points at up to three other library files by id:
 `poster_id` (an image), `captions_id` (a captions file) and `alternate_id` (the same video in the

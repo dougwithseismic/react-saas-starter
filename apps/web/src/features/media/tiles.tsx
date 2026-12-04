@@ -6,6 +6,7 @@
 import { formatBytes, type MediaAsset, mediaTypes } from "@repo/contracts";
 import { Badge, Button, type ButtonProps, cn, Progress } from "@repo/ui";
 import {
+  AudioLines,
   Captions,
   FileText,
   Film,
@@ -51,7 +52,9 @@ export function AssetThumb({
           ? Captions
           : asset.kind === "font"
             ? TypeIcon
-            : ImageIcon;
+            : asset.kind === "audio"
+              ? AudioLines
+              : ImageIcon;
   // A video shows its poster (PRD 89), marked as a video.
   const poster = asset.kind === "video" ? asset.video?.poster : null;
   return (

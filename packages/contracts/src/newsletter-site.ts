@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isMarkdownImageSrc } from "./markdown.js";
 import { accessRuleSchema } from "./paywalls.js";
+import { siteEpisodeSchema } from "./podcast.js";
 
 /*
  * The newsletter's public side (PRD 100): its addresses, its two system
@@ -75,6 +76,8 @@ export const postCardSchema = z.object({
   readingMinutes: z.number().int(),
   /** Its address in a language (part C2); /newsletter/<slug> without one. */
   path: z.string().optional(),
+  /** A podcast episode's length in seconds (PRD 122); absent for a post. */
+  episodeSeconds: z.number().int().optional(),
 });
 export type PostCard = z.infer<typeof postCardSchema>;
 
@@ -114,6 +117,8 @@ export const publicPostSchema = postCardSchema.extend({
   updatedAt: z.string(),
   seoTitle: z.string(),
   seoDescription: z.string(),
+  /** Its podcast episode and player (PRD 122, part A); null for a post. */
+  episode: siteEpisodeSchema.nullable().optional(),
 });
 export type PublicPost = z.infer<typeof publicPostSchema>;
 

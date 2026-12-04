@@ -69,6 +69,7 @@ import type { Audience } from "../audience/service.js";
 import type { Auth } from "../auth/auth.js";
 import { isBot } from "../experiments/visitor.js";
 import { overlayPages } from "../overlays/site.js";
+import { confirmedSubscriber } from "./access.js";
 
 const {
   pages,
@@ -575,19 +576,7 @@ export function createReaders(
      */
     async subscriber(c: Context<AppEnv>, user: Reader | null) {
       if (emailSession(c)) return true;
-      if (user) {
-        if (!user.emailVerified) return false;
-        const [row] = await db
-          .select({ id: subscribers.id })
-          .from(subscribers)
-          .where(
-            and(
-              eq(subscribers.email, user.email.toLowerCase()),
-              eq(subscribers.status, "confirmed"),
-            ),
-          );
-        return !!row;
-      }
+      if (user) return confirmedSubscriber(db, user);
       return (await current(c))?.open === true;
     },
 

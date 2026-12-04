@@ -86,6 +86,7 @@ import {
   sendingOptions,
 } from "../queries";
 import type { NewsletterPostSearch, PostPanel } from "../search";
+import { EpisodeField } from "./episode";
 import {
   AuthorsPicker,
   CoverField,
@@ -138,6 +139,7 @@ function fromPost(saved: AdminPost): PostInput {
     seoDescription: saved.seoDescription,
     segment: saved.segment,
     comments: saved.comments,
+    episode: saved.episode,
   };
 }
 
@@ -719,6 +721,19 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 error={issue("cover")}
                 onChange={(cover) => set("cover", cover)}
               />
+              <EpisodeField
+                value={draft.episode}
+                locked={!!draft.access}
+                disabled={readOnly}
+                error={issue("episode")}
+                onChange={(episode) => set("episode", episode)}
+                onMembersOnly={() =>
+                  set("access", {
+                    rule: { ...defaultPostAccess.rule },
+                    paywall: defaultPostAccess.paywall,
+                  })
+                }
+              />
               <Field label="Post" htmlFor={ids.body} error={issue("body")}>
                 <MarkdownEditor
                   id={ids.body}
@@ -1152,6 +1167,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
             {draft.paidBody.trim()
               ? "What you wrote below it is deleted, and the whole post is free to everyone."
               : "The whole post is free to everyone."}{" "}
+            {draft.episode?.paid && "So is the episode. "}
             Nothing changes until you save.
           </AlertDialogDescription>
           <div className="flex justify-end gap-2.5">
@@ -1162,6 +1178,11 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                   ...current,
                   access: null,
                   paidBody: "",
+                  // With no lock, the episode is free to everyone too.
+                  episode: current.episode && {
+                    ...current.episode,
+                    paid: false,
+                  },
                 }));
                 setDialog(null);
               }}

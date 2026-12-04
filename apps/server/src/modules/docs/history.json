@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "aceb4a39b0",
-    "date": "2026-12-04T20:44:59.000Z"
+    "commit": "69d908910b",
+    "date": "2026-12-04T21:44:53.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -67,8 +67,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "0db3e7ffc9b0fc1a4c89001dff87861f566d3661",
-      "date": "2026-12-04T21:03:45.370Z",
-      "commit": null
+      "date": "2026-12-04T21:42:23.000Z",
+      "commit": "b7cb86b3ad"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
@@ -156,9 +156,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "8b7bee5eb29b4253a3ce54939549096626258ae1",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "21bbdb07b4e37560c3c7bb89526df42dc6d68d65",
+      "date": "2026-12-04T22:23:10.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "940db364ddf274af145fe3e2456d5975c09e8092",
@@ -201,9 +201,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "0cea17d7a18eebbc3023c71e30678574f5d8dcdb",
-      "date": "2026-12-04T09:10:15.000Z",
-      "commit": "fe7b11332a"
+      "hash": "3d96582a2e890b6e494e5d5f9c44e33da2356498",
+      "date": "2026-12-04T22:23:10.000Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -232,8 +232,8 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "4396751d138eaed9c5c726b9fe56b6e5553e9cfa",
-      "date": "2026-12-04T20:58:15.000Z",
-      "commit": null
+      "date": "2026-12-04T21:42:23.000Z",
+      "commit": "b7cb86b3ad"
     },
     "docs/public/63-events.md": {
       "hash": "abbb1ffcceeef165e5a06e6beae7a387a2987ce6",
@@ -243,17 +243,31 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-04T21:03:45.370Z",
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-04T22:23:10.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Podcasts with episodes, a player and private member feeds",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-04T22:23:10.000Z",
+      "commit": null,
+      "line": "Podcasts with episodes, a player and private member feeds",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T21:42:23.000Z",
+      "commit": "b7cb86b3ad",
+      "line": "Ask questions before people join, and let owners add profile fields",
       "added": false
     },
     {
       "file": "docs/public/62-members-home.md",
-      "date": "2026-12-04T20:58:15.000Z",
-      "commit": null,
-      "line": "Ask questions before people join the community or a space, and let owners add profile fields",
+      "date": "2026-12-04T21:42:23.000Z",
+      "commit": "b7cb86b3ad",
+      "line": "Ask questions before people join, and let owners add profile fields",
       "added": false
     },
     {
@@ -1559,5 +1573,49 @@
       "added": true
     }
   ],
-  "stale": {}
+  "stale": {
+    "docs/public/13-single-sign-on-and-the-audit-log.md": [
+      {
+        "commit": "b7cb86b3ad",
+        "date": "2026-12-04T21:42:23.000Z",
+        "line": "Ask questions before people join, and let owners add profile fields",
+        "files": [
+          "apps/server/src/modules/audit/actions.ts",
+          "apps/server/src/modules/audit/service.ts",
+          "packages/contracts/src/audit.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/24-courses.md": [
+      {
+        "commit": "b7cb86b3ad",
+        "date": "2026-12-04T21:42:23.000Z",
+        "line": "Ask questions before people join, and let owners add profile fields",
+        "files": ["apps/server/src/modules/courses/service.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "b7cb86b3ad",
+        "date": "2026-12-04T21:42:23.000Z",
+        "line": "Ask questions before people join, and let owners add profile fields",
+        "files": [
+          "apps/server/src/modules/audit/actions.ts",
+          "apps/server/src/modules/audit/service.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "b7cb86b3ad",
+        "date": "2026-12-04T21:42:23.000Z",
+        "line": "Ask questions before people join, and let owners add profile fields",
+        "files": ["apps/web/src/features/store/queries.ts"],
+        "more": 0
+      }
+    ]
+  }
 }

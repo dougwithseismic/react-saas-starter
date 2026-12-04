@@ -36,7 +36,8 @@ analytics and billing stay off until their variables are set.
 
 `deploy/Caddyfile` proxies `/api`, `/media` (uploaded files), `/docs/api`, `/openapi.json`,
 `/health` and the RSS feeds (`/answers/rss.xml`, `/changelog/rss.xml`, `/newsletter/rss.xml`,
-`/status/rss.xml`, `/docs/changes/rss.xml`) to `API_UPSTREAM`
+`/status/rss.xml`, `/docs/changes/rss.xml`), the podcast's feeds, audio and artwork
+(`/newsletter/podcast.xml`, `/newsletter/podcast/*`) to `API_UPSTREAM`
 (default `server:4301`) and replaces `X-Forwarded-For` with the one client address it resolved.
 Files that exist in `/srv` are served from there. Every other path goes to the server with
 `X-Render-Request: 1`, which renders public pages and answers the shell for the app's paths. The

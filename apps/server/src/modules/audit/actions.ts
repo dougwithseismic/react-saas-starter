@@ -1038,6 +1038,12 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/newsletter/settings",
     action: "newsletter.settings_updated",
   },
+  // The podcast (PRD 122, part A): the show both feeds describe.
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/podcast",
+    action: "newsletter.podcast_updated",
+  },
   {
     method: "POST",
     path: "/api/admin/newsletter/dns-check",

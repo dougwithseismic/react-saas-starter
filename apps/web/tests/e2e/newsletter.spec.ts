@@ -380,6 +380,7 @@ const adminPost: AdminPost = {
   seoDescription: "",
   segment: { audience: "all", topics: [] },
   comments: true,
+  episode: null,
   status: "draft",
   scheduledAt: null,
   publishedAt: null,
