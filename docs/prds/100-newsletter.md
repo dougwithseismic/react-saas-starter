@@ -570,3 +570,20 @@ Live in #211 (f8d18b95); server and web deployed with #210 and #209.
 - **Needs you.**
   - Another site language in Site settings → Languages, to translate posts.
   - The newsletters to recommend, and their logos.
+
+### Part C2 in production (2026-12-04)
+
+- Merged as #214 (2d6aebe5) after a rebase: the migration became `0121_newsletter-reach` (same
+  SQL) and the template is point 61. The gate passed 1542 browser tests, and five mobile
+  workshop and UI kit tests that failed under load passed 15 of 15 on a re-run.
+- Production has 122 migrations, with `newsletter_post_translations` and
+  `newsletter_recommendations`. The site patch replaced `/`, `/customers/this-site` and
+  `/newsletter/archive` (114 pages up to date; `/store/product` left alone for its unpublished
+  changes).
+- `/newsletter` renders, and with no recommendations yet the new section shows nothing, as
+  designed. `GET /api/newsletter/recommendations` answers `{"recommendations":[]}` and the admin
+  route answers 401 signed out. `/fr/newsletter` is a 404 because production has only its main
+  language.
+- Linking imported paid subscribers to their Stripe subscriptions, the rest of part C as
+  written, is part C3 (creator lane).
+
