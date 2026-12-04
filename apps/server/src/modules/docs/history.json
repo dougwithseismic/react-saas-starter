@@ -17,7 +17,7 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0bd9721c6f62395a390195798792cc66f66b2a96",
-      "date": "2026-12-04T17:27:38.450Z",
+      "date": "2026-12-04T17:28:05.000Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -61,9 +61,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/24-courses.md": {
-      "hash": "12db4070a0ec224160877b44498c54afbd37cc1f",
-      "date": "2026-12-03T23:07:54.000Z",
-      "commit": "fe7b11332a"
+      "hash": "f0440b3ee9d2ec5568f419f065a753c1c1c1be9f",
+      "date": "2026-12-04T17:29:41.873Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "fec0366842e08e6fc3f629477df83e328d7ed67f",
@@ -243,10 +243,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-04T17:27:38.450Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-04T17:29:41.873Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-04T17:28:05.000Z",
+      "commit": null,
+      "line": "Docs: the site patch's samples, how to skip them and --replace",
       "added": false
     },
     {
