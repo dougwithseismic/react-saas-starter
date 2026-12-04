@@ -1,14 +1,26 @@
 /*
- * Product feeds and Meta's events (PRD 103, part A), made from the server's
- * environment: Meta's ids and token, unset by default, which leave the
- * pixel, the Conversions API and catalogue pushes off and the feeds serving.
+ * Product feeds and the ad platforms' events (PRD 103, parts A and C2), made
+ * from the server's environment: Meta's, Pinterest's, TikTok's and Google's
+ * ids and keys, unset by default, which leave the pixel, the server events
+ * and the feeds' pushes off and the feeds serving.
  */
 import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
-import { createMetaEvents, type MetaEventsService } from "./events.js";
+import {
+  createMetaEvents,
+  eventPlatformSetup,
+  type MetaEventsService,
+} from "./events.js";
+import {
+  createMerchant,
+  merchantConfig,
+  missingMerchantSettings,
+} from "./google.js";
 import { createMetaGraph, metaConfig } from "./meta.js";
+import { createPinterest, pinterestConfig } from "./pinterest.js";
 import { createFeeds } from "./service.js";
+import { createTiktok, tiktokConfig } from "./tiktok.js";
 
 export function metaEventsFromEnv(
   db: Database,
@@ -16,24 +28,37 @@ export function metaEventsFromEnv(
   logger?: Pick<Logger, "warn">,
 ) {
   const config = metaConfig(env);
+  const pinterest = pinterestConfig(env);
+  const tiktok = tiktokConfig(env);
   return createMetaEvents(db, config, {
     graph: createMetaGraph(config),
+    platforms: eventPlatformSetup(
+      { config: pinterest, sender: createPinterest(pinterest) },
+      { config: tiktok, sender: createTiktok(tiktok) },
+    ),
     logger,
   });
 }
 
-/** The feeds, pushing to Meta's catalogue through the events' API. */
+/**
+ * The feeds, pushing to Meta's catalogue through the events' API and to
+ * Google through the Merchant API.
+ */
 export function feedsFor(
   db: Database,
   env: Environment,
   meta: Pick<MetaEventsService, "graph" | "configured">,
   options: { siteName: () => Promise<string>; logger?: Pick<Logger, "warn"> },
 ) {
+  const merchant = merchantConfig(env);
   return createFeeds(db, {
     siteName: options.siteName,
     origin: env.APP_ORIGIN,
     graph: meta.graph,
     catalog: meta.configured.catalog,
+    merchant: createMerchant(merchant),
+    merchantConfig: merchant,
+    merchantMissing: missingMerchantSettings(merchant),
     logger: options.logger,
   });
 }

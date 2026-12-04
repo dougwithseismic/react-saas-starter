@@ -1164,6 +1164,16 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/store/meta/resume",
     action: "store.meta_resumed",
   },
+  {
+    method: "PUT",
+    path: "/api/admin/store/meta/platforms/{platform}",
+    action: "store.ad_platform_settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/meta/platforms/{platform}/resume",
+    action: "store.ad_platform_resumed",
+  },
   // Ad spend (PRD 103, part B): "Import now" reads Meta at once.
   {
     method: "POST",

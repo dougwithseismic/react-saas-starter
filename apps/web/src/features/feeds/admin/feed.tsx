@@ -1,12 +1,13 @@
 /*
- * A feed (Admin → Store → Feeds → a feed, PRD 103 parts A and C1): its
+ * A feed (Admin → Store → Feeds → a feed, PRD 103 parts A, C1 and C2): its
  * private addresses and the steps to paste one into its platform (Meta,
  * Google Merchant Center, Pinterest or TikTok), what goes in (rules), how
  * its rows read (templates and custom labels), whether a Meta feed sends
- * changes straight to Meta's catalogue (and, when sending stopped, why and
- * how to send again), the first rows exactly as its platform reads them,
- * and each product's place: in, held back with that platform's reasons and
- * a way to fix it, or left out by a rule.
+ * changes straight to Meta's catalogue or a Google feed to Merchant Center
+ * through the Merchant API (and, when sending stopped, why and how to send
+ * again), the first rows exactly as its platform reads them, and each
+ * product's place: in, held back with that platform's reasons and a way to
+ * fix it, or left out by a rule.
  */
 import {
   type Feed,
@@ -24,6 +25,7 @@ import {
   feedLimits,
   feedPlaceholders,
   feedProductStatusLabels,
+  feedPushes,
   feedSchema,
   feedTakesDigital,
   feedTitleLimits,
@@ -87,11 +89,36 @@ const when = (iso: string | null) =>
       })
     : "Never";
 
+// Where a feed sends its changes, and what leaving the feed does there:
+// Meta's catalogue archives a row, Google's Merchant API removes it.
+const pushCopy = {
+  meta: {
+    platform: "Meta",
+    shows: "rows Meta shows",
+    leave: "Archive",
+    leaving: "archive",
+    where: "in Meta's catalogue",
+    gone: "They stop showing in ads and shops until they come back into the feed.",
+  },
+  google: {
+    platform: "Google",
+    shows: "rows Google has",
+    leave: "Remove",
+    leaving: "remove",
+    where: "from Merchant Center",
+    gone: "They stop showing in Google's ads and listings until they come back into the feed.",
+  },
+} as const;
+const pushCopyOf = (feed: Feed) =>
+  pushCopy[feed.destination === "google" ? "google" : "meta"];
+
 /**
- * Sending stopped until an admin acts: Meta refused the changes, or the
- * next push would archive a large part of the catalogue at once.
+ * Sending stopped until an admin acts: the platform refused the changes,
+ * or the next push would archive (or, for Google, remove) a large part of
+ * the catalogue at once.
  */
 function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
+  const copy = pushCopyOf(feed);
   const resume = useMutation({
     mutationFn: () =>
       post(
@@ -100,7 +127,7 @@ function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
       ),
     onSuccess: () => {
       void refreshFeeds();
-      toast.success("Sending to Meta");
+      toast.success(`Sending to ${copy.platform}`);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -110,7 +137,7 @@ function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
     return (
       <Alert
         tone="danger"
-        title="Meta refused the changes, so sending stopped"
+        title={`${copy.platform} refused the changes, so sending stopped`}
         action={
           readOnly ? undefined : (
             <Button
@@ -125,24 +152,24 @@ function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
           )
         }
       >
-        Meta said: {hold.message}. Nothing more goes until you fix it and send
-        again. The feed's address keeps working meanwhile.
+        {copy.platform} said: {hold.message}. Nothing more goes until you fix it
+        and send again. The feed's address keeps working meanwhile.
       </Alert>
     );
   return (
     <Alert
       tone="warning"
-      title={`This would archive ${hold.archive} of the ${hold.of} rows Meta shows`}
+      title={`This would ${copy.leaving} ${hold.archive} of the ${hold.of} ${copy.shows}`}
       action={
         readOnly ? undefined : (
           <ConfirmAction
-            title={`Archive ${hold.archive} rows in Meta's catalogue?`}
-            description="They stop showing in ads and shops until they come back into the feed. Check the products below first: a rule or a missing detail may be leaving out more than you meant."
-            confirmLabel={`Archive ${hold.archive} and send`}
+            title={`${copy.leave} ${hold.archive} rows ${copy.where}?`}
+            description={`${copy.gone} Check the products below first: a rule or a missing detail may be leaving out more than you meant.`}
+            confirmLabel={`${copy.leave} ${hold.archive} and send`}
             onConfirm={() => resume.mutate()}
             size="sm"
           >
-            Archive and send
+            {copy.leave} and send
           </ConfirmAction>
         )
       }
@@ -334,11 +361,15 @@ function LabelEditor({
 function FeedForm({
   feed,
   readOnly,
-  catalog,
+  canPush,
+  pushNeeds,
 }: {
   feed: Feed;
   readOnly: boolean;
-  catalog: boolean;
+  /** The platform's keys are set: a push goes. */
+  canPush: boolean;
+  /** The server's variables a push still needs, by name. */
+  pushNeeds: string[];
 }) {
   const ids = {
     name: useId(),
@@ -581,26 +612,36 @@ function FeedForm({
         )}
       </SettingsCard>
 
-      {feed.destination === "meta" && (
+      {feedPushes(feed.destination) && (
         <SettingsCard
-          title="Meta's catalogue"
-          description="Meta fetches the address on its own schedule. Sending changes as well updates the catalogue within minutes of a price or stock change. One feed at a time sends."
+          title={
+            feed.destination === "google"
+              ? "Google's Merchant API"
+              : "Meta's catalogue"
+          }
+          description={
+            feed.destination === "google"
+              ? "Merchant Center fetches the address on its own schedule. Sending changes instead puts each changed row into Merchant Center within minutes, through an API data source, and removes rows that leave the feed. Once it sends, take the scheduled fetch of this address out of Merchant Center, or the two overwrite each other. One Google feed at a time sends."
+              : "Meta fetches the address on its own schedule. Sending changes as well updates the catalogue within minutes of a price or stock change. One Meta feed at a time sends."
+          }
         >
           <div className="flex items-start justify-between gap-3">
             <label htmlFor={ids.push} className="grid gap-0.5">
-              <span className="text-foreground">Send changes to Meta</span>
+              <span className="text-foreground">
+                Send changes to {pushCopyOf(feed).platform}
+              </span>
               <span className="text-muted-foreground">
-                {catalog
+                {canPush
                   ? feed.push && feed.pushHold
                     ? "Sending waits for you."
                     : `${feed.pushStatus ?? "Nothing sent yet."}${feed.push && feed.pushRetryAt ? ` Next try: ${when(feed.pushRetryAt)}.` : ""}`
-                  : "Needs META_CATALOG_ID and META_CAPI_ACCESS_TOKEN on the server. Until then, set the scheduled feed in Commerce Manager to fetch hourly."}
+                  : `Needs ${pushNeeds.join(", ")} on the server. Until then, ${feed.destination === "google" ? "set the product source in Merchant Center to fetch daily" : "set the scheduled feed in Commerce Manager to fetch hourly"}.`}
               </span>
             </label>
             <Switch
               id={ids.push}
               checked={draft.push}
-              disabled={readOnly || (!catalog && !draft.push)}
+              disabled={readOnly || (!canPush && !draft.push)}
               onCheckedChange={(push) =>
                 setDraft((current) => ({ ...current, push }))
               }
@@ -968,7 +1009,18 @@ export default function AdminFeedPage() {
                 key={data.feed.updatedAt}
                 feed={data.feed}
                 readOnly={readOnly}
-                catalog={list.data?.meta.catalog ?? false}
+                canPush={
+                  data.feed.destination === "google"
+                    ? (list.data?.merchant.connected ?? false)
+                    : (list.data?.meta.catalog ?? false)
+                }
+                pushNeeds={
+                  data.feed.destination === "google"
+                    ? (list.data?.merchant.missing ?? [])
+                    : (list.data?.meta.missing ?? []).filter(
+                        (name) => name !== "META_DATASET_ID",
+                      )
+                }
               />
               <SettingsCard
                 title="Preview"

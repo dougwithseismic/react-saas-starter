@@ -265,19 +265,20 @@ took and, for admins, its error and stack. Viewers get them too, without payload
 or guard input, as in Admin → Developers. `list_hooks` also returns the tools in code (name,
 title, audience, `writes`, time limit). See [Hooks and guards](hooks).
 
-The feed tools (PRD 103, parts A and C1, `modules/agent-tools/feed-tools.ts`) call the feeds
+The feed tools (PRD 103, parts A, C1 and C2, `modules/agent-tools/feed-tools.ts`) call the feeds
 service, as Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's
 destination, counts and push status (with `pushHold` when sending stopped and waits for an
 admin) and `byDestination` (feeds, rows, held and left out for each platform), or one feed's rules, its
 products with their status, reasons and a link to fix each, and its first 10 rows and fetches,
-so an agent can say what to fix. It never returns a feed's private address. `events_status` returns what's connected to Meta (never the token), the missing
-variables by name, the queued, sent and failed counts and the latest events. The writes
+so an agent can say what to fix. It never returns a feed's private address. `events_status` returns what's connected to Meta, Pinterest and TikTok (never a token),
+the missing variables by name, each one's test code and pause, the queued, sent and failed
+counts and the latest events across them, each with its platform. The writes
 `create_feed` (`{ name, destination?, ... }`, Meta by default) and `update_feed_rules` (`{ feedId,
 name?, destination?, rules?, titleTemplate?, descriptionTemplate?, labels? }`, only what's given
-changes; a feed that sends changes to Meta's catalogue can't move until an admin switches
-sending off, and one that leaves Meta drops its push state) are off until an admin turns them on;
-they take no `push`, so a new feed never sends and sending changes to Meta's catalogue stays
-with an admin, as does sending again after a hold (no tool can). See
+changes; a feed that sends changes to Meta's catalogue or Google's Merchant API can't move
+until an admin switches sending off, and one that leaves Meta or Google drops its push state)
+are off until an admin turns them on; they take no `push`, so a new feed never sends and
+sending changes stays with an admin, as does sending again after a hold (no tool can). See
 [Product feeds](product-feeds).
 
 `ad_returns` (PRD 103, part B, `modules/agent-tools/ad-tools.ts`, read-only, `{ days? }` of 7,

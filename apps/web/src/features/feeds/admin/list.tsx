@@ -260,7 +260,7 @@ export default function AdminFeedsPage() {
         titleOnPhones={false}
       >
         <StoreTabs current="/admin/store/feeds" />
-        <Button asChild variant="ghost" aria-label="Meta's events">
+        <Button asChild variant="ghost" aria-label="Ad platforms' events">
           <Link to="/admin/store/feeds/events">
             <Activity />
             <span className="max-sm:hidden">Events</span>

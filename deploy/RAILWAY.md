@@ -101,6 +101,9 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `META_AD_ACCOUNT_ID` | Optional. The ad account Analytics → Ads reads spend from (Ads Manager → the account menu), digits with or without `act_`. With a token that has `ads_read`, spend is imported daily. |
 | `META_ADS_ACCESS_TOKEN` | Optional. A system user token with `ads_read` on that ad account (Business settings → System users → Generate new token). Server only. Unset, `META_CAPI_ACCESS_TOKEN` is tried. |
 | `META_GRAPH_VERSION` | Optional. The Graph API version Meta's calls use, like `v27.0` (the default). |
+| `PINTEREST_AD_ACCOUNT_ID`, `PINTEREST_CONVERSIONS_TOKEN` | Optional. Pinterest's Conversions API: the ad account's id (digits, in Ads Manager's address) and a Conversions API token (Ads Manager → Conversions → Conversions API). With both, the store's events go to Pinterest from the server, behind the same consent as Meta's. Server only. |
+| `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` | Optional. TikTok's Events API: the pixel's code and an Events API access token, both from TikTok Events Manager → the pixel → Settings. With both, the store's events go to TikTok from the server, behind the same consent. Server only. |
+| `GOOGLE_MERCHANT_ACCOUNT_ID`, `GOOGLE_MERCHANT_DATA_SOURCE_ID`, `GOOGLE_MERCHANT_SERVICE_ACCOUNT`, `GOOGLE_MERCHANT_FEED_LABEL`, `GOOGLE_MERCHANT_LANGUAGE` | Optional. Google's Merchant API, for the Google feed set to send changes: the Merchant Center account id, an API data source's id, the service account's JSON key (as downloaded, or base64 of it), and the data source's feed label (like `GB`) and language (`en`, the default). See Google's Merchant API below. Server only. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
@@ -215,6 +218,18 @@ Redeploy `server`, open an organisation's billing page and subscribe with a [tes
 The affiliate program works without configuration. Its terms are in `packages/contracts/src/affiliates.ts`, and commissions start once billing is on. To approve applications and record payouts, make a user an admin: open the `Postgres` service's Data tab, or connect with `railway connect Postgres`, and run `UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';`. They see Affiliate admin in the sidebar the next time they load the app.
 
 For an agent or a script that reads the reports, set `AFFILIATES_READ_TOKEN` on `server` to the output of `openssl rand -base64 48` and redeploy. It reads affiliates, applications and the month's statement, and nothing else.
+
+## Ad platforms' server events and Google's Merchant API
+
+Pinterest and TikTok need only their two variables each (see the server table). Admin → Store → Feeds → Events shows each platform once they're set, with Pinterest's test mode and TikTok's test event code for checking the first events.
+
+Google's Merchant API takes a one-time setup before the Google feed can send its changes:
+
+1. In a Google Cloud project, enable the Merchant API, create a service account and download a JSON key for it. Set the key's contents (or base64 of them) as `GOOGLE_MERCHANT_SERVICE_ACCOUNT`.
+2. In Merchant Center → Settings → People and access, add the service account's email as a user with Admin access. Admin is needed for the next step; once it's done, access that can manage products is enough.
+3. Register the Cloud project with the Merchant Center account, which Google requires once per project. As the service account, call `POST https://merchantapi.googleapis.com/accounts/v1/accounts/<account id>/developerRegistration:registerGcp` with `{"developerEmail": "<your own Google account>"}`: for example `gcloud auth activate-service-account --key-file=key.json`, then curl with `Authorization: Bearer $(gcloud auth print-access-token)`. The account needs a verified website, and a test account can't register. Until it's done, Google answers `GCP_NOT_REGISTERED` and the feed's sending waits; five minutes after registering, press Send again on the feed.
+4. In Merchant Center → Settings → Data sources, add a product source **Using API**. Its id is the last part of its address: set it as `GOOGLE_MERCHANT_DATA_SOURCE_ID`, with the account's id as `GOOGLE_MERCHANT_ACCOUNT_ID`, and the feed label (the country, like `GB`) and language you want the products under as `GOOGLE_MERCHANT_FEED_LABEL` and `GOOGLE_MERCHANT_LANGUAGE`.
+5. Redeploy `server`, switch on **Send changes to Google** on the Google feed, and once it has sent, remove the product source that fetches the feed's address. Rows from both with the same id, label and language overwrite each other.
 
 ## Build the template
 

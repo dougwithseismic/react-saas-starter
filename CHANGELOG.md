@@ -2,6 +2,24 @@
 
 ## 2026-12-04
 
+### Pinterest and TikTok server events, and Google feeds that send their changes (PRD 103, part C2) · New
+- With Pinterest's or TikTok's keys on the server, the store's ViewContent, AddToCart,
+  InitiateCheckout and Purchase go to Pinterest's Conversions API and TikTok's Events API as
+  well as Meta's, with the same product ids as their feeds and the same consent: nothing goes
+  for a visitor until they say yes to the cookie banner, and Purchase only once Stripe confirms
+  the payment.
+- After a yes, the click id a Pinterest or TikTok ad adds to the address is kept and sent with
+  the events, so the platform can tell which ad brought the sale.
+- **Events** (Admin → Store → Feeds → Events) now shows every platform: a card each for
+  Pinterest and TikTok with their counts or the settings they need, Pinterest's **Test mode**
+  and TikTok's test event code, and recent events marked with where they went. A platform that
+  refuses its token pauses on its own, every event kept, while the others carry on.
+- A Google feed can **Send changes to Google**: with Google's Merchant API connected, changed
+  rows reach Merchant Center within minutes and rows that leave the feed are removed. A large
+  removal waits for you, as Meta's archive does.
+- Try it: set the platform's keys from `deploy/RAILWAY.md`, then open Admin → Store → Feeds →
+  Events, or a Google feed's page.
+
 ### The site shows the newsletter, the community and members' home (PRD 106, part B) · New
 - **The newsletter's first issue**: a new site's `/newsletter` opens with "Everything on this
   site is the starter", a short tour of the features running on it with a link to each. It's
@@ -39,6 +57,7 @@
 - Connect it with your ad account id and a token with `ads_read` on the server; until then the
   page says what to set. Agents read the same numbers with the `ad_returns` tool.
 - Try it: **Admin → Analytics → Ads**.
+
 ### Points, levels, a member directory and a leaderboard in the community (PRD 102, part C) · New
 - **Points** come from what others found useful: a reaction from someone else on a post or
   reply, a reply marked as the answer, a finished course and an event someone went to. Only a

@@ -238,8 +238,8 @@ export function feedTools({
     }),
     defineTool({
       name: "events_status",
-      title: "Read Meta's event status",
-      description: `Whether Meta's pixel, Conversions API and catalogue are connected (which environment variables are still unset, never their values), whether test-event mode is on, Limited Data Use, counts of events queued, sent and failed, and the last ${feedLimits.events} events (name, event id, content ids, value, status, error).`,
+      title: "Read the ad platforms' event status",
+      description: `Whether Meta's pixel, Conversions API and catalogue are connected, and Pinterest's Conversions API and TikTok's Events API (which environment variables are still unset, never their values), each one's test code and whether it's paused, Limited Data Use, counts of events queued, sent and failed, and the last ${feedLimits.events} events across them (platform, name, event id, content ids, value, status, error).`,
       audience: "admin",
       input: z.object({}).strict(),
       annotations: readOnly,

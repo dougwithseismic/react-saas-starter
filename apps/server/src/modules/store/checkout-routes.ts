@@ -364,8 +364,8 @@ export function checkoutRoutes(
           const owner = await ownerOf(c);
           const input = c.req.valid("json");
           const cookie = c.req.header("cookie");
-          // Meta's cookies and Purchase need a yes the opt-in banner asked
-          // for (PRD 103); the banner off or on notice never gives one.
+          // The platforms' cookies and Purchase need a yes the opt-in banner
+          // asked for (PRD 103); the banner off or on notice never gives one.
           const tracked = c.get("marketing") === true;
           const session = cookie ? await requestSession(c, auth) : null;
           const staff =
@@ -378,12 +378,15 @@ export function checkoutRoutes(
             attribution: {
               fbp: (tracked && getCookie(c, "_fbp")) || null,
               fbc: (tracked && getCookie(c, "_fbc")) || null,
+              epik: (tracked && getCookie(c, "_epik")?.slice(0, 500)) || null,
+              ttclid:
+                (tracked && getCookie(c, "_ttclid")?.slice(0, 500)) || null,
               ip: c.req.header(CLIENT_IP_HEADER) ?? null,
               userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null,
               pageUrl: input.pageUrl ?? null,
               consent: getCookie(c, consentCookie) ?? null,
-              // Whether Meta's Purchase may go (PRD 103): the banner's yes,
-              // and not a bot or the site's own staff.
+              // Whether the platforms' Purchase may go (PRD 103): the
+              // banner's yes, and not a bot or the site's own staff.
               tracked: tracked && !isBot(c.req.header("user-agent")) && !staff,
             },
             // The affiliate link it came through (PRD 99, part C1): a

@@ -1,12 +1,14 @@
 /*
- * Product feeds and Meta's events (PRD 103, parts A and C1). A feed is the
- * store's catalogue as a file an ad platform fetches (Meta, Google Merchant
- * Center, Pinterest or TikTok): one row per variant, checked against the
- * destination's rules, with bad rows held back and their reasons shown.
- * Meta's pixel and Conversions API events use the same ids as the feed, so
- * an ad's catalogue and its conversions match. Meta's keys are
+ * Product feeds and the ad platforms' events (PRD 103, parts A, C1 and C2).
+ * A feed is the store's catalogue as a file an ad platform fetches (Meta,
+ * Google Merchant Center, Pinterest or TikTok): one row per variant, checked
+ * against the destination's rules, with bad rows held back and their
+ * reasons shown. Meta's feed can also send its changes to Meta's catalogue,
+ * and Google's to the Merchant API. Meta's pixel and the server events sent
+ * to Meta, Pinterest and TikTok use the same ids as the feeds, so an ad's
+ * catalogue and its conversions match. Every platform's keys are
  * environment variables, never stored or shown; the settings here are the
- * test-event code and Limited Data Use.
+ * test codes and Limited Data Use.
  */
 import { z } from "zod";
 import { consentModes } from "./consent.js";
@@ -41,7 +43,8 @@ export const feedLimits = {
 /**
  * Where a feed goes (PRD 103, part C1 added Google, Pinterest and TikTok).
  * Each reads the same rows in its own field names and words, checked
- * against its own rules; only Meta's catalogue takes pushes.
+ * against its own rules. Meta's and Google's can also take pushes (part
+ * C2): see `feedPushes`.
  */
 export const feedDestinations = [
   "meta",
@@ -89,6 +92,16 @@ export const feedTitleLimits: Record<FeedDestination, number> = {
   // TikTok states none: Meta's is kept.
   tiktok: feedLimits.title,
 };
+
+/**
+ * Whether a destination's feed can send its changes straight away: Meta's
+ * to its catalogue (items_batch), Google's through the Merchant API. One
+ * feed per destination at a time.
+ */
+export const feedPushes = (
+  destination: FeedDestination,
+): destination is "meta" | "google" =>
+  destination === "meta" || destination === "google";
 
 /** A feed's public address; the token is what keeps it private. */
 export const feedPath = (id: string, token: string, format: FeedFormat) =>
@@ -225,8 +238,8 @@ export const feedInputSchema = z.object({
   descriptionTemplate: feedFields.template.default("{description}"),
   labels: feedFields.labels.default(emptyFeedLabels),
   /**
-   * Sends changed rows straight to Meta's catalogue (one feed at a time,
-   * Meta's feeds only).
+   * Sends changed rows straight to Meta's catalogue or Google's Merchant
+   * API (one feed per destination at a time; see `feedPushes`).
    */
   push: z.boolean().default(false),
 });
@@ -254,9 +267,10 @@ export const feedFetchSchema = z.object({
 });
 
 /**
- * Why a feed stopped sending changes until an admin acts: Meta refused
- * them (its words), or the next push would archive a large part of what
- * the catalogue holds (how many, of how many sent).
+ * Why a feed stopped sending changes until an admin acts: the platform
+ * refused them (its words), or the next push would archive (Meta) or remove
+ * (Google) a large part of what the catalogue holds (how many, of how many
+ * sent).
  */
 export const feedPushHoldSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("refused"), message: z.string() }),
@@ -269,8 +283,9 @@ export const feedPushHoldSchema = z.discriminatedUnion("kind", [
 export type FeedPushHold = z.infer<typeof feedPushHoldSchema>;
 
 /**
- * A push that would archive more than this share of the rows Meta holds
- * from the feed (and at least `min` of them) waits for an admin.
+ * A push that would archive (or, for Google, remove) more than this share
+ * of the rows the platform holds from the feed, and at least `min` of
+ * them, waits for an admin.
  */
 export const feedArchiveGuard = { share: 0.2, min: 10 } as const;
 
@@ -303,7 +318,7 @@ export const feedSchema = z.object({
   pushStatus: z.string().nullable(),
   /** Pushing waits for an admin; null while it goes on its own. */
   pushHold: feedPushHoldSchema.nullable(),
-  /** After Meta was busy: when the next push goes. */
+  /** After the platform was busy, or a long push's next part: when it goes. */
   pushRetryAt: z.string().nullable(),
   lastFetchedAt: z.string().nullable(),
   createdAt: z.string(),
@@ -443,6 +458,29 @@ export type MetaEventName = (typeof metaEventNames)[number];
 export const metaEventStatuses = ["queued", "sent", "failed"] as const;
 export type MetaEventStatus = (typeof metaEventStatuses)[number];
 
+/**
+ * The platforms server events go to: Meta, and from PRD 103 part C2
+ * Pinterest (Conversions API) and TikTok (Events API).
+ */
+export const adPlatforms = ["meta", "pinterest", "tiktok"] as const;
+export type AdPlatform = (typeof adPlatforms)[number];
+export const eventPlatforms = ["pinterest", "tiktok"] as const;
+export type EventPlatform = (typeof eventPlatforms)[number];
+export const adPlatformLabels: Record<AdPlatform, string> = {
+  meta: "Meta",
+  pinterest: "Pinterest",
+  tiktok: "TikTok",
+};
+
+const eventCountsSchema = z.object({
+  queued: z.number().int(),
+  sent: z.number().int(),
+  failed: z.number().int(),
+});
+const pausedSchema = z
+  .object({ until: z.string(), reason: z.string() })
+  .nullable();
+
 /** What's connected, from the server's environment; never the token. */
 export const metaStatusSchema = z.object({
   pixel: z.boolean(),
@@ -459,9 +497,47 @@ export const metaStatusSchema = z.object({
    */
   consentMode: z.enum(consentModes),
   /** Meta refused the token: sending waits (events kept) until then. */
-  paused: z.object({ until: z.string(), reason: z.string() }).nullable(),
+  paused: pausedSchema,
 });
 export type MetaStatus = z.infer<typeof metaStatusSchema>;
+
+/**
+ * Pinterest's or TikTok's server events: whether its keys are set (by
+ * name, never their values), its test setting, a pause after it refused
+ * the token, and its counts. They go behind the same consent as Meta's.
+ */
+export const eventPlatformStatusSchema = z.object({
+  platform: z.enum(eventPlatforms),
+  connected: z.boolean(),
+  /** The environment variables still to set, by name. */
+  missing: z.array(z.string()),
+  /**
+   * TikTok's test event code; for Pinterest, "test" while its test mode is
+   * on (events are checked, not counted). Empty sends real events.
+   */
+  testEventCode: z.string(),
+  paused: pausedSchema,
+  counts: eventCountsSchema,
+});
+export type EventPlatformStatus = z.infer<typeof eventPlatformStatusSchema>;
+
+export const eventPlatformSettingsInputSchema = z.object({
+  testEventCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9]{0,40}$/, "Paste the code from the test events page"),
+});
+export type EventPlatformSettingsInput = z.infer<
+  typeof eventPlatformSettingsInputSchema
+>;
+
+/** Google's Merchant API, for a Google feed's pushes: set up or not. */
+export const merchantStatusSchema = z.object({
+  connected: z.boolean(),
+  /** The environment variables still to set, by name. */
+  missing: z.array(z.string()),
+});
+export type MerchantStatus = z.infer<typeof merchantStatusSchema>;
 
 export const metaSettingsInputSchema = z.object({
   /** From Events Manager → Test events; empty sends real events. */
@@ -475,6 +551,8 @@ export type MetaSettingsInput = z.infer<typeof metaSettingsInputSchema>;
 
 export const metaEventRowSchema = z.object({
   id: z.string(),
+  /** Where it goes. The name is Meta's whatever the platform calls it. */
+  platform: z.enum(adPlatforms),
   eventName: z.enum(metaEventNames),
   eventId: z.string(),
   status: z.enum(metaEventStatuses),
@@ -491,19 +569,24 @@ export type MetaEventRow = z.infer<typeof metaEventRowSchema>;
 
 export const metaEventsSchema = z.object({
   status: metaStatusSchema,
-  counts: z.object({
-    queued: z.number().int(),
-    sent: z.number().int(),
-    failed: z.number().int(),
-  }),
+  /** Meta's events. */
+  counts: eventCountsSchema,
+  /** Pinterest and TikTok. */
+  platforms: z.array(eventPlatformStatusSchema),
+  /** The last 50, every platform's. */
   events: z.array(metaEventRowSchema),
 });
 export type MetaEvents = z.infer<typeof metaEventsSchema>;
 
-/** The browser's pixel: its id (public by nature) and Limited Data Use. */
+/**
+ * The browser's pixel: its id (public by nature) and Limited Data Use, and
+ * whether the browser should report what it sees for Pinterest's or
+ * TikTok's server events even without Meta's pixel.
+ */
 export const metaPixelSchema = z.object({
   pixelId: z.string().nullable(),
   limitedDataUse: z.boolean(),
+  serverEvents: z.boolean(),
 });
 export type MetaPixel = z.infer<typeof metaPixelSchema>;
 

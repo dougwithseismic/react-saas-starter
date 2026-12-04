@@ -1,12 +1,18 @@
 /*
- * Admin → Store → Feeds → Events (PRD 103, part A): whether Meta's pixel,
- * Conversions API and catalogue are connected (and, by name, the server's
- * variables still to set), whether the cookie banner can give the yes Meta
- * needs, a pause after Meta refused the token, the test-event code and
- * Limited Data Use, and the last events sent to Meta with what happened to
- * each.
+ * Admin → Store → Feeds → Events (PRD 103, parts A and C2): whether Meta's
+ * pixel, Conversions API and catalogue are connected, and Pinterest's
+ * Conversions API and TikTok's Events API (and, by name, the server's
+ * variables still to set), whether the cookie banner can give the yes they
+ * need, a pause after a platform refused its token, each one's test mode,
+ * Limited Data Use, and the last events sent with what happened to each.
  */
 import {
+  type AdPlatform,
+  adPlatformLabels,
+  type EventPlatform,
+  type EventPlatformStatus,
+  eventPlatformSettingsInputSchema,
+  eventPlatformStatusSchema,
   type MetaEventRow,
   type MetaEventStatus,
   type MetaStatus,
@@ -33,6 +39,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Check, Minus } from "lucide-react";
 import { useId, useState } from "react";
+import { z } from "zod";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
@@ -87,15 +94,15 @@ const statusLabel: Record<MetaEventStatus, string> = {
 };
 
 /**
- * Meta needs a visitor's yes, and only the banner on opt-in asks for one:
- * off, or a notice, leaves Meta off for everyone.
+ * The ad platforms need a visitor's yes, and only the banner on opt-in
+ * asks for one: off, or a notice, leaves them off for everyone.
  */
 export function MetaConsentNotice({ status }: { status: MetaStatus }) {
   if (status.consentMode === "opt-in") return null;
   return (
     <Alert
       tone="warning"
-      title="Meta stays off until the cookie banner asks for consent"
+      title="The ad platforms stay off until the cookie banner asks for consent"
       action={
         <Button asChild size="sm" variant="outline">
           <Link to="/admin/site/cookies">Cookie banner settings</Link>
@@ -105,23 +112,54 @@ export function MetaConsentNotice({ status }: { status: MetaStatus }) {
       {status.consentMode === "off"
         ? "The cookie banner is off"
         : "The cookie banner only shows a notice"}
-      , so no visitor has said yes to marketing: the pixel doesn't load and the
-      server sends Meta nothing, Purchase included. Set the banner to opt-in and
-      Meta starts for each visitor who says yes.
+      , so no visitor has said yes to marketing: Meta's pixel doesn't load and
+      the server sends Meta, Pinterest and TikTok nothing, Purchase included.
+      Set the banner to opt-in and they start for each visitor who says yes.
     </Alert>
   );
 }
 
-/** Meta refused the token: sending waits, and nothing is lost. */
+// Each platform's token, by the variable it's set in.
+const tokenVariable: Record<AdPlatform, string> = {
+  meta: "META_CAPI_ACCESS_TOKEN",
+  pinterest: "PINTEREST_CONVERSIONS_TOKEN",
+  tiktok: "TIKTOK_EVENTS_ACCESS_TOKEN",
+};
+
+/** On or off, as a tick or a dash. */
+function StatusDot({ on }: { on: boolean }) {
+  return (
+    <span
+      className={
+        on
+          ? "mt-0.5 grid size-4 shrink-0 place-content-center rounded-full bg-success text-white"
+          : "mt-0.5 grid size-4 shrink-0 place-content-center rounded-full bg-(--fr-input) text-muted-foreground"
+      }
+    >
+      {on ? <Check className="size-3" /> : <Minus className="size-3" />}
+    </span>
+  );
+}
+
+/** A platform refused its token: sending waits, and nothing is lost. */
 function PausedNotice({
+  platform,
   paused,
   readOnly,
 }: {
+  platform: AdPlatform;
   paused: NonNullable<MetaStatus["paused"]>;
   readOnly: boolean;
 }) {
+  const label = adPlatformLabels[platform];
   const resume = useMutation({
-    mutationFn: () => post("/api/admin/store/meta/resume", metaStatusSchema),
+    mutationFn: () =>
+      post(
+        platform === "meta"
+          ? "/api/admin/store/meta/resume"
+          : `/api/admin/store/meta/platforms/${platform}/resume`,
+        z.unknown(),
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: metaEventsOptions.queryKey,
@@ -133,7 +171,7 @@ function PausedNotice({
   return (
     <Alert
       tone="danger"
-      title="Meta refused the token, so sending is paused"
+      title={`${label} refused the token, so sending to ${label} is paused`}
       action={
         readOnly ? undefined : (
           <Button
@@ -147,11 +185,12 @@ function PausedNotice({
         )
       }
     >
-      Meta said: {paused.reason || "no reason given"}. Every event is kept and
-      goes once it's fixed: a new{" "}
-      <code className="font-mono text-[11px]">META_CAPI_ACCESS_TOKEN</code> on
-      the server sends straight away, and after fixing the token's permissions
-      in Meta, try again here. Otherwise it tries again at {when(paused.until)}.
+      {label} said: {paused.reason || "no reason given"}. Every event is kept
+      and goes once it's fixed: a new{" "}
+      <code className="font-mono text-[11px]">{tokenVariable[platform]}</code>{" "}
+      on the server sends straight away, and after fixing the token's
+      permissions in {label}, try again here. Otherwise it tries again at{" "}
+      {when(paused.until)}.
     </Alert>
   );
 }
@@ -159,7 +198,7 @@ function PausedNotice({
 function Connection({ status }: { status: MetaStatus }) {
   return (
     <SettingsCard
-      title="Connection"
+      title="Meta"
       description="Meta's keys are set on the server, never here, so nobody can read them from the admin. Each piece works once its variables are set."
     >
       <ul className="grid gap-3">
@@ -170,38 +209,13 @@ function Connection({ status }: { status: MetaStatus }) {
           );
           return (
             <li key={piece.key} className="flex items-start gap-2.5">
-              <span
-                className={
-                  on
-                    ? "mt-0.5 grid size-4 shrink-0 place-content-center rounded-full bg-success text-white"
-                    : "mt-0.5 grid size-4 shrink-0 place-content-center rounded-full bg-(--fr-input) text-muted-foreground"
-                }
-              >
-                {on ? (
-                  <Check className="size-3" />
-                ) : (
-                  <Minus className="size-3" />
-                )}
-              </span>
+              <StatusDot on={on} />
               <span className="grid gap-0.5">
                 <span className="font-[550] text-foreground">
                   {piece.title}: {on ? "on" : "off"}
                 </span>
                 <span className="text-muted-foreground">{piece.what}</span>
-                {!on && missing.length > 0 && (
-                  <span className="text-muted-foreground">
-                    Set{" "}
-                    {missing.map((name, index) => (
-                      <span key={name}>
-                        {index > 0 && " and "}
-                        <code className="font-mono text-[11px] text-foreground">
-                          {name}
-                        </code>
-                      </span>
-                    ))}{" "}
-                    on the server, then restart it.
-                  </span>
-                )}
+                {!on && missing.length > 0 && <Missing names={missing} />}
               </span>
             </li>
           );
@@ -212,6 +226,158 @@ function Connection({ status }: { status: MetaStatus }) {
         Policy needs connect.facebook.net and www.facebook.com allowed for the
         pixel.
       </span>
+    </SettingsCard>
+  );
+}
+
+/** The variables still to set, as code. */
+function Missing({ names }: { names: string[] }) {
+  return (
+    <span className="text-muted-foreground">
+      Set{" "}
+      {names.map((name, index) => (
+        <span key={name}>
+          {index > 0 && (index === names.length - 1 ? " and " : ", ")}
+          <code className="font-mono text-[11px] text-foreground">{name}</code>
+        </span>
+      ))}{" "}
+      on the server, then restart it.
+    </span>
+  );
+}
+
+const platformCopy: Record<
+  EventPlatform,
+  { what: string; test: string; where: string }
+> = {
+  pinterest: {
+    what: "Sends the store's events from the server to Pinterest's Conversions API, with the feed's ids and Pinterest's click id from the ad, so Pinterest matches them to the catalogue. Purchase comes only from Stripe's payment.",
+    test: "Pinterest checks each event and answers as it would, without recording it. Take it off when you're done.",
+    where:
+      "Ads Manager → Conversions → Conversions API makes the token; the ad account's id is in its address.",
+  },
+  tiktok: {
+    what: "Sends the store's events from the server to TikTok's Events API, under the pixel's code, with the feed's ids and TikTok's click id from the ad, so TikTok matches them to the catalogue. Purchase comes only from Stripe's payment.",
+    test: "From Events Manager → your pixel → Test events. While it's set, events show there as they arrive. Take it off when you're done.",
+    where:
+      "Events Manager → your pixel → Settings makes the access token; the pixel's code is beside its name.",
+  },
+};
+
+/** Pinterest's or TikTok's connection, its test mode and its counts. */
+function PlatformCard({
+  status,
+  readOnly,
+}: {
+  status: EventPlatformStatus;
+  readOnly: boolean;
+}) {
+  const { platform } = status;
+  const label = adPlatformLabels[platform];
+  const copy = platformCopy[platform];
+  const id = useId();
+  const [code, setCode] = useState(status.testEventCode);
+  const parsed = eventPlatformSettingsInputSchema.safeParse({
+    testEventCode: code,
+  });
+  const save = useMutation({
+    mutationFn: (testEventCode: string) =>
+      post(
+        `/api/admin/store/meta/platforms/${platform}`,
+        eventPlatformStatusSchema,
+        { testEventCode },
+        "PUT",
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: metaEventsOptions.queryKey,
+      });
+      toast.success("Saved");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const { counts } = status;
+  return (
+    <SettingsCard title={label} description={copy.what}>
+      <span className="flex items-start gap-2.5">
+        <StatusDot on={status.connected} />
+        <span className="grid gap-0.5">
+          <span className="font-[550] text-foreground">
+            Server events: {status.connected ? "on" : "off"}
+          </span>
+          {status.connected ? (
+            <span className="text-muted-foreground tabular-nums">
+              {counts.sent} sent, {counts.queued} waiting, {counts.failed}{" "}
+              failed
+            </span>
+          ) : (
+            <>
+              {status.missing.length > 0 && <Missing names={status.missing} />}
+              <span className="text-muted-foreground">{copy.where}</span>
+            </>
+          )}
+        </span>
+      </span>
+      {status.connected &&
+        (platform === "pinterest" ? (
+          <div className="flex items-start justify-between gap-3">
+            <label htmlFor={id} className="grid gap-0.5">
+              <span className="text-foreground">Test mode</span>
+              <span className="text-muted-foreground">{copy.test}</span>
+            </label>
+            <Switch
+              id={id}
+              checked={status.testEventCode !== ""}
+              disabled={readOnly || save.isPending}
+              onCheckedChange={(on) => save.mutate(on ? "test" : "")}
+            />
+          </div>
+        ) : (
+          <form
+            noValidate
+            className="grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (parsed.success && code !== status.testEventCode)
+                save.mutate(parsed.data.testEventCode);
+            }}
+          >
+            <Field
+              label={`${label}'s test event code`}
+              htmlFor={id}
+              optional
+              hint={copy.test}
+              error={
+                parsed.success
+                  ? null
+                  : (parsed.error.issues[0]?.message ?? "Check the code")
+              }
+            >
+              <span className="flex gap-2">
+                <Input
+                  id={id}
+                  value={code}
+                  maxLength={40}
+                  disabled={readOnly}
+                  placeholder="TEST12345"
+                  className="max-w-60 font-mono"
+                  onChange={(event) => setCode(event.target.value)}
+                />
+                {!readOnly && (
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    aria-label={`Save ${label}'s test event code`}
+                    loading={save.isPending}
+                    disabled={code === status.testEventCode || !parsed.success}
+                  >
+                    Save
+                  </Button>
+                )}
+              </span>
+            </Field>
+          </form>
+        ))}
     </SettingsCard>
   );
 }
@@ -254,8 +420,8 @@ function SettingsForm({
       }}
     >
       <SettingsCard
-        title="Settings"
-        description="How events are sent. The pixel and the server both follow these."
+        title="Meta's settings"
+        description="How Meta's events are sent. The pixel and the server both follow these."
       >
         <Field
           label="Test event code"
@@ -288,7 +454,8 @@ function SettingsForm({
             <span className="text-foreground">Limited Data Use</span>
             <span className="text-muted-foreground">
               Asks Meta to limit how it uses events, by the visitor's location,
-              for US state privacy laws such as California's.
+              for US state privacy laws such as California's. Pinterest's and
+              TikTok's events ask for the same.
             </span>
           </label>
           <Switch
@@ -328,6 +495,9 @@ function SettingsForm({
 function EventRow({ event }: { event: MetaEventRow }) {
   return (
     <TableRow>
+      <TableCell className="text-muted-foreground">
+        {adPlatformLabels[event.platform]}
+      </TableCell>
       <TableCell className="font-[550] text-foreground">
         {event.eventName}
         {event.test && (
@@ -371,6 +541,15 @@ export default function AdminMetaEventsPage() {
   const readOnly = useReadOnly();
   const query = useQuery({ ...metaEventsOptions, refetchInterval: 15_000 });
   const data = query.data;
+  // Every platform's events, together.
+  const totals = { sent: 0, queued: 0, failed: 0 };
+  for (const counts of [
+    data?.counts,
+    ...(data?.platforms.map((each) => each.counts) ?? []),
+  ])
+    if (counts)
+      for (const key of ["sent", "queued", "failed"] as const)
+        totals[key] += counts[key];
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
@@ -380,7 +559,7 @@ export default function AdminMetaEventsPage() {
           </Link>
         </Button>
         <h1 className="truncate font-[550] text-[12px] text-foreground">
-          Meta's events
+          Ad platforms' events
         </h1>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -393,29 +572,52 @@ export default function AdminMetaEventsPage() {
             <>
               <MetaConsentNotice status={data.status} />
               {data.status.paused && (
-                <PausedNotice paused={data.status.paused} readOnly={readOnly} />
+                <PausedNotice
+                  platform="meta"
+                  paused={data.status.paused}
+                  readOnly={readOnly}
+                />
               )}
+              {data.platforms.map(
+                (each) =>
+                  each.paused && (
+                    <PausedNotice
+                      key={each.platform}
+                      platform={each.platform}
+                      paused={each.paused}
+                      readOnly={readOnly}
+                    />
+                  ),
+              )}
+              <div className="grid grid-cols-3 gap-2.5">
+                <Tile label="Sent" value={totals.sent} />
+                <Tile label="Waiting" value={totals.queued} />
+                <Tile label="Failed" value={totals.failed} />
+              </div>
               <Connection status={data.status} />
               <SettingsForm
                 key={`${data.status.testEventCode}-${data.status.limitedDataUse}`}
                 status={data.status}
                 readOnly={readOnly}
               />
-              <div className="grid grid-cols-3 gap-2.5">
-                <Tile label="Sent" value={data.counts.sent} />
-                <Tile label="Waiting" value={data.counts.queued} />
-                <Tile label="Failed" value={data.counts.failed} />
-              </div>
+              {data.platforms.map((each) => (
+                <PlatformCard
+                  key={`${each.platform}-${each.testEventCode}`}
+                  status={each}
+                  readOnly={readOnly}
+                />
+              ))}
               <SettingsCard
                 title="Recent events"
-                description="The last 50 the server sent or tried to, newest first. The pixel sends the same events with the same ids from the browser, and Meta counts each once."
+                description="The last 50 the server sent or tried to, every platform's, newest first. Meta's pixel sends the same events with the same ids from the browser, and Meta counts each once."
               >
                 {data.events.length === 0 ? (
                   <p className="text-muted-foreground">
-                    {!data.status.events
-                      ? "None: the Conversions API is off until its variables are set."
+                    {!data.status.events &&
+                    !data.platforms.some((each) => each.connected)
+                      ? "None: the server sends events once a platform's variables are set."
                       : data.status.consentMode !== "opt-in"
-                        ? "None: Meta waits for the cookie banner to ask for consent."
+                        ? "None: the platforms wait for the cookie banner to ask for consent."
                         : "None yet. They start when a visitor who said yes views a product."}
                   </p>
                 ) : (
@@ -423,6 +625,7 @@ export default function AdminMetaEventsPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead>Platform</TableHead>
                           <TableHead>Event</TableHead>
                           <TableHead>Status</TableHead>
                           <TableHead className="max-md:hidden">

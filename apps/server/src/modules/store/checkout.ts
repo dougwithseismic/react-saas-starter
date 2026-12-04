@@ -86,6 +86,9 @@ export type CheckoutVisitor = {
   attribution: {
     fbp: string | null;
     fbc: string | null;
+    // Pinterest's and TikTok's click ids (PRD 103, part C2).
+    epik?: string | null;
+    ttclid?: string | null;
     ip: string | null;
     userAgent: string | null;
     pageUrl: string | null;

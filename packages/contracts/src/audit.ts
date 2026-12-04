@@ -399,9 +399,13 @@ export const auditActions = {
   "store.feed_product_updated": "Changed a product's feed details",
   "store.feed_categories_updated": "Changed the categories' Google categories",
   "store.feed_push_resumed":
-    "Sent a product feed's changes to Meta again after it stopped",
+    "Sent a product feed's changes to Meta or Google again after it stopped",
   "store.meta_settings_updated": "Changed Meta's event settings",
   "store.meta_resumed": "Sent Meta's waiting events again after a pause",
+  "store.ad_platform_settings_updated":
+    "Changed Pinterest's or TikTok's event settings",
+  "store.ad_platform_resumed":
+    "Sent Pinterest's or TikTok's waiting events again after a pause",
   // Ad spend (PRD 103, part B).
   "analytics.ad_spend_imported": "Imported Meta ad spend now",
   // The community (PRD 102, part A1): Admin → Community, and what
