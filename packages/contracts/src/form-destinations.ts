@@ -26,6 +26,7 @@ export const formDestinationKinds = [
   "reply",
   "newsletter",
   "download",
+  "stock",
 ] as const;
 export type FormDestinationKind = (typeof formDestinationKinds)[number];
 
@@ -56,6 +57,11 @@ export const formDestinationInfo: Record<
     label: "Email a download",
     description:
       "Whoever filled it in gets the link to a file from Admin → Audience → Downloads.",
+  },
+  stock: {
+    label: "Tell them when it's back",
+    description:
+      "Sent from a sold-out product's page, the address gets one email when the product is back in stock.",
   },
 };
 
@@ -115,6 +121,12 @@ export const downloadDestinationSchema = z.object({
   slug: z.string().trim().max(80),
 });
 
+/**
+ * Back in stock (PRD 95, part C): the product is the page the answer was
+ * sent from, and the address the form's email field.
+ */
+export const stockDestinationSchema = z.object({ kind: z.literal("stock") });
+
 export const formDestinationConfigSchema = z
   .discriminatedUnion("kind", [
     emailDestinationSchema,
@@ -122,6 +134,7 @@ export const formDestinationConfigSchema = z
     replyDestinationSchema,
     newsletterDestinationSchema,
     downloadDestinationSchema,
+    stockDestinationSchema,
   ])
   .superRefine((config, ctx) => {
     if (config.kind === "email" && !config.admins && !config.to.length)
@@ -180,6 +193,7 @@ const savedConfigSchema = z.discriminatedUnion("kind", [
   replyDestinationSchema,
   newsletterDestinationSchema,
   downloadDestinationSchema,
+  stockDestinationSchema,
 ]);
 
 export const formDestinationSchema = z.object({
@@ -206,6 +220,8 @@ export const formConnectSchema = z.object({
     reply: z.boolean(),
     newsletter: z.boolean(),
     download: z.boolean(),
+    // The back in stock email, through the order template (PRD 95, part C).
+    stock: z.boolean(),
     alertsChannel: z.boolean(),
   }),
 });
@@ -323,5 +339,7 @@ export function formDestinationLabel(config: FormDestination["config"]) {
       return config.slug
         ? `Email the download “${config.slug}”`
         : "Email a download";
+    case "stock":
+      return "Email them when it's back in stock";
   }
 }

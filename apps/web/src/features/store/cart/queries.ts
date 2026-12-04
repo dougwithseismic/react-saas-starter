@@ -23,50 +23,14 @@ import {
 import { useSyncExternalStore } from "react";
 import { api, post, remove } from "../../../lib/api";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
+import { onCartHint, readCartHint, writeCartHint } from "./hints";
 
 export const cartKey = ["store-cart"] as const;
 
 // --- The header's count, before the cart has loaded --------------------------
 
-/*
- * The cart's count, remembered in this browser so a visitor who has never
- * added anything costs no request per page, and the header's button shows
- * at once for one who has. The cart itself always comes from the server.
- */
-const hintKey = "store-cart-count";
-const hintListeners = new Set<() => void>();
-function readHint() {
-  try {
-    return Number(window.localStorage.getItem(hintKey)) || 0;
-  } catch {
-    return 0;
-  }
-}
-function writeHint(count: number) {
-  try {
-    if (count > 0) window.localStorage.setItem(hintKey, String(count));
-    else window.localStorage.removeItem(hintKey);
-  } catch {
-    // Private mode: the header learns the count from the cart instead.
-  }
-  for (const listener of hintListeners) listener();
-}
 export function useCartHint() {
-  return useSyncExternalStore(
-    (listener) => {
-      hintListeners.add(listener);
-      const onStorage = (event: StorageEvent) => {
-        if (event.key === hintKey) listener();
-      };
-      window.addEventListener("storage", onStorage);
-      return () => {
-        hintListeners.delete(listener);
-        window.removeEventListener("storage", onStorage);
-      };
-    },
-    readHint,
-    () => 0,
-  );
+  return useSyncExternalStore(onCartHint, readCartHint, () => 0);
 }
 
 // --- The cart ----------------------------------------------------------------
@@ -75,7 +39,7 @@ export const cartOptions = queryOptions({
   queryKey: cartKey,
   queryFn: async ({ signal }) => {
     const cart = await api("/api/store/cart", cartSchema, signal);
-    writeHint(cart.count);
+    writeCartHint(cart.count);
     return cart;
   },
   staleTime: 30_000,
@@ -90,7 +54,7 @@ export function useCartActions() {
   const client = useQueryClient();
   const settle = (cart: Cart) => {
     client.setQueryData(cartKey, cart);
-    writeHint(cart.count);
+    writeCartHint(cart.count);
   };
   const add = useMutation({
     mutationFn: (input: {

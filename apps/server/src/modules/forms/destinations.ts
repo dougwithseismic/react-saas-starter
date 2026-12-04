@@ -62,6 +62,8 @@ import {
   emailSetupHint,
   type TransactionalEmail,
 } from "../auth/email.js";
+import { createStockAlerts, type StockAlerts } from "../store/promos.js";
+import { createStore } from "../store/service.js";
 import {
   type AddressPolicy,
   resolveTarget,
@@ -214,6 +216,8 @@ export type DestinationsOptions = {
   policy?: AddressPolicy;
   logger?: Pick<Logger, "warn" | "info">;
   now?: () => Date;
+  /** Back in stock (PRD 95, part C): saves the address for the product. */
+  stockAlerts?: Pick<StockAlerts, "save">;
 };
 
 export function createDestinations(
@@ -226,10 +230,19 @@ export function createDestinations(
   const logger = options.logger ?? { warn() {}, info() {} };
   const now = options.now ?? (() => new Date());
   const origin = env.APP_ORIGIN.replace(/\/$/, "");
+  // Saving needs only the catalogue: the emails go from the server's sweep.
+  const stockAlerts =
+    options.stockAlerts ??
+    createStockAlerts(db, {
+      products: createStore(db),
+      appOrigin: env.APP_ORIGIN,
+    });
   const inboxLink = (formId: string, submissionId: string) =>
     `${origin}/admin/forms/${formId}?tab=submissions&open=${submissionId}`;
   const downloadEmailUnset = () =>
     `Email isn't set up: add ${emailSetupHint(env)} to send downloads`;
+  const stockEmailUnset = () =>
+    `Addresses are saved, but email isn't set up: add ${emailSetupHint(env)} to send back in stock emails`;
 
   async function formRow(formId: string) {
     const [form] = await db.select().from(forms).where(eq(forms.id, formId));
@@ -628,6 +641,23 @@ export function createDestinations(
             : skipped(downloadEmailUnset());
         return sent;
       }
+      case "stock": {
+        // A test says whether the email would go, without saving anyone.
+        if (test)
+          return emailConfigured(env, "order")
+            ? sent
+            : skipped(stockEmailUnset());
+        if (!submission.email)
+          return skipped("The answer has no email address");
+        const saved = await stockAlerts.save({
+          page: submission.context.page,
+          email: submission.email,
+        });
+        if (saved === "not-a-product")
+          return skipped("It wasn't sent from a product's page");
+        if (saved === "in-stock") return skipped("The product is in stock");
+        return sent;
+      }
     }
   }
 
@@ -897,6 +927,7 @@ export function createDestinations(
           reply: emailConfigured(env, "formReply"),
           newsletter: emailConfigured(env, "confirmSubscription"),
           download: emailConfigured(env, "download"),
+          stock: emailConfigured(env, "order"),
           alertsChannel: Boolean(channel),
         },
       };

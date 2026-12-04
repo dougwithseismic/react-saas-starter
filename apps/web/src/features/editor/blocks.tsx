@@ -24,6 +24,8 @@ import { itemSpec } from "./items";
 import { lockedSpec, paywallBlockSpecs } from "./locked-block";
 import { resolver } from "./panels";
 import { specElement } from "./spec-element";
+// Free delivery's and Discount code's settings (PRD 95, part C).
+import "./store-promo-blocks";
 
 const text = (value: string, preset: string, tag: string): BlockSpec => ({
   block: "Text",

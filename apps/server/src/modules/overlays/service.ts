@@ -78,6 +78,12 @@ import { type Forms, unchosenDownloads } from "../forms/service.js";
 import { refuseUnsafeLinks } from "../pages/links.js";
 import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
+import {
+  type DiscountLookup,
+  freeDeliveryTo,
+  hasOrdered,
+  usableDiscounts,
+} from "../store/promos.js";
 import { overlayCounts, weekCounts } from "./results.js";
 import {
   inPlaceOverlays,
@@ -85,6 +91,9 @@ import {
   overlayPages,
   overlaysInLanguage,
   publishedOverlays,
+  type SiteFacts,
+  withDiscountCodes,
+  withoutStaleFacts,
 } from "./site.js";
 
 const { pages } = schema;
@@ -207,6 +216,8 @@ export function createOverlays(
     settings,
     experiments,
     destinations,
+    discountCodes = usableDiscounts(db),
+    siteFacts = {},
   }: {
     pages: Pick<Pages, "create" | "get" | "update">;
     forms: Pick<Forms, "create" | "get" | "remove">;
@@ -219,6 +230,13 @@ export function createOverlays(
     settings?: RulesStore;
     /** Test it (PRD 88, part C): a split test of an overlay's content. */
     experiments?: Pick<Experiments, "create" | "remove">;
+    /** The store's codes that work now, for Discount code blocks (PRD 95, part C). */
+    discountCodes?: DiscountLookup;
+    /**
+     * The changelog's newest date and the Social proof counts (PRD 95,
+     * part B): an overlay with nothing to say isn't opened by a link either.
+     */
+    siteFacts?: SiteFacts;
   },
 ) {
   /** An overlay's row, refused when it isn't one. */
@@ -299,14 +317,17 @@ export function createOverlays(
     settings ? (await settings.current()).overlayRules.order : [];
   /**
    * The published overlays, in the page's language when it's translated
-   * (PRD 88, part C), and the saved order.
+   * (PRD 88, part C), and the saved order. Not those with stale news or no
+   * count to show (PRD 95, part B), nor a code that doesn't work (part C),
+   * as the pages leave them out.
    */
   const readLive = async (language?: string) => {
     const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
     const translated = siteLanguage(language ?? "")
       ? await overlaysInLanguage(db, rows, language)
       : rows;
-    return [translated, saved] as const;
+    const shown = await withoutStaleFacts(translated, siteFacts, new Date());
+    return [await withDiscountCodes(shown, discountCodes), saved] as const;
   };
   /**
    * readLive, read at most once every `liveTtl` per language: each doc or
@@ -975,6 +996,21 @@ export function createOverlays(
         plan,
         trial: current?.status === "trialing",
       };
+    },
+
+    /**
+     * The store's visitor flags (PRD 95, part C): whether they've ordered,
+     * and the order total that ships free where they are. Never what.
+     */
+    async shopper(
+      user: { id: string; email: string; emailVerified: boolean } | null,
+      country: string | null,
+    ): Promise<Pick<SiteVisitor, "ordered" | "freeDelivery">> {
+      const [ordered, freeDelivery] = await Promise.all([
+        hasOrdered(db, user),
+        freeDeliveryTo(db, country),
+      ]);
+      return { ordered, freeDelivery };
     },
 
     /**

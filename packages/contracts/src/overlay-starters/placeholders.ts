@@ -17,6 +17,14 @@ import {
 } from "../countdown.js";
 import type { PageContent } from "../pages.js";
 import { socialProofBlockName, socialProofToken } from "../social-proof.js";
+import { defaultStoreCurrency } from "../store.js";
+import {
+  discountCodeBlockName,
+  discountCodeTokens,
+  freeDeliveryBlockName,
+  freeDeliveryTokens,
+  type PublicDiscount,
+} from "../store-promos.js";
 
 /** Filled in on the page by a paywall, from the page and its lock. */
 export const overlayLiveTokens = ["{page title}", "{plan}"] as const;
@@ -40,6 +48,23 @@ export const overlaySamples: Record<string, string> = {
   "{feature}": "Projects",
   "{what it does}":
     "Plan the work, share drafts and see what's shipped, without leaving the app.",
+};
+
+/** The gallery's store (PRD 95, part C): ships free over £50, WELCOME20. */
+const sampleFreeDelivery = { amount: 5000, currency: defaultStoreCurrency };
+const sampleDiscount: PublicDiscount = {
+  code: overlaySamples["{code}"] ?? "WELCOME20",
+  kind: "percent",
+  value: 20,
+  currency: defaultStoreCurrency,
+  minimum: null,
+  expiresAt: null,
+};
+
+/** The words a block fills in itself, so publishing doesn't ask for them. */
+const ownTokens: Record<string, readonly string[]> = {
+  [socialProofBlockName]: [socialProofToken],
+  [freeDeliveryBlockName]: freeDeliveryTokens,
 };
 
 /** A word in braces: lower case letters and spaces, like {first day}. */
@@ -68,6 +93,28 @@ function mapStrings(value: unknown, change: (text: string) => string): unknown {
 }
 
 /**
+ * The content with each word given filled in, in every layer's words: a
+ * Discount code's `{code}` and `{discount}` (PRD 95, part C), as the site
+ * gets it.
+ */
+export function withOverlayWords(
+  content: PageContent,
+  words: Readonly<Record<string, string>>,
+): PageContent {
+  const fill = (value: string) =>
+    value.includes("{")
+      ? value.replace(braces, (word) => words[word] ?? word)
+      : value;
+  const out: PageContent = {};
+  for (const [id, node] of Object.entries(content))
+    out[id] = {
+      ...node,
+      props: mapStrings(node.props, fill) as typeof node.props,
+    };
+  return out;
+}
+
+/**
  * The words in braces an overlay's layers still have, in order, each once.
  * A paywall's live tokens aren't among them: the page fills those in.
  */
@@ -77,15 +124,23 @@ export function overlayPlaceholdersIn(
 ): string[] {
   const found = new Set<string>();
   for (const node of Object.values(content)) {
-    // Social proof's {count} is the block's own number (PRD 95, part B).
-    const own =
-      node.type.resolvedName === socialProofBlockName ? socialProofToken : null;
+    // Social proof's {count} (PRD 95, part B) and Free delivery's amounts
+    // (part C) are the block's own.
+    const own = ownTokens[node.type.resolvedName] ?? [];
     eachString(node.props, (value) => {
-      for (const match of value.matchAll(braces))
-        if (match[0] !== own) found.add(match[0]);
+      for (const [word] of value.matchAll(braces))
+        if (!own.includes(word)) found.add(word);
     });
   }
   if (paywall) for (const token of overlayLiveTokens) found.delete(token);
+  // A Discount code block fills these in on the site (PRD 95, part C);
+  // publishing asks for its code instead while none is chosen.
+  if (
+    Object.values(content).some(
+      (node) => node.type.resolvedName === discountCodeBlockName,
+    )
+  )
+    for (const token of discountCodeTokens) found.delete(token);
   return [...found];
 }
 
@@ -119,7 +174,8 @@ export function overlayUntimedCountdowns(content: PageContent): number {
  * gallery's previews, never a draft. Plans says `{plan}` with each plan's
  * own name, so its label is left alone. An empty Video block shows as the
  * room it takes: on a page it shows nothing until it has a link. A
- * Countdown with no time counts to a week from `now`.
+ * Countdown with no time counts to a week from `now`. Free delivery and a
+ * Discount code show a sample store's amount and code.
  */
 export function withOverlaySamples(
   content: PageContent,
@@ -154,6 +210,14 @@ export function withOverlaySamples(
           },
         },
       };
+      continue;
+    }
+    if (name === freeDeliveryBlockName) {
+      out[id] = { ...node, props: { ...props, sample: sampleFreeDelivery } };
+      continue;
+    }
+    if (name === discountCodeBlockName) {
+      out[id] = { ...node, props: { ...props, discount: sampleDiscount } };
       continue;
     }
     if (name === countdownBlockName && !props.at) {

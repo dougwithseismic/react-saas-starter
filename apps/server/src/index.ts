@@ -71,6 +71,8 @@ import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
 import { createStatus, statusChecksFor } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
+import { createStockAlerts } from "./modules/store/promos.js";
+import { createStore } from "./modules/store/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -443,6 +445,30 @@ async function sweepCoupons() {
 void sweepCoupons();
 const sweeps = setInterval(sweepCoupons, 5 * 60 * 1000);
 sweeps.unref();
+// Back in stock (PRD 95, part C): whoever's waiting for a product that's
+// come back, however it came back (a save, a cancelled order), is emailed.
+// Each address is taken by one send, so instances never send it twice.
+const stockAlerts = createStockAlerts(db, {
+  products: createStore(db),
+  appOrigin: env.APP_ORIGIN,
+  sendEmail: createEmailSender(env),
+  emailReady: emailConfigured(env, "order"),
+  logger,
+});
+async function sweepStockAlerts() {
+  try {
+    const sent = await stockAlerts.sweep();
+    if (sent) logger.info({ sent }, "Sent back in stock emails");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Sending back in stock emails failed; the next run retries",
+    );
+  }
+}
+void sweepStockAlerts();
+const stockAlertSweeps = setInterval(sweepStockAlerts, 5 * 60 * 1000);
+stockAlertSweeps.unref();
 // Subscriptions whose paid seats are off get the count again (PRD 63):
 // changes Stripe refused, members who went with their account, plans
 // switched in the portal. One sweep runs at a time across instances, and an
@@ -874,6 +900,7 @@ async function shutdown() {
   clearInterval(sampleRefresh);
   clearInterval(schedule);
   clearInterval(sweeps);
+  clearInterval(stockAlertSweeps);
   clearInterval(seatSweeps);
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);

@@ -78,6 +78,7 @@ import {
   type LucideIcon,
   Mail,
   Newspaper,
+  PackageCheck,
   Plus,
   Reply,
   Send,
@@ -108,6 +109,7 @@ export const destinationIcons: Record<Kind, LucideIcon> = {
   reply: Reply,
   newsletter: Newspaper,
   download: DownloadIcon,
+  stock: PackageCheck,
   webhook: Webhook,
 };
 
@@ -181,6 +183,10 @@ function setupIssue(
       return setup.download
         ? null
         : "Email isn't set up on the server, so downloads aren't sent for now. Admin → Setup says what to add.";
+    case "stock":
+      return setup.stock
+        ? null
+        : "Addresses are saved, but email isn't set up on the server, so they wait until it is. Admin → Setup says what to add.";
   }
 }
 
@@ -410,6 +416,8 @@ function DestinationForm({
         return { kind, field };
       case "download":
         return { kind, slug };
+      case "stock":
+        return { kind };
     }
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -628,6 +636,23 @@ function DestinationForm({
             clear("slug");
           }}
         />
+      )}
+
+      {kind === "stock" && (
+        <>
+          <p className="text-muted-foreground">
+            On a sold-out product's page, the address in the form's email field
+            waits for the product. When it can be bought again, it gets one
+            email with a link to it, and the address isn't kept after that. Sent
+            from any other page, nothing is saved.
+          </p>
+          {!emails && (
+            <Alert tone="warning" title="Add an email field">
+              The email goes to the address in the form's email field, and this
+              form doesn't have one yet.
+            </Alert>
+          )}
+        </>
       )}
 
       {errors.form && kind !== "slack" && (

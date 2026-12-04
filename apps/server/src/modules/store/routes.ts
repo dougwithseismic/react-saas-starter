@@ -24,6 +24,7 @@ import {
   productResponseSchema,
   publicCourseSaleResponseSchema,
   type SiteStore,
+  stockAlertCountSchema,
   storeAddress,
   storeOverviewSchema,
   storePagePath,
@@ -46,6 +47,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
+import type { StockAlerts } from "./promos.js";
 import type { Store } from "./service.js";
 
 const tags = ["Store"];
@@ -110,6 +112,15 @@ export function storeRoutes(
   auth: Auth,
   store: Store,
   pages: Pick<Pages, "installTemplate">,
+  {
+    stockAlerts,
+  }: {
+    /**
+     * Back in stock (PRD 95, part C): a product's waiting count, and its
+     * emails once a save brings it back.
+     */
+    stockAlerts?: Pick<StockAlerts, "sendFor" | "waiting">;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -494,13 +505,41 @@ export function storeRoutes(
             ...adminErrors,
           },
         }),
+        async (c) => {
+          const { productId } = c.req.valid("param");
+          const saved = await store.saveProduct(
+            actor(c),
+            productId,
+            c.req.valid("json"),
+          );
+          // Back in stock: those waiting hear now, not at the next sweep.
+          stockAlerts?.sendFor(productId).catch(() => undefined);
+          return c.json(saved, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/products/{productId}/stock-alerts",
+          tags,
+          security: signedIn,
+          request: { params: productParams },
+          responses: {
+            200: {
+              description:
+                "How many addresses are waiting for the product to come back in stock (PRD 95, part C): a count, never who. Each gets one email when it can be bought again. Admins only.",
+              content: json(stockAlertCountSchema),
+            },
+            ...adminErrors,
+          },
+        }),
         async (c) =>
           c.json(
-            await store.saveProduct(
-              actor(c),
-              c.req.valid("param").productId,
-              c.req.valid("json"),
-            ),
+            {
+              waiting:
+                (await stockAlerts?.waiting(c.req.valid("param").productId)) ??
+                0,
+            },
             200,
           ),
       )

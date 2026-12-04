@@ -17,6 +17,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { trackMetaPurchase } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
+import { markOrdered } from "./hints";
 import { CartLink } from "./link";
 import { type PaywallReturn, takePaywallReturn } from "./paywall-return";
 import { cartKey, orderOptions } from "./queries";
@@ -61,7 +62,10 @@ export default function CompletePage() {
   const data = order.data;
   const paid = data ? orderPaid(data.status) : false;
   useEffect(() => {
-    if (paid) void client.invalidateQueries({ queryKey: cartKey });
+    if (!paid) return;
+    void client.invalidateQueries({ queryKey: cartKey });
+    // For overlay rules: a first-order offer stops showing (PRD 95, part C).
+    markOrdered();
   }, [paid, client]);
   // Meta's Purchase (PRD 103): the server's, raised by Stripe's webhook.
   useEffect(() => {

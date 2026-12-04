@@ -11,7 +11,6 @@ import {
   type DiscountInput,
   type DiscountKind,
   discountInputSchema,
-  discountListSchema,
   discountSchema,
   formatPrice,
 } from "@repo/contracts";
@@ -36,15 +35,16 @@ import {
   TableRow,
   toast,
 } from "@repo/ui";
-import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, TicketPercent } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
-import { api, post } from "../../../lib/api";
+import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { ListToolbar } from "../../admin/list";
+import { adminDiscountsOptions } from "../queries";
 import {
   GroupField,
   MoneyInput,
@@ -54,11 +54,6 @@ import {
   useValidity,
 } from "./shared";
 
-export const adminDiscountsOptions = queryOptions({
-  queryKey: ["admin-store-discounts"],
-  queryFn: ({ signal }) =>
-    api("/api/admin/store/discounts", discountListSchema, signal),
-});
 const refresh = () =>
   queryClient.invalidateQueries({ queryKey: adminDiscountsOptions.queryKey });
 

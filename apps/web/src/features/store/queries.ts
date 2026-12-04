@@ -13,6 +13,7 @@ import {
   bundleOwnedSchema,
   type CourseSaleInput,
   categoryListSchema,
+  discountListSchema,
   lockOffersSchema,
   type ProductListQuery,
   productListSchema,
@@ -20,6 +21,7 @@ import {
   publicCourseSaleResponseSchema,
   type SiteStore,
   type StoreSort,
+  stockAlertCountSchema,
   storeOverviewSchema,
   storeSorts,
 } from "@repo/contracts";
@@ -316,6 +318,13 @@ export const storeOverviewOptions = queryOptions({
   queryFn: ({ signal }) => api("/api/admin/store", storeOverviewSchema, signal),
 });
 
+/** Store → Discounts' codes; the Discount code block chooses from them too. */
+export const adminDiscountsOptions = queryOptions({
+  queryKey: ["admin-store-discounts"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/store/discounts", discountListSchema, signal),
+});
+
 export type AdminProductQuery = {
   q?: string;
   status?: "draft" | "active" | "archived";
@@ -341,6 +350,21 @@ export const adminProductOptions = (id: string) =>
       api(
         `/api/admin/store/products/${encodeURIComponent(id)}`,
         adminProductSchema,
+        signal,
+      ),
+  });
+
+/**
+ * How many addresses wait for a product to come back in stock (PRD 95,
+ * part C). Under the product's key, so a save refreshes it.
+ */
+export const adminStockAlertsOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["admin-store-product", id, "stock-alerts"],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/products/${encodeURIComponent(id)}/stock-alerts`,
+        stockAlertCountSchema,
         signal,
       ),
   });

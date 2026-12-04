@@ -8,18 +8,19 @@
  */
 import {
   type OverlayShowTrigger,
+  overlayReadsProduct,
   overlayServerNeeds,
   overlayVerdict,
   type SiteOverlay,
 } from "@repo/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, Scale } from "lucide-react";
 import { useConsent } from "../../../lib/consent";
 import { overlayRulesOptions } from "../../admin/queries";
 import { prefersReducedMotion } from "../kit/motion";
-import { browserFacts, visitorOptions } from "./facts";
+import { browserFacts, pageSoldOut, visitorOptions } from "./facts";
 import { VerdictList } from "./verdict-list";
 
 type Trigger = OverlayShowTrigger;
@@ -63,6 +64,12 @@ function Verdict({
   const rules = useQuery(overlayRulesOptions);
   const needs = overlayServerNeeds(overlay.settings).length > 0;
   const visitor = useQuery({ ...visitorOptions, enabled: needs });
+  const queryClient = useQueryClient();
+  const soldOut = useQuery({
+    queryKey: ["site", "sold-out", path],
+    queryFn: () => pageSoldOut(queryClient, path),
+    enabled: overlayReadsProduct(overlay.settings),
+  });
   const verdict = overlayVerdict(
     overlay.settings,
     browserFacts({
@@ -71,6 +78,7 @@ function Verdict({
       language,
       visitor: visitor.data,
       consent: consent.allowed,
+      soldOut: soldOut.data,
     }),
     {
       overlayId: overlay.id,

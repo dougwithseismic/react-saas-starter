@@ -191,7 +191,7 @@ import {
 import { clampZoom, stepZoom, wheelZoom } from "./layer-ops";
 import { Breadcrumb, LayersTab, RenameDialog } from "./layers";
 import { BreakpointContext, FrameStyleSections } from "./layout-panel";
-import { lockBlocksHidden } from "./locked-block";
+import { insertHidden } from "./locked-block";
 import { OverlayContext, RenderNode } from "./overlay";
 import {
   OverlayTab,
@@ -1625,6 +1625,8 @@ function EditorChrome({
   // Reusable components (PRD 78): made, placed and detached on a page's own
   // canvas or a variant's, not a translation's; drawn wherever they're used.
   const withInstances = variant?.components !== false;
+  // The blocks this editor leaves out of Insert and the quick actions.
+  const hidden = variant?.hide ?? insertHidden(overlaySettings?.kind);
   const canvasOf = variant?.components || undefined;
   const tools = useLayerToolsFor({
     pageId: page.id,
@@ -2009,14 +2011,7 @@ function EditorChrome({
                     <LayersTab rootLabel={variant?.rootLabel} />
                   </TabsContent>
                   <TabsContent value="insert">
-                    {variant?.insert ?? (
-                      <InsertTab
-                        hide={
-                          variant?.hide ??
-                          lockBlocksHidden(overlaySettings?.kind)
-                        }
-                      />
-                    )}
+                    {variant?.insert ?? <InsertTab hide={hidden} />}
                   </TabsContent>
                   <TabsContent value="styles">
                     <StylesTab />
@@ -2227,6 +2222,7 @@ function EditorChrome({
       {palette && (
         <CommandPalette
           onClose={() => setPalette(false)}
+          hide={hidden}
           actions={{
             pageId: page.id,
             editable,

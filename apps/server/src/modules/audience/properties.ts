@@ -231,10 +231,14 @@ export function createAudienceProperties(
 
     /**
      * Erases what an address told the site, with the subscriber: every
-     * record `forEmails` would show beside it.
+     * record `forEmails` would show beside it, and the products it asked
+     * to hear are back in stock (PRD 95, part C).
      */
     async eraseEmail(email: string) {
       const address = email.trim().toLowerCase();
+      await db
+        .delete(schema.storeStockAlerts)
+        .where(eq(schema.storeStockAlerts.email, address));
       await db
         .delete(audienceProperties)
         .where(

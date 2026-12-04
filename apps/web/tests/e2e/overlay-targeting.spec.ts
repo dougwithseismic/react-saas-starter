@@ -384,6 +384,8 @@ test("a rule for signed-in visitors asks the server once, and follows its answer
       signedIn: true,
       plan: null,
       trial: false,
+      ordered: false,
+      freeDelivery: null,
     },
   });
   await page.goto("/offers");
@@ -402,6 +404,8 @@ test("a rule for signed-in visitors asks the server once, and follows its answer
       signedIn: false,
       plan: null,
       trial: false,
+      ordered: false,
+      freeDelivery: null,
     },
   });
   const outside = await other.newPage();

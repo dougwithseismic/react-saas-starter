@@ -15,13 +15,17 @@ import {
   overlayHasAutoTrigger,
   overlaySourceOf,
   overlayUpgradeSettings,
+  productSlugFromPath,
+  productSoldOut,
   type SiteOverlay,
   type SiteVisitor,
   siteVisitorSchema,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
 import { visitFacts } from "../../../lib/visit";
+import { orderedHere, readCartHint } from "../../store/cart/hints";
+import { productOptions } from "../../store/queries";
 import { due, readQuiet, readSeen, teaserDue } from "./seen";
 
 /** Asked only when a rule needs one of its facts. Never cached by the CDN. */
@@ -117,7 +121,26 @@ export function serverFacts(
     signedIn: visitor.signedIn,
     plan: visitor.plan,
     trial: visitor.trial,
+    ordered: visitor.ordered,
+    freeDelivery: visitor.freeDelivery,
   };
+}
+
+/**
+ * Whether the product on the page at `path` is sold out, for the "Product
+ * sold out" rule (PRD 95, part C): null off a product page, or for one
+ * that isn't on sale.
+ */
+export async function pageSoldOut(
+  queryClient: QueryClient,
+  path: string,
+): Promise<boolean | null> {
+  const slug = productSlugFromPath(path);
+  if (!slug) return null;
+  const found = await queryClient
+    .fetchQuery(productOptions(slug))
+    .catch(() => null);
+  return found ? productSoldOut(found.product) : null;
 }
 
 /** Which overlays a rule asks about, by id. */
@@ -134,6 +157,7 @@ export function browserFacts({
   language,
   visitor,
   consent,
+  soldOut,
 }: {
   overlay: { id: string; settings: OverlaySettings };
   /** The page's address in the site's language: "/pricing". */
@@ -141,6 +165,8 @@ export function browserFacts({
   language: string | null;
   visitor?: SiteVisitor | null;
   consent: boolean;
+  /** Whether the page's product is sold out; left out until it's loaded. */
+  soldOut?: boolean | null;
 }): OverlayFacts {
   const visit = visitFacts();
   const overlays: OverlayFacts["overlays"] = {};
@@ -171,6 +197,10 @@ export function browserFacts({
     seed: visit.seed,
     history: readSeen(overlay.id),
     quiet: readQuiet(),
+    cartCount: readCartHint(),
+    soldOut,
     ...serverFacts(visitor),
+    // Checked out in this browser: ordered, signed in or not.
+    ...(orderedHere() ? { ordered: true } : {}),
   };
 }

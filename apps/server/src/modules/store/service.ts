@@ -199,6 +199,17 @@ export const checkoutOn = (
   env: { STRIPE_PUBLISHABLE_KEY?: string | undefined },
 ) => Boolean(billing.storeGateway && env.STRIPE_PUBLISHABLE_KEY);
 
+/** The store's settings, or the defaults before any are saved. */
+export async function readStoreSettings(db: Database): Promise<StoreSettings> {
+  const [row] = await db
+    .select()
+    .from(settingsTable)
+    .where(eq(settingsTable.id, settingsId));
+  if (!row) return storeSettingsDefaults;
+  const parsed = storeSettingsSchema.safeParse(row);
+  return parsed.success ? parsed.data : storeSettingsDefaults;
+}
+
 export function createStore(db: Database, deps: StoreDeps = {}) {
   /**
    * How buying works, for a product's page and a product shown anywhere:
@@ -216,15 +227,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       ? samples.untouched()
       : Promise.resolve(null);
 
-  async function settings(): Promise<StoreSettings> {
-    const [row] = await db
-      .select()
-      .from(settingsTable)
-      .where(eq(settingsTable.id, settingsId));
-    if (!row) return storeSettingsDefaults;
-    const parsed = storeSettingsSchema.safeParse(row);
-    return parsed.success ? parsed.data : storeSettingsDefaults;
-  }
+  const settings = () => readStoreSettings(db);
 
   async function variantsOf(ids: string[]) {
     const byProduct = new Map<string, VariantRow[]>();

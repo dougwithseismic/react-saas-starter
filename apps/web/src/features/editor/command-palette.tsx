@@ -95,9 +95,12 @@ const layerLimit = 300;
 export function CommandPalette({
   onClose,
   actions: act,
+  hide,
 }: {
   onClose: () => void;
   actions: PaletteActions;
+  /** Blocks this editor doesn't offer, as its Insert tab leaves them out. */
+  hide?: ReadonlySet<string>;
 }) {
   const tools = useLayerTools();
   const components = useComponentTools();
@@ -165,23 +168,25 @@ export function CommandPalette({
         {edits && (
           <CommandGroup heading="Add a block">
             {insertGroups.flatMap(([group, names]) =>
-              names.map((name) => {
-                const Icon = iconFor(name);
-                return (
-                  <CommandItem
-                    key={name}
-                    value={`add ${blockLabel(name)} ${name}`}
-                    keywords={["insert", "block", group]}
-                    onSelect={run(() => insert(name))}
-                  >
-                    <Icon />
-                    Add {blockLabel(name)}
-                    <span className="ml-auto text-(--fr-text-muted) text-[11px]">
-                      {group}
-                    </span>
-                  </CommandItem>
-                );
-              }),
+              names
+                .filter((name) => !hide?.has(name))
+                .map((name) => {
+                  const Icon = iconFor(name);
+                  return (
+                    <CommandItem
+                      key={name}
+                      value={`add ${blockLabel(name)} ${name}`}
+                      keywords={["insert", "block", group]}
+                      onSelect={run(() => insert(name))}
+                    >
+                      <Icon />
+                      Add {blockLabel(name)}
+                      <span className="ml-auto text-(--fr-text-muted) text-[11px]">
+                        {group}
+                      </span>
+                    </CommandItem>
+                  );
+                }),
             )}
           </CommandGroup>
         )}

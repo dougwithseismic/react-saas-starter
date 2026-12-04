@@ -104,6 +104,7 @@ import {
   overlaysInLanguage,
   publishedOverlays,
   type SiteFacts,
+  withDiscountCodes,
   withoutStaleFacts,
 } from "../overlays/site.js";
 import {
@@ -118,6 +119,7 @@ import {
   paywallsFor,
   sealTrees,
 } from "../paywalls/site.js";
+import { type DiscountLookup, usableDiscounts } from "../store/promos.js";
 import {
   locks,
   type PageAllows,
@@ -396,6 +398,7 @@ export function createPages(
     lessons = createLessonLocks(db),
     onPublished,
     siteFacts = {},
+    discountCodes = usableDiscounts(db),
   }: {
     /**
      * Site settings: the languages (PRD 54), and the custom code every live
@@ -422,6 +425,12 @@ export function createPages(
      * left out. Without them, none is.
      */
     siteFacts?: SiteFacts;
+    /**
+     * The store's codes that work now (PRD 95, part C): an overlay's
+     * Discount code shows one, and an overlay whose code doesn't is left
+     * out.
+     */
+    discountCodes?: DiscountLookup;
     /** The app's `page.published` event (PRD 105), inside the publish. */
     onPublished?: (
       tx: Transaction,
@@ -1757,9 +1766,9 @@ export function createPages(
           : [],
         locks(gate, allows),
         // In the page's language where they're translated (PRD 88, part C).
-        publishedOverlays(db).then((rows) =>
-          overlaysInLanguage(db, rows, language),
-        ),
+        publishedOverlays(db)
+          .then((rows) => overlaysInLanguage(db, rows, language))
+          .then((rows) => withDiscountCodes(rows, discountCodes)),
       ]);
       const inLanguage = (row: Row) => {
         const copy = copies.find((item) => item.pageId === row.id);

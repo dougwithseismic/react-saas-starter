@@ -408,7 +408,8 @@ empty until visitors answer. No site patch.
   of real reviews first.
 - A link to a growth overlay the page leaves out still opens it, by name from
   `GET /api/site/overlays/{name}`, which doesn't ask `withoutStaleFacts`: an empty card until
-  there's news or a count. Passing the facts to the overlays service would close it.
+  there's news or a count. Passing the facts to the overlays service would close it. (Closed in
+  part C.)
 
 **In production (2026-12-04).** Live in #198 (41a14231); server and web deployed. No migration.
 The site patch replaced the two unedited pages at template point 54 (`/` and
@@ -416,3 +417,71 @@ The site patch replaced the two unedited pages at template point 54 (`/` and
 after it found 113 pages up to date. `GET /api/site/proof` answers `{"signups":null,"customers":null}`:
 production has fewer real sign-ups and paying organisations than the floors, so a Social proof
 overlay stays hidden until it does. `GET /api/changelog` leads with this part's entry.
+
+### Part C (2026-12-04)
+
+**What shipped.**
+- A fifth goal, `shop` ("Sell in the store"), with four starters in `overlay-starters/shop.ts`,
+  none on `/cart` or `/checkout/*`: **Free delivery bar** (a top banner for visitors a rate ships
+  free, until closed), **Cart reminder** (a corner for returning visitors with items in the cart,
+  once a visit, linking to `/cart`), **Back in stock** (a corner with an email form on a sold-out
+  product's page, its form sending to the new `stock` destination) and **First-order discount**
+  (a modal for visitors who haven't ordered, at most every 30 days, with a Discount code block).
+- Four rules in a "Their shopping" group: `cart` (at least N items, from the browser's count
+  hint, so no request), `ordered` and `freeDelivery` (server facts added to `GET
+  /api/site/visitor`), and `soldOut` (the page's product, loaded only for an overlay whose rule
+  needs it). Would it show? asks for each. A checkout paid in this browser (`store-ordered`)
+  counts as ordered for a guest too.
+- Two store blocks for overlays. **Free delivery** has a line per stage (offer, what's left
+  with a bar, reached), with `{amount}` and `{left}` as its own words. **Discount code** has a
+  code chosen from Store → Discounts, Copy and its terms. The server fills codes in
+  (`withDiscountCodes`): each block gets its code's terms, `{code}` and `{discount}` are written
+  into every layer, and an overlay whose code isn't chosen or doesn't work isn't sent.
+- Back in stock: `store_stock_alerts` (migration `0114_stock-alerts`), one address per product,
+  saved by the `stock` destination from a sold-out product's page. A product's save sends the
+  emails at once, and a 5-minute sweep catches stock that came back any other way. Each row is
+  claimed by one send, deleted once sent, and freed again if the send fails or stalls for an
+  hour. The product editor's Inventory card shows how many are waiting. Erasing a subscriber
+  erases their alerts.
+- Publishing warns `code-unset` for a Discount code with no code, in place of the `{discount}`
+  placeholder warning. Gallery cards show a sample store (£50.00 free over, WELCOME20).
+- Part B2's open item: the overlays service takes the same `siteFacts` as the pages, so a link
+  to a Social proof or What's new overlay with nothing to say opens nothing rather than an
+  empty card (`social-proof` integration test).
+
+**Decisions.**
+- Codes reach the browser only inside an overlay the server sends, already checked, so there's
+  no public endpoint to list codes. A code switched off disappears within the page answer's
+  60-second cache. The minimum is stated, not checked, since the cart may grow to it.
+- "Free delivery reaches them" with no country uses the highest zone's amount, and only when
+  every zone has one, so the banner never promises free delivery somewhere it isn't.
+- The back in stock email goes as an `order` email (PRD 116's order template, given the
+  server's subject, text and HTML), with no new template. Saving works without email set
+  up, so nothing is lost before it is.
+- Addresses aren't kept after the one email, and aren't joined to the newsletter or audience
+  properties.
+- "Has ordered" uses the same orders as owned products: paid, partially refunded or refunded,
+  theirs or a guest order to their verified address.
+- Discount code goes in overlays only, since nothing fills it in elsewhere: a page's Insert tab
+  and quick actions leave it out, and a component refuses it. Free delivery goes anywhere.
+
+**Acceptance criteria.**
+- Free delivery shows the amount where the visitor is, and nothing where no rate ships free:
+  met (`store-promos` unit and integration tests, `store-promo-blocks.test.tsx`,
+  `store-starters.spec.ts`).
+- The first-order discount shows only with a working code, and stops when it's switched off,
+  used up, or codes are off: met (integration test).
+- Back in stock saves from a sold-out product's page only and sends one email when it's back,
+  retrying a failed send: met (integration test).
+- Cart reminder shows only with items in the cart: met (`overlay-verdict.test.ts`).
+
+**Left for later.**
+- The cart reminder reads this browser's cart only. A cart left on another device, or an email
+  for an abandoned cart, isn't covered.
+- Back in stock is per product, not per variant: a product with any variant on sale counts as
+  back.
+- No count of back in stock emails sent, beyond the server log.
+- A back in stock email that keeps failing is tried again at every sweep, with no limit.
+- Migration `0114_stock-alerts` and template point 56 (the home page's hero and
+  `customers/this-site` count the site blocks, 97 to 99), both renumbered at merge. Production
+  needs only the server's email set up (PRD 116) for the emails.

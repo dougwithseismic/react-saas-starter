@@ -182,6 +182,7 @@ import { createOrganizationLogos } from "../modules/organizations/logo.js";
 import { organizationRoutes } from "../modules/organizations/routes.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
 import { createOverlays } from "../modules/overlays/service.js";
+import type { SiteFacts } from "../modules/overlays/site.js";
 import { pageCommentRoutes } from "../modules/pages/comment-routes.js";
 import {
   createPageComments,
@@ -274,6 +275,7 @@ import { checkoutRoutes } from "../modules/store/checkout-routes.js";
 import { createOrderAdmin } from "../modules/store/order-admin.js";
 import { orderRoutes } from "../modules/store/order-routes.js";
 import { ownedProducts } from "../modules/store/owned.js";
+import { createStockAlerts } from "../modules/store/promos.js";
 import { storePages, storeRoutes } from "../modules/store/routes.js";
 import {
   checkoutOn,
@@ -440,6 +442,7 @@ export function apiRoutes(
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
     status = createStatus(db),
+    siteFacts,
     onSiteChange,
   }: {
     // Reusable components (PRD 78); `pages` expands their instances.
@@ -529,6 +532,9 @@ export function apiRoutes(
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
     status?: StatusService;
+    // The changelog's newest date and the Social proof counts (PRD 95,
+    // part B), as the pages read them, for an overlay opened by link.
+    siteFacts?: SiteFacts;
     // Hears of caches in here to clear with the rendered pages after a
     // change to the site (the overlays visitors are shown).
     onSiteChange?: (clear: () => void) => void;
@@ -615,6 +621,7 @@ export function apiRoutes(
     settings: siteSettings,
     experiments,
     destinations,
+    siteFacts,
   });
   onSiteChange?.(overlays.forget);
   // What to test next (PRD 65): one service for the admin route and the
@@ -675,6 +682,14 @@ export function apiRoutes(
   // Running the orders (PRD 93, part C): Admin → Store → Orders, the
   // buyer's Account → Orders and downloads. Refunds go to Stripe; its
   // webhook marks the order refunded.
+  // Back in stock (PRD 95, part C): a product's save sends its emails.
+  const stockAlerts = createStockAlerts(db, {
+    products: store,
+    appOrigin: env.APP_ORIGIN,
+    sendEmail: createEmailSender(env),
+    emailReady: emailConfigured(env, "order"),
+    logger: createLogger(env),
+  });
   const storeOrders = createOrderAdmin(db, {
     gateway: billing.storeGateway,
     appOrigin: env.APP_ORIGIN,
@@ -841,7 +856,7 @@ export function apiRoutes(
           ),
       }),
     )
-    .route("/api", storeRoutes(auth, store, pages))
+    .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route("/api", memberProfileRoutes(auth, profiles))

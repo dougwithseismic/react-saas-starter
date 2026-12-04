@@ -54,13 +54,20 @@ import {
 } from "../social-proof.js";
 
 /** Where a starter suits, for the gallery's filter. */
-export const overlayFits = ["any", "pricing", "articles", "signup"] as const;
+export const overlayFits = [
+  "any",
+  "pricing",
+  "articles",
+  "signup",
+  "store",
+] as const;
 export type OverlayFit = (typeof overlayFits)[number];
 export const overlayFitLabels: Record<OverlayFit, string> = {
   any: "Any page",
   pricing: "Pricing",
   articles: "Articles and docs",
   signup: "After sign-up",
+  store: "Store pages",
 };
 
 export type Look = { background?: string; color?: string };

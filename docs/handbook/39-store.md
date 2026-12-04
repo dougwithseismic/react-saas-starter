@@ -39,6 +39,9 @@ Admins can, in Admin → Store (`/admin/store`):
   Checkout);
 - make discount codes (a percentage or an amount off, a smallest order, a number of uses, a
   last day) and switch each on or off (Store → Discounts);
+- sell with overlays (PRD 95, part C): a free delivery bar, a cart reminder, back in stock and a
+  first-order discount that shows one of those codes, from the gallery's **Sell in the store**,
+  and see on a product how many people wait to hear it's back (see Overlays for the store);
 - give a digital product a file to download, a PDF from the media library (best set to private);
 - make a product a bundle: pick what it includes (products, a fixed variant of one, downloads,
   courses) with a quantity each, and see what they'd cost bought separately;
@@ -1058,6 +1061,78 @@ lines of `paid` or `partially_refunded` orders, not cancelled and not taken back
 guest's at an address they've verified. A full refund or a cancel takes the line back; a partial
 refund keeps it unless the admin ticks it in the refund dialog.
 
+## Overlays for the store
+
+Part C of PRD 95. The overlay gallery's **Sell in the store** goal has four starters
+(`packages/contracts/src/overlay-starters/shop.ts`), none shown on `/cart` or `/checkout/*`:
+
+- **Free delivery bar** (a banner): for visitors whom a rate ships free ("Free delivery reaches
+  them"), until they close it.
+- **Cart reminder** (a corner): returning visitors with something in their cart, once a visit,
+  with a link to `/cart` and how far the cart is from free delivery.
+- **Back in stock** (a corner): on a sold-out product's page, an email form whose destination
+  is `stock`. Once a visit, and each product asks again.
+- **First-order discount** (a modal): visitors who haven't ordered, at most once in 30 days,
+  with a Discount code block. It isn't shown until a code is chosen, which publishing warns of
+  (`code-unset`).
+
+**The rules** (`overlay-rules.ts`, the builder's "Their shopping" group):
+
+- `cart` (`min` items, up to `overlayRuleLimits.cartItems`) reads the browser's cart count,
+  `store-cart-count` (`features/store/cart/hints.ts`), so it costs no request.
+- `ordered` and `freeDelivery` are server facts (`overlayServerConditions`), from `GET
+  /api/site/visitor`: `ordered` is a paid order (refunded since or not) on their account or,
+  with a verified address, a guest order to it (`hasOrdered`). `freeDelivery` is
+  `{ amount, currency }` or null (`freeDeliveryTo`): the lowest free-over amount in the zone of
+  the proxy's country, or with no country, or one the store doesn't ship to, the highest
+  zone's, but only when every zone has one (`freeDeliveryFor`). A store with no zones has
+  none. A checkout paid in this browser (`store-ordered`, set by the completion page) counts as
+  ordered too, signed in or not.
+- `soldOut` is true on `/products/{slug}` when no available variant is in stock
+  (`productSoldOut`, `productSlugFromPath`). The site reads the product through
+  `productOptions` only for an overlay whose rule needs it (`overlayReadsProduct`), and
+  off a product page it's "maybe".
+
+**Free delivery** (`FreeDelivery` in `features/store/blocks/promos.tsx`, settings in
+`features/editor/store-promo-blocks.tsx`) has a line for each stage (`freeDeliveryState`):
+the offer before anything's in the cart, what's left with a bar while the cart is short of it,
+and once it's reached. `{amount}` and `{left}` are its own words. It reads the visitor's
+`freeDelivery`, and the cart's subtotal only while the count hint says the cart has items.
+With no amount it draws nothing, and an empty line draws nothing at that stage (the cart
+reminder leaves the offer empty). In the editors it shows the amount that holds everywhere,
+or else the lowest a zone has, or says to set a free-over amount when no rate has one; gallery
+cards use `sampleFreeDelivery` (£50.00). In the editors a Discount code names why its code
+doesn't work (`discountProblem`).
+
+**Discount code** (`DiscountCode`) shows a code from Store → Discounts, chosen in its
+settings, with a Copy button and its terms (`discountTerms`: "15% off orders over £30.00, until
+31 December 2026"). The server fills it in: `withDiscountCodes` (`modules/overlays/site.ts`) puts
+each block's code's terms on it as `discount` and writes the first code's words into every
+layer (`{code}`, `{discount}`, `discountWords`). It leaves out an overlay with a code not
+chosen or not usable (`usableDiscounts` in `modules/store/promos.ts`: switched on, not expired,
+not used up, in the store's currency, Discount codes on in Settings). The minimum is stated, not checked. So no code
+reaches a visitor that the cart would refuse, there's no endpoint that lists codes, and a code
+switched off goes from the site within a minute (the page answer's `max-age=60`). In the
+editors the block looks its code up in `adminDiscountsOptions` and says when it doesn't work.
+Only an overlay offers it: a page's Insert tab and a component leave it out, as nothing would
+fill it in there.
+
+**Back in stock** (`createStockAlerts` in `modules/store/promos.ts`, table
+`store_stock_alerts`, migration `0114_stock-alerts`): the form destination `stock` saves the
+answer's email, lower-cased and once per product, against the product of the page it was
+sent from (`submission.context.page`). It's skipped with no email, off a product page ("It
+wasn't sent from a product's page") or for a product in stock, and it saves even before email
+is set up, which Connect says. `sendFor(productId)` sends when the product can be bought
+again. It claims the waiting rows (`sent_at`), sends each the order template's email
+(`backInStockEmail`: "Linen shirt is back in stock", with a link to the product, as the
+order template's `{{subject}}` and `{{body}}`, so an admin's rewording of Order in Admin → Emails
+applies to it too), deletes the row once sent, and frees it again if the send fails. A product's save calls it at once, and the
+server's sweep (every 5 minutes, `index.ts`) catches stock that came back any other way (a
+cancelled order) and frees claims stuck over an hour. Deleting a subscriber erases their alerts
+(`eraseEmail`); deleting a product takes its alerts with it. The product editor's Inventory
+card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-alerts`,
+`requireAdmin`, a count only).
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -1155,7 +1230,20 @@ refund keeps it unless the admin ticks it in the refund dialog.
 - `apps/web/src/features/store/admin/orders.tsx`, `order.tsx`, `features/store/order-queries.ts`,
   `features/account/orders.tsx` and `features/admin/store-report.tsx` (see Orders above).
 - `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (Add to cart, Buy now),
-  `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`.
+  `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`; the overlay blocks Free delivery and
+  Discount code in `promos.tsx` and `promos.css`.
+- Overlays for the store (PRD 95, part C): `packages/contracts/src/store-promos.ts`
+  (`freeDeliveryFor`, `freeDeliveryState`, `freeDeliveryDefaults`, `discountCodeDefaults`,
+  `discountTerms`, `discountWords`, `discountCodesIn`, `hasUnchosenDiscountCode`,
+  `productSlugFromPath`, `productSoldOut`, `stockAlertCountSchema`),
+  `overlay-starters/shop.ts`, the `cart`, `ordered`, `soldOut` and `freeDelivery` conditions in
+  `overlay-rules.ts` and `overlay-verdict.ts` (`overlayReadsProduct`), and the `stock`
+  destination in `form-destinations.ts`; `store_stock_alerts` in `packages/db/src/schema/store.ts`;
+  `apps/server/src/modules/store/promos.ts` (`hasOrdered`, `freeDeliveryTo`, `usableDiscounts`,
+  `createStockAlerts`, `backInStockEmail`), `withDiscountCodes` in `modules/overlays/site.ts`,
+  the sweep in `index.ts`; `features/store/cart/hints.ts` (`readCartHint`, `orderedHere`),
+  `pageSoldOut` in `features/site/overlays/facts.ts`, `features/editor/store-promo-blocks.tsx`
+  and `StockAlertCount` in `features/store/admin/product.tsx`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
   `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
 - `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,

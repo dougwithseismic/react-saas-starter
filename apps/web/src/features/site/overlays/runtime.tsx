@@ -58,6 +58,7 @@ import {
   overlayInterrupts,
   overlayNameFromHref,
   overlayOpensOnLoad,
+  overlayReadsProduct,
   overlayServerNeeds,
   overlayTeaserContent,
   overlayTeaserText,
@@ -103,6 +104,7 @@ import {
   browserFacts,
   isPhoneScreen,
   overlayReach,
+  pageSoldOut,
   phoneQuery,
   visitorOptions,
   whenCountdownEnds,
@@ -927,6 +929,8 @@ export default function OverlayRuntime({
   /* Deciding: the verdict, with the server's facts when a rule needs them. */
 
   const visitor = useRef<SiteVisitor | null | undefined>(undefined);
+  // Whether the page's product is sold out (PRD 95, part C), once loaded.
+  const soldOut = useRef<{ path: string; value: boolean | null }>(undefined);
   const verdictFor = useCallback(
     (overlay: SiteOverlay): OverlayVerdict =>
       overlayVerdict(
@@ -937,6 +941,8 @@ export default function OverlayRuntime({
           language: language ?? null,
           visitor: visitor.current,
           consent: allowed.current,
+          soldOut:
+            soldOut.current?.path === path ? soldOut.current.value : undefined,
         }),
         { overlayId: overlay.id, site },
       ),
@@ -945,14 +951,31 @@ export default function OverlayRuntime({
   const decide = useCallback(
     async (overlay: SiteOverlay) => {
       const verdict = verdictFor(overlay);
-      if (verdict.verdict !== "maybe" || visitor.current !== undefined)
-        return verdict;
-      visitor.current = await queryClient
-        .fetchQuery(visitorOptions)
-        .catch(() => null);
+      if (verdict.verdict !== "maybe") return verdict;
+      const asks = [];
+      if (verdict.needs.length && visitor.current === undefined)
+        asks.push(
+          queryClient
+            .fetchQuery(visitorOptions)
+            .catch(() => null)
+            .then((facts) => {
+              visitor.current = facts;
+            }),
+        );
+      if (
+        overlayReadsProduct(overlay.settings) &&
+        soldOut.current?.path !== path
+      )
+        asks.push(
+          pageSoldOut(queryClient, path).then((value) => {
+            soldOut.current = { path, value };
+          }),
+        );
+      if (!asks.length) return verdict;
+      await Promise.all(asks);
       return verdictFor(overlay);
     },
-    [verdictFor, queryClient],
+    [verdictFor, queryClient, path],
   );
 
   // Automatic triggers that fired: in each place, the highest priority
@@ -1257,10 +1280,18 @@ export default function OverlayRuntime({
         .catch(() => {
           visitor.current = null;
         });
+    // Likewise the page's product, for "Product sold out".
+    if (
+      armed.some((overlay) => overlayReadsProduct(overlay.settings)) &&
+      soldOut.current?.path !== path
+    )
+      void pageSoldOut(queryClient, path).then((value) => {
+        soldOut.current = { path, value };
+      });
     return () => {
       for (const disarm of disarms) disarm();
     };
-  }, [overlays, previewId, offer, verdictFor, queryClient]);
+  }, [overlays, previewId, offer, verdictFor, queryClient, path]);
 
   // Preview on page: the draft opens at once.
   useEffect(() => {
