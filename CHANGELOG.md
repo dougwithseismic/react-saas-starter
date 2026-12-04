@@ -2,6 +2,19 @@
 
 ## 2026-12-04
 
+### Your own React blocks in the page editor (PRD 105, part C2) · New
+- Write a block in code: a React component and a zod schema of its props. It appears in the
+  page editor's **Insert** tab under **Your blocks**, with a Style panel made from the schema:
+  text, links, images, icons, numbers, switches, choices and lists of items.
+- Pages render it on the server like the built-in blocks, and editors can move it, space it and
+  hide it on a screen size like any section.
+- Every save is checked against the schema, and the editor says which prop to fix. Take a block
+  out of code and its pages keep working: the editor says it's gone, visitors see nothing in its
+  place, and it's back when the block is.
+- Agents find your blocks with `list_blocks` and can use them when they import a page.
+  **Admin → Developers** lists each block with the pages using it.
+- Try it: open a page in the editor, then **Insert → Your blocks → Quote**.
+
 ### Sell with overlays: free delivery, cart reminder, back in stock and a first-order code (PRD 95, part C) · New
 - The overlay gallery has **Sell in the store**, with four starting points, none shown on the
   cart or at checkout: a **Free delivery bar** with the order total that ships free where the

@@ -12,9 +12,15 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type AppBlockSummary,
   type AppEventName,
   type AppEventPayload,
   analyticsEventDefinition,
+  appBlockFields,
+  appBlockName,
+  appBlockOf,
+  appBlockPagesListed,
+  appBlocks,
   appEventNames,
   appEvents as catalogue,
   customEventProperties,
@@ -37,6 +43,7 @@ import {
   type OutboxEvent,
   type OutboxEventDetail,
   type OutboxQuery,
+  pagePath,
   parseAppEventPayload,
   signUpRefusedCode,
 } from "@repo/contracts";
@@ -208,6 +215,53 @@ export type AppEventsOptions = {
    */
   worker?: boolean;
 };
+
+/**
+ * The blocks from code with the pages holding each, then any block pages
+ * hold that's no longer in code (PRD 105, part C2).
+ */
+function blockSummaries(
+  rows: { id: string; title: string; slug: string; block: string }[],
+): AppBlockSummary[] {
+  const byBlock = new Map<string, AppBlockSummary["pages"]>();
+  for (const row of rows) {
+    const pages = byBlock.get(row.block) ?? [];
+    byBlock.set(row.block, pages);
+    pages.push({ id: row.id, title: row.title, path: pagePath(row.slug) });
+  }
+  const pagesOf = (name: string) => {
+    const pages = byBlock.get(name) ?? [];
+    return {
+      pages: pages.slice(0, appBlockPagesListed),
+      pageCount: pages.length,
+    };
+  };
+  const gone = [...byBlock.keys()].filter((name) => !appBlockOf(name)).sort();
+  return [
+    ...appBlocks
+      .map((block) => ({
+        name: block.name,
+        title: block.title,
+        description: block.description,
+        props: appBlockFields(block).map(({ key, label, kind }) => ({
+          key,
+          label,
+          kind,
+        })),
+        inCode: true,
+        ...pagesOf(block.name),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    ...gone.map((name) => ({
+      name,
+      title: name,
+      description: "",
+      props: [],
+      inCode: false,
+      ...pagesOf(name),
+    })),
+  ];
+}
 
 export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   const app = options.app ?? emptyApp;
@@ -1072,44 +1126,69 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       const since = new Date(
         now().getTime() - hookLimits.failureWindowDays * day,
       );
-      const [last, failures, guardCounts, recent] = await Promise.all([
-        db
-          .selectDistinctOn([runs.eventName, runs.hook], {
-            event: runs.eventName,
-            hook: runs.hook,
-            id: runs.id,
-            status: runs.status,
-            createdAt: runs.createdAt,
-            finishedAt: runs.finishedAt,
-          })
-          .from(runs)
-          .orderBy(runs.eventName, runs.hook, desc(runs.createdAt)),
-        db
-          .select({ event: runs.eventName, hook: runs.hook, total: count() })
-          .from(runs)
-          .where(
-            and(
-              eq(runs.status, "failed"),
-              eq(runs.test, false),
-              gte(runs.finishedAt, since),
-            ),
-          )
-          .groupBy(runs.eventName, runs.hook),
-        db
-          .select({
-            guard: guardRuns.guard,
-            outcome: guardRuns.outcome,
-            total: count(),
-          })
-          .from(guardRuns)
-          .where(gte(guardRuns.createdAt, since))
-          .groupBy(guardRuns.guard, guardRuns.outcome),
-        db
-          .select()
-          .from(guardRuns)
-          .orderBy(desc(guardRuns.createdAt))
-          .limit(20),
-      ]);
+      const [last, failures, guardCounts, recent, blockPages] =
+        await Promise.all([
+          db
+            .selectDistinctOn([runs.eventName, runs.hook], {
+              event: runs.eventName,
+              hook: runs.hook,
+              id: runs.id,
+              status: runs.status,
+              createdAt: runs.createdAt,
+              finishedAt: runs.finishedAt,
+            })
+            .from(runs)
+            .orderBy(runs.eventName, runs.hook, desc(runs.createdAt)),
+          db
+            .select({ event: runs.eventName, hook: runs.hook, total: count() })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.status, "failed"),
+                eq(runs.test, false),
+                gte(runs.finishedAt, since),
+              ),
+            )
+            .groupBy(runs.eventName, runs.hook),
+          db
+            .select({
+              guard: guardRuns.guard,
+              outcome: guardRuns.outcome,
+              total: count(),
+            })
+            .from(guardRuns)
+            .where(gte(guardRuns.createdAt, since))
+            .groupBy(guardRuns.guard, guardRuns.outcome),
+          db
+            .select()
+            .from(guardRuns)
+            .orderBy(desc(guardRuns.createdAt))
+            .limit(20),
+          // Each page holding a block from code (PRD 105, part C2), in its
+          // draft or its published copy. Only pages whose JSON names the
+          // layer are split into nodes, as components' usage does.
+          db.execute<{
+            id: string;
+            title: string;
+            slug: string;
+            block: string;
+          }>(
+            sql`
+            select distinct p.id, p.title, p.slug,
+              n.value->'props'->>'block' as block
+            from ${schema.pages} p cross join lateral (
+              select value from jsonb_each(p.content)
+              union all
+              select value
+              from jsonb_each(coalesce(p.published->'content', '{}'::jsonb))
+            ) n
+            where (p.content::text like ${`%"${appBlockName}"%`}
+                or p.published::text like ${`%"${appBlockName}"%`})
+              and n.value->'type'->>'resolvedName' = ${appBlockName}
+              and jsonb_typeof(n.value->'props'->'block') = 'string'
+            order by p.title, p.id`,
+          ),
+        ]);
       const id = (event: string, hook: string) => `${event}\u0000${hook}`;
       const lastRun = new Map(
         last.map((row) => [id(row.event, row.hook), row]),
@@ -1167,6 +1246,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             timeoutMs: tool.timeoutMs,
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),
+        blocks: blockSummaries(blockPages.rows),
       };
     },
 

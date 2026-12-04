@@ -1,4 +1,16 @@
 import { z } from "zod";
+import {
+  type AppBlockField,
+  appBlockKeyPattern,
+  appBlockName,
+  appBlockNames,
+} from "./app-block-define.js";
+import {
+  appBlockFields,
+  appBlockOf,
+  checkAppBlockProps,
+  mapAppBlockText,
+} from "./app-blocks.js";
 import { isCommunityPageSlug, siteCommunitySchema } from "./community.js";
 import {
   componentBlockNames,
@@ -78,6 +90,8 @@ export const pageComponentNames = [
   ...starterBlockNames,
   // Reusable components (PRD 78): an instance of one, by reference.
   ...componentBlockNames,
+  // A block registered in code (PRD 105, part C2), by its name.
+  ...appBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -142,6 +156,45 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
  */
 export const unsafeProps = (props: Record<string, unknown>) =>
   propIssues(props, "").length > 0;
+
+/**
+ * What's wrong with a block from code (PRD 105, part C2): its props checked
+ * against its schema, and its link and image props as every block's are.
+ * Writes check it (`unsafeContentLink`); reading doesn't, as a schema can
+ * change in code after a page saves the block: the page still renders (the
+ * block draws nothing) and opens in the editor, which says what to fix. A
+ * block no longer in code passes as it is, so removing one never stops its
+ * pages saving or publishing; the editor says it's gone.
+ */
+export function appBlockIssue(props: Record<string, unknown>): string | null {
+  if (typeof props.block !== "string" || !appBlockKeyPattern.test(props.block))
+    return "A block from code is named app_ and then snake_case";
+  const block = appBlockOf(props.block);
+  if (!block) return null;
+  const checked = checkAppBlockProps(block, props.props);
+  if ("where" in checked)
+    return `The ${block.title} block's ${checked.where}: ${checked.message}`;
+  return unsafeAppBlockText(appBlockFields(block), checked.data);
+}
+
+/**
+ * A block from code's link, image and Markdown props checked as every
+ * block's are, by field whatever they're called, or null.
+ */
+export function unsafeAppBlockText(
+  fields: AppBlockField[],
+  props: Record<string, unknown>,
+): string | null {
+  let issue: string | null = null;
+  mapAppBlockText(fields, props, (value, field) => {
+    if (issue) return value;
+    if ((field === "href" || field === "image") && !isSafeUrl(value))
+      issue = "Links must start with https://, /, mailto: or #";
+    else if (field === "markdown") issue = unsafeMarkdownLink(value);
+    return value;
+  });
+  return issue;
+}
 
 /** One Craft.js node whose block is one of `names`. */
 function nodeSchemaOf<const T extends readonly [string, ...string[]]>(
@@ -328,17 +381,26 @@ export const pageContentSchema = z
 export type PageContent = z.infer<typeof pageContentSchema>;
 
 /**
- * The link refusal every write of a block tree runs (PRD 97 part B): a
- * javascript: address and the like in an Article's Markdown or a formatted
- * text's words, however it's written, or null. The page save, agent tools,
- * proposals, overlays, experiments, template and site patches, form screens
- * and translations all call it, through `pageContentInputSchema`,
- * `checkContentLinks` or the server's `refuseUnsafeLinks`. Reading doesn't
- * (`pageContentSchema` leaves an Article's links alone), so a page saved
- * before the check still opens in the editor to be fixed.
+ * The refusal every write of a block tree runs, or null: a javascript:
+ * address and the like in an Article's Markdown or a formatted text's
+ * words, however it's written (PRD 97 part B), and a block from code whose
+ * props don't fit its schema (`appBlockIssue`, PRD 105 part C2). The page
+ * save, agent tools, proposals, components, overlays, experiments, template
+ * and site patches, form screens and translations all call it, through
+ * `pageContentInputSchema`, `checkContentLinks` or the server's
+ * `refuseUnsafeLinks`. Reading doesn't (`pageContentSchema` leaves both
+ * alone), so a page saved before the check, or before its block's schema
+ * changed, still opens in the editor to be fixed.
  */
 export function unsafeContentLink(
-  nodes: Record<string, { props?: Record<string, unknown> } | undefined>,
+  nodes: Record<
+    string,
+    | {
+        type?: { resolvedName: string } | string;
+        props?: Record<string, unknown>;
+      }
+    | undefined
+  >,
 ): string | null {
   for (const node of Object.values(nodes)) {
     const props = node?.props;
@@ -348,7 +410,10 @@ export function unsafeContentLink(
         unsafeMarkdownLink(props.markdown)) ||
       (isMarkdownFormat(props.format) &&
         typeof props.text === "string" &&
-        unsafeMarkdownLink(props.text, inlineMarkdownTree));
+        unsafeMarkdownLink(props.text, inlineMarkdownTree)) ||
+      ((typeof node.type === "string" ? node.type : node.type?.resolvedName) ===
+        appBlockName &&
+        appBlockIssue(props));
     if (issue) return issue;
   }
   return null;
@@ -356,7 +421,7 @@ export function unsafeContentLink(
 
 /** `unsafeContentLink` as a schema check: `.superRefine(checkContentLinks)`. */
 export function checkContentLinks(
-  nodes: Record<string, { props?: Record<string, unknown> } | undefined>,
+  nodes: Parameters<typeof unsafeContentLink>[0],
   ctx: z.RefinementCtx,
 ) {
   const issue = unsafeContentLink(nodes);

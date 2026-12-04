@@ -9,6 +9,15 @@
  * the editor flags them (`oldSiteImages`).
  */
 import { z } from "zod";
+import { appBlockName } from "./app-block-define.js";
+import {
+  type AppBlockKey,
+  appBlockFields,
+  appBlockLayer,
+  appBlockOf,
+  appBlocks,
+  mapAppBlockText,
+} from "./app-blocks.js";
 import {
   componentInstanceBlock,
   componentLimits,
@@ -521,10 +530,19 @@ export const importInstanceSection = {
   example: { component: "cmp_cta", variant: null, values: { title: "Hello" } },
 } satisfies ImportBlock;
 
-const importSectionBlocks = [...importBlockNames, componentInstanceBlock] as [
-  ImportBlockName | typeof componentInstanceBlock,
-  ...(ImportBlockName | typeof componentInstanceBlock)[],
-];
+/**
+ * The buyer's blocks from code (PRD 105, part C2), by name, beside the
+ * site's: each placed as an AppBlock layer holding its props.
+ */
+type ImportSectionBlock =
+  | ImportBlockName
+  | typeof componentInstanceBlock
+  | AppBlockKey;
+const importSectionBlocks = [
+  ...importBlockNames,
+  componentInstanceBlock,
+  ...appBlocks.map((block) => block.name),
+] as [ImportSectionBlock, ...ImportSectionBlock[]];
 
 /** One section of an imported page: a block and its props. */
 export const importSectionSchema = z
@@ -537,19 +555,31 @@ export const importSectionSchema = z
   })
   .strict()
   .transform((section, ctx) => {
-    const schema =
-      section.block === componentInstanceBlock
+    const fromCode = appBlockOf(section.block);
+    const schema = fromCode
+      ? fromCode.props
+      : section.block === componentInstanceBlock
         ? importInstanceSection.props
-        : importBlocks[section.block].props;
+        : importBlocks[section.block as ImportBlockName].props;
     const checked = schema.safeParse(section.props);
     if (checked.success)
-      return {
-        block: section.block,
-        props:
-          section.block === componentInstanceBlock
-            ? { ...checked.data, overrides: [] }
-            : (checked.data as Record<string, unknown>),
-      };
+      return fromCode
+        ? {
+            block: appBlockName as typeof appBlockName,
+            props: appBlockLayer(
+              fromCode,
+              checked.data as Record<string, unknown>,
+            ),
+          }
+        : {
+            block: section.block as
+              | ImportBlockName
+              | typeof componentInstanceBlock,
+            props:
+              section.block === componentInstanceBlock
+                ? { ...checked.data, overrides: [] }
+                : (checked.data as Record<string, unknown>),
+          };
     for (const issue of checked.error.issues)
       ctx.addIssue({
         code: "custom",
@@ -618,6 +648,20 @@ export const importPageInputSchema = z
       );
       return src;
     };
+    const resolveMarkdown = (
+      markdown: string,
+      path: (string | number)[],
+      block: string,
+    ) =>
+      markdown.replace(markdownImage, (whole, start: string, src: string) => {
+        if (/^https:\/\//i.test(src)) return whole;
+        if (sitePath.test(src)) return `${start}${resolve(src, path, block)}`;
+        refuse(
+          path,
+          `${block}: the Markdown image ${src} needs an https:// address or a path on the old site`,
+        );
+        return whole;
+      });
     const walk = (
       value: unknown,
       key: string,
@@ -627,19 +671,7 @@ export const importPageInputSchema = z
       if (typeof value === "string") {
         if (key === "src") return resolve(value, path, block);
         if (key !== "markdown") return value;
-        return value.replace(
-          markdownImage,
-          (whole, start: string, src: string) => {
-            if (/^https:\/\//i.test(src)) return whole;
-            if (sitePath.test(src))
-              return `${start}${resolve(src, path, block)}`;
-            refuse(
-              path,
-              `${block}: the Markdown image ${src} needs an https:// address or a path on the old site`,
-            );
-            return whole;
-          },
-        );
+        return resolveMarkdown(value, path, block);
       }
       if (Array.isArray(value))
         return value.map((item, i) => walk(item, "", [...path, i], block));
@@ -654,15 +686,39 @@ export const importPageInputSchema = z
     };
     return {
       ...input,
-      sections: input.sections.map((section, i) => ({
-        ...section,
-        props: walk(
-          section.props,
-          "",
-          ["sections", i, "props"],
-          section.block,
-        ) as Record<string, unknown>,
-      })),
+      sections: input.sections.map((section, i) => {
+        const path = ["sections", i, "props"];
+        // A block from code's images and Markdown, by field whatever
+        // they're called (PRD 105, part C2).
+        const fromCode =
+          section.block === appBlockName
+            ? appBlockOf(section.props.block)
+            : undefined;
+        if (fromCode)
+          return {
+            ...section,
+            props: {
+              ...section.props,
+              props: mapAppBlockText(
+                appBlockFields(fromCode),
+                section.props.props as Record<string, unknown>,
+                (value, field, at) =>
+                  field === "image"
+                    ? resolve(value, [...path, ...at], fromCode.name)
+                    : field === "markdown"
+                      ? resolveMarkdown(value, [...path, ...at], fromCode.name)
+                      : value,
+              ),
+            },
+          };
+        return {
+          ...section,
+          props: walk(section.props, "", path, section.block) as Record<
+            string,
+            unknown
+          >,
+        };
+      }),
     };
   });
 export type ImportPageInput = z.infer<typeof importPageInputSchema>;
@@ -677,7 +733,7 @@ export function importNav(input: Pick<ImportPageInput, "nav" | "sections">) {
 }
 
 export const importInstructions =
-  "Read the old page yourself and recreate it top to bottom from the blocks list_blocks returns: pick the closest block for each section, keep its words as they are, and leave out the old header, footer, cookie banner and navigation. Keep links and image addresses as they are on the old site (an image path like /wp-content/team.jpg is turned into its full address there); images stay there until a person replaces them. Where the site has a component for a section (list_components), place it as a ComponentInstance section instead. Use the old page's path as the slug where it's free. Send each page once with import_page. Nothing is published: a person reviews each page in the editor, publishes it, and can then redirect the old address to it.";
+  "Read the old page yourself and recreate it top to bottom from the blocks list_blocks returns: pick the closest block for each section, keep its words as they are, and leave out the old header, footer, cookie banner and navigation. Keep links and image addresses as they are on the old site (an image path like /wp-content/team.jpg is turned into its full address there); images stay there until a person replaces them. Where the site has a component for a section (list_components), place it as a ComponentInstance section instead. Blocks named app_ are the site's own, made for it: prefer one where it fits. Use the old page's path as the slug where it's free. Send each page once with import_page. Nothing is published: a person reviews each page in the editor, publishes it, and can then redirect the old address to it.";
 
 /**
  * The old page's address as the site's router reads it: "/about", and
@@ -712,9 +768,10 @@ export type OldSiteImage = {
 
 /**
  * Images on a page that load from another site (PRD 66): every absolute
- * `src` prop at any depth, and every Markdown image, whose origin isn't one of
- * the site's own (`ownOrigins`). An imported page's images may sit on the old
- * site's CDN (Webflow's, Framer's, WordPress's i0.wp.com) rather than its own
+ * `src` prop at any depth and every Markdown image (a block from code's
+ * image and Markdown props, by field), whose origin isn't one of the site's
+ * own (`ownOrigins`). An imported page's images may sit on the old site's
+ * CDN (Webflow's, Framer's, WordPress's i0.wp.com) rather than its own
  * host, so every other origin counts.
  */
 export function oldSiteImages(
@@ -739,13 +796,17 @@ export function oldSiteImages(
         block: node.type.resolvedName,
       });
     };
+    const visit = (kind: "image" | "markdown", value: string) => {
+      if (kind === "image") add(value);
+      else
+        for (const match of value.matchAll(markdownImage))
+          if (match[2]) add(match[2]);
+    };
     const walk = (value: unknown, key: string, depth: number) => {
       if (depth > 8) return;
       if (typeof value === "string") {
-        if (key === "src") add(value);
-        else if (key === "markdown")
-          for (const match of value.matchAll(markdownImage))
-            if (match[2]) add(match[2]);
+        if (key === "src") visit("image", value);
+        else if (key === "markdown") visit("markdown", value);
         return;
       }
       if (Array.isArray(value))
@@ -753,7 +814,23 @@ export function oldSiteImages(
       else if (value && typeof value === "object")
         for (const [k, v] of Object.entries(value)) walk(v, k, depth + 1);
     };
-    walk(node.props ?? {}, "", 0);
+    // A block from code's by field, whatever they're called (PRD 105, part
+    // C2); the rest by key.
+    const fromCode =
+      node.type.resolvedName === appBlockName
+        ? appBlockOf(node.props?.block)
+        : undefined;
+    const props = node.props?.props;
+    if (fromCode && props && typeof props === "object")
+      mapAppBlockText(
+        appBlockFields(fromCode),
+        props as Record<string, unknown>,
+        (value, field) => {
+          if (field === "image" || field === "markdown") visit(field, value);
+          return value;
+        },
+      );
+    else walk(node.props ?? {}, "", 0);
   }
   return found;
 }

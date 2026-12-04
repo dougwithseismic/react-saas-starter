@@ -1,6 +1,6 @@
 ---
 title: "Hooks: run your code when things happen"
-summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, tools give your AI agents your own tools beside ours, and any event can be replayed to your hooks and integrations.
+summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, tools give your AI agents your own tools beside ours, your own React blocks appear in the page editor, and any event can be replayed to your hooks and integrations.
 section: Operate
 updated: 2026-12-03
 ---
@@ -243,6 +243,46 @@ export default defineApp({ tools: [openTickets] });
 | `ctx.db`, `ctx.logger`, `ctx.entitlements(organizationId)`, `ctx.signal` | As a hook's |
 
 **Admin → Developers → Agent tools** lists your tools with who may call each, whether it reads or writes, and whether it's on.
+
+## Blocks: your own blocks for the page editor
+
+Add a block of your own to the page editor: a React component and a zod schema of its props. It shows up in the editor's **Insert** tab under **Your blocks**, gets a Style panel made from the schema, and renders on the server like ours, so search engines see it. Define it in `packages/contracts/src/app/blocks.ts`:
+
+```ts
+export const banner = defineAppBlock({
+  name: "app_banner",
+  title: "Banner",
+  description: "A one-line announcement with a link.",
+  props: z.object({
+    text: z.string().max(120),
+    href: z.string().default("/").meta({ field: "href" }),
+    tone: z.enum(["light", "dark"]).default("light"),
+  }),
+  example: { text: "We're live on Product Hunt" },
+});
+
+export const appBlocks = [quote, banner] as const;
+```
+
+And draw it in `apps/web/src/app/blocks.tsx`, under the same name:
+
+```tsx
+export const appBlockViews: AppBlockViews = {
+  app_quote: Quote,
+  app_banner: ({ text, href, tone }) => <Banner href={href} dark={tone === "dark"} text={text} />,
+};
+```
+
+TypeScript makes you add a view for every block, and gives each view its block's props.
+
+- **Name it `app_` and then snake_case**, like `app_banner`. Our blocks never start with `app_`, so an update never clashes with yours.
+- **The props make the Style panel.** Text is a one-line field; `.meta({ field: "multiline" })`, `"markdown"`, `"href"`, `"image"` or `"icon"` give it a box with line breaks, Markdown, a link, an image (with upload and the media library) or one of the site's icons. Numbers keep to the schema's `.min()` and `.max()` and round for `.int()`. `z.boolean()` is a switch, `z.enum` a choice, and `z.array(z.object({ ... }))` a list of items with its own fields (`.max()` limits it). A field's label is the prop's name in sentence case, or `.meta({ title: "Stars" })`.
+- **The example is what Insert adds.** Without one, every prop needs a default or `.optional()`.
+- **Every save is checked against the schema.** A page that holds props the schema refuses won't save until they're fixed, and the editor says which prop and why; link and image addresses must start with https://, /, mailto: or #. So give a prop you add later a default, or pages already using the block need someone to fill it in. A page saved before a change keeps showing, without that block, until it's fixed.
+- **Taking a block out of code doesn't break a page.** Its layers stay, the editor says it's gone, visitors see nothing in its place, and it's back, props and all, when the block is.
+- **A mistake in a block stops the build**, with the block's name: a bad name, two alike, a missing title, a prop type the panel can't edit, or an example that doesn't fit.
+
+Each block is a section of its own: editors can move it, space it and hide it on a screen size. Agents find your blocks with `list_blocks` (the props as JSON Schema, and the example) and can use them in `import_page`. **Admin → Developers → Page-editor blocks** lists each with its props and the pages using it.
 
 ## What goes to PostHog
 

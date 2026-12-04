@@ -6,6 +6,9 @@
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
+  appBlockLayer,
+  appBlockName,
+  appBlocks,
   importBlocks,
   type PageComponentName,
   type PageContent,
@@ -44,6 +47,12 @@ export function blockProps(
     }
   }
   if (state === "empty") return {};
+  // The layer for blocks from code (PRD 105, part C2) draws the first one,
+  // as Insert adds it.
+  if (name === appBlockName) {
+    const first = appBlocks[0];
+    return first ? appBlockLayer(first) : {};
+  }
   return isSectionBlock(name) ? templateProps(name) : {};
 }
 

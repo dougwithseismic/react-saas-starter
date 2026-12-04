@@ -1835,7 +1835,8 @@ the catalogue's page copy in it) loads with the editors, not with every public p
 - Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
   `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`),
   Interactive (`Tabs`, `Accordion`, `Slideshow`, each with three items to edit), Embeds (`Video`,
-  `Map`, `HTML embed`, empty until given a link or code), Sections (every site section) and
+  `Map`, `HTML embed`, empty until given a link or code), Sections (every site section), Your
+  blocks (the buyer's blocks from code, PRD 105 part C2, shown only when there are some) and
   Testing (`SplitTest`). Clicking a block adds it into the selected container only if that
   container takes it (`isDroppable`); otherwise it goes after it. `Row` is a `Stack` named Row that runs
   horizontally and stacks on phones. Sections with a preset arrive as primitive trees with the
@@ -3270,6 +3271,13 @@ then the new one, which looks the same.
 First check whether it can be a section preset instead (next recipe). Write a block only when
 the section has behaviour the primitives can't express: a timer, tabs, an accordion, a form, a
 carousel, or a hover that changes a child.
+
+A buyer's own block goes in their code instead, without touching the starter's lists (PRD 105,
+part C2): `defineAppBlock` in `packages/contracts/src/app/blocks.ts` and a view under the same
+`app_` name in `apps/web/src/app/blocks.tsx`. It's one `AppBlock` layer on the page, in Insert
+under **Your blocks**, with a Style panel made from its zod schema; see
+[Hooks, guards, jobs, app routes, agent tools and page-editor blocks](hooks). The steps below
+are for the starter's own blocks.
 
 1. Add the name to `siteBlockNames` in `packages/contracts/src/site.ts`, which feeds
    `pageComponentNames`. Without it the server refuses any save that uses the block.

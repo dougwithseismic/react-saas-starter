@@ -182,7 +182,8 @@ Each PR ships:
 - Part C ships in two PRs (2026-12-02):
   - **C1:** agent tools registered in code (`defineTool` under `tools`), served over MCP and
     WebMCP with the built-ins' auth, listed in Admin → Developers, with a test helper.
-  - **C2:** page-editor blocks registered in code, later.
+  - **C2:** page-editor blocks registered in code (`defineAppBlock` in
+    `packages/contracts/src/app/blocks.ts`, drawn by `apps/web/src/app/blocks.tsx`).
 
 ## Implementation Notes
 
@@ -632,7 +633,6 @@ Decisions where the PRD was silent:
 
 Open:
 
-- Part C2: page-editor blocks registered in code.
 - A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
   changed it), as a removed built-in would; it's harmless and comes back if the tool does.
 
@@ -654,3 +654,61 @@ Merged as 2e5c185c (#142) and deployed (server only; web skipped), with migratio
 answers 200 and selects the three new columns, and `/api/admin/agent-tools` and
 `/api/admin/developers/hooks` answer 200. The one existing proposal predates 0085, so it has no
 saved organisation and would run with none if approved, as designed.
+
+### Part C2 (2026-12-04)
+
+What shipped:
+
+- `defineAppBlock({ name, title, description, props, example })` in
+  `packages/contracts/src/app-block-define.ts`, listed in `appBlocks` in the buyer's
+  `packages/contracts/src/app/blocks.ts`, and a view under the same name in `appBlockViews` in
+  `apps/web/src/app/blocks.tsx`, typed so a missing view or wrong props fail type-checking.
+  The example file ships `app_quote` (a customer's words, name, role, photo and stars).
+- Insert → **Your blocks** adds the block's example; its Style panel is made from the props'
+  schema (text and its fields, numbers, toggles, choices, lists of items), with a section's
+  layout panel below. Pages render it on the server and in the browser inside a section, like
+  the built-in blocks.
+- The server checks every write of a tree against the block's schema, naming the block and the
+  prop. `list_blocks` lists the blocks (props as JSON Schema, the example), `import_page` takes
+  them, and `list_hooks` and Admin → Developers → Page-editor blocks list them with the pages
+  holding each.
+
+Decisions where the PRD was silent:
+
+- **One layer type for every block.** A page stores `AppBlock` with
+  `{ block: "app_quote", props }`, not a resolver entry per block. Craft.js and the server
+  render throw on an unknown type, so a block taken out of code would take its pages down; with
+  one entry the layer stays, the editor says it's gone (a note, **Missing block** in Layers),
+  visitors see nothing there, and it's back when the block is.
+- **Names start with `app_`**, as tools' do, so a buyer's block never clashes with a starter
+  block after an update; a unit test holds the starter to it.
+- **The blocks live in contracts, the views in the web app.** The server needs the schemas to
+  check saves and serve agents, the browser needs both, and contracts can't import React.
+  `describeAppBlocks` checks every block when contracts load, so a bad one fails the build and
+  every test, naming it.
+- **Writes check props, reads don't.** A schema can change in code after a page saves the
+  block. Checking on read made the whole public page fail (the web parses the page response
+  with `pageContentSchema`), so the check is in `unsafeContentLink`, which every write of a
+  tree runs: the page still renders (that block draws nothing) and opens in the editor, which
+  says what to fix, and the next save asks for it. The docs tell buyers to give a prop they add
+  later a default. Publishing copies the checked draft, as it does for links saved before
+  PRD 97.
+- **Addresses are checked by field.** The general link check knows props named `href`, `src`
+  and `markdown`; a block's `href`, `image` and `markdown` props are checked whatever they're
+  called, and `import_page` and the old-site images notice read its images the same way.
+- **A view that throws on the server leaves its block empty.** Error boundaries don't run in
+  `renderToString`, so the view sits in a Suspense boundary too: the page renders without it and
+  the browser draws it again, into the error boundary.
+- **No migration.** Pages already store any layer's props as JSON.
+
+Open:
+
+- Admin → Design has one entry for the buyer's blocks, AppBlock, drawing the first block in
+  code; it doesn't list each one, and the design task tools don't describe their props.
+  Agents get them from `list_blocks`.
+- Admin → Developers counts the pages holding a block, not reusable components, translations
+  or overlays.
+- A number with an exclusive bound (`z.number().positive()`) gets the bound itself as its
+  panel's minimum and a new list item's value, which the save then refuses.
+- The Style panel's header says "Block"; the section below it has the block's title.
+

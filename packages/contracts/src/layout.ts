@@ -1,3 +1,4 @@
+import { appBlockName } from "./app-block-define.js";
 import { siteBlockNames } from "./site.js";
 
 // The layout primitives pages are built from (PRD 23): their names, the tags
@@ -872,7 +873,8 @@ export const sectionStyleKeys = [
   "marginBottom",
 ] as const satisfies readonly StyleKey[];
 const sectionKeySet = new Set<string>(sectionStyleKeys);
-const siteBlockNameSet = new Set<string>(siteBlockNames);
+// A block from code (PRD 105, part C2) is a section too.
+const siteBlockNameSet = new Set<string>([...siteBlockNames, appBlockName]);
 
 /** What's wrong with a site section's `style` and `linkStyle`, or null. */
 export function sectionLayoutIssue(props: Props): LayoutIssue | null {

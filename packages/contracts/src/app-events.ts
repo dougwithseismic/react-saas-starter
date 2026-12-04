@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentToolAudienceSchema } from "./agent-tools.js";
+import { appBlockKeyPattern } from "./app-block-define.js";
 import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
 import { siteModeSchema } from "./site-status.js";
@@ -834,12 +835,11 @@ export type GuardRun = z.infer<typeof guardRunSchema>;
  * replace one of the starter's, now or after an update.
  */
 export const appToolPrefix = "app_";
-export const appToolNameSchema = z
-  .string()
-  .regex(
-    /^app_[a-z0-9_]{1,60}$/,
-    "Name it app_ and then snake_case, like app_weekly_sign_ups",
-  );
+export const appToolNameSchema = z.string().regex(
+  // The rule blocks from code are named by (PRD 105, part C2).
+  appBlockKeyPattern,
+  "Name it app_ and then snake_case, like app_weekly_sign_ups",
+);
 
 /** A tool registered in code, as Admin → Developers lists it. */
 export const appToolSummarySchema = z.object({
@@ -852,6 +852,29 @@ export const appToolSummarySchema = z.object({
   timeoutMs: z.number().int(),
 });
 export type AppToolSummary = z.infer<typeof appToolSummarySchema>;
+
+/**
+ * A page-editor block registered in code (PRD 105, part C2), as Admin →
+ * Developers lists it, with the pages holding it (draft or published). A
+ * block pages still hold that's no longer in code is listed too, with
+ * `inCode` false, its name as its title and no props.
+ */
+export const appBlockSummarySchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  props: z.array(
+    z.object({ key: z.string(), label: z.string(), kind: z.string() }),
+  ),
+  inCode: z.boolean(),
+  /** Up to `appBlockPagesListed`, by title; `pageCount` counts them all. */
+  pages: z.array(
+    z.object({ id: z.string(), title: z.string(), path: z.string() }),
+  ),
+  pageCount: z.number().int(),
+});
+export type AppBlockSummary = z.infer<typeof appBlockSummarySchema>;
+export const appBlockPagesListed = 20;
 
 export const developersOverviewSchema = z.object({
   events: z.array(
@@ -877,6 +900,7 @@ export const developersOverviewSchema = z.object({
   ),
   /** The agent tools in code (part C1), by name. */
   tools: z.array(appToolSummarySchema),
+  blocks: z.array(appBlockSummarySchema),
 });
 export type DevelopersOverview = z.infer<typeof developersOverviewSchema>;
 

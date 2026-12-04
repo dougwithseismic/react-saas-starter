@@ -78,7 +78,7 @@ import {
   useState,
 } from "react";
 import { type Changes, inOverlay, isTyping } from "../../editor/autosave";
-import { siteInsertables } from "../../editor/blocks";
+import { sectionInsertables } from "../../editor/blocks";
 import { Canvas, InsertTab } from "../../editor/editor";
 import { LayerContext, layerLabel } from "../../editor/icons";
 import { Breadcrumb, LayersTab } from "../../editor/layers";
@@ -111,7 +111,7 @@ import { FieldInspector, StepInspector } from "./inspector";
 // sections (another form among them) or a split test.
 const hidden: ReadonlySet<string> = new Set([
   "Section",
-  ...siteInsertables,
+  ...sectionInsertables,
   "SplitTest",
   ...lockBlockNames,
 ]);

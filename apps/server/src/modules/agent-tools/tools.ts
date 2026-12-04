@@ -6,6 +6,8 @@ import {
   answerTextInputSchema,
   answerTranslationInstructions,
   answerTranslationSaveSchema,
+  appBlockInitial,
+  appBlocks,
   articleDraftInputSchema,
   articleSections,
   buildContent,
@@ -1023,7 +1025,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       name: "list_blocks",
       title: "List blocks",
       description:
-        "Returns the section blocks a page can be imported into: each block's name, what it's for, its props as JSON Schema and a short example. Map each section of the old page to the closest block, then save the page with import_page.",
+        "Returns the section blocks a page can be imported into: each block's name, what it's for, its props as JSON Schema and a short example. Blocks named app_ are the site's own, registered in its code. Map each section of the old page to the closest block, then save the page with import_page.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
@@ -1043,6 +1045,13 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               props: inputJsonSchema(importInstanceSection.props),
               example: importInstanceSection.example,
             },
+            // The buyer's own blocks, registered in code (PRD 105, part C2).
+            ...appBlocks.map((block) => ({
+              name: block.name,
+              about: block.description,
+              props: inputJsonSchema(block.props),
+              example: appBlockInitial(block),
+            })),
           ],
           instructions: importInstructions,
         };
