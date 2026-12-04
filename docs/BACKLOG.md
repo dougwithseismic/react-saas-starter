@@ -452,6 +452,39 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Docs** (side session, ports 8750/8751, DB prefix `_l5`, the user's ask 2026-12-04): 117 A → 117 B → 117 C.
 - Shared files across lanes: `contracts/paywalls.ts` (94 C before 102 C), billing (100 C1 reads only), the site template (78 B vs 106 B), and the add-only lists (agent tools, site blocks, Analytics tabs, feature catalogue, changelog).
 
+### Wave: a better core for newsletter and community (planned 2026-12-04, the user's call: "Start up those subsections with autopilot to start delivery on some of the key things that we're missing there… we should start working on how we make our core product better")
+
+From the gap scan of our comparison pages, `docs/MARKET.md` and the PRD notes (2026-12-04). Not
+planned, and why: apps in the stores (Apple and Google accounts per buyer, waits for install
+numbers), discovery networks and sending included in the price (can't exist in a single-site
+starter), video hosted by us (a paid provider; the live room embeds a stream instead).
+
+- [~] PRD 102 part E — events on show: `/features/events`, recurring events, sample events and an
+  events clip (see the PRD 102 row)
+- [ ] PRD 118 — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
+  with an embedded stream, live chat and Q&A (C, waiting on the user's yes); real time from our
+  own server, no third-party chat
+- [ ] PRD 119 — Switch from Circle and Skool: member imports with a dry run and spaces mapping,
+  sign-in links, a free bridge period for paying Skool members (A); Circle posts (B)
+- [ ] PRD 100 part D — imports finished: old addresses redirect, images copied, authors and tags
+  mapped, Ghost pages and Substack threads (see the PRD 100 row)
+- [ ] PRD 124 — Questions before joining with approval, and profile fields owners choose
+- [ ] PRD 120 — Polls in community posts and newsletter posts, one-click voting from emails
+- [ ] PRD 121 — Gift a membership: a prepaid term bought once, sent on a date, redeemed by link
+- [ ] PRD 122 — Podcasts: episodes as posts with audio, public and private per-member feeds,
+  Substack podcast import
+- [ ] PRD 123 — Automations: triggers, waits, emails, tags and access, starter automations for
+  welcome per plan, win-back and unfinished courses
+
+Lanes (migrations and template points numbered at merge; e2e under the shared lock):
+- **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A → 118 B → 118 C (if the user
+  says yes).
+- **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A → 120 A.
+- **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C.
+- **Next lane to free up**: 119 A → 100 D → 122 A → 121 A → 123 A → 119 B.
+- Shared files: the community module (118, 124 and 102 E), the newsletter module (100 D, 120,
+  122), billing (121 reads prepaid terms; 119 A's bridge period), and the add-only lists.
+
 ## UX
 
 - [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); parent routes' links also claimed `aria-current` (TanStack marks every active parent): fixed in 8ce18f9 (PR #75, verified 2026-11-30: one current link on `/admin/site/redirects`)
