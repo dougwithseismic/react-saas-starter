@@ -136,3 +136,17 @@ the refreshed text (the outside accounts list names Turnstile; Courses lists `ch
 Coverage at merge: features 48/48, screens 77/91, settings 16/21, agent tools 69/112, API areas
 38/46, server settings 51/73, 0 stale; the baseline holds features 48 and tools 69. The check now
 fails on a live feature no doc declares (closing part A's open item).
+
+### Part C in production (2026-12-05)
+
+- Batch 1 merged as e91714fa (#226) and batch 2 as 2c3dc46a (#229), both docs only; the server
+  redeployed for the history and baseline files (web skipped). The docs for comments, the design
+  workspace, the status page and the docs themselves load in production, and
+  `/docs/sign-in-and-accounts` has the password reset steps.
+- Coverage at the end: features 48/48, screens 92/92, settings 23/23, agent tools 114/114, API
+  areas 47/47, server settings 73/73, 0 stale. The baseline equals every total, so
+  `pnpm docs:coverage --check` now fails on any new screen, setting, tool, API area or server
+  setting without a doc.
+- Found along the way: the "Check your inbox" screen gave every emailed link 15 minutes. Fixed in
+  #228 (sign-in links 5 minutes, reset links an hour, both from `@repo/contracts`).
+
