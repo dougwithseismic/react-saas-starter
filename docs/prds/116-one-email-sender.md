@@ -164,3 +164,9 @@ The research's section 7 lists the files, settings, tests and docs that change. 
 No migration and no template point. `emailConfigured(env)` takes no kind, and every setup hint
 names the chosen provider's settings (`emailSetupHint`): Resend's key and `EMAIL_FROM`, or SES's
 keys and region. The store's new callers from #202 were moved over at merge.
+
+**Ghost comparison fix in production (2026-12-04).** Live in #208 (e524e955). The Ghost
+comparison's example session still read the newsletter's old transport path; it now names
+`modules/email/transport.ts`, `EMAIL_PROVIDER` and handbook 12's Postmark section. Template point
+58: the site patch replaced `/compare/starter-vs-ghost`, and the dry run after it found 113 pages
+up to date.

@@ -401,3 +401,12 @@ Open items:
   against a variant, shows the product on both.
 - A test on a course page is still compared as Compare draws that page.
 - The workshop's component view keeps its own width controls.
+
+### Part C in production (2026-12-04)
+
+Live in #206 (a1768a6e); server and web deployed with the Ghost comparison fix (#208, e524e955).
+- No migration and no template point: the site patch's only change was #208's
+  `/compare/starter-vs-ghost`.
+- The web bundle serves the component view's Compare and the page picker (**Page it's drawn
+  on**), and the changelog shows the entry.
+- The open items above stay open.
