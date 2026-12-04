@@ -1,7 +1,9 @@
+import { isReadOnly } from "@repo/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  FileArchive,
   KeyRound,
   Laptop,
   Receipt,
@@ -13,6 +15,7 @@ import { sessionOptions } from "../auth/queries";
 import type { AccountTab } from "../auth/search";
 import { AppPage } from "../shell/app-shell";
 import { OrdersTab } from "./orders";
+import { PrivacyTab } from "./privacy";
 import { ProfileTab } from "./profile";
 import { SecurityTab } from "./security";
 import { SessionsTab } from "./sessions";
@@ -24,6 +27,7 @@ const tabs: { id: AccountTab; label: string; icon: typeof UserRound }[] = [
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "sessions", label: "Sessions", icon: Laptop },
   { id: "tokens", label: "Tokens", icon: KeyRound },
+  { id: "privacy", label: "Privacy", icon: FileArchive },
 ];
 
 /** Your details, your orders, how you sign in, and where you're signed in. */
@@ -39,7 +43,7 @@ export default function AccountPage() {
     <AppPage
       width="narrow"
       title="Account"
-      description="Your details, your orders, how you sign in, the devices you're signed in on, and tokens for agents."
+      description="Your details, your orders, how you sign in, the devices you're signed in on, tokens for agents, and a copy of your data."
     >
       <Tabs
         value={tab}
@@ -75,6 +79,9 @@ export default function AccountPage() {
         </TabsContent>
         <TabsContent value="tokens">
           <TokensTab userId={user.id} />
+        </TabsContent>
+        <TabsContent value="privacy">
+          <PrivacyTab readOnly={isReadOnly(user.role)} />
         </TabsContent>
       </Tabs>
     </AppPage>

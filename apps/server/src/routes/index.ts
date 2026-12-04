@@ -100,6 +100,11 @@ import {
   type CourseTranslations,
   createCourseTranslations,
 } from "../modules/courses/translations.js";
+import { dataExportRoutes } from "../modules/data-export/routes.js";
+import {
+  type DataExports,
+  dataExportsFromEnv,
+} from "../modules/data-export/service.js";
 import { demoRoutes } from "../modules/demo/routes.js";
 import { createDesignManifest } from "../modules/design/manifest.js";
 import { designRoutes } from "../modules/design/routes.js";
@@ -296,6 +301,12 @@ export function apiRoutes(
     handbook,
     events = createEventStore(db),
     audit = createAudit(db),
+    // Export your data (PRD 71). The server's sweeps its queue every minute.
+    dataExports = dataExportsFromEnv(db, env, {
+      billing,
+      audit,
+      logger: createLogger(env),
+    }),
     site = siteInfo(publishedPages(pages), siteSettings, siteStyles),
     answers = createAnswers(db, { languages: () => siteSettings.current() }),
     glossary = createGlossary(db, {
@@ -437,6 +448,7 @@ export function apiRoutes(
     handbook?: Handbook;
     events?: EventStore;
     audit?: Audit;
+    dataExports?: DataExports;
     siteSettings?: SiteSettingsStore;
     // Site styles (PRD 77, part B); shared with the public site's info.
     siteStyles?: SiteStylesStore;
@@ -708,6 +720,7 @@ export function apiRoutes(
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
+    .route("/api", dataExportRoutes(auth, dataExports))
     .route("/api", demoRoutes(db, env))
     .route("/api", authMethodsRoutes(env))
     .route("/api", billingRoutes(auth, billing))

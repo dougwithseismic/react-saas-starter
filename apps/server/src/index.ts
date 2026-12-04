@@ -42,6 +42,7 @@ import { createComponents } from "./modules/components/service.js";
 import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
 import { courseOrderGrants } from "./modules/courses/service.js";
+import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
@@ -237,6 +238,12 @@ const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
 });
+// Export your data (PRD 71): the API's requests and the sweep below share it.
+const dataExports = dataExportsFromEnv(db, env, {
+  billing,
+  audit: createAudit(db, { logger }),
+  logger,
+});
 // The status page (PRD 72): its checks run below, every minute.
 const status = createStatus(db, {
   checks: statusChecksFor(db, env),
@@ -267,6 +274,7 @@ const app = createApp(
   feeds,
   mcpAnalytics,
   status,
+  dataExports,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -839,6 +847,23 @@ async function checkStatus() {
 }
 const statusChecks = setInterval(checkStatus, 15 * 1000);
 statusChecks.unref();
+// Data exports (PRD 71), every minute: builds any still queued (a request
+// starts its own build; this takes over one a stopped server left) and
+// deletes those past their 24 hours.
+async function sweepDataExports() {
+  await dataExports.kick();
+  try {
+    const pruned = await dataExports.prune();
+    if (pruned) logger.info({ pruned }, "Deleted expired data exports");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Deleting expired data exports failed; the next run retries",
+    );
+  }
+}
+const dataExportSweeps = setInterval(() => void sweepDataExports(), 60 * 1000);
+dataExportSweeps.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -871,6 +896,7 @@ async function shutdown() {
   clearInterval(metaDelivery);
   clearInterval(metaPruning);
   clearInterval(statusChecks);
+  clearInterval(dataExportSweeps);
   server.close(async () => {
     // Hooks and jobs still running get up to 7 s, alongside analytics'
     // flush, inside the 10 s below; a hook that doesn't finish is claimed

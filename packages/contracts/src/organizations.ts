@@ -55,6 +55,9 @@ export const organizationRoleCopy: Record<
 export function isOrganizationRole(role: unknown): role is OrganizationRole {
   return (organizationRoles as readonly unknown[]).includes(role);
 }
+/** Owner of the organisation (Better Auth stores roles comma-separated). */
+export const isOwnerRole = (role: string | null | undefined) =>
+  (role ?? "").split(",").some((value) => value.trim() === "owner");
 /** Owners and admins change settings, members and the plan. */
 export function managesOrganization(role: string | null | undefined) {
   return role === "owner" || role === "admin";

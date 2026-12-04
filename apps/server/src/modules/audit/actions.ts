@@ -237,6 +237,24 @@ export const auditRules: AuditRule[] = [
     target: { type: "organization", param: "organizationId" },
     everyone: true,
   },
+  // A copy of the person's data, or an owner's of the organisation's
+  // records (PRD 71); the route names the export.
+  {
+    method: "POST",
+    path: "/api/account/data-export",
+    action: "user.data_exported",
+    target: { type: "user", actor: true },
+    everyone: true,
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/organizations/{organizationId}/data-export",
+    action: "organization.data_exported",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+    routeDetails: true,
+  },
   // Pages.
   {
     method: "POST",

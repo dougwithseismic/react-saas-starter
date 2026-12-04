@@ -46,6 +46,7 @@ export const accountTabs = [
   "security",
   "sessions",
   "tokens",
+  "privacy",
 ] as const;
 export type AccountTab = (typeof accountTabs)[number];
 export const accountSearch = z.object({

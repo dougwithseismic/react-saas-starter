@@ -9,6 +9,7 @@ export {
   count,
   desc,
   eq,
+  getTableColumns,
   gt,
   gte,
   ilike,
@@ -28,7 +29,8 @@ export {
   sql,
   sum,
 } from "drizzle-orm";
-export { alias } from "drizzle-orm/pg-core";
+export type { AnyPgColumn } from "drizzle-orm/pg-core";
+export { alias, getTableConfig, PgTable } from "drizzle-orm/pg-core";
 export { schema };
 export function createDatabase(connectionString: string) {
   const pool = new Pool({

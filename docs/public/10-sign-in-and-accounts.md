@@ -2,7 +2,7 @@
 title: Sign-in and accounts
 summary: The sign-in methods your users get, how two-factor and passkeys work, what the account page offers, and the settings that switch each method on.
 section: Accounts and teams
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 Your users sign up with an email and password, then sign in by password, emailed link, passkey, Google or GitHub. They can add two-factor, keep several accounts signed in on one browser, and manage everything from the account page. Better Auth handles all of it; the starter never writes its own password or cookie code.
@@ -35,11 +35,14 @@ Two-factor applies to email and password sign-in only. Emailed links, passkeys a
 
 ## The account page
 
-Account (`/account`) has three tabs:
+Account (`/account`) has these tabs:
 
 - **Profile**: name, email (verify or change it) and account deletion.
+- **Orders**: the store orders the user has placed, with tracking and downloads.
 - **Security**: password, or "email me a link to set one" for accounts without one; two-factor; passkeys (add, rename, remove); connected Google and GitHub accounts.
 - **Sessions**: the accounts signed in on this browser (switch, sign out, add another, up to five) and the devices signed in to this account (revoke one or all others).
+- **Tokens**: personal access tokens for connecting agents (see [Agents and the API](/docs/agents-and-the-api)).
+- **Privacy**: "Download my data". It builds a zip of everything held about the user (profile, sign-ins and devices, organisations, consents, affiliate records, orders, analytics) as JSON and CSV, with passwords, tokens and other secrets left out and nothing about anyone else. Records kept under their email address (newsletter, forms, orders placed without signing in) are included once they've verified it. It builds in the background, shows a link when it's ready (and emails one when email is set up), and is deleted after 24 hours. Up to three a day.
 
 Account deletion is refused while the user is the only owner of any organisation, so no organisation is left without an owner.
 

@@ -1,0 +1,177 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { dataExportStateSchema } from "@repo/contracts";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { authenticated } from "../../middleware/authenticated.js";
+import type { Auth } from "../auth/auth.js";
+import type { DataExports } from "./service.js";
+
+const organizationParams = z.object({
+  organizationId: z.string().min(1).max(200),
+});
+const asked = {
+  202: {
+    description: "Queued; it's built off the request, then emailed",
+    content: json(dataExportStateSchema),
+  },
+  401: errorResponse("Sign in to continue"),
+  409: errorResponse("An export is already being built"),
+  429: errorResponse("That's today's exports"),
+};
+
+/**
+ * Export your data (PRD 71): a person's own data from Account → Privacy, an
+ * organisation's records for its owners, and the download.
+ */
+export function dataExportRoutes(auth: Auth, exports: DataExports) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/account/data-export", authenticated(auth));
+  app.use("/organizations/:organizationId/data-export", authenticated(auth));
+  app.use("/data-exports/:id/download", authenticated(auth));
+
+  // Asking and downloading are refused while impersonating
+  // (admin-security.ts); asking is audited by its rule (audit/actions.ts).
+  async function owner(c: Context<AppEnv>, organizationId: string) {
+    if (!(await exports.owns(organizationId, c.get("session").user.id)))
+      throw new HTTPException(403, {
+        message: "Only the organisation's owners can export it",
+      });
+    return { userId: c.get("session").user.id, organizationId };
+  }
+
+  return app
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/account/data-export",
+        tags: ["Account"],
+        security: signedIn,
+        responses: {
+          200: {
+            description: "Your newest export of your data, if any",
+            content: json(dataExportStateSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await exports.state({
+            userId: c.get("session").user.id,
+            organizationId: null,
+          }),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/account/data-export",
+        tags: ["Account"],
+        security: signedIn,
+        responses: asked,
+      }),
+      async (c) => {
+        const state = await exports.request({
+          userId: c.get("session").user.id,
+          organizationId: null,
+        });
+        c.set("auditDetails", { exportId: state.export?.id });
+        return c.json(state, 202);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/organizations/{organizationId}/data-export",
+        tags: ["Organisations"],
+        security: signedIn,
+        request: { params: organizationParams },
+        responses: {
+          200: {
+            description: "The organisation's newest export, if any",
+            content: json(dataExportStateSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Not an owner of the organisation"),
+        },
+      }),
+      async (c) => {
+        const { organizationId } = c.req.valid("param");
+        return c.json(await exports.state(await owner(c, organizationId)), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{organizationId}/data-export",
+        tags: ["Organisations"],
+        security: signedIn,
+        request: { params: organizationParams },
+        responses: {
+          ...asked,
+          403: errorResponse("Not an owner of the organisation"),
+        },
+      }),
+      async (c) => {
+        const { organizationId } = c.req.valid("param");
+        const state = await exports.request(await owner(c, organizationId));
+        c.set("auditDetails", { exportId: state.export?.id });
+        return c.json(state, 202);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/data-exports/{id}/download",
+        tags: ["Account"],
+        security: signedIn,
+        request: { params: z.object({ id: z.string().min(1).max(100) }) },
+        responses: {
+          200: {
+            description:
+              "The zip, for the person who asked or the organisation's owners",
+            content: {
+              "application/zip": {
+                schema: { type: "string" as const, format: "binary" },
+              },
+            },
+          },
+          401: errorResponse("Sign in to continue"),
+          404: errorResponse("No such export, or it has expired"),
+        },
+      }),
+      async (c) => {
+        const found = await exports.download(
+          c.req.valid("param").id,
+          c.get("session").user.id,
+        );
+        if (!found)
+          throw new HTTPException(404, {
+            message:
+              "That export has expired or isn't yours. Ask for a new one.",
+          });
+        const { file } = found;
+        const body = new Uint8Array(
+          file.buffer as ArrayBuffer,
+          file.byteOffset,
+          file.byteLength,
+        );
+        return c.body(body, 200, {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${found.fileName}"`,
+          "Cache-Control": "no-store",
+        });
+      },
+    );
+}

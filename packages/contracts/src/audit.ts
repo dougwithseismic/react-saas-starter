@@ -25,6 +25,8 @@ export const auditActions = {
   // A member's profile, changed or reset by an admin (PRD 101, part A2).
   "user.profile_updated": "Changed a member's profile",
   "user.profile_reset": "Reset a member's profile",
+  // A copy of everything held about the person, which they asked for (PRD 71).
+  "user.data_exported": "Asked for a copy of their data",
   // An organisation owner's single sign-on settings (PRD 64).
   "organization.sso_saved": "Saved single sign-on settings",
   "organization.sso_removed": "Removed single sign-on",
@@ -42,6 +44,8 @@ export const auditActions = {
   "organization.member_left": "Left the organisation",
   "organization.updated": "Renamed or edited the organisation",
   "organization.deleted": "Deleted the organisation",
+  // A copy of the organisation's records, which an owner asked for (PRD 71).
+  "organization.data_exported": "Exported the organisation's data",
   // Recorded from Stripe's webhook, with Stripe as the actor (PRD 68).
   "organization.plan_changed": "Changed the plan",
   "organization.seats_changed": "Changed the number of seats",
@@ -603,6 +607,7 @@ export const workspaceAuditActions = [
   "organization.created",
   "organization.updated",
   "organization.deleted",
+  "organization.data_exported",
 ] as const satisfies readonly AuditAction[];
 export type WorkspaceAuditAction = (typeof workspaceAuditActions)[number];
 // How far back the log reads. Entries are never deleted (the table is
