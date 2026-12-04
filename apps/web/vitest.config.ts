@@ -7,5 +7,8 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
     restoreMocks: true,
+    // A file's first server render loads the app's modules, which can take
+    // longer than vitest's default 5 s while builds or other suites run.
+    testTimeout: 30_000,
   },
 });
