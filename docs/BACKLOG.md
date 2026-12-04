@@ -461,7 +461,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
 
 - [x] PRD 102 part E — events on show: `/features/events`, recurring events, sample events and an
   events clip (LIVE 87e90fcd, #219; see the PRD 102 row)
-- [ ] PRD 118 — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
+- [~] PRD 118 (part A building since 2026-12-04, side session creator lane: test DBs starter_gate_118a and starter_dev_118a, migration and template point numbered at merge) — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
   with an embedded stream, live chat and Q&A (C, a go from the user 2026-12-04); real time from
   our own server, no third-party chat
 - [ ] PRD 124 — Questions before joining with approval, and profile fields owners choose
