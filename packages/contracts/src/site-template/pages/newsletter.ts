@@ -4,6 +4,7 @@
 // archive at /newsletter.
 import { newsletterPageSlugs } from "../../newsletter-site.js";
 import type { TemplatePage } from "../build.js";
+import { builtWith } from "../showcases.js";
 
 export const newsletterPostPage: TemplatePage = {
   slug: newsletterPageSlugs.post,
@@ -46,5 +47,7 @@ export const newsletterArchivePage: TemplatePage = {
         signupHeading: "Get every issue by email",
       },
     },
+    // The site shows itself off (PRD 106, part B).
+    builtWith("newsletter"),
   ],
 };

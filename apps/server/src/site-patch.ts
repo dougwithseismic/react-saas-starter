@@ -5,9 +5,10 @@
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
 // the sample course (PRD 99), a community with no spaces the sample spaces
-// and posts (PRD 102, part A1 follow-up), the site the sample components
-// the about page's cards are made of (PRD 78, part A2), unless an admin
-// deleted them, the showcases' pages come with the forms they use
+// and posts (PRD 102, part A1 follow-up), a newsletter with no posts the
+// template's first issue, on the web only (PRD 106, part B), the site the
+// sample components the about page's cards are made of (PRD 78, part A2),
+// unless an admin deleted them, the showcases' pages come with the forms they use
 // (PRD 106), and MCP analytics gets the sample agent activity once
 // (PRD 113, part A2). A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
@@ -18,6 +19,7 @@
 //   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
 //   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
+//   node apps/server/dist/site-patch.mjs --skip newsletter-samples  # no first issue
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
@@ -47,6 +49,10 @@ import {
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { sitePatchSampleActivity } from "./modules/mcp-analytics/samples.js";
+import {
+  describeNewsletterSamples,
+  installNewsletterSamples,
+} from "./modules/newsletter/samples.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -81,12 +87,14 @@ for (let index = 0; index < args.length; index++) {
 }
 // `--skip glossary` leaves the template's glossary out (PRD 96),
 // `--skip store-samples` the store's sample products (PRD 98),
-// `--skip community-samples` the community's sample spaces (PRD 102) and
+// `--skip community-samples` the community's sample spaces (PRD 102),
+// `--skip newsletter-samples` the newsletter's first issue (PRD 106, part B),
 // `--skip sample-components` the sample components (PRD 78, part A2) and
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2).
 const skipGlossary = lists.skip.includes("glossary");
 const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
+const skipNewsletter = lists.skip.includes("newsletter-samples");
 const skipComponents = lists.skip.includes("sample-components");
 const skipAgents = lists.skip.includes("agent-samples");
 const skip = lists.skip.filter(
@@ -94,6 +102,7 @@ const skip = lists.skip.filter(
     slug !== "glossary" &&
     slug !== "store-samples" &&
     slug !== "community-samples" &&
+    slug !== "newsletter-samples" &&
     slug !== "sample-components" &&
     slug !== "agent-samples",
 );
@@ -177,6 +186,15 @@ try {
             await installCommunitySamples(tx, { apply, at }),
             apply,
           ),
+    // The template's first newsletter issue (PRD 106, part B), to a
+    // newsletter with no posts, on the web only.
+    newsletter: skipNewsletter
+      ? undefined
+      : async (tx, { apply, at }) =>
+          describeNewsletterSamples(
+            await installNewsletterSamples(tx, { apply, at }),
+            apply,
+          ),
     // The sample components (PRD 78, part A2), before the pages that hold
     // their instances; left out, the pages draw their cards as plain layers.
     components: skipComponents ? skippedSampleComponents : sitePatchComponents,
@@ -205,6 +223,9 @@ try {
       community: skipCommunity
         ? "Community: sample spaces left out, as --skip community-samples asks."
         : patch.community,
+      newsletter: skipNewsletter
+        ? "Newsletter: first issue left out, as --skip newsletter-samples asks."
+        : patch.newsletter,
       components: patch.components,
       forms: patch.forms,
       agents: skipAgents

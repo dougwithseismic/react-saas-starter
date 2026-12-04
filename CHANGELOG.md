@@ -2,6 +2,18 @@
 
 ## 2026-12-04
 
+### The site shows the newsletter, the community and members' home (PRD 106, part B) · New
+- **The newsletter's first issue**: a new site's `/newsletter` opens with "Everything on this
+  site is the starter", a short tour of the features running on it with a link to each. It's
+  published on the web only, so nobody is emailed it, and it's added only to a newsletter with
+  no posts, once. Admin → Newsletter edits or deletes it like any post.
+- **Newsletter** in the header's Resources menu and the footer, and "Built with Newsletter"
+  under the archive.
+- **The community on the home page**, under the sample course: **Join with a free account**
+  makes an account and opens the community.
+- **Members' home has its own feature page** at `/features/members-home`, with its docs page,
+  and Feature spotting outlines it.
+- Try it: open `/newsletter`, or scroll the home page to "Ask, share and hear from the team".
 ### Bring your newsletter over from Substack, beehiiv, Ghost or Kit (PRD 100) · New
 - **Posts**: choose Substack's export zip, beehiiv's posts CSV, Ghost's JSON export or Kit's RSS
   feed. Published posts arrive with their own dates and paywalls and are never emailed again.

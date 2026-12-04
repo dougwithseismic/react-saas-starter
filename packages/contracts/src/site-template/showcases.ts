@@ -57,7 +57,17 @@ import type { PageContent } from "../pages.js";
 import type { PageAccessSetting } from "../paywalls.js";
 import { type BlockSpec, buildContent, type TemplatePage } from "./build.js";
 import { sampleCourse } from "./course.js";
-import { button, section, sx } from "./presets/kit.js";
+import {
+  button,
+  kicker,
+  merge,
+  padY,
+  section,
+  stack,
+  sx,
+  text,
+  wrap,
+} from "./presets/kit.js";
 import { sitemap } from "./sitemap.js";
 
 /*
@@ -100,7 +110,7 @@ const page = (path: string) => {
 };
 
 /** "Built with Overlays →", in a corner or under the thing it marks. */
-const builtWith = (
+export const builtWith = (
   feature: string,
   align: "start" | "center" | "end" = "start",
 ): BlockSpec => ({
@@ -652,9 +662,74 @@ if (!firstLesson) throw new Error("The sample course has no lessons");
 export const freeLessonPath = `/${firstLesson.slug}`;
 
 /**
+ * The community on the site (PRD 106, part B): its spaces open to anyone
+ * signed in, so a free account is the way in. It says what members can
+ * do there, not how many there are: no count is made up.
+ */
+const communityShowcase: BlockSpec = section(
+  {
+    name: "The community",
+    style: merge(
+      sx({
+        ...wrap,
+        alignItems: "center",
+        textAlign: "center",
+        color: "var(--neutral)",
+      }),
+      padY,
+    ),
+  },
+  [
+    kicker("The community on this site", {
+      style: sx({ marginBottom: 16, color: "var(--dark-text)" }),
+    }),
+    text("Ask, share and hear from the team", {
+      name: "Title",
+      tag: "h3",
+      preset: "h4",
+      style: sx({ maxWidth: 720, color: "var(--neutral)" }),
+    }),
+    text(
+      "Spaces for announcements, introductions and questions, with threads, mentions, reactions and events. Create a free account and you're in, with your own members' home beside it.",
+      {
+        name: "Text",
+        preset: "body",
+        style: sx({ maxWidth: 620, marginTop: 16, color: "var(--dark-text)" }),
+      },
+    ),
+    stack(
+      {
+        name: "Buttons",
+        style: sx({
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 20,
+          marginTop: 28,
+        }),
+      },
+      [
+        button(
+          {
+            label: "Join with a free account",
+            href: `${sitemap.signUp}?redirect=${encodeURIComponent(sitemap.community)}`,
+          },
+          { variant: "accent" },
+        ),
+        button(
+          { label: "How it works", href: page("community") },
+          { variant: "link", arrow: true },
+        ),
+      ],
+    ),
+  ],
+);
+
+/**
  * What the home page shows under a group's band: the shop's products, led
  * by Fit for Business, under Sell, and the sample course, with its free
- * lesson, under Teach. Each says what it's built with.
+ * lesson, and the community under Teach. Each says what it's built with.
  */
 export const homeShowcases: Partial<Record<FeatureGroup, BlockSpec[]>> = {
   sell: [
@@ -689,6 +764,10 @@ export const homeShowcases: Partial<Record<FeatureGroup, BlockSpec[]>> = {
       },
     },
     builtWith("courses"),
+    // Its mark is the band under it, so the page's main button (an
+    // experiment's target) is never its Join button.
+    communityShowcase,
+    builtWith("community", "center"),
   ],
 };
 

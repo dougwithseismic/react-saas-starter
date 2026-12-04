@@ -2175,7 +2175,7 @@ template page against the stored one and, per page:
   (`sectionWordsKey`), so new words the owner turned down aren't offered again, however the
   counts change in later releases. An unedited home is replaced as a whole, as before.
   An edited footer gets the links a release adds to the template's footer that are listed in
-  `patchedFooterLinks` (template point 50: `/status`) in the same draft (`withNewLinks`). Each
+  `patchedFooterLinks` (template point 50: `/status`; PRD 106 part B: `/newsletter`) in the same draft (`withNewLinks`). Each
   link goes into the column with the template's column's title (whatever the case), else the
   last column, after the link it follows in the template, else at the end. A column that already
   has 16 links gets none, and a footer that links to the address anywhere already has it. Its
@@ -2242,6 +2242,9 @@ terms whose names and addresses are free (see [Glossary](glossary)); `--skip glo
 them out. It lists any published page at `glossary` or under it as hidden, since the glossary
 answers at those addresses. It also adds the community's sample spaces and posts to a community
 with no spaces, once (see [Community](community)); `--skip community-samples` leaves them out.
+And it adds the newsletter's first issue, published on the web only, to a newsletter with no
+posts, once (`installNewsletterSamples`; see [Newsletter](newsletter)), with one line in the
+report.
 Before the pages, it adds the sample components the template's pages are made of (the about
 page's cards, and the Let's talk section and plain hero most pages hold), and never one an admin
 changed or deleted (see "Sample components" under Reusable components below);
@@ -2428,14 +2431,19 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   audit log showing a person deleted it keeps it out then.
 - **The home page**: under the Sell band a `ProductGrid` of the shop's four newest products
   (`source: "all"`: the sample products on a site that took them, its own on one that has some),
-  and under Teach the sample course with its free lesson one click away
+  and under Teach the sample course with its free lesson one click away, then the community
+  (`communityShowcase`, PRD 106 part B): "Ask, share and hear from the team", **Join with a free
+  account** (sign-up with `redirect=/community`), How it works and "Built with Community"
   (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
   "Start the free lesson" comes before the home page's "Let's talk", but the experiments' button
   template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
-  "Let's talk".
+  "Let's talk". So the community's mark is a band under its section, never inside it: inside, its
+  **Join with a free account** would become the page's main button.
 - **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
   going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
-  Resources menu, the footer and the What's new bar.
+  Resources menu, the footer and the What's new bar. The Resources menu and the footer's
+  Resources column link the newsletter after the blog (PRD 106 part B), and the newsletter
+  archive's page has "Built with Newsletter" under it.
 - **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and
   `align`): a quiet "Built with Overlays →" that links to the feature's page, in the type and
   colour around it. Between sections it sits in the page's column like a footnote; in an overlay
@@ -2453,7 +2461,7 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   page's parts, outside their editors, and loads `layer.tsx` only once it's on (never while
   editing); its links are `PageLink`, the editor-free `SiteLink`. The layer outlines each element with
   `data-spot="<feature>"`: a block's section gets it from `spotOf` (`blocks.ts`, which block
-  shows which feature), and parts that aren't blocks carry it themselves (an overlay's box, the
+  shows which feature; members' home's welcome and a member's page are `members-home`), and parts that aren't blocks carry it themselves (an overlay's box, the
   search button, the cookie banner, the languages, the lock, the cart button, the course
   player). Each outline's name links to the feature's page; a key that isn't live is ignored.
   Outlines are drawn on layers over the page, a page layer and a screen layer for fixed parts,

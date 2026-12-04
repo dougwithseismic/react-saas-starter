@@ -332,7 +332,12 @@ test("a footer without a Resources column gets the link in its last column, and 
     ];
   });
   const next = linksFor(renamed);
-  assert.deepEqual(hrefs(next.content, "More"), ["/blog", "/status"]);
+  // The newsletter's archive (PRD 106, part B) is offered as well.
+  assert.deepEqual(hrefs(next.content, "More"), [
+    "/blog",
+    "/newsletter",
+    "/status",
+  ]);
   assert.ok(!hrefs(next.content, "Company")?.includes("/status"));
 
   const full = edited(old, (content) => {

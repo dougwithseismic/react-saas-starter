@@ -291,3 +291,59 @@ same load. Medians:
 - What's new is on every page but the changelog, so the overlays runtime loads on all of them
   while it can still show; once it's closed (and nothing else can open by itself), a page loads
   none of it, as before.
+
+### Part B (branch `autopilot/106b-site-shows-new-features`, 2026-12-04)
+
+Part B puts the features that landed since part A on the marketing site, read against
+production on 2026-12-04. The repositioning is done (PRD 115 part A), and the hero's headline is
+A2's, so neither is touched.
+
+**Already live, nothing to build**
+
+- **The basket and checkout preview (104B).** Fit for Business shows Add to cart, Buy now and
+  "Preview: payments aren't connected yet", and the header's basket (`data-spot="store"`)
+  appears once it has something in it.
+- **The free-read meter (94B).** The members' guide is `meter: true`: production says "You're
+  reading this with a free read. 2 of 3 free reads left this month."
+
+**What shipped**
+
+- **The newsletter's first issue** (`templateNewsletterIssue`, `site-template/newsletter-issue.ts`):
+  "Everything on this site is the starter", a short tour of the features running on the site
+  with a link to each (the shop, the members' guide, the free lesson, members' home, the
+  community, the RSS feed, Get started, the changelog). The site patch and `site:reset` add it
+  (`installNewsletterSamples`, `modules/newsletter/samples.ts`) to a newsletter with no posts,
+  once, published with `delivery: "web"`: it's never emailed, so nobody's inbox gets it unasked.
+  It doesn't come back once added, or once an admin has written or deleted a post (the audit log
+  says so). Its byline is the answers library's Sam Rivera when the site has them, else none. The
+  patch prints one line for it (`Newsletter: added the first issue, …`).
+- **The newsletter in the header and footer**: a Newsletter item in the Resources menu and the
+  footer's Resources column. An edited footer gets the link in its draft, as the status page's
+  did (`patchedFooterLinks`); an edited header's Resources menu doesn't. The archive's page has
+  "Built with Newsletter" under it.
+- **The community on the home page**: under the sample course in the Teach band, "Ask, share
+  and hear from the team" with **Join with a free account** (sign-up, then `/community`), How it
+  works and "Built with Community". Sample spaces are open to anyone signed in, and sign-up asks
+  for no email confirmation first, so the button leads straight in.
+- **Members' home's feature page** (`/features/members-home`, Teach and community): its index
+  entry and copy, the public docs page `docs/public/62-members-home.md`, a `home` icon, and a
+  clip recipe whose demo staging puts the admin part way through the sample course
+  (`demos-stage-members.ts`). Try it is "Make a free account", which lands on `/home`. Feature
+  spotting outlines members' home's welcome and a member's page.
+
+**Not done here**
+
+- **Bundles (93D).** Production's sample bundle, "The Fit for Business bundle", is a draft: the
+  patch adds it as a draft when the shop's other items aren't untouched samples, and publishing
+  it there would overrule an owner who left it so. Publishing it in Admin → Store puts it on
+  `/shop`, under "In bundles" on Fit for Business, and in the home page's shop grid.
+- **Events (102B).** No sample event: an event is a dated promise only the owner can make, so
+  the community shows events once the owner runs one.
+- The members' home clip isn't recorded yet (`pnpm demos:record members-home`); until it's
+  published, its page and docs show no clip.
+
+**Production**
+
+- The site patch at this part's template point (taken at merge) adds the first issue and the
+  feature page, refreshes an unedited header, footer, home, `/features` and newsletter archive,
+  and drafts the edited ones' new sections and links. No migration.

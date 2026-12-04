@@ -26,8 +26,8 @@ type Node = {
   parent?: string | null;
 };
 
-const day = 24 * 60 * 60 * 1000;
-const ago = (ms: number) => new Date(Date.now() - ms);
+export const day = 24 * 60 * 60 * 1000;
+export const ago = (ms: number) => new Date(Date.now() - ms);
 const copy = <T>(value: T): T => structuredClone(value);
 const nodesOf = (content: Content) =>
   content as unknown as Record<string, Node>;

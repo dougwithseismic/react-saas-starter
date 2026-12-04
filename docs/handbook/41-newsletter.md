@@ -128,6 +128,22 @@ existing Stripe subscriptions, without moving or writing any subscription itself
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
+The archive's page has "Built with Newsletter" under it, and the template's header (its
+Resources menu) and footer link `/newsletter` (PRD 106, part B).
+
+**The first issue** (PRD 106, part B). A new site's `/newsletter` isn't empty: the site patch
+and `site:reset` add the template's first issue, "Everything on
+this site is the starter" (`templateNewsletterIssue` in `site-template/newsletter-issue.ts`), a short
+tour of the features running on the site with a link to each. `installNewsletterSamples`
+(`modules/newsletter/samples.ts`) adds it to a newsletter with no posts, once, in one
+transaction under an advisory lock, published with `delivery: "web"`, so it's never emailed and
+nobody's inbox gets it unasked. It has the fixed id `template_newsletter_everything_on_this_site`
+and the answers library's Sam Rivera as its byline when the site has that author, else no byline.
+A `newsletter.samples_added` audit entry records the add. It never comes back once added, and
+never comes to a newsletter that has posts or where an admin has written or deleted one
+(`newsletter.post_created`, `newsletter.post_deleted`). The patch says "Newsletter: added the
+first issue, …" or why not; `--skip newsletter-samples` leaves it out. Admin → Newsletter edits
+or deletes it like any post.
 
 **Agents** draft and edit posts, ask for a time to send, and read results and sending health
 (see [Agent tools](agent-tools)). They never send: `schedule_post` only puts a time forward,
@@ -313,6 +329,7 @@ PRD 114 set out.
 | `packages/contracts/src/newsletter-email.ts` | The email's HTML and text, the free copy at the break, slots per recipient, `presendIssues` and the spam phrases. |
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
+| `packages/contracts/src/site-template/newsletter-issue.ts`, `apps/server/src/modules/newsletter/samples.ts` | The template's first issue (PRD 106, part B), and adding it once to a newsletter with no posts. |
 | `packages/contracts/src/newsletter-grow.ts` | Part B: welcome email ids, campaigns and input; referral codes, rewards, limits, `mailboxOf`, `isDisposableEmail`; the Grow overview and referral page shapes. Subject tests, post revenue and the revenue report are in `newsletter.ts`. |
 | `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`; from part C1 `newsletter_imports` and `newsletter_posts.origin`. |
 | `packages/contracts/src/newsletter-import.ts` | Part C1: the import's input and limits, reading each platform's posts and subscribers, and the dry run's and record's shapes. |

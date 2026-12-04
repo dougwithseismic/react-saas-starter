@@ -45,8 +45,10 @@
  *
  * A site without courses also gets the sample course (PRD 99), its lessons
  * published, unless an admin deleted it before. A community with no spaces
- * gets the sample spaces and posts (PRD 102, part A1 follow-up), once,
- * and MCP analytics the sample agent activity (PRD 113, part A2), once.
+ * gets the sample spaces and posts (PRD 102, part A1 follow-up), once, a
+ * newsletter with no posts the template's first issue, on the web only
+ * (PRD 106, part B), once, and MCP analytics the sample agent activity
+ * (PRD 113, part A2), once.
  * The template's sample components (PRD 78, part A2), which the about
  * page's cards are instances of, are added before the pages: a missing one
  * once, never one an admin deleted (components/samples.ts). A page it
@@ -82,6 +84,7 @@ import {
   contentLinksTo,
   footerColumnLinks,
   glossaryPath,
+  newsletterPath,
   type PageAccessSetting,
   type PageContent,
   pageContentInputSchema,
@@ -514,11 +517,12 @@ export function withRefreshedSections(
 }
 
 /**
- * The footer links a release adds that an edited footer gets in its draft
- * (PRD 72): the status page. Any other link a person may have removed on
- * purpose, so only these are offered.
+ * The footer links a release adds that an edited footer gets in its draft:
+ * the status page (PRD 72) and the newsletter's archive (PRD 106, part B).
+ * Any other link a person may have removed on purpose, so only these are
+ * offered.
  */
-export const patchedFooterLinks = new Set([statusPagePath]);
+export const patchedFooterLinks = new Set([statusPagePath, newsletterPath]);
 /** The audit key a footer link is offered under. */
 export const footerLinkKey = (href: string) => `SiteFooter:link:${href}`;
 
@@ -1327,6 +1331,8 @@ export type SitePatch = {
   courses?: string[];
   /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
   community?: string;
+  /** Its line about the newsletter's first issue (PRD 106, part B), if it looked. */
+  newsletter?: string;
   /** Its line about the sample components (PRD 78, part A2), if it looked. */
   components?: string;
   /** The showcases' forms it added (or would add), by name (PRD 106). */
@@ -1357,6 +1363,7 @@ export async function runSitePatch(
     store,
     courses,
     community,
+    newsletter,
     components,
     forms,
     held,
@@ -1416,6 +1423,16 @@ export async function runSitePatch(
      * products, only on a site the template is on or is being added to.
      */
     community?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date },
+    ) => Promise<string>;
+    /**
+     * Adds the template's first newsletter issue (PRD 106, part B) to a
+     * newsletter with no posts, once, on the web only; with `apply` false,
+     * says whether it would. Returns the report's line. Only on a site the
+     * template is on or is being added to.
+     */
+    newsletter?: (
       tx: Transaction,
       options: { apply: boolean; at: Date },
     ) => Promise<string>;
@@ -1631,13 +1648,15 @@ export async function runSitePatch(
       .map((row) => row.slug)
       .sort();
     // The sample store goes where the template is, or is about to be; so
-    // do the community's sample spaces and the showcases' forms.
+    // do the community's sample spaces, the newsletter's first issue and
+    // the showcases' forms.
     const adding = actions.flatMap((action) =>
       action.kind === "add" ? [action.slug] : [],
     );
     const reach = installed || adding.length > 0;
     const withStore = reach ? store : undefined;
     const withCommunity = reach ? community : undefined;
+    const withNewsletter = reach ? newsletter : undefined;
     const withForms = reach ? forms : undefined;
     // And the sample agent activity.
     const withAgents = reach ? agents : undefined;
@@ -1674,6 +1693,9 @@ export async function runSitePatch(
         courses: (await courses?.(tx, { apply, at })) ?? [],
         ...(withCommunity
           ? { community: await withCommunity(tx, { apply, at }) }
+          : {}),
+        ...(withNewsletter
+          ? { newsletter: await withNewsletter(tx, { apply, at }) }
           : {}),
         ...(samples?.line ? { components: samples.line } : {}),
         forms: ((await withForms?.(tx, formOptions)) ?? []).map(
@@ -1804,6 +1826,9 @@ export async function runSitePatch(
     const talk = withCommunity
       ? await withCommunity(tx, { apply, at })
       : undefined;
+    const issue = withNewsletter
+      ? await withNewsletter(tx, { apply, at })
+      : undefined;
     // After the pages, whose Form blocks name them. It audits them.
     const showcaseForms = (await withForms?.(tx, formOptions)) ?? [];
     const calls = withAgents ? await withAgents(tx, { apply, at }) : undefined;
@@ -1830,6 +1855,7 @@ export async function runSitePatch(
       ...(shop ? { store: shop } : {}),
       courses: course,
       ...(talk ? { community: talk } : {}),
+      ...(issue ? { newsletter: issue } : {}),
       ...(samples?.line ? { components: samples.line } : {}),
       forms: showcaseForms.map((form) => form.name),
       ...(calls ? { agents: calls } : {}),
@@ -1850,6 +1876,7 @@ export function describeSitePatch(
     store,
     courses = [],
     community,
+    newsletter,
     components,
     forms = [],
     agents,
@@ -1863,6 +1890,7 @@ export function describeSitePatch(
     store?: string;
     courses?: string[];
     community?: string;
+    newsletter?: string;
     components?: string;
     forms?: string[];
     agents?: string;
@@ -1949,6 +1977,8 @@ export function describeSitePatch(
   if (store) lines.push(store);
   // The community's sample spaces (PRD 102, part A1 follow-up), in one line.
   if (community) lines.push(community);
+  // The newsletter's first issue (PRD 106, part B), in one line.
+  if (newsletter) lines.push(newsletter);
   // The sample components (PRD 78, part A2), in one line.
   if (components) lines.push(components);
   // The showcases' forms (PRD 106).

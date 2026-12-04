@@ -418,9 +418,9 @@ function beforeSellAndTeach(page: TemplatePageRow, block: string) {
   const cards = (node: Node) => node.props.items as { demo: string }[];
   for (const anchor of ["sell", "teach"]) {
     const node = section(anchor);
-    // Courses and the community, new, arrive with Teach.
+    // Courses, the community and members' home, new, arrive with Teach.
     for (const card of cards(node))
-      if (card.demo !== "courses" && card.demo !== "community")
+      if (!["courses", "community", "members-home"].includes(card.demo))
         cards(section(card.demo === "store" ? "run" : "grow")).push(card);
     const id = root.nodes.find((each) => content[each] === node) as string;
     root.nodes = root.nodes.filter((each) => each !== id);
@@ -456,7 +456,8 @@ test("a feature that moved group leaves its old group's section in the same draf
       [],
       slug,
     );
-    // Courses and the community arrive with Teach: the template's cards, each once.
+    // Courses, the community and members' home arrive with Teach: the
+    // template's cards, each once.
     assert.deepEqual(
       [...counts].sort(),
       [...cardCounts(page.content, block)].sort(),

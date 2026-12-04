@@ -225,6 +225,14 @@ and spaces an owner removes don't come back. With no admin yet, the spaces come 
 posts. Like any space, one holding a post can't be deleted: move the post first, or lock the
 space to admins.
 
+**On the home page** (PRD 106, part B). Under the sample course in the home page's Teach band,
+"Ask, share and hear from the team" says what the community is, with **Join with a free
+account** (sign-up, then back to `/community`), How it works (`/features/community`) and "Built
+with Community" (`communityShowcase` in `site-template/showcases.ts`; see [Site
+editor](site-editor)). Sample spaces are open to anyone signed in and sign-up asks for no email
+confirmation first, so the button leads straight in. It's template content: an owner edits or
+removes it like any section.
+
 The community's page is a system page designed in the editor, like the newsletter's: the
 Community block with its heading and intro. The pages list badges it Community, and it can't be
 deleted. Its feed is never invented: the editor's canvas says what members see, and an empty

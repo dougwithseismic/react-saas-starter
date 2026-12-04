@@ -18,7 +18,9 @@
 import { appEvents } from "./app-events.js";
 import type { FeatureGroup } from "./feature-index.js";
 import { type FeatureSummary, featureIndex, isLive } from "./feature-index.js";
+import { defaultMembersHome } from "./members-site.js";
 import { freeLessonPath, membersGuideSlug } from "./site-template/showcases.js";
+import { sitemap } from "./site-template/sitemap.js";
 
 /** What a feature's page and its card on /features say about it. */
 export type FeatureCopy = {
@@ -1061,6 +1063,36 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/community",
     },
     related: ["courses", "newsletter", "paywalls"],
+  },
+  "members-home": {
+    pitch:
+      "Each member's own page on your site: where they left off, their courses, downloads, orders and plan.",
+    pages: [],
+    points: [
+      "Continue where they left off: their last unfinished course, at the lesson and the minute its video stopped.",
+      "Their courses with progress, downloads with fresh links, orders with tracking, and their plan with Manage billing.",
+      "Their newsletter choices and profile, with a page of their own at /members/ and their handle.",
+      "Designed once in the page editor, drawn on the server for each member, and where a sign-in from your site lands.",
+    ],
+    steps: [
+      {
+        title: "Design it",
+        text: "Edit Members' home in Admin → Pages like any page. Its blocks show sample content, so you see the whole design.",
+      },
+      {
+        title: "Choose where sign-ins land",
+        text: "In Admin → Site settings → Members' home, pick its address and whether members land there, in the app or back where they were.",
+      },
+      {
+        title: "Members sign in",
+        text: "Each member sees only their own things, and each section only once it has something in it.",
+      },
+    ],
+    tryIt: {
+      label: "Make a free account",
+      href: `${sitemap.signUp}?redirect=${encodeURIComponent(defaultMembersHome.path)}`,
+    },
+    related: ["courses", "community", "store"],
   },
   // ------------------------------------------------------------------ Run
   "sign-in": {
