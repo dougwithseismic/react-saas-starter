@@ -783,6 +783,7 @@ export function createApp(
     env,
     logger,
     entitlements: (organizationId) => billing.entitlements(organizationId),
+    recordUsage: billing.recordUsage,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));

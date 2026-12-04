@@ -94,6 +94,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of the Stripe webhook endpoint `https://<web domain>/api/billing/webhook`. |
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
+| `STRIPE_USAGE_PRICE_PRO`, `STRIPE_USAGE_PRICE_TEAM` | Optional. Each plan's metered prices for usage-based billing, comma separated, one per meter. Checkout adds them to the plan's subscription. See the billing handbook page's Usage section. |
 | `STRIPE_PUBLISHABLE_KEY` | Optional. Stripe publishable key (`pk_test_...`), for the store's checkout. The store's checkout stays off without it. |
 | `META_DATASET_ID` | Optional. Meta's dataset (pixel) id, digits only, from Events Manager. Turns on the pixel for visitors who accept tracking. Product feeds serve without it. |
 | `META_CAPI_ACCESS_TOKEN` | Optional. The dataset's Conversions API access token (Events Manager → the dataset → Settings → Generate access token). Server only. With the dataset id, the server sends events matching the pixel's; with the catalogue id, feed changes go to the catalogue. |

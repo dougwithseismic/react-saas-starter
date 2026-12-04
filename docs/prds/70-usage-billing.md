@@ -30,4 +30,63 @@ metered overage through Stripe Billing Meters, with a usage bar customers can se
 
 ## Implementation Notes
 
-(after shipping)
+Built in one PR (2026-12-04, email lane). Every acceptance criterion is covered; nothing was
+split off.
+
+**What shipped**
+
+- Contracts (`billing.ts`): `meterIds`, `meters` (the example `apiCalls`: Free none, Pro 10,000
+  capped, Team 100,000 then £0.50 per 1,000), `meterAllowance`, `usageLevel`/`usageCrossed` (80%
+  and 100%), `overageCost`, `liftingPlan`, `usageLimitMessage`, `usageLimitCode`
+  (`USAGE_LIMIT_REACHED`) and `meterUsageSchema`; the billing summary gained `usage`.
+- DB: `usage_events` (the outbox, unique on organisation, meter and key), `usage_periods` (the
+  running total per period, whose row lock serialises recordings and holds the cap) and
+  `usage_alerts` (each warning once a period, `notified_at` once emailed). The migration is
+  numbered at merge.
+- Server: `modules/billing/usage.ts` (`record`, `summary`, `report`, `prune`, `usagePeriod`);
+  `billing.recordUsage` and `billing.usage`; `BillingGateway.reportUsage` (Stripe
+  `billing.meterEvents.create`, the event id as `identifier` and idempotency key); checkout adds
+  `STRIPE_USAGE_PRICE_<PLAN>` as metered line items; a one-minute reporter timer and the daily
+  prune in `index.ts`; owner emails in the `notice` template.
+- App routes: `meterUsage(meter, quantity)` and `recordUsage(c, meter, quantity, key)` from
+  `modules/hooks`, with 402 in the OpenAPI document; the example `GET /api/app/hello` is
+  metered.
+- Web: the Usage panel on the Billing tab (every member), amber from 80%, the usage banner for
+  owners and admins on other pages.
+
+**Decisions and deviations**
+
+- *Access tokens.* The PRD's example said "API calls via access tokens". Routes under
+  `/api/app` take the session cookie only, and personal access tokens are for MCP and admins
+  (PRD 105), so the example meters the session route `GET /api/app/hello` instead. A buyer's
+  token-authenticated API would call `billing.recordUsage` the same way.
+- *Who picks the key.* `meterUsage` counts every call under a random key. Taking the client's
+  `Idempotency-Key` (or `X-Request-Id`, which Hono's request id trusts) would let a client
+  replay one key and be counted once while the handler ran every time. Server code passes its
+  own keys to `recordUsage`.
+- *Counted before the handler.* A call `meterUsage` lets through counts even if the handler
+  then fails; a refused one (402) doesn't count and isn't stored.
+- *Billing off.* Without Stripe keys nothing is capped or warned (as with seats: no plan can be
+  bought); usage is still counted and shown, and events are stored `local`.
+- *Period.* The live subscription's period from the webhook, carried forward while a renewal's
+  webhook is late; otherwise the UTC calendar month.
+- *Emails go from the reporter*, within a minute, so a request that crosses 80% never waits on
+  the email provider. The in-app warning is immediate.
+- *Customer.* Usage is reported to the latest subscription's customer (which carries the
+  metered price), else the checkout's; `sample_` customers are never sent.
+
+**Stripe setup (test mode)**: a meter per `meters` entry (`api_calls`, sum, mapped on
+`stripe_customer_id`); for Team a graduated usage-based price on it, the first 100,000 at £0
+then £0.0005 a call; set `STRIPE_USAGE_PRICE_TEAM` (Pro is capped and needs none). See
+handbook 20, Set up usage in Stripe. No new Railway settings are required: without the price
+ids usage is counted and reported, and Team's overage isn't billed.
+
+**Left open**
+
+- One meter event per recording. A high-volume product would aggregate per customer and minute
+  before sending (Stripe's v2 meter event stream); the outbox and identifiers stay as they are.
+- Existing subscribers don't get the metered price added; add it in Stripe or the portal. A
+  store bundle that starts a subscription (PRD 93, part D2) doesn't add it either.
+- The projection is linear over the period so far.
+- No admin view of `failed` or long-pending usage events; they're in the logs and the table.
+- Agent tools (MCP) aren't metered.

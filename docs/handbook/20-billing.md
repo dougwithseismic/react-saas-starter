@@ -19,6 +19,12 @@ A store bundle can also give a plan (PRD 93, part D2): months of it, prepaid, or
 subscription started at the bundle's checkout. See Plans from the store below and the
 [Store](store) page.
 
+Plans can also include usage (PRD 70): each plan gets an amount of a meter (API calls in the
+example) every billing period, then either pays as it goes past it or is refused until the next
+period. Every member sees usage against what's included on the Billing tab, with the projected
+overage; owners and admins get a banner at 80% and 100%, and owners an email when email is set
+up. See Usage below.
+
 Billing is optional. Without Stripe keys every organisation is on Free and the billing page
 says billing is switched off.
 
@@ -114,6 +120,70 @@ charges for each member, and its `seats` is a cap (`null` for none).
 - `createBilling` makes `billing.seats` with its own gateway, so keys unset means nothing is
   sent. `index.ts` passes it to `createAuth(..., { seats: billing.seats })`. Without it the
   organisation plugin makes a record-only one.
+
+**Usage** (PRD 70, `modules/billing/usage.ts`). Meters are declared beside the plans in
+`packages/contracts/src/billing.ts`: `meterIds` and `meters`, each with a name, its unit, the
+Stripe meter's `eventName` and, per plan, an allowance: `included` units a billing period (null
+for no limit) and `overage`, the price per `per` units past it as the projection shows it, or
+null for a hard cap. The example meter is `apiCalls`: Free none, Pro 10,000 capped, Team
+100,000 then £0.50 per 1,000.
+
+- **Recording.** `billing.recordUsage(organizationId, meter, quantity, idempotencyKey)` counts
+  in one transaction: it inserts the event into `usage_events` (unique on organisation, meter
+  and key, so a repeat key counts nothing and answers `counted: false`), then adds the quantity
+  to the period's running total in `usage_periods` with one conditional UPDATE. The row's lock
+  lines concurrent recordings up, and on a capped meter the UPDATE only applies while
+  `used + quantity <= included`. When it doesn't, the transaction rolls back (so the event isn't
+  stored and a retry can try again) and it throws 402 with the code `USAGE_LIMIT_REACHED` and
+  `usageLimitMessage`, which names the plan that lifts it ("Pro includes 10,000 calls a billing
+  period, and this organisation has used them. Upgrade to Team in Billing for 100,000 calls a
+  period and more as you go."; `liftingPlan` picks the first later plan with more included, no
+  limit or overage). Without Stripe keys nothing is capped and nothing warns, as with seats:
+  no plan can be bought. Usage is still counted and shown.
+- **The period** is the live subscription's `current_period_start` to `current_period_end`, as
+  the webhook last wrote them, carried forward a period at a time while a renewal's webhook is
+  on its way; with no live subscription (Free, ended, or a prepaid term alone) it's the
+  calendar month in UTC (`usagePeriod`). A new period starts a new `usage_periods` row at zero.
+- **Warnings.** While billing is on, a recording that crosses 80% (`usageWarningShare`) or 100% of `included`
+  (`usageCrossed`) inserts a row in `usage_alerts`, keyed by organisation, meter, period and
+  level, so each goes once a period. The summary's `level` drives the Billing tab and the
+  banner straight away; the email waits for the reporter.
+- **Reporting to Stripe, off the request path.** `usage_events` is an outbox. `index.ts` calls
+  `billing.usage.report()` every minute. It claims due `pending` rows (`FOR UPDATE SKIP
+  LOCKED`, holding each five minutes, so instances don't share one and a crashed reporter's
+  claims come back), oldest first, in batches of 100 for up to 45 seconds, and sends each as a
+  Stripe meter event through `BillingGateway.reportUsage`: the meter's `event_name`, the
+  customer, the quantity, the event's id as Stripe's `identifier` and idempotency key (so a
+  retry counts once) and the time it happened. Accepted → `reported`. Refused → it waits a
+  minute, doubling to at most six hours, with `last_error`, and is tried again until Stripe
+  takes it. Older than 35 days (Stripe's limit) → `failed`. No gateway or keys, no Stripe
+  customer, or a `sample_` customer → `local`. The customer is the organisation's latest
+  subscription's, which carries the metered price, else the one its checkout made.
+- **Emails.** The same run stamps unsent `usage_alerts` (`notified_at`) and emails each owner
+  of the organisation a `notice` linking to its Billing tab: "Acme has used 80% of its api
+  calls", or at 100% the cap's message naming the plan that lifts it (or, on a pay-as-you-go
+  plan, that more is billed). One older than a day, from before email was set up, is stamped
+  unsent. Without email nothing is sent.
+- **Retention.** The daily prune in `index.ts` calls `billing.usage.prune()`, which deletes
+  settled events (`reported`, `local`, `failed`) more than 90 days old, 5,000 at a time;
+  pending ones stay until they settle, and `usage_alerts` rows as old. A key reused after that
+  counts again. `usage_periods` (one row per organisation, meter and period) is kept.
+- **The summary** (`usage` on `GET /api/organizations/:id/billing`, `meterUsageSchema`) has a
+  row per meter the plan has (or anything used): used, included, `capped`, `level`, the
+  overage so far (pay-as-you-go plans only) and its cost in `planCurrency`, the overage price, the period, and once a day
+  of the period has passed `projected`: the period's total at this rate and its overage cost.
+  The cost is a label from `overage`: Stripe's metered price charges the real amount.
+- **Stripe's side.** Checkout adds the plan's metered prices (`STRIPE_USAGE_PRICE_PRO`,
+  `STRIPE_USAGE_PRICE_TEAM`, comma separated, one per meter; `usagePrices` in `config.ts`) as
+  extra line items with no quantity. Nothing else changes: `planItem` and `priceRole` never
+  take a metered item for the plan, and the webhook stays the only writer of subscriptions.
+  See Set up usage in Stripe below.
+- **On your own routes** (`apps/server/src/app/`, PRD 105): `meterUsage(meter, quantity = 1)`
+  after `requireEntitlement` counts each call before the handler and answers 402 past a cap;
+  the OpenAPI document lists the 402. Its key is random per request, never one the client
+  sends, so a client can't replay a key to be counted once. `recordUsage(c, meter, quantity,
+  key)` in a handler counts once per key of your own (a job id, a document id). The example
+  `GET /api/app/hello` is metered on `apiCalls`.
 
 **Prices** are server config. `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` hold comma-separated
 Stripe price ids. Checkout offers the first; the rest still map existing subscribers to the
@@ -261,8 +331,12 @@ settings header shows everyone the plan. Owners and admins also see Seats
 per-seat plan the paid count Stripe confirmed, a line while a change is on its way to
 Stripe, and a line when one failed (on any plan) or billing gave up retrying. The Members tab
 counts the seats left before sending and holds back invitations that wouldn't fit; a refused
-invitation is listed with its message and an "Add seats" link to Billing. `PaymentBanner` (`banner.tsx`) shows owners and
-admins of the active organisation a failed-payment banner on other pages.
+invitation is listed with its message and an "Add seats" link to Billing. Every member sees
+Usage (`usageStatus` in `copy.ts`): per meter, used against included with a meter (amber from
+80%), the warning, what's included and the overage price, the overage so far, the projection
+and when the count starts again. `PaymentBanner` (`banner.tsx`) shows owners and
+admins of the active organisation a failed-payment banner on other pages, or else, once a
+meter passes 80%, a usage banner linking to Billing (`usageAlert`).
 
 ## Where it lives
 
@@ -274,15 +348,17 @@ admins of the active organisation a failed-payment banner on other pages.
 - `apps/server/src/modules/billing/stripe.ts`: `BillingGateway`, the only code that calls the Stripe API.
 - `apps/server/src/modules/billing/seats.ts`: `createSeats`; seat checks (`checkInvite`,
   `confirmInvite`), `memberChanged`, the seat summary, the checkout quantity and `reconcile`.
+- `apps/server/src/modules/billing/usage.ts`: `createUsage`; `record`, the usage summary,
+  `report` (the outbox and the warning emails) and `usagePeriod`.
 - `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
-  `planForPrice`, `priceRole`, `planItem`.
+  `usagePrices`, `planForPrice`, `priceRole`, `planItem`.
 - `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`.
 - `apps/server/src/modules/billing/plan-grants.ts`: prepaid terms from store bundles
   (`grantPlan`, `revokePlanGrants`, `runningGrants`, `withGrant`, `lineGrants`).
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
-  `seat_changes`, `plan_grants`.
+  `seat_changes`, `plan_grants`, `usage_events`, `usage_periods`, `usage_alerts`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/server/tests/fixtures/stripe/`: hand-written event fixtures.
 
@@ -345,6 +421,36 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
 4. Turning a per-seat plan flat: put its ids in a flat plan's list. The sweep sets any
    subscription left with more than one seat back to one.
 
+### Set up usage in Stripe
+
+In test mode first:
+
+1. In Stripe, **Billing → Meters**, create a meter for each of `meters` with its `eventName`
+   (`api_calls`), sum aggregation, and the customer mapping on `stripe_customer_id` (the
+   default).
+2. For each plan that pays as it goes, create a recurring **usage-based** price on that meter,
+   graduated so the plan's `included` units are free: Team's first tier 0 to 100,000 at £0,
+   then £0.0005 a call (a decimal unit amount). Same currency and interval as the plan's price.
+   A capped plan (Pro) bills nothing for usage, so it needs no metered price; its meter events
+   still reach Stripe.
+3. Set `STRIPE_USAGE_PRICE_TEAM` (and `_PRO` if you gave Pro one) to those price ids and restart.
+   New checkouts add them. Existing subscribers need the metered price added to their
+   subscription in Stripe (or through the portal) before their usage is billed; until then
+   Stripe holds their meter events but bills nothing.
+4. Keep the allowances in `meters` and the Stripe tiers in step: the contracts decide what's
+   refused and what Billing shows, Stripe what's charged.
+
+### Add a meter
+
+1. Add the id to `meterIds` and an entry to `meters` in `packages/contracts/src/billing.ts`:
+   name, unit, `eventName`, and an allowance for every plan (`check-types` fails on a missing
+   one).
+2. Create its Stripe meter and a metered price per plan, and append each price id to the
+   plan's `STRIPE_USAGE_PRICE_<PLAN>`.
+3. Count it: `meterUsage("yourMeter")` on a route of your own, or
+   `billing.recordUsage(organizationId, "yourMeter", quantity, key)` in a module, with a key
+   that's the same when the same work is retried.
+
 ### Gate a feature on an entitlement
 
 1. If it's a new feature, add it to `featureIds` and to the plans that get it, then label it in
@@ -375,6 +481,11 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
 - Only owners and admins of an organisation change its billing; check it on the server.
 - A paywall's checkout goes through `startCheckout` like any other; never open a page from the
   browser's return. Only the webhook's subscription opens it.
+- Usage is counted before anything is sent: `recordUsage` never calls Stripe, and the reporter
+  calls Stripe outside any transaction. Only the reporter sends meter events, each under its
+  usage event's id.
+- A client never picks the idempotency key `meterUsage` counts by. Pass a key of your own only
+  from the server.
 - A Stripe customer id starting `sample_` is the demo seed's (PRD 85; see the admin panel page)
   and Stripe has never seen it: invoices come back empty and checkout and the portal are refused
   (409). Keep any new call that takes a customer id behind the same check.
@@ -415,10 +526,20 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
   `paywallConversion` (the plan item, trials at no MRR, discounts).
 - `tests/unit/billing.test.ts` also covers `priceRole`, `planItem` and the gateway finding the
   plan price's item among others.
+- `tests/unit/usage.test.ts`: the levels, overage cost, the message naming the plan that lifts
+  a cap, `usagePeriod` (the subscription's, carried forward, the calendar month), the retry
+  waits, a metered item never taken for the plan, the meter event sent to a fake Stripe client
+  and checkout's metered line item. `tests/integration/usage.test.ts`, against fake gateways and
+  signed fixtures: Checkout's metered price, counted once per key, the example route metered,
+  the summary and projection, meter events reported and retried with backoff, the 80% and 100%
+  emails once each, a 402 past Pro's cap naming Team with nothing stored, Team's overage and
+  cost, twenty recordings racing for the last five units, keys unset (nothing capped, kept
+  local) and the demo's sample customer kept local.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts`: the gateway sends
   the locale to a fake Stripe client, or `auto`.
 - `pnpm --filter @repo/web exec vitest run tests/billing.test.tsx` and
-  `pnpm --filter @repo/web exec playwright test tests/e2e/billing.spec.ts`.
+  `pnpm --filter @repo/web exec playwright test tests/e2e/billing.spec.ts` (Usage and the usage
+  banner included).
 - Against Stripe test mode: `stripe listen --forward-to localhost:4301/api/billing/webhook`,
   set the printed `whsec_` as `STRIPE_WEBHOOK_SECRET`, subscribe with a test card and watch the
   plan turn active.

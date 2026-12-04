@@ -1,12 +1,15 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organization } from "./organizations.js";
 
@@ -125,5 +128,87 @@ export const planGrants = pgTable(
   (t) => [
     index("plan_grants_org_idx").on(t.organizationId, t.endsAt),
     check("plan_grants_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
+// Usage-based billing (PRD 70). Each recording an organisation makes on a
+// meter, once per idempotency key, and the outbox that reports it to
+// Stripe as a meter event: `pending` until Stripe accepts it (`reported`),
+// `local` when there was nothing to report it to (billing off, no Stripe
+// customer), `failed` when it grew too old for Stripe to take.
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    meter: text("meter").notNull(),
+    // bigint: a meter of tokens passes int's 2.1 billion in a period.
+    quantity: bigint("quantity", { mode: "number" }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    occurredAt: at("occurred_at").defaultNow().notNull(),
+    state: text("state").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    // When the reporter may next try it; a claim holds it a few minutes.
+    nextAttemptAt: at("next_attempt_at").defaultNow().notNull(),
+    reportedAt: at("reported_at"),
+    lastError: text("last_error"),
+  },
+  (t) => [
+    uniqueIndex("usage_events_key_idx").on(
+      t.organizationId,
+      t.meter,
+      t.idempotencyKey,
+    ),
+    index("usage_events_outbox_idx")
+      .on(t.nextAttemptAt)
+      .where(sql`${t.state} = 'pending'`),
+    index("usage_events_occurred_idx").on(t.occurredAt),
+    check("usage_events_quantity_positive", sql`${t.quantity} > 0`),
+  ],
+);
+
+// What an organisation has used of a meter in one billing period: the
+// running total the cap is checked against, under the row's lock.
+export const usagePeriods = pgTable(
+  "usage_periods",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    meter: text("meter").notNull(),
+    periodStart: at("period_start").notNull(),
+    periodEnd: at("period_end").notNull(),
+    used: bigint("used", { mode: "number" }).notNull().default(0),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.meter, t.periodStart] })],
+);
+
+// The 80% and 100% warnings an organisation's owners had for a meter in a
+// period, so each goes once. The reporter emails the owners and stamps
+// `notified_at`, off the request path.
+export const usageAlerts = pgTable(
+  "usage_alerts",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    meter: text("meter").notNull(),
+    periodStart: at("period_start").notNull(),
+    // warning or exhausted (usageLevels in packages/contracts).
+    level: text("level").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    notifiedAt: at("notified_at"),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.organizationId, t.meter, t.periodStart, t.level],
+    }),
+    // The reporter's sweep for warnings not yet emailed, every minute.
+    index("usage_alerts_unsent_idx")
+      .on(t.createdAt)
+      .where(sql`${t.notifiedAt} is null`),
   ],
 );

@@ -361,6 +361,8 @@ async function pruneEvents() {
     // Course emails' claims past 180 days (PRD 99, part B1).
     await pruneCourseEmails(db);
     await prunePaywallReaders(db);
+    // Usage events settled more than 90 days ago (PRD 70).
+    await billing.usage.prune();
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
@@ -503,6 +505,22 @@ async function reconcileSeats() {
 void reconcileSeats();
 const seatSweeps = setInterval(reconcileSeats, 15 * 60 * 1000);
 seatSweeps.unref();
+// Metered usage (PRD 70): every minute, send what organisations used to
+// Stripe as meter events (retried with backoff until Stripe takes them) and
+// email owners their 80% and 100% warnings.
+async function reportUsage() {
+  try {
+    const reported = await billing.usage.report();
+    if (reported) logger.info({ reported }, "Reported usage to Stripe");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Reporting usage failed; the next run retries",
+    );
+  }
+}
+const usageReports = setInterval(reportUsage, 60 * 1000);
+usageReports.unref();
 // Admin alerts: post what's due (retries included) every minute, and look
 // for tests ready to call every hour.
 async function deliverAlerts() {
@@ -956,6 +974,7 @@ async function shutdown() {
   clearInterval(sweeps);
   clearInterval(stockAlertSweeps);
   clearInterval(seatSweeps);
+  clearInterval(usageReports);
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);
   clearInterval(hookRuns);

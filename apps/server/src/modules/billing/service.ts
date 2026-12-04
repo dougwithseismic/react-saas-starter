@@ -22,7 +22,12 @@ import type Stripe from "stripe";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
-import { missingBillingSettings, planPrices } from "./config.js";
+import {
+  createEmailSender,
+  emailConfigured,
+  type SendEmail,
+} from "../auth/email.js";
+import { missingBillingSettings, planPrices, usagePrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
 import type { PlanGrant } from "./plan-grants.js";
 import {
@@ -40,6 +45,7 @@ import {
   promotionCodesOf,
   type StoreCheckoutGateway,
 } from "./stripe.js";
+import { createUsage } from "./usage.js";
 import { applyStripeEvent } from "./webhook.js";
 
 export type BillingOptions = {
@@ -50,6 +56,9 @@ export type BillingOptions = {
   // Replaces the store checkout's Stripe calls (PRD 93), for tests.
   storeGateway?: StoreCheckoutGateway;
   hooks?: BillingHooks;
+  // Replaces the email sender usage warnings go out on, for tests; null
+  // sends none. By default the server's email, when it's set up.
+  sendEmail?: SendEmail | null;
 };
 export type Billing = ReturnType<typeof createBilling>;
 
@@ -100,6 +109,20 @@ export function createBilling(
   // organisation first when it isn't.
   const billingUrl = (organizationId: string) =>
     `${env.APP_ORIGIN}/organisation/billing?organisationId=${encodeURIComponent(organizationId)}`;
+  // Metered usage (PRD 70): counted here, reported to Stripe on a timer.
+  const usage = createUsage(db, {
+    enabled,
+    gateway,
+    logger,
+    sendEmail:
+      options.sendEmail !== undefined
+        ? options.sendEmail
+        : emailConfigured(env)
+          ? createEmailSender(env)
+          : null,
+    billingUrl,
+  });
+  const usagePriceIds = usagePrices(env);
 
   // A site page, back from a paywall's checkout (PRD 94).
   const backTo = (path: string, outcome: string) =>
@@ -309,6 +332,13 @@ export function createBilling(
   return {
     enabled,
     seats,
+    usage,
+    /**
+     * Counts `quantity` units of a meter for an organisation, once per
+     * idempotency key; 402 (USAGE_LIMIT_REACHED) on a hard-capped meter
+     * that's used up. Stripe hears about it later, off the request path.
+     */
+    recordUsage: usage.record,
     // The store checkout's Stripe calls (PRD 93); null while billing is off.
     storeGateway,
     entitlements: (organizationId: string) =>
@@ -322,6 +352,11 @@ export function createBilling(
         db,
         organizationId,
       );
+      const [customer, seatSummary, usageSummary] = await Promise.all([
+        customerId(organizationId),
+        seats.summary(organizationId, plan, current),
+        usage.summary(organizationId, plan, current),
+      ]);
       return {
         enabled,
         organization: { id: organizationId, name: member.name },
@@ -335,14 +370,15 @@ export function createBilling(
               paymentFailedAt: current.paymentFailedAt,
             })
           : false,
-        hasBillingAccount: (await customerId(organizationId)) !== null,
+        hasBillingAccount: customer !== null,
         // A subscription a store bundle started (PRD 93, part D2) had no
         // trial, so it leaves the trial for later.
         trialAvailable: rows.every((row) => row.storeOrderId !== null),
         purchasable: enabled
           ? paidPlanIds.filter((id) => prices[id].length > 0)
           : [],
-        seats: await seats.summary(organizationId, plan, current),
+        seats: seatSummary,
+        usage: usageSummary,
         prepaid: grant
           ? { plan: grant.plan, endsAt: grant.endsAt.toISOString() }
           : null,
@@ -397,6 +433,10 @@ export function createBilling(
           plan,
           quantity,
           trialDays,
+          // The plan's metered price, when Stripe has one (PRD 70).
+          ...(usagePriceIds[plan].length > 0
+            ? { usagePriceIds: usagePriceIds[plan] }
+            : {}),
           successUrl: from
             ? backTo(from.path, "done")
             : `${billingUrl(organizationId)}&checkout=success`,
