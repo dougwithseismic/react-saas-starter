@@ -4,10 +4,10 @@ summary: How AI agents use the app through MCP and WebMCP tools scoped to who's 
 section: Operate
 covers-features: agents
 covers-screens: /admin/agents
-covers-tools: get_proposal, create_experiment, set_experiment_status, get_experiment_results, show_variant_to_audience, get_page_text, save_page_translation, propose_section_test, propose_page_edit, get_site_audit, list_forms, get_form, list_form_submissions, draft_form, list_answers, get_answer, draft_answer, draft_article
-covers-api: Agent tools
+covers-tools: get_proposal, create_experiment, set_experiment_status, get_experiment_results, show_variant_to_audience, get_page_text, save_page_translation, propose_section_test, propose_page_edit, get_site_audit, list_forms, get_form, list_form_submissions, draft_form, list_answers, get_answer, draft_answer, draft_article, get_growth_opportunities
+covers-api: Agent tools, Api-key, Site
 covers-env: MCP_URL
-sources: apps/server/src/modules/agent-tools/**, packages/contracts/src/agent-tools.ts, apps/web/src/features/agent-tools/**, apps/web/src/features/admin/agents.tsx, apps/web/src/features/admin/agents-shared.tsx
+sources: apps/server/src/modules/agent-tools/**, packages/contracts/src/agent-tools.ts, apps/web/src/features/agent-tools/**, apps/web/src/features/admin/agents.tsx, apps/web/src/features/admin/agents-shared.tsx, apps/web/src/features/account/tokens.tsx
 ---
 
 Agents can use your app through tools instead of scraping pages. A remote agent, such as a coding agent or a desktop assistant, connects to the MCP endpoint at `/api/mcp`. A visitor's browser agent gets the same tools through WebMCP on every page. Both run the same code on the server, and each caller sees only the tools for who they are.
@@ -20,7 +20,7 @@ Agents can use your app through tools instead of scraping pages. A remote agent,
 | --- | --- |
 | Anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | Any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_audit`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `get_mcp_usage`, and three tools that read your internal handbook |
+| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_audit`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `get_mcp_usage`, and three tools that read your internal handbook |
 
 Audiences nest: a signed-in user also gets the public tools, and an admin gets all of them. Viewers get the admin tools that read, never the ones that write.
 
@@ -34,6 +34,7 @@ Only admins can call tools that write, and each call that writes is recorded in 
 
 ## What an agent can do
 
+- **Find what to test next.** `get_growth_opportunities` returns the list under **Opportunities** on Admin → Experiments, best first, up to 50: pages with traffic and no test, pages converting at less than half the site's median rate, winners or clear leaders not yet on the page, tests worth running again, and audiences where a variant led. It's worked out on the server from the last 30 days of page views and sign-ups and your finished tests; a page shows up once it has 100 visitors in that time. Each item has the page, its visitors, sign-ups and rate, why it's worth testing, a next step and a prompt to follow. The agent drafts the test with `propose_section_test` or `create_experiment`, and never starts one.
 - **Run tests.** `create_experiment` drafts a page test from one change (the headline, the call to action or the pricing layout) with the agent's own text for Variant B and a goal. `set_experiment_status` starts, pauses or completes it, `get_experiment_results` reads it, and `show_variant_to_audience` keeps showing a finished test's variant to one device or traffic source. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
 - **Translate pages.** `get_page_text` returns a page's text, field by field, in the default language and any translation so far. The agent writes the translation and `save_page_translation` saves it into the translation's draft. It never publishes; an admin reviews and publishes the translation in the editor.
 - **Write test variants.** `get_page_text` on the default language also returns each section's id and text. The agent writes up to four variants of a section, and `propose_section_test` saves them as a draft split test on that section. It never starts the test; an admin reviews and starts it.
@@ -82,6 +83,11 @@ The app's API is described by an OpenAPI document. Read it two ways:
 - **The raw document** at `/openapi.json`, for generating clients or loading into other tools.
 
 Every route checks access on the server. Signed-out requests to protected routes get 401; a signed-in user without the right role or membership gets 403. Admin routes need an admin session, and admin changes need the passkey step-up described in [The admin panel](/docs/the-admin-panel).
+
+The reference groups routes into areas. Two of them are worth knowing here:
+
+- **Api-key**: the personal access tokens behind Account → Tokens, Better Auth's routes under `/api/auth/api-key/` to `create`, `list`, `get`, `update` and `delete` the signed-in person's tokens. A token's name is up to 60 characters, and its expiry anything from 1 to 365 days, or none. Making and revoking a token are recorded in the audit log for every account, not only admins, and an admin acting as someone else can't make, change or revoke that person's tokens.
+- **Site**: the public routes your site's pages call without signing in. They're the cookie banner's question and the visitor's answer (`GET` and `POST /api/site/consent`, see [Cookie banner](/docs/cookie-banner)), site search (`/api/site/search`, see [Site search](/docs/site-search)), the Social proof block's counts of verified sign-ups and paying customers (`/api/site/proof`, rounded down, and empty below 100 sign-ups or 10 customers), the changelog (`/api/changelog`, see [The changelog page](/docs/edit-pages-in-place#the-changelog-page)), the status page and the footer's status dot (`/api/status` and `/api/status/summary`, see [The status page](/docs/the-status-page)), and the library's files (`/media/{id}/{file}`, see [The media library](/docs/the-media-library)).
 
 Agent tools also have REST routes: `GET /api/agent/tools` lists the caller's tools, and `POST /api/agent/tools/{name}` with `{ "input": ... }` calls one. For read-only affiliate reports from a script, set `AFFILIATES_READ_TOKEN` and send it as a bearer token; see [The affiliate programme](/docs/the-affiliate-program).
 

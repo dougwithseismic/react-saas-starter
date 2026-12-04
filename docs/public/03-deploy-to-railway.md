@@ -4,7 +4,7 @@ summary: Deploy the starter in one click with the Railway template, the quickest
 section: Get started
 covers-features: deploy
 covers-api: Health
-covers-env: BETTER_AUTH_URL, APP_ORIGIN, MCP_URL, BETTER_AUTH_SECRET, DATABASE_URL, PWNED_PASSWORD_CHECK, ADMIN_PASSKEY_STEP_UP
+covers-env: BETTER_AUTH_URL, APP_ORIGIN, MCP_URL, BETTER_AUTH_SECRET, DATABASE_URL, PWNED_PASSWORD_CHECK, ADMIN_PASSKEY_STEP_UP, NODE_ENV, PORT, LOG_LEVEL, TRUSTED_PROXY_IPS, WEB_TEMPLATE_URL, WEB_SSR_ENTRY
 sources: deploy/.env.example, deploy/RAILWAY.md, deploy/compose.yaml, deploy/*.Dockerfile, apps/server/src/config/env.ts, apps/server/src/migrate.ts, apps/server/src/site-patch.ts, apps/server/src/modules/pages/template-patch.ts
 ---
 
@@ -73,6 +73,19 @@ Until email is set up, password-reset and verification emails can't be delivered
 Upgrading a deployment that used Loops: remove the 17 Loops variables (every name starting `LOOPS`) from `server`, set `EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`, and rename `NEWSLETTER_PROVIDER` to `EMAIL_PROVIDER` if it's set. Then redeploy `server`.
 
 In production, new passwords are checked against Have I Been Pwned, which needs outbound HTTPS from `server`. Set `PWNED_PASSWORD_CHECK=off` to skip it. Admin changes need a passkey sign-in from the last 15 minutes; set `ADMIN_PASSKEY_STEP_UP=off` only where admins can't use passkeys.
+
+## The server's own settings
+
+The template sets these on `server`, and the Compose deploy sets them in `deploy/compose.yaml`, so you rarely change them.
+
+| Setting | What it does |
+| --- | --- |
+| `NODE_ENV` | `production` on a live site, which the server's image sets. Sign-in cookies are then sent only over HTTPS, new passwords are checked against Have I Been Pwned, email needs a real provider, uploads need a bucket or a `MEDIA_DIR` (see [The media library](/docs/the-media-library)), and files left over from replaced uploads are cleared every six hours. Locally it's `development`, where email without a provider is written to the log instead of sent. |
+| `PORT` | The port the API listens on: `4301` unless you set it. On Railway it's only reachable on the private network. |
+| `LOG_LEVEL` | How much the server logs: `debug`, `info` (the default), `warn`, `error` or `silent`. |
+| `TRUSTED_PROXY_IPS` | The addresses or ranges of the proxies in front of the server, comma separated, such as `10.0.0.0/8`. The server takes a visitor's address from `X-Forwarded-For` only when the request comes from one of them, which keeps rate limits and sign-in records per visitor. Unset, every visitor shares the proxy's address. A `/0` range is refused, and the server won't start with a malformed entry. The template trusts Railway's private ranges; locally it's `127.0.0.1,::1`. |
+| `WEB_TEMPLATE_URL` | Where the server fetches the web app's built page to render public pages into: the `web` service's private address on Railway. Unset, public pages are drawn in the browser only, so crawlers that don't run JavaScript get the plain app shell without the page's words (see [Search engines and assistants](/docs/search-engines-and-assistants)). |
+| `WEB_SSR_ENTRY` | The path to the web app's render bundle. Unset, the server finds `apps/web/dist-ssr/entry-server.js` above its own folder, which is where the image puts it. |
 
 ## Check the deploy
 

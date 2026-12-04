@@ -5,6 +5,7 @@ section: Operate
 covers-features: webhooks
 covers-screens: /admin/integrations, /admin/alerts
 covers-settings: alert
+covers-env: WEBHOOKS_ALLOW_LOCAL
 sources: apps/server/src/modules/webhooks/**, apps/server/src/modules/alerts/**, packages/contracts/src/webhooks.ts, packages/contracts/src/alerts.ts, apps/web/src/features/admin/integrations.tsx, apps/web/src/features/admin/alerts.tsx
 ---
 
@@ -32,6 +33,8 @@ Your app can tell other tools when something happens. **Admin → Integrations**
 When you tick **A form was sent**, **Which forms** appears: choose **Every form** or pick the ones it should hear. A webhook added from a form's Connect tab hears that form only; see [Connect forms](/docs/connect-forms).
 
 You can add up to 20 webhooks. Each one needs a public `https://` address, on port 443 or 8443, checked when you save and again before every send. A local or private address is refused.
+
+To try them against a receiver on your own machine, set `WEBHOOKS_ALLOW_LOCAL=on` on the server (it's `off` until you do). Webhooks, and a form's or an automation's posts, can then also go to `localhost` or a loopback address such as `127.0.0.1`, over `http://` or `https://`, on any port. Addresses on a private network are still refused. It only takes effect on a development server whose own addresses, `BETTER_AUTH_URL` and `APP_ORIGIN`, are on localhost too, and it's ignored in production.
 
 ## Test it and watch the deliveries
 

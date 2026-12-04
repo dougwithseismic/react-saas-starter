@@ -3,8 +3,9 @@ title: The community
 summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
 covers-features: community
-covers-screens: /admin/community
-covers-settings: community, community-email, direct
+covers-screens: /admin/community, /admin/site/community
+covers-settings: community, community-email, direct, join
+covers-env: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
 covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, my_messages, read_my_conversation
 covers-api: Community, Messages
 sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**/*.tsx, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
@@ -25,6 +26,15 @@ Members open `/community` (you can change the address in **Admin → Site settin
 - **the bell** in the site's header: replies to them, mentions, reactions to their posts and, when they report a post, what a moderator did about it.
 
 A thread shows new replies while it's open, and the feed says when there's new activity. Nobody signed out reads anything: the community asks them to sign in or make an account.
+
+## Change the address
+
+The community is at `/community` until you change it in **Admin → Site settings → Community**. The link at the top of **Admin → Community** goes there too.
+
+1. Type the new **Address**: one or two parts of lowercase letters, numbers and single hyphens, up to 80 characters, such as `forum` or `club/talk`.
+2. Choose **Save address**. **Use /community** puts the original back in the field, ready to save.
+
+Every space and thread moves with it: each space is at the address plus its own, such as `/forum/general`. Links to the old address stop working, so settle on it before you share links. An address is refused when the app already uses it, when one of your pages is at it or under it (move the page, or choose another address), or when members' home is there.
 
 ## Set up spaces
 
@@ -69,7 +79,9 @@ Push needs three server settings, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `V
 
 To let people in one by one, go to **Admin → Community → Joining** and turn on **Approve new members first**. Add up to five questions, each a written answer or one of a list, needed or optional. Until someone is approved, every space is locked to them, and the community shows your questions with **Ask to join**. Everyone who has already visited the community is let in when you turn it on, so nobody already taking part is shut out. A space that asks lets in everyone who can read it already.
 
-Requests wait in the **Moderation** queue under **Asking to join**, with the answers. Admins decide them; a space's moderators decide requests for that space. **Approve** lets them in; **Decline** tells them, and they can ask again a week later. Either way they hear in the bell, by email and on their devices. Admins, moderators and your team are never asked. Turning it off lets in everyone still waiting.
+To add a question, choose **Add a question**, write it (up to 200 characters) and pick its **Answer**: a **Written answer**, up to 1,000 characters, or **One of a list**, with 2 to 10 **Answers to choose from**, one a line. **Needs an answer** is ticked to start with; untick it to make the question optional. With no questions, people ask to join with one click. Choose **Save** when you're done. A space asks its own questions the same way, in its settings.
+
+Requests wait in the **Moderation** queue under **Asking to join**, with the answers. Admins decide them; a space's moderators decide requests for that space. **Approve** lets them in; **Decline** tells them, and they can ask again a week later. Either way they hear in the bell, by email and on their devices. Admins, moderators and your team are never asked. Turning it off lets in everyone still waiting. The **Joining** card shows how many requests are waiting, with **Open the moderation queue**.
 
 **Profile fields.** Under **Admin → Community → Profile fields**, add up to 12 questions every member's profile asks, such as what they do or where they're at: a line of text, one of a list, or a link. Members fill them in on their profile. The answers show on their page and in the member directory, where a list's answers filter it. Mark a field **private** to see it yourself, in **Admin → Users**, without showing it to other members. Showing a private field later clears its answers, since members gave them as private.
 

@@ -6,7 +6,7 @@ covers-features: product-feeds
 covers-screens: /admin/store/feeds, /admin/store/feeds/events, /admin/store/feeds/$feedId
 covers-settings: event-platform, meta
 covers-tools: ad_returns, create_feed, events_status, feed_health, update_feed_rules
-covers-env: META_DATASET_ID, META_CAPI_ACCESS_TOKEN, META_CATALOG_ID, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, PINTEREST_AD_ACCOUNT_ID, PINTEREST_CONVERSIONS_TOKEN, TIKTOK_PIXEL_CODE, TIKTOK_EVENTS_ACCESS_TOKEN, GOOGLE_MERCHANT_ACCOUNT_ID, GOOGLE_MERCHANT_DATA_SOURCE_ID, GOOGLE_MERCHANT_SERVICE_ACCOUNT, GOOGLE_MERCHANT_FEED_LABEL, GOOGLE_MERCHANT_LANGUAGE
+covers-env: META_DATASET_ID, META_CAPI_ACCESS_TOKEN, META_CATALOG_ID, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, META_GRAPH_VERSION, PINTEREST_AD_ACCOUNT_ID, PINTEREST_CONVERSIONS_TOKEN, TIKTOK_PIXEL_CODE, TIKTOK_EVENTS_ACCESS_TOKEN, GOOGLE_MERCHANT_ACCOUNT_ID, GOOGLE_MERCHANT_DATA_SOURCE_ID, GOOGLE_MERCHANT_SERVICE_ACCOUNT, GOOGLE_MERCHANT_FEED_LABEL, GOOGLE_MERCHANT_LANGUAGE
 sources: apps/server/src/modules/feeds/**, apps/server/src/modules/ads/**, packages/contracts/src/feeds.ts, packages/contracts/src/ads.ts, apps/web/src/features/feeds/**, apps/web/src/features/admin/ads-report.tsx
 ---
 
@@ -136,6 +136,8 @@ Then, in Meta:
 4. Put a test event code on the Events page, view a product and add it to the cart on your site, and check both events arrive in Test events, marked as deduplicated.
 
 Until they're set, the pixel and server events stay off and nothing is sent; the Feeds page says what's missing. The token never reaches the browser or the admin.
+
+`META_GRAPH_VERSION` is the version of Meta's Graph API the server calls for server events, catalogue updates and ad spend. It's `v27.0` until you set it, and the **Events** page shows the one in use. Set it only to call a different version; it takes the same form, `v` and two numbers, and a value in any other form stops the server from starting.
 
 ## Connect the other platforms
 

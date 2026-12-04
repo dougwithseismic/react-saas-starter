@@ -4,6 +4,7 @@ summary: How plans, prices and entitlements are set, how Stripe Checkout and the
 section: Billing
 covers-features: billing
 covers-screens: /organisation/billing
+covers-tools: get_my_subscription, get_pricing
 covers-api: Billing
 covers-env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM, STRIPE_USAGE_PRICE_PRO, STRIPE_USAGE_PRICE_TEAM
 sources: apps/server/src/modules/billing/**, packages/contracts/src/billing.ts, apps/web/src/features/billing/**
@@ -99,3 +100,12 @@ When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api
 To change a price later, create the new price in Stripe, put its id first in the variable with the old id after a comma, update the label in `billing.ts`, and allow the new price in the Customer Portal.
 
 Paid invoices also drive affiliate commissions. See [The affiliate programme](/docs/the-affiliate-program).
+
+## Agents
+
+Through [agents and the API](/docs/agents-and-the-api):
+
+- anyone's agent, signed in or not, can read your plans (`get_pricing`): each plan's name, description and price label, whether it's flat or per seat, its trial, and its seats, projects and features, with whether billing is on. The prices are the labels in `billing.ts`, not the amounts Stripe charges;
+- a signed-in member's agent can read an organisation's billing (`get_my_subscription`): its plan and entitlements, the subscription's status, trial end, period end and any cancellation, whether a payment failed, seats used and paid, usage this period, and the plans that can be bought. It reads the organisation they're working in, or their first, unless the agent names one, and it's refused for an organisation they aren't a member of.
+
+Both only read. Choosing or changing a plan stays in Checkout and the Customer Portal.

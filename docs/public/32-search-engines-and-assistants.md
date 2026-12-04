@@ -5,6 +5,7 @@ section: Your site
 covers-features: seo
 covers-screens: /admin/site
 covers-settings: site
+covers-api: Site settings
 sources: apps/server/src/modules/seo/files.ts, apps/server/src/modules/seo/og.ts, apps/server/src/modules/seo/renderer.ts, apps/server/src/modules/seo/settings.ts, packages/contracts/src/seo.ts, apps/web/src/features/admin/site-settings.tsx
 ---
 
@@ -63,6 +64,8 @@ Admin → Site settings holds what the site says about itself:
 | Extra robots.txt lines | Added after the standard rules | The standard rules only |
 
 The screen shows a live link preview as you type, and saving applies everywhere at once. Pick an image from the media library with "Choose from library", or paste an address.
+
+In the API reference (see [Agents and the API](/docs/agents-and-the-api#the-api-reference)), these settings are the **Site settings** area: `GET` and `PUT /api/admin/site/settings` read and save this screen, beside the routes under `/api/admin/site/` for the other Site settings pages: languages, countries, custom code, the cookie banner, redirects and redirect rules, response headers and files. Admins read and change them; viewers can only read them.
 
 ## A page's own settings
 

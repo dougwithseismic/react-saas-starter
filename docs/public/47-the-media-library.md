@@ -5,6 +5,7 @@ section: Your site
 covers-features: media
 covers-screens: /admin/media
 covers-tools: list_media, set_media_alt
+covers-env: MEDIA_DIR, S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION, S3_URL_STYLE, S3_FORCE_PATH_STYLE, S3_PUBLIC_URL
 sources: apps/server/src/modules/media/**, packages/contracts/src/media.ts, packages/contracts/src/captions.ts, apps/web/src/features/media/**
 ---
 
@@ -23,10 +24,11 @@ Drop files anywhere on **Admin → Media**, or choose **Upload**. Each file show
 | Videos | MP4, WebM | 100 MB |
 | Audio | MP3, M4A | 100 MB |
 | Captions | WebVTT (`.vtt`) | 1 MB |
+| Fonts | WOFF2, WOFF, TrueType, OpenType, for your site's styles | 5 MB |
 
 A file is judged by what's in it, not by its name. Anything else, like a HEIC photo, a WAV recording or a ZIP or Office file, is refused with what to upload instead. An SRT captions file is refused with a note to export WebVTT. An SVG that could run code or load other files is refused rather than cleaned up, and a captions file a browser couldn't show is refused with the line that's wrong.
 
-Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents**, **Captions** and **Audio** filters, and folders. Switch between a grid and a list at the top.
+Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents**, **Captions**, **Fonts** and **Audio** filters (each shows once there's a file of that kind), and folders. Switch between a grid and a list at the top.
 
 Audio is for podcast episodes (see [The newsletter](/docs/the-newsletter#podcasts)). It has no public address of its own: it plays on the episode's page and in podcast apps, only for the listeners the episode is for.
 
@@ -71,6 +73,28 @@ Each of these is a library file of its own, with its own details. Videos play fr
 On your own machine, files are kept on the server's disk with nothing to set up. A deployed server's disk is replaced on every deploy, so in production the library needs somewhere lasting: an S3-compatible bucket (a Railway Bucket, Amazon S3, Cloudflare R2 or MinIO) or a folder on a persistent volume.
 
 Until one is set, Admin → Media says "Media storage needs setting up" and shows what to set, uploads and replacements are off, and **Admin → Setup** lists **Media storage** as still to do. The site keeps working meanwhile, and files you already have still show.
+
+### In a bucket
+
+Set these on the server for any S3-compatible bucket. Once `S3_BUCKET` is set with its endpoint and both keys, uploads go to the bucket instead of the disk.
+
+| Setting | What it is | Unset |
+| --- | --- | --- |
+| `S3_BUCKET` | The bucket's name | Files stay on the disk |
+| `S3_ENDPOINT` | The provider's S3 address, such as `https://t3.storageapi.dev` for a Railway Bucket | Needed with `S3_BUCKET` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | The bucket's key pair | Needed with `S3_BUCKET` |
+| `S3_REGION` | The bucket's region | `auto` |
+| `S3_URL_STYLE` | How the server addresses files: `virtual` puts the bucket in the host name (`https://<bucket>.<endpoint host>/<file>`), `path` puts it in the path (`<endpoint>/<bucket>/<file>`), which MinIO and some other providers need. `virtual-host` and `virtual-hosted` are read as `virtual` | `virtual` |
+| `S3_FORCE_PATH_STYLE` | `true` does the same as `S3_URL_STYLE=path`, for providers whose guides name it that way | `false` |
+| `S3_PUBLIC_URL` | The bucket's public address or CDN, if it has one | Every file comes through your site at `/media/...` |
+
+`S3_BUCKET` without the endpoint or a key doesn't stop the server. Uploads are refused instead, and Admin → Media names the settings still missing.
+
+With `S3_PUBLIC_URL` set, pages load the WebP sizes and videos straight from that address. SVGs, PDFs and private files still come through `/media/...`, with headers that stop an SVG or PDF from running anything. Leave it unset for a private bucket, such as a Railway Bucket: files are then served through your site, and browsers keep each version of a file for a year. `deploy/RAILWAY.md` walks through creating a Railway Bucket and pointing the server at it.
+
+### In a folder
+
+`MEDIA_DIR` is the folder uploads are kept in when no bucket is set: `.data/media` under the server's working folder by default, so on your own machine there's nothing to set. In production, uploads go to a folder only once `MEDIA_DIR` names one. Point it at a persistent volume mounted on the server; a folder anywhere else is lost on the next deploy. The Docker Compose deploy sets it to `/workspace/.data/media`, on a volume of its own.
 
 ## Good to know
 

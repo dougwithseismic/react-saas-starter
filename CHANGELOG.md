@@ -2,6 +2,20 @@
 
 ## 2026-12-05
 
+### Every part of the product has a doc (PRD 117, part C) · Improved
+- **The docs and the handbook** has its own doc: how the docs at `/docs` are written, dated and
+  translated, what Admin → Docs → Coverage shows, and the handbook in Admin → Docs.
+- **Deploy to Railway** explains the server's own settings: `NODE_ENV`, `PORT`, `LOG_LEVEL`,
+  `TRUSTED_PROXY_IPS` and server rendering.
+- **The media library** explains where uploads are kept, in a folder or an S3-compatible bucket,
+  with every storage setting, and lists fonts among the files it takes.
+- New sections cover resetting a forgotten password, importing a course from Kajabi or Teachable,
+  building a page variant for a test, scheduling a test to start and stop by itself, growing the
+  newsletter with referrals, the community's address and join questions, the site's styles,
+  importing an old site with an agent, and translating an answer with an agent.
+- Every agent tool, screen, setting, API area and server setting is now covered by a doc, and the
+  docs check holds them all.
+
 ### The inbox screen says how long your link works · Fixed
 - After **Forgot password**, "Check your inbox" said the link expires in 15 minutes. It works
   for an hour, which is what the reset page says. After asking for a sign-in link, it now says

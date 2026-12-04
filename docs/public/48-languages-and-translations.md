@@ -4,8 +4,8 @@ summary: Add languages in Site settings, translate pages, answers and docs by ha
 section: Your site
 covers-features: languages
 covers-screens: /admin/site/languages, /admin/answers/$answerId/translations/$language
-covers-tools: save_page_translation
-sources: packages/contracts/src/languages.ts, apps/server/src/modules/pages/translation*.ts, apps/server/src/modules/answers/translation*.ts, apps/web/src/features/admin/site-languages.tsx, apps/web/src/features/admin/page-translations.tsx, apps/web/src/features/editor/translate.tsx
+covers-tools: save_page_translation, get_answer_text, save_answer_translation
+sources: packages/contracts/src/languages.ts, packages/contracts/src/answer-translations.ts, apps/server/src/modules/pages/translation*.ts, apps/server/src/modules/answers/translation*.ts, apps/web/src/features/admin/site-languages.tsx, apps/web/src/features/admin/page-translations.tsx, apps/web/src/features/editor/translate.tsx
 ---
 
 Your site can speak more than one language. Each language lives at its own address, like `/fr/pricing`, and every translation is a copy of the page that you edit and publish like the page itself. Translate by hand beside the original, or hand the words to a connected agent and review its draft. Search engines are told which page is which language, and visitors get a switcher in the footer.
@@ -52,7 +52,16 @@ When the site offers other languages, each answer's editor in **Admin → Answer
 
 Only the question, short answer and body are translated. Topics, the author, sources and the next step stay the original's. Once you publish the translation, it's live at `/fr/answers/<slug>`, as long as the original is published too.
 
-When the original's question, short answer or body changes later, its row says **Original changed**. Update the translation, then choose **Mark as up to date**. The panel has its own **Translate with an agent** section, too.
+When the original's question, short answer or body changes later, its row says **Original changed**. Update the translation, then choose **Mark as up to date**.
+
+A connected agent can translate answers too, the way it translates pages:
+
+1. In **Admin → Agents**, set `save_answer_translation` to **On**, or to **Approval** to check each call first.
+2. Open the translation from the answer's **Languages** panel. Its editor has a **Translate with an agent** section: the tool's mode, a prompt to copy and the command to connect Claude Code.
+3. Paste the prompt into your agent. It reads the answer's question, short answer and body with `get_answer_text`, along with the translation so far and which fields the original has changed since, and saves its translation into the draft with `save_answer_translation`.
+4. Review the draft and publish it yourself. The agent never publishes, and the translation is marked **Drafted by an agent** until someone edits or publishes it.
+
+Here too the agent only changes words: a field whose links, images or web addresses differ from the original's is refused. If someone changed the draft after the agent read it, the save is refused as well, and the agent reads it again.
 
 Comparison, alternatives and case-study pages are ordinary site pages, so they translate like any page. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools).
 

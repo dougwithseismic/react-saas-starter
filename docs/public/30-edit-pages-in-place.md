@@ -4,8 +4,9 @@ summary: How the marketing site's pages are built from blocks, edited in the ful
 section: Your site
 covers-features: page-editor
 covers-screens: /admin/pages, /admin/pages/$pageId/edit
-covers-api: Pages
-sources: apps/server/src/modules/pages/service.ts, apps/server/src/modules/pages/routes.ts, apps/server/src/modules/pages/gate.ts, packages/contracts/src/pages.ts, apps/web/src/features/editor/**, apps/web/src/features/admin/pages.tsx, apps/web/src/features/admin/page-folders.tsx
+covers-tools: list_site_pages, import_page
+covers-api: Pages, Site styles
+sources: apps/server/src/modules/pages/service.ts, apps/server/src/modules/pages/routes.ts, apps/server/src/modules/pages/gate.ts, packages/contracts/src/pages.ts, apps/web/src/features/editor/**, apps/web/src/features/admin/pages.tsx, apps/web/src/features/admin/page-folders.tsx, apps/server/src/modules/site-styles/**, packages/contracts/src/site-styles.ts, apps/web/src/features/site-styles/**, packages/contracts/src/site-import.ts, apps/web/src/features/admin/import-site.tsx
 ---
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.
@@ -17,6 +18,17 @@ Every word, link and image on the marketing site can be changed in the browser a
 Open Admin → Pages and click **Install site template**. It adds a full marketing site, published: home, about, features and six feature pages, pricing, guides, a blog, a changelog, contact, terms, privacy, a partner page and a not-found page, plus a shared header and footer. It also sets up the features the way you'd run them: a What's new bar, a content upgrade after each guide, "Was this helpful?" after the docs and answers, a Welcome back slide-in for returning visitors, a Get started page that asks what you're building, a members' guide that's free with an email, and the forms they use. It creates pages only for addresses that are still free and never overwrites your edits, so running it again later adds any new template pages.
 
 Use **New page** in Admin → Pages for anything else, starting blank or from one of your templates (see "Start pages from a template" below). A page lives at `/<slug>`; the page with slug `home` is `/`. Slugs are lowercase words joined by hyphens, up to four parts separated by `/`, such as `guides/pricing`. Addresses the app uses itself, such as `account`, `admin` and `api`, are refused.
+
+## Import your old site with an agent
+
+Moving from Framer, Webflow or WordPress? A connected agent, such as Claude Code, can read your current site and rebuild each page here from the editor's blocks. The server fetches nothing from your old site and calls no AI model itself.
+
+1. In **Admin → Agents**, set `import_page` to **On**, or to **Approval** to check each page first.
+2. In **Admin → Pages**, choose **Import with an agent** and type **Your current site**. The dialog shows the tool's mode, a prompt to copy and the command to connect Claude Code.
+3. Paste the prompt into your agent. It reads the home page and every page its navigation and footer link to, and saves each one with `import_page`: its title, address, description and up to 40 sections, each checked against its block.
+4. Review each page in the editor and publish it yourself. Every imported page arrives as a draft marked **Imported**; the agent never publishes.
+
+An imported page only takes an address that's free, with no page or redirect on it, so nothing already on your site changes. Links and images stay as they were, so images keep loading from your old site until you replace them: over the canvas, the editor lists each image still on another site, and choosing one selects its layer. Once a page is reviewed, **Redirect the old address** in its details in Admin → Pages sends its old address to it, from when the page is published.
 
 ## Two ways to edit
 
@@ -42,6 +54,18 @@ Pages are trees of small layers. A **Section** holds **Stack**s, **Row**s and **
 The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email sign-up, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
 
 The header's links can open a mega menu with an intro, items and a featured card. Below tablet width they fold into a drawer.
+
+## Change the site's styles
+
+The site's colours, text styles, link styles and fonts are set once for every page, in the **Styles** tab of the full editor's left panel, beside Pages, Layers and Insert. They start as the site template's own. A change shows on the canvas straight away and saves to a draft of the styles: visitors see nothing until you choose **Publish styles**, which puts them on every page at once. **Discard** goes back to what visitors see.
+
+- **Colours**: open one to rename it or change its hex value; **Back to the template's …** restores a template colour. The template's pastel tints fold away under **Tints**. Add your own with the + beside **Colours** and it shows by name in every colour picker. The template's colours can't be removed, and nor can one of yours while a link style uses it.
+- **Text**: the template's type presets, from **Hero title** and **Heading 1** to **Body** and **Small text**. Open one to change its font, its size on desktop, tablet and phone, weight, line height, letter spacing (in em) or case. A blank field keeps the template's value. A text style you add shows in every Text and Heading layer's **Preset** list.
+- **Links**: **Text links** colours the links in written text across the site, with a colour, a colour on hover, when they're underlined (**Never**, **Always** or **On hover**) and a weight. Add more link styles, and a section can take one from **Links** under **Layout on …** in its Style panel.
+- **Fonts**: pick the **Headings** and **Body** fonts, Tanker and Inter in the template. **Add Google font** searches Google's families (or type any family's name), with the weights you want, italics if you like, and **Use it for** headings or body text straight away. Its files are copied into the media library's **Fonts** folder, so visitors never load anything from Google. **Use uploaded** picks a font file from the library: WOFF2, WOFF, TrueType or OpenType. A font can't be removed while a font role or text style uses it.
+- **Dark mode**: **Follow the visitor's setting** gives each colour a **Dark** value too, used when a visitor's device is set to dark. A colour without one keeps its light value, so set Page and Text first. **Light** and **Dark** switch the canvas between the two.
+
+A site can have up to 80 colours, 40 text styles, 12 link styles and 12 fonts. Saving, publishing and discarding the styles, and each Google font added, are recorded in the audit log.
 
 ## Write long posts with the Article block
 
@@ -119,3 +143,7 @@ To protect every page in a folder at once, open the folder's **⋯** menu in Adm
 `/changelog` shows `CHANGELOG.md` from the root of your repository, so the file you add release notes to is the page your customers read. Each day is a `## YYYY-MM-DD` heading and each entry a `### Title · New`, `Improved` or `Fixed` heading with bullet points. Links to the changelog show a "New" marker while the latest entry is under 30 days old and the visitor hasn't seen it. The changelog also has a feed at `/changelog/rss.xml`.
 
 To test a change to a page before you keep it, see [A/B and bandit tests](/docs/ab-and-bandit-tests).
+
+## Agents
+
+Any [connected agent](/docs/agents-and-the-api), signed in or not, can list the site's pages with their titles and addresses (`list_site_pages`). It lists only what visitors can open: published pages, never ones behind a password or the lessons of a course that isn't published. An admin's agent can also bring pages over from your old site as drafts (`import_page`, see "Import your old site with an agent" above). It changes pages, so it's off until an admin turns it on in **Admin → Agents**.
