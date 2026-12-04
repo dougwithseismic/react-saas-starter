@@ -1857,7 +1857,16 @@ export function createCourses(
       return adminCourse(await rowById(id));
     },
 
-    async addLesson(actorId: string, courseId: string, raw: LessonCreate) {
+    /**
+     * A new lesson at the end of a module, with an empty page to write, or
+     * `content` made for it (an event's replay, PRD 102 part B).
+     */
+    async addLesson(
+      actorId: string,
+      courseId: string,
+      raw: LessonCreate,
+      { content }: { content?: PageContent } = {},
+    ) {
       const input = lessonCreateSchema.parse(raw);
       const row = await rowById(courseId);
       await checkQuiz(input.completeWhen, input.quizFormId);
@@ -1890,7 +1899,7 @@ export function createCourses(
       const page = await pageService.create(
         actorId,
         { title: input.title, slug: lessonSlug(row.slug, name) },
-        { content: lessonStarter(input.title, module.title) },
+        { content: content ?? lessonStarter(input.title, module.title) },
       );
       const lessonId = crypto.randomUUID();
       try {

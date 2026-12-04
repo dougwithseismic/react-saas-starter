@@ -37,6 +37,7 @@ import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
 import { createComments } from "./modules/comments/service.js";
+import { createCommunityEvents } from "./modules/community/events.js";
 import { createCommunityMail } from "./modules/community/mail.js";
 import { createCommunity } from "./modules/community/service.js";
 import { createComponents } from "./modules/components/service.js";
@@ -744,11 +745,16 @@ async function tickCourseMail() {
 const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
 courseMailTicks.unref();
 // Community email (PRD 102, part A2), every minute: mentions, replies and
-// followed spaces' new posts, the daily and weekly digests, and reports
-// that waited too long, by the newsletter's sending. Each is claimed on a
+// followed spaces' new posts, events' reminders and changes (part B), the
+// daily and weekly digests, and reports that waited too long, by the
+// newsletter's sending. Each is claimed on a
 // unique row first; while sending is blocked (no provider) none is.
+const mailCommunity = createCommunity(db);
 const communityMail = createCommunityMail(db, {
-  community: createCommunity(db),
+  community: mailCommunity,
+  // Events' reminders (PRD 102, part B), made each tick for the bell and
+  // then emailed.
+  events: createCommunityEvents(db, { community: mailCommunity }),
   transport: () => newsletter.provider.transport,
   block: () => newsletter.sending.block(),
   origin: env.APP_ORIGIN,

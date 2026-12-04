@@ -1038,9 +1038,9 @@ const featureCopy: Record<string, FeatureCopy> = {
     pages: [],
     points: [
       "Spaces for announcements, discussion and questions, each open to everyone signed in or the plans you pick.",
-      "Replies, reactions, mentions and answers marked on questions, with a bell for what's new.",
-      "Mention and reply emails and a daily or weekly digest, each turned off in one click.",
+      "Replies, reactions, mentions and answers on questions, with a bell, emails and a daily or weekly digest for what's new.",
       "Reports, slow mode, first posts held for approval, mutes and bans, all in the audit log.",
+      "Events with going, maybe and a waitlist, reminders, calendar files, and the recording made a course lesson.",
     ],
     steps: [
       {

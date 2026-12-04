@@ -1,0 +1,753 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  type AdminCommunity,
+  type AdminCommunityEvent,
+  type CommunityEvent,
+  type CommunityEventInput,
+  type CommunityOverview,
+  type CommunityPreferences,
+  type CommunityPreferencesInput,
+  communityAddress,
+  communityHref,
+  communityPageSlug,
+  type RsvpChoice,
+  type RsvpState,
+  type SitePage,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// The community's events (PRD 102, part B), against a stubbed API that
+// keeps members' answers. A member finds an event on the month's calendar
+// (an agenda on a phone), answers going and gets the meeting's link when
+// the doors open; a full event puts them on its waitlist with their place;
+// a past one links its replay. Their settings turn event emails off and
+// give them a calendar address. An admin adds an event, sees who answered
+// and turns a recording into a lesson. Who may see what, the waitlist's
+// order, reminders, emails, calendar files and the audit are tested
+// against a database in apps/server.
+const base = "/community";
+const hour = 3_600_000;
+const day = 24 * hour;
+
+type Person = { id: string; name: string; role: "user" | "admin" };
+const ana: Person = { id: "u_ana", name: "Ana Reyes", role: "user" };
+const admin: Person = { id: "u_grace", name: "Grace Hopper", role: "admin" };
+
+const general = {
+  id: "space_general",
+  slug: "general",
+  name: "General",
+  emoji: "💬",
+};
+
+const headerPage = siteTemplate.find((page) => page.slug === "site-header");
+const communityPage = siteTemplate.find(
+  (page) => page.slug === communityPageSlug,
+);
+
+type Plan = {
+  id: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  place: "online" | "in_person";
+  address: string | null;
+  meeting: boolean;
+  stream: string | null;
+  capacity: number | null;
+  replay: { title: string; href: string } | null;
+  cancelled: boolean;
+};
+
+/** Events and the answers to them, kept as members change them. */
+class FakeEvents {
+  who: Person = ana;
+  /** Whether the doors are open: the meeting's link shows to who's going. */
+  doorsOpen = false;
+  answers = new Map<string, { userId: string; state: RsvpState }[]>();
+  rsvps: { id: string; choice: RsvpChoice }[] = [];
+  feeds: boolean[] = [];
+  preferences: CommunityPreferences = {
+    path: base,
+    readOnly: false,
+    email: {
+      digest: "weekly",
+      mentionEmails: true,
+      replyEmails: true,
+      eventEmails: true,
+    },
+    spaces: [{ ...general, app: "mentions", email: "mentions" }],
+    sending: true,
+    suppressed: false,
+  };
+  preferenceSaves: CommunityPreferencesInput[] = [];
+  plans: Plan[];
+
+  constructor(now = Date.now()) {
+    const at = (offset: number) => new Date(now + offset).toISOString();
+    this.plans = [
+      {
+        id: "0b7c2f4e-1a2b-4c3d-8e9f-000000000001",
+        title: "Monthly members' call",
+        description: "What's new, then **your questions**.",
+        startsAt: at(2 * day),
+        endsAt: at(2 * day + hour),
+        place: "online",
+        address: null,
+        meeting: true,
+        stream: null,
+        capacity: null,
+        replay: null,
+        cancelled: false,
+      },
+      {
+        id: "0b7c2f4e-1a2b-4c3d-8e9f-000000000002",
+        title: "Pricing workshop",
+        description: "Small group, bring your pricing page.",
+        startsAt: at(3 * day),
+        endsAt: at(3 * day + 2 * hour),
+        place: "in_person",
+        address: "12 Harbour Street, Leith",
+        meeting: false,
+        stream: null,
+        capacity: 1,
+        replay: null,
+        cancelled: false,
+      },
+      {
+        id: "0b7c2f4e-1a2b-4c3d-8e9f-000000000003",
+        title: "Launch week retro",
+        description: "",
+        startsAt: at(-10 * day),
+        endsAt: at(-10 * day + hour),
+        place: "online",
+        address: null,
+        meeting: true,
+        stream: null,
+        capacity: null,
+        replay: {
+          title: "Replay: Launch week retro",
+          href: "/courses/growth/replay-launch-week-retro",
+        },
+        cancelled: false,
+      },
+    ];
+    // Someone else already took the workshop's one place.
+    this.answers.set("0b7c2f4e-1a2b-4c3d-8e9f-000000000002", [
+      { userId: "u_bo", state: "going" },
+    ]);
+  }
+
+  listOf(id: string) {
+    const list = this.answers.get(id) ?? [];
+    this.answers.set(id, list);
+    return list;
+  }
+
+  view(plan: Plan): CommunityEvent {
+    const list = this.listOf(plan.id);
+    const mine = list.find((each) => each.userId === this.who.id);
+    const waiting = list.filter((each) => each.state === "waitlist");
+    const now = Date.now();
+    const status = plan.cancelled
+      ? "cancelled"
+      : now < Date.parse(plan.startsAt)
+        ? "upcoming"
+        : now < Date.parse(plan.endsAt)
+          ? "live"
+          : "ended";
+    const insider = mine?.state === "going";
+    return {
+      id: plan.id,
+      space: general,
+      title: plan.title,
+      description: plan.description,
+      cover: null,
+      startsAt: plan.startsAt,
+      endsAt: plan.endsAt,
+      timeZone: "Europe/London",
+      status,
+      place: plan.place,
+      address: plan.address,
+      online:
+        plan.place === "online"
+          ? {
+              opensAt: new Date(
+                Date.parse(plan.startsAt) - 15 * 60_000,
+              ).toISOString(),
+              meeting: plan.meeting,
+              join:
+                plan.meeting && insider && this.doorsOpen
+                  ? "https://meet.example.test/members-call"
+                  : null,
+              stream: plan.stream,
+            }
+          : null,
+      host: { id: admin.id, name: admin.name, image: null },
+      capacity: plan.capacity,
+      going: list.filter((each) => each.state === "going").length,
+      maybe: list.filter((each) => each.state === "maybe").length,
+      waitlist: waiting.length,
+      rsvp: mine?.state ?? null,
+      position:
+        mine?.state === "waitlist"
+          ? waiting.findIndex((each) => each.userId === this.who.id) + 1
+          : null,
+      canRsvp: status === "upcoming" || status === "live",
+      replay: plan.replay,
+      href: communityHref.event(base, plan.id),
+    };
+  }
+
+  answer(id: string, choice: RsvpChoice) {
+    const plan = this.plans.find((each) => each.id === id);
+    if (!plan) return null;
+    const list = this.listOf(id);
+    const mine = list.find((each) => each.userId === this.who.id);
+    const going = list.filter((each) => each.state === "going").length;
+    const full = plan.capacity !== null && going >= plan.capacity;
+    const state: RsvpState =
+      choice === "going" && full && mine?.state !== "going"
+        ? "waitlist"
+        : choice;
+    if (mine) mine.state = state;
+    else list.push({ userId: this.who.id, state });
+    return this.view(plan);
+  }
+
+  overview(): CommunityOverview {
+    return {
+      path: base,
+      signedIn: true,
+      readOnly: false,
+      groups: [],
+      spaces: [
+        {
+          ...general,
+          description: "Say hello.",
+          type: "discussion",
+          groupId: null,
+          open: true,
+          lock: null,
+          canPost: true,
+          postNote: null,
+          moderator: false,
+          unread: 0,
+          slowModeSeconds: 0,
+        },
+      ],
+      freshCount: 0,
+      queue: null,
+      lastVisitAt: null,
+    };
+  }
+
+  async route(route: Route) {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace(
+      /^\/api\/community/,
+      "",
+    );
+    const method = request.method();
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, json: body });
+    if (method === "GET" && path === "") return json(this.overview());
+    if (method === "POST" && path === "/visit") return json({ ok: true });
+    if (method === "GET" && path === "/notifications/count")
+      return json({ unread: 0, active: true });
+    if (method === "GET" && path === "/feed")
+      return json({ posts: [], next: null });
+    if (method === "GET" && path === "/events") {
+      const now = Date.now();
+      const views = this.plans.map((plan) => this.view(plan));
+      return json({
+        upcoming: views.filter((each) => Date.parse(each.endsAt) > now),
+        past: views.filter((each) => Date.parse(each.endsAt) <= now),
+        signedIn: true,
+        readOnly: false,
+      });
+    }
+    const one = /^\/events\/([^/]+)(\/rsvp)?$/.exec(path);
+    if (one) {
+      const id = one[1] ?? "";
+      if (method === "PUT" && one[2]) {
+        const { choice } = request.postDataJSON() as { choice: RsvpChoice };
+        this.rsvps.push({ id, choice });
+        const view = this.answer(id, choice);
+        return view
+          ? json(view)
+          : json({ error: { message: "Not here" } }, 404);
+      }
+      const plan = this.plans.find((each) => each.id === id);
+      return plan
+        ? json(this.view(plan))
+        : json({ error: { message: "Not here" } }, 404);
+    }
+    if (method === "POST" && path === "/calendar") {
+      const { reset } = request.postDataJSON() as { reset: boolean };
+      this.feeds.push(reset);
+      const made = this.feeds.filter(Boolean).length;
+      return json({
+        url: `https://example.test/api/community/calendar/feed${made}.mac.ics`,
+      });
+    }
+    if (path === "/preferences") {
+      if (method === "PUT") {
+        const input = request.postDataJSON() as CommunityPreferencesInput;
+        this.preferenceSaves.push(input);
+        this.preferences = {
+          ...this.preferences,
+          email: { ...this.preferences.email, ...input.email },
+        };
+      }
+      return json(this.preferences);
+    }
+    return json({ error: { message: "Not found" } }, 404);
+  }
+}
+
+const session = (person: Person) => ({
+  session: {
+    id: `session_${person.id}`,
+    userId: person.id,
+    activeOrganizationId: null,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+  user: {
+    id: person.id,
+    name: person.name,
+    email: `${person.id}@example.com`,
+    emailVerified: true,
+    onboardedAt: "2026-01-01T00:00:00.000Z",
+    role: person.role,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+});
+
+function sitePage(path: string): SitePage {
+  if (!communityPage || !headerPage) throw new Error("Template pages missing");
+  const at = communityAddress(base, path) ?? { view: "home" as const };
+  return {
+    page: {
+      slug: communityPage.slug,
+      title: communityPage.title,
+      description: communityPage.description,
+      content: templateContent(communityPage),
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    },
+    header: {
+      slug: headerPage.slug,
+      title: headerPage.title,
+      description: "",
+      content: templateContent(headerPage),
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    },
+    footer: null,
+    path,
+    community: { path: base, at },
+  };
+}
+
+async function stubbed(page: Page, who: Person = ana) {
+  const fake = new FakeEvents();
+  fake.who = who;
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/site/consent", (route) =>
+    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+  );
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(fake.who) }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      return route.fulfill({ json: sitePage(path ?? base) });
+    },
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/community"),
+    (route) => fake.route(route),
+  );
+  return fake;
+}
+
+const errorsOf = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  errorsOf.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(errorsOf.get(page) ?? []).toEqual([]);
+});
+
+const overflowsSideways = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+
+/** The month an ISO time falls in, in the browser's (and this run's) zone. */
+const monthOf = (iso: string) => {
+  const at = new Date(iso);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`;
+};
+
+test("a member finds an event, answers going, and gets the meeting's link when the doors open", async ({
+  page,
+  isMobile,
+}) => {
+  const fake = await stubbed(page);
+  const call = fake.plans[0] as Plan;
+  await page.goto(base);
+  if (isMobile) {
+    await page.getByRole("button", { name: "Spaces" }).click();
+    await page
+      .getByRole("dialog", { name: "Spaces" })
+      .getByRole("link", { name: "Events" })
+      .click();
+  } else
+    await page
+      .getByRole("navigation", { name: "Spaces" })
+      .getByRole("link", { name: "Events" })
+      .click();
+  await expect(page).toHaveURL(/\/community\/events$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Events" }),
+  ).toBeVisible();
+
+  if (isMobile) {
+    // A phone gets the agenda, not the month.
+    await expect(
+      page.getByRole("heading", { name: "Coming up" }),
+    ).toBeVisible();
+    await expect(page.locator(".cm-month")).toBeHidden();
+  } else {
+    // The month the call is in, with the call on its day.
+    await page.goto(
+      `${communityHref.events(base)}?month=${monthOf(call.startsAt)}`,
+    );
+    await expect(page.locator(".cm-month-grid")).toBeVisible();
+    await expect(page.locator(".cm-agenda")).toBeHidden();
+    await expect(
+      page.locator(".cm-day-event", { hasText: call.title }).first(),
+    ).toBeVisible();
+    // The month after is in the address.
+    await page.getByRole("link", { name: "The month after" }).click();
+    await expect(page).toHaveURL(/\?month=\d{4}-\d{2}$/);
+    await page.goBack();
+  }
+  // The past event links its replay.
+  await expect(
+    page.getByRole("heading", { name: "Past events" }),
+  ).toBeVisible();
+  const past = page.locator(".cm-event-card", { hasText: "Launch week retro" });
+  await expect(past.getByText("Replay", { exact: true })).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  await page.getByRole("link", { name: call.title }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/community/events/${call.id}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: call.title }),
+  ).toBeVisible();
+  await expect(page.getByText("Hosted by Grace Hopper")).toBeVisible();
+  await expect(page.locator(".cm-prose strong")).toHaveText("your questions");
+  await expect(page.getByText("0 going")).toBeVisible();
+  // Before answering, the link's promise is for who's going.
+  await expect(
+    page.getByText(
+      "Answer Going and the meeting's link shows here 15 minutes before it starts.",
+    ),
+  ).toBeVisible();
+
+  // Add to calendar: the file from the server, Google and Outlook with the
+  // event's details and never a meeting link.
+  await expect(
+    page.getByRole("link", { name: "Calendar file (.ics)" }),
+  ).toHaveAttribute("href", `/api/community/events/${call.id}/ics`);
+  const google = await page
+    .getByRole("link", { name: "Google" })
+    .getAttribute("href");
+  const googleUrl = new URL(google ?? "");
+  expect(googleUrl.host).toBe("calendar.google.com");
+  expect(googleUrl.searchParams.get("text")).toBe(call.title);
+  expect(google).not.toContain("meet.example.test");
+
+  const group = page.getByRole("group", { name: "Your answer" });
+  await group.getByRole("button", { name: "Going" }).click();
+  await expect(group.getByRole("button", { name: "Going" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("1 going")).toBeVisible();
+  await expect(
+    page.getByText(/The meeting's link shows here from .+, 15 minutes before/),
+  ).toBeVisible();
+  expect(fake.rsvps).toEqual([{ id: call.id, choice: "going" }]);
+
+  // The doors open: the next read brings the link.
+  fake.doorsOpen = true;
+  await page.reload();
+  await expect(
+    page.getByRole("link", { name: "Join the meeting" }),
+  ).toHaveAttribute("href", "https://meet.example.test/members-call");
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Changing their mind takes it away again.
+  await group.getByRole("button", { name: "Maybe" }).click();
+  await expect(page.getByText("0 going · 1 maybe")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Join the meeting" }),
+  ).toHaveCount(0);
+});
+
+test("a full event puts going on the waitlist, with their place", async ({
+  page,
+}) => {
+  const fake = await stubbed(page);
+  const workshop = fake.plans[1] as Plan;
+  await page.goto(communityHref.event(base, workshop.id));
+  await expect(page.getByText("12 Harbour Street, Leith")).toBeVisible();
+  await expect(page.getByText("1 going · full")).toBeVisible();
+  const group = page.getByRole("group", { name: "Your answer" });
+  await group.getByRole("button", { name: "Join the waitlist" }).click();
+  await expect(
+    group.getByRole("button", { name: "On the waitlist" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("status")).toContainText(
+    "you're next on the waitlist",
+  );
+  await expect(page.getByText("1 going · 1 waiting · full")).toBeVisible();
+  // In person: no meeting link to wait for.
+  await expect(page.getByText(/meeting's link/)).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a member turns event emails off and gets their calendar address", async ({
+  page,
+}) => {
+  const fake = await stubbed(page);
+  await page.goto(communityHref.settings(base));
+  const emails = page.getByRole("checkbox", { name: /^Events you answered/ });
+  await expect(emails).toBeChecked();
+  await emails.click();
+  await expect
+    .poll(() => fake.preferenceSaves)
+    .toEqual([{ email: { eventEmails: false } }]);
+  await expect(emails).not.toBeChecked();
+
+  await page.getByRole("button", { name: "Show my calendar address" }).click();
+  const address = page.getByLabel("Your calendar address");
+  await expect(address).toHaveValue(
+    "https://example.test/api/community/calendar/feed0.mac.ics",
+  );
+  // A new address stops the old one: it asks first.
+  await page.getByRole("button", { name: "Make a new address" }).click();
+  await page
+    .getByRole("group", { name: /The old one stops working/ })
+    .getByRole("button", { name: "Make a new address" })
+    .click();
+  await expect(address).toHaveValue(
+    "https://example.test/api/community/calendar/feed1.mac.ics",
+  );
+  expect(fake.feeds).toEqual([false, true]);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+/* Admin → Community → Events -------------------------------------------------- */
+
+const adminCommunity: AdminCommunity = {
+  settings: { path: base, escalateHours: 24, holdFirstPosts: false },
+  groups: [],
+  spaces: [
+    {
+      ...general,
+      description: "Say hello.",
+      type: "discussion",
+      access: { signedIn: true },
+      accessSentence: "Every member",
+      groupId: null,
+      position: 0,
+      posts: 0,
+      slowModeSeconds: 0,
+    },
+  ],
+  moderators: [],
+  courses: [{ id: "course_growth", title: "Growth" }],
+  page: "published",
+  bans: [],
+  drafts: [],
+  reports: { open: 0, escalated: 0, held: 0 },
+};
+
+test("an admin adds an event, sees who answered and makes its replay a lesson", async ({
+  page,
+}) => {
+  const fake = new FakeEvents();
+  const made: CommunityEventInput[] = [];
+  const replays: unknown[] = [];
+  const past = fake.view(fake.plans[2] as Plan);
+  const ended: AdminCommunityEvent = {
+    ...past,
+    replay: null,
+    going: 2,
+    spaceId: general.id,
+    hostId: admin.id,
+    meetingUrl: "https://meet.example.test/retro",
+    streamUrl: "",
+    published: true,
+    cancelledAt: null,
+    notes: "We covered the launch.",
+    chatSummary: "",
+    recording: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    replayLessonId: null,
+    createdBy: admin.id,
+    updatedAt: past.startsAt,
+  };
+  const events: AdminCommunityEvent[] = [ended];
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(admin) }),
+  );
+  await page.route("**/api/admin/community", (route) =>
+    route.fulfill({ json: adminCommunity }),
+  );
+  await page.route("**/api/admin/community/events", async (route) => {
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON() as CommunityEventInput;
+      made.push(input);
+      const event: AdminCommunityEvent = {
+        ...ended,
+        id: "0b7c2f4e-1a2b-4c3d-8e9f-000000000004",
+        title: input.title,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        status: "upcoming",
+        going: 0,
+        meetingUrl: input.meetingUrl ?? "",
+        recording: "",
+        notes: "",
+        href: communityHref.event(base, "0b7c2f4e-1a2b-4c3d-8e9f-000000000004"),
+      };
+      events.unshift(event);
+      return route.fulfill({ status: 201, json: event });
+    }
+    return route.fulfill({
+      json: {
+        events,
+        hosts: [{ id: admin.id, name: admin.name }],
+        courses: [
+          {
+            id: "course_growth",
+            title: "Growth",
+            modules: [
+              { id: "mod_start", title: "Getting started" },
+              { id: "mod_calls", title: "Members' calls" },
+            ],
+          },
+        ],
+        timeZone: "Europe/London",
+      },
+    });
+  });
+  await page.route(
+    `**/api/admin/community/events/${ended.id}/attendees`,
+    (route) =>
+      route.fulfill({
+        json: {
+          attendees: [
+            {
+              userId: "u_ana",
+              name: "Ana Reyes",
+              email: "ana@example.com",
+              rsvp: "going",
+              at: past.startsAt,
+            },
+            {
+              userId: "u_bo",
+              name: "Bo Lind",
+              email: "bo@example.com",
+              rsvp: "maybe",
+              at: past.startsAt,
+            },
+          ],
+        },
+      }),
+  );
+  await page.route(
+    `**/api/admin/community/events/${ended.id}/replay`,
+    (route) => {
+      replays.push(route.request().postDataJSON());
+      const replayed: AdminCommunityEvent = {
+        ...ended,
+        replayLessonId: "lesson_1",
+        replay: {
+          title: ended.title,
+          href: "/courses/growth/launch-week-retro",
+        },
+      };
+      events.splice(events.indexOf(ended), 1, replayed);
+      return route.fulfill({ json: replayed });
+    },
+  );
+
+  await page.goto("/admin/community#events");
+  const card = page.locator("#events");
+  await expect(card.getByText(ended.title)).toBeVisible();
+  await expect(card.getByText("Ended")).toBeVisible();
+
+  // Who answered: names, emails and answers.
+  await card.getByRole("button", { name: "Who answered" }).click();
+  const who = page.getByRole("dialog", { name: "Who answered" });
+  await expect(who.getByText("ana@example.com")).toBeVisible();
+  await expect(who.getByText("Maybe")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The replay goes to a chosen module.
+  await card.getByRole("button", { name: "Replay as a lesson" }).click();
+  const replay = page.getByRole("dialog", { name: "Make the replay a lesson" });
+  await replay.getByLabel("Module").selectOption("mod_calls");
+  await replay.getByRole("button", { name: "Make the lesson" }).click();
+  await expect
+    .poll(() => replays)
+    .toEqual([{ courseId: "course_growth", moduleId: "mod_calls" }]);
+  await expect(card.getByText(/Replay: Launch week retro/)).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "Replay as a lesson" }),
+  ).toHaveCount(0);
+
+  // A new event: tomorrow at six in the site's time zone, online.
+  await card.getByRole("button", { name: "New event" }).click();
+  const dialog = page.getByRole("dialog", { name: "New event" });
+  await dialog.getByLabel("Title").fill("Office hours");
+  await expect(dialog.getByLabel("Time zone")).toHaveValue("Europe/London");
+  await dialog.getByLabel("Meeting link").fill("https://meet.example.test/oh");
+  await dialog.getByLabel("Places").fill("20");
+  await dialog.getByRole("button", { name: "Add event" }).click();
+  await expect.poll(() => made.length).toBe(1);
+  const input = made[0] as CommunityEventInput;
+  expect(input).toMatchObject({
+    spaceId: general.id,
+    title: "Office hours",
+    timeZone: "Europe/London",
+    place: "online",
+    meetingUrl: "https://meet.example.test/oh",
+    capacity: 20,
+    published: true,
+  });
+  expect(Date.parse(input.endsAt) - Date.parse(input.startsAt)).toBe(hour);
+  await expect(card.getByText("Office hours")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});

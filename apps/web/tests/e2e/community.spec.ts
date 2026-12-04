@@ -104,7 +104,12 @@ class FakeCommunity {
   preferences: CommunityPreferences = {
     path: base,
     readOnly: false,
-    email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+    email: {
+      digest: "weekly",
+      mentionEmails: true,
+      replyEmails: true,
+      eventEmails: true,
+    },
     spaces: [{ ...general, app: "mentions", email: "mentions" }],
     sending: false,
     suppressed: false,

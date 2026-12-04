@@ -401,3 +401,68 @@ settings, mutes, reports, space settings). The site patch to template point 49 a
 pages up to date (the store product page left alone for its unpublished changes). Preferences,
 the moderation queue and Admin → Community analytics answer 401 signed out; an unknown
 unsubscribe token is refused. No emails go out until PRD 100's provider is configured.
+
+### Part B (meet: events, RSVPs, reminders, calendars and replays)
+
+Built 2026-12-03 on `autopilot/102b-events`, on top of part A of PRD 116. Migration
+`0115_community-events` (numbered at merge):
+`community_events`, `community_event_rsvps`, `community_event_notices`; `event_emails` and
+`calendar_token` on `community_member_settings`.
+The Circle comparison and the community's catalogue entry now say events are here, so the
+template moves to point 57 (`template-versions.json`, refreshed at merge).
+
+- **Access**: an event takes its space's rule (no separate access rules: a space already has
+  plans, features and courses, and part C's levels will come through it too). A ban closes every
+  event; drafts are staff-only; a locked event is a 403 like a locked space, a draft a 404.
+- **RSVP**: going, maybe or not; a capacity makes going past it the waitlist, ordered by when
+  they asked. The event's row is locked while an answer is worked out, so two people can't take
+  the last place; leaving going, or more places, promotes the next in line, who is told. Ended
+  and cancelled events refuse answers.
+- **The meeting's link** shows to who's going, the host and the space's moderators from 15
+  minutes before to the end, and never in a list, an email, a calendar file or the feed. A stream's
+  link shows to anyone who sees the event.
+- **Reminders** a day before (skipped when under two hours are left, so a late event isn't
+  reminded twice at once) and an hour before, to going and maybe; cancelled and moved notices to
+  everyone who answered, the waitlist too. Notices are claimed on `(user, key)`, keyed by the
+  start, so a moved event is reminded again and two servers never make one twice. The bell shows
+  them as kind `event`; `mail.ts` emails them (one setting, **Events you answered**, on by
+  default) through PRD 100's sending, never with the meeting's link.
+- **Calendars**: `.ics` per event (RFC 5545 escaping and 75-octet folding, `STATUS:CANCELLED`),
+  Google and Outlook links, and a private feed at `/api/community/calendar/<nonce>.<hmac>.ics`
+  (the nonce stored, signed with `BETTER_AUTH_SECRET`, compared in constant time; **Make a new
+  address** replaces it). The feed has the events the member answered going, maybe or the
+  waitlist to, coming up and from the last 60 days, in spaces they still read.
+- **Calendar page**: a month grid above 810px (`?month=YYYY-MM`), an agenda by day below,
+  past events under both; times in the member's own zone, the event's own beside it when it
+  reads differently. An event past midnight shows on each day, its time on the first.
+- **Replays**: after it ends, the recording (a media library video or a video link), notes and
+  the chat's summary on the event, then **Replay as a lesson**: a published lesson at the end of
+  the chosen course module with a Video block (`src` for a library video, `url` for a link) and
+  the notes, through the courses service (`addLesson` takes the content). The event's row is
+  locked so a double click makes one lesson; the event links to it.
+- **Admin → Community → Events**: list with status, space, time and counts; the form (time zone
+  defaults to the site's; moving the start keeps the length); Who answered with Copy who's going;
+  Cancel (kept, marked) and Delete, both confirmed. Deleting an answered event still to come is
+  refused until it's cancelled, since its notices go with it. Writes are audited (`community.event_*`).
+- **Agents**: `create_community_event` (admins, writes, off until turned on) makes an unpublished
+  event in a space by its address, for an admin to publish.
+- **The demo account** reads real events with their words, place, cover, host and links hidden
+  (`communityEventsView`), and can't answer or make a feed address.
+- **UX pass**: the month grid's cells cut titles to a few letters and repeated "…" on later days,
+  so the time now sits on its own line, titles wrap to three lines and later days show the
+  title alone; Admin's status badge tinted every event alike, now only published upcoming or
+  live ones.
+- **Tests**: `apps/server/tests/unit/community-events.test.ts`,
+  `apps/server/tests/integration/community-events.test.ts`, `apps/web/tests/community-events.test.ts`
+  and `apps/web/tests/e2e/community-events.spec.ts` (desktop and mobile).
+- **Left open**: no sample events on a new site (an event needs a real time and link, and
+  invented ones would go stale); the month grid shows only the next 200 and last 50 events;
+  recurring events; reminders by email need PRD 100's provider in production; a host who isn't
+  an admin sees the meeting's link but not Who answered, which is Admin's; moving an event to
+  another space keeps every answer, so members the new space doesn't open for still hold their
+  places (they no longer see it, the bell or its emails).
+- **Left for later, from review**: an open event's page polls every minute while it's upcoming
+  or live, where it could wait for the link's 15 minutes; old event notices aren't pruned; the
+  mail tick works out each
+  member's scope per email kind rather than once; Admin → Community's select styling is
+  copied, not a shared primitive.

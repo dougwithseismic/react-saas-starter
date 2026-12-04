@@ -1,7 +1,8 @@
 /*
  * Community email (PRD 102, part A2): instant emails for mentions, replies
  * and new posts in followed spaces, a daily or weekly digest, and an email
- * to admins when a report waits too long. The server ticks this every
+ * to admins when a report waits too long. Part B adds events' reminders
+ * and changes, from community_event_notices. The server ticks this every
  * minute. Everything goes through PRD 100's sending: its provider, its
  * block (no provider, unverified records, a pause) and its suppressions,
  * with a one-click unsubscribe per topic. While sending is blocked nothing
@@ -15,14 +16,15 @@
  * send the provider was too busy for gives its claim back, and the next
  * tick tries again with the same idempotency key.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   type CommunityEmailTopic,
+  type CommunityEventNotice,
   type CommunityNotification,
   communityEmailTopicSchema,
   communityExcerpt,
   communityHref,
   escapeHtml,
+  eventWhen,
   fromAddress,
   isReadOnly,
 } from "@repo/contracts";
@@ -49,16 +51,21 @@ import {
   TransportError,
 } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
+import type { CommunityEventsService } from "./events.js";
 import {
   type Community,
+  type CommunityPerson,
   type CommunityScope,
   isLive,
   titleOf,
 } from "./service.js";
+import { signatureMatches, signatureOf } from "./signature.js";
 
 const {
   communityBans,
   communityEmails,
+  communityEventNotices,
+  communityEvents,
   communityMemberSettings,
   communityNotifications,
   communityPosts,
@@ -98,11 +105,8 @@ type CommunityMailRun = {
 const encode = (value: string) => Buffer.from(value).toString("base64url");
 const decode = (value: string) => Buffer.from(value, "base64url").toString();
 
-function mailMac(secret: string, userId: string, topic: string) {
-  return createHmac("sha256", secret)
-    .update(`community-email:${userId}:${topic}`)
-    .digest("base64url");
-}
+const mailMac = (secret: string, userId: string, topic: string) =>
+  signatureOf(secret, "community-email", userId, topic);
 
 /** The token in an email's "turn these off" link: whose, and which topic. */
 function communityMailToken(
@@ -120,9 +124,7 @@ export function readCommunityMailToken(secret: string, token: string) {
   const userId = decode(user);
   const topic = communityEmailTopicSchema.safeParse(decode(topicPart));
   if (!userId || !topic.success) return null;
-  const a = Buffer.from(given);
-  const b = Buffer.from(mailMac(secret, userId, topic.data));
-  return a.length === b.length && timingSafeEqual(a, b)
+  return signatureMatches(given, mailMac(secret, userId, topic.data))
     ? { userId, topic: topic.data }
     : null;
 }
@@ -196,6 +198,7 @@ export function createCommunityMail(
   db: Database,
   {
     community,
+    events,
     transport,
     block,
     origin: givenOrigin,
@@ -212,6 +215,8 @@ export function createCommunityMail(
      * member's comment, and comments on what someone teaches or wrote.
      */
     comments?: Pick<CommentsService, "unmailed" | "unmark" | "reads">;
+    /** Events (part B): makes their reminders each tick. */
+    events?: Pick<CommunityEventsService, "remind">;
     /** PRD 100's provider adapter; null when the site has none. */
     transport: () => Transport | null;
     /** PRD 100's block: a reason sending can't go now, or null. */
@@ -365,6 +370,49 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
     run.failed++;
   }
 
+  /**
+   * Sends a batch, one email each, to whoever can still have it. A row is
+   * this run's once `take` marks it (another server's run skips it), and it
+   * goes only to someone who takes email from us, isn't read-only or banned
+   * and can still read its space; `send` may skip it for its own reasons.
+   */
+  async function eachMailable<
+    Row extends {
+      id: string;
+      user: CommunityPerson;
+      space: { id: string };
+      mailable: boolean;
+    },
+  >(
+    run: CommunityMailRun,
+    rows: Row[],
+    take: (ids: string[]) => Promise<{ id: string }[]>,
+    send: (row: Row) => Promise<"skip" | undefined>,
+  ) {
+    if (!rows.length) return;
+    const ours = new Set(
+      (await take(rows.map((row) => row.id))).map((row) => row.id),
+    );
+    const scopes = new Map<string, CommunityScope>();
+    for (const row of rows) {
+      if (!ours.has(row.id)) continue;
+      const person = row.user;
+      let scope = scopes.get(person.id);
+      if (!scope) {
+        scope = await community.scopeFor(person);
+        scopes.set(person.id, scope);
+      }
+      if (
+        !row.mailable ||
+        isReadOnly(person.role) ||
+        scope.banned ||
+        !(scope.byId.get(row.space.id)?.open ?? false) ||
+        (await send(row)) === "skip"
+      )
+        run.skipped++;
+    }
+  }
+
   /* Instant emails ------------------------------------------------------- */
 
   async function instant(
@@ -424,99 +472,199 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
     if (!rows.length) return;
     const { path } = await community.settings();
     const home = await membersHome();
-    const scopes = new Map<string, CommunityScope>();
-    // A notification is this run's once it's marked.
-    const taken = await db
-      .update(n)
-      .set({ emailedAt: now() })
-      .where(
-        and(
-          inArray(
-            n.id,
-            rows.map((row) => row.id),
-          ),
-          isNull(n.emailedAt),
-        ),
-      )
-      .returning({ id: n.id });
-    const ours = new Set(taken.map((row) => row.id));
-    for (const row of rows) {
-      if (!ours.has(row.id)) continue;
-      const person = row.user;
-      let scope = scopes.get(person.id);
-      if (!scope) {
-        scope = await community.scopeFor(person);
-        scopes.set(person.id, scope);
-      }
-      const reads = scope.byId.get(row.space.id)?.open ?? false;
-      if (
-        !row.mailable ||
-        isReadOnly(person.role) ||
-        scope.banned ||
-        !reads ||
-        !isLive(row.post) ||
-        !isLive(row.thread)
-      ) {
-        run.skipped++;
-        continue;
-      }
-      const key = `n:${row.id}`;
-      const claimId = await claim(person.id, row.kind, key);
-      if (!claimId) continue;
-      const kind = row.kind as CommunityNotification["kind"];
-      const who = row.actorName ?? "Someone";
-      const title = titleOf(row.thread) || "a post";
-      const href = `${origin}${communityHref.post(
-        path,
-        row.space.slug,
-        row.thread.id,
-        row.post.id === row.thread.id ? undefined : row.post.id,
-      )}`;
-      const topic: CommunityEmailTopic =
-        kind === "post"
-          ? `space:${row.space.id}`
-          : kind === "reply"
-            ? "reply"
-            : "mention";
-      const subject =
-        kind === "mention"
-          ? `${who} mentioned you in "${title}"`
-          : kind === "reply"
-            ? `${who} replied to "${title}"`
-            : `New in ${row.space.name}: ${title}`;
-      const email = render(
-        person,
-        from,
-        {
-          subject,
-          intro:
-            kind === "mention"
-              ? `${who} mentioned you in ${row.space.name}.`
-              : kind === "reply"
-                ? `${who} replied in ${row.space.name}.`
-                : `${who} posted in ${row.space.name}, a space you follow.`,
-          items: [
-            {
-              title,
-              meta: `${who} · ${row.space.name}`,
-              excerpt: communityExcerpt(row.post.body, 300),
+    await eachMailable(
+      run,
+      rows,
+      (ids) =>
+        db
+          .update(n)
+          .set({ emailedAt: now() })
+          .where(and(inArray(n.id, ids), isNull(n.emailedAt)))
+          .returning({ id: n.id }),
+      async (row) => {
+        if (!isLive(row.post) || !isLive(row.thread)) return "skip";
+        const person = row.user;
+        const key = `n:${row.id}`;
+        const claimId = await claim(person.id, row.kind, key);
+        if (!claimId) return;
+        const kind = row.kind as CommunityNotification["kind"];
+        const who = row.actorName ?? "Someone";
+        const title = titleOf(row.thread) || "a post";
+        const href = `${origin}${communityHref.post(
+          path,
+          row.space.slug,
+          row.thread.id,
+          row.post.id === row.thread.id ? undefined : row.post.id,
+        )}`;
+        const topic: CommunityEmailTopic =
+          kind === "post"
+            ? `space:${row.space.id}`
+            : kind === "reply"
+              ? "reply"
+              : "mention";
+        const subject =
+          kind === "mention"
+            ? `${who} mentioned you in "${title}"`
+            : kind === "reply"
+              ? `${who} replied to "${title}"`
+              : `New in ${row.space.name}: ${title}`;
+        const email = render(
+          person,
+          from,
+          {
+            subject,
+            intro:
+              kind === "mention"
+                ? `${who} mentioned you in ${row.space.name}.`
+                : kind === "reply"
+                  ? `${who} replied in ${row.space.name}.`
+                  : `${who} posted in ${row.space.name}, a space you follow.`,
+            items: [
+              {
+                title,
+                meta: `${who} · ${row.space.name}`,
+                excerpt: communityExcerpt(row.post.body, 300),
+                href,
+              },
+            ],
+            action: {
+              label: kind === "post" ? "Read the post" : "Reply",
               href,
             },
+            footer: `You get this from ${siteName}'s community. Choose what you hear at ${origin}${home}.`,
+          },
+          topic,
+        );
+        await transmit(
+          run,
+          sender,
+          claimId,
+          `community-${person.id}-${key}`,
+          email,
+          () => db.update(n).set({ emailedAt: null }).where(eq(n.id, row.id)),
+        );
+      },
+    );
+  }
+
+  /* Events (part B) ------------------------------------------------------ */
+
+  /**
+   * Event notices by email, to members who want event emails: reminders
+   * (not once it's started or cancelled), a waitlist place, a cancellation
+   * and a new time. Never the meeting's link: the event's page shows it.
+   */
+  async function eventNotices(
+    run: CommunityMailRun,
+    sender: Transport,
+    from: string,
+  ) {
+    const e = communityEventNotices;
+    const ms = communityMemberSettings;
+    const rows = await db
+      .select({
+        id: e.id,
+        kind: e.kind,
+        user: recipient,
+        event: communityEvents,
+        space: { id: communitySpaces.id, name: communitySpaces.name },
+        mailable: sql<boolean>`${mailable}`,
+        // Read here, not filtered, so a notice they don't want is marked
+        // and leaves the batch instead of crowding it out.
+        wants: sql<boolean>`coalesce(${ms.eventEmails}, true)`,
+      })
+      .from(e)
+      .innerJoin(users, eq(users.id, e.userId))
+      .innerJoin(communityEvents, eq(communityEvents.id, e.eventId))
+      .innerJoin(
+        communitySpaces,
+        eq(communitySpaces.id, communityEvents.spaceId),
+      )
+      .leftJoin(ms, eq(ms.userId, e.userId))
+      .where(
+        and(
+          isNull(e.emailedAt),
+          gt(
+            e.createdAt,
+            new Date(now().getTime() - communityMailTimes.recent),
+          ),
+        ),
+      )
+      .orderBy(asc(e.createdAt))
+      .limit(communityMailTimes.batch);
+    if (!rows.length) return;
+    const { path } = await community.settings();
+    const home = await membersHome();
+    await eachMailable(
+      run,
+      rows,
+      (ids) =>
+        db
+          .update(e)
+          .set({ emailedAt: now() })
+          .where(and(inArray(e.id, ids), isNull(e.emailedAt)))
+          .returning({ id: e.id }),
+      async (row) => {
+        const person = row.user;
+        const kind = row.kind as CommunityEventNotice;
+        const started = row.event.startsAt.getTime() <= now().getTime();
+        // A reminder or new time is old news once it's started or cancelled.
+        const stale =
+          kind !== "cancelled" &&
+          (!!row.event.cancelledAt ||
+            ((kind === "day" || kind === "hour" || kind === "moved") &&
+              started));
+        if (stale || !row.wants || !row.event.publishedAt) return "skip";
+        const key = `e:${row.id}`;
+        const claimId = await claim(person.id, "event", key);
+        if (!claimId) return;
+        const title = row.event.title;
+        const when = eventWhen(row.event.startsAt, row.event.timeZone);
+        const href = `${origin}${communityHref.event(path, row.event.id)}`;
+        const words: Record<CommunityEventNotice, [string, string]> = {
+          day: [`Reminder: ${title}, ${when}`, `${title} starts within a day.`],
+          hour: [`Starting soon: ${title}`, `${title} starts within the hour.`],
+          promoted: [
+            `You're going to ${title}`,
+            `A place opened up at ${title}, and it's yours: you're going.`,
           ],
-          action: { label: kind === "post" ? "Read the post" : "Reply", href },
-          footer: `You get this from ${siteName}'s community. Choose what you hear at ${origin}${home}.`,
-        },
-        topic,
-      );
-      await transmit(
-        run,
-        sender,
-        claimId,
-        `community-${person.id}-${key}`,
-        email,
-        () => db.update(n).set({ emailedAt: null }).where(eq(n.id, row.id)),
-      );
-    }
+          cancelled: [`Cancelled: ${title}`, `${title} is cancelled.`],
+          moved: [`New time for ${title}`, `${title} has a new time: ${when}.`],
+        };
+        const [subject, intro] = words[kind] ?? words.day;
+        const where =
+          row.event.place === "in_person"
+            ? row.event.address
+            : "Online: the link to join shows on the event's page 15 minutes before it starts.";
+        const email = render(
+          person,
+          from,
+          {
+            subject,
+            intro,
+            items: [
+              {
+                title,
+                meta: `${when} · ${row.space.name}`,
+                excerpt: kind === "cancelled" ? "" : where,
+                href,
+              },
+            ],
+            action: { label: "Open the event", href },
+            footer: `You get this because you answered this event in ${siteName}'s community. Choose what you hear at ${origin}${home}.`,
+          },
+          "events",
+        );
+        await transmit(
+          run,
+          sender,
+          claimId,
+          `community-${person.id}-${key}`,
+          email,
+          () => db.update(e).set({ emailedAt: null }).where(eq(e.id, row.id)),
+        );
+      },
+    );
   }
 
   /* Comment emails (PRD 101, part B) ----------------------------------- */
@@ -811,9 +959,10 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
 
   return {
     /**
-     * One run: instant emails, comment emails, then digests that are
-     * due, then reports that waited. Nothing while sending is blocked. Once a day it prunes
-     * old claims.
+     * One run: events' reminders that are due (part B), which the bell
+     * shows whether or not email can go; then instant emails, comment
+     * emails, event emails, digests that are due and reports that waited.
+     * No email while sending is blocked. Once a day it prunes old claims.
      */
     async tick(): Promise<CommunityMailRun> {
       const run: CommunityMailRun = { sent: 0, failed: 0, skipped: 0 };
@@ -823,11 +972,13 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         await pruneCommunityEmails(db, now());
       }
       await escalate();
+      await events?.remind();
       const sender = transport();
       if (!sender || (await block())) return run;
       const from = fromAddress((await readSettings(db)).settings, siteName);
       await instant(run, sender, from);
       await commentEmails(run, sender, from);
+      await eventNotices(run, sender, from);
       await digests(run, sender, from);
       await alerts(run, sender, from);
       return run;

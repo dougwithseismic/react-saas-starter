@@ -1,0 +1,727 @@
+/*
+ * The community's events (PRD 102, part B), at `<base>/events`: a month's
+ * calendar on wide screens and an agenda on phones (what's coming, by
+ * day), then past events; and an event's own page, with the answers so
+ * far, add to calendar, the meeting's link once it opens and its replay.
+ * Times show in the member's own time zone. Counts are real answers.
+ */
+import {
+  type CalendarEvent,
+  type CommunityEvent,
+  type CommunityOverview,
+  calendarLinks,
+  communityHref,
+  eventPlaceLabels,
+  type RsvpChoice,
+  rsvpChoices,
+  rsvpLabels,
+} from "@repo/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  PlayCircle,
+  Radio,
+  Video,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { ApiError } from "../../lib/auth-client";
+import { SiteLink } from "../site/kit/editable";
+import { signInHref } from "../site/paywall/actions";
+import { Avatar, CommunityMarkdown } from "./body";
+import {
+  dayKey,
+  eventDays,
+  eventRange,
+  eventZoneNote,
+  monthFrom,
+  monthKey,
+  monthStep,
+  monthWeeks,
+  ownZone,
+  startTime,
+} from "./event-time";
+import { SignInCard } from "./gate";
+import {
+  eventIcsHref,
+  eventOptions,
+  eventsOptions,
+  problemOf,
+  rsvpEvent,
+} from "./queries";
+
+/* Small parts --------------------------------------------------------------- */
+
+function Crumbs({ base, title }: { base: string; title?: string }) {
+  return (
+    <nav className="cm-crumbs" aria-label="Breadcrumb">
+      <SiteLink href={communityHref.home(base)}>Community</SiteLink>
+      <span aria-hidden="true">/</span>
+      {title ? (
+        <>
+          <SiteLink href={communityHref.events(base)}>Events</SiteLink>
+          <span aria-hidden="true">/</span>
+          <span>{title}</span>
+        </>
+      ) : (
+        <span>Events</span>
+      )}
+    </nav>
+  );
+}
+
+function StatusFlag({ event }: { event: CommunityEvent }) {
+  if (event.status === "live")
+    return (
+      <span className="cm-flag" data-tone="good">
+        On now
+      </span>
+    );
+  if (event.status === "cancelled")
+    return (
+      <span className="cm-flag" data-tone="removed">
+        Cancelled
+      </span>
+    );
+  if (event.status === "ended")
+    return event.replay ? (
+      <span className="cm-flag" data-tone="new">
+        Replay
+      </span>
+    ) : (
+      <span className="cm-flag">Ended</span>
+    );
+  return null;
+}
+
+/** Where it is: online, or its address. */
+const placeOf = (event: CommunityEvent) =>
+  event.place === "online"
+    ? eventPlaceLabels.online
+    : (event.address ?? eventPlaceLabels.in_person);
+
+/** "12 going · 3 maybe · 2 waiting", from the answers. */
+function counts(event: CommunityEvent) {
+  return [
+    `${event.going} going`,
+    event.maybe ? `${event.maybe} maybe` : "",
+    event.waitlist ? `${event.waitlist} waiting` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function EventCard({ event }: { event: CommunityEvent }) {
+  const start = new Date(event.startsAt);
+  return (
+    <article className="cm-card cm-event-card">
+      <p className="cm-event-date" aria-hidden="true">
+        <span>{start.toLocaleDateString(undefined, { month: "short" })}</span>
+        <strong>{start.getDate()}</strong>
+      </p>
+      <div className="cm-event-card-body">
+        <div className="cm-flags">
+          <StatusFlag event={event} />
+        </div>
+        <h3 className="cm-card-title">
+          <SiteLink href={event.href} className="cm-card-link">
+            {event.title}
+          </SiteLink>
+        </h3>
+        <p className="cm-meta-text">
+          {eventRange(event.startsAt, event.endsAt)} · {placeOf(event)}
+        </p>
+        <p className="cm-meta-text">
+          {event.space.emoji ? `${event.space.emoji} ` : ""}
+          {event.space.name}
+          {event.status !== "cancelled" && <> · {counts(event)}</>}
+        </p>
+      </div>
+    </article>
+  );
+}
+
+/* The calendar ----------------------------------------------------------------- */
+
+/** A month on wide screens: each day with its events' times and titles. */
+function MonthCalendar({
+  events,
+  base,
+  monthParam,
+}: {
+  events: CommunityEvent[];
+  base: string;
+  monthParam: string | null;
+}) {
+  const { year, month } = monthFrom(monthParam);
+  const weeks = monthWeeks(year, month);
+  const byDay = new Map<string, CommunityEvent[]>();
+  for (const event of events)
+    for (const day of eventDays(event.startsAt, event.endsAt))
+      byDay.set(day, [...(byDay.get(day) ?? []), event]);
+  const today = dayKey(new Date());
+  const title = new Date(year, month, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+  const href = (key: string) => `${communityHref.events(base)}?month=${key}`;
+  const thisMonth = monthKey(new Date());
+  const shownKey = monthKey(new Date(year, month, 1));
+  const inMonth = [...byDay.keys()].some((day) => day.startsWith(shownKey));
+  const next = events.find(
+    (event) =>
+      event.status !== "cancelled" &&
+      new Date(event.endsAt) > new Date() &&
+      dayKey(new Date(event.startsAt)) > `${shownKey}-31`,
+  );
+  return (
+    <section className="cm-month" aria-labelledby="cm-month-title">
+      <div className="cm-month-head">
+        <h2 id="cm-month-title" className="cm-section-title">
+          {title}
+        </h2>
+        <div className="cm-month-nav">
+          <SiteLink
+            href={href(monthStep(year, month, -1))}
+            className="cm-icon-button"
+            aria-label="The month before"
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+          </SiteLink>
+          {shownKey !== thisMonth && (
+            <SiteLink href={href(thisMonth)} className="cm-tool">
+              This month
+            </SiteLink>
+          )}
+          <SiteLink
+            href={href(monthStep(year, month, 1))}
+            className="cm-icon-button"
+            aria-label="The month after"
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </SiteLink>
+        </div>
+      </div>
+      <table className="cm-month-grid">
+        <thead>
+          <tr>
+            {weeks[0]?.map((day) => (
+              <th key={day.getDay()} scope="col">
+                <abbr
+                  title={day.toLocaleDateString(undefined, { weekday: "long" })}
+                >
+                  {day.toLocaleDateString(undefined, { weekday: "short" })}
+                </abbr>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((week) => (
+            <tr key={dayKey(week[0] as Date)}>
+              {week.map((day) => {
+                const key = dayKey(day);
+                const on = byDay.get(key) ?? [];
+                return (
+                  <td
+                    key={key}
+                    className="cm-day"
+                    data-other={day.getMonth() !== month || undefined}
+                    data-today={key === today || undefined}
+                    aria-current={key === today ? "date" : undefined}
+                  >
+                    <span className="cm-day-num">
+                      <span className="cm-sr">
+                        {day.toLocaleDateString(undefined, {
+                          weekday: "long",
+                          day: "numeric",
+                          month: "long",
+                        })}
+                      </span>
+                      <span aria-hidden="true">{day.getDate()}</span>
+                    </span>
+                    {on.map((event) => (
+                      <SiteLink
+                        key={event.id}
+                        href={event.href}
+                        className="cm-day-event"
+                        data-status={event.status}
+                      >
+                        {dayKey(new Date(event.startsAt)) === key && (
+                          <span className="cm-day-time">
+                            {startTime(event.startsAt)}
+                          </span>
+                        )}
+                        {event.title}
+                        {event.status === "cancelled" && (
+                          <span className="cm-sr"> (cancelled)</span>
+                        )}
+                      </SiteLink>
+                    ))}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!inMonth && (
+        <p className="cm-muted cm-small">
+          {next ? (
+            <>
+              Nothing this month. Next:{" "}
+              <SiteLink href={next.href} className="cm-link-button">
+                {next.title}
+              </SiteLink>
+              , {eventRange(next.startsAt, next.endsAt)}.
+            </>
+          ) : (
+            "Nothing this month."
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What's on and coming up, by day: the calendar on a phone. */
+function Agenda({ events }: { events: CommunityEvent[] }) {
+  const days = new Map<string, CommunityEvent[]>();
+  for (const event of events) {
+    const key = dayKey(new Date(event.startsAt));
+    days.set(key, [...(days.get(key) ?? []), event]);
+  }
+  return (
+    <section className="cm-agenda" aria-labelledby="cm-agenda-title">
+      <h2 id="cm-agenda-title" className="cm-section-title">
+        Coming up
+      </h2>
+      {events.length === 0 ? (
+        <p className="cm-muted">Nothing's planned yet.</p>
+      ) : (
+        [...days].map(([key, list]) => (
+          <div key={key} className="cm-agenda-day">
+            <h3 className="cm-strong cm-small">
+              {new Date(list[0]?.startsAt ?? key).toLocaleDateString(
+                undefined,
+                { weekday: "long", day: "numeric", month: "long" },
+              )}
+            </h3>
+            <div className="cm-list">
+              {list.map((event) => (
+                <EventCard key={event.id} event={event} />
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+export function EventsView({
+  base,
+  overview,
+}: {
+  base: string;
+  overview: CommunityOverview;
+}) {
+  const events = useQuery(eventsOptions);
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const monthParam = new URLSearchParams(searchStr).get("month");
+  const head = (
+    <header className="cm-space-head">
+      <h1 className="cm-space-title">Events</h1>
+      <p className="cm-muted cm-small">
+        Calls, workshops and meetups. Times are in your time zone (
+        {ownZone().replace(/_/g, " ")}).
+      </p>
+    </header>
+  );
+  if (!overview.signedIn && (events.data?.upcoming.length ?? 0) === 0)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        {head}
+        <SignInCard
+          path={communityHref.events(base)}
+          text="Sign in to see the community's events and answer."
+        />
+      </div>
+    );
+  if (events.isPending)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        {head}
+        <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+          <span className="cm-sr">Loading the events</span>
+        </div>
+      </div>
+    );
+  if (events.isError)
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        {head}
+        <div className="cm-empty" role="alert">
+          <p>{problemOf(events.error)}</p>
+          <button
+            type="button"
+            className="site-btn"
+            data-variant="outline-dark"
+            onClick={() => void events.refetch()}
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  const { upcoming, past } = events.data;
+  return (
+    <div className="cm-thread cm-events">
+      <Crumbs base={base} />
+      {head}
+      {upcoming.length === 0 && past.length === 0 ? (
+        <div className="cm-empty">
+          <p>No events yet. When the team plans one, it shows here.</p>
+        </div>
+      ) : (
+        <>
+          <MonthCalendar
+            events={[...upcoming, ...past]}
+            base={base}
+            monthParam={monthParam}
+          />
+          <Agenda events={upcoming} />
+          {past.length > 0 && (
+            <section className="cm-replies-section" aria-labelledby="cm-past">
+              <h2 id="cm-past" className="cm-section-title">
+                Past events
+              </h2>
+              <div className="cm-list">
+                {past.map((event) => (
+                  <EventCard key={event.id} event={event} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* An event ------------------------------------------------------------------- */
+
+function Fact({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="cm-fact">
+      <dt>
+        <span aria-hidden="true">{icon}</span>
+        <span className="cm-sr">{label}</span>
+      </dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Answers({
+  event,
+  overview,
+}: {
+  event: CommunityEvent;
+  overview: CommunityOverview;
+}) {
+  const client = useQueryClient();
+  const answer = useMutation({
+    mutationFn: (choice: RsvpChoice) => rsvpEvent(event.id, choice),
+    onSuccess: (updated) => {
+      client.setQueryData(eventOptions(event.id).queryKey, updated);
+      void client.invalidateQueries({ queryKey: eventsOptions.queryKey });
+    },
+  });
+  const over = event.status === "ended" || event.status === "cancelled";
+  const full = event.capacity !== null && event.going >= event.capacity;
+  const left =
+    event.capacity === null ? null : Math.max(0, event.capacity - event.going);
+  const label = (choice: RsvpChoice) =>
+    choice !== "going"
+      ? rsvpLabels[choice]
+      : event.rsvp === "waitlist"
+        ? "On the waitlist"
+        : full && event.rsvp !== "going"
+          ? "Join the waitlist"
+          : rsvpLabels.going;
+  return (
+    <section className="cm-rsvp-section" aria-labelledby="cm-rsvp-title">
+      <h2 id="cm-rsvp-title" className="cm-strong">
+        {over ? "Who came" : "Are you going?"}
+      </h2>
+      <p className="cm-muted cm-small">
+        {counts(event)}
+        {left !== null &&
+          !over &&
+          (left === 0
+            ? " · full"
+            : ` · ${left} ${left === 1 ? "place" : "places"} left`)}
+      </p>
+      {over ? null : !overview.signedIn ? (
+        <SignInCard path={event.href} text="Sign in to answer." />
+      ) : overview.readOnly ? (
+        <p className="cm-note">This account can look but not answer.</p>
+      ) : (
+        <>
+          {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons */}
+          <div className="cm-rsvp" role="group" aria-label="Your answer">
+            {rsvpChoices.map((choice) => {
+              const pressed =
+                event.rsvp === choice ||
+                (choice === "going" && event.rsvp === "waitlist");
+              return (
+                <button
+                  key={choice}
+                  type="button"
+                  className="cm-rsvp-button"
+                  aria-pressed={pressed}
+                  disabled={!event.canRsvp || answer.isPending}
+                  onClick={() => !pressed && answer.mutate(choice)}
+                >
+                  {label(choice)}
+                </button>
+              );
+            })}
+          </div>
+          {event.rsvp === "waitlist" && event.position !== null && (
+            <p className="cm-note" role="status">
+              It's full, so you're{" "}
+              {event.position === 1 ? "next" : `number ${event.position}`} on
+              the waitlist. If a place opens, it's yours and the community tells
+              you.
+            </p>
+          )}
+          {answer.isError && (
+            <p role="alert" className="cm-problem">
+              {problemOf(answer.error)}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function AddToCalendar({ event }: { event: CommunityEvent }) {
+  const url = new URL(event.href, window.location.origin).toString();
+  const calendar: CalendarEvent = {
+    id: event.id,
+    title: event.title,
+    description: event.description,
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    location: event.address ?? url,
+    url,
+  };
+  const links = calendarLinks(calendar);
+  return (
+    <div className="cm-calendar-links">
+      <p className="cm-strong cm-small">Add to your calendar</p>
+      <div className="cm-calendar-row">
+        <a href={eventIcsHref(event.id)} className="cm-tool" download>
+          <CalendarDays size={16} aria-hidden="true" />
+          Calendar file (.ics)
+        </a>
+        <a
+          href={links.google}
+          className="cm-tool"
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          Google
+        </a>
+        <a
+          href={links.outlook}
+          className="cm-tool"
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          Outlook
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** Online: the meeting's link once it opens, the stream, or when it opens. */
+function Online({ event }: { event: CommunityEvent }) {
+  const online = event.online;
+  if (!online || event.status === "cancelled" || event.status === "ended")
+    return null;
+  const going = event.rsvp === "going";
+  return (
+    <div className="cm-join">
+      {online.join ? (
+        <a
+          href={online.join}
+          className="site-btn"
+          data-variant="dark"
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <Video size={16} aria-hidden="true" /> Join the meeting
+        </a>
+      ) : online.meeting ? (
+        <p className="cm-note">
+          {going
+            ? `The meeting's link shows here from ${startTime(online.opensAt)}, 15 minutes before it starts.`
+            : "Answer Going and the meeting's link shows here 15 minutes before it starts."}
+        </p>
+      ) : null}
+      {online.stream && (
+        <a
+          href={online.stream}
+          className="site-btn"
+          data-variant="outline-dark"
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <Radio size={16} aria-hidden="true" /> Watch the stream
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function EventPage({
+  base,
+  eventId,
+  overview,
+}: {
+  base: string;
+  eventId: string;
+  overview: CommunityOverview;
+}) {
+  const query = useQuery(eventOptions(eventId));
+  if (query.isPending)
+    return (
+      <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+        <span className="cm-sr">Loading the event</span>
+      </div>
+    );
+  if (query.isError) {
+    const status =
+      query.error instanceof ApiError ? query.error.status : undefined;
+    return (
+      <div className="cm-thread">
+        <Crumbs base={base} />
+        <div className="cm-empty">
+          <p>
+            {status === 404
+              ? "This event isn't here. It may have been removed."
+              : problemOf(query.error)}
+          </p>
+          {status === 401 && (
+            <SiteLink
+              href={signInHref(communityHref.event(base, eventId))}
+              className="site-btn"
+              data-variant="dark"
+            >
+              Sign in
+            </SiteLink>
+          )}
+          <SiteLink
+            href={communityHref.events(base)}
+            className="cm-link-button"
+          >
+            All events
+          </SiteLink>
+        </div>
+      </div>
+    );
+  }
+  const event = query.data;
+  const note = eventZoneNote(event.startsAt, event.timeZone);
+  return (
+    <div className="cm-thread">
+      <Crumbs base={base} title={event.title} />
+      <article className="cm-post cm-event">
+        {event.cover && (
+          <img
+            src={event.cover.src}
+            alt={event.cover.alt}
+            className="cm-card-image"
+          />
+        )}
+        <div className="cm-flags">
+          <StatusFlag event={event} />
+          <span className="cm-flag">{eventPlaceLabels[event.place]}</span>
+        </div>
+        <h1 className="cm-post-title">{event.title}</h1>
+        {event.status === "cancelled" && (
+          <p className="cm-removed">This event is cancelled.</p>
+        )}
+        <dl className="cm-facts">
+          <Fact icon={<CalendarDays size={16} />} label="When">
+            {eventRange(event.startsAt, event.endsAt)}
+            {note && (
+              <span className="cm-muted cm-small">
+                {" "}
+                ({note} where it's run)
+              </span>
+            )}
+          </Fact>
+          <Fact
+            icon={
+              event.place === "online" ? (
+                <Video size={16} />
+              ) : (
+                <MapPin size={16} />
+              )
+            }
+            label="Where"
+          >
+            {placeOf(event)}
+          </Fact>
+          {event.host && (
+            <Fact icon={<Avatar author={event.host} size={20} />} label="Host">
+              Hosted by {event.host.name}
+            </Fact>
+          )}
+          <Fact icon={<span>#</span>} label="Space">
+            <SiteLink href={communityHref.space(base, event.space.slug)}>
+              {event.space.emoji ? `${event.space.emoji} ` : ""}
+              {event.space.name}
+            </SiteLink>
+          </Fact>
+        </dl>
+        <Online event={event} />
+        {event.replay && (
+          <SiteLink href={event.replay.href} className="cm-link-card">
+            <span className="cm-strong">
+              <PlayCircle size={16} aria-hidden="true" /> Watch the replay
+            </span>
+            <span className="cm-small">{event.replay.title}</span>
+          </SiteLink>
+        )}
+        {event.description && (
+          <CommunityMarkdown body={event.description} names={{}} />
+        )}
+        <Answers event={event} overview={overview} />
+        {event.status !== "cancelled" && event.status !== "ended" && (
+          <AddToCalendar event={event} />
+        )}
+      </article>
+    </div>
+  );
+}

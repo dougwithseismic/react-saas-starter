@@ -116,6 +116,25 @@ const postImages = new Set([
  * The page itself is the same for everyone; what's in it is read by the
  * block with the visitor's own session.
  */
+/** Who's asking, and what they can read. */
+export async function requestScope(
+  c: Context<AppEnv>,
+  auth: Auth,
+  community: Pick<Community, "scopeFor">,
+) {
+  const session = await requestSession(c, auth);
+  return community.scopeFor(
+    session
+      ? {
+          id: session.user.id,
+          name: session.user.name,
+          email: session.user.email,
+          role: session.user.role ?? "user",
+        }
+      : null,
+  );
+}
+
 export function communityPages(community: Pick<Community, "pageAt">) {
   return (
     path: string,
@@ -186,20 +205,7 @@ export function communityRoutes(
     });
   }
 
-  /** Who's asking, and what they can read. */
-  async function scopeOf(c: Context<AppEnv>) {
-    const session = await requestSession(c, auth);
-    return community.scopeFor(
-      session
-        ? {
-            id: session.user.id,
-            name: session.user.name,
-            email: session.user.email,
-            role: session.user.role ?? "user",
-          }
-        : null,
-    );
-  }
+  const scopeOf = (c: Context<AppEnv>) => requestScope(c, auth, community);
   async function member(c: Context<AppEnv>) {
     const scope = await scopeOf(c);
     if (!scope.person)

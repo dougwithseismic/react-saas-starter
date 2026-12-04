@@ -1,7 +1,7 @@
 /*
  * The community for agents (PRD 102, part A2): what happened this week,
- * a post drafted for an admin to publish, and the moderation queue and its
- * actions for moderators. Agents never post as members: a draft waits in
+ * a post (or, part B, an event) drafted for an admin to publish, and the
+ * moderation queue and its actions for moderators. Agents never post as members: a draft waits in
  * Admin → Community until an admin publishes it as their own. Moderating
  * goes through the community's own rules. Moderators read their queue
  * here; acting on it is an admin's tool, as every write tool is, so a
@@ -9,9 +9,14 @@
  * write tool they're off until an admin turns them on in Admin → Agent
  * tools.
  */
-import { communityDraftInputSchema, communityHref } from "@repo/contracts";
+import {
+  communityDraftInputSchema,
+  communityEventDraftSchema,
+  communityHref,
+} from "@repo/contracts";
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
+import type { CommunityEventsService } from "../community/events.js";
 import { communityView, isSamplePost } from "../community/privacy.js";
 import {
   type Community,
@@ -81,7 +86,10 @@ async function asTool<T>(run: () => Promise<T>) {
 
 export function communityTools({
   community,
+  events,
 }: {
+  /** Events (part B): an agent's event waits as a draft. */
+  events?: Pick<CommunityEventsService, "create">;
   community?: Pick<
     Community,
     | "scopeFor"
@@ -159,6 +167,52 @@ export function communityTools({
           ...made,
           status: "draft",
           review: "/admin/community#drafts",
+        };
+      },
+    }),
+    defineTool({
+      name: "create_community_event",
+      title: "Draft a community event",
+      description:
+        "Drafts an event in a space (by its address, e.g. general) for an admin to check and publish from Admin → Community → Events. Nobody sees it until they do. Give a title, start and end (ISO 8601 with an offset), the IANA time zone it's in, and a place: online (a meeting link, shown to who's going 15 minutes before, or a stream's link) or in person (an address). Optional: a Markdown description, a capacity (going past it joins a waitlist) and a host's user id.",
+      audience: "admin",
+      input: communityEventDraftSchema,
+      annotations: drafts,
+      async handler(input, { session, auditAlso }) {
+        if (!events)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "Events aren't available here",
+            503,
+          );
+        const { space: slug, ...rest } = input;
+        const scope = await scopeOf(session.user);
+        const space = scope.bySlug.get(slug);
+        if (!space)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            `There's no space at ${slug}`,
+            404,
+          );
+        const made = await events.create(scope, session.user.id, {
+          ...rest,
+          spaceId: space.row.id,
+          published: false,
+        });
+        auditAlso({
+          action: "community.event_created",
+          targetType: "community_event",
+          targetId: made.id,
+          targetLabel: made.title,
+        });
+        return {
+          id: made.id,
+          title: made.title,
+          startsAt: made.startsAt,
+          endsAt: made.endsAt,
+          space: made.space.slug,
+          status: "draft",
+          review: "/admin/community#events",
         };
       },
     }),

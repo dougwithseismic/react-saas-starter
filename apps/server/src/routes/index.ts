@@ -64,6 +64,11 @@ import {
   type CommentsService,
   createComments,
 } from "../modules/comments/service.js";
+import { communityEventRoutes } from "../modules/community/event-routes.js";
+import {
+  type CommunityEventsService,
+  createCommunityEvents,
+} from "../modules/community/events.js";
 import {
   communityPages,
   communityRoutes,
@@ -442,6 +447,16 @@ export function apiRoutes(
           url: "/admin/comments",
         }),
     }),
+    // Events (PRD 102, part B), whose replays become course lessons.
+    communityEvents = createCommunityEvents(db, {
+      community,
+      courses,
+      pages,
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+      secret: env.BETTER_AUTH_SECRET,
+      timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
+    }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -533,6 +548,7 @@ export function apiRoutes(
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
     memberComments?: CommentsService;
+    communityEvents?: CommunityEventsService;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
@@ -902,6 +918,7 @@ export function apiRoutes(
         secret: env.BETTER_AUTH_SECRET,
       }),
     )
+    .route("/api", communityEventRoutes(auth, community, communityEvents))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {
@@ -1084,6 +1101,7 @@ export function apiRoutes(
             newsletter,
             community,
             memberComments,
+            communityEvents,
             appEvents,
             feeds,
             meta,

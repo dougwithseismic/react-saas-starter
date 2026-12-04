@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson.
 area: Product
 order: 45
 ---
@@ -9,8 +9,8 @@ order: 45
 
 The community is where members talk to each other and to the team, on the site's own domain,
 with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
-emails, the digest, reports, muting, slow mode, holds and bans. Events come in part B, levels and
-the member directory in part C, and the installable app in part D.
+emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events. Levels and
+the member directory come in part C, and the installable app in part D.
 
 Members get, at `/community`:
 
@@ -55,6 +55,51 @@ Members get, at `/community`:
 - **Report** on someone else's post or reply (part A2), with a reason (spam or a scam,
   harassment or hate, off topic, something else) and an optional note. A second report of the
   same post by the same member is taken as already done. Moderators don't get the button.
+- **Events** (part B) at `/community/events`, linked under All posts. See [Events](#events).
+
+### Events
+
+An event sits in a space and takes its rule: whoever can read the space sees the event, and a
+locked space's events are never sent. Members get:
+
+- **the calendar** at `/community/events`: a month grid on wide screens (`?month=2026-12` in the
+  address, with the months either side and This month), an agenda of what's coming up grouped by
+  day on phones, and Past events below. Times are in the member's own time zone. An event that
+  runs past midnight shows on each day it touches, its time on the first;
+- **an event's page** at `/community/events/<id>`: its cover, title, when (with the event's own
+  time when it reads differently, "(Fri 4 Dec, 19:00 GMT where it's run)"), where, the host, the
+  space and the description. A cancelled event stays, marked;
+- **an answer**: Going, Maybe or Can't go, with how many are going, maybe and waiting, and the
+  places left when there's a limit. Going past the limit is **Join the waitlist**; the member
+  sees their place in line, and the first in line gets a place that opens, and is told;
+- **the meeting's link** for an online event: **Join the meeting** shows to members going, the
+  host and the space's moderators from 15 minutes before it starts until it ends. Before then the
+  page says when it will appear. A stream's link (**Watch the stream**) shows to anyone who sees
+  the event. Neither is ever in a calendar file or an email;
+- **add to calendar**: an `.ics` file, Google Calendar and Outlook links;
+- **reminders** in the bell and by email, to members going or maybe: a day before (while more
+  than two hours are left) and an hour before. Members who answered (the waitlist too) hear about
+  a cancellation or a new time; a new time is reminded again. Notifications has **Events you
+  answered** to turn the emails off;
+- **Your calendar** in Notifications: a private address a calendar app subscribes to, holding
+  the events they answered going, maybe or the waitlist to (coming up, and the last 60 days).
+  **Make a new address** stops the old one;
+- **a replay**: once an event has ended and an admin made its recording a lesson, the page links
+  to **Watch the replay**.
+
+The read-only demo account sees real events with their title, description, place and host
+hidden, never a meeting's or stream's link, and can't answer or subscribe.
+
+**Admins**, in Admin → Community → **Events** (`#events`): New event (a title, a space, start
+and end in a time zone, which defaults to the site's, online with a meeting link or a stream, or
+in person with an address, a host, a limit on places, a description and a cover), Published or a
+draft, **Edit**, **Who answered** (going, then the waitlist, then maybe, with Copy who's going),
+**Cancel event** (it stays listed, and who answered is told), **Delete** (one still to come
+that people answered must be cancelled first, so they're told), and after it ends:
+the recording (a video from the media library or a link), notes and the chat's summary, then
+**Replay as a lesson**, which adds a published lesson at the end of a course's module with the
+video, the notes and the chat's summary. An agent's events (`create_community_event`) arrive as
+drafts here.
 
 Nobody signed out reads anything: the community asks them to sign in or create an account. The
 read-only demo account can read but can't post, reply, react or mark anything read. It reads
@@ -314,7 +359,58 @@ approvals and declines, mutes, bans, the settings and drafts published or discar
 **Agent tools** (part A2, `agent-tools/community-tools.ts`): `community_digest` (the last
 seven days, admins), `draft_community_post` (admins; a draft for an admin to publish, never a
 post), `community_moderation_queue` (moderators and admins) and `community_moderate` (admins
-only, since every agent write here is an admin's). See [Agent tools](agent-tools).
+only, since every agent write here is an admin's). Part B adds `create_community_event`
+(admins; an unpublished event in a space by its address). See [Agent tools](agent-tools).
+
+**Events** (part B, `events.ts` and `event-routes.ts`, migration `0115_community-events`).
+`community_events` holds each event: its space, start and end (an event runs 14 days at most),
+time zone, place (`online` or `in_person`), meeting and stream links, address, host, capacity,
+`published_at`, `cancelled_at`, and after it, the recording, notes, the chat's summary and
+`replay_lesson_id`. `community_event_rsvps` is one row per member and event, `going`, `maybe`,
+`not` or `waitlist`, and the waitlist's order is `updated_at`. `community_member_settings` gains
+`event_emails` and `calendar_token`.
+
+- **Who sees it.** `readable` asks the community's scope: the event's space must open for them,
+  it must be published (unless they're staff), and a ban closes every event. A locked one says
+  what its space's card says (`lockOf`); one they can't see at all is a 404.
+- **Answers.** `PUT /api/community/events/{id}/rsvp` with `{ choice }` locks the event's row
+  (`FOR UPDATE`), so two people can't take the last place. Going past the capacity is the
+  waitlist (and asking again keeps the place); leaving going, a larger capacity or none fills
+  places from the waitlist oldest first (`promote`), each told with a `promoted` notice. An
+  event that's ended or cancelled refuses answers (409). 60 answers per member per 10 minutes.
+- **The meeting's link** is in an event's answer only for who's going, the host and the space's
+  moderators (staff too), from `joinOpensAt` (15 minutes before) until the end. Lists never
+  carry it. Calendar files and emails are built without it (`calendarOf`).
+- **Notices.** `community_event_notices` rows (`day`, `hour`, `moved`, `cancelled`,
+  `promoted`) are unique on `(user_id, key)`: the reminder's key carries the start time, so a
+  moved event is reminded again and no server makes one twice. `remind()` runs in the mail
+  tick. The bell merges them with the community's notifications (kind `event`, the event's
+  title, a link to its page), and only while the member still reads the space. `mail.ts`'s
+  `eventNotices` emails them to members with `event_emails` on, through the newsletter's sending
+  and suppressions, claimed in `community_emails` like the rest. It shares `eachMailable` with the
+  instant emails: a batch is marked as the run's first, then nobody suppressed, read-only, banned
+  or out of the space gets one. A notice someone doesn't want (`event_emails` off, a draft) is
+  marked and skipped, not left to crowd the batch, and a reminder for an event that's started
+  or been cancelled isn't sent.
+- **Calendar files.** `GET /api/community/events/{id}/ics` is one event (`calendarFile` in the
+  contracts: escaped, folded at 75 octets, `STATUS:CANCELLED` when it is). `POST
+  /api/community/calendar` (`{ reset }`) returns the member's feed address,
+  `/api/community/calendar/<nonce>.<hmac>.ics`: the nonce is `calendar_token`, signed with
+  `BETTER_AUTH_SECRET` and compared in constant time (`signature.ts`, which the emails'
+  one-click links use too, each with its own purpose). The feed needs no session, reads as its
+  member's scope each time, and a reset nonce stops the old address. The read-only account can't
+  make one.
+- **Admin.** `/api/admin/community/events` (list, create), `PATCH`/`DELETE …/{id}`, `…/cancel`,
+  `…/attendees` and `…/replay`, all `requireAdmin` and audited (`community.event_created`,
+  `_updated`, `_cancelled`, `_deleted`, `_replayed`). A change is checked as the whole event
+  merged with it; a new start (by a minute or more, worked out under the row's lock) tells
+everyone who answered (`moved`). A delete is refused (409) while the event is published, still
+to come and answered: cancel it first. The replay locks the event's
+  row, adds the lesson with the courses service (`addLesson` with the page made by
+  `importedLessonContent`, published), and stores its id, so a second click can't make two.
+- **The demo account** reads events through `communityEventsView` (`privacy.ts`). Calendar files
+  and the feed hide a real event's words in the service itself (`calendarOf` with the member's
+  `privacyFor`), so no route can forget.
 
 ## Where it lives
 
@@ -332,8 +428,13 @@ only, since every agent write here is an admin's). See [Agent tools](agent-tools
   `/api/admin/community/...` for admins, the rate limits and the audited refusals.
 - `apps/server/src/modules/community/link-preview.ts`: link previews.
 - `apps/server/src/modules/community/mail.ts`: instant emails, digests, report alerts and the
-  one-click tokens; `analytics.ts`: Analytics → Community; ticked from `src/index.ts`.
-- `apps/server/src/modules/agent-tools/community-tools.ts`: the four agent tools.
+  one-click tokens (signed by `signature.ts`); `analytics.ts`: Analytics → Community; ticked from `src/index.ts`.
+- `apps/server/src/modules/agent-tools/community-tools.ts`: the agent tools.
+- Events (part B): `packages/contracts/src/community-events.ts` (limits, statuses, the input
+  schemas, calendar files and links, the replay's words); `packages/db/drizzle/0115_community-events.sql`;
+  `apps/server/src/modules/community/events.ts` (the service) and `event-routes.ts`; in the web
+  app `events.tsx` (the calendar and an event's page), `event-time.ts` (local days and months),
+  `admin/events.tsx` (Admin → Community → Events), and the calendar card in `settings.tsx`.
 - `packages/db/drizzle/0105_community-run.sql`: part A2's tables and columns.
 - `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
   site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
@@ -434,5 +535,21 @@ only, since every agent write here is an admin's). See [Agent tools](agent-tools
   mentions them and the bell shows it; a moderator hides a post; a body that can't be drawn and
   a made-up mention; a locked space; desktop and mobile, with no sideways scrolling at 390px.
   `members-home` checks the Community link at a moved address.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/community-events.test.ts` (part B):
+  event addresses, status and when the link shows, calendar files (escaping, folding, no meeting
+  link), Google and Outlook links, the input rules, recordings and the bell's event sentences.
+  `pnpm --filter @repo/web exec vitest run tests/community-events.test.ts`: months, weeks and
+  the days an event touches.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-events.test.ts` (part B): a locked space's events kept out, drafts
+  hidden, answers and the waitlist (two at once for the last place), the meeting's link only for
+  who's going and only from 15 minutes before, cancelling and moving with their notices,
+  reminders once each, the emails, calendar files and the feed (a reset address refused), the
+  replay lesson, the demo account and the agent tool. `tests/integration/demo-privacy.test.ts`
+  also sweeps an event a real member hosts and answers: its page, Admin's list, Who answered and
+  its calendar file, as the demo login.
+- `pnpm --filter @repo/web exec playwright test community-events`: finding an event on the
+  month grid and the agenda, answering going, the link at the doors' time, the waitlist,
+  Notifications' event emails and calendar address, and Admin → Community → Events.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
   moderator, then open `/community` as that member in another browser.

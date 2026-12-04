@@ -60,6 +60,7 @@ export * from "./captions.js";
 export * from "./changelog.js";
 export * from "./comments.js";
 export * from "./community.js";
+export * from "./community-events.js";
 export * from "./compare.js";
 export * from "./components.js";
 export * from "./consent.js";

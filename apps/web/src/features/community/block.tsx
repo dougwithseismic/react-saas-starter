@@ -2,7 +2,7 @@
  * The Community block (PRD 102, part A1), on the community's system page:
  * the home feed of recent posts across the spaces a member can read, with
  * the spaces beside it (a drawer on phones), a space's own feed, a thread,
- * and search (kept in the address as `q`). Which of these it shows comes
+ * search (kept in the address as `q`), and the events (part B). Which of these it shows comes
  * from the address under the community's base (Site settings → Community).
  *
  * Everything here is read with the member's session, so the server render
@@ -19,7 +19,15 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { Lock, Menu, Search, Settings, ShieldCheck, X } from "lucide-react";
+import {
+  CalendarDays,
+  Lock,
+  Menu,
+  Search,
+  Settings,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -33,9 +41,10 @@ import { sessionOptions } from "../auth/queries";
 import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
-import { signInHref, signUpHref } from "../site/paywall/actions";
 import { PostComposer } from "./composer";
+import { EventPage, EventsView } from "./events";
 import { Feed, SearchResults } from "./feed";
+import { SignInCard } from "./gate";
 import { ModerationView } from "./moderation";
 import { overviewOptions, problemOf, visitCommunity } from "./queries";
 import { CommunitySettingsView } from "./settings";
@@ -82,16 +91,21 @@ function SpaceLink({
   );
 }
 
+/** Where the member is: the home feed, the events, a space, or elsewhere. */
+type Here = "home" | "events" | { space: string } | null;
+const spaceOf = (here: Here) =>
+  here && typeof here === "object" ? here.space : null;
+
 function SpaceList({
   overview,
   base,
-  current,
+  here,
 }: {
   overview: CommunityOverview;
   base: string;
-  /** The space on screen, or null for the home feed. */
-  current: string | null;
+  here: Here;
 }) {
+  const current = spaceOf(here);
   const ungrouped = overview.spaces.filter((space) => !space.groupId);
   const groups = overview.groups
     .map((group) => ({
@@ -104,7 +118,7 @@ function SpaceList({
       <SiteLink
         href={communityHref.home(base)}
         className="cm-space"
-        aria-current={current === null ? "page" : undefined}
+        aria-current={here === "home" ? "page" : undefined}
       >
         <span className="cm-space-emoji" aria-hidden="true">
           ⌂
@@ -116,6 +130,16 @@ function SpaceList({
             <span className="cm-sr"> new</span>
           </span>
         )}
+      </SiteLink>
+      <SiteLink
+        href={communityHref.events(base)}
+        className="cm-space"
+        aria-current={here === "events" ? "page" : undefined}
+      >
+        <span className="cm-space-emoji" aria-hidden="true">
+          <CalendarDays size={15} />
+        </span>
+        <span className="cm-space-name">Events</span>
       </SiteLink>
       {ungrouped.length > 0 && (
         <ul>
@@ -157,11 +181,11 @@ function SpaceList({
 function SpaceDrawer({
   overview,
   base,
-  current,
+  here,
 }: {
   overview: CommunityOverview;
   base: string;
-  current: string | null;
+  here: Here;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -200,7 +224,7 @@ function SpaceDrawer({
               <X size={18} aria-hidden="true" />
             </button>
           </div>
-          <SpaceList overview={overview} base={base} current={current} />
+          <SpaceList overview={overview} base={base} here={here} />
         </div>
       </dialog>
     </>
@@ -246,30 +270,6 @@ function SearchBox({ base, q }: { base: string; q: string }) {
 }
 
 /* Views --------------------------------------------------------------------- */
-
-function SignInCard({ path, text }: { path: string; text: string }) {
-  return (
-    <div className="cm-gate">
-      <p>{text}</p>
-      <div className="cm-actions">
-        <SiteLink
-          href={signInHref(path)}
-          className="site-btn"
-          data-variant="dark"
-        >
-          Sign in
-        </SiteLink>
-        <SiteLink
-          href={signUpHref(path)}
-          className="site-btn"
-          data-variant="outline-dark"
-        >
-          Create an account
-        </SiteLink>
-      </div>
-    </div>
-  );
-}
 
 /** "New post": a button, then the composer in its place. */
 function NewPost({
@@ -481,14 +481,21 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
   const data = overview.data;
   const base = data.path;
   const at = communityAddress(base, pathname) ?? { view: "home" as const };
-  const current = at.view === "space" || at.view === "post" ? at.space : null;
+  const here: Here =
+    at.view === "space" || at.view === "post"
+      ? { space: at.space }
+      : at.view === "home"
+        ? "home"
+        : at.view === "events" || at.view === "event"
+          ? "events"
+          : null;
   return (
     <Frame
       heading={at.view === "home"}
-      aside={<SpaceList overview={data} base={base} current={current} />}
+      aside={<SpaceList overview={data} base={base} here={here} />}
       tools={
         <>
-          <SpaceDrawer overview={data} base={base} current={current} />
+          <SpaceDrawer overview={data} base={base} here={here} />
           {data.signedIn && <SearchBox base={base} q={q} />}
           {data.signedIn && (
             <span className="cm-tools-end">
@@ -548,6 +555,15 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
         <Home overview={data} base={base} q={q} />
       ) : at.view === "space" ? (
         <SpaceView overview={data} base={base} slug={at.space} />
+      ) : at.view === "events" ? (
+        <EventsView base={base} overview={data} />
+      ) : at.view === "event" ? (
+        <EventPage
+          key={at.event}
+          eventId={at.event}
+          base={base}
+          overview={data}
+        />
       ) : (
         <Thread
           key={at.post}
