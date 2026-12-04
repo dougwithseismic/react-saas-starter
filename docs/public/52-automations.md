@@ -2,7 +2,10 @@
 title: Automations
 summary: Get a weekly report of how the site did, a note whenever someone publishes and a weekly site audit of broken links, missing alt text and stale pages, by email, in Slack or at a webhook, and see what every run sent.
 section: Operate
-updated: 2026-12-03
+covers-features: automations
+covers-screens: /admin/automations
+covers-tools: get_site_audit
+sources: apps/server/src/modules/automations/**, packages/contracts/src/automations.ts, apps/web/src/features/admin/automations.tsx, apps/web/src/features/admin/site-audit.tsx
 ---
 
 Admin → Automations has ready-made recipes you switch on, point at the places you want them sent, and test. Each one is off until you turn it on. Only admins can change them; viewers can look.

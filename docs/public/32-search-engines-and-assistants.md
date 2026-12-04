@@ -2,7 +2,10 @@
 title: Search engines and assistants
 summary: How your pages reach search engines and assistants via server-rendered HTML, structured data, sitemap, robots, llms files, share cards and Search Console.
 section: Your site
-updated: 2026-11-30
+covers-features: seo
+covers-screens: /admin/site
+covers-settings: site
+sources: apps/server/src/modules/seo/files.ts, apps/server/src/modules/seo/og.ts, apps/server/src/modules/seo/renderer.ts, apps/server/src/modules/seo/settings.ts, packages/contracts/src/seo.ts, apps/web/src/features/admin/site-settings.tsx
 ---
 
 Every public page answers with finished HTML in the first response: its words, styles, title, description, canonical address, Open Graph and Twitter tags, and structured data. Crawlers that don't run JavaScript, such as GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot, read the same page a visitor sees. Around the pages, the server builds a sitemap, robots and llms files from published content only.

@@ -2,7 +2,9 @@
 title: Comments and presence
 summary: Pin comments to any block in the page editor, mention a teammate to email them, and see who else has the page open, with a calm warning when someone else is editing it.
 section: Your site
-updated: 2026-11-30
+covers-features: comments
+covers-api: Page comments
+sources: apps/server/src/modules/pages/comment*.ts, apps/server/src/modules/pages/presence.ts, packages/contracts/src/page-comments.ts, apps/web/src/features/editor/comments/**
 ---
 
 Leave feedback where it belongs: on the block itself. Comments sit on the page in the editor, next to the heading, image or button they're about, and visitors never see them. The editor also shows who else has the page open, so two people don't overwrite each other's work.

@@ -2,7 +2,10 @@
 title: The media library
 summary: Upload images, PDFs, videos and captions to Admin → Media once and use them anywhere. Images come in every size a screen needs, alt text is written once, and replacing a file updates every page that shows it.
 section: Your site
-updated: 2026-11-30
+covers-features: media
+covers-screens: /admin/media
+covers-tools: list_media, set_media_alt
+sources: apps/server/src/modules/media/**, packages/contracts/src/media.ts, packages/contracts/src/captions.ts, apps/web/src/features/media/**
 ---
 
 **Admin → Media** keeps your site's own files: images, PDFs, videos and their captions. Upload a file once and use it on any page, answer or form. Each image is made in several sizes, so phones and laptops each load the one they need, and replacing a file changes it everywhere it's used, at the same address.

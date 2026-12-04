@@ -2,7 +2,10 @@
 title: Reusable components
 summary: Make any layer a component, give it variants and props, and use it on any page. Edit it once and every copy follows when you publish it; detach a copy when one needs to differ.
 section: Your site
-updated: 2026-12-03
+covers-features: components
+covers-tools: list_components, get_component
+covers-api: Components
+sources: apps/server/src/modules/components/**, packages/contracts/src/components.ts, packages/contracts/src/component-instance.ts, apps/web/src/features/editor/components/**, apps/web/src/features/site/component-instance.tsx
 ---
 
 A component is a layer, or a group of layers, that you design once and use on as many pages as you like. Each copy on a page is an **instance**. Change the component and every instance follows; nothing changes for visitors until you publish it.

@@ -1,6 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Database } from "@repo/db";
-import type { Environment } from "../config/env.js";
+import { type Environment, environmentSchema } from "../config/env.js";
 import type { AppEnv } from "../lib/context.js";
 import { createLogger } from "../lib/logger.js";
 import { requestSession } from "../lib/request-session.js";
@@ -135,6 +135,9 @@ import {
   createDesignTasks,
   type DesignTasks,
 } from "../modules/design-tasks/service.js";
+import { docsAdminRoutes } from "../modules/docs/admin-routes.js";
+import { createDocsCoverage } from "../modules/docs/coverage.js";
+import type { PublicDocs } from "../modules/docs/service.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
@@ -165,6 +168,7 @@ import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary, type Glossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
 import { glossaryTranslationRoutes } from "../modules/glossary/translation-routes.js";
+import type { OpenApiLike } from "../modules/handbook/reference.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
@@ -333,6 +337,8 @@ export function apiRoutes(
       components,
     ),
     handbook,
+    publicDocs,
+    openApi,
     events = createEventStore(db),
     audit = createAudit(db),
     // Export your data (PRD 71). The server's sweeps its queue every minute.
@@ -502,6 +508,10 @@ export function apiRoutes(
     components?: Components;
     pages?: Pages;
     handbook?: Handbook;
+    // The public docs (PRD 40) and the API's OpenAPI document, for the
+    // docs' coverage (PRD 117): Admin → Docs and the docs_coverage tool.
+    publicDocs?: PublicDocs;
+    openApi?: () => Promise<OpenApiLike>;
     events?: EventStore;
     audit?: Audit;
     dataExports?: DataExports;
@@ -801,6 +811,79 @@ export function apiRoutes(
       language: saved.defaultLanguage,
     };
   };
+  // What the public docs cover and which have fallen behind (PRD 117),
+  // against the registries the code has: the agent tools' among them.
+  const docsCoverage =
+    publicDocs && openApi
+      ? createDocsCoverage({
+          docs: publicDocs,
+          openApi,
+          environment: environmentSchema,
+          tools: () => agentTools.registry.all,
+          manifest: () => design.manifest(),
+        })
+      : undefined;
+  const agentTools = createAgentTools(
+    db,
+    {
+      auth,
+      admin: createAdmin(db),
+      affiliates,
+      billing,
+      experiments,
+      opportunities,
+      pages,
+      translations,
+      pageEdits,
+      pageRules,
+      handbook,
+      answers,
+      glossary,
+      components,
+      media,
+      forms,
+      automations,
+      siteAddresses,
+      siteStatus,
+      origin: env.APP_ORIGIN,
+      overlays,
+      paywalls,
+      courses,
+      courseTranslations,
+      courseImports,
+      newsletter,
+      postTranslations,
+      community,
+      memberComments,
+      communityEvents,
+      appEvents,
+      feeds,
+      meta,
+      ads,
+      store,
+      storeOrders,
+      design,
+      mcpAnalytics,
+      designTasks,
+      annotations,
+      siteStyles,
+      status,
+      ship,
+      docsCoverage,
+    },
+    {
+      logger: createLogger(env),
+      mcpUrl: env.MCP_URL,
+      analytics: mcpAnalytics,
+      onWrite: (call) => {
+        // An agent's page or test write changes where components
+        // show (PRD 78): the list counts again.
+        components.forgetUsage();
+        return auditAgentToolWrites(audit)(call);
+      },
+      onProposal: (proposal) => alertProposal(alerts, proposal),
+    },
+  );
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -1137,76 +1220,16 @@ export function apiRoutes(
     .route("/api", formRoutes(auth, forms, { countryHeader }))
     .route("/api", formDestinationRoutes(auth, destinations))
     .route("/api", designRoutes(auth, design))
+    .route(
+      "/api",
+      docsCoverage
+        ? docsAdminRoutes(auth, docsCoverage)
+        : new OpenAPIHono<AppEnv>(),
+    )
     .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
     .route("/api", designTaskRoutes(auth, designTasks))
     .route("/api", annotationRoutes(auth, annotations))
     .route("/api", shipRoutes(auth, ship))
-    .route(
-      "/api",
-      agentToolRoutes(
-        auth,
-        createAgentTools(
-          db,
-          {
-            auth,
-            admin: createAdmin(db),
-            affiliates,
-            billing,
-            experiments,
-            opportunities,
-            pages,
-            translations,
-            pageEdits,
-            pageRules,
-            handbook,
-            answers,
-            glossary,
-            components,
-            media,
-            forms,
-            automations,
-            siteAddresses,
-            siteStatus,
-            origin: env.APP_ORIGIN,
-            overlays,
-            paywalls,
-            courses,
-            courseTranslations,
-            courseImports,
-            newsletter,
-            postTranslations,
-            community,
-            memberComments,
-            communityEvents,
-            appEvents,
-            feeds,
-            meta,
-            ads,
-            store,
-            storeOrders,
-            design,
-            mcpAnalytics,
-            designTasks,
-            annotations,
-            siteStyles,
-            status,
-            ship,
-          },
-          {
-            logger: createLogger(env),
-            mcpUrl: env.MCP_URL,
-            analytics: mcpAnalytics,
-            onWrite: (call) => {
-              // An agent's page or test write changes where components
-              // show (PRD 78): the list counts again.
-              components.forgetUsage();
-              return auditAgentToolWrites(audit)(call);
-            },
-            onProposal: (proposal) => alertProposal(alerts, proposal),
-          },
-        ),
-        env,
-      ),
-    )
+    .route("/api", agentToolRoutes(auth, agentTools, env))
     .route("/", healthRoutes(db));
 }

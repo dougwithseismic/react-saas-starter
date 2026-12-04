@@ -2,7 +2,9 @@
 title: Page history
 summary: Every time you publish a page it's kept as a version. Compare any version with your draft or the live page, see exactly what changed, and restore it to the draft.
 section: Your site
-updated: 2026-11-30
+covers-features: page-history
+covers-api: Compare
+sources: apps/server/src/modules/pages/version*.ts, packages/contracts/src/page-versions.ts, packages/contracts/src/tree-diff.ts, apps/web/src/features/admin/page-history*.tsx
 ---
 
 Each time you publish a page, the page as visitors saw it is kept as a version: its content, title, description and its search and sharing settings, with who published it and when. The header, footer and not-found page keep versions too. Nothing changes for visitors until you publish, so you can look back and bring an old version back without any risk.

@@ -1,27 +1,84 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
   demosPublishedSchema,
+  docDeclarations,
   docPageSchema,
+  docsChangesSchema,
   docsIndexSchema,
   docsSearchSchema,
   featureCatalogue,
+  featureIndex,
   homeHeroBadges,
+  isLive,
   siteTemplate,
 } from "@repo/contracts";
 import { checkDocVideos } from "../../src/modules/demo/clips.js";
+import { docFiles } from "../../src/modules/docs/git-history.js";
+import {
+  blobHash,
+  type DocsHistory,
+  docsHistory,
+  emptyHistory,
+} from "../../src/modules/docs/history.js";
 import {
   docsSource,
   publicDocsRoutes,
 } from "../../src/modules/docs/public-routes.js";
 import { createPublicDocs, parseDoc } from "../../src/modules/docs/service.js";
-import { findDocsFolder } from "../../src/modules/handbook/service.js";
+import {
+  findDocsFolder,
+  parseFrontmatter,
+} from "../../src/modules/handbook/service.js";
 
 const doc = (title: string, section: string, body: string, extra = "") =>
   `---\ntitle: ${title}\nsummary: About ${title.toLowerCase()}.\nsection: ${section}\n${extra}---\n\n${body}\n`;
+
+// The docs' history as `pnpm docs:history` writes it, for the folder below.
+const history: DocsHistory = {
+  ...emptyHistory,
+  base: { commit: "abc1234567", date: "2026-11-30T09:00:00.000Z" },
+  pages: {
+    "docs/public/01-intro.md": {
+      hash: "x",
+      date: "2026-11-20T10:00:00.000Z",
+      commit: "c2",
+    },
+    "docs/public/20-billing.md": {
+      hash: "y",
+      date: "2026-11-28T16:30:00.000Z",
+      commit: "c3",
+    },
+  },
+  changes: [
+    {
+      file: "docs/public/20-billing.md",
+      date: "2026-11-28T16:30:00.000Z",
+      commit: "c3",
+      line: "Explain refunds",
+      added: false,
+    },
+    // A doc that's gone since isn't listed.
+    {
+      file: "docs/public/09-gone.md",
+      date: "2026-11-25T12:00:00.000Z",
+      commit: "c4",
+      line: "Old page",
+      added: false,
+    },
+    {
+      file: "docs/public/01-intro.md",
+      date: "2026-11-20T10:00:00.000Z",
+      commit: "c2",
+      line: "Add the introduction",
+      added: true,
+    },
+  ],
+};
 
 async function folder() {
   const dir = await mkdtemp(join(tmpdir(), "public-docs-"));
@@ -31,7 +88,6 @@ async function folder() {
       "Introduction",
       "Get started",
       "# Introduction\n\nWhat it is.\n\n## Parts\n\nAccounts and billing.",
-      "updated: 2026-11-20\n",
     ),
   );
   await writeFile(
@@ -63,9 +119,10 @@ test("a doc reads its frontmatter and drops a leading title", () => {
       "Introduction",
       "Get started",
       "# Introduction\n\n## Parts\n\nText.",
-      "updated: 2026-11-20\n",
+      // A date in the frontmatter doesn't count: the date is git's.
+      "updated: 2020-01-01\n",
     ),
-    new Date("2026-01-01T00:00:00Z"),
+    new Date("2026-11-20T00:00:00Z"),
   );
   assert.ok(parsed);
   assert.equal(parsed.slug, "intro");
@@ -74,13 +131,56 @@ test("a doc reads its frontmatter and drops a leading title", () => {
   assert.equal(parsed.source, "docs/public/01-intro.md");
   assert.ok(parsed.markdown.startsWith("## Parts"));
   assert.deepEqual(parsed.headings, [{ depth: 2, text: "Parts", id: "parts" }]);
-  // No date in the frontmatter: the file's own.
-  assert.equal(
-    parseDoc("02-x.md", doc("X", "Y", "Body"), new Date("2026-01-01T00:00:00Z"))
-      ?.updatedAt,
-    "2026-01-01T00:00:00.000Z",
-  );
   assert.equal(parseDoc("05-search.md", doc("S", "Y", "B"), new Date()), null);
+  assert.equal(parseDoc("06-changes.md", doc("C", "Y", "B"), new Date()), null);
+});
+
+test("a doc's date is its last commit on main, from the history", async () => {
+  const dir = await folder();
+  const docs = createPublicDocs({ dir, history });
+  const index = docsIndexSchema.parse(await docs.index());
+  const dates = Object.fromEntries(
+    index.sections.flatMap((section) =>
+      section.docs.map((d) => [d.slug, d.updatedAt]),
+    ),
+  );
+  assert.equal(dates.intro, "2026-11-20T10:00:00.000Z");
+  assert.equal(dates.billing, "2026-11-28T16:30:00.000Z");
+  // Not in the history (a folder outside the repo): the file's own time.
+  assert.ok(dates["run-locally"]);
+  assert.notEqual(dates["run-locally"], dates.intro);
+  // The docs as a whole changed when the newest doc did.
+  assert.equal(index.updatedAt, Object.values(dates).sort().at(-1));
+  const page = docPageSchema.parse(await docs.page("billing"));
+  assert.equal(page.doc.updatedAt, "2026-11-28T16:30:00.000Z");
+});
+
+test("what changed lists each change to a doc that's still there, newest first", async () => {
+  const docs = createPublicDocs({ dir: await folder(), history });
+  const { changes, updatedAt } = docsChangesSchema.parse(await docs.changes());
+  assert.deepEqual(
+    changes.map((change) => [
+      change.slug,
+      change.title,
+      change.line,
+      change.added,
+    ]),
+    [
+      ["billing", "Billing", "Explain refunds", false],
+      ["intro", "Introduction", "Add the introduction", true],
+    ],
+  );
+  assert.equal(changes[0]?.section, "Billing");
+  assert.ok(updatedAt);
+  assert.deepEqual(
+    (
+      await createPublicDocs({
+        dir: await folder(),
+        history: emptyHistory,
+      }).changes()
+    ).changes,
+    [],
+  );
 });
 
 test("the index groups docs by section in file order", async () => {
@@ -144,17 +244,37 @@ test("the routes serve the docs without a sign-in", async () => {
   assert.equal(page.status, 200);
   assert.equal(docPageSchema.parse(await page.json()).doc.title, "Billing");
   assert.equal((await app.request("/docs/missing")).status, 404);
+  const changes = await app.request("/docs/changes");
+  assert.equal(changes.status, 200);
+  assert.match(changes.headers.get("cache-control") ?? "", /public/);
+  docsChangesSchema.parse(await changes.json());
 });
 
-test("the sitemap and llms files list the index and every doc", async () => {
+test("the sitemap and llms files list the index, what changed and every doc", async () => {
   const entries = await docsSource(
-    createPublicDocs({ dir: await folder() }),
+    createPublicDocs({ dir: await folder(), history }),
   ).entries();
   assert.deepEqual(
     entries.map((entry) => entry.path),
+    [
+      "/docs",
+      "/docs/changes",
+      "/docs/intro",
+      "/docs/run-locally",
+      "/docs/billing",
+    ],
+  );
+  assert.match(entries[1]?.text ?? "", /Billing: Explain refunds/);
+  assert.match(entries[4]?.text ?? "", /Stripe webhook secret/);
+  // No history yet: no page of changes to list.
+  assert.deepEqual(
+    (
+      await docsSource(
+        createPublicDocs({ dir: await folder(), history: emptyHistory }),
+      ).entries()
+    ).map((entry) => entry.path),
     ["/docs", "/docs/intro", "/docs/run-locally", "/docs/billing"],
   );
-  assert.match(entries[3]?.text ?? "", /Stripe webhook secret/);
   assert.deepEqual(
     await docsSource(createPublicDocs({ dir: null })).entries(),
     [],
@@ -317,4 +437,44 @@ test("the home hero's badges link to pages that exist", async () => {
       `${badge.label} links to ${badge.href}, which exists`,
     );
   }
+});
+
+test("the committed docs history matches the repo's docs (run pnpm docs:history)", () => {
+  const dir = findDocsFolder("public");
+  assert.ok(dir, "docs/public is in the repo");
+  const root = join(dir, "..", "..");
+  const files = docFiles(root).map(({ file }) => file);
+  assert.ok(files.length > 0);
+  const behind = files.filter(
+    (file) =>
+      docsHistory.pages[file]?.hash !==
+      blobHash(readFileSync(join(root, file))),
+  );
+  assert.deepEqual(
+    behind,
+    [],
+    "These docs changed since the history was read: run pnpm docs:history and commit history.json",
+  );
+  // And it lists no doc that's gone.
+  assert.deepEqual(
+    Object.keys(docsHistory.pages).filter((file) => !files.includes(file)),
+    [],
+  );
+});
+
+test("each live feature's docs page declares it", async () => {
+  const dir = findDocsFolder("public");
+  assert.ok(dir, "docs/public is in the repo");
+  const declared = new Map<string, string[]>();
+  for (const file of await readdir(dir)) {
+    if (!file.endsWith(".md")) continue;
+    const slug = file.replace(/^\d+-/, "").replace(/\.md$/, "");
+    const { data } = parseFrontmatter(await readFile(join(dir, file), "utf8"));
+    declared.set(slug, docDeclarations(data).covers.features);
+  }
+  for (const feature of featureIndex.filter(isLive))
+    assert.ok(
+      declared.get(feature.docs)?.includes(feature.key),
+      `docs/public's ${feature.docs} declares covers-features: ${feature.key}`,
+    );
 });

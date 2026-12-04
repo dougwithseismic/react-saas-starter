@@ -2,7 +2,12 @@
 title: The newsletter
 summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust.
 section: Growth
-updated: 2026-12-04
+covers-features: newsletter
+covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/$postId
+covers-settings: newsletter
+covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health
+covers-api: Newsletter
+sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, apps/web/src/features/newsletter/**
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.

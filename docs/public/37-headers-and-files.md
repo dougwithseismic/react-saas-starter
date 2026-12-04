@@ -2,7 +2,9 @@
 title: Response headers and files
 summary: Add headers to your pages, such as a security policy or a search instruction for a section, and put files like ads.txt and security.txt at the addresses services look for them.
 section: Your site
-updated: 2026-11-30
+covers-features: headers-and-files
+covers-screens: /admin/site/headers, /admin/site/files
+sources: apps/server/src/modules/seo/site-files*.ts, packages/contracts/src/site-files.ts, apps/web/src/features/admin/site-headers.tsx, apps/web/src/features/admin/site-files.tsx
 ---
 
 Admin → Site settings has two cards for the parts of a site visitors never see but other services read: **Response headers**, sent with every page, and **Files**, kept at fixed addresses.

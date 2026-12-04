@@ -2,7 +2,7 @@
 title: Take new features from the starter
 summary: Your copy is yours, and nothing changes it behind your back. When the starter ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.
 section: Get started
-updated: 2026-12-03
+sources: package.json, packages/db/package.json, apps/server/src/app/**
 ---
 
 A copy made from the template has no tie to the starter. Nobody can push an update into it,

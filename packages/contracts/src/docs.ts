@@ -16,8 +16,14 @@ export const docPath = (slug: string) => `${docsPath}/${slug}`;
 /** The interactive API reference (Scalar), under the docs. */
 export const apiReferencePath = "/docs/api";
 
+/** What changed in the docs, newest first (PRD 117), and its RSS feed. */
+export const docsChangesPath = "/docs/changes";
+export const docsChangesFeedPath = "/docs/changes/rss.xml";
+/** The changes the feed and the llms files list, newest first. */
+export const docsChangesListed = 50;
+
 /** Slugs a doc can't take: they're addresses of their own under /docs. */
-export const reservedDocSlugs = ["api", "search"] as const;
+export const reservedDocSlugs = ["api", "search", "changes"] as const;
 
 export const docsCopy = {
   kicker: "Docs",
@@ -31,7 +37,10 @@ export const docSummarySchema = z.object({
   summary: z.string(),
   section: z.string(),
   order: z.number(),
-  /** ISO date of the last change. */
+  /**
+   * ISO date of the last change: the last commit on main that changed the
+   * file (PRD 117), from the committed docs history.
+   */
   updatedAt: z.string(),
 });
 export type DocSummary = z.infer<typeof docSummarySchema>;
@@ -44,8 +53,35 @@ export type DocSection = z.infer<typeof docSectionSchema>;
 
 export const docsIndexSchema = z.object({
   sections: z.array(docSectionSchema),
+  /** When the docs as a whole last changed: the newest doc's date. */
+  updatedAt: z.string().nullable(),
 });
 export type DocsIndex = z.infer<typeof docsIndexSchema>;
+
+/** One change to a doc on main (PRD 117): a commit that changed its file. */
+export const docChangeSchema = z.object({
+  slug: handbookSlugSchema,
+  title: z.string(),
+  section: z.string(),
+  /** ISO date of the commit. */
+  date: z.string(),
+  /** What changed, in a line. */
+  line: z.string(),
+  /** The commit that added the page, rather than changed it. */
+  added: z.boolean(),
+});
+export type DocChange = z.infer<typeof docChangeSchema>;
+
+export const docsChangesSchema = z.object({
+  updatedAt: z.string().nullable(),
+  changes: z.array(docChangeSchema),
+});
+export type DocsChanges = z.infer<typeof docsChangesSchema>;
+
+export const docsChangesCopy = {
+  title: "What changed in the docs",
+  lead: "Every change to these docs, newest first: the page, the day and what changed.",
+} as const;
 
 export const docSchema = docSummarySchema.extend({
   markdown: z.string(),

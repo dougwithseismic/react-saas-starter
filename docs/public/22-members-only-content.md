@@ -2,7 +2,12 @@
 title: Members-only content
 summary: Lock a page, a folder, a section, an answer or a component in your code to signed-in visitors, to the plans you choose, to anyone who gives their email or to people who bought something, sell a page on its own, design the paywall everyone else sees, let visitors in with free reads or early access, and see what's locked and what it earns.
 section: Billing
-updated: 2026-12-03
+covers-features: paywalls
+covers-screens: /admin/paywalls
+covers-settings: meter
+covers-tools: list_paywalls, list_locked_pages, set_page_access, get_paywall_overview, set_answer_access, set_free_reads
+covers-api: Paywalls
+sources: apps/server/src/modules/paywalls/**, packages/contracts/src/paywalls.ts, apps/web/src/features/paywalls/**, apps/web/src/features/site/paywall/**, apps/web/src/features/editor/locked-block.tsx, apps/web/src/features/editor/paywall-panel.tsx
 ---
 
 Members-only content puts parts of your site behind your plans. A **lock** says who gets in, and you can put one on a page, on a folder of pages, on a section of a page, on an answer, or on a component in a coded page. A **paywall** is what everyone else sees in its place. You design it like an overlay, with your plans, their prices and a sign-in link.

@@ -2,7 +2,10 @@
 title: Courses
 summary: Build courses of modules and lessons, where every lesson is a page you write in the editor, choose who can take each one, offer free preview lessons, and let learners pick up where they left off.
 section: Billing
-updated: 2026-12-03
+covers-features: courses
+covers-screens: /admin/courses, /admin/courses/$courseId
+covers-api: Courses
+sources: apps/server/src/modules/courses/**, packages/contracts/src/courses.ts, apps/web/src/features/courses/**
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.

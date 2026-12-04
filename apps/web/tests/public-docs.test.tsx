@@ -57,7 +57,8 @@ function api(path: string) {
       footer: part("site-footer"),
       experiments: [],
     });
-  if (url.pathname === "/api/docs") return Response.json({ sections });
+  if (url.pathname === "/api/docs")
+    return Response.json({ sections, updatedAt: "2026-11-28T16:30:00.000Z" });
   if (url.pathname === "/api/docs/search")
     return Response.json({
       results: [
@@ -68,6 +69,28 @@ function api(path: string) {
           heading: { depth: 2, text: "Test mode", id: "test-mode" },
           excerpt: "Use a test card.",
           matches: 1,
+        },
+      ],
+    });
+  if (url.pathname === "/api/docs/changes")
+    return Response.json({
+      updatedAt: "2026-11-28T16:30:00.000Z",
+      changes: [
+        {
+          slug: "billing",
+          title: "Plans and billing",
+          section: "Billing",
+          date: "2026-11-28T16:30:00.000Z",
+          line: "Plans include usage",
+          added: false,
+        },
+        {
+          slug: "introduction",
+          title: "What's in the starter",
+          section: "Get started",
+          date: "2026-11-01T09:00:00.000Z",
+          line: "New page",
+          added: true,
         },
       ],
     });
@@ -86,6 +109,10 @@ describe("public docs server render", () => {
     expect(result.html).toContain('id="section-get-started"');
     expect(result.html).toContain('href="/docs/billing"');
     expect(result.html).toContain('href="/docs/api"');
+    // When the docs last changed, and where to follow what changed (PRD 117).
+    expect(result.html).toContain('dateTime="2026-11-28T16:30:00.000Z"');
+    expect(result.html).toContain('href="/docs/changes"');
+    expect(result.html).toContain('href="/docs/changes/rss.xml"');
   });
 
   it("shows a shared search's results with the matching line", async () => {
@@ -107,6 +134,17 @@ describe("public docs server render", () => {
     expect(result.html).toContain("What&#x27;s in the starter");
     expect(JSON.stringify(result.head)).toContain("TechArticle");
     expect(result.html).not.toContain("<script>alert(1)</script>");
+  });
+
+  it("lists what changed in the docs by day, with the feed", async () => {
+    const result = await serve("/docs/changes");
+    expect(result.status).toBe(200);
+    expect(result.html).toMatch(/<h1[^>]*>What changed in the docs<\/h1>/);
+    expect(result.html).toContain("Plans include usage");
+    expect(result.html).toContain('href="/docs/billing"');
+    expect(result.html).toContain("New page");
+    expect(result.html).toContain('href="/docs/changes/rss.xml"');
+    expect(JSON.stringify(result.head)).toContain("application/rss+xml");
   });
 
   it("answers 404 for a doc that isn't there", async () => {

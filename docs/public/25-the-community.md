@@ -2,7 +2,12 @@
 title: The community
 summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
-updated: 2026-12-04
+covers-features: community
+covers-screens: /admin/community
+covers-settings: community, community-email
+covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate
+covers-api: Community
+sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, apps/web/src/features/community/**
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.

@@ -2,7 +2,10 @@
 title: A/B and bandit tests
 summary: How to run split and multi-armed bandit tests on site pages, choose a goal, read the results, apply the winner and keep showing it to the audiences it won, with no deploy or third-party script.
 section: Growth
-updated: 2026-12-02
+covers-features: ab-tests, personalisation
+covers-screens: /admin/experiments, /admin/experiments/new, /admin/experiments/$experimentId, /admin/experiments/$experimentId/compare, /admin/site/countries
+covers-api: Experiments
+sources: apps/server/src/modules/experiments/**, apps/server/src/modules/personalisation/**, packages/contracts/src/experiment*.ts, apps/web/src/features/experiments/**, apps/web/src/features/admin/experiment*.tsx, apps/web/src/features/admin/site-country.tsx
 ---
 
 You can test what converts on the marketing site without a deploy or a third-party script. Pick a published page and a goal, build each variant in the page editor, and start the test. Each visitor sees one variant, always the same one. When the evidence is strong, the results page suggests a winner, and applying it writes the winner into the page's draft, ready to publish.

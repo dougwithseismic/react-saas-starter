@@ -4,8 +4,12 @@
  * renders the page whole.
  */
 import {
+  absoluteUrl,
   docPath,
   docStructuredData,
+  docsChangesCopy,
+  docsChangesFeedPath,
+  docsChangesPath,
   docsCopy,
   docsPath,
   headFor,
@@ -17,11 +21,30 @@ import { routeHead } from "../../lib/head";
 import { queryClient } from "../../lib/query-client";
 import { siteOrigin } from "../../lib/ssr";
 import { loadAnswers } from "../answers/queries";
-import { docOptions, docsIndexOptions, docsSearchOptions } from "./queries";
+import {
+  docOptions,
+  docsChangesOptions,
+  docsIndexOptions,
+  docsSearchOptions,
+} from "./queries";
 import type { DocsSearch } from "./search";
 
-const head = (input: Parameters<typeof headFor>[0]) =>
-  routeHead(headFor(input));
+// The docs' pages point feed readers at what changed in them (PRD 117).
+const head = (input: Parameters<typeof headFor>[0]) => {
+  const tags = headFor(input);
+  return routeHead({
+    ...tags,
+    links: [
+      ...tags.links,
+      {
+        rel: "alternate",
+        type: "application/rss+xml",
+        title: docsChangesCopy.title,
+        href: absoluteUrl(input.origin, docsChangesFeedPath),
+      },
+    ],
+  });
+};
 
 // A search of fewer than two characters isn't sent; the index shows instead.
 export const searchable = (q?: string) =>
@@ -44,6 +67,21 @@ export function docsHead(data?: Awaited<ReturnType<typeof loadDocs>>) {
     description: docsCopy.lead,
     // A search's results are a view of the docs, not a page of their own.
     noindex: Boolean(data.q),
+  });
+}
+
+/** What changed in the docs, newest first (PRD 117). */
+export const loadDocsChanges = () =>
+  loadAnswers(queryClient.ensureQueryData(docsChangesOptions()));
+export function docsChangesHead(
+  data?: Awaited<ReturnType<typeof loadDocsChanges>>,
+) {
+  if (!data) return {};
+  return head({
+    origin: siteOrigin(),
+    path: docsChangesPath,
+    title: docsChangesCopy.title,
+    description: docsChangesCopy.lead,
   });
 }
 

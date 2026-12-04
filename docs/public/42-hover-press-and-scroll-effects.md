@@ -2,7 +2,8 @@
 title: Hover, press and scroll effects
 summary: Give any layer a hover and a pressed look with a smooth transition, and make layers move, scale, turn, fade or drift in parallax as visitors scroll.
 section: Your site
-updated: 2026-11-30
+covers-features: effects
+sources: apps/web/src/features/editor/effects-panel.tsx, apps/web/src/features/editor/style-state.tsx, apps/web/src/features/site/kit/motion.tsx, packages/contracts/src/layout.ts
 ---
 
 Select a layer in the page editor (a section, stack, grid, text, button, image, icon, or a tab, question or slide) and the **Style** panel on the right gives you two kinds of effect: how it looks when a visitor points at it or presses it, and what it does as the page scrolls. Both work without any code on the page, so they never slow it down.

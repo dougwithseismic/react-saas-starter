@@ -2,7 +2,9 @@
 title: Run it locally
 summary: The commands that take you from an empty folder to the app, the API and an admin account running on your machine.
 section: Get started
-updated: 2026-12-03
+covers-api: Health
+covers-env: BETTER_AUTH_SECRET, DATABASE_URL
+sources: compose.yaml, apps/server/.env.example, apps/web/.env.example, package.json, apps/server/src/config/env.ts
 ---
 
 You can have the starter running on your machine in about fifteen minutes. You need Node.js 24, pnpm and Docker, then six commands: copy, install, configure, start the database, migrate and run.

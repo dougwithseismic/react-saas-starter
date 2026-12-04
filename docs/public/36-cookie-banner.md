@@ -2,7 +2,9 @@
 title: Cookie banner
 summary: Tell visitors you use cookies, or ask before tracking them, only where the law expects it if you like. With Ask first, analytics, A/B tests and your custom code wait for a yes.
 section: Your site
-updated: 2026-12-02
+covers-features: cookie-banner
+covers-screens: /admin/site/cookies
+sources: apps/server/src/modules/consent/**, packages/contracts/src/consent.ts, apps/web/src/features/site/consent/**, apps/web/src/features/admin/site-consent.tsx
 ---
 
 Admin → Site settings → **Cookie banner** chooses what visitors are told about cookies. The banner sits in the corner of every page of your site, in the site's own type and buttons, and never covers what they came to read.

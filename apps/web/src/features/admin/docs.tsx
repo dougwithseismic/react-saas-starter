@@ -30,6 +30,7 @@ import {
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Loading, QueryError } from "../../components/query-state";
+import { DocsTabs } from "./docs-tabs";
 import { ListToolbar } from "./list";
 import {
   handbookOptions,
@@ -539,6 +540,7 @@ export default function AdminDocsPage() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
         title="Docs"
+        titleOnPhones={false}
         total={list.data ? pages.length : undefined}
         search={q}
         searchLabel="Search the handbook"
@@ -550,13 +552,17 @@ export default function AdminDocsPage() {
           })
         }
       >
+        <DocsTabs current="handbook" />
         <Button
           variant="secondary"
           onClick={() => copy("all", allMarkdown())}
           title="Every page as one Markdown document, for a coding agent's context"
         >
           {copied === "all" ? <Check /> : <Bot />}
-          {copied === "all" ? "Copied" : "Copy all for an agent"}
+          {/* Icon only on phones, where the tabs need the room. */}
+          <span className="max-sm:sr-only">
+            {copied === "all" ? "Copied" : "Copy all for an agent"}
+          </span>
         </Button>
       </ListToolbar>
       {list.isError ? (

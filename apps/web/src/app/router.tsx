@@ -29,6 +29,9 @@ const AffiliatePage = lazy(() => import("../features/affiliates/page"));
 const AffiliateAdminPage = lazy(() => import("../features/admin/affiliates"));
 const AdminOverviewPage = lazy(() => import("../features/admin/overview"));
 const AdminDocsPage = lazy(() => import("../features/admin/docs"));
+const AdminDocsCoveragePage = lazy(
+  () => import("../features/admin/docs-coverage"),
+);
 const AdminUsersPage = lazy(() => import("../features/admin/users"));
 const AdminOrganisationsPage = lazy(
   () => import("../features/admin/organisations"),
@@ -217,6 +220,10 @@ const DocPage = closedOr(
   lazyRouteComponent(() => import("../features/docs/doc-page")),
   SiteView,
 );
+const DocsChangesPage = closedOr(
+  lazyRouteComponent(() => import("../features/docs/changes-page")),
+  SiteView,
+);
 const DocsNotFound = lazyRouteComponent(
   () => import("../features/docs/not-found"),
   "DocsNotFound",
@@ -280,6 +287,7 @@ import {
   automationsSearch,
   compareSearch,
   developersSearch,
+  docsCoverageSearch,
   docsSearch,
   experimentListSearch,
   experimentSearch,
@@ -353,7 +361,14 @@ import {
   workshopSearch,
 } from "../features/design/search";
 import { reviewBoardSearch } from "../features/design/ship/search";
-import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
+import {
+  docHead,
+  docsChangesHead,
+  docsHead,
+  loadDoc,
+  loadDocs,
+  loadDocsChanges,
+} from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
@@ -909,6 +924,15 @@ const docsIndex = createRoute({
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? docsHead(loaderData),
 });
+// What changed in the docs (PRD 117).
+const docsChanges = createRoute({
+  ...docsCommon,
+  path: "/docs/changes",
+  component: DocsChangesPage,
+  loader: ({ context }) => (context.siteClosed ? undefined : loadDocsChanges()),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? docsChangesHead(loaderData),
+});
 const docRoute = createRoute({
   ...docsCommon,
   path: "/docs/$slug",
@@ -1267,6 +1291,13 @@ const adminDocs = createRoute({
   path: "docs",
   component: AdminDocsPage,
   validateSearch: (search) => docsSearch.parse(search),
+});
+// The public docs' coverage (PRD 117); the handbook has no page by its name.
+const adminDocsCoverage = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "docs/coverage",
+  component: AdminDocsCoveragePage,
+  validateSearch: (search) => docsCoverageSearch.parse(search),
 });
 const adminDocsPage = createRoute({
   getParentRoute: () => adminRoute,
@@ -1892,6 +1923,7 @@ const routeTree = root.addChildren([
   translatedGlossaryIndex,
   translatedGlossaryTerm,
   docsIndex,
+  docsChanges,
   docRoute,
   translatedDoc,
   emailConfirm,
@@ -1936,6 +1968,7 @@ const routeTree = root.addChildren([
     adminExperiment,
     affiliateAdmin,
     adminDocs,
+    adminDocsCoverage,
     adminDocsPage,
     adminAgents,
     adminAgentAnalytics,

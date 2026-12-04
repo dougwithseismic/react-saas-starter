@@ -15,6 +15,10 @@ import {
   commissionStatusSchema,
   componentInstanceBlock,
   contentLimits,
+  docPath,
+  docsCoverageKindInfo,
+  docsCoverageToolInputSchema,
+  docsCoversField,
   type ExperimentAction,
   experimentTemplateIdSchema,
   experimentTemplates,
@@ -94,6 +98,7 @@ import type { Courses } from "../courses/service.js";
 import type { CourseTranslations } from "../courses/translations.js";
 import type { Design } from "../design/service.js";
 import type { DesignTasks } from "../design-tasks/service.js";
+import type { DocsCoverageService } from "../docs/coverage.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -240,6 +245,9 @@ export type AgentToolServices = {
   status?: StatusService;
   // Ship (PRD 112, part B): review boards, for pull requests and briefs.
   ship?: Ship;
+  // The public docs' coverage (PRD 117): what no doc covers, and the docs
+  // whose sources changed after them, so agents can pick docs work.
+  docsCoverage?: Pick<DocsCoverageService, "report">;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1764,6 +1772,49 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       demo: "content",
       async handler(input) {
         return { results: await handbook().search(input.q) };
+      },
+    }),
+    // The public docs' coverage (PRD 117).
+    defineTool({
+      name: "docs_coverage",
+      title: "Docs coverage",
+      description:
+        "Lists what the public docs (docs/public in the repo) don't cover yet, by kind: features, app and admin screens, settings, agent tools, API areas and server environment variables, each as covered of total with the uncovered items' keys. Also lists the stale docs: those whose source files changed on main after the doc itself, with each change's date, commit line and files. Pick docs work from it: the largest gap or the stalest doc. A doc declares what it covers with `covers-<kind>` lines in its frontmatter.",
+      audience: "admin",
+      input: docsCoverageToolInputSchema,
+      annotations: readOnly,
+      demo: "content",
+      async handler(input) {
+        if (!services.docsCoverage)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "The docs aren't loaded on this server",
+            503,
+          );
+        const report = await services.docsCoverage.report();
+        const limit = input.limit ?? 50;
+        return {
+          pages: report.pages,
+          updatedAt: report.updatedAt,
+          staleAsOf: report.staleAsOf,
+          kinds: report.kinds
+            .filter((each) => !input.kind || each.kind === input.kind)
+            .map((each) => ({
+              kind: each.kind,
+              label: docsCoverageKindInfo[each.kind].label,
+              frontmatter: docsCoversField(each.kind),
+              covered: each.covered,
+              total: each.total,
+              uncovered: each.uncovered.slice(0, limit),
+              more: Math.max(0, each.uncovered.length - limit),
+            })),
+          stale: report.stale.map((page) => ({
+            ...page,
+            path: docPath(page.slug),
+          })),
+          problems: report.problems,
+          undeclared: report.undeclared,
+        };
       },
     }),
     // Overlays (PRD 88, part C).

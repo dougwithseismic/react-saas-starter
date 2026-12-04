@@ -1,8 +1,11 @@
 /*
  * Public product docs (PRD 40): Markdown files in `docs/public/NN-slug.md`
- * with `title`, `summary`, `section` and an optional `updated` date in their
- * frontmatter. They ship with the code and read like the handbook's pages,
- * but anyone may read them at /docs. A translation (PRD 60) is the same
+ * with `title`, `summary` and `section` in their frontmatter. Each doc's
+ * date is its last commit on main, from the committed docs history (PRD
+ * 117, history.ts). Its `covers-<kind>` and `sources` lines declare what it
+ * documents, for the coverage report (coverage.ts), and never leave the
+ * server. They ship with the code and read like the handbook's pages, but
+ * anyone may read them at /docs. A translation (PRD 60) is the same
  * file name in a folder named for one of the site's languages
  * (`docs/public/fr/NN-slug.md`), served at /fr/docs/<slug> while that
  * language is on and the original exists.
@@ -18,10 +21,13 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type Doc,
+  type DocChange,
+  type DocDeclarations,
   type DocSearchResult,
   type DocSection,
   type DocSummary,
   defaultSiteLanguages,
+  docDeclarations,
   docPath,
   docVideosIn,
   formatDocVideo,
@@ -43,8 +49,13 @@ import {
   parseFrontmatter,
   rankMatches,
 } from "../handbook/service.js";
+import { type DocsHistory, docsHistory } from "./history.js";
 
-const fileName = /^(\d+)-([a-z0-9-]+)\.md$/;
+/** A doc's file name: its place in the order, then its slug. */
+export const docFileName = /^(\d+)-([a-z0-9-]+)\.md$/;
+/** Whether a folder in the docs holds a site language's copies (PRD 60). */
+export const isLanguageFolder = (name: string) =>
+  siteLanguage(name)?.code === name;
 const reserved = new Set<string>(reservedDocSlugs);
 
 export function parseDoc(
@@ -54,13 +65,12 @@ export function parseDoc(
   /** The language folder a translation is in (PRD 60), like "fr/". */
   folder = "",
 ): Doc | null {
-  const name = fileName.exec(file);
+  const name = docFileName.exec(file);
   if (!name?.[1] || !name[2] || reserved.has(name[2])) return null;
   const slug = handbookSlugSchema.safeParse(name[2]);
   if (!slug.success) return null;
   const { data, body } = parseFrontmatter(source);
   const order = Number(data.order ?? name[1]);
-  const updated = new Date(data.updated ?? "");
   // The title shows from the frontmatter, so a leading H1 would repeat it.
   const markdown = body.trim().replace(/^#\s+[^\n]*\n+/, "");
   return {
@@ -69,10 +79,7 @@ export function parseDoc(
     summary: data.summary ?? "",
     section: data.section || "Docs",
     order: Number.isFinite(order) ? order : Number(name[1]),
-    updatedAt: (Number.isNaN(updated.getTime())
-      ? modified
-      : updated
-    ).toISOString(),
+    updatedAt: modified.toISOString(),
     source: `docs/public/${folder}${file}`,
     markdown,
     headings: extractHeadings(markdown),
@@ -109,10 +116,26 @@ export type PublicDocsOptions = {
   languages?: () => Promise<SiteLanguagesInput>;
   /** The media library, for the videos docs play (PRD 89). */
   media?: { manifestOf(ids: string[]): Promise<MediaManifest> };
+  /** Each doc's date and the docs' changes (PRD 117); the committed one. */
+  history?: DocsHistory;
 };
 
-/** Every doc and its translations, by language and then slug. */
-type Library = { docs: Doc[]; translations: Map<string, Map<string, Doc>> };
+/**
+ * Every doc and its translations, by language and then slug, and what each
+ * original declares it covers (PRD 117).
+ */
+type Library = {
+  docs: Doc[];
+  translations: Map<string, Map<string, Doc>>;
+  declared: { doc: Doc; declares: DocDeclarations }[];
+};
+
+/** When the docs as a whole last changed: the newest doc's date. */
+export const latestOf = (docs: Pick<Doc, "updatedAt">[]) =>
+  docs.reduce<string | null>(
+    (max, doc) => (!max || doc.updatedAt > max ? doc.updatedAt : max),
+    null,
+  );
 
 const byOrder = (a: Doc, b: Doc) =>
   a.order - b.order || a.title.localeCompare(b.title);
@@ -123,11 +146,14 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
       ? null
       : findDocsFolder("public", options.dir ?? undefined);
   const languages = options.languages ?? (async () => defaultSiteLanguages);
+  const history = options.history ?? docsHistory;
   let cache: Promise<Library> | null = null;
   let warned = false;
 
   async function readFolder(folder: string, prefix: string) {
-    const files = (await readdir(folder)).filter((file) => fileName.test(file));
+    const files = (await readdir(folder)).filter((file) =>
+      docFileName.test(file),
+    );
     const docs = await Promise.all(
       files.map(async (file) => {
         const path = join(folder, file);
@@ -135,10 +161,19 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
           readFile(path, "utf8"),
           stat(path),
         ]);
-        return parseDoc(file, source, info.mtime, prefix);
+        // Its last commit on main; the file's own time when the history
+        // doesn't have it (a folder outside the repo).
+        const dated = history.pages[`docs/public/${prefix}${file}`]?.date;
+        const doc = parseDoc(
+          file,
+          source,
+          dated ? new Date(dated) : info.mtime,
+          prefix,
+        );
+        return doc && { doc, source };
       }),
     );
-    return docs.filter((doc): doc is Doc => doc !== null);
+    return docs.filter((each) => each !== null);
   }
 
   async function load(): Promise<Library> {
@@ -147,19 +182,28 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
         options.logger?.warn({ dir }, "Public docs folder not found");
         warned = true;
       }
-      return { docs: [], translations: new Map() };
+      return { docs: [], translations: new Map(), declared: [] };
     }
     const entries = await readdir(dir, { withFileTypes: true });
-    const docs = (await readFolder(dir, "")).sort(byOrder);
+    const declared = (await readFolder(dir, ""))
+      .map(({ doc, source }) => ({
+        doc,
+        declares: docDeclarations(parseFrontmatter(source).data),
+      }))
+      .sort((a, b) => byOrder(a.doc, b.doc));
+    const docs = declared.map(({ doc }) => doc);
     const originals = new Map(docs.map((doc) => [doc.slug, doc]));
     // A folder named for a language holds that language's copies, each
     // named like the doc it translates (PRD 60). Others are ignored.
     const translations = new Map<string, Map<string, Doc>>();
     for (const entry of entries) {
-      const code = siteLanguage(entry.name)?.code;
-      if (!entry.isDirectory() || code !== entry.name) continue;
+      const code = entry.name;
+      if (!entry.isDirectory() || !isLanguageFolder(code)) continue;
       const copies = new Map<string, Doc>();
-      for (const copy of await readFolder(join(dir, code), `${code}/`)) {
+      for (const { doc: copy } of await readFolder(
+        join(dir, code),
+        `${code}/`,
+      )) {
         const original = originals.get(copy.slug);
         if (!original) continue;
         // In the original's place in the reading order.
@@ -167,7 +211,7 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
       }
       if (copies.size > 0) translations.set(code, copies);
     }
-    return { docs, translations };
+    return { docs, translations, declared };
   }
 
   async function library() {
@@ -318,7 +362,41 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
       };
     },
     async index() {
-      return { sections: sectionsOf(await all()) };
+      const docs = await all();
+      return { sections: sectionsOf(docs), updatedAt: latestOf(docs) };
+    },
+    /**
+     * What changed in the docs, newest first (PRD 117): each commit on main
+     * that changed a doc still there, in the original language.
+     */
+    async changes(): Promise<{
+      updatedAt: string | null;
+      changes: DocChange[];
+    }> {
+      const docs = await all();
+      const bySource = new Map(docs.map((doc) => [doc.source, doc]));
+      return {
+        updatedAt: latestOf(docs),
+        changes: history.changes.flatMap((change) => {
+          const doc = bySource.get(change.file);
+          return doc
+            ? [
+                {
+                  slug: doc.slug,
+                  title: doc.title,
+                  section: doc.section,
+                  date: change.date,
+                  line: change.line,
+                  added: change.added,
+                },
+              ]
+            : [];
+        }),
+      };
+    },
+    /** Each original doc with what it declares it covers (PRD 117). */
+    async declared() {
+      return (await library()).declared;
     },
     /**
      * A doc with the sidebar and the docs before and after it. With a

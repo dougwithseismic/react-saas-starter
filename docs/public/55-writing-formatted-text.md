@@ -2,7 +2,8 @@
 title: Writing formatted text
 summary: Answers, articles, store descriptions and glossary explanations are written as they'll look, with a toolbar, a slash menu and Markdown shortcuts, links from a search of your site and images from the media library, and kept as Markdown underneath.
 section: Your site
-updated: 2026-12-01
+covers-features: rich-text
+sources: apps/web/src/features/markdown/**, packages/contracts/src/markdown.ts
 ---
 
 The long text fields in Admin show your writing as it will look on the site: an answer's full answer and its translations, an Article block's body, a product's or category's description, and a glossary term's explanation. Headings, lists, links, tables and images appear formatted as you type, in your site's own type. Underneath, each field is still Markdown, so agents, translations, site search and your `llms.txt` read it exactly as before.

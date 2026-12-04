@@ -2,7 +2,10 @@
 title: Webhooks and alerts
 summary: Send sign-ups, first payments, finished tests, enquiries, approved affiliates and form answers to Zapier, Make or your own server as signed webhooks, retried for about a day, and post the moments that need an admin to Slack.
 section: Operate
-updated: 2026-12-02
+covers-features: webhooks
+covers-screens: /admin/integrations, /admin/alerts
+covers-settings: alert
+sources: apps/server/src/modules/webhooks/**, apps/server/src/modules/alerts/**, packages/contracts/src/webhooks.ts, packages/contracts/src/alerts.ts, apps/web/src/features/admin/integrations.tsx, apps/web/src/features/admin/alerts.tsx
 ---
 
 Your app can tell other tools when something happens. **Admin → Integrations** sends events, like a sign-up or a first payment, to Zapier, Make or your own server as signed JSON, retried for about a day and logged attempt by attempt. **Admin → Alerts** posts the moments that need an admin, like a failed payment, to a Slack channel. Only admins can change either; viewers can look.

@@ -439,7 +439,7 @@ The other public answers that show the site go through the gate too:
 | Address | While closed, to anyone but admins and preview links |
 | --- | --- |
 | `/og/<path>.png` | 404 for every page but the open ones; `/og/home.png` is the site's own card (its name and summary from Site settings, `siteOnly`), never the home page's words; all `no-store` |
-| `/answers/rss.xml`, `/changelog/rss.xml`, `/status/rss.xml` | maintenance 503 with `Retry-After`, coming soon 404; `no-store`, `noindex` (`gate.feed`). Admins and preview links get the feed, `private, no-store` |
+| `/answers/rss.xml`, `/changelog/rss.xml`, `/status/rss.xml`, `/docs/changes/rss.xml` | maintenance 503 with `Retry-After`, coming soon 404; `no-store`, `noindex` (`gate.feed`). Admins and preview links get the feed, `private, no-store` |
 | the mode page's `shareImage` | the page's own, else the site's, else `/og/home.png` (`shareCardPath`) |
 
 The live pages API (`/api/pages`) keeps `public, max-age=60`, so a page cached just before a switch
@@ -469,8 +469,9 @@ In coming soon the lists hold `/` alone, as for every page.
 ## Public docs
 
 Buyers read how the product works at `/docs` without signing in. Each doc is a Markdown file in
-`docs/public/NN-slug.md` with `title`, `summary`, `section` and an optional `updated` date in its
-frontmatter; the number orders it, the section groups it. The docs ship and version with the
+`docs/public/NN-slug.md` with `title`, `summary` and `section` in its frontmatter; the number
+orders it, the section groups it. Its date is its last commit on main, and its `covers-…` and
+`sources` lines say what it documents (see [Public docs](public-docs)). The docs ship and version with the
 code, so a change goes live with the next server deploy (the image copies `docs/public`). The
 handbook stays internal.
 
@@ -483,8 +484,10 @@ handbook stays internal.
 - The body renders with the answers' Markdown renderer, so raw HTML is never shown.
 - The index and each doc are in the sitemap, `llms.txt` and `llms-full.txt` (`docsSource`), with
   share cards like any page.
-- The interactive API reference (Scalar) moved to `/docs/api`; the slugs `api` and `search` are
-  reserved.
+- `/docs/changes` lists every change to the docs, newest first, with an RSS feed at
+  `/docs/changes/rss.xml` (see [Public docs](public-docs)).
+- The interactive API reference (Scalar) moved to `/docs/api`; the slugs `api`, `search` and
+  `changes` are reserved.
 
 **Videos in docs (PRD 89).** A line of its own plays a media-library video with the site's own
 player (`LibraryVideo`, the same as a Video block's):

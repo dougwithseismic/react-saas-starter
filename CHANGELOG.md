@@ -2,6 +2,20 @@
 
 ## 2026-12-04
 
+### The docs show when they changed, and what they don't cover yet (PRD 117, part A) · New
+- Each doc at `/docs` shows the day it last changed, taken from the project's history rather
+  than typed by hand, and `/docs` shows when the docs as a whole last changed.
+- **What changed in the docs** at `/docs/changes` lists every change, newest first, by day: the
+  doc and what changed, with new pages marked. Feed readers can follow it at
+  `/docs/changes/rss.xml`.
+- **Admin → Docs → Coverage** shows how much of the product the docs cover: features, screens,
+  settings, agent tools, API areas and server settings, each as covered of total, with what no
+  doc covers yet. It also lists docs that have fallen behind, with the changes to the code they
+  describe since.
+- Agents can read the same report with the `docs_coverage` tool, and developers with
+  `pnpm docs:coverage`. Checks fail when coverage drops below what was recorded.
+- Try it: open **Admin → Docs → Coverage**, or `/docs/changes`.
+
 ### Paid subscribers keep paying when you import them (PRD 100, part C3) · New
 - **Bring your paying subscribers over at their price.** Substack, Ghost and beehiiv bill
   through your own Stripe account, so their subscriptions are already there. Import the
@@ -61,6 +75,7 @@
   With none, visitors see nothing.
 - Try it: add a language in Site settings → Languages, open a post and choose
   **Translations**; then add a newsletter under Grow → Recommendations and open `/newsletter`.
+
 ### Plans include usage, with a usage bar, warnings and overage billed by Stripe (PRD 70) · New
 - Each plan can include an amount of something your customers use every billing period (API
   calls in the example: Pro 10,000, Team 100,000) and then either bill what's past it through

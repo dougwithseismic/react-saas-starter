@@ -1,5 +1,6 @@
 import {
   docPageSchema,
+  docsChangesSchema,
   docsIndexSchema,
   docsSearchSchema,
 } from "@repo/contracts";
@@ -14,6 +15,15 @@ export const docsIndexOptions = () =>
   queryOptions({
     queryKey: [...docsKey, "index"],
     queryFn: ({ signal }) => api("/api/docs", docsIndexSchema, signal),
+    staleTime,
+  });
+
+/** Every change to the docs, newest first (PRD 117). */
+export const docsChangesOptions = () =>
+  queryOptions({
+    queryKey: [...docsKey, "changes"],
+    queryFn: ({ signal }) =>
+      api("/api/docs/changes", docsChangesSchema, signal),
     staleTime,
   });
 

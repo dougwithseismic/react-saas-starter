@@ -2,7 +2,11 @@
 title: Organisations, members and roles
 summary: How organisations, invitations and member roles work, how the app-wide admin and viewer roles differ, and the rules that stop a team losing its owner.
 section: Accounts and teams
-updated: 2026-12-04
+covers-features: organisations, organisation-settings
+covers-screens: /organisation, /organisation/members, /invitations/$invitationId, /admin/users
+covers-api: Organisations, Organization
+covers-env: DEMO_EMAIL, DEMO_PASSWORD
+sources: apps/server/src/modules/organizations/**, packages/contracts/src/organizations.ts, apps/web/src/features/organisations/**, apps/web/src/features/admin/users.tsx
 ---
 
 Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate programme hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.

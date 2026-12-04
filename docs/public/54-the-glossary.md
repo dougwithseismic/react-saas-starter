@@ -2,7 +2,11 @@
 title: The glossary
 summary: Define the words your site uses, each on its own page at /glossary, and link every mention across answers, docs and site pages to its definition, with a card that shows it on hover.
 section: Your site
-updated: 2026-12-03
+covers-features: glossary
+covers-screens: /admin/glossary, /admin/glossary/import, /admin/glossary/$termId/edit, /admin/glossary/$termId/translations/$language
+covers-tools: draft_glossary_term, save_glossary_term_translation, find_missing_terms
+covers-api: Glossary
+sources: apps/server/src/modules/glossary/**, packages/contracts/src/glossary*.ts, apps/web/src/features/glossary/**
 ---
 
 Buyers stop reading when they hit a word they don't know. The glossary gives each of your terms its own page at `/glossary/<term>`, lists them all A to Z at `/glossary`, and links the first mention of each term in your answers, docs and site pages to its definition. Hover, tap or tab to a linked word and a small card shows the definition without leaving the page.

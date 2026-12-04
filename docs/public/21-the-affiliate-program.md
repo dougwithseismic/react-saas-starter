@@ -2,7 +2,12 @@
 title: The affiliate programme
 summary: How people apply and promote the product, how referrals turn into commissions on paid invoices, and how admins approve affiliates and record monthly payouts.
 section: Billing
-updated: 2026-12-03
+covers-features: affiliates
+covers-screens: /affiliates, /admin/affiliates
+covers-settings: group, notification
+covers-api: Affiliates, Affiliate admin
+covers-env: AFFILIATES_READ_TOKEN
+sources: apps/server/src/modules/affiliates/**, packages/contracts/src/affiliates.ts, apps/web/src/features/affiliates/**, apps/web/src/features/admin/affiliate*.tsx
 ---
 
 The starter includes an affiliate programme. People apply, an admin approves them, and they share a link. When a visitor comes through it, signs up and their organisation pays, the affiliate earns a share of each payment for a set number of months. Each month an admin opens the statement, pays affiliates outside the app and records each payout.

@@ -2,7 +2,11 @@
 title: Overlays
 summary: Start from over 40 ready-made overlays, from NPS to a content upgrade, or design modals, slide-ins, banners, full-screen takeovers, corner cards and boxes in the page yourself. Open them from any button or by themselves for the visitors you choose, collect answers with a form inside, and see the score that matters.
 section: Your site
-updated: 2026-12-03
+covers-features: overlays
+covers-screens: /admin/overlays, /admin/overlays/new, /admin/overlays/$overlayId
+covers-settings: overlay
+covers-api: Overlays
+sources: apps/server/src/modules/overlays/**, packages/contracts/src/overlay*.ts, apps/web/src/features/site/overlays/**, apps/web/src/features/admin/overlay*.tsx, apps/web/src/features/editor/overlay*.tsx
 ---
 
 An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. An **In place** overlay sits inside the page instead, after an article say. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.

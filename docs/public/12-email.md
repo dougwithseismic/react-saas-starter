@@ -2,7 +2,11 @@
 title: Email
 summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to reword any email in Admin → Emails or change its template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
-updated: 2026-12-04
+covers-features: email
+covers-screens: /admin/email/templates, /admin/email/templates/$kind
+covers-api: Email
+covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
+sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, apps/web/src/features/email/**
 ---
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.

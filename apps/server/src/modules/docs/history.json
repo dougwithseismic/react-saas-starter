@@ -1,0 +1,1509 @@
+{
+  "version": 1,
+  "base": {
+    "commit": "c5bd2da3be",
+    "date": "2026-12-04T15:43:03.000Z"
+  },
+  "pages": {
+    "docs/public/01-whats-in-the-starter.md": {
+      "hash": "2e9a493a08bc9c69a0e711847bee009ae2a071ae",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/02-run-it-locally.md": {
+      "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/03-deploy-to-railway.md": {
+      "hash": "03befbbfc404ed0c3f5d45d02be37317072a8b6d",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/04-take-new-features.md": {
+      "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
+      "date": "2026-12-03T15:43:43.000Z",
+      "commit": null
+    },
+    "docs/public/10-sign-in-and-accounts.md": {
+      "hash": "67e4d76171c9059c840213f042a01aa70e78e4f2",
+      "date": "2026-12-04T03:51:51.000Z",
+      "commit": null
+    },
+    "docs/public/11-organisations-members-and-roles.md": {
+      "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
+      "date": "2026-12-04T03:51:51.000Z",
+      "commit": null
+    },
+    "docs/public/12-email.md": {
+      "hash": "d09243b6f8a089513ba41f83d2ed6a275253ba11",
+      "date": "2026-12-04T01:50:16.000Z",
+      "commit": null
+    },
+    "docs/public/13-single-sign-on-and-the-audit-log.md": {
+      "hash": "38fc607e3b98361e1fc0143c5fd9ba3fbb9cd198",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/20-plans-and-billing.md": {
+      "hash": "b95d9d9f50121996a9bbbf155b9675242b4d7f0f",
+      "date": "2026-12-04T11:36:53.000Z",
+      "commit": null
+    },
+    "docs/public/21-the-affiliate-program.md": {
+      "hash": "bf76b736149423b4fb591ead7ac98d193947e191",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/22-members-only-content.md": {
+      "hash": "968b70482a1cd8980431fca5a11e621cceed045e",
+      "date": "2026-12-03T16:00:57.000Z",
+      "commit": null
+    },
+    "docs/public/24-courses.md": {
+      "hash": "12db4070a0ec224160877b44498c54afbd37cc1f",
+      "date": "2026-12-03T23:07:54.000Z",
+      "commit": null
+    },
+    "docs/public/25-the-community.md": {
+      "hash": "679d50498285532df2a64b0c062b4d56796c81d6",
+      "date": "2026-12-04T14:07:02.000Z",
+      "commit": null
+    },
+    "docs/public/30-edit-pages-in-place.md": {
+      "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
+      "date": "2026-12-03T10:02:14.000Z",
+      "commit": null
+    },
+    "docs/public/31-answers-comparisons-and-free-tools.md": {
+      "hash": "6d0f5441dc50641e2bc3624de90a0b709ff96eb3",
+      "date": "2026-12-01T19:30:41.000Z",
+      "commit": null
+    },
+    "docs/public/32-search-engines-and-assistants.md": {
+      "hash": "5a904b49dee11a6755ef521620ffb4b47926a934",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/33-forms.md": {
+      "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
+      "date": "2026-12-03T10:02:14.000Z",
+      "commit": null
+    },
+    "docs/public/34-connect-forms.md": {
+      "hash": "b1a45d097d0fc45c61786e02ca4be5e343dd2c29",
+      "date": "2026-12-04T04:26:25.000Z",
+      "commit": null
+    },
+    "docs/public/35-redirects-and-custom-code.md": {
+      "hash": "46fc76f6053efc26e58064a6cc0c48627fd68cf2",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/36-cookie-banner.md": {
+      "hash": "f3c765a69bddc8c3217ecb26b837ee255e0d5dfa",
+      "date": "2026-12-02T10:03:25.000Z",
+      "commit": null
+    },
+    "docs/public/37-headers-and-files.md": {
+      "hash": "2294a067d4a448ac2efe3b7586fc40c3b4637eb5",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/38-site-search.md": {
+      "hash": "a095a559c94c945660d687f6d2f516b5b466d97d",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/39-embeds-tabs-and-slideshows.md": {
+      "hash": "da44a452a0120bb14d4036debbe31905a88071d0",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/40-ab-and-bandit-tests.md": {
+      "hash": "b84c1e8da595bd78df2c8b6c3c5af95ea8a2c964",
+      "date": "2026-12-02T06:44:48.000Z",
+      "commit": null
+    },
+    "docs/public/41-analytics-and-the-audience.md": {
+      "hash": "a0239111eac32334c3ba18a62a9b47f6752457ca",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/42-hover-press-and-scroll-effects.md": {
+      "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/43-overlays.md": {
+      "hash": "18b1675f33bbf27148e14d45f6046077f49d47d1",
+      "date": "2026-12-04T04:26:25.000Z",
+      "commit": null
+    },
+    "docs/public/44-page-history.md": {
+      "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/45-preview-links-and-scheduling.md": {
+      "hash": "d94eab77bc6a833987a819274c40af963990eec2",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/46-comments-and-presence.md": {
+      "hash": "ec62458fd678aa994d5891a34a550fa5177b2566",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/47-the-media-library.md": {
+      "hash": "8b7bee5eb29b4253a3ce54939549096626258ae1",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": null
+    },
+    "docs/public/48-languages-and-translations.md": {
+      "hash": "940db364ddf274af145fe3e2456d5975c09e8092",
+      "date": "2026-12-01T09:12:18.000Z",
+      "commit": null
+    },
+    "docs/public/49-coming-soon-and-maintenance-mode.md": {
+      "hash": "5d7076384a685b00a8074d88c1ed5bbdc7802e47",
+      "date": "2026-12-01T07:37:08.000Z",
+      "commit": null
+    },
+    "docs/public/50-the-admin-panel.md": {
+      "hash": "66c254b2d168368ee01649932eb306a5dd8ba629",
+      "date": "2026-12-04T01:50:16.000Z",
+      "commit": null
+    },
+    "docs/public/51-agents-and-the-api.md": {
+      "hash": "ac16fae6ff0c714cebf72cafefcee5054e109cd7",
+      "date": "2026-12-03T01:28:08.000Z",
+      "commit": null
+    },
+    "docs/public/52-automations.md": {
+      "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/53-webhooks-and-alerts.md": {
+      "hash": "8fb10696770705e3b302c92788b3414caba3ce97",
+      "date": "2026-12-02T07:13:16.000Z",
+      "commit": null
+    },
+    "docs/public/54-the-glossary.md": {
+      "hash": "10698b0a18e35ff13c8ac6fb84771fde94764c34",
+      "date": "2026-12-03T05:37:50.000Z",
+      "commit": null
+    },
+    "docs/public/55-writing-formatted-text.md": {
+      "hash": "1e61106904c694a49336a157f7bc075f54a31395",
+      "date": "2026-12-02T11:59:54.000Z",
+      "commit": null
+    },
+    "docs/public/56-the-newsletter.md": {
+      "hash": "0cea17d7a18eebbc3023c71e30678574f5d8dcdb",
+      "date": "2026-12-04T09:10:15.000Z",
+      "commit": null
+    },
+    "docs/public/57-hooks.md": {
+      "hash": "847629fe273e44812c6dd474b45051a4e437028c",
+      "date": "2026-12-04T04:48:20.000Z",
+      "commit": null
+    },
+    "docs/public/58-product-feeds-and-meta.md": {
+      "hash": "d6151d3855594902eed98f7b399a9023963069d8",
+      "date": "2026-12-04T10:50:22.000Z",
+      "commit": null
+    },
+    "docs/public/59-the-store.md": {
+      "hash": "7aae9420170a8a94f99634ff12afff1846439990",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": null
+    },
+    "docs/public/60-reusable-components.md": {
+      "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
+      "date": "2026-12-04T02:35:50.000Z",
+      "commit": null
+    },
+    "docs/public/61-mcp-analytics.md": {
+      "hash": "32f6cf82e6b4ff5845eee5540c3708bbb6ada277",
+      "date": "2026-12-03T20:10:13.000Z",
+      "commit": null
+    },
+    "docs/public/62-members-home.md": {
+      "hash": "8c678cc1f197797bdf5d21904e42ab11f4ae58c8",
+      "date": "2026-12-04T09:11:01.000Z",
+      "commit": null
+    }
+  },
+  "changes": [
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T14:07:02.000Z",
+      "commit": "2dc9c3f049",
+      "line": "Install the site on phones: manifest, service worker, offline lesson, tab bar, install prompt and web push",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-04T11:36:53.000Z",
+      "commit": "9789373195",
+      "line": "Plans include usage, with a usage bar, warnings and overage billed by Stripe",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-04T10:50:22.000Z",
+      "commit": "9a8cc3f94f",
+      "line": "Pinterest and TikTok server events, and Google feeds that send their changes",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-04T09:11:01.000Z",
+      "commit": "59c301f449",
+      "line": "Show the newsletter, the community and members' home on the marketing site",
+      "added": true
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-04T09:10:15.000Z",
+      "commit": "f8d18b95a1",
+      "line": "Import newsletter posts and subscribers from Substack, beehiiv, Ghost and Kit",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-04T09:09:47.000Z",
+      "commit": "093cf433ce",
+      "line": "See what Meta ads earn: ad spend beside Stripe revenue, return on ad spend by campaign and ad",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T06:05:07.000Z",
+      "commit": "0489ae97fa",
+      "line": "Events in the community: RSVPs, reminders, calendars and replays",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-04T04:48:20.000Z",
+      "commit": "6aa511ed83",
+      "line": "Add page-editor blocks written in code, with a Style panel from their props",
+      "added": false
+    },
+    {
+      "file": "docs/public/34-connect-forms.md",
+      "date": "2026-12-04T04:26:25.000Z",
+      "commit": "7636c64d4d",
+      "line": "Sell with overlays: free delivery, cart reminder, back in stock and a first-order code",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-04T04:26:25.000Z",
+      "commit": "7636c64d4d",
+      "line": "Sell with overlays: free delivery, cart reminder, back in stock and a first-order code",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-04T03:51:51.000Z",
+      "commit": "cbe641be3d",
+      "line": "Download a copy of your data, and an organisation's for its owners",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-12-04T03:51:51.000Z",
+      "commit": "cbe641be3d",
+      "line": "Download a copy of your data, and an organisation's for its owners",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-04T02:35:50.000Z",
+      "commit": "c633bf735d",
+      "line": "Make the template's Let's talk section and plain page hero components",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-04T01:50:16.000Z",
+      "commit": "412139c3d5",
+      "line": "Reword account emails in the admin, with a live preview and version history",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-04T01:50:16.000Z",
+      "commit": "412139c3d5",
+      "line": "Reword account emails in the admin, with a live preview and version history",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-04T00:14:29.000Z",
+      "commit": "a9c00b658e",
+      "line": "Put components inside components, refusing cycles and chains deeper than five",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/02-run-it-locally.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/34-connect-forms.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-03T23:32:24.000Z",
+      "commit": "fbe8fa53d0",
+      "line": "Send every email through one provider with React Email templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-03T23:07:54.000Z",
+      "commit": "7a8736ab4a",
+      "line": "Comment on lessons and posts, with Admin → Comments",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-03T23:07:54.000Z",
+      "commit": "7a8736ab4a",
+      "line": "Comment on lessons and posts, with Admin → Comments",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-03T21:52:25.000Z",
+      "commit": "8a7a9fbbbb",
+      "line": "Play a component's Hover and Pressed as a whole, swap an instance, show where each component is used",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-03T20:10:54.000Z",
+      "commit": "135ca2903e",
+      "line": "Price the demo site's plans in GBP",
+      "added": false
+    },
+    {
+      "file": "docs/public/61-mcp-analytics.md",
+      "date": "2026-12-03T20:10:13.000Z",
+      "commit": "dfc2b67cdf",
+      "line": "See what agents are helping people do, and what they couldn't find",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-03T18:22:51.000Z",
+      "commit": "1b4443ef63",
+      "line": "Community part A2: emails, the digest, reports, moderation, agent tools and analytics",
+      "added": true
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-03T16:00:57.000Z",
+      "commit": "5045ee498f",
+      "line": "Sell a page on its own and open locks with a store purchase",
+      "added": false
+    },
+    {
+      "file": "docs/public/04-take-new-features.md",
+      "date": "2026-12-03T15:43:43.000Z",
+      "commit": "4c342a7eb3",
+      "line": "Compare the starter with ten platforms and say what it is on the home page",
+      "added": true
+    },
+    {
+      "file": "docs/public/61-mcp-analytics.md",
+      "date": "2026-12-03T11:03:12.000Z",
+      "commit": "566e693edc",
+      "line": "Start MCP analytics with sample agent activity, and draw today as so far",
+      "added": true
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-03T10:02:14.000Z",
+      "commit": "d346b29cfa",
+      "line": "The site shows its features working",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-12-03T10:02:14.000Z",
+      "commit": "d346b29cfa",
+      "line": "The site shows its features working",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-03T10:02:14.000Z",
+      "commit": "d346b29cfa",
+      "line": "The site shows its features working",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-03T09:20:21.000Z",
+      "commit": "49a446c851",
+      "line": "Members get a profile and a page at their handle",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-03T08:24:53.000Z",
+      "commit": "9ea5539bcf",
+      "line": "Sample components in the demo, used by the about page",
+      "added": false
+    },
+    {
+      "file": "docs/public/54-the-glossary.md",
+      "date": "2026-12-03T05:37:50.000Z",
+      "commit": "4107b6652a",
+      "line": "Glossary in every language: translated terms, import, Term of the day and an embeddable card",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-03T01:28:08.000Z",
+      "commit": "4134f40558",
+      "line": "See what agents do with your MCP server",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-03T01:28:08.000Z",
+      "commit": "4134f40558",
+      "line": "See what agents do with your MCP server",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-03T00:49:27.000Z",
+      "commit": "c4703399e3",
+      "line": "Reusable components with variants and props",
+      "added": true
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-02T12:15:18.000Z",
+      "commit": "2e5c185c44",
+      "line": "Run an approved agent tool in the workspace it was asked from",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T12:15:18.000Z",
+      "commit": "2e5c185c44",
+      "line": "Run an approved agent tool in the workspace it was asked from",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-02T11:59:54.000Z",
+      "commit": "bf13afa0ff",
+      "line": "A page, a menu entry and a demo for every feature",
+      "added": true
+    },
+    {
+      "file": "docs/public/55-writing-formatted-text.md",
+      "date": "2026-12-02T11:59:54.000Z",
+      "commit": "bf13afa0ff",
+      "line": "A page, a menu entry and a demo for every feature",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-02T11:59:54.000Z",
+      "commit": "bf13afa0ff",
+      "line": "A page, a menu entry and a demo for every feature",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-02T11:21:14.000Z",
+      "commit": "9ca3f98c4b",
+      "line": "Sell bundles of store products, downloads and courses",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-02T10:46:45.000Z",
+      "commit": "97599bed14",
+      "line": "Your own agent tools, in your code beside your hooks",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T10:46:45.000Z",
+      "commit": "97599bed14",
+      "line": "Your own agent tools, in your code beside your hooks",
+      "added": false
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-02T10:03:25.000Z",
+      "commit": "9b37ee678e",
+      "line": "Free reads, Free with your email and early access on locked pages and answers",
+      "added": false
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-12-02T10:03:25.000Z",
+      "commit": "9b37ee678e",
+      "line": "Free reads, Free with your email and early access on locked pages and answers",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-02T10:03:25.000Z",
+      "commit": "9b37ee678e",
+      "line": "Free reads, Free with your email and early access on locked pages and answers",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-02T07:47:23.000Z",
+      "commit": "f21d5718ff",
+      "line": "Google Merchant Center, Pinterest and TikTok feed presets",
+      "added": false
+    },
+    {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-12-02T07:13:16.000Z",
+      "commit": "424ac4486a",
+      "line": "Webhooks, the publish notification and automations run on the hooks outbox, with one delivery log",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T07:13:16.000Z",
+      "commit": "424ac4486a",
+      "line": "Webhooks, the publish notification and automations run on the hooks outbox, with one delivery log",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-02T06:44:48.000Z",
+      "commit": "c2d80bd182",
+      "line": "Course certificates, the completion funnel with revenue, and A/B tests on the course page",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-02T06:44:48.000Z",
+      "commit": "c2d80bd182",
+      "line": "Course certificates, the completion funnel with revenue, and A/B tests on the course page",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T05:40:20.000Z",
+      "commit": "fe3042328b",
+      "line": "Run the store's orders: fulfil, cancel, emails, downloads, Account → Orders and the store funnel",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-02T05:40:20.000Z",
+      "commit": "fe3042328b",
+      "line": "Run the store's orders: fulfil, cancel, emails, downloads, Account → Orders and the store funnel",
+      "added": true
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T04:53:23.000Z",
+      "commit": "db6be44a60",
+      "line": "Run your own jobs and API routes, and replay events",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-02T03:41:25.000Z",
+      "commit": "e199f68e29",
+      "line": "Courses run themselves: timed release, cohorts, quizzes, students and emails",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-12-02T03:41:25.000Z",
+      "commit": "e199f68e29",
+      "line": "Courses run themselves: timed release, cohorts, quizzes, students and emails",
+      "added": false
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-12-02T02:29:07.000Z",
+      "commit": "0d3f60e86f",
+      "line": "Add product feeds for Meta, with the pixel and Conversions API",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-02T02:29:07.000Z",
+      "commit": "0d3f60e86f",
+      "line": "Add product feeds for Meta, with the pixel and Conversions API",
+      "added": true
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-02T00:33:27.000Z",
+      "commit": "915bd5e94f",
+      "line": "Number the hooks pages after the newsletter's",
+      "added": true
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-01T23:26:06.000Z",
+      "commit": "fd61b55864",
+      "line": "Add a newsletter: write, publish and send",
+      "added": true
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-12-01T22:28:32.000Z",
+      "commit": "91a7706e95",
+      "line": "Add a library of marketing overlay starters",
+      "added": false
+    },
+    {
+      "file": "docs/public/34-connect-forms.md",
+      "date": "2026-12-01T22:28:32.000Z",
+      "commit": "91a7706e95",
+      "line": "Add a library of marketing overlay starters",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-01T22:28:32.000Z",
+      "commit": "91a7706e95",
+      "line": "Add a library of marketing overlay starters",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-01T19:30:41.000Z",
+      "commit": "622f50333c",
+      "line": "Write formatted text the way it will look, with a rich text editor",
+      "added": false
+    },
+    {
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-12-01T19:30:41.000Z",
+      "commit": "622f50333c",
+      "line": "Write formatted text the way it will look, with a rich text editor",
+      "added": false
+    },
+    {
+      "file": "docs/public/54-the-glossary.md",
+      "date": "2026-12-01T19:30:41.000Z",
+      "commit": "622f50333c",
+      "line": "Write formatted text the way it will look, with a rich text editor",
+      "added": false
+    },
+    {
+      "file": "docs/public/55-writing-formatted-text.md",
+      "date": "2026-12-01T19:30:41.000Z",
+      "commit": "622f50333c",
+      "line": "Write formatted text the way it will look, with a rich text editor",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-01T17:15:01.000Z",
+      "commit": "03ab415912",
+      "line": "Add the glossary: term pages, an A–Z index and term links across the site",
+      "added": false
+    },
+    {
+      "file": "docs/public/54-the-glossary.md",
+      "date": "2026-12-01T17:15:01.000Z",
+      "commit": "03ab415912",
+      "line": "Add the glossary: term pages, an A–Z index and term links across the site",
+      "added": true
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-01T14:41:55.000Z",
+      "commit": "082c39d33a",
+      "line": "Add members-only content and paywalls",
+      "added": true
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-01T12:58:27.000Z",
+      "commit": "78c5ab7eb3",
+      "line": "Add editor speed: clipboard, multi-select, grouping, zoom and quick actions",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-01T09:12:18.000Z",
+      "commit": "e6d13f5aff",
+      "line": "Add overlay results, management and teasers",
+      "added": false
+    },
+    {
+      "file": "docs/public/48-languages-and-translations.md",
+      "date": "2026-12-01T09:12:18.000Z",
+      "commit": "e6d13f5aff",
+      "line": "Add overlay results, management and teasers",
+      "added": false
+    },
+    {
+      "file": "docs/public/49-coming-soon-and-maintenance-mode.md",
+      "date": "2026-12-01T07:37:08.000Z",
+      "commit": "fa64ec4b55",
+      "line": "Add coming soon and maintenance mode",
+      "added": true
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-01T07:05:47.000Z",
+      "commit": "acbaaaf2a5",
+      "line": "Let the site patch install every page on a new site, and pages from releases a site skipped",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-11-30T22:49:48.000Z",
+      "commit": "00d47d0fa5",
+      "line": "Add overlay triggers and targeting",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/13-single-sign-on-and-the-audit-log.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": true
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/35-redirects-and-custom-code.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/37-headers-and-files.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/38-site-search.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/42-hover-press-and-scroll-effects.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/44-page-history.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/45-preview-links-and-scheduling.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/46-comments-and-presence.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": true
+    },
+    {
+      "file": "docs/public/48-languages-and-translations.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": false
+    },
+    {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-11-30T22:14:32.000Z",
+      "commit": "2fab0526a7",
+      "line": "Sell every feature on the marketing site, with a clip slot on every page about it",
+      "added": true
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-11-30T19:18:23.000Z",
+      "commit": "054dfe055a",
+      "line": "Organisation settings for the active organisation",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-11-30T19:18:23.000Z",
+      "commit": "054dfe055a",
+      "line": "Organisation settings for the active organisation",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-11-30T19:18:23.000Z",
+      "commit": "054dfe055a",
+      "line": "Organisation settings for the active organisation",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-30T18:34:55.000Z",
+      "commit": "ad4726b17e",
+      "line": "Design overlays where you see them: gallery, editor over a page, kinds and forms in place",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-11-30T18:34:55.000Z",
+      "commit": "ad4726b17e",
+      "line": "Design overlays where you see them: gallery, editor over a page, kinds and forms in place",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-11-30T17:50:38.000Z",
+      "commit": "00c4a76fe9",
+      "line": "Add self-hosted video, docs video and the demo recording harness",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-30T15:15:42.000Z",
+      "commit": "680efdc271",
+      "line": "Add designed Thank you, Error and Closed screens to forms",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-30T15:00:50.000Z",
+      "commit": "1a3d9a2d3f",
+      "line": "Add the site audit and stale-content nudge",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-11-30T15:00:50.000Z",
+      "commit": "1a3d9a2d3f",
+      "line": "Add the site audit and stale-content nudge",
+      "added": false
+    },
+    {
+      "file": "docs/public/46-comments-and-presence.md",
+      "date": "2026-11-30T13:50:51.000Z",
+      "commit": "d7399fde35",
+      "line": "Add comments, mentions, presence and a soft lock to the page editor",
+      "added": true
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-30T13:15:54.000Z",
+      "commit": "7605404f28",
+      "line": "Add a proper commissions table: filters, sorting, totals and row actions",
+      "added": false
+    },
+    {
+      "file": "docs/public/44-page-history.md",
+      "date": "2026-11-30T12:07:21.000Z",
+      "commit": "59ac208ab8",
+      "line": "Add preview links and scheduled publishing",
+      "added": false
+    },
+    {
+      "file": "docs/public/45-preview-links-and-scheduling.md",
+      "date": "2026-11-30T12:07:21.000Z",
+      "commit": "59ac208ab8",
+      "line": "Add preview links and scheduled publishing",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T12:07:21.000Z",
+      "commit": "59ac208ab8",
+      "line": "Add preview links and scheduled publishing",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T11:04:21.000Z",
+      "commit": "85dc4d4ca6",
+      "line": "Add automations: weekly report, publish notification and run log",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-11-30T11:04:21.000Z",
+      "commit": "85dc4d4ca6",
+      "line": "Add automations: weekly report, publish notification and run log",
+      "added": true
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-11-30T10:48:56.000Z",
+      "commit": "509d48aa24",
+      "line": "Show Railway's deploy button at the top of the deploy guide",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-11-30T10:46:23.000Z",
+      "commit": "6648b88163",
+      "line": "Lead the deploy guide with the one-click Railway template link",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-11-30T10:46:23.000Z",
+      "commit": "6648b88163",
+      "line": "Lead the deploy guide with the one-click Railway template link",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-11-30T09:52:15.000Z",
+      "commit": "5ff04b932e",
+      "line": "Step through a page's tests on the live site",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-11-30T09:29:24.000Z",
+      "commit": "aefc2bb117",
+      "line": "Add overlays with triggers and frequency caps",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T09:29:24.000Z",
+      "commit": "aefc2bb117",
+      "line": "Add overlays with triggers and frequency caps",
+      "added": false
+    },
+    {
+      "file": "docs/public/44-page-history.md",
+      "date": "2026-11-30T08:43:37.000Z",
+      "commit": "f359f5cbf4",
+      "line": "Add page versions with diff and restore",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T08:19:23.000Z",
+      "commit": "d3188b76d9",
+      "line": "Group the admin sidebar, split site settings into pages, pad list rows",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-11-30T07:06:31.000Z",
+      "commit": "36bdfbd79c",
+      "line": "Add folder passwords and page templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T07:06:31.000Z",
+      "commit": "36bdfbd79c",
+      "line": "Add folder passwords and page templates",
+      "added": false
+    },
+    {
+      "file": "docs/public/42-hover-press-and-scroll-effects.md",
+      "date": "2026-11-30T06:59:02.000Z",
+      "commit": "ab5a34c228",
+      "line": "Add hover and pressed states and scroll effects",
+      "added": true
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-11-30T05:43:53.000Z",
+      "commit": "0ee4b80cb2",
+      "line": "Add embeds, tabs, accordion, slideshow and lightbox",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-11-30T05:43:53.000Z",
+      "commit": "0ee4b80cb2",
+      "line": "Add embeds, tabs, accordion, slideshow and lightbox",
+      "added": true
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-11-30T05:03:52.000Z",
+      "commit": "1788d2a96f",
+      "line": "Let admins organise pages in folders, change many at once and duplicate them",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-30T05:03:52.000Z",
+      "commit": "1788d2a96f",
+      "line": "Let admins organise pages in folders, change many at once and duplicate them",
+      "added": false
+    },
+    {
+      "file": "docs/public/38-site-search.md",
+      "date": "2026-11-30T04:22:35.000Z",
+      "commit": "b6f88968e9",
+      "line": "Let visitors search the site from the header or a Search section",
+      "added": true
+    },
+    {
+      "file": "docs/public/37-headers-and-files.md",
+      "date": "2026-11-30T04:00:06.000Z",
+      "commit": "44fe8836c3",
+      "line": "Let admins add response headers and files at fixed addresses",
+      "added": true
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-11-30T03:41:32.000Z",
+      "commit": "1546bb85aa",
+      "line": "Add a cookie banner that holds back tracking until visitors agree",
+      "added": true
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-11-30T02:53:29.000Z",
+      "commit": "0dcb75a2ef",
+      "line": "Let a page ask for a password before it shows",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-30T02:16:03.000Z",
+      "commit": "f95d8b4cd4",
+      "line": "Add a private file upload field to forms",
+      "added": false
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-11-30T01:29:13.000Z",
+      "commit": "2911f7dfad",
+      "line": "Give each page its own share image and search listing, and the site a favicon and app icon",
+      "added": false
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-11-30T01:04:09.000Z",
+      "commit": "14386b7890",
+      "line": "Manage redirects and add custom code to the live site",
+      "added": false
+    },
+    {
+      "file": "docs/public/35-redirects-and-custom-code.md",
+      "date": "2026-11-30T01:04:09.000Z",
+      "commit": "14386b7890",
+      "line": "Manage redirects and add custom code to the live site",
+      "added": true
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-11-30T00:12:53.000Z",
+      "commit": "f20b28d6c8",
+      "line": "Send form answers to email, Slack, auto-replies, the newsletter and webhooks",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-30T00:12:53.000Z",
+      "commit": "f20b28d6c8",
+      "line": "Send form answers to email, Slack, auto-replies, the newsletter and webhooks",
+      "added": false
+    },
+    {
+      "file": "docs/public/34-connect-forms.md",
+      "date": "2026-11-30T00:12:53.000Z",
+      "commit": "f20b28d6c8",
+      "line": "Send form answers to email, Slack, auto-replies, the newsletter and webhooks",
+      "added": true
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-30T00:12:53.000Z",
+      "commit": "f20b28d6c8",
+      "line": "Send form answers to email, Slack, auto-replies, the newsletter and webhooks",
+      "added": false
+    },
+    {
+      "file": "docs/public/33-forms.md",
+      "date": "2026-11-29T22:20:55.000Z",
+      "commit": "9298fdd74b",
+      "line": "Form builder with inbox, results and a Form block",
+      "added": true
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-11-29T16:07:56.000Z",
+      "commit": "fbcc9218ea",
+      "line": "Per-seat billing",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-29T13:18:12.000Z",
+      "commit": "3a21b068f9",
+      "line": "Agents draft answers and articles",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-29T12:06:11.000Z",
+      "commit": "a74f2a9735",
+      "line": "Add agent page edits with review in the editor",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-29T11:07:11.000Z",
+      "commit": "6c3b8b621a",
+      "line": "Add use-case and integration pages",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-29T11:07:11.000Z",
+      "commit": "6c3b8b621a",
+      "line": "Add use-case and integration pages",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/02-run-it-locally.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-11-29T01:24:54.000Z",
+      "commit": "95f5a9602f",
+      "line": "Public docs at /docs from docs/public, with search; API reference moves to /docs/api",
+      "added": true
+    }
+  ],
+  "stale": {}
+}

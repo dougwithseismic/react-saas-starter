@@ -7,6 +7,7 @@ import {
   commissionPageSizes,
   commissionSorts,
   commissionStatusSchema,
+  docsCoverageKinds,
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
@@ -202,6 +203,11 @@ export const experimentListSearch = adminListSearch.extend({
 // Admin → Docs keeps its search in the URL, like the lists.
 export const docsSearch = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
+});
+
+// Admin → Docs → Coverage (PRD 117): the kind whose gaps are on show.
+export const docsCoverageSearch = z.object({
+  kind: z.enum(docsCoverageKinds).optional().catch(undefined),
 });
 
 // Admin → Media (PRD 75): the filters, grid or list, and the open file.
