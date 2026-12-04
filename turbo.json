@@ -70,7 +70,10 @@
         "AFFILIATES_READ_TOKEN",
         "MCP_URL",
         "DEMO_EMAIL",
-        "DEMO_PASSWORD"
+        "DEMO_PASSWORD",
+        "VAPID_PUBLIC_KEY",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_SUBJECT"
       ]
     },
     "@repo/db#build": {

@@ -114,7 +114,7 @@ makes pages load files from the bucket's public address or a CDN instead of thro
 
 1. Click the Deploy on Railway button in `README.md`. It needs no input.
 2. After the first deploy, add the optional variables to `server` (email, PostHog, Stripe,
-   `AFFILIATES_READ_TOKEN`) and the `VITE_POSTHOG_*` variables to `web`, then redeploy.
+   `AFFILIATES_READ_TOKEN`, the VAPID keys for push) and the `VITE_POSTHOG_*` variables to `web`, then redeploy.
 3. Make the first admin from the `Postgres` service's Data tab, or `railway connect Postgres`:
    `UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';`.
 
@@ -225,3 +225,6 @@ and all but the course have their own `--skip` (`community-samples`, `newsletter
    payments`, and the billing page says billing is off.
 7. With Stripe keys, subscribe with a test card and check the webhook endpoint's delivery log in
    Stripe shows 200s.
+8. Without `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` the server logs "Web push isn't
+   set up", and the community's notifications page says so. Make them with
+   `pnpm --filter @repo/server push:keys` (see the [community page](community), part D).

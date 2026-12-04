@@ -86,6 +86,9 @@ const utmKeys = ["source", "medium", "campaign"] as const;
 // The page this tab last counted, so a re-render doesn't count it twice.
 let counted: string | null = null;
 
+/** A new visit was counted (the install prompt waits for the third). */
+export const visitStartedEvent = "site:visit-started";
+
 /**
  * Counts a page view: the first after half an hour without one starts a
  * visit (and counts it), keeping where it came from. Called by the site
@@ -135,6 +138,7 @@ export function noteVisit(path: string) {
   const visits = Number(read(keys.visits)) || 0;
   write(keys.visits, String(visits + 1));
   datePastForms(now);
+  window.dispatchEvent(new Event(visitStartedEvent));
 }
 
 /**

@@ -61,8 +61,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { useMediaQuery } from "../../lib/media-query";
 import { sessionOptions } from "../auth/queries";
 import { componentsOptions } from "../editor/components/queries";
 import { iconFor } from "../editor/icons";
@@ -104,18 +104,6 @@ import type { DesignSearch } from "./search";
 import { Shell } from "./shell";
 
 const root = "ROOT";
-
-export function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
-}
 
 const kindWord = {
   block: "Block",

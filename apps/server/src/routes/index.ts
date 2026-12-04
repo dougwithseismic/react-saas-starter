@@ -76,6 +76,12 @@ import {
 } from "../modules/community/events.js";
 import { levelOfUser } from "../modules/community/points.js";
 import {
+  type CommunityPush,
+  createCommunityPush,
+  pushKeysFrom,
+} from "../modules/community/push.js";
+import { communityPushRoutes } from "../modules/community/push-routes.js";
+import {
   communityPages,
   communityRoutes,
 } from "../modules/community/routes.js";
@@ -478,6 +484,12 @@ export function apiRoutes(
       secret: env.BETTER_AUTH_SECRET,
       timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
     }),
+    // Web push (PRD 102, part D): only the routes here; the server's
+    // ticker sends. Tests give one with their own sender.
+    communityPush = createCommunityPush(db, {
+      community,
+      keys: pushKeysFrom(env),
+    }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -576,6 +588,7 @@ export function apiRoutes(
     community?: Community;
     memberComments?: CommentsService;
     communityEvents?: CommunityEventsService;
+    communityPush?: CommunityPush;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
@@ -975,6 +988,7 @@ export function apiRoutes(
     )
     .route("/api", communityEventRoutes(auth, community, communityEvents))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
+    .route("/api", communityPushRoutes(auth, community, communityPush))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

@@ -23,8 +23,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { useMediaQuery } from "../../lib/media-query";
 import { useUiStore } from "../../stores/ui-store";
 import { pagesOptions } from "../admin/queries";
 import { experimentsOptions } from "../experiments/queries";
@@ -403,16 +403,4 @@ function useTourAnchor(selector: string | null, screen: string) {
     return () => window.clearInterval(timer);
   }, [selector, screen]);
   return found;
-}
-
-function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
 }

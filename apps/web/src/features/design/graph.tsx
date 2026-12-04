@@ -57,6 +57,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useMediaQuery } from "../../lib/media-query";
 import { sessionOptions } from "../auth/queries";
 import { useMapNotes } from "./annotate/map-notes";
 import {
@@ -93,7 +94,6 @@ import {
   CardMenu,
   itemClass,
   useCardPointer,
-  useMediaQuery,
   useZoomRef,
 } from "./page-map";
 import {

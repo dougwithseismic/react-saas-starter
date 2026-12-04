@@ -3,6 +3,8 @@
  * `/settings`: the digest (each day, each week or never), mention, reply
  * and event emails, for each space they can read what they hear in the app
  * and by email, and their calendar feed (part B). Each change saves at once.
+ * Part D puts the recent notifications on top (the phone tab bar's
+ * Notifications opens here) and web push for this device (on-device.tsx).
  */
 import {
   type CommunityDigest,
@@ -20,6 +22,7 @@ import { Check, Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
 import { ConfirmButton } from "./body";
+import { DevicePushSection, RecentNotifications } from "./on-device";
 import {
   calendarFeed,
   preferencesOptions,
@@ -216,8 +219,8 @@ export function CommunitySettingsView({
       <header className="cm-space-head">
         <h1 className="cm-space-title">Notifications</h1>
         <p className="cm-muted cm-small">
-          What the community tells you, in the bell and by email. Changes save
-          as you make them.
+          What the community tells you, in the bell, on your devices and by
+          email. Changes save as you make them.
         </p>
       </header>
       {readOnly && (
@@ -225,6 +228,8 @@ export function CommunitySettingsView({
           This account can look at these settings but not change them.
         </p>
       )}
+      <RecentNotifications readOnly={readOnly} />
+      <DevicePushSection readOnly={readOnly} />
       <section
         className="cm-card cm-settings-section"
         aria-labelledby="cm-email"

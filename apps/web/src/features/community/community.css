@@ -928,6 +928,16 @@
   .cm-settings-section {
     gap: 14px;
   }
+  /* The notifications page's recent list (part D). */
+  .cm-recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .cm-recent .cm-bell-list {
+    padding: 0;
+  }
   .site .cm-choices {
     display: grid;
     gap: 8px;

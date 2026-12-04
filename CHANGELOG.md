@@ -2,6 +2,22 @@
 
 ## 2026-12-04
 
+### Members put your site on their phone's home screen, with a tab bar, offline reading and notifications (PRD 102, part D) · New
+- **Add to home screen**: on a phone, signed-in members who've come back a few times are offered
+  it, never on a first visit: an Install button in Chrome and Edge, Safari's two steps on iPhone
+  and iPad. It opens at members' home (the dashboard until you publish it) with your App icon
+  and colours.
+- **A tab bar** when it's opened from the home screen: Home, Community, Courses, Notifications
+  (with the unread count) and Profile.
+- **Offline**: pages they've opened stay readable, and anything else shows the last lesson they
+  opened. Signing out clears it.
+- **Notifications on their devices**: under Notifications, **Turn on notifications** sends what
+  lands in their bell to that phone or computer. It needs `VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the server (`pnpm --filter @repo/server
+  push:keys`); until then the page says it isn't set up.
+- The Notifications page now leads with your recent notifications, and the Circle and Kajabi
+  comparisons say the starter installs on phones.
+- Try it: open your site on a phone, add it to the home screen, and open it from there.
 ### Newsletter posts in your other languages, and newsletters you recommend (PRD 100, part C2) · New
 - **Translate a post** in its editor's new **Translations** panel: each of your site's other
   languages, with the title, subtitle, body, the paid part and the search words beside the

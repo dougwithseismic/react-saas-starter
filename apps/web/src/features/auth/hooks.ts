@@ -3,15 +3,25 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { analytics } from "../../lib/analytics";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { publishAuthChange } from "../../lib/auth-events";
+import { forgetThisDevice } from "../install/device";
 import { tabOf } from "../organisations/tabs";
 
-/** Forget everything cached for the previous user and tell other tabs. */
+/**
+ * Forget everything cached for the previous user and tell other tabs. What
+ * this browser kept for them as an app goes too: their last lesson and the
+ * pages it kept, and push to it unless they're the one signed in now (PRD
+ * 102, part D).
+ */
 export function useResetAuthState() {
   const client = useQueryClient();
   return async () => {
     await client.cancelQueries();
     client.clear();
     publishAuthChange();
+    void forgetThisDevice(async (owner) => {
+      const now = unwrap(await authClient.getSession());
+      return now?.user.id === owner;
+    }).catch(() => undefined);
   };
 }
 

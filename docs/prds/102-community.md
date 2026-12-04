@@ -562,3 +562,57 @@ Live in #207 (c0eacdbe); server and web deployed.
 - Open, from the build: the levels setting is cached per process for 10 s; points are counted on
   every request and the leaderboard, directory and levels page aren't cached (worth a stored total
   past hundreds of members); there are no agent tools for levels or corrections.
+
+### Part D (install: the PWA, the phone tab bar, offline and web push)
+
+Built 2026-12-04 on `autopilot/102d-install`. Migration `0119_community-push` (numbered at
+merge): `pushed_at` on `community_notifications` and `community_event_notices`, and
+`community_push_subscriptions`. The Circle and Kajabi comparisons now say members add the site to
+their home screen with notifications (`partly` against app-store apps), so the template moves a
+point: 61 (numbered at merge).
+
+- **The manifest** at `/manifest.webmanifest` (`seo/manifest.ts`, served with `X-Render: on`):
+  the site's name (a 12-character short name), its summary, members' home as `start_url`
+  (`/dashboard` until it's published),
+  Primary as `theme_color` and Page as `background_color` (alpha dropped), and the App icon when
+  it's a square public image in the media library, at its measured size, before the starter's
+  192, 512 and maskable icons at sizes it doesn't cover. The renderer adds a theme-color meta.
+- **The service worker** (`public/sw.js`): navigations network-first, keeping only `ok`,
+  same-origin HTML that isn't `private` or `no-store` (30 pages); `/assets/` cache-first (200
+  kept); the offline page, manifest and icons fetched fresh with the cache as fallback; what the
+  server answers (`/api`, `/r`, `/media`, `/feeds`, `/l` and the rest) never touched. Registered on load,
+  never in a frame; Playwright blocks it except in the offline test.
+- **Offline page** (`public/offline.html`): the last lesson from `localStorage` (written for a
+  lesson read in full, not a preview or a locked one), the kept pages' titles and the site's
+  name and colour, all with `textContent`. Sign-out or sign-in (`useResetAuthState`) forgets the
+  lesson and empties the kept pages, and unsubscribes push unless the member who turned it on
+  (`push-owner`) is the one signed in now.
+- **Add to home screen** (`features/install/install-prompt.tsx`): phones only, signed in, from
+  the third visit (`lib/visit.ts` now dispatches `site:visit-started`), after the cookie banner,
+  away for 60 days after Not now. Chrome's `beforeinstallprompt` is held for the Install button;
+  iOS gets Safari's Share → Add to Home Screen steps.
+- **The tab bar** (`features/install/tab-bar.tsx`): in standalone display mode on a phone, signed
+  in, not in `/admin`. Home is members' home (or `/dashboard`), Community and Notifications come
+  from the bell's count, which now carries the community's `path`, Courses is `coursesPath`,
+  Profile is the saved profile, else members' home. The lesson player's bar and the cookie
+  banner move above it. Full-screen video already worked (native controls, iframes with
+  `allowFullScreen`), and the manifest sets no orientation.
+- **The Notifications page** opens with **Recent** (the bell's list, shared through
+  `useNotificationList` and `NotificationItems`) and **On this device** (`on-device.tsx`).
+- **Web push** (`push.ts`, `push-routes.ts`, web-push 4): a subscription is taken only from a
+  known push service over https (`communityPushEndpointOk`), unique by endpoint, 10 per member;
+  the read-only middleware refuses the demo account. The minute tick claims unpushed rows from
+  the last hour (`pushed_at`), reads `community.notifications(scope)` and pushes only unread
+  ones it claimed (one says what the bell says; several say "N new notifications"), skips the
+  demo account, banned members and anyone with no open space, and deletes an endpoint on 404 or
+  410. Without all three `VAPID_*` settings there's no sender: GET says off, POST answers 409
+  with `communityPushOffText`, the tick does nothing and production logs `pushSetupHint` once.
+  `pnpm --filter @repo/server push:keys` prints a pair.
+- **Tests**: `apps/server/tests/unit/community-install.test.ts`,
+  `apps/server/tests/integration/community-push.test.ts`, `apps/web/tests/e2e/install.spec.ts`
+  (desktop and mobile; offline in Chromium only), and additions to `community.spec.ts` and
+  `courses.spec.ts`.
+- **Production needs**: the VAPID keys (BACKLOG, Needs you). Until then push says it isn't set up.
+- **Left open**: no push for the newsletter or orders; no per-space push setting apart from the
+  bell's (push follows the bell); the offline page keeps one lesson, not a course; no install
+  numbers in Analytics yet (a native wrapper waits on them).

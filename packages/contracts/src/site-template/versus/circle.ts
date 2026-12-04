@@ -94,8 +94,8 @@ export const circle: Competitor = {
     },
     {
       feature: "Member apps for iOS, Android and desktop",
-      us: "no",
-      usText: "A site that works on phones",
+      us: "partly",
+      usText: "Your site on their home screen, with notifications",
       them: "yes",
       themText: "From Professional; branded on Plus",
     },
@@ -205,7 +205,7 @@ export const circle: Competitor = {
     {
       question: "Does the starter have events, chat and apps?",
       answer:
-        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Chat and an installable app are later parts of the community.",
+        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Members can add your site to their home screen, where it opens like an app with a tab bar and can show their notifications. Chat is a later part of the community.",
     },
     {
       question: "What happens to my Stripe account?",

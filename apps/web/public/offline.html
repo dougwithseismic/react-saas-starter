@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>You're offline</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      :root {
+        --accent: #ff5600;
+        --text: #1f1f1d;
+        --muted: #6b6a65;
+        --line: #ecebe7;
+        color-scheme: light dark;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--text);
+        background: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --text: #f2f2ef; --muted: #a3a29c; --line: #2e2e2b; }
+        body { background: #121211; }
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+        border-bottom: 1px solid var(--line);
+        font-weight: 600;
+      }
+      header span { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+      main { max-width: 680px; margin: 0 auto; padding: 24px 20px 48px; }
+      h1 { font-size: 1.4rem; margin: 0 0 4px; line-height: 1.3; }
+      h2 { font-size: 1.15rem; margin: 0; line-height: 1.35; }
+      .note { color: var(--muted); margin: 0 0 20px; }
+      button {
+        font: inherit;
+        padding: 8px 16px;
+        border-radius: 8px;
+        border: 0;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      section { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+      .eyebrow { margin: 0 0 4px; font-size: 0.85rem; color: var(--muted); }
+      .lesson p { margin: 0 0 12px; }
+      ul { padding: 0; margin: 8px 0 0; list-style: none; }
+      li a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <header><span aria-hidden="true"></span><b data-offline="site">This site</b></header>
+    <main>
+      <h1>You're offline</h1>
+      <p class="note">This page needs a connection. What this device kept is below.</p>
+      <button type="button" data-offline="retry">Try again</button>
+
+      <section data-offline="lesson" hidden aria-labelledby="offline-lesson-title">
+        <p class="eyebrow">Your last lesson<span data-offline="course"></span></p>
+        <h2 id="offline-lesson-title" data-offline="lesson-title">Lesson</h2>
+        <div class="lesson" data-offline="lesson-text"></div>
+        <p><a data-offline="lesson-link" href="/">Open it when you're back online</a></p>
+      </section>
+
+      <section data-offline="pages" hidden aria-labelledby="offline-pages-title">
+        <h2 id="offline-pages-title">Pages you opened recently</h2>
+        <ul data-offline="page-list"></ul>
+      </section>
+    </main>
+    <script>
+      (() => {
+        const $ = (name) => document.querySelector(`[data-offline="${name}"]`);
+        $("retry").addEventListener("click", () => location.reload());
+
+        // The site's name and colour, from the manifest the app kept.
+        caches
+          .match("/manifest.webmanifest")
+          .then((response) => (response ? response.json() : null))
+          .then((manifest) => {
+            if (!manifest) return;
+            if (manifest.name) $("site").textContent = manifest.name;
+            if (/^#[0-9a-f]{6}$/i.test(manifest.theme_color || ""))
+              document.documentElement.style.setProperty("--accent", manifest.theme_color);
+          })
+          .catch(() => {});
+
+        // The member's last lesson, as the app kept it (features/install/device.ts).
+        try {
+          const lesson = JSON.parse(localStorage.getItem("offline-lesson") || "null");
+          if (lesson && typeof lesson.title === "string" && typeof lesson.text === "string") {
+            $("lesson-title").textContent = lesson.title;
+            if (typeof lesson.course === "string" && lesson.course)
+              $("course").textContent = ` · ${lesson.course}`;
+            const body = $("lesson-text");
+            for (const line of lesson.text.split("\n")) {
+              if (!line.trim()) continue;
+              const paragraph = document.createElement("p");
+              paragraph.textContent = line;
+              body.append(paragraph);
+            }
+            if (typeof lesson.path === "string" && lesson.path.startsWith("/") && !lesson.path.startsWith("//"))
+              $("lesson-link").setAttribute("href", lesson.path);
+            $("lesson").hidden = false;
+          }
+        } catch {}
+
+        // Pages the service worker kept, newest first.
+        caches
+          .open("pages-v1")
+          .then((cache) =>
+            cache.keys().then((keys) =>
+              Promise.all(
+                keys
+                  .slice(-10)
+                  .reverse()
+                  .map((request) =>
+                    cache
+                      .match(request)
+                      .then((response) => (response ? response.text() : ""))
+                      .then((html) => {
+                        const url = new URL(request.url);
+                        const doc = new DOMParser().parseFromString(html, "text/html");
+                        return { path: url.pathname + url.search, title: doc.title || url.pathname };
+                      }),
+                  ),
+              ),
+            ),
+          )
+          .then((pages) => {
+            const here = location.pathname + location.search;
+            const list = $("page-list");
+            for (const page of pages) {
+              if (page.path === here) continue;
+              const item = document.createElement("li");
+              const link = document.createElement("a");
+              link.href = page.path;
+              link.textContent = page.title;
+              item.append(link);
+              list.append(item);
+            }
+            if (list.children.length) $("pages").hidden = false;
+          })
+          .catch(() => {});
+      })();
+    </script>
+  </body>
+</html>

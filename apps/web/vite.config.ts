@@ -55,6 +55,10 @@ export default defineConfig(({ mode }) => {
           target: env.API_URL || "http://localhost:4301",
         },
         "/l/": { target: env.API_URL || "http://localhost:4301" },
+        // The web app manifest, for installing the site (PRD 102, part D).
+        "/manifest.webmanifest": {
+          target: env.API_URL || "http://localhost:4301",
+        },
       },
     },
     preview: { host: "127.0.0.1", port: 4300, strictPort: true },

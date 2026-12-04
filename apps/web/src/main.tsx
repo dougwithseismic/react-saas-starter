@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { router } from "./app/router";
+import { registerServiceWorker } from "./features/install/device";
 import { queryClient } from "./lib/query-client";
 import { reloadOntoNewBuild } from "./lib/stale-build";
 import { watchVitals } from "./lib/web-vitals";
@@ -17,6 +18,10 @@ window.addEventListener("vite:preloadError", (event) => {
 
 // A sample of visits to site pages report their Core Web Vitals (PRD 69).
 watchVitals();
+
+// The service worker (PRD 102, part D): the site installs as an app, keeps
+// working offline and shows the community's notifications.
+registerServiceWorker();
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Root element is missing");

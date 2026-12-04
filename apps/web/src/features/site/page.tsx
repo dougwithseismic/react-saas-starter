@@ -14,6 +14,7 @@ import {
   overlayPreviewParam,
   type PageContent,
   pagePath,
+  pageText,
   paywallResumeParam,
   paywallReturnParam,
   roleSeesRealSite,
@@ -52,6 +53,7 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { GlossaryTerms } from "../glossary/links";
+import { rememberLesson } from "../install/device";
 import { useFetchedMedia } from "../media/editor-media";
 import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
@@ -294,6 +296,20 @@ export default function SiteView(): ReactNode {
         : [],
     [data, shownContent, breakLock],
   );
+  // The lesson they're reading stays on this device for the offline page
+  // (PRD 102, part D): only one they can read in full, not a preview.
+  useEffect(() => {
+    const course = data?.course;
+    if (!data || data.missing || data.locked || sealed.length || editing)
+      return;
+    if (course?.kind !== "lesson" || course.preview || !shownContent) return;
+    rememberLesson({
+      title: data.page.title,
+      course: course.course?.title ?? "",
+      path: pathname,
+      text: pageText(shownContent),
+    });
+  }, [data, pathname, sealed, shownContent, editing]);
   const variantPaywalls = pageVariant?.paywalls;
   const audiencePaywalls = audience?.paywalls;
   const client = useQueryClient();
