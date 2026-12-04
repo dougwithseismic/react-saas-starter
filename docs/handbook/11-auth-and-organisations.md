@@ -44,7 +44,7 @@ password reset, email change and the organisation endpoints are Better Auth's ow
   accept an invitation (`requireEmailVerificationOnInvitation: true`).
 - **Magic link.** `magicLink` emails a sign-in link (`POST /api/auth/sign-in/magic-link`)
   through the `magicLink` email kind (see [Email](email)). The link,
-  `/api/auth/magic-link/verify`, is valid for 5 minutes and once, marks the email verified, and
+  `/api/auth/magic-link/verify`, is valid once for `signInLinkMinutes` (5), marks the email verified, and
   creates the account if there is none. Without email set up (a provider and `EMAIL_FROM`) the
   request is refused with "Email delivery is not configured", and the sign-in page doesn't
   offer it.
@@ -94,6 +94,10 @@ password reset, email change and the organisation endpoints are Better Auth's ow
   client id or secret.
 - **Password reset.** `/forgot-password` calls `requestPasswordReset` with a redirect to
   `/reset-password`; the link carries a `token`, and `/reset-password` calls `resetPassword`.
+  The link works once for `resetLinkMinutes` (60). Both lifetimes live in
+  `packages/contracts/src/auth.ts`: the server passes them to Better Auth (`expiresIn`,
+  `resetPasswordTokenExpiresIn`), and the "Check your inbox" screens and `/reset-password`
+  say them through `linkLifetime`.
 - **Email change.** `user.changeEmail` is enabled. The README notes the verification template
   also covers email changes.
 - **Rate limits** are on, stored in the database (`rateLimit: { storage: "database" }`). The

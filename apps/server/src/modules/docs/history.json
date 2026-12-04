@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "67f76b8e77",
-    "date": "2026-12-04T23:21:02.000Z"
+    "commit": "e94ea75040",
+    "date": "2026-12-04T23:25:37.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "6dc5f1c470dbbd09cfe222dc5fcb81745165583a",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -18,7 +18,7 @@
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0e2ae7dbfbf917b9551c17230ead7153c9db448c",
       "date": "2026-12-04T20:40:07.000Z",
-      "commit": null
+      "commit": "e91714faf0"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -42,8 +42,8 @@
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "b95d9d9f50121996a9bbbf155b9675242b4d7f0f",
@@ -52,23 +52,23 @@
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/22-members-only-content.md": {
       "hash": "acd4f0ee8af3c0fd5c38d679bcdb38ca9310254d",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/24-courses.md": {
       "hash": "caa0fc974289660d059a72080bd76d724ef70e2a",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/25-the-community.md": {
       "hash": "7fd43d713659d1c7fac2946be5f4dd51d8cdcf76",
       "date": "2026-12-04T23:17:57.000Z",
-      "commit": null
+      "commit": "e91714faf0"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
@@ -137,8 +137,8 @@
     },
     "docs/public/43-overlays.md": {
       "hash": "b72db7af1f815c11dad57aa4548e48d2f1567a14",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -173,7 +173,7 @@
     "docs/public/50-the-admin-panel.md": {
       "hash": "8fbd46db1b7aad477a5f62d3f8f021c6a8437aa5",
       "date": "2026-12-04T01:50:16.000Z",
-      "commit": null
+      "commit": "e91714faf0"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "ac16fae6ff0c714cebf72cafefcee5054e109cd7",
@@ -192,8 +192,8 @@
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/55-writing-formatted-text.md": {
       "hash": "1e61106904c694a49336a157f7bc075f54a31395",
@@ -202,8 +202,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "f1bbf36e3e1778ebac39ee001015a249399b8f52",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -218,7 +218,7 @@
     "docs/public/59-the-store.md": {
       "hash": "da5f961a5de8e5e4f5f05cf2b8379957b2fb477e",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "e91714faf0"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -242,95 +242,95 @@
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/65-the-design-workspace.md": {
       "hash": "3ef7e4b4caa1a14e9f66f5381f32fca05ed0d8f6",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     },
     "docs/public/66-the-status-page.md": {
       "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0"
     }
   },
   "changes": [
     {
       "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/13-single-sign-on-and-the-audit-log.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/21-the-affiliate-program.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/22-members-only-content.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/43-overlays.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/54-the-glossary.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": false
     },
     {
       "file": "docs/public/64-comments.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": true
     },
     {
       "file": "docs/public/65-the-design-workspace.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": true
     },
     {
       "file": "docs/public/66-the-status-page.md",
-      "date": "2026-12-04T23:21:48.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:22:55.000Z",
+      "commit": "e91714faf0",
       "line": "Docs: the design workspace, the status page and comments, with agent tools and stale pages refreshed",
       "added": true
     },
