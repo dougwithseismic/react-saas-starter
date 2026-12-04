@@ -129,3 +129,18 @@ other (Circle's Chat row moves to `partly`: no chat spaces yet), so the template
   push and email for messages already delivered. Tabs opened at once can't pass the 10-tab
   limit together. The stream's `ready` carries a random `retry:` and the browser spreads its
   refetch after `reset`.
+
+### Part A in production (2026-12-05)
+
+- Merged as 28a9fd57 (#222); server and web deployed 23:19Z (2026-12-04). Production has 128
+  migrations and the `direct_conversations`, `direct_messages`, `direct_participants`,
+  `direct_message_reports`, `member_blocks` and `realtime_events` tables. No space sat at
+  `messages`, so the data step moved nothing.
+- `/api/community/messages`, `/api/community/messages/settings` and `/api/realtime` answer 401
+  signed out; `/community/messages` and `/docs/the-community` load.
+- Template point 65 patched `/compare/starter-vs-substack` and `/compare/starter-vs-circle`
+  (both mention direct messages); a second dry run found 115 pages up to date.
+- Renumbered at merge from 0125 to 0127, after PRD 124's 0125 and PRD 122's 0126. The rebase
+  also brought the message tests' fixtures up to PRD 124's `join`, `joins` and profile `fields`,
+  combined the moderation queue's empty text, and dropped `community/body#AuthorName` from the
+  workshops left out, since this part adds its workshop.
