@@ -612,7 +612,19 @@ point: 61 (numbered at merge).
   `apps/server/tests/integration/community-push.test.ts`, `apps/web/tests/e2e/install.spec.ts`
   (desktop and mobile; offline in Chromium only), and additions to `community.spec.ts` and
   `courses.spec.ts`.
-- **Production needs**: the VAPID keys (BACKLOG, Needs you). Until then push says it isn't set up.
+- **Production needs**: the VAPID keys, set on the server service on 2026-12-04 at the user's request.
 - **Left open**: no push for the newsletter or orders; no per-space push setting apart from the
   bell's (push follows the bell); the offline page keeps one lesson, not a course; no install
   numbers in Analytics yet (a native wrapper waits on them).
+
+### Part D in production (2026-12-04)
+
+Live in #215 (2dc9c3f0); server and web deployed.
+- Migration 0122_community-push is applied (123 in all); `community_push_subscriptions` exists.
+- The three `VAPID_*` settings are set, so GET `/api/community/push` says push is on.
+  `/manifest.webmanifest` and `/sw.js` are served.
+- Template point 62: the site patch replaced the Kajabi and Circle comparisons.
+- Fixed after launch in #216 (df42677a): the manifest's `short_name` took the first word of any
+  name over 12 characters, and production's name carries a tagline, so phones labelled the site
+  "React". `shortName` now stops at the tagline (`:`, `|` or a spaced dash) and keeps whole words
+  up to 12 characters ("React SaaS").
