@@ -166,19 +166,19 @@ export const ghost: Competitor = {
     },
   ],
   session: {
-    ask: "Add Postmark as a newsletter provider beside Resend and SES.",
+    ask: "Add Postmark as an email provider beside Resend and SES.",
     steps: [
-      "Read docs/handbook/41-newsletter.md",
-      "Read apps/server/src/modules/newsletter/transport.ts: resendTransport and sesTransport",
-      "Edit apps/server/src/config/env.ts: NEWSLETTER_PROVIDER=postmark and its token",
+      "Read docs/handbook/12-email.md",
+      "Read apps/server/src/modules/email/transport.ts: resendTransport and sesTransport",
+      "Edit apps/server/src/config/env.ts: EMAIL_PROVIDER=postmark and its token",
       "Edit transport.ts: a Postmark adapter with the same batches and retries",
       "Edit apps/server/src/modules/newsletter/webhooks.ts: Postmark's bounces and spam complaints",
       "Add cases to apps/server/tests/unit/newsletter.test.ts, with a fake fetch",
       "Run pnpm verify: types, lint and tests pass",
-      "Update docs/handbook/41-newsletter.md: Set up sending with Postmark",
+      "Update docs/handbook/12-email.md: Set up sending with Postmark",
     ],
     result:
-      "Done. Set NEWSLETTER_PROVIDER=postmark and the token, and posts send through Postmark. Bounces and complaints still suppress, and sending still waits for SPF, DKIM and DMARC.",
+      "Done. Set EMAIL_PROVIDER=postmark and the token, and posts and account emails send through Postmark. Bounces and complaints still suppress, and sending still waits for SPF, DKIM and DMARC.",
   },
   switching: [
     {

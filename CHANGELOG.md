@@ -2,6 +2,10 @@
 
 ## 2026-12-04
 
+### The Ghost comparison's example session names today's email setup · Fixed
+- Its "add Postmark" walkthrough now reads the shared email sender and the one provider setting,
+  so it matches the code since newsletters and account emails moved to one sender.
+- See it: `/compare/starter-vs-ghost`, under "Ask for a change. Review it. Ship it."
 ### Compare a variant with what it would replace, and site tests on the right page (PRD 110, part C) · Improved
 - Every variant in **Admin → Design** now has **Compare**: it opens beside Current, as a
   slider, overlay or side by side. That covers a reusable component's variants and a code
