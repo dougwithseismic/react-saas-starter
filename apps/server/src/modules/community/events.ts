@@ -18,6 +18,15 @@
  * After an event ends, an admin turns its recording into a lesson in a
  * course's module: a Video block and the notes, published, and the event
  * links to it.
+ *
+ * A repeating event (part E) is a series and its dates. Each date is an
+ * event row with its own id, answers, reminders and notices, made from the
+ * series' template eight dates ahead (`extendSeries`, on the email tick);
+ * `last_index` is the furthest date made or passed over, so a date that
+ * was deleted isn't made again. A member's answer for the whole series is
+ * a row of its own that each new date starts with. Where a change takes
+ * the series' row and its dates, the series' row is held first and its
+ * dates in order, so two changes can't wait on each other.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -35,15 +44,26 @@ import {
   communityEventLimits,
   communityHref,
   courseImageSchema,
+  type EventChangeScope,
+  type EventRepeat,
+  type EventSeriesTemplate,
   eventReminderMinutes,
   eventReplayInputSchema,
+  eventScopeInputSchema,
+  eventSeriesTemplateSchema,
   eventStatus,
+  eventWhen,
   joinOpensAt,
   pagePath,
+  type RsvpChoice,
   type RsvpState,
   recordingPlays,
   replayMarkdown,
   rsvpInputSchema,
+  seriesDateAt,
+  seriesLabel,
+  seriesUntilAt,
+  seriesUntilDay,
 } from "@repo/contracts";
 import {
   alias,
@@ -54,6 +74,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -79,6 +100,8 @@ import { signatureMatches, signatureOf } from "./signature.js";
 const {
   communityEvents: events,
   communityEventRsvps: rsvps,
+  communityEventSeries: seriesTable,
+  communityEventSeriesRsvps: seriesRsvps,
   communityEventNotices: notices,
   communityMemberSettings,
   communityModerators,
@@ -90,6 +113,7 @@ const {
 } = schema;
 
 type EventRow = typeof events.$inferSelect;
+type SeriesRow = typeof seriesTable.$inferSelect;
 type Counts = { going: number; maybe: number; waitlist: number };
 type Mine = { status: RsvpState; position: number | null };
 type Host = { id: string; name: string; image: string | null };
@@ -103,6 +127,10 @@ type Shown = {
   mine: Map<string, Mine>;
   hosts: Map<string, Host>;
   replays: Map<string, Replay>;
+  /** The series these dates are in, as members read them. */
+  series: Map<string, Omit<NonNullable<CommunityEvent["series"]>, "rsvp">>;
+  /** This member's answers for whole series. */
+  seriesMine: Map<string, RsvpChoice>;
 };
 
 const fail = (status: 400 | 401 | 403 | 404 | 409, message: string) =>
@@ -149,6 +177,147 @@ const columnsOf = (
   recording: input.recording,
 });
 type Tx = Pick<Database, "select" | "update" | "insert">;
+type ParsedEvent = ReturnType<typeof communityEventInputSchema.parse>;
+/** What a series' new dates start as: an event's form, less its time. */
+const templateOf = (input: ParsedEvent): EventSeriesTemplate =>
+  eventSeriesTemplateSchema.parse({
+    ...columnsOf(input),
+    published: input.published,
+  });
+const ruleOf = (
+  one: Pick<SeriesRow, "every" | "anchorAt" | "anchorIndex" | "timeZone">,
+) => ({
+  every: one.every as EventRepeat,
+  anchorAt: one.anchorAt,
+  anchorIndex: one.anchorIndex,
+  timeZone: one.timeZone,
+});
+/**
+ * A date's row, from its series and its parsed template. Its id is a
+ * UUID, as an event's address needs.
+ */
+function dateRow(
+  one: SeriesRow,
+  { published, ...fields }: EventSeriesTemplate,
+  index: number,
+  at: Date,
+) {
+  const startsAt = seriesDateAt(ruleOf(one), index);
+  return {
+    ...fields,
+    id: crypto.randomUUID(),
+    spaceId: one.spaceId,
+    seriesId: one.id,
+    seriesIndex: index,
+    startsAt,
+    endsAt: new Date(startsAt.getTime() + one.minutes * 60_000),
+    timeZone: one.timeZone,
+    hostId: one.hostId,
+    publishedAt: published ? at : null,
+    createdBy: one.createdBy,
+    createdAt: at,
+    updatedAt: at,
+  };
+}
+// However long a series was left without a tick, it looks this many dates
+// past its last for the next ones.
+const seriesLookahead = 1_000;
+// Rows per insert, well inside Postgres' limit on parameters.
+const insertChunk = 1_000;
+
+/**
+ * New dates start with the answers members gave the whole series, in the
+ * order they gave them: "going" past the capacity joins the waitlist.
+ */
+async function carryAnswers(
+  tx: Tx,
+  seriesId: string,
+  made: ReturnType<typeof dateRow>[],
+) {
+  const given = await tx
+    .select()
+    .from(seriesRsvps)
+    .where(eq(seriesRsvps.seriesId, seriesId))
+    .orderBy(asc(seriesRsvps.updatedAt), asc(seriesRsvps.userId));
+  if (!given.length) return;
+  const values = made.flatMap((row) => {
+    let going = 0;
+    return given.map((answer) => {
+      let status: RsvpState = answer.status as RsvpChoice;
+      if (status === "going" && row.capacity !== null && going >= row.capacity)
+        status = "waitlist";
+      if (status === "going") going += 1;
+      return {
+        eventId: row.id,
+        userId: answer.userId,
+        status,
+        createdAt: answer.updatedAt,
+        updatedAt: answer.updatedAt,
+      };
+    });
+  });
+  for (let from = 0; from < values.length; from += insertChunk)
+    await tx
+      .insert(rsvps)
+      .values(values.slice(from, from + insertChunk))
+      .onConflictDoNothing();
+}
+
+/**
+ * Makes a series' next dates until eight are still to come (or its last
+ * day is reached). A date that passed while nothing ticked isn't made
+ * late. Answers how many it made.
+ */
+export async function extendSeriesIn(tx: Tx, seriesId: string, at: Date) {
+  const [one] = await tx
+    .select()
+    .from(seriesTable)
+    .where(eq(seriesTable.id, seriesId))
+    .for("update");
+  if (!one) return 0;
+  const [ahead] = await tx
+    .select({ n: count() })
+    .from(events)
+    .where(and(eq(events.seriesId, one.id), gt(events.startsAt, at)));
+  let upcoming = Number(ahead?.n ?? 0);
+  let last = one.lastIndex;
+  const made: ReturnType<typeof dateRow>[] = [];
+  const template = eventSeriesTemplateSchema.parse(one.template);
+  for (
+    let index = one.lastIndex + 1;
+    upcoming < communityEventLimits.seriesAhead &&
+    index <= one.lastIndex + seriesLookahead;
+    index += 1
+  ) {
+    const row = dateRow(one, template, index, at);
+    if (one.until && row.startsAt.getTime() > one.until.getTime()) break;
+    last = index;
+    if (row.startsAt.getTime() <= at.getTime()) continue;
+    made.push(row);
+    upcoming += 1;
+  }
+  if (last === one.lastIndex) return 0;
+  if (made.length) {
+    // Two ticks can't make the same date: the series' row is held, and
+    // (series, number) is unique besides.
+    const kept = await tx
+      .insert(events)
+      .values(made)
+      .onConflictDoNothing()
+      .returning({ id: events.id });
+    const ids = new Set(kept.map((row) => row.id));
+    await carryAnswers(
+      tx,
+      one.id,
+      made.filter((row) => ids.has(row.id)),
+    );
+  }
+  await tx
+    .update(seriesTable)
+    .set({ lastIndex: last, updatedAt: at })
+    .where(eq(seriesTable.id, one.id));
+  return made.length;
+}
 /** The event's row, held (`for update`) until the transaction ends. */
 async function heldRow(tx: Pick<Database, "select">, id: string) {
   const [row] = await tx
@@ -290,19 +459,78 @@ export function createCommunityEvents(
     );
   }
 
+  /** The series these dates are in, and this member's answers for them. */
+  async function seriesOf(userId: string | undefined, ids: (string | null)[]) {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!wanted.length) return { series: new Map(), seriesMine: new Map() };
+    const [rows, mine] = await Promise.all([
+      db
+        .select({
+          id: seriesTable.id,
+          every: seriesTable.every,
+          anchorAt: seriesTable.anchorAt,
+          anchorIndex: seriesTable.anchorIndex,
+          timeZone: seriesTable.timeZone,
+          until: seriesTable.until,
+        })
+        .from(seriesTable)
+        .where(inArray(seriesTable.id, wanted)),
+      userId
+        ? db
+            .select({
+              seriesId: seriesRsvps.seriesId,
+              status: seriesRsvps.status,
+            })
+            .from(seriesRsvps)
+            .where(
+              and(
+                eq(seriesRsvps.userId, userId),
+                inArray(seriesRsvps.seriesId, wanted),
+              ),
+            )
+        : [],
+    ]);
+    return {
+      // Worked out once a series, not once a date.
+      series: new Map(
+        rows.map((one) => [
+          one.id,
+          {
+            id: one.id,
+            every: one.every as EventRepeat,
+            label: seriesLabel(ruleOf(one)),
+            until: one.until ? seriesUntilDay(one.until, one.timeZone) : null,
+          },
+        ]),
+      ),
+      seriesMine: new Map(
+        mine.map((row) => [row.seriesId, row.status as RsvpChoice]),
+      ),
+    };
+  }
+
   async function shownWith(
     scope: CommunityScope,
     rows: EventRow[],
   ): Promise<Shown> {
     const ids = rows.map((row) => row.id);
-    const [{ path }, counts, mine, hosts, replays] = await Promise.all([
+    const [{ path }, counts, mine, hosts, replays, series] = await Promise.all([
       community.settings(),
       countsOf(ids),
       minesOf(scope.person?.id, ids),
       hostsOf(rows.map((row) => row.hostId)),
       replaysOf(rows.map((row) => row.replayLessonId)),
+      seriesOf(
+        scope.person?.id,
+        rows.map((row) => row.seriesId),
+      ),
     ]);
-    return { scope, path, at: now(), counts, mine, hosts, replays };
+    return { scope, path, at: now(), counts, mine, hosts, replays, ...series };
+  }
+
+  function seriesView(row: EventRow, shown: Shown): CommunityEvent["series"] {
+    const one = row.seriesId ? shown.series.get(row.seriesId) : undefined;
+    return one ? { ...one, rsvp: shown.seriesMine.get(one.id) ?? null } : null;
   }
 
   function memberView(row: EventRow, shown: Shown): CommunityEvent {
@@ -362,6 +590,11 @@ export function createCommunityEvents(
       replay: row.replayLessonId
         ? (shown.replays.get(row.replayLessonId) ?? null)
         : null,
+      recap:
+        status === "ended" && (row.notes || row.chatSummary)
+          ? { notes: row.notes, chatSummary: row.chatSummary }
+          : null,
+      series: seriesView(row, shown),
       href: communityHref.event(shown.path, row.id),
     };
   }
@@ -394,17 +627,20 @@ export function createCommunityEvents(
     path: string,
   ): CalendarEvent {
     const url = `${origin}${communityHref.event(path, row.id)}`;
-    return communityEventsView(privacyFor(scope.person)).calendar({
-      id: row.id,
-      title: row.title,
-      description: row.description,
-      startsAt: row.startsAt,
-      endsAt: row.endsAt,
-      location: row.place === "in_person" ? row.address : url,
-      url,
-      cancelled: !!row.cancelledAt,
-      updatedAt: row.updatedAt,
-    });
+    return communityEventsView(privacyFor(scope.person)).calendar(
+      {
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        location: row.place === "in_person" ? row.address : url,
+        url,
+        cancelled: !!row.cancelledAt,
+        updatedAt: row.updatedAt,
+      },
+      row.seriesId,
+    );
   }
   const calendarHost = (() => {
     try {
@@ -480,6 +716,191 @@ export function createCommunityEvents(
       )
       .onConflictDoNothing();
   }
+
+  /**
+   * One member's answer to one date, where its row is held. "Going" past
+   * the capacity joins the waitlist (and asking again keeps their place);
+   * leaving "going" gives the place to the next in line.
+   */
+  async function answerIn(
+    tx: Tx,
+    held: EventRow,
+    userId: string,
+    choice: RsvpChoice,
+    at: Date,
+  ) {
+    const [own] = await tx
+      .select({ status: rsvps.status })
+      .from(rsvps)
+      .where(and(eq(rsvps.eventId, held.id), eq(rsvps.userId, userId)));
+    let next: RsvpState = choice;
+    if (
+      choice === "going" &&
+      own?.status !== "going" &&
+      held.capacity !== null &&
+      (await goingCount(tx, held.id)) >= held.capacity
+    )
+      next = "waitlist";
+    if (own?.status === next) return;
+    await tx
+      .insert(rsvps)
+      .values({
+        eventId: held.id,
+        userId,
+        status: next,
+        createdAt: at,
+        updatedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [rsvps.eventId, rsvps.userId],
+        set: { status: next, updatedAt: at },
+      });
+    if (own?.status === "going") await promote(tx, held.id, held.capacity, at);
+  }
+
+  /**
+   * Cancels a date: it stays listed as cancelled, answers close, and who
+   * answered a published one is told.
+   */
+  async function cancelIn(tx: Tx & Writer, date: EventRow, at: Date) {
+    if (date.cancelledAt) return;
+    await tx
+      .update(events)
+      .set({ cancelledAt: at, updatedAt: at })
+      .where(eq(events.id, date.id));
+    if (date.publishedAt)
+      await tellEveryone(tx, date.id, "cancelled", "cancelled", at);
+  }
+
+  /** Why a date can't be answered now, if it can't. */
+  function unanswerable(held: EventRow, at: Date) {
+    if (!held.publishedAt) return "This event isn't published yet";
+    const status = statusOf(held, at);
+    if (status === "cancelled") return "This event is cancelled";
+    if (status === "ended") return "This event is over";
+    return null;
+  }
+
+  /** The series' row, held (`for update`) until the transaction ends. */
+  async function heldSeries(tx: Pick<Database, "select">, id: string) {
+    const [one] = await tx
+      .select()
+      .from(seriesTable)
+      .where(eq(seriesTable.id, id))
+      .for("update");
+    if (!one) throw fail(404, "That series isn't here any more");
+    return one;
+  }
+
+  /**
+   * Sets a held date to `input`. A new start tells everyone who answered
+   * (and they're reminded again for it); more places, or none, fill from
+   * the waitlist.
+   */
+  async function applyIn(
+    tx: Tx & Writer,
+    held: EventRow,
+    input: ParsedEvent,
+    at: Date,
+  ) {
+    const columns = columnsOf(input);
+    const { startsAt } = columns;
+    // A new time to the minute: the form holds minutes, so seconds an
+    // agent gave aren't a move.
+    const moved =
+      Math.abs(startsAt.getTime() - held.startsAt.getTime()) >= 60_000 &&
+      !held.cancelledAt &&
+      !!held.publishedAt;
+    await tx
+      .update(events)
+      .set({
+        ...columns,
+        publishedAt: input.published ? (held.publishedAt ?? at) : null,
+        updatedAt: at,
+      })
+      .where(eq(events.id, held.id));
+    if (moved)
+      await tellEveryone(
+        tx,
+        held.id,
+        "moved",
+        `moved@${startsAt.getTime()}`,
+        at,
+      );
+    if (
+      held.capacity !== null &&
+      (input.capacity === null || input.capacity > held.capacity)
+    )
+      await promote(tx, held.id, input.capacity, at);
+  }
+
+  /**
+   * A series' dates from `from` on, held in order: every one, or (`ahead`)
+   * `from` itself and the ones after it that haven't started.
+   */
+  async function datesFrom(
+    tx: Pick<Database, "select">,
+    from: EventRow,
+    at: Date,
+    { ahead = true } = {},
+  ) {
+    if (!from.seriesId || from.seriesIndex === null) return [from];
+    return tx
+      .select()
+      .from(events)
+      .where(
+        and(
+          eq(events.seriesId, from.seriesId),
+          gte(events.seriesIndex, from.seriesIndex),
+          ahead
+            ? or(eq(events.id, from.id), gt(events.startsAt, at))
+            : undefined,
+        ),
+      )
+      .orderBy(asc(events.seriesIndex))
+      .for("update");
+  }
+
+  /**
+   * Ends a series before `from`: no date is made from it on. Its last day
+   * becomes its last date's before `from`.
+   */
+  async function endBefore(tx: Tx, from: EventRow, at: Date) {
+    if (!from.seriesId || from.seriesIndex === null) return;
+    const [before] = await tx
+      .select({ startsAt: events.startsAt })
+      .from(events)
+      .where(
+        and(
+          eq(events.seriesId, from.seriesId),
+          sql`${events.seriesIndex} < ${from.seriesIndex}`,
+        ),
+      )
+      .orderBy(desc(events.seriesIndex))
+      .limit(1);
+    await tx
+      .update(seriesTable)
+      .set({
+        until: before?.startsAt ?? new Date(from.startsAt.getTime() - 60_000),
+        updatedAt: at,
+      })
+      .where(eq(seriesTable.id, from.seriesId));
+  }
+
+  /** Whether anyone answered going, maybe or the waitlist to these dates. */
+  async function anyAnswered(tx: Pick<Database, "select">, ids: string[]) {
+    if (!ids.length) return false;
+    const [told] = await tx
+      .select({ n: count() })
+      .from(rsvps)
+      .where(and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)));
+    return Number(told?.n ?? 0) > 0;
+  }
+  /** Published, not cancelled and not over: deleting it would tell nobody. */
+  const ahead = (row: EventRow, at: Date) =>
+    !!row.publishedAt &&
+    !row.cancelledAt &&
+    row.endsAt.getTime() > at.getTime();
 
   /* The calendar feed ----------------------------------------------------- */
 
@@ -572,6 +993,60 @@ export function createCommunityEvents(
     return memberView(row, await shownWith(scope, [row]));
   }
 
+  /**
+   * An event's fields with a change merged in, checked whole. A date in a
+   * series must end before the next one starts.
+   */
+  function mergedInput(
+    row: EventRow,
+    edit: Partial<CommunityEventInput>,
+    one: SeriesRow | undefined,
+  ): ParsedEvent {
+    const merged = communityEventInputSchema.safeParse({
+      ...fieldsOf(row),
+      ...edit,
+      repeat: one ? { every: one.every, until: null } : null,
+    });
+    if (merged.success) return merged.data;
+    const problem =
+      merged.error.issues[0]?.message ?? "That change leaves it wrong";
+    throw fail(
+      400,
+      row.seriesId
+        ? `${eventWhen(row.startsAt, row.timeZone)}: ${problem}`
+        : problem,
+    );
+  }
+
+  /** A series' template with a change to its following dates. */
+  function nextTemplate(
+    one: SeriesRow,
+    changed: Partial<CommunityEventInput>,
+    input: ParsedEvent,
+  ): EventSeriesTemplate {
+    const template = eventSeriesTemplateSchema.parse(one.template);
+    const given = templateOf(input);
+    // A new place brings its own fields (an address, or the links).
+    const placed = "place" in changed;
+    const keys = Object.keys(template) as (keyof EventSeriesTemplate)[];
+    return Object.fromEntries(
+      keys.map((key) => [
+        key,
+        key in changed ||
+        (placed && ["meetingUrl", "streamUrl", "address"].includes(key))
+          ? given[key]
+          : template[key],
+      ]),
+    ) as EventSeriesTemplate;
+  }
+
+  /** The series a cancellation or a deletion takes dates from, if any. */
+  function seriesFor(row: EventRow, applyTo: EventChangeScope) {
+    if (applyTo === "this") return null;
+    if (!row.seriesId) throw fail(400, "This event doesn't repeat");
+    return row.seriesId;
+  }
+
   async function adminOne(scope: CommunityScope, id: string) {
     const row = await rowOf(id);
     return adminView(row, await shownWith(scope, [row]));
@@ -615,58 +1090,61 @@ export function createCommunityEvents(
     event: eventFor,
 
     /**
-     * A member's answer. "Going" past the capacity joins the waitlist (and
-     * asking again keeps their place); leaving "going" gives the place to
-     * the next in line. The event's row is held while it's worked out, so
-     * two people can't take the last place at once.
+     * A member's answer, for this date or (`forSeries`) for every date of
+     * its series still to come and the ones it makes later. Each date's
+     * row is held while it's worked out, so two people can't take the last
+     * place at once.
      */
     async rsvp(
       scope: CommunityScope,
       id: string,
       raw: unknown,
     ): Promise<CommunityEvent> {
-      const { choice } = rsvpInputSchema.parse(raw);
+      const { choice, forSeries } = rsvpInputSchema.parse(raw);
       const me = signedIn(scope);
       if (scope.readOnly)
         throw fail(403, "This account can look around but not answer");
-      await readable(scope, id);
+      const row = await readable(scope, id);
       const at = now();
       await db.transaction(async (tx) => {
+        const seriesId = forSeries ? row.seriesId : null;
+        if (forSeries && !seriesId)
+          throw fail(409, "This event doesn't repeat");
+        if (seriesId) await heldSeries(tx, seriesId);
         // Checked where the row is held, so a cancellation or a new time
         // a moment earlier counts.
         const held = await heldRow(tx, id);
-        if (!held.publishedAt)
-          throw fail(409, "This event isn't published yet");
-        const status = statusOf(held, at);
-        if (status === "cancelled") throw fail(409, "This event is cancelled");
-        if (status === "ended") throw fail(409, "This event is over");
-        const [own] = await tx
-          .select({ status: rsvps.status })
-          .from(rsvps)
-          .where(and(eq(rsvps.eventId, id), eq(rsvps.userId, me.id)));
-        let next: RsvpState = choice;
-        if (
-          choice === "going" &&
-          own?.status !== "going" &&
-          held.capacity !== null
-        ) {
-          if ((await goingCount(tx, id)) >= held.capacity) next = "waitlist";
-        }
-        if (own?.status === next) return;
+        const problem = unanswerable(held, at);
+        if (problem) throw fail(409, problem);
+        if (!seriesId) return answerIn(tx, held, me.id, choice, at);
         await tx
-          .insert(rsvps)
+          .insert(seriesRsvps)
           .values({
-            eventId: id,
+            seriesId,
             userId: me.id,
-            status: next,
+            status: choice,
             createdAt: at,
             updatedAt: at,
           })
           .onConflictDoUpdate({
-            target: [rsvps.eventId, rsvps.userId],
-            set: { status: next, updatedAt: at },
+            target: [seriesRsvps.seriesId, seriesRsvps.userId],
+            set: { status: choice, updatedAt: at },
           });
-        if (own?.status === "going") await promote(tx, id, held.capacity, at);
+        const dates = await tx
+          .select()
+          .from(events)
+          .where(
+            and(
+              eq(events.seriesId, seriesId),
+              inArray(events.spaceId, scope.openIds),
+              or(eq(events.id, id), gt(events.startsAt, at)),
+            ),
+          )
+          .orderBy(asc(events.seriesIndex))
+          .for("update");
+        for (const date of dates)
+          if (!unanswerable(date, at))
+            await answerIn(tx, date, me.id, choice, at);
       });
       return eventFor(scope, id);
     },
@@ -784,6 +1262,43 @@ export function createCommunityEvents(
       return { made };
     },
 
+    /**
+     * Makes the next dates of every series that has fewer than eight still
+     * to come (the email tick, before the reminders).
+     */
+    async extendSeries() {
+      const at = now();
+      const due = await db
+        .select({
+          id: seriesTable.id,
+          every: seriesTable.every,
+          anchorAt: seriesTable.anchorAt,
+          anchorIndex: seriesTable.anchorIndex,
+          timeZone: seriesTable.timeZone,
+          lastIndex: seriesTable.lastIndex,
+          until: seriesTable.until,
+        })
+        .from(seriesTable)
+        .where(
+          and(
+            or(isNull(seriesTable.until), gt(seriesTable.until, at)),
+            sql`(select count(*) from ${events} where ${events.seriesId} = ${seriesTable.id} and ${events.startsAt} > ${at.toISOString()}::timestamptz) < ${communityEventLimits.seriesAhead}`,
+          ),
+        );
+      let made = 0;
+      for (const one of due) {
+        // Its next date already past its last day: nothing more to make.
+        if (
+          one.until &&
+          seriesDateAt(ruleOf(one), one.lastIndex + 1).getTime() >
+            one.until.getTime()
+        )
+          continue;
+        made += await db.transaction((tx) => extendSeriesIn(tx, one.id, at));
+      }
+      return { made };
+    },
+
     /* Admin → Community → Events ---------------------------------------- */
 
     async admin(scope: CommunityScope): Promise<AdminCommunityEvents> {
@@ -839,123 +1354,285 @@ export function createCommunityEvents(
       const input = communityEventInputSchema.parse(raw);
       await checkRefs(input);
       const at = now();
-      const id = crypto.randomUUID();
-      await db.insert(events).values({
-        id,
-        ...columnsOf(input),
+      const columns = columnsOf(input);
+      const values = {
+        ...columns,
         publishedAt: input.published ? at : null,
         createdBy: actorId,
         createdAt: at,
         updatedAt: at,
+      };
+      const { repeat } = input;
+      if (!repeat) {
+        const id = crypto.randomUUID();
+        await db.insert(events).values({ id, ...values });
+        return adminOne(scope, id);
+      }
+      // A series: its first date, then the next ones made ahead.
+      const seriesId = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      await db.transaction(async (tx) => {
+        await tx.insert(seriesTable).values({
+          id: seriesId,
+          spaceId: input.spaceId,
+          every: repeat.every,
+          timeZone: input.timeZone,
+          anchorAt: columns.startsAt,
+          anchorIndex: 0,
+          minutes: Math.round(
+            (columns.endsAt.getTime() - columns.startsAt.getTime()) / 60_000,
+          ),
+          lastIndex: 0,
+          until: repeat.until
+            ? seriesUntilAt(repeat.until, input.timeZone)
+            : null,
+          hostId: input.hostId,
+          template: templateOf(input),
+          createdBy: actorId,
+          createdAt: at,
+          updatedAt: at,
+        });
+        await tx
+          .insert(events)
+          .values({ id, ...values, seriesId, seriesIndex: 0 });
+        await extendSeriesIn(tx, seriesId, at);
       });
       return adminOne(scope, id);
     },
 
     /**
-     * A change. A new start tells everyone who answered (and they're
-     * reminded again for it); more places, or none, fill from the waitlist.
+     * A change, to this date or (`following`, in a series) to it and every
+     * date after it that hasn't started. A new start tells everyone who
+     * answered (and they're reminded again for it); more places, or none,
+     * fill from the waitlist. A new time for the following dates moves the
+     * series to it; a new last day ends it there (a later date people
+     * answered is cancelled, so they're told; the rest are deleted) or
+     * makes more.
      */
     async update(
       scope: CommunityScope,
       id: string,
       raw: CommunityEventEdit,
     ): Promise<AdminCommunityEvent> {
-      const edit = communityEventEditSchema.parse(raw);
+      const {
+        applyTo = "this",
+        repeatUntil,
+        ...edit
+      } = communityEventEditSchema.parse(raw);
       const row = await rowOf(id);
+      const [one] = row.seriesId
+        ? await db
+            .select()
+            .from(seriesTable)
+            .where(eq(seriesTable.id, row.seriesId))
+        : [];
+      if (applyTo === "following" && !one)
+        throw fail(400, "This event doesn't repeat");
       // The whole event checked again, so a change can't leave it wrong
-      // (an in-person event with no address, an end before its start).
-      const merged = communityEventInputSchema.safeParse({
-        ...fieldsOf(row),
-        ...edit,
-      });
-      if (!merged.success)
-        throw fail(
-          400,
-          merged.error.issues[0]?.message ?? "That change leaves it wrong",
-        );
-      const input = merged.data;
+      // (an in-person event with no address, an end before its start, a
+      // date that runs into the next).
+      const input = mergedInput(row, edit, one);
       await checkRefs({ spaceId: edit.spaceId, hostId: edit.hostId });
       const at = now();
-      const columns = columnsOf(input);
-      const { startsAt } = columns;
+      if (applyTo === "this" || !one) {
+        await db.transaction(async (tx) =>
+          applyIn(tx, await heldRow(tx, id), input, at),
+        );
+        return adminOne(scope, id);
+      }
+      const until =
+        repeatUntil === undefined
+          ? undefined
+          : repeatUntil
+            ? seriesUntilAt(repeatUntil, input.timeZone)
+            : null;
+      if (until && until.getTime() < new Date(input.startsAt).getTime())
+        throw fail(400, "End the series on or after this date");
       await db.transaction(async (tx) => {
-        const held = await heldRow(tx, id);
-        // A new time to the minute: the form holds minutes, so seconds an
-        // agent gave aren't a move.
-        const moved =
-          Math.abs(startsAt.getTime() - held.startsAt.getTime()) >= 60_000 &&
-          !held.cancelledAt &&
-          !!held.publishedAt;
+        const held = await heldSeries(tx, one.id);
+        const dates = await datesFrom(tx, row, at);
+        const first = dates.find((date) => date.id === id);
+        if (!first || first.seriesIndex === null) throw fail(404, goneMessage);
+        // What the following dates take: what changed on this one, not its
+        // time, which moves them by the rule below, nor its own notes,
+        // summary and recording.
+        const {
+          startsAt: _starts,
+          endsAt: _ends,
+          timeZone: _zone,
+          notes: _notes,
+          chatSummary: _chat,
+          recording: _recording,
+          ...shared
+        } = edit;
+        const current = fieldsOf(first);
+        const rest: Partial<CommunityEventInput> = Object.fromEntries(
+          Object.entries(shared).filter(
+            ([key, value]) =>
+              JSON.stringify(value) !==
+              JSON.stringify(current[key as keyof CommunityEventInput]),
+          ),
+        );
+        const starts = new Date(input.startsAt);
+        const minutes = Math.round(
+          (new Date(input.endsAt).getTime() - starts.getTime()) / 60_000,
+        );
+        // A new time moves the series: the following dates step on from
+        // this one's new start, at its wall-clock time.
+        const retimed =
+          starts.getTime() !== first.startsAt.getTime() ||
+          minutes !==
+            Math.round(
+              (first.endsAt.getTime() - first.startsAt.getTime()) / 60_000,
+            ) ||
+          input.timeZone !== first.timeZone;
+        const rule = retimed
+          ? {
+              every: held.every as EventRepeat,
+              anchorAt: starts,
+              anchorIndex: first.seriesIndex,
+              timeZone: input.timeZone,
+            }
+          : null;
+        const startOf = (date: EventRow) =>
+          date.id === id
+            ? starts
+            : rule && date.seriesIndex !== null
+              ? seriesDateAt(rule, date.seriesIndex)
+              : date.startsAt;
+        // A new last day takes the dates after it (by their new time),
+        // never this one.
+        const beyond = until
+          ? dates.filter(
+              (date) =>
+                date.id !== id && startOf(date).getTime() > until.getTime(),
+            )
+          : [];
+        for (const date of dates) {
+          if (beyond.includes(date)) continue;
+          if (date.id === id) {
+            await applyIn(tx, date, input, at);
+            continue;
+          }
+          const moved = rule ? startOf(date) : null;
+          const next = mergedInput(
+            date,
+            {
+              ...rest,
+              ...(moved && {
+                startsAt: moved.toISOString(),
+                endsAt: new Date(
+                  moved.getTime() + minutes * 60_000,
+                ).toISOString(),
+                timeZone: input.timeZone,
+              }),
+            },
+            held,
+          );
+          await applyIn(tx, date, next, at);
+        }
+        // One people answered is cancelled, so they're told; the rest go.
+        for (const date of beyond)
+          if (ahead(date, at) && (await anyAnswered(tx, [date.id])))
+            await cancelIn(tx, date, at);
+          else await tx.delete(events).where(eq(events.id, date.id));
         await tx
-          .update(events)
+          .update(seriesTable)
           .set({
-            ...columns,
-            publishedAt: input.published ? (held.publishedAt ?? at) : null,
+            spaceId: "spaceId" in rest ? input.spaceId : held.spaceId,
+            hostId: "hostId" in rest ? input.hostId : held.hostId,
+            template: nextTemplate(held, rest, input),
+            ...(rule && { ...rule, minutes }),
+            ...(until !== undefined && { until }),
+            // The series picks up after its last date if it's made longer.
+            ...(until && {
+              lastIndex: Math.max(
+                ...dates
+                  .filter((date) => !beyond.includes(date))
+                  .map((date) => date.seriesIndex ?? 0),
+              ),
+            }),
             updatedAt: at,
           })
-          .where(eq(events.id, id));
-        if (moved)
-          await tellEveryone(
-            tx,
-            id,
-            "moved",
-            `moved@${startsAt.getTime()}`,
-            at,
-          );
-        if (
-          held.capacity !== null &&
-          (input.capacity === null || input.capacity > held.capacity)
-        )
-          await promote(tx, id, input.capacity, at);
-      });
-      return adminOne(scope, id);
-    },
-
-    /** Cancels it: it stays listed as cancelled, and who answered is told. */
-    async cancel(
-      scope: CommunityScope,
-      id: string,
-    ): Promise<AdminCommunityEvent> {
-      const row = await rowOf(id);
-      if (row.cancelledAt) throw fail(409, "This event is already cancelled");
-      const at = now();
-      await db.transaction(async (tx) => {
-        await tx
-          .update(events)
-          .set({ cancelledAt: at, updatedAt: at })
-          .where(eq(events.id, id));
-        if (row.publishedAt)
-          await tellEveryone(tx, id, "cancelled", "cancelled", at);
+          .where(eq(seriesTable.id, one.id));
+        await extendSeriesIn(tx, one.id, at);
       });
       return adminOne(scope, id);
     },
 
     /**
-     * Deletes it. A published event still to come that people answered
-     * is cancelled first, so they're told: deleting takes its notices too.
+     * Cancels it (or, `following`, it and every date of its series after
+     * it, and the series makes no more): it stays listed as cancelled,
+     * and who answered is told.
      */
-    async remove(id: string) {
+    async cancel(
+      scope: CommunityScope,
+      id: string,
+      raw: unknown = {},
+    ): Promise<AdminCommunityEvent> {
+      const { applyTo } = eventScopeInputSchema.parse(raw);
       const row = await rowOf(id);
-      const ahead =
-        !!row.publishedAt &&
-        !row.cancelledAt &&
-        row.endsAt.getTime() > now().getTime();
-      if (ahead) {
-        const [told] = await db
-          .select({ n: count() })
-          .from(rsvps)
-          .where(and(eq(rsvps.eventId, id), inArray(rsvps.status, answered)));
-        if (Number(told?.n ?? 0) > 0)
+      const seriesId = seriesFor(row, applyTo);
+      if (!seriesId && row.cancelledAt)
+        throw fail(409, "This event is already cancelled");
+      const at = now();
+      await db.transaction(async (tx) => {
+        if (seriesId) await heldSeries(tx, seriesId);
+        const dates = seriesId ? await datesFrom(tx, row, at) : [row];
+        for (const date of dates) await cancelIn(tx, date, at);
+        if (seriesId) await endBefore(tx, row, at);
+      });
+      return adminOne(scope, id);
+    },
+
+    /**
+     * Deletes it (or, `following`, it and every date of its series after
+     * it, and the series makes no more). A published date still to come
+     * that people answered is cancelled first, so they're told: deleting
+     * takes its notices too.
+     */
+    async remove(id: string, raw: unknown = {}) {
+      const { applyTo } = eventScopeInputSchema.parse(raw);
+      const row = await rowOf(id);
+      const seriesId = seriesFor(row, applyTo);
+      const at = now();
+      await db.transaction(async (tx) => {
+        if (seriesId) await heldSeries(tx, seriesId);
+        const dates = seriesId
+          ? await datesFrom(tx, row, at, { ahead: false })
+          : [row];
+        const told = dates.filter((date) => ahead(date, at));
+        if (
+          await anyAnswered(
+            tx,
+            told.map((date) => date.id),
+          )
+        )
           throw fail(
             409,
-            "People answered this event. Cancel it first so they're told, then delete it.",
+            seriesId
+              ? "People answered some of these dates. Cancel them first so they're told, then delete them."
+              : "People answered this event. Cancel it first so they're told, then delete it.",
           );
-      }
-      const gone = await db
-        .delete(events)
-        .where(eq(events.id, id))
-        .returning({ id: events.id });
-      if (!gone.length) throw fail(404, goneMessage);
+        const gone = await tx
+          .delete(events)
+          .where(
+            inArray(
+              events.id,
+              dates.map((date) => date.id),
+            ),
+          )
+          .returning({ id: events.id });
+        if (!gone.length) throw fail(404, goneMessage);
+        if (!seriesId) return;
+        await endBefore(tx, row, at);
+        const [left] = await tx
+          .select({ n: count() })
+          .from(events)
+          .where(eq(events.seriesId, seriesId));
+        if (!Number(left?.n ?? 0))
+          await tx.delete(seriesTable).where(eq(seriesTable.id, seriesId));
+      });
     },
 
     /** Who answered what, for the host: going first, then the waitlist. */

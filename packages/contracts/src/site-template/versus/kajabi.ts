@@ -116,7 +116,7 @@ export const kajabi: Competitor = {
   ],
   picks: {
     us: "you build with Claude Code or another agent, want the code, the members and the Stripe account in your name, and would rather pay for hosting than a platform fee.",
-    them: "you never want to look after code or hosting, want a members' app in the app stores, or need challenges and meetups in your community today.",
+    them: "you never want to look after code or hosting, want a members' app in the app stores, or need challenges in your community today.",
   },
   cost: [
     {
@@ -191,7 +191,7 @@ export const kajabi: Competitor = {
     {
       question: "When is Kajabi the better choice?",
       answer:
-        "When you never want to look after code or hosting, want a members' app in the app stores, or need challenges and meetups in your community today.",
+        "When you never want to look after code or hosting, want a members' app in the app stores, or need challenges in your community today.",
     },
   ],
   sources: [

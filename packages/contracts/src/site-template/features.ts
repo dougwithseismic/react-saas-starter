@@ -128,6 +128,7 @@ export const featureDocTitles: Record<string, string> = {
   courses: "Courses",
   "the-newsletter": "The newsletter",
   "the-community": "The community",
+  events: "Events",
   "members-home": "Members' home",
   "sign-in-and-accounts": "Sign-in and accounts",
   "organisations-members-and-roles": "Organisations, members and roles",

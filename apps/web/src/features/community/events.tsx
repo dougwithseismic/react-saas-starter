@@ -4,6 +4,11 @@
  * day), then past events; and an event's own page, with the answers so
  * far, add to calendar, the meeting's link once it opens and its replay.
  * Times show in the member's own time zone. Counts are real answers.
+ *
+ * Part E: a date in a series says how it repeats, and a member answers
+ * this date or every date. After it ends, its page shows the notes and the
+ * chat's summary. The join, stream and replay buttons sit in the page's
+ * stage (`EventStage`), the one place a live room would go.
  */
 import {
   type CalendarEvent,
@@ -15,6 +20,7 @@ import {
   type RsvpChoice,
   rsvpChoices,
   rsvpLabels,
+  seriesUntilLabel,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -25,9 +31,10 @@ import {
   MapPin,
   PlayCircle,
   Radio,
+  Repeat,
   Video,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { SiteLink } from "../site/kit/editable";
 import { signInHref } from "../site/paywall/actions";
@@ -133,6 +140,7 @@ function EventCard({ event }: { event: CommunityEvent }) {
         </h3>
         <p className="cm-meta-text">
           {eventRange(event.startsAt, event.endsAt)} · {placeOf(event)}
+          {event.series && <> · {event.series.label}</>}
         </p>
         <p className="cm-meta-text">
           {event.space.emoji ? `${event.space.emoji} ` : ""}
@@ -437,6 +445,36 @@ function Fact({
   );
 }
 
+/** A series' date: answer for this date, or for every date. */
+function AnswerFor({
+  every,
+  onChange,
+}: {
+  every: boolean;
+  onChange: (every: boolean) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="cm-answer-for">
+      <legend className="cm-small cm-muted">Answer for</legend>
+      {[
+        { value: false, label: "This date" },
+        { value: true, label: "Every date" },
+      ].map((choice) => (
+        <label key={choice.label} className="cm-small">
+          <input
+            type="radio"
+            name={name}
+            checked={every === choice.value}
+            onChange={() => onChange(choice.value)}
+          />{" "}
+          {choice.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function Answers({
   event,
   overview,
@@ -445,8 +483,12 @@ function Answers({
   overview: CommunityOverview;
 }) {
   const client = useQueryClient();
+  const series = event.series;
+  // A series: answer this date, or every date (the default once they have).
+  const [every, setEvery] = useState(!!series?.rsvp);
+  const forSeries = !!series && every;
   const answer = useMutation({
-    mutationFn: (choice: RsvpChoice) => rsvpEvent(event.id, choice),
+    mutationFn: (choice: RsvpChoice) => rsvpEvent(event.id, choice, forSeries),
     onSuccess: (updated) => {
       client.setQueryData(eventOptions(event.id).queryKey, updated);
       void client.invalidateQueries({ queryKey: eventsOptions.queryKey });
@@ -457,7 +499,7 @@ function Answers({
   const left =
     event.capacity === null ? null : Math.max(0, event.capacity - event.going);
   const label = (choice: RsvpChoice) =>
-    choice !== "going"
+    choice !== "going" || forSeries
       ? rsvpLabels[choice]
       : event.rsvp === "waitlist"
         ? "On the waitlist"
@@ -483,12 +525,14 @@ function Answers({
         <p className="cm-note">This account can look but not answer.</p>
       ) : (
         <>
+          {series && <AnswerFor every={every} onChange={setEvery} />}
           {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons */}
           <div className="cm-rsvp" role="group" aria-label="Your answer">
             {rsvpChoices.map((choice) => {
-              const pressed =
-                event.rsvp === choice ||
-                (choice === "going" && event.rsvp === "waitlist");
+              const pressed = forSeries
+                ? series?.rsvp === choice
+                : event.rsvp === choice ||
+                  (choice === "going" && event.rsvp === "waitlist");
               return (
                 <button
                   key={choice}
@@ -503,6 +547,13 @@ function Answers({
               );
             })}
           </div>
+          {forSeries && (
+            <p className="cm-muted cm-small" role="status">
+              {series?.rsvp
+                ? `You answered ${rsvpLabels[series.rsvp]} for every date, and the dates still to be added. You can still change one date.`
+                : "Your answer goes on every date still to come, and the dates added later. When a date is full, Going joins its waitlist."}
+            </p>
+          )}
           {event.rsvp === "waitlist" && event.position !== null && (
             <p className="cm-note" role="status">
               It's full, so you're{" "}
@@ -587,6 +638,11 @@ function Online({ event }: { event: CommunityEvent }) {
             ? `The meeting's link shows here from ${startTime(online.opensAt)}, 15 minutes before it starts.`
             : "Answer Going and the meeting's link shows here 15 minutes before it starts."}
         </p>
+      ) : !online.stream ? (
+        <p className="cm-note">
+          The host hasn't added the meeting's link yet. Answer Going and it
+          shows here 15 minutes before it starts, once they have.
+        </p>
       ) : null}
       {online.stream && (
         <a
@@ -600,6 +656,44 @@ function Online({ event }: { event: CommunityEvent }) {
         </a>
       )}
     </div>
+  );
+}
+
+/**
+ * The event's stage: how to take part (the meeting, the stream) and, after
+ * it, the replay. One place on the page, so a live room can take it over.
+ */
+function EventStage({ event }: { event: CommunityEvent }) {
+  return (
+    <div className="cm-event-stage">
+      <Online event={event} />
+      {event.replay && (
+        <SiteLink href={event.replay.href} className="cm-link-card">
+          <span className="cm-strong">
+            <PlayCircle size={16} aria-hidden="true" /> Watch the replay
+          </span>
+          <span className="cm-small">{event.replay.title}</span>
+        </SiteLink>
+      )}
+    </div>
+  );
+}
+
+/** After it ends: what was covered, and the chat's summary. */
+function Recap({ recap }: { recap: NonNullable<CommunityEvent["recap"]> }) {
+  return (
+    <section className="cm-recap" aria-labelledby="cm-recap-title">
+      <h2 id="cm-recap-title" className="cm-strong">
+        What was covered
+      </h2>
+      {recap.notes && <CommunityMarkdown body={recap.notes} names={{}} />}
+      {recap.chatSummary && (
+        <>
+          <h3 className="cm-strong cm-small">From the chat</h3>
+          <CommunityMarkdown body={recap.chatSummary} names={{}} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -693,6 +787,13 @@ export function EventPage({
           >
             {placeOf(event)}
           </Fact>
+          {event.series && (
+            <Fact icon={<Repeat size={16} />} label="Repeats">
+              {event.series.label}
+              {event.series.until &&
+                `, until ${seriesUntilLabel(event.series.until)}`}
+            </Fact>
+          )}
           {event.host && (
             <Fact icon={<Avatar author={event.host} size={20} />} label="Host">
               Hosted by {event.host.name}
@@ -705,18 +806,11 @@ export function EventPage({
             </SiteLink>
           </Fact>
         </dl>
-        <Online event={event} />
-        {event.replay && (
-          <SiteLink href={event.replay.href} className="cm-link-card">
-            <span className="cm-strong">
-              <PlayCircle size={16} aria-hidden="true" /> Watch the replay
-            </span>
-            <span className="cm-small">{event.replay.title}</span>
-          </SiteLink>
-        )}
+        <EventStage event={event} />
         {event.description && (
           <CommunityMarkdown body={event.description} names={{}} />
         )}
+        {event.recap && <Recap recap={event.recap} />}
         <Answers event={event} overview={overview} />
         {event.status !== "cancelled" && event.status !== "ended" && (
           <AddToCalendar event={event} />

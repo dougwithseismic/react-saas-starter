@@ -1224,6 +1224,48 @@
   .cm-join .site-btn {
     gap: 8px;
   }
+  /* The event's stage (PRD 102, part E): the join, stream and replay now,
+     and the one place a live room would go. */
+  .cm-event-stage {
+    display: grid;
+    gap: 12px;
+  }
+  .cm-event-stage:empty {
+    display: none;
+  }
+  .site .cm-answer-for {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .site .cm-answer-for legend {
+    float: left;
+    margin-right: 4px;
+  }
+  .site .cm-answer-for label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dark-text);
+    cursor: pointer;
+  }
+  .site .cm-answer-for input {
+    accent-color: var(--neutral);
+  }
+  .cm-recap {
+    display: grid;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--stroke);
+  }
+  .site .cm-recap h2,
+  .site .cm-recap h3 {
+    margin: 0;
+  }
   .cm-rsvp-section,
   .cm-calendar-links {
     display: grid;

@@ -27,6 +27,10 @@ import { stubShell } from "./shell";
 // and turns a recording into a lesson. Who may see what, the waitlist's
 // order, reminders, emails, calendar files and the audit are tested
 // against a database in apps/server.
+//
+// Part E: a member answers every date of a weekly series and reads a past
+// event's notes; an admin adds a series, changes a date and the ones after
+// it (sending only what changed) and cancels the rest of a series.
 const base = "/community";
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -60,6 +64,8 @@ type Plan = {
   capacity: number | null;
   replay: { title: string; href: string } | null;
   cancelled: boolean;
+  recap?: CommunityEvent["recap"];
+  series?: CommunityEvent["series"];
 };
 
 /** Events and the answers to them, kept as members change them. */
@@ -68,7 +74,7 @@ class FakeEvents {
   /** Whether the doors are open: the meeting's link shows to who's going. */
   doorsOpen = false;
   answers = new Map<string, { userId: string; state: RsvpState }[]>();
-  rsvps: { id: string; choice: RsvpChoice }[] = [];
+  rsvps: { id: string; choice: RsvpChoice; forSeries?: true }[] = [];
   feeds: boolean[] = [];
   preferences: CommunityPreferences = {
     path: base,
@@ -133,7 +139,33 @@ class FakeEvents {
           href: "/courses/growth/replay-launch-week-retro",
         },
         cancelled: false,
+        recap: {
+          notes: "We went through the launch week numbers.",
+          chatSummary: "Most questions were about **pricing**.",
+        },
       },
+      ...[5, 12].map((days, index) => ({
+        id: `0b7c2f4e-1a2b-4c3d-8e9f-00000000001${index}`,
+        title: "Office hours",
+        description: "Bring a question.",
+        startsAt: at(days * day),
+        endsAt: at(days * day + 45 * 60_000),
+        place: "online" as const,
+        address: null,
+        // No meeting link yet: the admin adds one.
+        meeting: false,
+        stream: null,
+        capacity: null,
+        replay: null,
+        cancelled: false,
+        series: {
+          id: "series_office_hours",
+          every: "weekly" as const,
+          label: "Every week on Thursday",
+          until: null,
+          rsvp: null,
+        },
+      })),
     ];
     // Someone else already took the workshop's one place.
     this.answers.set("0b7c2f4e-1a2b-4c3d-8e9f-000000000002", [
@@ -198,8 +230,24 @@ class FakeEvents {
           : null,
       canRsvp: status === "upcoming" || status === "live",
       replay: plan.replay,
+      recap: status === "ended" ? (plan.recap ?? null) : null,
+      series: plan.series ?? null,
       href: communityHref.event(base, plan.id),
     };
+  }
+
+  /** Every date of the series still to come, and the series' own answer. */
+  answerSeries(id: string, choice: RsvpChoice) {
+    const plan = this.plans.find((each) => each.id === id);
+    const series = plan?.series;
+    if (!plan || !series) return null;
+    for (const each of this.plans)
+      if (each.series?.id === series.id) {
+        each.series = { ...each.series, rsvp: choice };
+        if (Date.parse(each.startsAt) > Date.now())
+          this.answer(each.id, choice);
+      }
+    return this.view(plan);
   }
 
   answer(id: string, choice: RsvpChoice) {
@@ -274,9 +322,14 @@ class FakeEvents {
     if (one) {
       const id = one[1] ?? "";
       if (method === "PUT" && one[2]) {
-        const { choice } = request.postDataJSON() as { choice: RsvpChoice };
-        this.rsvps.push({ id, choice });
-        const view = this.answer(id, choice);
+        const { choice, forSeries } = request.postDataJSON() as {
+          choice: RsvpChoice;
+          forSeries: boolean;
+        };
+        this.rsvps.push({ id, choice, ...(forSeries && { forSeries }) });
+        const view = forSeries
+          ? this.answerSeries(id, choice)
+          : this.answer(id, choice);
         return view
           ? json(view)
           : json({ error: { message: "Not here" } }, 404);
@@ -532,6 +585,87 @@ test("a full event puts going on the waitlist, with their place", async ({
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+test("a member answers every date of a series, and reads a past event's notes", async ({
+  page,
+  isMobile,
+}) => {
+  const fake = await stubbed(page);
+  const [first, second] = fake.plans.filter((plan) => plan.series);
+  if (!first || !second) throw new Error("The series is missing");
+  await page.goto(communityHref.events(base));
+  // A phone's agenda names each date's series. A wide page's month grid has
+  // no room for it (and the dates may fall next month), so there the event
+  // page says it, below.
+  if (isMobile)
+    await expect(
+      page
+        .locator(".cm-agenda .cm-event-card", { hasText: "Office hours" })
+        .first()
+        .getByText(/Every week on Thursday/),
+    ).toBeVisible();
+
+  await page.goto(communityHref.event(base, first.id));
+  await expect(page.getByText("Every week on Thursday")).toBeVisible();
+  // No meeting link yet: the page says so, and makes nothing up.
+  await expect(
+    page.getByText("The host hasn't added the meeting's link yet."),
+  ).toBeVisible();
+  const answerFor = page.getByRole("group", { name: "Answer for" });
+  await expect(answerFor.getByLabel("This date")).toBeChecked();
+  await answerFor.getByLabel("Every date").check();
+  await expect(page.getByRole("status")).toContainText(
+    "Your answer goes on every date still to come",
+  );
+  const group = page.getByRole("group", { name: "Your answer" });
+  await group.getByRole("button", { name: "Going" }).click();
+  await expect(group.getByRole("button", { name: "Going" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("status")).toContainText(
+    "You answered Going for every date",
+  );
+  expect(fake.rsvps).toEqual([
+    { id: first.id, choice: "going", forSeries: true },
+  ]);
+  // The next date has the answer too, and opens on "Every date".
+  await page.goto(communityHref.event(base, second.id));
+  await expect(
+    page.getByRole("group", { name: "Answer for" }).getByLabel("Every date"),
+  ).toBeChecked();
+  await expect(page.getByText("1 going")).toBeVisible();
+  // Answering one date leaves the series alone.
+  await page
+    .getByRole("group", { name: "Answer for" })
+    .getByLabel("This date")
+    .check();
+  await page
+    .getByRole("group", { name: "Your answer" })
+    .getByRole("button", { name: "Can't go" })
+    .click();
+  await expect
+    .poll(() => fake.rsvps.at(-1))
+    .toEqual({
+      id: second.id,
+      choice: "not",
+    });
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // The past event: what was covered, then the chat's summary.
+  await page.goto(communityHref.event(base, fake.plans[2]?.id ?? ""));
+  await expect(
+    page.getByRole("heading", { name: "What was covered" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("We went through the launch week numbers."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "From the chat" }),
+  ).toBeVisible();
+  await expect(page.locator(".cm-recap strong")).toHaveText("pricing");
+  await expect(page.getByRole("group", { name: "Answer for" })).toHaveCount(0);
+});
+
 test("a member turns event emails off and gets their calendar address", async ({
   page,
 }) => {
@@ -749,5 +883,137 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
   });
   expect(Date.parse(input.endsAt) - Date.parse(input.startsAt)).toBe(hour);
   await expect(card.getByText("Office hours")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("an admin adds a weekly series, changes a date and the ones after it, and cancels the rest", async ({
+  page,
+}) => {
+  const fake = new FakeEvents();
+  const plan = fake.plans.find((each) => each.series);
+  if (!plan) throw new Error("The series is missing");
+  const date: AdminCommunityEvent = {
+    ...fake.view(plan),
+    spaceId: general.id,
+    hostId: admin.id,
+    meetingUrl: "",
+    streamUrl: "",
+    published: true,
+    cancelledAt: null,
+    notes: "",
+    chatSummary: "",
+    recording: "",
+    replayLessonId: null,
+    createdBy: admin.id,
+    updatedAt: plan.startsAt,
+  };
+  const events: AdminCommunityEvent[] = [date];
+  const made: CommunityEventInput[] = [];
+  const edits: unknown[] = [];
+  const cancels: string[] = [];
+  const dateApi = `/api/admin/community/events/${date.id}`;
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(admin) }),
+  );
+  await page.route("**/api/admin/community", (route) =>
+    route.fulfill({ json: adminCommunity }),
+  );
+  await page.route("**/api/admin/community/events", async (route) => {
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON() as CommunityEventInput;
+      made.push(input);
+      const event: AdminCommunityEvent = {
+        ...date,
+        id: "0b7c2f4e-1a2b-4c3d-8e9f-000000000020",
+        title: input.title,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+      };
+      events.push(event);
+      return route.fulfill({ status: 201, json: event });
+    }
+    return route.fulfill({
+      json: {
+        events,
+        hosts: [{ id: admin.id, name: admin.name }],
+        courses: [],
+        timeZone: "Europe/London",
+      },
+    });
+  });
+  await page.route(
+    (url) => url.pathname === dateApi,
+    (route) => {
+      edits.push(route.request().postDataJSON());
+      return route.fulfill({ json: date });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === `${dateApi}/cancel`,
+    (route) => {
+      cancels.push(new URL(route.request().url()).search);
+      return route.fulfill({
+        json: { ...date, status: "cancelled", cancelledAt: date.startsAt },
+      });
+    },
+  );
+
+  await page.goto("/admin/community#events");
+  const card = page.locator("#events");
+  await expect(card.getByText(/Every week on Thursday/)).toBeVisible();
+
+  // A new series: every week from tomorrow, until a last date.
+  const until = new Date(Date.now() + 90 * day).toISOString().slice(0, 10);
+  await card.getByRole("button", { name: "New event" }).click();
+  const dialog = page.getByRole("dialog", { name: "New event" });
+  await dialog.getByLabel("Title").fill("Weekly office hours");
+  await expect(dialog.getByLabel("Last date")).toHaveCount(0);
+  await dialog.getByLabel("Repeats").selectOption("weekly");
+  await expect(
+    dialog.getByText(/^Every week on \w+day\. Dates are added 8 ahead/),
+  ).toBeVisible();
+  await dialog.getByLabel("Last date").fill(until);
+  await dialog.getByRole("button", { name: "Add event" }).click();
+  await expect.poll(() => made.length).toBe(1);
+  expect(made[0]?.repeat).toEqual({ every: "weekly", until });
+  await expect(page.getByText("Added the series")).toBeVisible();
+
+  // A meeting link for this date and the ones after it: only that is sent.
+  await card.getByRole("button", { name: "Edit" }).first().click();
+  const edit = page.getByRole("dialog", { name: "Edit event" });
+  await expect(
+    edit.getByText(
+      "Every week on Thursday. Each date keeps its own answers and reminders.",
+    ),
+  ).toBeVisible();
+  const change = edit.getByRole("group", { name: "Change" });
+  await expect(change.getByLabel("This date", { exact: true })).toBeChecked();
+  await change.getByLabel("This date and the ones after it").check();
+  await expect(edit.getByLabel("Last date")).toHaveValue("");
+  await edit.getByLabel("Meeting link").fill("https://meet.example.test/oh");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => edits)
+    .toEqual([
+      { meetingUrl: "https://meet.example.test/oh", applyTo: "following" },
+    ]);
+  await expect(
+    page.getByText("Saved this date and the ones after it"),
+  ).toBeVisible();
+
+  // Cancelling the rest of the series asks which dates.
+  await card.getByRole("button", { name: "Cancel event" }).first().click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm
+    .getByRole("group", { name: "Cancel" })
+    .getByLabel("This date and the ones after it")
+    .check();
+  await expect(confirm).toContainText("the series makes no more dates");
+  await confirm.getByRole("button", { name: "Cancel the event" }).click();
+  await expect.poll(() => cancels).toEqual(["?applyTo=following"]);
   expect(await overflowsSideways(page)).toBe(false);
 });

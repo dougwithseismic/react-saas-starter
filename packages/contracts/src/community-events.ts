@@ -4,6 +4,11 @@
  * who sees it. Members answer going, maybe or not; a full event keeps a
  * waitlist. Calendar files, a personal calendar feed, reminders a day and
  * an hour before, and after it ends, its recording as a lesson.
+ *
+ * Part E: an event can repeat every week, every two weeks or every month.
+ * Each date is an event of its own (its answers, reminders and changes),
+ * made a few dates ahead; a member answers one date or every date, and an
+ * admin changes one date or that date and every one after it.
  */
 import { z } from "zod";
 import {
@@ -11,9 +16,11 @@ import {
   communityExcerpt,
   communitySpaceRefSchema,
 } from "./community.js";
+import { releaseDateWords } from "./course-release.js";
 import { courseImageSchema } from "./courses.js";
 import { isLibraryVideo, parseVideoUrl } from "./embeds.js";
 import { timeZoneSchema } from "./overlay-rules.js";
+import { zonedPickerMoment, zonedPickerValue } from "./site-status.js";
 
 export const communityEventLimits = {
   title: 140,
@@ -30,6 +37,8 @@ export const communityEventLimits = {
   upcoming: 200,
   /** How far back a calendar feed reaches, in days. */
   feedDays: 60,
+  /** How many of a series' dates still to come are made ahead of time. */
+  seriesAhead: 8,
 } as const;
 
 /** Minutes before an online event that its link shows to who's going. */
@@ -77,6 +86,152 @@ export function eventStatus(
 /** When an online event's link shows to who's going. */
 export const joinOpensAt = (startsAt: string | Date) =>
   new Date(new Date(startsAt).getTime() - eventJoinMinutes * 60_000);
+
+/* Repeating events (part E) ---------------------------------------------- */
+
+export const eventRepeats = ["weekly", "fortnightly", "monthly"] as const;
+export type EventRepeat = (typeof eventRepeats)[number];
+export const eventRepeatLabels: Record<EventRepeat, string> = {
+  weekly: "Every week",
+  fortnightly: "Every two weeks",
+  monthly: "Every month",
+};
+/** The shortest gap between two dates, in days: a date ends before the next. */
+const repeatGapDays: Record<EventRepeat, number> = {
+  weekly: 7,
+  fortnightly: 14,
+  monthly: 28,
+};
+
+/** Which dates a change, a cancellation or a deletion is for. */
+export const eventChangeScopes = ["this", "following"] as const;
+export type EventChangeScope = (typeof eventChangeScopes)[number];
+export const eventChangeScopeLabels: Record<EventChangeScope, string> = {
+  this: "This date",
+  following: "This date and the ones after it",
+};
+
+/** How a series repeats, as its form and the server read it. */
+export type EventSeriesRule = {
+  every: EventRepeat;
+  /** The start of date `anchorIndex`; later dates step on from it. */
+  anchorAt: string | Date;
+  anchorIndex: number;
+  timeZone: string;
+};
+
+const pad2 = (value: number) => String(value).padStart(2, "0");
+const ordinals = ["first", "second", "third", "fourth", "last"] as const;
+
+/** A moment's wall-clock date and time in a zone, as numbers. */
+function wallOf(at: string | Date, zone: string) {
+  const [date = "", time = "00:00"] = zonedPickerValue(at, zone).split("T");
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  return { year, month, day, time };
+}
+
+/** The weekday (0 is Sunday) of a calendar date. */
+const weekdayOf = (year: number, month: number, day: number) =>
+  new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+const daysIn = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/**
+ * Which of its month's weekdays a date is: 1 to 4, or 5 for the last (a
+ * fifth week reads as the last, which every month has).
+ */
+const weekOfMonth = (day: number) => Math.min(5, Math.ceil(day / 7));
+
+/**
+ * The calendar date `steps` repeats on from a date: 7 or 14 days on, or
+ * the same weekday of the month (the second Thursday, the last Friday).
+ */
+function stepDate(
+  from: { year: number; month: number; day: number },
+  every: EventRepeat,
+  steps: number,
+) {
+  if (every !== "monthly") {
+    const days = steps * repeatGapDays[every];
+    const date = new Date(Date.UTC(from.year, from.month - 1, from.day + days));
+    return {
+      year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1,
+      day: date.getUTCDate(),
+    };
+  }
+  const weekday = weekdayOf(from.year, from.month, from.day);
+  const nth = weekOfMonth(from.day);
+  const first = new Date(Date.UTC(from.year, from.month - 1 + steps, 1));
+  const year = first.getUTCFullYear();
+  const month = first.getUTCMonth() + 1;
+  const length = daysIn(year, month);
+  if (nth === 5) {
+    const last = weekdayOf(year, month, length);
+    return { year, month, day: length - ((last - weekday + 7) % 7) };
+  }
+  const opening = 1 + ((weekday - weekdayOf(year, month, 1) + 7) % 7);
+  return { year, month, day: opening + 7 * (nth - 1) };
+}
+
+/**
+ * When date `index` of a series starts: its steps on from the anchor, at
+ * the anchor's wall-clock time in the series' zone, so 18:00 stays 18:00
+ * when the clocks change.
+ */
+export function seriesDateAt(rule: EventSeriesRule, index: number): Date {
+  const from = wallOf(rule.anchorAt, rule.timeZone);
+  const date = stepDate(from, rule.every, index - rule.anchorIndex);
+  const value = `${date.year}-${pad2(date.month)}-${pad2(date.day)}T${from.time}`;
+  return new Date(
+    zonedPickerMoment(value, rule.timeZone) ?? new Date(rule.anchorAt),
+  );
+}
+
+/** "Every week on Thursday", "Every month on the last Friday". */
+export function seriesLabel(rule: Omit<EventSeriesRule, "anchorIndex">) {
+  const from = wallOf(rule.anchorAt, rule.timeZone);
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(from.year, from.month - 1, from.day)));
+  if (rule.every === "monthly")
+    return `Every month on the ${ordinals[weekOfMonth(from.day) - 1]} ${weekday}`;
+  return `${eventRepeatLabels[rule.every]} on ${weekday}`;
+}
+
+/**
+ * A series' last day ("2027-03-31") as the last moment a date may start in
+ * its zone, and back.
+ */
+export const seriesUntilAt = (until: string, zone: string) =>
+  new Date(zonedPickerMoment(`${until}T23:59`, zone) ?? `${until}T23:59:00Z`);
+export const seriesUntilDay = (until: string | Date, zone: string) =>
+  zonedPickerValue(until, zone).slice(0, 10);
+/** A series' last day as people read it: "31 Mar 2027". */
+export const seriesUntilLabel = (until: string) =>
+  releaseDateWords(`${until}T12:00:00Z`, "UTC");
+
+/** What a series' new dates start as. */
+export const eventSeriesTemplateSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  cover: courseImageSchema.nullable(),
+  place: z.enum(eventPlaces),
+  meetingUrl: z.string(),
+  streamUrl: z.string(),
+  address: z.string(),
+  capacity: z.number().int().nullable(),
+  published: z.boolean(),
+});
+export type EventSeriesTemplate = z.infer<typeof eventSeriesTemplateSchema>;
+
+/** How a new event repeats, from Admin → Community → Events. */
+export const eventRepeatSchema = z.strictObject({
+  every: z.enum(eventRepeats),
+  /** The last day a date can fall on, in the event's zone; null for no end. */
+  until: z.iso.date("Use a date like 2027-03-31").nullable().default(null),
+});
 
 const httpsLink = (message: string) =>
   z
@@ -157,13 +312,16 @@ function checkEvent(
   value: Partial<{
     startsAt: string;
     endsAt: string;
+    timeZone: string;
     place: EventPlace;
     address: string;
     meetingUrl: string;
     streamUrl: string;
+    repeat: { every: EventRepeat; until: string | null } | null;
   }>,
   ctx: z.RefinementCtx,
 ) {
+  checkRepeat(value, ctx);
   if (value.startsAt && value.endsAt) {
     const start = new Date(value.startsAt).getTime();
     const end = new Date(value.endsAt).getTime();
@@ -204,6 +362,40 @@ function checkEvent(
     });
 }
 
+/**
+ * A repeating event ends before its next date starts, and its last day
+ * isn't before its first.
+ */
+function checkRepeat(
+  value: {
+    startsAt?: string;
+    endsAt?: string;
+    timeZone?: string;
+    repeat?: { every: EventRepeat; until: string | null } | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  const { repeat, startsAt, endsAt, timeZone } = value;
+  if (!repeat || !startsAt || !endsAt) return;
+  const length = new Date(endsAt).getTime() - new Date(startsAt).getTime();
+  if (length >= repeatGapDays[repeat.every] * 86_400_000)
+    ctx.addIssue({
+      code: "custom",
+      path: ["endsAt"],
+      message: "End each date before the next one starts",
+    });
+  if (
+    repeat.until &&
+    timeZone &&
+    repeat.until < seriesUntilDay(startsAt, timeZone)
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["repeat", "until"],
+      message: "End the series on or after its first date",
+    });
+}
+
 /** What a new event may leave out. */
 const { spaceId, published, ...withDefaults } = {
   ...eventFields,
@@ -220,9 +412,14 @@ const { spaceId, published, ...withDefaults } = {
   recording: eventFields.recording.default(""),
 };
 
-/** A new event, from Admin → Community. */
+/** A new event, from Admin → Community; it can repeat. */
 export const communityEventInputSchema = z
-  .strictObject({ spaceId, published, ...withDefaults })
+  .strictObject({
+    spaceId,
+    published,
+    ...withDefaults,
+    repeat: eventRepeatSchema.nullable().default(null),
+  })
   .superRefine(checkEvent);
 export type CommunityEventInput = z.input<typeof communityEventInputSchema>;
 
@@ -242,17 +439,42 @@ export const communityEventDraftSchema = z
   .superRefine(checkEvent);
 export type CommunityEventDraft = z.input<typeof communityEventDraftSchema>;
 
-/** A change to an event: any of its fields. */
+/**
+ * A change to an event: any of its fields. A date in a series changes
+ * alone (`this`) or with every date after it (`following`), which can also
+ * move the series' last day.
+ */
 export const communityEventEditSchema = z
-  .strictObject(eventFields)
+  .strictObject({
+    ...eventFields,
+    applyTo: z.enum(eventChangeScopes),
+    repeatUntil: z.iso.date("Use a date like 2027-03-31").nullable(),
+  })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to change")
+  .refine(
+    ({ applyTo: _, ...value }) => Object.keys(value).length > 0,
+    "Nothing to change",
+  )
+  .refine(
+    (value) => value.repeatUntil === undefined || value.applyTo === "following",
+    {
+      path: ["repeatUntil"],
+      message:
+        "Change when the series ends for this date and the ones after it",
+    },
+  )
   .superRefine(checkEvent);
 export type CommunityEventEdit = z.input<typeof communityEventEditSchema>;
 
-/** A member's answer. */
+/** Which of a series' dates a cancellation or a deletion is for. */
+export const eventScopeInputSchema = z.object({
+  applyTo: z.enum(eventChangeScopes).default("this"),
+});
+
+/** A member's answer: for this date, or for every date in its series. */
 export const rsvpInputSchema = z.strictObject({
   choice: z.enum(rsvpChoices),
+  forSeries: z.boolean().default(false),
 });
 
 /** Where its replay goes: a course's module. */
@@ -304,6 +526,22 @@ export const communityEventSchema = z.object({
   canRsvp: z.boolean(),
   /** Its replay lesson, once there is one. */
   replay: z.object({ title: z.string(), href: z.string() }).nullable(),
+  /** After it ends: what was covered and the chat's summary, if written. */
+  recap: z.object({ notes: z.string(), chatSummary: z.string() }).nullable(),
+  /**
+   * The series it's a date in: how it repeats ("Every week on Thursday"),
+   * its last day in its zone (null for no end) and this member's answer
+   * for every date.
+   */
+  series: z
+    .object({
+      id: z.string(),
+      every: z.enum(eventRepeats),
+      label: z.string(),
+      until: z.string().nullable(),
+      rsvp: z.enum(rsvpChoices).nullable(),
+    })
+    .nullable(),
   /** The event's page in the community. */
   href: z.string(),
 });

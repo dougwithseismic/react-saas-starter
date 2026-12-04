@@ -1,6 +1,6 @@
 {
-  "commits": 199,
-  "point": 63,
+  "commits": 201,
+  "point": 64,
   "earlier": [
     "about",
     "account/member-profile",
@@ -167,6 +167,7 @@
     "features/effects": 38,
     "features/email": 38,
     "features/embeds": 38,
+    "features/events": 64,
     "features/forms": 38,
     "features/free-tools": 38,
     "features/glossary": 38,
@@ -350,8 +351,10 @@
       "ff6d81149547d06e"
     ],
     "compare/starter-vs-kajabi": [
+      "2ebc5041542ced13",
       "4a3750f83304e75a",
       "7507becd096bfbf5",
+      "981740c6cee93835",
       "9c6c751c4b0a5b72",
       "c8fc524ebdb58d5a",
       "de16b67e6e5a59ed",
@@ -445,8 +448,10 @@
     "demos": [
       "0a8a865ccb67ad35",
       "0ce67d145c66c699",
+      "1e80150c3a8fa9e0",
       "31e48b0ca10f1ce7",
       "3460b71eaa8ab580",
+      "609c71f3c46fc29d",
       "85912e571c32d431",
       "a70dbf8da1f88510",
       "c4fb3db59bfcb308",
@@ -461,6 +466,7 @@
       "4c30cf2e7bebf6ea",
       "4cf21a980adb8f4c",
       "56a6349ee0e06c2b",
+      "5969089c2574a638",
       "5f899a7bdc9978d3",
       "72321eeff2afa448",
       "79ecca6632837f9e",
@@ -471,6 +477,7 @@
       "a16998675489e044",
       "a952e205b7f420a2",
       "bbe4b6dae445cc28",
+      "bdb886d19ae2067a",
       "c760ac116be05763",
       "cfa4d1e6342f8816",
       "d27efbbe55e87086",
@@ -567,8 +574,10 @@
       "cb7553d961f2f9a0"
     ],
     "features/community": [
+      "1934f45e9a203106",
       "194cbf41f9a3251c",
       "6e13897d474e3baf",
+      "874fb30a537c19fc",
       "a9a60d22e7a1d2c6",
       "d95d570c69452729",
       "fc89eb377aad03c8"
@@ -594,7 +603,9 @@
       "0dc3fe9d286cd960",
       "80f4dbe64ab4843f",
       "81549a668a3128c5",
-      "e8fd9fc6a58cb085"
+      "bfc616250518face",
+      "e8fd9fc6a58cb085",
+      "f557696f44866976"
     ],
     "features/deploy": [
       "068080e3afd0afb5",
@@ -620,6 +631,7 @@
       "aa392903906a65bc",
       "fa7ab6d0425c0f36"
     ],
+    "features/events": ["69d13e02b27edb54", "82fafcb3e815dcb0"],
     "features/forms": [
       "24a2e71adc91da0f",
       "39deebdca2835071",
@@ -867,6 +879,7 @@
       "6c81d4ab0737ad4f",
       "6f42372c55233309",
       "70038c40856a0b88",
+      "701a37f117312ee2",
       "898dc27c4f38a863",
       "8f972054b0279a23",
       "9b1d2547de15b27d",
@@ -970,6 +983,8 @@
     ],
     "pricing": [
       "034fa53fe490b856",
+      "107b7c60cd2fc3fe",
+      "174feb3bbbc9db57",
       "19cf8a6ebcbd7e31",
       "2c2c6d02657d1efc",
       "2e9cd4b6fc0ebe1b",
@@ -987,6 +1002,7 @@
       "7ea4cc8fb7a1e111",
       "881e8efa9ca64fcd",
       "8ff3e20e585721fb",
+      "9667360f6995c0f2",
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
@@ -996,7 +1012,8 @@
       "d8f40c5a62338c7e",
       "f23bdd69cddcaec4",
       "f55d15ae4741644a",
-      "f650bf66109b1719"
+      "f650bf66109b1719",
+      "f73bdab4f96ee4a8"
     ],
     "site-footer": [
       "093da748d54e9049",
@@ -1205,8 +1222,10 @@
       "ff6d81149547d06e": 48
     },
     "compare/starter-vs-kajabi": {
+      "2ebc5041542ced13": 64,
       "4a3750f83304e75a": 55,
       "7507becd096bfbf5": 59,
+      "981740c6cee93835": 64,
       "9c6c751c4b0a5b72": 59,
       "c8fc524ebdb58d5a": 62,
       "de16b67e6e5a59ed": 62,
@@ -1304,8 +1323,10 @@
     "demos": {
       "0a8a865ccb67ad35": 38,
       "0ce67d145c66c699": 60,
+      "1e80150c3a8fa9e0": 64,
       "31e48b0ca10f1ce7": 55,
       "3460b71eaa8ab580": 49,
+      "609c71f3c46fc29d": 64,
       "85912e571c32d431": 41,
       "a70dbf8da1f88510": 60,
       "c4fb3db59bfcb308": 53,
@@ -1320,6 +1341,7 @@
       "4c30cf2e7bebf6ea": 19,
       "4cf21a980adb8f4c": 38,
       "56a6349ee0e06c2b": 35,
+      "5969089c2574a638": 64,
       "5f899a7bdc9978d3": 36,
       "72321eeff2afa448": 41,
       "79ecca6632837f9e": 60,
@@ -1330,6 +1352,7 @@
       "a16998675489e044": 33,
       "a952e205b7f420a2": 44,
       "bbe4b6dae445cc28": 16,
+      "bdb886d19ae2067a": 64,
       "c760ac116be05763": 32,
       "cfa4d1e6342f8816": 49,
       "d27efbbe55e87086": 23,
@@ -1426,8 +1449,10 @@
       "cb7553d961f2f9a0": 55
     },
     "features/community": {
+      "1934f45e9a203106": 64,
       "194cbf41f9a3251c": 57,
       "6e13897d474e3baf": 55,
+      "874fb30a537c19fc": 64,
       "a9a60d22e7a1d2c6": 57,
       "d95d570c69452729": 55,
       "fc89eb377aad03c8": 49
@@ -1453,7 +1478,9 @@
       "0dc3fe9d286cd960": 38,
       "80f4dbe64ab4843f": 47,
       "81549a668a3128c5": 55,
-      "e8fd9fc6a58cb085": 55
+      "bfc616250518face": 64,
+      "e8fd9fc6a58cb085": 55,
+      "f557696f44866976": 64
     },
     "features/deploy": {
       "068080e3afd0afb5": 55,
@@ -1478,6 +1505,10 @@
       "4945269a7ba25783": 47,
       "aa392903906a65bc": 55,
       "fa7ab6d0425c0f36": 55
+    },
+    "features/events": {
+      "69d13e02b27edb54": 64,
+      "82fafcb3e815dcb0": 64
     },
     "features/forms": {
       "24a2e71adc91da0f": 47,
@@ -1733,6 +1764,7 @@
       "6c81d4ab0737ad4f": 21,
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
+      "701a37f117312ee2": 64,
       "898dc27c4f38a863": 18,
       "8f972054b0279a23": 30,
       "9b1d2547de15b27d": 48,
@@ -1854,6 +1886,8 @@
     },
     "pricing": {
       "034fa53fe490b856": 60,
+      "107b7c60cd2fc3fe": 64,
+      "174feb3bbbc9db57": 64,
       "19cf8a6ebcbd7e31": 27,
       "2c2c6d02657d1efc": 1,
       "2e9cd4b6fc0ebe1b": 24,
@@ -1871,6 +1905,7 @@
       "7ea4cc8fb7a1e111": 49,
       "881e8efa9ca64fcd": 55,
       "8ff3e20e585721fb": 60,
+      "9667360f6995c0f2": 64,
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
@@ -1880,7 +1915,8 @@
       "d8f40c5a62338c7e": 19,
       "f23bdd69cddcaec4": 42,
       "f55d15ae4741644a": 38,
-      "f650bf66109b1719": 55
+      "f650bf66109b1719": 55,
+      "f73bdab4f96ee4a8": 64
     },
     "site-footer": {
       "093da748d54e9049": 13,
@@ -2003,6 +2039,7 @@
       "8274a0aa82793d11",
       "83645c27ccba6499",
       "8d3515048eee0dcc",
+      "908bb9d3c3ea691c",
       "94b79871af0c906d",
       "a2340dc62b6345ac",
       "ad1be41e12b07c3e",

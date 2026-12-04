@@ -628,3 +628,58 @@ Live in #215 (2dc9c3f0); server and web deployed.
   name over 12 characters, and production's name carries a tagline, so phones labelled the site
   "React". `shortName` now stops at the tagline (`:`, `|` or a spaced dash) and keeps whole words
   up to 12 characters ("React SaaS").
+
+### Part E (events on show: the feature page, series, sample events and the clip)
+
+Built 2026-12-04 on `autopilot/102e-events-on-show`. Migration `0123_community-event-series`
+(numbered at merge): `community_event_series` and `community_event_series_rsvps`; `series_id`
+and `series_index` on `community_events` (unique together). Template point 63
+(`template-versions.json`, refreshed at merge) for the new `features/events` page and the
+changed community and demos pages. Closes part B's "recurring events" and "no sample events"
+items.
+
+- **The feature page**: `/features/events` in the catalogue (`feature-catalogue.ts`,
+  `feature-index.ts`), the site template's feature page and `docs/public/63-events.md`, linked
+  from `/features`, `/features/community` and the community's docs page; what members and
+  admins can do, and the clip's slot (`::video{demo="events"}`).
+- **Series**: weekly, fortnightly or monthly, picked in Admin → Community → Events when an
+  event is made, with an optional last date. Each date is its own `community_events` row, so
+  part B's answers, reminders, notices, replay and feed work on a date unchanged. Dates are made
+  eight ahead (`seriesAhead`) by `extendSeriesIn` in the mail tick, before the reminders, at the
+  anchor's wall-clock time in the series' zone (17:00 stays 17:00 over the clocks changing; a
+  monthly fifth week reads as the last).
+- **Answers**: **Answer for** picks **This date** or **Every date**. Every date answers each
+  date still to come and the ones made later (a full date puts Going on its waitlist); one date
+  can still be changed. The series row is locked first, then the dates in index order.
+- **Changing a series**, the way Google Calendar does it: **This date** or **This date and the
+  ones after it**. The admin form sends only the fields that changed. Following applies them to
+  this date and the later ones that haven't started, never their notes, the chat's summary or
+  the recording; a new time re-anchors the series there; a new last date cancels later dates
+  people answered (they're told) and deletes the rest. Cancel and Delete ask the same and end
+  the series at the date before. How often it repeats can't change after it's made (end it and
+  start another), and agent drafts can't repeat.
+- **Calendar files**: one VEVENT per date in the `.ics` and the feed, no RRULE, so a changed or
+  cancelled date reads right in every calendar app.
+- **The event page**: a past event shows **What was covered** (its notes, and the chat's summary
+  under **From the chat**); an online event with no link yet says the host hasn't added it.
+  The meeting and the replay sit in `EventStage`, the slot a live room (PRD 118 part C) can fill.
+- **Sample events** (`event-samples.ts`, from `templateCommunity.events`): after the sample
+  spaces, the site patch, `site:reset` and demo staging add **Office hours**, weekly on Thursday
+  at 17:00 in the site's zone, in Questions, and a **Live lesson** six days ago in Announcements
+  with notes, the chat's summary and the sample course's first lesson as its replay when that
+  lesson exists. Hosted by the oldest admin who isn't banned. The honest option: both are online
+  with no meeting link (the owner adds theirs), no stream and nobody made up to answer, so no
+  third-party address is invented. Once only: skipped when any event exists, an admin has ever
+  added or deleted one (the audit log), or they were added before; `--skip event-samples`
+  leaves them out. The read-only demo reads their words only while they're still the
+  template's (an owner's own words, links and the host stay hidden).
+- **Tests**: `apps/server/tests/unit/community-events.test.ts` (series dates, labels, input),
+  `apps/server/tests/integration/community-event-series.test.ts`,
+  `apps/server/tests/integration/community-event-samples.test.ts`, `site-patch.test.ts`, and two
+  new tests in `apps/web/tests/e2e/community-events.spec.ts`.
+- **Left open**: a series' frequency can't change; an agent can't make a series; a series'
+  dates past the eight ahead aren't in a member's feed until they're made; an every-date answer
+  carried onto a new date doesn't recheck that the member can still read the space; clearing a
+  series' last date can make again a date an admin deleted on its own; for a stream-only event
+  the demo account sees "the host hasn't added the link" (its links are hidden); the demo masks
+  the sample replay lesson's title.

@@ -48,6 +48,7 @@ import {
   communitySettingsSchema,
   communityThreadSchema,
   communityUnsubscribeSchema,
+  type EventChangeScope,
   type LeaderboardWindow,
   type PointAdjustmentInput,
   pointFlagsSchema,
@@ -451,8 +452,14 @@ export const eventOptions = (id: string) =>
     retry: retryServerErrors,
   });
 
-export const rsvpEvent = (id: string, choice: RsvpChoice) =>
-  post(`${eventApi(id)}/rsvp`, communityEventSchema, { choice }, "PUT");
+/** `forSeries`: the answer for every date of its series, now and to come. */
+export const rsvpEvent = (id: string, choice: RsvpChoice, forSeries = false) =>
+  post(
+    `${eventApi(id)}/rsvp`,
+    communityEventSchema,
+    { choice, forSeries },
+    "PUT",
+  );
 
 /** The event's calendar file, to download. */
 export const eventIcsHref = (id: string) => `${eventApi(id)}/ics`;
@@ -483,9 +490,14 @@ export const adminEvents = {
     post("/api/admin/community/events", adminCommunityEventSchema, input),
   update: (id: string, edit: CommunityEventEdit) =>
     post(adminEventApi(id), adminCommunityEventSchema, edit, "PATCH"),
-  cancel: (id: string) =>
-    post(`${adminEventApi(id)}/cancel`, adminCommunityEventSchema),
-  remove: (id: string) => remove(adminEventApi(id), ok),
+  /** `following`: this date of a series and the ones after it. */
+  cancel: (id: string, applyTo: EventChangeScope) =>
+    post(
+      `${adminEventApi(id)}/cancel?applyTo=${applyTo}`,
+      adminCommunityEventSchema,
+    ),
+  remove: (id: string, applyTo: EventChangeScope) =>
+    remove(`${adminEventApi(id)}?applyTo=${applyTo}`, ok),
   replay: (id: string, target: { courseId: string; moduleId: string }) =>
     post(`${adminEventApi(id)}/replay`, adminCommunityEventSchema, target),
 };

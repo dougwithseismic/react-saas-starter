@@ -3,19 +3,33 @@
  * see who answered, cancel or delete one, and after it ends turn its
  * recording into a lesson in a course's module. An agent's events
  * (`create_community_event`) wait here as drafts until published.
+ *
+ * Part E: a new event can repeat every week, every two weeks or every
+ * month, until a last date or with no end. A date in a series is changed,
+ * cancelled or deleted alone or with the ones after it, the way calendars
+ * do; a change to the following dates sends only the fields that changed.
  */
 import {
   type AdminCommunity,
   type AdminCommunityEvent,
   type AdminCommunityEvents,
+  type CommunityEventEdit,
   type CommunityEventInput,
   communityEventLimits,
+  type EventChangeScope,
   type EventPlace,
+  type EventRepeat,
+  eventChangeScopeLabels,
+  eventChangeScopes,
   eventPlaceLabels,
   eventPlaces,
+  eventRepeatLabels,
+  eventRepeats,
   eventWhen,
   type RsvpState,
   rsvpLabels,
+  seriesLabel,
+  seriesUntilLabel,
   timeZoneOptions,
   zonedPickerMoment,
   zonedPickerValue,
@@ -102,6 +116,12 @@ type Draft = {
   notes: string;
   chatSummary: string;
   recording: string;
+  /** A new event's repeat, or a series' (which can't change); "" for none. */
+  repeat: EventRepeat | "";
+  /** The series' last date ("2027-03-31"), "" for no end. */
+  until: string;
+  /** A series' date: change it alone, or with the ones after it. */
+  applyTo: EventChangeScope;
 };
 
 function draftOf(
@@ -129,6 +149,9 @@ function draftOf(
       notes: event.notes,
       chatSummary: event.chatSummary,
       recording: event.recording,
+      repeat: event.series?.every ?? "",
+      until: event.series?.until ?? "",
+      applyTo: "this",
     };
   // Tomorrow at six in the evening, for an hour.
   const tomorrow = zonedPickerValue(new Date(Date.now() + 24 * hour), zone);
@@ -152,6 +175,9 @@ function draftOf(
     notes: "",
     chatSummary: "",
     recording: "",
+    repeat: "",
+    until: "",
+    applyTo: "this",
   };
 }
 
@@ -186,7 +212,81 @@ function inputOf(draft: Draft): CommunityEventInput | string {
     notes: draft.notes.trim(),
     chatSummary: draft.chatSummary.trim(),
     recording: draft.recording.trim(),
+    repeat: draft.repeat
+      ? { every: draft.repeat, until: draft.until || null }
+      : null,
   };
+}
+
+/**
+ * A change to an event as the server takes it: only the fields that
+ * changed, so a change to a series' following dates leaves the rest of
+ * each date alone. Null when nothing changed; a problem to show when the
+ * draft can't be saved.
+ */
+function editOf(
+  before: Draft,
+  draft: Draft,
+): CommunityEventEdit | string | null {
+  const was = inputOf(before);
+  const next = inputOf(draft);
+  if (typeof next === "string") return next;
+  const { repeat: _, ...fields } = next;
+  const edit: Record<string, unknown> = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key, value]) =>
+        typeof was === "string" ||
+        JSON.stringify(was[key as keyof CommunityEventInput]) !==
+          JSON.stringify(value),
+    ),
+  );
+  if (draft.applyTo === "following" && draft.until !== before.until)
+    edit.repeatUntil = draft.until || null;
+  if (Object.keys(edit).length === 0) return null;
+  if (before.repeat) edit.applyTo = draft.applyTo;
+  return edit as CommunityEventEdit;
+}
+
+/** How a new series repeats, from its first date: "Every week on Thursday". */
+function repeatPreview(draft: Draft) {
+  const anchorAt = zonedPickerMoment(draft.start, draft.timeZone);
+  return draft.repeat && anchorAt
+    ? seriesLabel({ every: draft.repeat, anchorAt, timeZone: draft.timeZone })
+    : "";
+}
+
+/** A choice of which of a series' dates: this one, or it and the rest. */
+function ScopeChoice({
+  value,
+  onChange,
+  legend,
+}: {
+  value: EventChangeScope;
+  onChange: (value: EventChangeScope) => void;
+  legend: string;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="mb-1 font-[550] text-foreground">{legend}</legend>
+      {eventChangeScopes.map((scope) => (
+        <label
+          key={scope}
+          className="flex cursor-pointer items-center gap-2.5 text-foreground"
+        >
+          <input
+            type="radio"
+            name={name}
+            value={scope}
+            checked={value === scope}
+            onChange={() => onChange(scope)}
+            className="size-3.5 shrink-0 accent-(--fr-tint)"
+          />
+          {eventChangeScopeLabels[scope]}
+        </label>
+      ))}
+    </fieldset>
+  );
 }
 
 function RecordingField({
@@ -290,11 +390,14 @@ function EventForm({
     published: useId(),
     notes: useId(),
     chat: useId(),
+    repeat: useId(),
+    until: useId(),
   };
   const zones = useMemo(() => timeZoneOptions(), []);
-  const [draft, setDraft] = useState(() =>
-    draftOf(event, community, data.timeZone),
-  );
+  const [before] = useState(() => draftOf(event, community, data.timeZone));
+  const [draft, setDraft] = useState(before);
+  const series = event?.series ?? null;
+  const following = !!series && draft.applyTo === "following";
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((before) => ({ ...before, [key]: value }));
@@ -318,15 +421,21 @@ function EventForm({
       };
     });
   const save = useMutation({
-    mutationFn: (input: CommunityEventInput) =>
-      event ? adminEvents.update(event.id, input) : adminEvents.create(input),
+    mutationFn: (input: CommunityEventInput | CommunityEventEdit) =>
+      event
+        ? adminEvents.update(event.id, input as CommunityEventEdit)
+        : adminEvents.create(input as CommunityEventInput),
     onSuccess: (saved) => {
       void refresh();
       toast.success(
         event
-          ? "Saved the event"
+          ? following
+            ? "Saved this date and the ones after it"
+            : "Saved the event"
           : saved.published
-            ? "Added the event"
+            ? draft.repeat
+              ? "Added the series"
+              : "Added the event"
             : "Added the event as a draft",
       );
       onClose();
@@ -343,18 +452,27 @@ function EventForm({
       noValidate
       onSubmit={(submit) => {
         submit.preventDefault();
-        const input = inputOf(draft);
+        const input = event ? editOf(before, draft) : inputOf(draft);
         if (typeof input === "string") return setError(input);
+        if (input === null) return onClose();
         save.mutate(input);
       }}
     >
       <div className="grid gap-1 pr-8">
         <DialogTitle>{event ? "Edit event" : "New event"}</DialogTitle>
         <DialogDescription>
-          Members who can read its space see it in the community's events, and
-          answer going, maybe or can't go.
+          {series
+            ? `${series.label}${series.until ? `, until ${seriesUntilLabel(series.until)}` : ""}. Each date keeps its own answers and reminders.`
+            : "Members who can read its space see it in the community's events, and answer going, maybe or can't go."}
         </DialogDescription>
       </div>
+      {series && (
+        <ScopeChoice
+          legend="Change"
+          value={draft.applyTo}
+          onChange={(value) => set("applyTo", value)}
+        />
+      )}
       <Field label="Title" htmlFor={ids.title}>
         <Input
           id={ids.title}
@@ -426,6 +544,53 @@ function EventForm({
           ))}
         </select>
       </Field>
+      {!event && (
+        <Field
+          label="Repeats"
+          htmlFor={ids.repeat}
+          hint={
+            draft.repeat
+              ? `${repeatPreview(draft)}. Dates are added ${communityEventLimits.seriesAhead} ahead as it goes on, and each keeps its own answers and reminders. Members can answer one date or every date.`
+              : undefined
+          }
+        >
+          <select
+            id={ids.repeat}
+            className={selectClass}
+            value={draft.repeat}
+            onChange={(change) =>
+              set("repeat", change.target.value as EventRepeat | "")
+            }
+          >
+            <option value="">Doesn't repeat</option>
+            {eventRepeats.map((every) => (
+              <option key={every} value={every}>
+                {eventRepeatLabels[every]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {(draft.repeat && !event) || following ? (
+        <Field
+          label="Last date"
+          htmlFor={ids.until}
+          optional
+          hint={
+            following
+              ? "Empty for no end. An earlier last date takes the dates after it away; one people answered is cancelled, so they're told."
+              : "Empty for no end."
+          }
+        >
+          <Input
+            id={ids.until}
+            type="date"
+            value={draft.until}
+            min={draft.start.slice(0, 10)}
+            onChange={(change) => set("until", change.target.value)}
+          />
+        </Field>
+      ) : null}
       <Field label="Where" htmlFor={ids.place}>
         <select
           id={ids.place}
@@ -548,7 +713,7 @@ function EventForm({
           </legend>
           <p className="text-muted-foreground">
             For the replay: the recording, what was covered and the chat's
-            summary.{" "}
+            summary{series ? ", for this date only" : ""}.{" "}
             {ended
               ? "Make the lesson from the event's Replay button."
               : "The Replay button shows once it has ended."}
@@ -804,7 +969,23 @@ function ReplayDialog({
 
 /* The card --------------------------------------------------------------------- */
 
-type Confirm = { kind: "cancel" | "delete"; event: AdminCommunityEvent };
+type Confirm = {
+  kind: "cancel" | "delete";
+  event: AdminCommunityEvent;
+  applyTo: EventChangeScope;
+};
+
+/** What a cancellation or a deletion does, for its confirmation. */
+function confirmText({ kind, event, applyTo }: Confirm) {
+  const rest = !!event.series && applyTo === "following";
+  if (kind === "cancel")
+    return rest
+      ? "This date and the ones after it stay listed as cancelled, answers close, the series makes no more dates, and everyone who answered is told in the bell and by email."
+      : "It stays listed as cancelled, answers close, and everyone who answered is told in the bell and by email.";
+  return rest
+    ? "This date and the ones after it go from the community with their answers, and the series makes no more dates. If people answered one still to come, cancel it first so they're told."
+    : "It goes from the community with its answers. If people answered and it's still to come, cancel it first so they're told.";
+}
 
 export function EventsCard({
   community,
@@ -822,14 +1003,14 @@ export function EventsCard({
   const [replaying, setReplaying] = useState<AdminCommunityEvent | null>(null);
   const [confirming, setConfirming] = useState<Confirm | null>(null);
   const act = useMutation({
-    mutationFn: async ({ kind, event }: Confirm) => {
-      if (kind === "cancel") await adminEvents.cancel(event.id);
-      else await adminEvents.remove(event.id);
+    mutationFn: async ({ kind, event, applyTo }: Confirm) => {
+      if (kind === "cancel") await adminEvents.cancel(event.id, applyTo);
+      else await adminEvents.remove(event.id, applyTo);
     },
-    onSuccess: (_result, { kind }) => {
+    onSuccess: (_result, { kind, applyTo }) => {
       void refresh();
       toast.success(
-        kind === "cancel" ? "Cancelled the event" : "Deleted the event",
+        `${kind === "cancel" ? "Cancelled" : "Deleted"} ${applyTo === "following" ? "this date and the ones after it" : "the event"}`,
       );
     },
     onError: (failure) => toast.error(failure.message),
@@ -878,6 +1059,7 @@ export function EventsCard({
                         </Badge>
                         <span className="text-(--fr-text-muted)">
                           {eventWhen(event.startsAt, event.timeZone)}
+                          {event.series && ` · ${event.series.label}`}
                         </span>
                       </span>
                       <span className="font-[550] text-foreground">
@@ -928,7 +1110,11 @@ export function EventsCard({
                             size="sm"
                             variant="ghost"
                             onClick={() =>
-                              setConfirming({ kind: "cancel", event })
+                              setConfirming({
+                                kind: "cancel",
+                                event,
+                                applyTo: "this",
+                              })
                             }
                           >
                             Cancel event
@@ -939,7 +1125,11 @@ export function EventsCard({
                             size="sm"
                             variant="ghost"
                             onClick={() =>
-                              setConfirming({ kind: "delete", event })
+                              setConfirming({
+                                kind: "delete",
+                                event,
+                                applyTo: "this",
+                              })
                             }
                           >
                             Delete
@@ -993,10 +1183,15 @@ export function EventsCard({
               ? `Cancel ${confirming.event.title}?`
               : `Delete ${confirming?.event.title}?`}
           </AlertDialogTitle>
+          {confirming?.event.series && (
+            <ScopeChoice
+              legend={confirming.kind === "cancel" ? "Cancel" : "Delete"}
+              value={confirming.applyTo}
+              onChange={(applyTo) => setConfirming({ ...confirming, applyTo })}
+            />
+          )}
           <AlertDialogDescription>
-            {confirming?.kind === "cancel"
-              ? "It stays listed as cancelled, answers close, and everyone who answered is told in the bell and by email."
-              : "It goes from the community with its answers. One still to come that people answered is cancelled first, so they're told."}
+            {confirming && confirmText(confirming)}
           </AlertDialogDescription>
           <div className="flex justify-end gap-2.5">
             <AlertDialogCancel>Keep it</AlertDialogCancel>

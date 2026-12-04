@@ -37,19 +37,7 @@ A new site starts with three spaces, Announcements, Introductions and Questions,
 
 ## Events
 
-Run calls, workshops and meetups for your members at `/community/events` (the **Events** link under All posts).
-
-1. In **Admin → Community → Events**, choose **New event**.
-2. Give it a title, the space it's in (whoever reads the space sees the event), when it starts and ends and in which time zone, and where: **online** with your meeting's link (Zoom, Meet or any) or a stream's link, or **in person** with an address. Add a host, a limit on places, a description and a cover if you like.
-3. Leave **Published** on to show it now, or off to keep it as a draft.
-
-Members see a month calendar (an agenda on phones) in their own time zone, and answer **Going**, **Maybe** or **Can't go**. With a limit on places, going past it joins a waitlist, and when someone drops out the next in line gets the place and is told. The meeting's link shows on the event's page to the people going, from 15 minutes before it starts. It's never in an email or a calendar file, so it doesn't get passed around. A stream's link shows to everyone who sees the event.
-
-Members going or maybe get a reminder a day before and an hour before, in the bell and by email, and everyone who answered hears if you cancel it or change its time. Each event has **Add to calendar** (a file, Google Calendar or Outlook), and under **Notifications** each member has their own calendar address that a calendar app subscribes to, with the events they answered.
-
-**Who answered** lists who's going, who's waiting and who said maybe, with a button to copy the people going. **Cancel event** keeps it on the calendar, marked cancelled.
-
-**Replays.** After it ends, edit the event: add the recording (a video from your media library, or a link), notes and a summary of the chat. Then **Replay as a lesson** puts it at the end of the course module you choose, with the video and the notes, and the event's page links to it.
+Run calls, workshops and meetups for your members at `/community/events` (the **Events** link under All posts), once or as a weekly, fortnightly or monthly series. Each event sits in a space, so whoever reads the space sees it. Members answer **Going**, **Maybe** or **Can't go**, with a waitlist when places are limited, get reminders in the bell and by email, and add events to their calendar. Once an event ends, its recording can become a course lesson. Set them up in **Admin → Community → Events**, and see [Events](/docs/events) for the whole of it.
 
 ## Notifications and emails
 

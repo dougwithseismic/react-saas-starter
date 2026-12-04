@@ -8,6 +8,7 @@ import {
   Building2,
   Calculator,
   CalendarClock,
+  CalendarDays,
   Code2,
   Component,
   Cookie,
@@ -143,6 +144,8 @@ export const featureIcons = {
   community: MessagesSquare,
   // Members' home (PRD 101)
   home: House,
+  // Events (PRD 102, part E)
+  events: CalendarDays,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

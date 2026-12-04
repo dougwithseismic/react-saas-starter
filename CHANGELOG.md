@@ -2,6 +2,20 @@
 
 ## 2026-12-04
 
+### Events that repeat, sample events on a new site, and an events page (PRD 102, part E) · New
+- **Repeat an event** every week, every two weeks or every month: pick **Repeats** in Admin →
+  Community → Events when you add one, and a last date if it has one. Dates are added eight
+  ahead as it goes on, and each keeps its own answers, reminders and calendar entry.
+- Members **answer one date or every date** (**Answer for**), and can still change one date.
+- **Change one date or the ones after it**: editing, cancelling or deleting a date of a series
+  asks **This date** or **This date and the ones after it**. A date's notes, summary and
+  recording stay with that date.
+- A past event's page now shows **What was covered**: its notes and the chat's summary.
+- **Sample events on a new site**: weekly office hours on Thursdays and a past live lesson with
+  its notes, hosted by your first admin. They have no meeting link until you add yours, and the
+  site patch adds them only to a community that has never had events.
+- **A features page for events** at `/features/events`, with its docs page.
+- Try it: open Admin → Community → Events, add an event and set **Repeats** to **Every week**.
 ### The docs show when they changed, and what they don't cover yet (PRD 117, part A) · New
 - Each doc at `/docs` shows the day it last changed, taken from the project's history rather
   than typed by hand, and `/docs` shows when the docs as a whole last changed.

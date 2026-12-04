@@ -30,6 +30,25 @@ import type { CommunitySearchFound } from "./service.js";
 
 const templatePosts = new Set(templateCommunity.posts.map((post) => post.id));
 
+const { series: sampleSeries, past: samplePast } = templateCommunity.events;
+/**
+ * The template's sample events' own words. The owner runs those events as
+ * their own (adds the link, renames them, writes notes after a real
+ * session), so only words still the sample's are read whole.
+ */
+const sampleWords = new Set([
+  sampleSeries.title,
+  sampleSeries.description,
+  samplePast.title,
+  samplePast.description,
+  samplePast.notes,
+  samplePast.chatSummary,
+]);
+
+/** A template sample event: a date of its series, or its past session. */
+export const isSampleEvent = (id: string, seriesId?: string | null) =>
+  seriesId === sampleSeries.id || id === samplePast.id;
+
 /** A post the demo seed wrote. */
 export const isSamplePost = (id: string) =>
   isSampleData(id) || templatePosts.has(id);
@@ -195,17 +214,27 @@ export function communityView(privacy: Privacy) {
 }
 
 /**
- * Events (part B) as a read-only account reads them: a sample event whole,
- * and a real one's words, place, links, host and attendees hidden. The
- * meeting's link never reaches a read-only account (events.ts).
+ * Events (part B) as a read-only account reads them: one the demo seed made
+ * whole, and a real one's words, place, links, recap and attendees hidden.
+ * A template sample event (part E) is a real one whose words read whole
+ * while they're still the sample's; its host, the site's real first admin,
+ * is masked like any. The meeting's link never reaches a read-only account
+ * (events.ts).
  */
 export function communityEventsView(privacy: Privacy) {
+  /** How a read-only account reads an event's words. */
+  const wordsOf = (id: string, seriesId?: string | null) =>
+    isSampleEvent(id, seriesId)
+      ? (value: string) =>
+          sampleWords.has(value) ? value : privacy.text(value)
+      : (value: string) => privacy.text(value);
   const event = <E extends CommunityEvent>(row: E): E => {
     if (!privacy.masks || isSampleData(row.id)) return row;
+    const words = wordsOf(row.id, row.series?.id);
     return {
       ...row,
-      title: privacy.text(row.title),
-      description: privacy.text(row.description),
+      title: words(row.title),
+      description: words(row.description),
       cover: null,
       address: row.address && privacy.text(row.address),
       online: row.online && { ...row.online, join: null, stream: null },
@@ -218,16 +247,21 @@ export function communityEventsView(privacy: Privacy) {
         ...row.replay,
         title: privacy.text(row.replay.title),
       },
+      recap: row.recap && {
+        notes: words(row.recap.notes),
+        chatSummary: words(row.recap.chatSummary),
+      },
     };
   };
   const admin = (row: AdminCommunityEvent): AdminCommunityEvent => {
     if (!privacy.masks || isSampleData(row.id)) return row;
+    const words = wordsOf(row.id, row.series?.id);
     return {
       ...event(row),
       meetingUrl: privacy.text(row.meetingUrl),
       streamUrl: privacy.text(row.streamUrl),
-      notes: privacy.text(row.notes),
-      chatSummary: privacy.text(row.chatSummary),
+      notes: words(row.notes),
+      chatSummary: words(row.chatSummary),
       recording: privacy.text(row.recording),
     };
   };
@@ -248,18 +282,17 @@ export function communityEventsView(privacy: Privacy) {
       })),
     }),
     /** An event as its calendar file holds it: a real one's words hidden. */
-    calendar: (row: CalendarEvent): CalendarEvent =>
-      !privacy.masks || isSampleData(row.id)
-        ? row
-        : {
-            ...row,
-            title: privacy.text(row.title),
-            description: privacy.text(row.description),
-            location:
-              row.location === row.url
-                ? row.location
-                : privacy.text(row.location),
-          },
+    calendar: (row: CalendarEvent, seriesId?: string | null): CalendarEvent => {
+      if (!privacy.masks || isSampleData(row.id)) return row;
+      const words = wordsOf(row.id, seriesId);
+      return {
+        ...row,
+        title: words(row.title),
+        description: words(row.description),
+        location:
+          row.location === row.url ? row.location : privacy.text(row.location),
+      };
+    },
     attendees: (found: CommunityEventAttendees): CommunityEventAttendees => ({
       attendees: found.attendees.map((row) => ({
         ...row,

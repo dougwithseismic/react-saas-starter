@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page.
 area: Product
 order: 45
 ---
@@ -9,9 +9,9 @@ order: 45
 
 The community is where members talk to each other and to the team, on the site's own domain,
 with the site's members, plans and courses. Part A1 of PRD 102 is the talking; part A2 adds
-emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events. Part C adds
-points, levels, the member directory and the leaderboard. Part D makes the site an app members
-put on their home screen.
+emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events, and part E
+events that repeat and sample events. Part C adds points, levels, the member directory and the
+leaderboard. Part D makes the site an app members put on their home screen.
 
 Members get, at `/community`:
 
@@ -88,10 +88,24 @@ locked space's events are never sent. Members get:
   the events they answered going, maybe or the waitlist to (coming up, and the last 60 days).
   **Make a new address** stops the old one;
 - **a replay**: once an event has ended and an admin made its recording a lesson, the page links
-  to **Watch the replay**.
+  to **Watch the replay**;
+- **what was covered** (part E): once an event has ended, its page shows the notes and, under
+  **From the chat**, the chat's summary, when an admin wrote them;
+- **a series** (part E): a date of an event that repeats says how ("Every week on Thursday",
+  and its last date if it has one) on its card and its page. **Answer for** picks **This date**
+  or **Every date**. Every date answers each date still to come and each date added later, and
+  shows what they answered for the series; when one date is full, Going joins that date's
+  waitlist. A member can still change one date. Each date keeps its own answers, reminders,
+  calendar file and place in the feed.
+
+An online event with no meeting link or stream yet says so ("The host hasn't added the
+meeting's link yet"), rather than promising one. The join, stream and replay buttons sit in one
+place on the page (`EventStage`), where a live room would go.
 
 The read-only demo account sees real events with their title, description, place and host
-hidden, never a meeting's or stream's link, and can't answer or subscribe.
+hidden, never a meeting's or stream's link, and can't answer or subscribe. Sample events show
+their words while they're still the sample's; anything the owner changed or added, any link and
+the host stay hidden.
 
 **Admins**, in Admin → Community → **Events** (`#events`): New event (a title, a space, start
 and end in a time zone, which defaults to the site's, online with a meeting link or a stream, or
@@ -103,6 +117,32 @@ the recording (a video from the media library or a link), notes and the chat's s
 **Replay as a lesson**, which adds a published lesson at the end of a course's module with the
 video, the notes and the chat's summary. An agent's events (`create_community_event`) arrive as
 drafts here.
+
+A new event can **Repeat** every week, every two weeks or every month (the same weekday of the
+month, such as the second Thursday or the last Friday), with an optional **Last date**. The form
+shows how it reads ("Every week on Thursday"). The first eight dates are made at once and the
+series keeps eight ahead. Each date can run until the next one starts. A date in a series is
+listed with its series' rule, and **Edit** asks what to **Change**, the way calendars do:
+
+- **This date**: the change is for this date alone;
+- **This date and the ones after it**: only the fields that changed go to this date and every
+  later date that hasn't started, and the dates after it are made with them. A new time moves
+  them all to the new weekday and time. **Last date** ends the series there, or with no end
+  carries on. Dates past a new last date go; one people answered is cancelled, so they're told.
+  Notes, the chat's summary and the recording stay with their own date.
+
+**Cancel event** and **Delete** ask the same: this date, or this date and the ones after it,
+after which the series makes no more dates. How often it repeats can't change: end the series
+and start a new one. Agents can't make a series.
+
+**Sample events** (part E). A new site's calendar isn't empty either. The site patch,
+`site:reset` and demo staging add, after the sample spaces: **Office hours**, every week on
+Thursday at 17:00 in the site's time zone, in Questions, so it never goes stale; and a **Live
+lesson** six days ago, in Announcements, with its notes and the chat's summary, and the sample
+course's first lesson as its replay when that lesson is there. Both are online and hosted by
+the first admin. Neither has a meeting link: the owner adds theirs in Admin → Community →
+Events, so no third-party address is made up, and nobody is made up to answer. They come once:
+a community with events, or where an admin has added or deleted one, never gets them.
 
 ### Levels and members
 
@@ -497,7 +537,55 @@ to come and answered: cancel it first. The replay locks the event's
   `importedLessonContent`, published), and stores its id, so a second click can't make two.
 - **The demo account** reads events through `communityEventsView` (`privacy.ts`). Calendar files
   and the feed hide a real event's words in the service itself (`calendarOf` with the member's
-  `privacyFor`), so no route can forget.
+  `privacyFor`), so no route can forget. Sample events (`isSampleEvent`: a sample series' date
+  or the sample past event's fixed id) keep a title, description, notes or summary only while it
+  equals the template's text (`sampleWords`), so an owner's own words on a sample date are
+  masked like any real event's; their links, address and host are always masked. Events demo
+  staging makes (`sample_` ids) are the demo's own and read whole.
+
+**Series** (part E, migration `0123_community-event-series`). `community_event_series` holds a
+series: its space, `every` (`weekly`, `fortnightly`, `monthly`), `time_zone`, `anchor_at` and
+`anchor_index` (where the dates step on from), `minutes`, `until`, the host, `template` (what new
+dates start as: the title, description, cover, place and links, places and published) and
+`last_index`, the furthest date made or passed over, so a deleted date isn't made again. Each
+date is a `community_events` row with `series_id` and `series_index` (unique together) and its
+own UUID, so everything part B does to an event (answers, notices, the replay, the feed) works
+on a date unchanged. `community_event_series_rsvps` holds members' answers for every date.
+
+- **The dates.** `seriesDateAt` in the contracts steps from the anchor by 7 or 14 days, or to
+  the same weekday of the month (a fifth week reads as the last), at the anchor's wall-clock
+  time in the series' zone, so 17:00 stays 17:00 when the clocks change. `extendSeriesIn` keeps
+  eight dates ahead (`seriesAhead`): under the series' row lock it makes the next ones up to
+  `until`, skips dates already past, and carries every-date answers onto the new dates in the
+  order they were given (going past the places joins the waitlist). The mail tick runs
+  `extendSeries()` before the reminders.
+- **Answers.** `PUT …/rsvp` with `{ choice, forSeries: true }` locks the series, then each date
+  in index order (the only lock order a series uses), stores the series answer and answers
+  every date still to come in a space the member can read. A non-repeating event refuses it
+  (409).
+- **Changes.** `PATCH` takes `applyTo` (`this` or `following`) and, for following, `repeatUntil`.
+  Following applies only the fields given that differ from this date's to this date and the
+  later ones that haven't started (each checked whole, its date named in a problem), never their
+  notes, summary or recording, and writes them to the template. A new time re-anchors the series
+  at this date. A new `until` judges each later date by its new time (this date always stays),
+  cancels the ones people answered, with a notice, deletes the rest and sets `last_index` to the
+  last date kept; clearing it makes more. The tick skips a series whose next date is past its
+  `until` without opening a transaction. Cancel and delete take `?applyTo=following`, and end
+  the series at the date before (`until`). A delete is refused (409) if any date still to come
+  has answers; deleting every date removes the series.
+- **Calendar files.** One VEVENT per date, the same as a single event: each date's `.ics`, and
+  the feed lists each date a member answered, every-date answers included. No RRULE, so a
+  changed or cancelled date reads right in every calendar app.
+
+**Sample events** (part E). `templateCommunity.events` in `site-template/community.ts` holds
+the weekly office hours (`sample_series_office_hours`) and the past live lesson (a fixed UUID).
+`installEventSamples` in `event-samples.ts` adds them in one transaction under an advisory lock,
+with a `community.event_samples_added` audit entry, hosted by the oldest admin who isn't banned
+(demo staging names its admin), in the site's time zone (`site_settings.time_zone`). It adds
+nothing when that entry, a `community.event_created` or `community.event_deleted` entry, or any
+event is there, with no admin, or without the sample spaces. The site patch prints one line
+("Events: added weekly office hours and a past live lesson with its notes, hosted by …", or
+"Events: no sample events added, because …"). `--skip event-samples` leaves them out.
 
 **Levels** (part C, `points.ts`, `belong.ts` and `belong-routes.ts`, migration
 `0116_community-levels`). `community_settings.levels` holds the owner's levels as JSON
@@ -614,6 +702,12 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `apps/server/src/modules/community/events.ts` (the service) and `event-routes.ts`; in the web
   app `events.tsx` (the calendar and an event's page), `event-time.ts` (local days and months),
   `admin/events.tsx` (Admin → Community → Events), and the calendar card in `settings.tsx`.
+- Series and sample events (part E): `packages/db/drizzle/0123_community-event-series.sql`; the
+  series' rules, labels and input in `community-events.ts`; the sample events in
+  `site-template/community.ts`; `apps/server/src/modules/community/event-samples.ts`, which
+  `site-patch.ts`, `scripts/site-reset.ts` and `scripts/demos-stage.ts` call. The public page is
+  `/features/events` (`feature-catalogue.ts`, `feature-index.ts`) with the docs page
+  `docs/public/63-events.md`.
 - `packages/db/drizzle/0105_community-run.sql`: part A2's tables and columns.
 - `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
   site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
@@ -748,7 +842,9 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `members-home` checks the Community link at a moved address.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/community-events.test.ts` (part B):
   event addresses, status and when the link shows, calendar files (escaping, folding, no meeting
-  link), Google and Outlook links, the input rules, recordings and the bell's event sentences.
+  link), Google and Outlook links, the input rules, recordings and the bell's event sentences;
+  part E's series dates (weekly across the clocks changing, fortnightly, the second and the last
+  weekday of the month), their labels and last days, and the series' input and change rules.
   `pnpm --filter @repo/web exec vitest run tests/community-events.test.ts`: months, weeks and
   the days an event touches.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
@@ -759,9 +855,20 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   replay lesson, the demo account and the agent tool. `tests/integration/demo-privacy.test.ts`
   also sweeps an event a real member hosts and answers: its page, Admin's list, Who answered and
   its calendar file, as the demo login.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-event-series.test.ts` (part E): a series' eight dates at one
+  wall-clock time, an answer for one date or every date (the waitlist on a full date), more
+  dates made with the answers carried and never twice, this date or the ones after it changed,
+  a new time and a last date, cancelling and deleting the rest, and the feed's dates.
+  `tests/integration/community-event-samples.test.ts`: the sample events, on a database of
+  their own: kept out by events already there or added or deleted before, by no admin or no
+  sample spaces, the site patch's dry run and line, the add (eight dates, the past event's
+  notes and replay), a member's view, the demo's (words kept, host masked) and a second run.
 - `pnpm --filter @repo/web exec playwright test community-events`: finding an event on the
   month grid and the agenda, answering going, the link at the doors' time, the waitlist,
-  Notifications' event emails and calendar address, and Admin → Community → Events.
+  Notifications' event emails and calendar address, and Admin → Community → Events; part E's
+  answer for every date, a past event's notes, a new weekly series, a change to the following
+  dates sending only what changed, and cancelling the rest of a series.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/community-levels.test.ts` (part C):
   levels from points, progress, the owner's levels and corrections, the directory's query, and
   a space and a course that open at a level.

@@ -171,6 +171,71 @@ export const teachRecipes: Recipe[] = [
     },
   },
   {
+    feature: "events",
+    title: "Events",
+    alt: "The community's events calendar, weekly office hours with an answer for one date or every date, and a past live lesson with its notes and the chat's summary.",
+    docs: "events",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      // The sample events, hosted by the admin (event-samples.ts): weekly
+      // office hours always ahead, and a live lesson six days ago. The
+      // office hours link is the month grid's, or "Next:" late in a month.
+      const officeHours = page
+        .getByRole("link", { name: /Office hours/ })
+        .first();
+      await d.open("/community/events", officeHours);
+      await revealed(d);
+      d.caption(
+        "Calls, workshops and meetups, in each member's own time zone.",
+      );
+      await d.point(page.getByRole("heading", { level: 1, name: "Events" }));
+      await d.hold(2000);
+      d.caption(
+        "A weekly series: each date keeps its own answers and reminders.",
+      );
+      await d.point(officeHours);
+      await d.hold(1800);
+      await d.click(officeHours);
+      await d.waitFor(
+        page.getByRole("heading", { level: 1, name: "Office hours" }),
+      );
+      await revealed(d, 600);
+      d.caption("Members answer for one date, or for every date at once.");
+      const answerFor = page.getByRole("group", { name: "Answer for" });
+      await d.scrollTo(answerFor);
+      await d.point(answerFor.getByText("Every date"));
+      d.poster();
+      await d.hold(2600);
+      d.caption(
+        "Afterwards, its notes and the chat's summary stay on its page.",
+      );
+      await d.click(
+        page
+          .getByRole("navigation", { name: "Breadcrumb" })
+          .getByRole("link", { name: "Events" }),
+      );
+      const lesson = page
+        .getByRole("link", { name: /Live lesson: pick the customer/ })
+        .last();
+      await d.waitFor(lesson);
+      await d.scrollTo(
+        page.getByRole("heading", { level: 2, name: "Past events" }),
+        "start",
+      );
+      await d.click(lesson);
+      const covered = page.getByRole("heading", {
+        level: 2,
+        name: "What was covered",
+      });
+      await d.waitFor(covered);
+      await revealed(d, 600);
+      await d.scrollTo(covered, "start");
+      await d.point(page.getByRole("heading", { name: "From the chat" }));
+      await d.hold(2600);
+    },
+  },
+  {
     feature: "members-home",
     title: "Members' home",
     alt: "A member's own page on the site: the lesson they left off at, their courses with progress, their newsletter choices and their profile.",

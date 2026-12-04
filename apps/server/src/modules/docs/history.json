@@ -1,242 +1,261 @@
 {
   "version": 1,
   "base": {
-    "commit": "c5bd2da3be",
-    "date": "2026-12-04T15:43:03.000Z"
+    "commit": "fe7b11332a",
+    "date": "2026-12-04T17:10:50.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "2e9a493a08bc9c69a0e711847bee009ae2a071ae",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "03befbbfc404ed0c3f5d45d02be37317072a8b6d",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
       "date": "2026-12-03T15:43:43.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "67e4d76171c9059c840213f042a01aa70e78e4f2",
       "date": "2026-12-04T03:51:51.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
       "date": "2026-12-04T03:51:51.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/12-email.md": {
       "hash": "d09243b6f8a089513ba41f83d2ed6a275253ba11",
       "date": "2026-12-04T01:50:16.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "38fc607e3b98361e1fc0143c5fd9ba3fbb9cd198",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "b95d9d9f50121996a9bbbf155b9675242b4d7f0f",
       "date": "2026-12-04T11:36:53.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "bf76b736149423b4fb591ead7ac98d193947e191",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/22-members-only-content.md": {
       "hash": "968b70482a1cd8980431fca5a11e621cceed045e",
       "date": "2026-12-03T16:00:57.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/24-courses.md": {
       "hash": "12db4070a0ec224160877b44498c54afbd37cc1f",
       "date": "2026-12-03T23:07:54.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/25-the-community.md": {
-      "hash": "679d50498285532df2a64b0c062b4d56796c81d6",
-      "date": "2026-12-04T14:07:02.000Z",
+      "hash": "fec0366842e08e6fc3f629477df83e328d7ed67f",
+      "date": "2026-12-04T17:11:03.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
       "date": "2026-12-03T10:02:14.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "6d0f5441dc50641e2bc3624de90a0b709ff96eb3",
       "date": "2026-12-01T19:30:41.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "5a904b49dee11a6755ef521620ffb4b47926a934",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
       "date": "2026-12-03T10:02:14.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/34-connect-forms.md": {
       "hash": "b1a45d097d0fc45c61786e02ca4be5e343dd2c29",
       "date": "2026-12-04T04:26:25.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/35-redirects-and-custom-code.md": {
       "hash": "46fc76f6053efc26e58064a6cc0c48627fd68cf2",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/36-cookie-banner.md": {
       "hash": "f3c765a69bddc8c3217ecb26b837ee255e0d5dfa",
       "date": "2026-12-02T10:03:25.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/37-headers-and-files.md": {
       "hash": "2294a067d4a448ac2efe3b7586fc40c3b4637eb5",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/38-site-search.md": {
       "hash": "a095a559c94c945660d687f6d2f516b5b466d97d",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
       "hash": "da44a452a0120bb14d4036debbe31905a88071d0",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "b84c1e8da595bd78df2c8b6c3c5af95ea8a2c964",
       "date": "2026-12-02T06:44:48.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "a0239111eac32334c3ba18a62a9b47f6752457ca",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
       "hash": "18b1675f33bbf27148e14d45f6046077f49d47d1",
       "date": "2026-12-04T04:26:25.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/45-preview-links-and-scheduling.md": {
       "hash": "d94eab77bc6a833987a819274c40af963990eec2",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/46-comments-and-presence.md": {
       "hash": "ec62458fd678aa994d5891a34a550fa5177b2566",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
       "hash": "8b7bee5eb29b4253a3ce54939549096626258ae1",
       "date": "2026-11-30T22:14:32.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "940db364ddf274af145fe3e2456d5975c09e8092",
       "date": "2026-12-01T09:12:18.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/49-coming-soon-and-maintenance-mode.md": {
       "hash": "5d7076384a685b00a8074d88c1ed5bbdc7802e47",
       "date": "2026-12-01T07:37:08.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
       "hash": "66c254b2d168368ee01649932eb306a5dd8ba629",
       "date": "2026-12-04T01:50:16.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "ac16fae6ff0c714cebf72cafefcee5054e109cd7",
       "date": "2026-12-03T01:28:08.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/52-automations.md": {
       "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "8fb10696770705e3b302c92788b3414caba3ce97",
       "date": "2026-12-02T07:13:16.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/54-the-glossary.md": {
       "hash": "10698b0a18e35ff13c8ac6fb84771fde94764c34",
       "date": "2026-12-03T05:37:50.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/55-writing-formatted-text.md": {
       "hash": "1e61106904c694a49336a157f7bc075f54a31395",
       "date": "2026-12-02T11:59:54.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "0cea17d7a18eebbc3023c71e30678574f5d8dcdb",
       "date": "2026-12-04T09:10:15.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
       "date": "2026-12-04T04:48:20.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "d6151d3855594902eed98f7b399a9023963069d8",
       "date": "2026-12-04T10:50:22.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/59-the-store.md": {
       "hash": "7aae9420170a8a94f99634ff12afff1846439990",
       "date": "2026-12-03T23:32:24.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
       "date": "2026-12-04T02:35:50.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/61-mcp-analytics.md": {
       "hash": "32f6cf82e6b4ff5845eee5540c3708bbb6ada277",
       "date": "2026-12-03T20:10:13.000Z",
-      "commit": null
+      "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
       "hash": "8c678cc1f197797bdf5d21904e42ab11f4ae58c8",
       "date": "2026-12-04T09:11:01.000Z",
+      "commit": "fe7b11332a"
+    },
+    "docs/public/63-events.md": {
+      "hash": "abbb1ffcceeef165e5a06e6beae7a387a2987ce6",
+      "date": "2026-12-04T17:11:03.000Z",
       "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T17:11:03.000Z",
+      "commit": null,
+      "line": "Add repeating events, sample events and the /features/events page",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-04T17:11:03.000Z",
+      "commit": null,
+      "line": "Add repeating events, sample events and the /features/events page",
+      "added": true
+    },
     {
       "file": "docs/public/25-the-community.md",
       "date": "2026-12-04T14:07:02.000Z",

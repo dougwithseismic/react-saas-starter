@@ -418,9 +418,12 @@ function beforeSellAndTeach(page: TemplatePageRow, block: string) {
   const cards = (node: Node) => node.props.items as { demo: string }[];
   for (const anchor of ["sell", "teach"]) {
     const node = section(anchor);
-    // Courses, the community and members' home, new, arrive with Teach.
+    // Courses, the community, members' home and events, new, arrive with
+    // Teach.
     for (const card of cards(node))
-      if (!["courses", "community", "members-home"].includes(card.demo))
+      if (
+        !["courses", "community", "members-home", "events"].includes(card.demo)
+      )
         cards(section(card.demo === "store" ? "run" : "grow")).push(card);
     const id = root.nodes.find((each) => content[each] === node) as string;
     root.nodes = root.nodes.filter((each) => each !== id);
