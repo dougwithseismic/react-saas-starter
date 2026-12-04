@@ -92,6 +92,7 @@ import type {
   BillingHookContext,
   BillingTransaction,
 } from "../billing/hooks.js";
+import { levelOfUser } from "../community/points.js";
 import { liveQuizOf } from "../forms/service.js";
 import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
@@ -375,12 +376,14 @@ export async function viewerOf(
   };
   if (person.role === "admin")
     return { learner, viewer: { signedIn: true, plans: [], staff: true } };
-  const [plans, granted, clocks, owned] = await Promise.all([
+  const [plans, granted, clocks, owned, level] = await Promise.all([
     plansOf(db, userId),
     courseGrants(db, learner),
     courseClocks(db, userId),
     // What they bought (PRD 94, part C), for "Bought a product" rules.
     ownedProducts(db, learner),
+    // Their community level (PRD 102, part C), for "Unlocks at level N".
+    levelOfUser(db, userId),
   ]);
   return {
     learner,
@@ -390,6 +393,7 @@ export async function viewerOf(
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
       ...(owned.length ? { products: owned } : {}),
+      ...(level > 1 ? { level } : {}),
       courseClocks: clocks,
     },
   };

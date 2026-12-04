@@ -2,7 +2,8 @@
  * The Community block (PRD 102, part A1), on the community's system page:
  * the home feed of recent posts across the spaces a member can read, with
  * the spaces beside it (a drawer on phones), a space's own feed, a thread,
- * search (kept in the address as `q`), and the events (part B). Which of these it shows comes
+ * search (kept in the address as `q`), the events (part B), and the
+ * members and leaderboard (part C). Which of these it shows comes
  * from the address under the community's base (Site settings → Community).
  *
  * Everything here is read with the member's session, so the server render
@@ -26,6 +27,8 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Trophy,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -41,6 +44,7 @@ import { sessionOptions } from "../auth/queries";
 import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
+import { LeaderboardView, MembersView } from "./belong";
 import { PostComposer } from "./composer";
 import { EventPage, EventsView } from "./events";
 import { Feed, SearchResults } from "./feed";
@@ -91,8 +95,14 @@ function SpaceLink({
   );
 }
 
-/** Where the member is: the home feed, the events, a space, or elsewhere. */
-type Here = "home" | "events" | { space: string } | null;
+/** Where the member is: a feed, a page of the community's, or elsewhere. */
+type Here =
+  | "home"
+  | "events"
+  | "members"
+  | "leaderboard"
+  | { space: string }
+  | null;
 const spaceOf = (here: Here) =>
   here && typeof here === "object" ? here.space : null;
 
@@ -140,6 +150,26 @@ function SpaceList({
           <CalendarDays size={15} />
         </span>
         <span className="cm-space-name">Events</span>
+      </SiteLink>
+      <SiteLink
+        href={communityHref.members(base)}
+        className="cm-space"
+        aria-current={here === "members" ? "page" : undefined}
+      >
+        <span className="cm-space-emoji" aria-hidden="true">
+          <Users size={15} />
+        </span>
+        <span className="cm-space-name">Members</span>
+      </SiteLink>
+      <SiteLink
+        href={communityHref.leaderboard(base)}
+        className="cm-space"
+        aria-current={here === "leaderboard" ? "page" : undefined}
+      >
+        <span className="cm-space-emoji" aria-hidden="true">
+          <Trophy size={15} />
+        </span>
+        <span className="cm-space-name">Leaderboard</span>
       </SiteLink>
       {ungrouped.length > 0 && (
         <ul>
@@ -488,7 +518,9 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
         ? "home"
         : at.view === "events" || at.view === "event"
           ? "events"
-          : null;
+          : at.view === "members" || at.view === "leaderboard"
+            ? at.view
+            : null;
   return (
     <Frame
       heading={at.view === "home"}
@@ -557,6 +589,10 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
         <SpaceView overview={data} base={base} slug={at.space} />
       ) : at.view === "events" ? (
         <EventsView base={base} overview={data} />
+      ) : at.view === "members" ? (
+        <MembersView base={base} overview={data} />
+      ) : at.view === "leaderboard" ? (
+        <LeaderboardView base={base} overview={data} />
       ) : at.view === "event" ? (
         <EventPage
           key={at.event}

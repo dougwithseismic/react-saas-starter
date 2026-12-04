@@ -36,6 +36,7 @@ import {
   featureName,
   paidPlanIds,
   plans,
+  unlockLevels,
 } from "@repo/contracts";
 import {
   Alert,
@@ -1716,6 +1717,7 @@ function SaveBar({
 // --- Access ----------------------------------------------------------------
 
 const noFeature = "none";
+const noLevel = "none";
 
 function AccessTab({
   course,
@@ -1824,6 +1826,34 @@ function AccessTab({
               </SelectContent>
             </Select>
           </Field>
+          <Field
+            label="Or community members at this level"
+            hint="Members reach a level by earning points in the community."
+            optional
+          >
+            <Select
+              value={access.level === null ? noLevel : String(access.level)}
+              disabled={readOnly || access.free}
+              onValueChange={(value) =>
+                set({ level: value === noLevel ? null : Number(value) })
+              }
+            >
+              <SelectTrigger
+                aria-label="Community level that opens the course"
+                className="max-w-80"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={noLevel}>No level</SelectItem>
+                {unlockLevels.map((level) => (
+                  <SelectItem key={level} value={String(level)}>
+                    Level {level} and above
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
         </SettingsCard>
         <Alert tone="info" title={courseAccessSentence(access)}>
           {access.free
@@ -1832,7 +1862,9 @@ function AccessTab({
               ? `Plans that include it: ${opens.map((plan) => plans[plan].name).join(", ")}.`
               : access.email
                 ? "Only the email list opens it."
-                : "With nothing checked, only people you enrol can take it."}{" "}
+                : access.level !== null
+                  ? "Members open it by reaching the level."
+                  : "With nothing checked, only people you enrol can take it."}{" "}
           {previews
             ? `${previews} free preview ${previews === 1 ? "lesson opens" : "lessons open"} to anyone.`
             : "Mark a lesson as a free preview in the outline to let anyone try it."}

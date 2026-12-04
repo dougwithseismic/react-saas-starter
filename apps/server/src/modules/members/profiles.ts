@@ -38,6 +38,7 @@ import {
 } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
+import { standingOf } from "../community/points.js";
 import type { Media } from "../media/service.js";
 import { squareWebp } from "../media/square.js";
 
@@ -472,9 +473,14 @@ export function createProfiles(
       }
       const { profile, banned } = found;
       if (!opensFor(profile, banned, viewer)) return null;
+      const [avatar, { level, name }] = await Promise.all([
+        avatarOf(profile),
+        standingOf(db, profile.userId, { now: now() }),
+      ]);
       return {
         kind: "profile",
-        profile: shown(profile, found, await avatarOf(profile)),
+        profile: shown(profile, found, avatar),
+        level: { level, name },
         visibility: visibilityOf(profile.visibility),
         mine: viewer?.id === profile.userId,
         manage:

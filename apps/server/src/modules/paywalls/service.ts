@@ -219,6 +219,8 @@ export function createPaywalls(
     const viewer = await viewers.of(c, {
       preview,
       email: asksForEmail(lock, [content]),
+      // Only a course's lessons unlock at a level; page rules don't.
+      level: !!lock?.course,
     });
     // A page this visitor opened with a free read this month (part B)
     // shows them its variant as it showed them the page: open, with the
@@ -357,7 +359,10 @@ export function createPaywalls(
     c: Context<AppEnv>,
     input: { rule: AccessRule; paywall: string | null },
   ): Promise<LockCheck> {
-    const viewer = await viewers.of(c, { email: asksEmail(input.rule) });
+    const viewer = await viewers.of(c, {
+      email: asksEmail(input.rule),
+      level: false,
+    });
     const open = passes(input.rule, viewer);
     if (open) return { open, signedIn: viewer.signedIn, paywall: null };
     return {

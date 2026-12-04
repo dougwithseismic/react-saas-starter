@@ -59,6 +59,7 @@ const access: CourseAccess = {
   email: false,
   plans: ["pro"],
   feature: null,
+  level: null,
 };
 const followUp: CourseFollowUp = {
   heading: sampleCourseCopy.completion.heading,

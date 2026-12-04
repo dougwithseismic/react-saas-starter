@@ -64,11 +64,14 @@ import {
   type CommentsService,
   createComments,
 } from "../modules/comments/service.js";
+import { createCommunityBelonging } from "../modules/community/belong.js";
+import { communityBelongRoutes } from "../modules/community/belong-routes.js";
 import { communityEventRoutes } from "../modules/community/event-routes.js";
 import {
   type CommunityEventsService,
   createCommunityEvents,
 } from "../modules/community/events.js";
+import { levelOfUser } from "../modules/community/points.js";
 import {
   communityPages,
   communityRoutes,
@@ -657,6 +660,12 @@ export function apiRoutes(
   const tracking = consent.middleware();
   // Members-only content (PRD 94): who a visitor is to a lock, and the
   // paywalls, for the page answers and the admin alike.
+  // Belonging in the community (PRD 102, part C): the directory, levels
+  // and points.
+  const communityBelonging = createCommunityBelonging(db, {
+    community,
+    profiles,
+  });
   const viewers = createViewers(db, auth, {
     courses: (user) => courses.grantsOf(user),
     // When each course's clock started for them (PRD 99, part B1), for
@@ -666,6 +675,7 @@ export function apiRoutes(
     // product" locks and pages they unlocked.
     products: (user) => ownedProducts(db, user),
     subscriber: (c, user) => readers.subscriber(c, user),
+    level: (userId) => levelOfUser(db, userId),
   });
   // A quiz passed completes the lessons it's set to complete (part B1).
   forms.onQuizScored(async (scored) => {
@@ -919,6 +929,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", communityEventRoutes(auth, community, communityEvents))
+    .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

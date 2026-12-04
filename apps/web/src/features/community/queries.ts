@@ -8,10 +8,14 @@ import {
   adminCommunityEventSchema,
   adminCommunityEventsSchema,
   adminCommunitySchema,
+  adminMemberPointsSchema,
+  adminPointsSearchSchema,
   type CommunityAnalytics,
+  type CommunityDirectoryQuery,
   type CommunityEventEdit,
   type CommunityEventInput,
   type CommunityLayout,
+  type CommunityLevels,
   type CommunityMuteInput,
   type CommunityPostEdit,
   type CommunityPostInput,
@@ -22,12 +26,15 @@ import {
   type CommunitySettingsInput,
   communityAnalyticsSchema,
   communityCalendarFeedSchema,
+  communityDirectorySchema,
   communityEventAttendeesSchema,
   communityEventSchema,
   communityEventsSchema,
   communityFeedSchema,
   communityHistorySchema,
   communityImageSchema,
+  communityLevelsSchema,
+  communityLevelsViewSchema,
   communityMentionCandidatesSchema,
   communityNotificationCountSchema,
   communityNotificationsSchema,
@@ -39,6 +46,9 @@ import {
   communitySettingsSchema,
   communityThreadSchema,
   communityUnsubscribeSchema,
+  type LeaderboardWindow,
+  type PointAdjustmentInput,
+  pointFlagsSchema,
   type ReactionKey,
   type RsvpChoice,
   reactionCountSchema,
@@ -461,6 +471,74 @@ export const adminEvents = {
   remove: (id: string) => remove(adminEventApi(id), ok),
   replay: (id: string, target: { courseId: string; moduleId: string }) =>
     post(`${adminEventApi(id)}/replay`, adminCommunityEventSchema, target),
+};
+
+/* Part C: belonging --------------------------------------------------------- */
+
+/** A page of the member directory, filtered as the address says. */
+export const directoryOptions = (query: Partial<CommunityDirectoryQuery>) =>
+  queryOptions({
+    queryKey: [...communityKey, "directory", query],
+    queryFn: ({ signal }) =>
+      api(
+        `${base}/directory${queryString(query)}`,
+        communityDirectorySchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+    retry: retryServerErrors,
+  });
+
+/** The levels page and the leaderboard over a window. */
+export const levelsOptions = (window: LeaderboardWindow) =>
+  queryOptions({
+    queryKey: [...communityKey, "levels", window],
+    queryFn: ({ signal }) =>
+      api(
+        `${base}/levels${queryString({ window })}`,
+        communityLevelsViewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+    retry: retryServerErrors,
+  });
+
+const pointsApi = `${adminBase}/points`;
+export const adminLevelsOptions = queryOptions({
+  queryKey: [...adminKey, "community", "levels"],
+  queryFn: ({ signal }) =>
+    api(`${adminBase}/levels`, communityLevelsSchema, signal),
+});
+/** Every member's points in admin, read again after a correction. */
+export const pointsKey = [...adminKey, "community", "points"] as const;
+export const pointsSearchOptions = (q: string) =>
+  queryOptions({
+    queryKey: [...pointsKey, "search", q],
+    queryFn: ({ signal }) =>
+      api(`${pointsApi}${queryString({ q })}`, adminPointsSearchSchema, signal),
+    placeholderData: (previous) => previous,
+  });
+export const memberPointsOptions = (userId: string) =>
+  queryOptions({
+    queryKey: [...pointsKey, userId],
+    queryFn: ({ signal }) =>
+      api(one("points", userId), adminMemberPointsSchema, signal),
+  });
+export const pointFlagsOptions = queryOptions({
+  queryKey: [...adminKey, "community", "point-flags"],
+  queryFn: ({ signal }) =>
+    api(`${adminBase}/point-flags`, pointFlagsSchema, signal),
+});
+
+export const adminPoints = {
+  saveLevels: (levels: CommunityLevels) =>
+    post(`${adminBase}/levels`, communityLevelsSchema, levels, "PUT"),
+  adjust: (userId: string, input: PointAdjustmentInput) =>
+    post(one("points", userId), adminMemberPointsSchema, input),
+  dismissFlag: (a: string, b: string) =>
+    post(`${adminBase}/point-flags/dismiss`, ok, { a, b }),
 };
 
 /** A request's error as one sentence for the screen. */

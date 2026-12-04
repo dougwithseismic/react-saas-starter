@@ -2240,6 +2240,24 @@ export const auditRules: AuditRule[] = [
     action: "community.event_replayed",
     target: { type: "community_event", param: "eventId" },
   },
+  // Part C: levels, points and reaction rings.
+  {
+    method: "PUT",
+    path: "/api/admin/community/levels",
+    action: "community.levels_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/points/{userId}",
+    action: "community.points_adjusted",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/point-flags/dismiss",
+    action: "community.point_flag_dismissed",
+    target: { type: "user", body: "a" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

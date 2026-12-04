@@ -441,6 +441,11 @@ export const auditActions = {
   "community.event_deleted": "Deleted a community event",
   "community.event_replayed":
     "Turned a community event's recording into a lesson",
+  // Levels and points (PRD 102, part C).
+  "community.levels_updated": "Changed the community's levels and points",
+  "community.points_adjusted": "Corrected a member's community points",
+  "community.point_flag_dismissed":
+    "Dismissed a possible reaction ring in the community",
   // The status page's incidents (PRD 72).
   "status.incident_opened": "Posted an incident on the status page",
   "status.incident_updated": "Updated an incident on the status page",

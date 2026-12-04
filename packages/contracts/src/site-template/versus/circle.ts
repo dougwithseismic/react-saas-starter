@@ -88,8 +88,8 @@ export const circle: Competitor = {
     },
     {
       feature: "Points, levels and a member map",
-      us: "no",
-      usText: "Not built yet",
+      us: "partly",
+      usText: "Points, levels and a directory; no map",
       them: "yes",
     },
     {
@@ -205,7 +205,7 @@ export const circle: Competitor = {
     {
       question: "Does the starter have events, chat and apps?",
       answer:
-        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Chat, levels and a member directory, and an installable app, are later parts of the community.",
+        "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Chat and an installable app are later parts of the community.",
     },
     {
       question: "What happens to my Stripe account?",

@@ -20,6 +20,7 @@ import {
   slowModeLabel,
   spaceTypeLabels,
   spaceTypes,
+  unlockLevels,
 } from "@repo/contracts";
 import {
   Alert,
@@ -49,22 +50,37 @@ import { RuleFields } from "../../paywalls/access";
 import { useReadOnly } from "../../store/admin/shared";
 import { adminCommunity, adminCommunityOptions } from "../queries";
 import { EventsCard } from "./events";
+import { LevelsCard, PointsCard } from "./levels";
 import { BansCard, DraftsCard, ModerationCard } from "./moderation";
 
 const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
 
-/** The rule kinds a space can use: everyone here is signed in already. */
-const spaceRuleKinds = ["signedIn", "paid", "plans", "feature"] as const;
+/**
+ * The rule kinds a space can use: everyone here is signed in already, and
+ * a community level (part C) is the community's own.
+ */
+const spaceRuleKinds = [
+  "signedIn",
+  "paid",
+  "plans",
+  "feature",
+  "products",
+  "level",
+] as const;
 type SpaceRuleKind = (typeof spaceRuleKinds)[number];
 
 const ruleKindOf = (access: SpaceAccess | null): SpaceRuleKind => {
   if (!access || "course" in access || "email" in access) return "signedIn";
+  if ("level" in access) return "level";
   if ("paid" in access) return "paid";
   if ("plans" in access) return "plans";
   if ("feature" in access) return "feature";
+  if ("products" in access) return "products";
   return "signedIn";
 };
+/** A level a new level rule starts at. */
+const firstUnlockLevel = 3;
 
 function useRefresh() {
   const client = useQueryClient();
@@ -95,6 +111,7 @@ function SpaceDialog({
     type: useId(),
     access: useId(),
     course: useId(),
+    level: useId(),
     group: useId(),
     slow: useId(),
   };
@@ -104,12 +121,23 @@ function SpaceDialog({
   const [emoji, setEmoji] = useState(space?.emoji ?? "");
   const [description, setDescription] = useState(space?.description ?? "");
   const [type, setType] = useState<SpaceType>(space?.type ?? "discussion");
+  const [kind, setKind] = useState<SpaceRuleKind>(() =>
+    ruleKindOf(space?.access ?? null),
+  );
   const [rule, setRule] = useState<AccessRule>(() => {
     const access = space?.access;
-    return access && !("course" in access) && !("email" in access)
+    return access &&
+      !("course" in access) &&
+      !("email" in access) &&
+      !("level" in access)
       ? access
       : { signedIn: true };
   });
+  const [level, setLevel] = useState(() =>
+    space?.access && "level" in space.access
+      ? space.access.level
+      : firstUnlockLevel,
+  );
   const [course, setCourse] = useState(
     space?.access && "course" in space.access
       ? space.access.course
@@ -126,7 +154,8 @@ function SpaceDialog({
         emoji: emoji.trim(),
         description: description.trim(),
         type,
-        access: type === "course" ? { course } : rule,
+        access:
+          type === "course" ? { course } : kind === "level" ? { level } : rule,
         groupId,
         slowModeSeconds: slowMode,
       }),
@@ -140,7 +169,6 @@ function SpaceDialog({
         ? setError(failure.message)
         : toast.error(failure.message),
   });
-  const kind = ruleKindOf(rule);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -267,22 +295,46 @@ function SpaceDialog({
                   id={ids.access}
                   className={selectClass}
                   value={kind}
-                  onChange={(event) =>
-                    setRule(
-                      accessRuleOf(event.target.value as AccessRuleKind, rule),
-                    )
-                  }
+                  onChange={(event) => {
+                    const next = event.target.value as SpaceRuleKind;
+                    setKind(next);
+                    if (next !== "level")
+                      setRule(accessRuleOf(next as AccessRuleKind, rule));
+                  }}
                 >
                   {spaceRuleKinds.map((each) => (
                     <option key={each} value={each}>
                       {each === "signedIn"
                         ? "Every member"
-                        : accessRuleKindLabels[each]}
+                        : each === "level"
+                          ? "Members at a level"
+                          : accessRuleKindLabels[each]}
                     </option>
                   ))}
                 </select>
               </Field>
-              <RuleFields rule={rule} onChange={setRule} />
+              {kind === "level" ? (
+                <Field
+                  label="Level"
+                  htmlFor={ids.level}
+                  hint="Members reach it by earning points. Admins and the space's moderators always read it."
+                >
+                  <select
+                    id={ids.level}
+                    className={selectClass}
+                    value={level}
+                    onChange={(event) => setLevel(Number(event.target.value))}
+                  >
+                    {unlockLevels.map((each) => (
+                      <option key={each} value={each}>
+                        Level {each} and above
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : (
+                <RuleFields rule={rule} onChange={setRule} />
+              )}
             </div>
           )}
           <Field label="Group" htmlFor={ids.group}>
@@ -926,6 +978,8 @@ export default function AdminCommunityPage() {
             )}
             <SpacesCard data={data} readOnly={readOnly} />
             <EventsCard community={data} readOnly={readOnly} />
+            <LevelsCard readOnly={readOnly} />
+            <PointsCard readOnly={readOnly} />
             <ModeratorsCard data={data} readOnly={readOnly} />
             <ModerationCard data={data} readOnly={readOnly} />
             <DraftsCard data={data} readOnly={readOnly} />

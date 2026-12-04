@@ -4,7 +4,9 @@
  * the spaces they moderate (grouped per post, with the reasons and notes
  * but never who reported), posts held for approval, and who's muted. A
  * report waiting past the community's limit is marked; admins see those
- * from every space. Admins can also ban the author from the community.
+ * from every space. Admins can also ban the author from the community,
+ * and see pairs who react to each other enough to look like a ring
+ * (part C), to dismiss or correct in Admin → Community → Levels.
  */
 import {
   type CommunityMuteInput,
@@ -19,6 +21,8 @@ import {
   communityReportLimits,
   communityReportReasonLabels,
   communityReportReasons,
+  pointRingDays,
+  pointRingMin,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -26,10 +30,12 @@ import { SiteLink } from "../site/kit/editable";
 import { ConfirmButton, Popover, When } from "./body";
 import {
   adminCommunity,
+  adminPoints,
   approvePost,
   declinePost,
   moderationOptions,
   muteMember,
+  pointFlagsOptions,
   problemOf,
   refreshCommunity,
   reportPost,
@@ -517,6 +523,68 @@ function Mutes({ mutes }: { mutes: CommunityQueue["mutes"] }) {
   );
 }
 
+/**
+ * For admins: pairs who reacted to each other's posts often enough, both
+ * ways, in the last week to look like they're trading points. Dismissing
+ * a pair keeps it off the list for a week; points are corrected in Admin
+ * → Community → Levels.
+ */
+function Rings() {
+  const client = useQueryClient();
+  const flags = useQuery(pointFlagsOptions);
+  const dismiss = useMutation({
+    mutationFn: ({ a, b }: { a: string; b: string }) =>
+      adminPoints.dismissFlag(a, b),
+    onSuccess: () =>
+      void client.invalidateQueries({ queryKey: pointFlagsOptions.queryKey }),
+  });
+  const list = flags.data?.flags ?? [];
+  if (!list.length) return null;
+  return (
+    <section className="cm-replies-section" aria-labelledby="cm-rings">
+      <h2 id="cm-rings" className="cm-section-title">
+        Possible reaction rings
+      </h2>
+      <p className="cm-muted cm-small">
+        Pairs who reacted to each other's posts {pointRingMin} times or more
+        each way in the last {pointRingDays} days. Their points still count;
+        correct them in Admin → Community → Levels if they're trading reactions.
+      </p>
+      <ul className="cm-list">
+        {list.map((flag) => (
+          <li key={`${flag.a.id}:${flag.b.id}`} className="cm-card cm-ring">
+            <p>
+              <span className="cm-strong">{flag.a.name}</span> and{" "}
+              <span className="cm-strong">{flag.b.name}</span>
+            </p>
+            <p className="cm-small cm-muted">
+              {flag.aToB} one way, {flag.bToA} the other
+            </p>
+            <span className="cm-actions">
+              <a className="cm-action" href="/admin/community#levels">
+                Correct points
+              </a>
+              <button
+                type="button"
+                className="cm-action"
+                disabled={dismiss.isPending}
+                onClick={() => dismiss.mutate({ a: flag.a.id, b: flag.b.id })}
+              >
+                Looks fine
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {dismiss.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(dismiss.error)}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function ModerationView({ base }: { base: string }) {
   const queue = useQuery(moderationOptions);
   const crumbs = (
@@ -597,6 +665,7 @@ export function ModerationView({ base }: { base: string }) {
         </>
       )}
       <Mutes mutes={mutes} />
+      {queue.data.admin && <Rings />}
     </div>
   );
 }

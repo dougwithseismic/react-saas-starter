@@ -255,8 +255,9 @@ function OfferActions({
     default:
       return (
         <p className="co-offer-note">
-          This course is open to people the team enrols. If you should have
-          access, ask them to add you.
+          {course.access.level !== null
+            ? `It unlocks at community level ${course.access.level}. Members earn points when others find their posts and replies useful.`
+            : "This course is open to people the team enrols. If you should have access, ask them to add you."}
         </p>
       );
   }

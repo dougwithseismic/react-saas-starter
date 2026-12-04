@@ -28,6 +28,10 @@ export const communitySettings = pgTable("community_settings", {
   // goes to admins, and whether a new member's first post waits for one.
   escalateHours: integer("escalate_hours").notNull().default(24),
   holdFirstPosts: boolean("hold_first_posts").notNull().default(false),
+  // Part C: the levels' names and thresholds, what earns points, the daily
+  // cap on one person's reactions and whether the leaderboard shows
+  // (communityLevelsSchema). Null until saved: the defaults.
+  levels: jsonb("levels"),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -100,6 +104,8 @@ export const communityPosts = pgTable(
       (): AnyPgColumn => communityPosts.id,
       { onDelete: "set null" },
     ),
+    // When the answer was marked (part C: its points count from then).
+    answeredAt: at("answered_at"),
     pinnedAt: at("pinned_at"),
     closedAt: at("closed_at"),
     hiddenAt: at("hidden_at"),
@@ -122,6 +128,9 @@ export const communityPosts = pgTable(
       .where(sql`${t.parentId} is null`),
     index("community_posts_thread_idx").on(t.parentId, t.createdAt),
     index("community_posts_author_idx").on(t.authorId),
+    index("community_posts_answer_idx")
+      .on(t.answerId)
+      .where(sql`${t.answerId} is not null`),
     index("community_posts_held_idx")
       .on(t.heldAt)
       .where(sql`${t.heldAt} is not null`),
@@ -165,6 +174,8 @@ export const communityReactions = pgTable(
   (t) => [
     primaryKey({ columns: [t.postId, t.userId, t.reaction] }),
     index("community_reactions_user_idx").on(t.userId),
+    // Part C: the leaderboard's week and month.
+    index("community_reactions_created_idx").on(t.createdAt),
   ],
 );
 
@@ -554,4 +565,43 @@ export const communityEventNotices = pgTable(
       .on(t.createdAt)
       .where(sql`${t.emailedAt} is null`),
   ],
+);
+
+// Part C: an admin's correction to someone's points, with why. Points are
+// otherwise counted from what happened (reactions, answers, courses and
+// events), so these are the only points stored.
+export const communityPointAdjustments = pgTable(
+  "community_point_adjustments",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    points: integer("points").notNull(),
+    reason: text("reason").notNull(),
+    byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("community_point_adjustments_user_idx").on(t.userId, t.createdAt),
+    index("community_point_adjustments_created_idx").on(t.createdAt),
+  ],
+);
+
+// Part C: a pair moderation flagged as a possible reaction ring that an
+// admin looked at and dismissed. The flag stays away for a week; a pair is
+// stored with `user_a` < `user_b`.
+export const communityPointReviews = pgTable(
+  "community_point_reviews",
+  {
+    userA: text("user_a")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    userB: text("user_b")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dismissedAt: at("dismissed_at").defaultNow().notNull(),
+    byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [primaryKey({ columns: [t.userA, t.userB] })],
 );

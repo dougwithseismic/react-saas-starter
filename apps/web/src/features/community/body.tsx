@@ -84,11 +84,32 @@ export function AuthorName({
   );
 }
 
-export function AuthorBadge({ role }: { role: CommunityAuthor["role"] }) {
-  if (role === "member") return null;
+/** The author's level (part C), then Team or Moderator. */
+export function AuthorBadge({
+  role,
+  level,
+}: {
+  role: CommunityAuthor["role"];
+  level?: number;
+}) {
   return (
-    <span className="cm-badge" data-role={role}>
-      {role === "admin" ? "Team" : "Moderator"}
+    <>
+      {level !== undefined && <LevelBadge level={level} />}
+      {role !== "member" && (
+        <span className="cm-badge" data-role={role}>
+          {role === "admin" ? "Team" : "Moderator"}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** A member's community level, as a small numbered pill. */
+export function LevelBadge({ level }: { level: number }) {
+  return (
+    <span className="cm-level" title={`Level ${level}`}>
+      <span aria-hidden="true">{level}</span>
+      <span className="cm-sr">Level {level}</span>
     </span>
   );
 }

@@ -12,7 +12,7 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { ExternalLink, MapPin } from "lucide-react";
+import { Award, ExternalLink, MapPin } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
@@ -86,6 +86,12 @@ function Profile({ view, editing }: { view: Shown; editing: boolean }) {
               </span>
             )}
             <span>Member since {monthYear(profile.memberSince)}</span>
+            {view.level && (
+              <span className="mp-level">
+                <Award size={15} aria-hidden="true" />
+                Level {view.level.level}: {view.level.name}
+              </span>
+            )}
           </p>
         </div>
       </header>
