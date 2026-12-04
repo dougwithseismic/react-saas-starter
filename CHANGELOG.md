@@ -16,7 +16,6 @@
 - Try it: open **Insert → Components**, find **Let's talk** ("On 88 pages"), open it, change the
   button, and publish.
 
-## 2026-12-03
 ### Reword any email in the admin, with a live preview and its history (PRD 116, part B) · New
 - **Admin → Emails** lists every account email: password resets, sign-in links, invitations,
   orders, course emails and the rest. Open one to change its subject, preview line and words in
