@@ -716,5 +716,5 @@ Open:
 
 Live in #203 (6aa511ed); server and web deployed. No migration, and no template point: the site
 patch's dry run found 113 pages up to date. Production serves the editor and Developers chunks
-with **Your blocks**, and `/admin/developers` loads. The starter ships no blocks of the buyer's
-own, so Insert → Your blocks shows its empty state until a buyer registers one.
+with **Your blocks**, and `/admin/developers` loads. Insert → Your blocks holds the starter's
+example, the quote block (`app_quote`), for a buyer to change or delete.
