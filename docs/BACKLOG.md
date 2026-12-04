@@ -277,7 +277,7 @@ a cut."
     - the site patch.
   - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
     members' home, community and bundles as each ships.
-- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 LIVE 2026-12-02 f21d571 (#131, no migration; site patch refreshed /, /features and /features/product-feeds): Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys; part B and part C2 (Pinterest and TikTok server events, Google's Merchant API push) next) — Product feeds and ad catalogues:
+- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 LIVE 2026-12-02 f21d571 (#131, no migration; site patch refreshed /, /features and /features/product-feeds): Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys; part B building since 2026-12-04, side session lane-commerce: branch `autopilot/103b-ad-returns`, ports 8580/8581: Meta ad spend from the Insights API beside Stripe revenue from the same traffic, return on ad spend net of refunds in Analytics → Ads, the `ad_returns` agent tool; part C2 (Pinterest and TikTok server events, Google's Merchant API push) next) — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
       field, `item_group_id` and UTM-tagged links;
