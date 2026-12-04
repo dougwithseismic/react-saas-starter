@@ -466,3 +466,16 @@ template moves to point 57 (`template-versions.json`, refreshed at merge).
   mail tick works out each
   member's scope per email kind rather than once; Admin → Community's select styling is
   copied, not a shared primitive.
+
+### Part B in production (2026-12-04)
+
+Live in #204 (0489ae97), deployed with #205; server and web deployed.
+- Migration 0115_community-events is applied (116 in all): `community_events`,
+  `community_event_rsvps` and `community_event_notices` exist and are empty, and
+  `community_member_settings` has `event_emails` and `calendar_token`.
+- Template point 57: the site patch replaced `/features`, `/features/community` and
+  `/compare/starter-vs-circle`, and the dry run after it found 113 pages up to date.
+- `/api/community/events` answers signed out with empty lists and `signedIn: false`,
+  `/api/admin/community/events` answers 401, and `/community/events` loads.
+- No sample events are seeded. Event emails go out once the email settings are set (BACKLOG,
+  Needs you); the bell works without them.
