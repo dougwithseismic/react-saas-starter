@@ -9,6 +9,10 @@ import {
   adminPostSchema,
   audienceCountSchema,
   growOverviewSchema,
+  type NewsletterImportInput,
+  newsletterImportCheckSchema,
+  newsletterImportDoneSchema,
+  newsletterImportListSchema,
   newsletterRevenueReportSchema,
   type PostStatus,
   postResultsSchema,
@@ -18,7 +22,7 @@ import {
   suppressionListSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import { adminKey } from "../admin/queries";
 import { queryString } from "../store/queries";
@@ -133,3 +137,18 @@ export function refreshNewsletter() {
   // The public archive, cached in this tab.
   void queryClient.invalidateQueries({ queryKey: ["newsletter-site"] });
 }
+
+/** Admin → Newsletter → Import (part C1): the earlier imports. */
+export const newsletterImportsOptions = queryOptions({
+  queryKey: [...newsletterKey, "imports"],
+  queryFn: ({ signal }) =>
+    api(`${newsletterApi}/imports`, newsletterImportListSchema, signal),
+});
+
+/** The dry run, and the import itself. */
+export const newsletterImports = {
+  check: (input: NewsletterImportInput) =>
+    post(`${newsletterApi}/imports/check`, newsletterImportCheckSchema, input),
+  apply: (input: NewsletterImportInput) =>
+    post(`${newsletterApi}/imports`, newsletterImportDoneSchema, input),
+};

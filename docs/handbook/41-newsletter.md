@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first.
 area: Product
 order: 41
 ---
@@ -10,7 +10,9 @@ order: 41
 The newsletter is the site's own Substack, on the business's domain and Stripe account. Part
 A of PRD 100 is writing, publishing and sending. Part B grows it: welcome emails, referrals with
 milestone rewards, subject line tests, revenue per post in Analytics and a "Sent by a friend"
-overlay starter. Importing from Substack, beehiiv, Ghost and Kit comes in part C.
+overlay starter. Part C1 imports posts and subscribers from Substack, beehiiv, Ghost and Kit;
+linking paid subscribers to their Stripe subscriptions, translated posts and recommendations
+come in part C2.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -102,6 +104,27 @@ Visitors get:
 - the **Sent by a friend** overlay starter (Admin → Overlays → New, goal list, a corner), which
   shows only to visitors whose address has `?friend=`, says a friend sent them, and signs them up
   to the newsletter. It's in the library, never published by itself.
+
+In Admin → Newsletter → Import (`/admin/newsletter/import`, part C1) they bring a newsletter
+over:
+
+- **posts** from Substack's export zip (`posts.csv` and a page per post), beehiiv's posts CSV
+  (or any RSS feed), Ghost's JSON export or Kit's RSS feed. Published posts arrive published
+  with their own dates, web only, so nothing is emailed; drafts (and Ghost's email-only posts)
+  arrive as drafts. Paid posts are split at the platform's paywall break and locked to paid
+  plans; members-only posts are locked to signed-in readers. Ghost's own images come over when
+  the old site's address is given;
+- **subscribers** from each platform's CSV. Anyone still subscribed there joins the list
+  confirmed, with the date they subscribed there as their consent; anyone who unsubscribed
+  there is kept off it; anyone who bounced or complained is added unsubscribed and
+  suppressed; anyone who never confirmed there doesn't come over. Addresses already here are
+  left as they are. Nobody imported gets an email, and the admin must first tick that these
+  people subscribed to this newsletter on the platform;
+- **Check** first: the dry run says what would come over, row by row, with every row it can't
+  use, and writes nothing. Running the same export again adds only what's missing.
+
+People paying on the old platform come over with the free posts for now: part C2 links their
+existing Stripe subscriptions, without moving or writing any subscription itself.
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
@@ -248,6 +271,23 @@ the post when the visitor's first visit to the site came from it. `GET
 /api/admin/newsletter/revenue?days=` feeds the Analytics view, and a post's results carry its
 own. Nothing reads Stripe.
 
+**Imports** (`imports.ts`, `import-routes.ts`, part C1). The browser reads the export (a zip
+is unpacked there with `fflate`, keeping only the lists, posts' pages, JSON and feeds the
+import reads) and POSTs the files as text, up to 24 MB, so the two routes are spared the app's
+1 MB body limit (`isNewsletterImportUpload`). `packages/contracts/src/newsletter-import.ts`
+reads each platform's files, so the dry run and the import read them the same way: Substack's
+`paywall-jump` element and Ghost's `<!--members-only-->` comment mark the break, subscribe
+forms and buttons are dropped, the HTML becomes Markdown (`htmlToMarkdown`, the course
+import's), beehiiv's email HTML is cut to its `content-blocks` row, and a date without a zone
+is UTC. Each post keeps where it came from in `newsletter_posts.origin` (`substack:142391205`,
+unique), and inserts skip an origin already there, so a second run, or two at once, adds
+nothing twice; a taken slug gets `-2`. Subscribers go through the audience service's
+`importSubscribers`, which inserts them with their tokens and `source` `import:<platform>`
+and skips addresses already there; it never calls the signup or confirmation listeners, so
+no confirmation, welcome email or referral follows. Bounces and complaints are added to
+`newsletter_suppressions`. Each import is a `newsletter_imports` row with its counts, and is
+audited as `newsletter.imported` with counts only; `/check` writes nothing and isn't audited.
+
 **What the demo login sees** (PRD 114). Grow, the Analytics view and a post's results are
 counts, sums and the creator's own words, so a viewer reads them as they are. The one value
 masked is a coupon milestone's promotion code, which works for whoever reads it: a viewer gets
@@ -274,7 +314,9 @@ PRD 114 set out.
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
 | `packages/contracts/src/newsletter-grow.ts` | Part B: welcome email ids, campaigns and input; referral codes, rewards, limits, `mailboxOf`, `isDisposableEmail`; the Grow overview and referral page shapes. Subject tests, post revenue and the revenue report are in `newsletter.ts`. |
-| `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`. |
+| `packages/db/src/schema/newsletter.ts` | `newsletter_posts`, `_sends`, `_deliveries`, `_links`, `_clicks`, `_suppressions` and the `newsletter_settings` row; from part B `newsletter_welcome_emails`, `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`; from part C1 `newsletter_imports` and `newsletter_posts.origin`. |
+| `packages/contracts/src/newsletter-import.ts` | Part C1: the import's input and limits, reading each platform's posts and subscribers, and the dry run's and record's shapes. |
+| `apps/server/src/modules/newsletter/imports.ts`, `import-routes.ts` | The dry run, the import, the earlier imports, and their admin routes. |
 | `apps/server/src/modules/newsletter/welcome.ts` | Welcome emails: saves, tests, enrolling at confirmation and on a paid plan, skipping late ones. |
 | `apps/server/src/modules/newsletter/referrals.ts` | Referral codes, counting and refusing referrals, milestones, grants and the subscriber's page. |
 | `apps/server/src/modules/newsletter/subject-test.ts` | The split, the winner and sending it to the rest. |
@@ -288,7 +330,7 @@ PRD 114 set out.
 | `apps/server/src/modules/newsletter/routes.ts` | Admin, public, webhook and `/l/` routes, and the page API's hook. |
 | `apps/server/src/modules/newsletter/rss.ts`, `sources.ts` | The feed, and the posts in the sitemap, llms files and search. |
 | `apps/server/src/modules/agent-tools/newsletter-tools.ts` | `draft_post`, `update_post`, `schedule_post`, `post_results`, `newsletter_health`. |
-| `apps/web/src/features/newsletter/admin/` | Admin → Newsletter: posts, the editor (with the subject test), results, Sending and Grow (`grow.tsx`). |
+| `apps/web/src/features/newsletter/admin/` | Admin → Newsletter: posts, the editor (with the subject test), results, Sending, Grow (`grow.tsx`) and Import (`import.tsx`). |
 | `apps/web/src/features/newsletter/referrals.tsx` | `/email/referrals`, the subscriber's referral page. |
 | `apps/web/src/features/admin/newsletter-report.tsx` | Admin → Analytics → Newsletter. |
 | `packages/contracts/src/overlay-starters/list.ts` | The "Sent by a friend" starter (`sent-by-a-friend`). |
@@ -346,8 +388,14 @@ warning is the writer's call.
 
 ## Rules
 
-- Only confirmed subscribers are emailed. Never add members, imports or form answers to the
-  list without their double opt-in.
+- Only confirmed subscribers are emailed. Never add members or form answers to the list
+  without their double opt-in. The one exception is an import of people who subscribed to this
+  newsletter on Substack, beehiiv, Ghost or Kit, on the admin's word: they join confirmed, with
+  no email, and unsubscribes, bounces and complaints there stay off the list.
+- Imports never email anyone and never call the signup or confirmation listeners. Imported
+  posts are published web only or saved as drafts; only an admin sends a post.
+- Paid subscribers' payments stay in the creator's Stripe. An import never writes subscription
+  rows: Stripe's webhook is their only writer.
 - Sending past the test list stays blocked until SPF, DKIM and DMARC pass. Don't bypass the
   block for a deadline: a domain that sends unauthenticated mail to Gmail and Yahoo is
   rejected or filtered, and its reputation takes weeks to recover.
@@ -410,6 +458,24 @@ milestone once, shows a viewer totals only, runs a subject test to its winner an
 Stripe's signed fixtures, traces a click to a sign-up and the plan it paid for. The
 Playwright spec drives Grow as an admin and a viewer, the referral page, the Analytics view
 and the friend overlay.
+
+Part C1:
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/newsletter-import.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/newsletter-import.test.ts
+WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/newsletter-import.spec.ts
+```
+
+The unit test reads each platform's fixtures (`apps/server/tests/fixtures/newsletter-import/`):
+the paywall splits, locks, drafts, skipped rows, beehiiv's content block and thumbnails,
+Ghost's images and email-only posts, Kit's feed, and where each subscriber stood. The
+integration test dry-runs and imports Substack's posts (published web only, nothing sent, a
+re-run adding nothing), refuses subscribers without the admin's word, imports Substack's and
+Kit's lists with no listener heard, suppresses bounces and complaints, leaves an address
+already here alone, refuses the viewer and members, and checks the audit holds counts only.
+The Playwright spec unpacks a Substack zip in the browser, dry-runs and imports it, holds a Kit
+list until the box is ticked, sends Ghost's site address, and checks the viewer and a phone.
 
 In the app: set the domain to one you control, check the records, send a test to yourself,
 then open `/newsletter` signed out and signed in as a member.

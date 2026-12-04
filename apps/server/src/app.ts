@@ -126,6 +126,7 @@ import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
 import { membersHomeReady } from "./modules/members/service.js";
+import { isNewsletterImportUpload } from "./modules/newsletter/import-routes.js";
 import {
   createNewsletter,
   type Newsletter,
@@ -402,7 +403,7 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images, course and glossary imports' files, design tasks' images (PRD
+  // images, course, newsletter and glossary imports' files, design tasks' images (PRD
   // 109) and review boards' screenshots (PRD 112) carry their own, larger
   // limits.
   app.use("*", (c, next) =>
@@ -410,6 +411,7 @@ export function createApp(
     isFormUpload(c.req.method, c.req.path) ||
     isCommunityUpload(c.req.method, c.req.path) ||
     isCourseImportUpload(c.req.method, c.req.path) ||
+    isNewsletterImportUpload(c.req.method, c.req.path) ||
     isDesignTaskUpload(c.req.method, c.req.path) ||
     isReviewShotsUpload(c.req.method, c.req.path) ||
     isGlossaryImportUpload(c.req.method, c.req.path)

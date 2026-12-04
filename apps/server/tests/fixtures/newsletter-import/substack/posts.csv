@@ -1,0 +1,7 @@
+post_id,post_date,is_published,email_sent_at,inbox_sent_at,type,audience,title,subtitle,podcast_url
+101RUN.why-we-moved,2025-03-04T14:00:12.345Z,true,2025-03-04T14:00:15.002Z,2025-03-04T14:00:15.002Z,newsletter,only_paid,Why we moved,"Notes, numbers",
+102RUN.hello-world,2025-01-10T09:00:00.000Z,true,2025-01-10T09:00:02.000Z,,newsletter,everyone,Hello world,The first one,
+103RUN.members-notes,2025-02-01T09:00:00.000Z,true,,,newsletter,only_free,Notes for subscribers,,
+104RUN.next-week,,false,,,newsletter,everyone,Next week,A draft,
+105RUN.untitled-draft,,false,,,newsletter,everyone,,,
+106RUN.episode-one,2025-02-10T09:00:00.000Z,true,,,podcast,everyone,Episode one,,https://example.com/ep1.mp3

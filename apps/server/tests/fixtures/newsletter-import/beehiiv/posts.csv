@@ -1,0 +1,4 @@
+id,web_title,status,audience,content_tags,url,web_subtitle,email_subject_line,email_preview_text,content_html,thumbnail_url,created_at
+post_RUN-0001,Week one,confirmed,free,Updates; Notes,https://example.beehiiv.com/p/week-one,What we learned,Week one,Seven days in,"<table><tr><td>View online</td></tr><tr id=""content-blocks""><td><table><tr><td><p>Hi from week one.</p></td></tr></table></td></tr><tr><td>Unsubscribe</td></tr></table>",uploads/asset/file/1a2b/c.png,2025-07-14 07:00:00
+post_RUN-0002,Premium notes,confirmed,premium,,https://example.beehiiv.com/p/premium-notes,,Premium,,"<div id=""content-blocks""><p>For paid readers.</p></div>",,2025-07-21 07:00:00
+post_RUN-0003,Draft idea,draft,both,,https://example.beehiiv.com/p/draft-idea,,,,<p>Idea</p>,,2025-07-28 07:00:00

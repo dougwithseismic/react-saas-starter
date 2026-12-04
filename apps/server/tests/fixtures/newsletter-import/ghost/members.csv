@@ -1,0 +1,5 @@
+id,email,name,note,subscribed_to_emails,complimentary_plan,stripe_customer_id,created_at,deleted_at,labels,tiers,gift_id
+m1,ana@example.com,Ana Ruiz,,true,,cus_Q1w2E3r4,2024-05-24T10:11:12.000Z,,"vip, imported",Supporter,
+m2,ben@example.com,Ben,,false,,,2024-06-01T10:00:00.000Z,,,,
+m3,cy@example.com,Cy,,true,true,,2024-06-02T10:00:00.000Z,,,,
+m4,di@example.com,Di,,true,,,2024-06-03T10:00:00.000Z,,,,

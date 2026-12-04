@@ -68,6 +68,10 @@ export const newsletterPosts = pgTable(
     // An agent asked for it to go out at this time; nothing is scheduled
     // until an admin confirms in the editor.
     scheduleRequestedAt: at("schedule_requested_at"),
+    // Where an imported post came from (part C1): the platform and its id
+    // there ("substack:1234"), so importing the same export again adds only
+    // what's new. Null for a post written here.
+    origin: text("origin").unique(),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -417,4 +421,23 @@ export const newsletterVisits = pgTable(
     index("newsletter_visits_visitor_idx").on(t.visitorId, t.at),
     index("newsletter_visits_user_idx").on(t.userId, t.at),
   ],
+);
+
+// Imports from Substack, beehiiv, Ghost and Kit (part C1): what each
+// brought, as counts. Never the file: a subscriber export holds addresses.
+export const newsletterImports = pgTable(
+  "newsletter_imports",
+  {
+    id: text("id").primaryKey(),
+    platform: text("platform").notNull(),
+    // posts or subscribers.
+    kind: text("kind").notNull(),
+    rows: integer("rows").notNull(),
+    counts: jsonb("counts").$type<Record<string, number>>().notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("newsletter_imports_created_idx").on(t.createdAt)],
 );

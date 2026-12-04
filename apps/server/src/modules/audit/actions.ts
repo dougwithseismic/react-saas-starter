@@ -1102,6 +1102,15 @@ export const auditRules: AuditRule[] = [
     action: "newsletter.reward_deleted",
     target: { type: "referral_reward", param: "rewardId" },
   },
+  // Imports (part C1). An import records its counts, never the files: a
+  // subscriber export holds addresses.
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/imports",
+    action: "newsletter.imported",
+    target: { type: "newsletter_import", response: "id" },
+    routeDetails: true,
+  },
   // Product feeds and Meta's events (PRD 103, part A). A feed's address
   // holds its token, so a rotation records no details.
   {
@@ -2285,6 +2294,8 @@ export const notChanges = [
   /^\/api\/admin\/course-imports\/check$/,
   // An email template draft's preview (PRD 116, part B) writes nothing.
   /^\/api\/admin\/email\/templates\/[^/]+\/preview$/,
+  // A newsletter import's dry run (PRD 100, part C1) writes nothing.
+  /^\/api\/admin\/newsletter\/imports\/check$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.
   /^\/api\/admin\/glossary\/import\/preview$/,
   // The page editor's heartbeat and unread marks (PRD 83).

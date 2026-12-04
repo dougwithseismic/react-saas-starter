@@ -145,6 +145,10 @@ const AdminEmailTemplatePage = lazy(
 const AdminNewsletterGrowPage = lazy(
   () => import("../features/newsletter/admin/grow"),
 );
+// Newsletter import from Substack, beehiiv, Ghost and Kit (PRD 100, part C1)
+const AdminNewsletterImportPage = lazy(
+  () => import("../features/newsletter/admin/import"),
+);
 const AdminFeedsPage = lazy(() => import("../features/feeds/admin/list"));
 const AdminFeedPage = lazy(() => import("../features/feeds/admin/feed"));
 const AdminMetaEventsPage = lazy(
@@ -372,6 +376,7 @@ import {
 import { membersLandingOptions } from "../features/members/queries";
 import {
   newsletterGrowSearch,
+  newsletterImportSearch,
   newsletterPostSearch,
   newsletterPostsSearch,
   newsletterPreferencesSearch,
@@ -1522,6 +1527,12 @@ const adminNewsletterGrow = createRoute({
   component: AdminNewsletterGrowPage,
   validateSearch: (search) => newsletterGrowSearch.parse(search),
 });
+const adminNewsletterImport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter/import",
+  component: AdminNewsletterImportPage,
+  validateSearch: (search) => newsletterImportSearch.parse(search),
+});
 const adminNewsletterPost = createRoute({
   getParentRoute: () => adminRoute,
   path: "newsletter/$postId",
@@ -1970,6 +1981,7 @@ const routeTree = root.addChildren([
     adminNewsletter,
     adminNewsletterSending,
     adminNewsletterGrow,
+    adminNewsletterImport,
     adminNewsletterPost,
     adminEmailTemplates,
     adminEmailTemplate,
