@@ -24,7 +24,10 @@ import {
   type DocsCoverageKind,
   type DocsCoverageProblem,
   type DocsStaleChange,
+  type DocsStalePage,
+  docsCoverageKindInfo,
   docsCoverageKinds,
+  docsCoversField,
   featureGroupInfo,
   featureIndex,
   isLive,
@@ -198,6 +201,107 @@ export function coverageReport({
       )
       .map(({ doc }) => ({ slug: doc.slug, title: doc.title })),
   };
+}
+
+/**
+ * What fails `pnpm docs:coverage --check`, regressions only:
+ * - a live feature whose catalogue page isn't in the docs;
+ * - a live feature no doc declares in `covers-features`;
+ * - a declared key its registry doesn't have, or a source glob that matches
+ *   no file;
+ * - a kind covered below its baseline.
+ * Stale docs never fail it.
+ */
+export function coverageFailures(
+  report: DocsCoverage,
+  {
+    slugs,
+    features = featureIndex.filter(isLive),
+  }: {
+    /** The docs' slugs, originals only. */
+    slugs: ReadonlySet<string>;
+    features?: readonly Pick<contracts.FeatureSummary, "key" | "docs">[];
+  },
+): string[] {
+  const uncovered = new Set(
+    report.kinds
+      .find((each) => each.kind === "features")
+      ?.uncovered.map((item) => item.key),
+  );
+  return [
+    ...features.flatMap((feature) => {
+      if (!slugs.has(feature.docs))
+        return [
+          `The live feature "${feature.key}" names the doc "${feature.docs}", which isn't in docs/public.`,
+        ];
+      if (uncovered.has(feature.key))
+        return [
+          `The live feature "${feature.key}" isn't declared by any doc. Add it to ${docsCoversField("features")} in "${feature.docs}".`,
+        ];
+      return [];
+    }),
+    ...report.problems.map((problem) =>
+      problem.kind === "sources"
+        ? `${problem.slug}: these sources match no file: ${problem.keys.join(", ")}`
+        : `${problem.slug}: ${docsCoversField(problem.kind)} names what isn't there: ${problem.keys.join(", ")}`,
+    ),
+    ...report.kinds.flatMap((each) =>
+      each.baseline !== null && each.covered < each.baseline
+        ? [
+            `${docsCoverageKindInfo[each.kind].label}: ${each.covered} covered, below the baseline of ${each.baseline}. Cover them again, or run pnpm docs:coverage --write-baseline if the drop is meant.`,
+          ]
+        : [],
+    ),
+  ];
+}
+
+/** The docs autopilot's next piece of work (`pnpm docs:coverage --next`). */
+export type DocsWork =
+  | { work: "fix"; problems: DocsCoverage["problems"] }
+  | ({ work: "refresh" } & DocsStalePage)
+  | { work: "declare"; slug: string; title: string }
+  | {
+      work: "cover";
+      kind: DocsCoverageKind;
+      total: number;
+      uncovered: DocsCoverageItem[];
+    }
+  | { work: "done" };
+
+/**
+ * What a docs autopilot round does next, in this order: fix declarations
+ * the check fails on; cover live features no doc declares, which fail it
+ * too; refresh the stalest doc, since a doc behind its code
+ * may now be wrong; make a doc that declares nothing say what it covers;
+ * cover the kind with the most items no doc covers. With none of those
+ * left, the docs are done and the autopilot stops.
+ */
+export function nextDocsWork(report: DocsCoverage): DocsWork {
+  if (report.problems.length) return { work: "fix", problems: report.problems };
+  // A live feature no doc declares fails the check too, so it comes next.
+  const features = report.kinds.find((each) => each.kind === "features");
+  if (features?.uncovered.length)
+    return {
+      work: "cover",
+      kind: "features",
+      total: features.total,
+      uncovered: features.uncovered,
+    };
+  const [stalest] = report.stale;
+  if (stalest) return { work: "refresh", ...stalest };
+  const [undeclared] = report.undeclared;
+  if (undeclared) return { work: "declare", ...undeclared };
+  const gap = report.kinds
+    .filter((each) => each.uncovered.length)
+    .sort((a, b) => b.uncovered.length - a.uncovered.length)[0];
+  if (gap)
+    return {
+      work: "cover",
+      kind: gap.kind,
+      total: gap.total,
+      uncovered: gap.uncovered,
+    };
+  return { work: "done" };
 }
 
 type DocsCoverageInputs = {
