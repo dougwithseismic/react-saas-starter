@@ -683,3 +683,16 @@ items.
   series' last date can make again a date an admin deleted on its own; for a stream-only event
   the demo account sees "the host hasn't added the link" (its links are hidden); the demo masks
   the sample replay lesson's title.
+
+### Part E in production (2026-12-04)
+
+Merged as 87e90fcd (#219) and deployed. Production has 125 migrations (0124_community-event-series
+adds `community_event_series`). The site patch applied template point 64: `/features/events` added
+and seven pages replaced (home, features, demos, pricing, community, and the Circle and Kajabi
+comparisons). Sample events: 9 rows, 8 of them in the weekly Office hours series, plus the past
+live lesson with its replay. `/features/events` and `/docs/events` return 200. Signed out,
+`/api/community/events` returns empty lists, as designed: no space is public.
+
+Open: the events clip (recipe `events` in `apps/web/tests/demos/recipes/teach.ts`) is published
+separately with `pnpm demos:record events` then `pnpm demos:publish events --apply`; until then the
+page's clip slot shows nothing.
