@@ -3,8 +3,8 @@ title: The newsletter
 summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust. Add audio to a post and it's a podcast episode, with a public feed for Apple Podcasts and Spotify and a private feed for each paying member.
 section: Growth
 covers-features: newsletter
-covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/podcast, /admin/newsletter/$postId
-covers-settings: newsletter
+covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/podcast, /admin/newsletter/$postId, /admin/newsletter/grow
+covers-settings: newsletter, referral
 covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health, get_post_text, save_post_translation
 covers-api: Newsletter
 sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, apps/web/src/features/newsletter/**, apps/server/src/modules/agent-tools/post-translation-tools.ts
@@ -97,6 +97,42 @@ If you're leaving Substack, beehiiv, Ghost or Kit, bring your archive and your l
 Posts keep their dates, and paid posts keep their paywall break. They go on your site but aren't emailed again. Subscribers come over as they stood: anyone who unsubscribed stays unsubscribed, and bounced addresses and spam complaints go on the suppression list. Nobody you import gets an email until your next post. Importing the same export again only adds what's new.
 
 People who pay you on the old platform keep paying through your Stripe account, untouched. For now they get the free posts here.
+
+## Grow your list
+
+**Admin → Newsletter → Grow** holds welcome emails, referrals and recommendations. It shows counts only, never a subscriber's address.
+
+Until sending is set up, the page warns **Welcome emails aren't sending**, with **Open Sending**. Nobody is queued for a welcome email meanwhile, so turning one on sends nothing.
+
+### Welcome emails
+
+There are two series of up to three emails each: **New subscribers** get theirs once they confirm their address, and **Paid upgrades** when a member upgrades to a paid plan. For each email, choose **Write it** (or **Edit**):
+
+1. Turn on **Send this email**.
+2. Set **Days after**: 0 sends it straight away, and the most is 60.
+3. Write the **Subject**, an optional **Preview line** and the email itself.
+4. Choose **Save**, then **Send a test** to get the saved email yourself.
+
+Each email's row shows how many it went to, how many are waiting for their day, and how many clicked, opened and unsubscribed. Welcome emails go out through the same sending as posts, so suppressions, the warm-up and unsubscribes apply, and they carry the same footer. Turning one off skips everyone still waiting for it. One that couldn't go within two days of its time, because sending was paused say, is skipped rather than sent late.
+
+### Referrals
+
+Switch on **Turn on referrals** and every email's footer gets **Refer a friend**. It opens the subscriber's own page, with no sign-in: their link to share (`/newsletter?friend=<code>`) with **Copy link**, how many friends subscribed through it, how many are waiting to confirm, and what they can unlock. Only they see it; nobody sees anyone else's count.
+
+A referral counts once the friend confirms their address. Signing up again with your own address (a +tag or Gmail's dots included), or with a throwaway inbox, is refused. Referrals never earn affiliate commission. The card counts **Referrers** (with a confirmed referral), **Confirmed**, **Waiting**, **Refused** and **Rewards granted**. While referrals are off, links count nothing, and subscribers keep their count and what they unlocked.
+
+**Milestones** are what a subscriber unlocks at a number of confirmed referrals, up to 10 of them. Choose **Add a milestone**, set **Referrals** (1 to 1,000) and pick the **Reward**:
+
+- **A download**, one of yours in **Admin → Audience → Downloads**;
+- **A course**: they claim it from their page once they have a verified account with the same address;
+- **A Stripe coupon code**: make the coupon and its promotion code in Stripe, then enter the code. Everyone who unlocks it sees the same code, to enter at checkout;
+- **A thank-you**, with nothing to hand over.
+
+Give it a **Name** subscribers see and, if you like, a **Message** shown once it's unlocked. Each subscriber gets each reward once. Turning off **Can be unlocked** takes the milestone off subscribers' pages and stops anyone unlocking it, without deleting it.
+
+### Recommendations
+
+Vouch for up to 12 other newsletters with **Recommend a newsletter**: give its **Name**, its **Address** (its sign-up or home page, starting `https://`), **Why you recommend it** and a **Logo**. Readers see them in the **Newsletter recommendations** block, and the first three right after they subscribe. A reader's click goes through your site, which counts it (link scanners left out), and the arrows change the order.
 
 ## Unsubscribes, bounces and complaints
 

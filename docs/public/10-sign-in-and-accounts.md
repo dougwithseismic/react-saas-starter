@@ -3,10 +3,11 @@ title: Sign-in and accounts
 summary: The sign-in methods your users get, how two-factor and passkeys work, what the account page offers, and the settings that switch each method on.
 section: Accounts and teams
 covers-features: sign-in
-covers-screens: /sign-in, /sign-up, /two-factor, /account, /dashboard
+covers-screens: /sign-in, /sign-up, /two-factor, /account, /dashboard, /forgot-password, /reset-password
+covers-tools: get_my_account
 covers-api: Default, Magic-link, Passkey, Two-factor, Multi-session, Account
 covers-env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, APP_NAME, PWNED_PASSWORD_CHECK
-sources: apps/server/src/modules/auth/**, apps/server/src/modules/account/**, apps/server/src/modules/data-export/**, packages/contracts/src/auth.ts, apps/web/src/features/auth/**, apps/web/src/features/account/**, apps/web/src/features/onboarding/**
+sources: apps/server/src/modules/auth/**, apps/server/src/modules/account/**, apps/server/src/modules/data-export/**, packages/contracts/src/auth.ts, apps/web/src/features/auth/**, apps/web/src/features/account/**, apps/web/src/features/onboarding/**, packages/emails/src/templates/reset-password.tsx
 ---
 
 Your users sign up with an email and password, then sign in by password, emailed link, passkey, Google or GitHub. They can add two-factor, keep several accounts signed in on one browser, and manage everything from the account page. Better Auth handles all of it; the starter never writes its own password or cookie code.
@@ -62,6 +63,22 @@ Sign-in doesn't need a verified email. With the verification template configured
 
 Password reset starts at `/forgot-password` and needs the reset template. Both emails, and their templates, are covered in [Email](/docs/email).
 
+### Reset a forgotten password
+
+1. On the sign-in page, the user chooses **Forgot password?** beside **Password**. It opens **Reset your password** at `/forgot-password`, with the email they typed already filled in.
+2. They enter their account's email and choose **Send reset link**. The page says **Check your inbox**, and that the link expires in an hour, whether or not an account has that address, so nobody can use it to find out who has an account. It offers **Resend email** after 30 seconds, **Use a different email**, and a button to open Gmail, Outlook, Yahoo Mail or iCloud Mail when the address is on one of them.
+3. The email's **Choose a new password** button opens **Choose a new password** at `/reset-password`.
+4. They type a **New password** of at least 12 characters and choose **Save new password**. The breach check below applies here too.
+5. The page says **Password updated**. **Sign in** takes them to the sign-in page: resetting doesn't sign anyone in.
+
+A reset link works once, for an hour. A used, expired or broken link opens **This reset link is invalid or expired.** with **Get a new reset link**, which goes back to `/forgot-password`.
+
+Resetting a password doesn't sign out the browsers already signed in to the account. To sign them out, the user revokes them in **Account → Sessions**.
+
+The same link sets a first password for an account that signs in with Google, GitHub, a passkey or an emailed link. Those users can ask for one at `/forgot-password`, or with **Email me a link to set a password** in **Account → Security**.
+
+Until email is set up, the page still says **Check your inbox**, but nothing is sent.
+
 ## Security defaults
 
 - **Breach check.** In production, a new password that appears in a known breach is refused. Only the first five characters of its hash leave the server. Set `PWNED_PASSWORD_CHECK=off` to skip it, or `on` to use it outside production.
@@ -69,3 +86,7 @@ Password reset starts at `/forgot-password` and needs the reset template. Both e
 - **Secure cookies** in production. Sessions aren't cached in a cookie, so a role change applies on the next request.
 
 To require a verified email before anyone can sign in, the setting is Better Auth's `requireEmailVerification`. Set up email first ([Email](/docs/email)), or nobody can sign in.
+
+## Agents
+
+Through [agents and the API](/docs/agents-and-the-api), a signed-in user's agent can read their own account (`get_my_account`): their name, email and whether it's verified, their role, the organisation they're working in, and the name and address of every organisation they belong to. It only reads, and only the account it's signed in as.

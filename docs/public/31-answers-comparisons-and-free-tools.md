@@ -27,6 +27,7 @@ Write answers at Admin → Answers. The editor has the fields on the left and th
 - You write the body as it will look, with headings, lists, tables, links and images from the media library. It's kept as Markdown, and raw HTML is never shown. See [Writing formatted text](/docs/writing-formatted-text).
 - Publishing needs a question and a short answer. Publish and Unpublish are one click.
 - Renaming a published answer, a topic or an author keeps the old address working with a permanent redirect.
+- When the site offers other languages, translate an answer by hand or with a connected agent; see [Translate answers](/docs/languages-and-translations#translate-answers).
 
 Authors and topics are managed on their own tabs. The site template ships six answers by one author across four topics. The **Answer cards** block puts the newest answers, optionally from one topic, on any site page; the template's pricing page uses it.
 

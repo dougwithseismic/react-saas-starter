@@ -3,10 +3,10 @@ title: Courses
 summary: Build courses of modules and lessons, where every lesson is a page you write in the editor, choose who can take each one, offer free preview lessons, and let learners pick up where they left off.
 section: Billing
 covers-features: courses
-covers-screens: /admin/courses, /admin/courses/$courseId
+covers-screens: /admin/courses, /admin/courses/$courseId, /admin/courses/import
 covers-tools: get_course, create_course, add_lesson, get_course_text, save_course_translation, check_course_import
 covers-api: Courses
-sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, apps/web/src/features/courses/**
+sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, apps/web/src/features/courses/**
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.
@@ -42,6 +42,27 @@ The tab says your choice back in a sentence, such as "Included with Pro." With n
 
 A draft course's lessons open only to your team. When a member's plan ends, its lessons lock again and their progress is kept, so they pick up where they were if they come back.
 
+## Import from Kajabi or Teachable
+
+Bring a course over, and then its students, with **Import** in **Admin → Courses**.
+
+1. Under **From**, choose **Kajabi** or **Teachable**, then **A course** (its modules and lessons, with their videos and text) or **Students** (their accounts, their place in a course and the lessons they'd finished).
+2. Under **The file**, choose the export, a CSV of up to 6 MB. The card says which export to use:
+   - **Kajabi**: for a course, a CSV of the product's posts; for students, People → Export, or the product's progress export.
+   - **Teachable**: for a course, a CSV of the course's lectures; for students, Users → Export, or the course's progress report.
+3. For a course, you can paste the lessons' video links under **Or paste video links** instead, one per line, each becoming a lesson. **Course title** names it, for a list of links or a file without a course column.
+4. For students, choose the course under **Enrol them in**. When the file lists several courses, **Only the people in** picks the one that's this course.
+5. Choose **Check**. **What importing would do** shows what would be added, the first 50 rows, and the **Rows to look at**: each row skipped or imported with a note, by line, and why. Nothing is written yet.
+6. Choose **Import**.
+
+**A course** arrives as a draft, with its modules and lessons. Open it, check its lessons, choose who can take it and publish it, as for any course you make. Only YouTube, Vimeo and Loom videos play in a lesson; any other video link is kept as a link in the lesson's text. A file brings up to five courses, a course up to 30 modules and 200 lessons, and only the first 1,000 rows are read. Importing the same file again adds only the lessons that are new.
+
+**Students** keep their account if they have one with that address, or get a new one with no password. They're enrolled in the course whatever **Who can take it** says, with the lessons they'd finished marked done: the ones the file names, or else the first share of the lessons their percentage covers. A student whose address isn't verified gets in once it is, which signing in with an emailed link does. A file reads up to 50,000 rows. A large one carries on in the background and the page shows how far it's got, so you can leave it. Importing the same file again adds nobody twice.
+
+Nobody imported hears from you unless you tick **Invite them by email**. Each then gets one email saying their place moved here, with a sign-in link, and unsubscribed and bounced addresses get nothing. Invitations need email set up and the course published. Without one, imported students hear nothing from the course until they've opened a lesson here.
+
+**Earlier imports**, at the bottom, lists each import and what it added.
+
 ## What learners see
 
 - `/courses` lists every published course.
@@ -66,6 +87,6 @@ An [agent connected to your site](/docs/agents-and-the-api) can work on your cou
 - start a draft course with its modules (`create_course`). It stays closed to everyone until you choose who can take it and publish it;
 - add a lesson at the end of a module (`add_lesson`). The lesson is a draft page that the agent writes like any page, and you publish it;
 - translate a course page's words, from its title and FAQ to each module's and lesson's title, into your site's other languages (`get_course_text`, `save_course_translation`). The translation waits in the course's **Translations** tab for you to publish. Lessons are pages, so they're translated as pages;
-- check a Kajabi or Teachable export before you import it (`check_course_import`): what importing would create, and each row it can't use and why. It writes nothing. Importing is yours to do, with **Import** in **Admin → Courses**.
+- check a Kajabi or Teachable export before you import it (`check_course_import`): what importing would create, and each row it can't use and why. It writes nothing. Importing is yours to do, with **Import** in **Admin → Courses** (see [Import from Kajabi or Teachable](#import-from-kajabi-or-teachable)).
 
 How a course is doing, from enrolment to the lesson most people stop at, is in [analytics](/docs/analytics-and-the-audience).

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "e94ea75040",
-    "date": "2026-12-04T23:25:37.000Z"
+    "commit": "0b058f4c76",
+    "date": "2026-12-04T23:28:54.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "0e2ae7dbfbf917b9551c17230ead7153c9db448c",
-      "date": "2026-12-04T20:40:07.000Z",
-      "commit": "e91714faf0"
+      "hash": "7929990d470a460e3646c826fcf85bbc616d0635",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -26,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "67e4d76171c9059c840213f042a01aa70e78e4f2",
-      "date": "2026-12-04T03:51:51.000Z",
-      "commit": "fe7b11332a"
+      "hash": "0f5a702fb44b3c81a23ba0a81df651857124d355",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "b95d9d9f50121996a9bbbf155b9675242b4d7f0f",
-      "date": "2026-12-04T11:36:53.000Z",
-      "commit": "fe7b11332a"
+      "hash": "83adbaa06a3fb8f00587ae74fc6d0df258e28127",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
@@ -61,29 +61,29 @@
       "commit": "e91714faf0"
     },
     "docs/public/24-courses.md": {
-      "hash": "caa0fc974289660d059a72080bd76d724ef70e2a",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "c85c7e7ae10fbebde0e522fdd775df0cee7fbe57",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "7fd43d713659d1c7fac2946be5f4dd51d8cdcf76",
-      "date": "2026-12-04T23:17:57.000Z",
-      "commit": "e91714faf0"
+      "hash": "6ed526e77239970f9f8a68922b5d7fe9e03aca1b",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "84710450dd0da1ac24a10bb193440771db3b24bf",
-      "date": "2026-12-03T10:02:14.000Z",
-      "commit": "fe7b11332a"
+      "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
-      "hash": "6d0f5441dc50641e2bc3624de90a0b709ff96eb3",
-      "date": "2026-12-01T19:30:41.000Z",
-      "commit": "fe7b11332a"
+      "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/32-search-engines-and-assistants.md": {
-      "hash": "5a904b49dee11a6755ef521620ffb4b47926a934",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "ae0f81f6f5d71e0a1ddfaa1369cda98d6a3141ec",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
@@ -121,9 +121,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
-      "hash": "b84c1e8da595bd78df2c8b6c3c5af95ea8a2c964",
-      "date": "2026-12-02T06:44:48.000Z",
-      "commit": "fe7b11332a"
+      "hash": "68274ed05dd6e580ae540eb1771f7211678091db",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "a0239111eac32334c3ba18a62a9b47f6752457ca",
@@ -156,14 +156,14 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "21bbdb07b4e37560c3c7bb89526df42dc6d68d65",
-      "date": "2026-12-04T22:23:50.000Z",
-      "commit": "8253650ecc"
+      "hash": "549b0ed4ecb60e877332ab9bdbd3644748233ff8",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
-      "hash": "940db364ddf274af145fe3e2456d5975c09e8092",
-      "date": "2026-12-01T09:12:18.000Z",
-      "commit": "fe7b11332a"
+      "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/49-coming-soon-and-maintenance-mode.md": {
       "hash": "5d7076384a685b00a8074d88c1ed5bbdc7802e47",
@@ -171,14 +171,14 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "8fbd46db1b7aad477a5f62d3f8f021c6a8437aa5",
-      "date": "2026-12-04T01:50:16.000Z",
-      "commit": "e91714faf0"
+      "hash": "52c2a49aa65c42348a93c4a2301a6a3b75d31a43",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "ac16fae6ff0c714cebf72cafefcee5054e109cd7",
-      "date": "2026-12-03T01:28:08.000Z",
-      "commit": "fe7b11332a"
+      "hash": "fbf1842d0683fc963159df96164b579c41902a8f",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
@@ -186,9 +186,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/53-webhooks-and-alerts.md": {
-      "hash": "8fb10696770705e3b302c92788b3414caba3ce97",
-      "date": "2026-12-02T07:13:16.000Z",
-      "commit": "fe7b11332a"
+      "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
@@ -201,9 +201,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "f1bbf36e3e1778ebac39ee001015a249399b8f52",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "874acb19607fe220f2f16fece33f4154273265ac",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -211,9 +211,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/58-product-feeds-and-meta.md": {
-      "hash": "d6151d3855594902eed98f7b399a9023963069d8",
-      "date": "2026-12-04T10:50:22.000Z",
-      "commit": "fe7b11332a"
+      "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     },
     "docs/public/59-the-store.md": {
       "hash": "da5f961a5de8e5e4f5f05cf2b8379957b2fb477e",
@@ -254,9 +254,133 @@
       "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
       "date": "2026-12-04T23:22:55.000Z",
       "commit": "e91714faf0"
+    },
+    "docs/public/67-the-docs-and-the-handbook.md": {
+      "hash": "334098895a228ee060ab56c014c4644b1b7018c0",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/48-languages-and-translations.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": false
+    },
+    {
+      "file": "docs/public/67-the-docs-and-the-handbook.md",
+      "date": "2026-12-04T23:33:32.000Z",
+      "commit": null,
+      "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
+      "added": true
+    },
     {
       "file": "docs/public/01-whats-in-the-starter.md",
       "date": "2026-12-04T23:22:55.000Z",
@@ -1679,18 +1803,5 @@
       "added": true
     }
   ],
-  "stale": {
-    "docs/public/51-agents-and-the-api.md": [
-      {
-        "commit": "28a9fd57a1",
-        "date": "2026-12-04T23:17:57.000Z",
-        "line": "Members message each other, live, with an inbox",
-        "files": [
-          "apps/server/src/modules/agent-tools/message-tools.ts",
-          "apps/server/src/modules/agent-tools/tools.ts"
-        ],
-        "more": 0
-      }
-    ]
-  }
+  "stale": {}
 }

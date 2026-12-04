@@ -3,7 +3,8 @@ title: A/B and bandit tests
 summary: How to run split and multi-armed bandit tests on site pages, choose a goal, read the results, apply the winner and keep showing it to the audiences it won, with no deploy or third-party script.
 section: Growth
 covers-features: ab-tests, personalisation
-covers-screens: /admin/experiments, /admin/experiments/new, /admin/experiments/$experimentId, /admin/experiments/$experimentId/compare, /admin/site/countries
+covers-screens: /admin/experiments, /admin/experiments/new, /admin/experiments/$experimentId, /admin/experiments/$experimentId/compare, /admin/site/countries, /admin/experiments/$experimentId/variants/$variantId/edit
+covers-tools: get_experiments_dashboard
 covers-api: Experiments
 sources: apps/server/src/modules/experiments/**, apps/server/src/modules/personalisation/**, packages/contracts/src/experiment*.ts, apps/web/src/features/experiments/**, apps/web/src/features/admin/experiment*.tsx, apps/web/src/features/admin/site-country.tsx
 ---
@@ -22,6 +23,12 @@ You can test what converts on the marketing site without a deploy or a third-par
 
 The New experiment page estimates how many visitors the test needs, and how many days that takes, from the page's conversion rate for that goal over the last 28 days. Until 100 visitors have been measured, it starts from 3% and says why. You can overwrite either figure. A bandit usually needs fewer visitors than the estimate; a test with more variants needs more.
 
+### Schedule it
+
+A test can start and stop by itself. Under **Schedule**, on the New experiment page or on the test's page, set **Start** and **Stop** to **By hand** or **At a time**. A time starts at the next whole hour for the start, and two weeks after the start for the stop. Next to the stop are quick lengths of 7, 14 and 28 days, plus the number of days the sample needs when that's 180 or fewer. Both times must be in the future, and the stop must come after the start. Times are in your browser's time zone.
+
+The server checks the schedule every five minutes. A test that can't start on time, because its page isn't published, say, starts as soon as it can. At its stop, the test pauses and asks you to pick a winner, and admins get the alert **A test reached its scheduled stop** (see [Webhooks and alerts](/docs/webhooks-and-alerts)). Once a test has started, only its stop can change.
+
 ## What can vary
 
 | Kind | What varies | Where you build it |
@@ -32,6 +39,14 @@ The New experiment page estimates how many visitors the test needs, and how many
 A test starts as a draft with Control and Variant B at 50/50. You can add up to eight variants, and the weights must add up to 100. Each variant says in words what it changes from the page. If the page is edited after a variant was copied from it, the variant says so and can catch up while keeping its own edits. **Compare** shows two variants side by side at desktop or phone width.
 
 Only one page test can run on a page at a time. Variants, goal and traffic can change only while the test is a draft.
+
+### Build a page variant
+
+In a whole-page test, every variant but Control has an **Edit page** button on the test's page. Control is the page itself, which you change in the page editor as usual. **Edit page** opens the full editor over the variant's own copy of the page, with the test's and the variant's names at the top.
+
+- Change any block as you would on the page. The editor saves as you go, and saves only this variant's content: names and weights stay as you set them on the test's page.
+- Page settings, history and publishing aren't here. **Preview** shows the variant as visitors will see it, and **Done** saves and takes you back to the test.
+- It opens only while the test is a draft. Once the test has started, it says **Variants are locked while the test runs.**
 
 ### Test your course page
 
@@ -67,7 +82,9 @@ Admin → Experiments opens on a dashboard: tests running, visitors and conversi
 | Flag | Means |
 | --- | --- |
 | Traffic split is off | A split test's visitors don't match its weights. Check for a broken variant. |
+| Scheduled start didn't happen | A draft is still waiting 15 minutes after its start time, usually because its page isn't ready. |
 | Ready to call | A winner is suggested. |
+| Stopped on schedule | The test paused itself at its stop. Pick a winner. |
 | No clear winner | Running 28 days or more without a suggested winner. |
 | Idle draft | A draft unchanged for 14 days. |
 
@@ -113,3 +130,7 @@ A visitor's country comes from a header your host adds to each request. There's 
 The card checks your own request and says whether the header is working. Only name a header your proxy sets on every request, and behind Cloudflare keep the host's own address private, or visitors who reach it directly can choose their own country.
 
 Until a header is named, nothing changes: countries aren't recorded and a country rule matches nobody. Visitors from before then show as **Not recorded**. A country is a hint, like device and source, so don't make it the only thing between a visitor and a price.
+
+## Agents
+
+An [agent connected to your site](/docs/agents-and-the-api) can read the experiments dashboard as an admin (`get_experiments_dashboard`). It gets every test with its page, status, visitors and conversions; its leader, or its winner once complete, with that variant's conversion rate, uplift and chance to be best; how close all its variants are to the 100 visitors each needs before a winner is suggested; and its flags from **Needs a decision**. With them come how many tests are in each state, and visitors and conversions per day over the last 30 days. It only reads. Drafting a test, starting, pausing or completing one, and reading one test's results are in [Agents and the API](/docs/agents-and-the-api).

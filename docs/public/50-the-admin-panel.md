@@ -5,6 +5,7 @@ section: Operate
 covers-features: admin-panel
 covers-screens: /admin, /admin/setup, /admin/users, /admin/organisations, /admin/subscriptions, /admin/alerts, /admin/audit
 covers-settings: alert
+covers-tools: get_admin_overview
 covers-api: Admin
 covers-env: ADMIN_PASSKEY_STEP_UP, DEMO_EMAIL, DEMO_PASSWORD
 sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx
@@ -92,3 +93,7 @@ Secrets are removed from the details. The database refuses to edit or delete aud
 ## Shown to admins on the site
 
 Signed in as an admin, every public page shows a toolbar with **Edit page** and a link to the full editor. Admins aren't counted in analytics or experiments, and they can preview any experiment variant from its address. See [Analytics and the audience](/docs/analytics-and-the-audience).
+
+## Agents
+
+An admin's [connected agent](/docs/agents-and-the-api) can read the site's numbers at a glance with `get_admin_overview`: how many users there are, how many of them are admins and how many joined in the last 30 days; organisations; subscriptions that are active or on a trial, and those past due; approved affiliates and applications waiting; agents' calls and page edits waiting for approval; comments held or reported; and pages, with how many are published. It only reads, so it's on by default, and viewers' agents can use it too.
