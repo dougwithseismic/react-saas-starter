@@ -283,14 +283,6 @@ export function communityView(privacy: Privacy) {
 }
 
 /**
- * Events (part B) as a read-only account reads them: one the demo seed made
- * whole, and a real one's words, place, links, recap and attendees hidden.
- * A template sample event (part E) is a real one whose words read whole
- * while they're still the sample's; its host, the site's real first admin,
- * is masked like any. The meeting's link never reaches a read-only account
- * (events.ts).
- */
-/**
  * An event's live room (PRD 118, part C) as a read-only account reads it:
  * counts, times and badges whole, real members by their initials, and
  * what they wrote "Hidden in the demo".
@@ -324,6 +316,14 @@ export function eventRoomView(privacy: Privacy) {
       : room;
 }
 
+/**
+ * Events (part B) as a read-only account reads them: one the demo seed made
+ * whole, and a real one's words, place, links, recap and attendees hidden.
+ * A template sample event (part E) is a real one whose words read whole
+ * while they're still the sample's; its host, the site's real first admin,
+ * is masked like any. The meeting's link never reaches a read-only account
+ * (events.ts).
+ */
 export function communityEventsView(privacy: Privacy) {
   /** How a read-only account reads an event's words. */
   const wordsOf = (id: string, seriesId?: string | null) =>

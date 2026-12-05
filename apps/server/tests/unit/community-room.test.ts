@@ -28,6 +28,13 @@ test("a chat message and a question have their own lengths", () => {
   assert.equal(parse("chat", "x".repeat(501)), false);
   assert.equal(parse("question", "x".repeat(300)), true);
   assert.equal(parse("question", "x".repeat(301)), false);
+  // Control characters and bidi overrides go; line breaks and marks stay.
+  const body = (raw: string) =>
+    eventRoomMessageInputSchema.parse({ kind: "chat", body: raw }).body;
+  assert.equal(body("a\u0000b\u0007c\u007fd"), "abcd");
+  assert.equal(body("safe\u202Etxt.exe\u2066x\u2069"), "safetxt.exex");
+  assert.equal(body("one\ntwo\u200F"), "one\ntwo\u200F");
+  assert.equal(parse("chat", "\u202E\u0000 "), false);
   assert.equal(parse("poll", "Hi"), false);
 });
 
@@ -53,7 +60,7 @@ test("the summary: who came, the pinned message, top questions, the chat", () =>
     summary,
     [
       "2 members came to the room: 2 questions and 2 chat messages.",
-      "Pinned by the host: Slides: https://example.com/slides",
+      "Pinned by the host: Slides: `https://example.com/slides`",
       "### Top questions\n\n1. Will it be recorded? (Ana, 3 votes, answered)\n2. Pricing? (Bo, 1 vote)",
       "### The chat\n\n- 19:01 Ana: Hi all\n- 19:02 Bo: Hello there",
     ].join("\n\n"),
@@ -78,7 +85,7 @@ test("members' words never format, and break no rule", () => {
   assert.match(summary, /\\\[x\\\]/);
   assert.match(summary, /Eve \\<b\\>/);
   assert.ok(!summary.includes("<b>"));
-  // Addresses the community won't link go in as code.
+  // Addresses go in as code: nobody chose to link them here.
   const links = eventRoomSummary({
     ...room,
     chat: [
@@ -93,7 +100,7 @@ test("members' words never format, and break no rule", () => {
   assert.equal(communityBodyProblem(links), null);
   assert.match(
     links,
-    /see `http:\/\/x\.com,` `www\.y\.com,` x\.`www\.z\.com` and https:\/\/www\.ok\.example\.com\/a\\_b$/,
+    /see `http:\/\/x\.com,` `www\.y\.com,` x\.`www\.z\.com` and `https:\/\/www\.ok\.example\.com\/a_b`$/,
   );
 });
 

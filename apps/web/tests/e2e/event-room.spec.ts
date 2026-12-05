@@ -601,3 +601,38 @@ test("the room opens 15 minutes before the start, not before", async ({
     liveRoom(page).getByText("No messages yet. Say hello."),
   ).toBeVisible();
 });
+
+test("YouTube's poster waits for consent, and the button says where it plays", async ({
+  page,
+}) => {
+  const fake = await liveEvent(page, ana);
+  // The site asks first: nothing comes from YouTube before a yes or a press.
+  await page.route("**/api/site/consent", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({
+          json: { mode: "opt-in", regional: false, required: true },
+        }),
+  );
+  const fromYouTube: string[] = [];
+  page.on("request", (request) => {
+    if (
+      /(^|\.)(ytimg|youtube|youtube-nocookie)\.com$/.test(
+        new URL(request.url()).hostname,
+      )
+    )
+      fromYouTube.push(request.url());
+  });
+  await page.goto(communityHref.event(base, fake.id));
+  const room = liveRoom(page);
+  const play = room.getByRole("button", { name: "Play the stream" });
+  await expect(play).toBeVisible();
+  await expect(play).toHaveAccessibleDescription("Plays from YouTube");
+  await expect(play.locator("img")).toHaveCount(0);
+  expect(fromYouTube).toEqual([]);
+  // Pressing it is the visitor asking for the player.
+  await play.click();
+  await expect(
+    room.locator(`iframe[title="${fake.title}: the stream"]`),
+  ).toBeVisible();
+});

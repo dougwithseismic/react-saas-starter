@@ -68,8 +68,11 @@ const groupGapMs = 5 * 60_000;
 /** Up to how long a tab waits to refetch after `reset`. */
 export const resetSpreadMs = 5_000;
 
-/** Runs `run` once, shortly after the last of a burst of calls. */
-export function useSoon(run: () => void, ms = 300) {
+/**
+ * Runs `run` once, shortly after the first of a burst of calls: `ms` later,
+ * or as long as `ms()` says each time (a spread delay).
+ */
+export function useSoon(run: () => void, ms: number | (() => number) = 300) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(run);
   useLayoutEffect(() => {
@@ -83,10 +86,13 @@ export function useSoon(run: () => void, ms = 300) {
   );
   return useCallback(() => {
     if (timer.current) return;
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      latest.current();
-    }, ms);
+    timer.current = setTimeout(
+      () => {
+        timer.current = null;
+        latest.current();
+      },
+      typeof ms === "function" ? ms() : ms,
+    );
   }, [ms]);
 }
 

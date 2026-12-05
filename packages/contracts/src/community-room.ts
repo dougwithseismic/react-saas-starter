@@ -55,10 +55,18 @@ export const eventRoomActions = [
 ] as const;
 export type EventRoomAction = (typeof eventRoomActions)[number];
 
+// Control characters (tabs and line breaks aside) and the bidi overrides
+// and isolates that can make a message read differently from what it says.
+const unseen = /(?![\t\n])[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu;
+
 export const eventRoomMessageInputSchema = z
   .strictObject({
     kind: z.enum(eventRoomKinds),
-    body: z.string().trim().min(1, "Write something first"),
+    body: z
+      .string()
+      .overwrite((value) => value.replace(unseen, ""))
+      .trim()
+      .min(1, "Write something first"),
   })
   .superRefine((value, ctx) => {
     const max = eventRoomLimits[value.kind];
@@ -216,16 +224,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const escaped = (value: string) =>
   value.replace(/[\\`*_~[\]<>|!#&]/g, (char) => `\\${char}`);
-// An http:// or www. address would become a link the community refuses
-// (escaping doesn't stop that): it goes in as code instead.
-const insecure = /(?<![\w/@])(?:http:\/\/|www\.)[^\s`]+/gi;
+// An address would become a link (escaping doesn't stop that), one no
+// moderator chose to put in the summary or the replay: it goes in as code.
+const address = /(?<![\w/@])(?:https?:\/\/|www\.)[^\s`]+/gi;
 
 /** A member's words on one line, with nothing in them read as formatting. */
 function plainWords(value: string) {
   const line = value.replace(/\s+/g, " ").trim();
   let out = "";
   let at = 0;
-  for (const match of line.matchAll(insecure)) {
+  for (const match of line.matchAll(address)) {
     out += `${escaped(line.slice(at, match.index))}\`${match[0]}\``;
     at = match.index + match[0].length;
   }

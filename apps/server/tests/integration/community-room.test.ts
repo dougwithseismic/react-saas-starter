@@ -10,6 +10,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import { createCommunityEvents } from "../../src/modules/community/events.js";
 import { createCommunity } from "../../src/modules/community/service.js";
 import { createRealtime } from "../../src/modules/realtime/hub.js";
+import { CookieJar } from "../fixtures/passkey.js";
 import { testIp } from "./client-ip.js";
 
 /*
@@ -219,6 +220,7 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
     const cy = await signup("cy");
     const dee = await signup("dee");
     const eve = await signup("eve");
+    const fay = await signup("fay");
     const viewer = await signup("viewer");
     await db
       .update(schema.user)
@@ -395,6 +397,25 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
     await refused(await send(bo, "chat", "x".repeat(501)), 400);
     await refused(await send(bo, "question", "x".repeat(301)), 400);
     await refused(await send(bo, "poll", "Hi"), 400);
+    // Control characters and bidi overrides don't reach the room.
+    await refused(await send(bo, "chat", "\u202E\u0007"), 400);
+
+    // New members' first post held: none of theirs is live yet, so the room
+    // waits for one to be approved. The host isn't held.
+    const holding = (on: boolean) =>
+      call("PUT", "/api/admin/community/settings", admin.cookie, {
+        holdFirstPosts: on,
+      });
+    await ok(await holding(true));
+    const waits = await roomOf(bo);
+    assert.equal(waits.can.write, false);
+    assert.match(waits.note, /first post waits for a moderator/);
+    assert.match(
+      await refused(await send(bo, "chat", "Me again"), 403),
+      /first post waits/,
+    );
+    assert.equal((await roomOf(host)).can.write, true);
+    await ok(await holding(false));
 
     /* Questions and votes ------------------------------------------------- */
 
@@ -450,6 +471,23 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
     mod = await ok(await moderate(host, welcome.id, "pin"));
     assert.equal(mod.pinned.id, welcome.id, "one pinned message at a time");
     assert.equal(mod.chat.filter((each: Json) => each.pinned).length, 1);
+    // Two moderators pinning at once leave one pin.
+    for (const response of await Promise.all([
+      moderate(host, hello.id, "pin"),
+      moderate(admin, welcome.id, "pin"),
+    ]))
+      await ok(response);
+    const pins = await db
+      .select({ id: schema.communityEventMessages.id })
+      .from(schema.communityEventMessages)
+      .where(
+        and(
+          eq(schema.communityEventMessages.eventId, live),
+          sql`${schema.communityEventMessages.pinnedAt} is not null`,
+        ),
+      );
+    assert.equal(pins.length, 1);
+    mod = await ok(await moderate(host, welcome.id, "pin"));
     mod = await ok(await moderate(host, replayQ.id, "answer"));
     assert.equal(
       mod.questions.find((each: Json) => each.id === replayQ.id).answered,
@@ -557,6 +595,19 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
       /Slow mode is on here: one message every 30 seconds/,
     );
     await ok(await send(host, "chat", "Moderators aren't slowed"));
+    // Two at once from someone who hasn't written: one goes, one waits.
+    const race = await Promise.all([
+      send(fay, "chat", "First"),
+      send(fay, "chat", "Second"),
+    ]);
+    assert.deepEqual(race.map((each) => each.status).sort(), [200, 429]);
+    const fays = (await roomOf(fay)).chat.filter(
+      (each: Json) => each.author.id === fay.id,
+    );
+    assert.equal(fays.length, 1);
+    await ok(
+      await call("DELETE", `${messagesPath(live)}/${fays[0].id}`, fay.cookie),
+    );
     await ok(
       await call("PATCH", `/api/admin/community/spaces/${open}`, admin.cookie, {
         ...spaceInput("meetups", { signedIn: true }),
@@ -582,6 +633,8 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
         choice: "going",
       }),
     );
+    // Past any change's trailing `room.changed` (one a second at most).
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
     const before = cyHears.heard.length;
     let room = await ok(await here(bo));
     assert.equal(room.present.count, 1);
@@ -589,11 +642,45 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
       room.present.people.map((each: Json) => each.id),
       [bo.id],
     );
-    await cyHears.until(
-      (each) =>
-        each.event === "room.changed" && cyHears.heard.indexOf(each) >= before,
-      "someone coming in",
+    // Coming in publishes nothing: others see them on their next read.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.ok(
+      !cyHears.heard
+        .slice(before)
+        .some((each) => each.event === "room.changed"),
     );
+    // An admin acting as Cy doesn't make Cy come, and leaves no audit row.
+    const impersonated = await call(
+      "POST",
+      "/api/auth/admin/impersonate-user",
+      admin.cookie,
+      { userId: cy.id },
+    );
+    assert.equal(impersonated.status, 200, await impersonated.clone().text());
+    const acting = new CookieJar(impersonated).header();
+    assert.ok(acting);
+    assert.equal((await ok(await here({ cookie: acting }))).present.count, 1);
+    const cyRows = await db
+      .select({ userId: schema.communityEventPresence.userId })
+      .from(schema.communityEventPresence)
+      .where(
+        and(
+          eq(schema.communityEventPresence.eventId, live),
+          eq(schema.communityEventPresence.userId, cy.id),
+        ),
+      );
+    assert.equal(cyRows.length, 0);
+    const audited = await db
+      .select({ id: schema.auditLog.id })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.actorId, admin.id),
+          eq(schema.auditLog.impersonatedUserId, cy.id),
+          eq(schema.auditLog.action, "impersonation.write"),
+        ),
+      );
+    assert.equal(audited.length, 0);
     room = await ok(await here(cy));
     assert.equal(room.present.count, 2);
     room = await ok(await here(bo));
@@ -612,6 +699,8 @@ test("an event's live room: chat, questions, the host's tools and the summary", 
           eq(schema.communityEventPresence.userId, bo.id),
         ),
       );
+    // Past the second the room's shared read is kept for.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
     room = await roomOf(ana);
     assert.equal(room.present.count, 1);
     assert.equal(room.attended, 2);

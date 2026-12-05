@@ -8,8 +8,8 @@
   Zoom webinar's, opens in a new tab) beside a live chat and a **Q&A** tab, where members upvote
   the questions they want answered.
 - **The host runs the room.** The host, the space's moderators and admins pin a message above
-  the chat, mark questions **Answered**, and hide or delete messages. Mutes, bans and slow mode
-  carry over from the space.
+  the chat, mark questions **Answered**, and hide or delete messages. Mutes, bans, slow mode
+  and held first posts carry over from the space.
 - **Who's in the room** shows as photos and a count, and **Who answered** in Admin → Community →
   Events now marks who came.
 - **Afterwards** the pinned message, the top questions and the chat become the event's

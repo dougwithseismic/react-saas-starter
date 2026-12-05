@@ -2077,6 +2077,12 @@ export function createCommunity(
       return (id: string | null) =>
         authorOf(scope, id ? people.get(id) : undefined, spaceId);
     },
+    /**
+     * Whether someone's next words in a space wait for a moderator: "Hold
+     * new members' first post" is on and none of theirs has gone live. An
+     * event's live room refuses them until one has.
+     */
+    firstPostWaits: holds,
 
     /**
      * Whether the site can send email, once the newsletter is made; the

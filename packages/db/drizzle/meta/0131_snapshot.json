@@ -1,5 +1,5 @@
 {
-  "id": "54be693b-12f8-4fa3-9a21-69dae169f05c",
+  "id": "17d7856f-1b10-4bbb-aa37-37d66cfe0653",
   "prevId": "930c2369-c5b8-4f0c-a6b0-c0ab93d49265",
   "version": "7",
   "dialect": "postgresql",
@@ -9150,6 +9150,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "community_event_messages_pinned_idx": {
+          "name": "community_event_messages_pinned_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"community_event_messages\".\"pinned_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -9196,7 +9212,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "community_event_messages_kind": {
+          "name": "community_event_messages_kind",
+          "value": "\"community_event_messages\".\"kind\" in ('chat', 'question')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.community_event_notices": {
@@ -10028,6 +10049,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "room_version": {
+          "name": "room_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "series_id": {
           "name": "series_id",

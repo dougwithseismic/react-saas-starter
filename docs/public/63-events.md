@@ -39,13 +39,13 @@ A meeting's or a stream's link is never in an email, a calendar file or a calend
 
 An online event's page becomes its live room from 15 minutes before the start until the end. We don't host the video: the room plays your stream and gives your members somewhere to talk beside it.
 
-- **The stream.** A YouTube or Vimeo link plays right on the page when a member presses **Play the stream**. Any other link, such as a Zoom webinar's, opens in a new tab with **Open the stream**.
+- **The stream.** A YouTube or Vimeo link plays right on the page when a member presses **Play the stream**. Nothing loads from YouTube or Vimeo before that, not even YouTube's preview picture until the visitor accepts other sites' content. Any other link, such as a Zoom webinar's, opens in a new tab with **Open the stream**.
 - **Who's in the room.** Members' photos and how many are here now, from everyone with the page open.
 - **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send.
 - **Q&A.** Members ask questions and upvote the ones they want answered, so the most wanted rise to the top. They can't upvote their own.
 - **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own.
 
-The space's rules come with it: a muted or banned member can't write, and slow mode counts the room's messages too. When the event ends the room closes, and the pinned message, the top questions and the chat become its summary under **From the chat**, unless you wrote one yourself. Make the recording a lesson and the summary goes with it.
+The space's rules come with it: a muted or banned member can't write, and slow mode counts the room's messages too. With **Hold new members' first post** on, a new member joins the chat once one of their posts has been approved. When the event ends the room closes, and the pinned message, the top questions and the chat become its summary under **From the chat**, unless you wrote one yourself. Make the recording a lesson and the summary goes with it.
 
 The read-only demo account sees how busy the room is, never what anyone wrote.
 

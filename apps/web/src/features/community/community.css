@@ -2069,6 +2069,14 @@
     font-size: 15px;
     font-weight: 600;
   }
+  .site .cm-live-play-note {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 12px;
+    color: var(--card);
+    font-size: 13px;
+    text-align: center;
+  }
   .cm-live-play:focus-visible .cm-live-play-label {
     outline: 2px solid var(--card);
     outline-offset: 3px;

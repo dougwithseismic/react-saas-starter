@@ -5,6 +5,11 @@
  * as the writer now reads it, and `room.changed` on the event's `event:`
  * topic tells everyone else to read it again. A read-only account reads it
  * masked (privacy.ts) and can't write (middleware/read-only.ts).
+ *
+ * Reading the room takes the viewer's scope as the real-time check does
+ * (`hearingScope`, kept two seconds), as every listener reads it again on
+ * each change; writes build it fresh. The heartbeat counts no one while an
+ * admin acts as them: it answers with the room and writes nothing.
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
@@ -23,6 +28,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { eventRoomView } from "./privacy.js";
@@ -51,7 +57,7 @@ const memberErrors = {
 
 export function eventRoomRoutes(
   auth: Auth,
-  community: Pick<Community, "scopeFor">,
+  community: Pick<Community, "scopeFor" | "hearingScope">,
   room: EventRoomService,
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -65,6 +71,13 @@ export function eventRoomRoutes(
     here: fixedWindow({ limit: 100, windowMs: 10 * 60_000 }),
   };
   const scopeOf = (c: Context<AppEnv>) => requestScope(c, auth, community);
+  async function readerOf(c: Context<AppEnv>) {
+    const session = await requestSession(c, auth);
+    return (
+      (session && (await community.hearingScope(session.user.id))) ??
+      community.scopeFor(null)
+    );
+  }
   const view = (c: Context<AppEnv>) => eventRoomView(privacyOf(c));
   function spend(
     c: Context<AppEnv>,
@@ -95,7 +108,7 @@ export function eventRoomRoutes(
         },
       }),
       async (c) => {
-        const scope = await scopeOf(c);
+        const scope = await readerOf(c);
         return c.json(
           view(c)(await room.room(scope, c.req.valid("param").eventId)),
           200,
@@ -258,7 +271,7 @@ export function eventRoomRoutes(
         request: { params: eventParams },
         responses: {
           200: roomContent(
-            "The room's page is open: sent every 30 seconds while it shows. Someone heard from in the last 75 seconds is in the room, and anyone heard from while it was open came to the event.",
+            "The room's page is open: sent every 30 seconds while it shows. Someone heard from in the last 75 seconds is in the room, and anyone heard from while it was open came to the event. While an admin acts as a member, it only answers with the room.",
           ),
           ...memberErrors,
           429: errorResponse("Too many at once"),
@@ -267,8 +280,15 @@ export function eventRoomRoutes(
       async (c) => {
         const scope = await scopeOf(c);
         spend(c, "here", scope.person?.id);
+        const { eventId } = c.req.valid("param");
+        // An admin acting as a member doesn't make them come.
+        const acting = (await requestSession(c, auth))?.session.impersonatedBy;
         return c.json(
-          view(c)(await room.here(scope, c.req.valid("param").eventId)),
+          view(c)(
+            await (acting
+              ? room.room(scope, eventId)
+              : room.here(scope, eventId)),
+          ),
           200,
         );
       },

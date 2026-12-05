@@ -2416,6 +2416,9 @@ export const notChanges = [
   /^\/api\/admin\/design\/annotations\/read$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
+  // An event's live room's heartbeat (PRD 118, part C), which writes
+  // nothing while an admin acts as someone.
+  /^\/api\/community\/events\/[^/]+\/room\/presence$/,
   // Agent tool calls: write tools are recorded by the agent tools service.
   /^\/api\/agent\/tools\//,
   /^\/api\/mcp$/,

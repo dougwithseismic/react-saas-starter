@@ -472,8 +472,10 @@ until it ends. We host no video: the room plays the event's stream link and talk
 Who sees the event sees the room; members who can write in its space chat and ask in it:
 
 - **the stream**: a YouTube or Vimeo link plays in the page once a member presses **Play the
-  stream** (nothing loads from them before); any other link, a Zoom webinar's say, opens in a
-  new tab with **Open the stream**, and the page's own Watch the stream link steps aside;
+  stream** (nothing loads from them before: YouTube's poster waits for a yes to other sites'
+  content, and until then the button says where it plays from); any other link, a Zoom
+  webinar's say, opens in a new tab with **Open the stream**, and the page's own Watch the
+  stream link steps aside;
 - **Live now** (or **Opening soon** in the 15 minutes before) and **who's in the room**: their
   photos and "N here", from the page saying every 30 seconds that it's open;
 - **the host's pinned message**, one at a time, above the chat;
@@ -485,13 +487,14 @@ Who sees the event sees the room; members who can write in its space chat and as
 - **the host and moderators** (the space's, and admins) **Pin**, **Unpin**, **Hide** and
   **Restore** any message, **Mark answered**, and delete any; a member deletes their own;
 - **the space's rules**: a muted or banned member can't write or vote, and slow mode counts the
-  room's messages (moderators are never slowed). Held first posts and reports aren't used in
-  the room;
+  room's messages (moderators are never slowed). With **Hold new members' first post** on, a
+  member none of whose posts has gone live can't write in the room until one is approved; the
+  room says so. Reports aren't used in the room;
 - **afterwards** the room takes no more messages, and the pinned message, the top 10 questions
   and the chat become the event's **From the chat** summary, once, unless an admin wrote one.
   A replay made into a lesson carries it. **Who answered** marks who came;
 - **the demo account** sees the room's counts and shape without its words, and can't write,
-  vote or be counted.
+  vote or be counted. Nor is a member counted while an admin acts as them.
 
 ## How it works
 
@@ -994,10 +997,13 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   (`kind` `chat` or `question`, `body`, `pinned_at`, `answered_at`, `hidden_at`/`hidden_by`),
   `community_event_votes` one row per question and voter, and `community_event_presence` one
   row per event and member (`first_seen_at`, `last_seen_at`); `community_events` gains
-  `room_summarised_at`. Every route reads the event through the events service's `readable`,
+  `room_summarised_at` and `room_version`. A CHECK keeps `kind` to the two, and a partial
+  unique index to one pinned message per event. Every route reads the event through the events service's `readable`,
   so the space's rule, publishing and bans apply, and an in-person event has no room (404). It's
   open from `joinOpensAt` until `ends_at` unless cancelled; writing needs a person who isn't
-  read-only (403) or muted in the space (403), while it's open (409). `GET
+  read-only (403), muted in the space (403) or waiting on a held first post (403, the
+  community's `firstPostWaits`), while it's open (409). Bodies lose control characters and bidi
+  overrides. `GET
   /api/community/events/{id}/room` reads the pinned message, the latest 200 chat messages,
   questions by votes then age, who's present (seen in the last 75 seconds, the first 50) and how
   many came; `POST …/room/messages` (`{ kind, body }`), `DELETE …/messages/{id}`, `POST
@@ -1005,18 +1011,29 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   the space's moderators and admins; pinning unpins the rest in one transaction, hiding unpins),
   `PUT`/`DELETE …/messages/{id}/vote` and `POST …/room/presence` each answer with the room as
   the writer reads it. Per member: 120 messages, 300 actions and 100 heartbeats in 10 minutes.
-  Slow mode uses the space's `slow_mode_seconds` over the member's room messages. Each change
-  publishes `room.changed` with the event's id on `event:<id>`; `realtime.authorise("event",
-  …)` gives that topic only to who can read the event (online), checked again at each heartbeat
-  (with the community's two-second `hearingScope`), and the browser reads the room again. A
-  heartbeat records presence only while the room is open, and publishes only when someone comes
-  in. `summariseRooms()` in the mail tick takes online events ended in the last 30 days with no
+  Every change runs in a transaction that first moves `room_version` on, which holds the
+  event's row, so a room's changes go one at a time: slow mode (the space's
+  `slow_mode_seconds` over the member's room messages) is checked inside it, and two pins at
+  once leave one. The read is split: what every member sees alike (messages, vote counts,
+  who's here and how many came, names with levels) is kept a second per room, apart for
+  moderators, keyed by `room_version` so no instance serves it after a change; each viewer adds
+  their own votes and what they can do. `GET` takes the viewer's scope from `hearingScope`
+  (kept two seconds); writes build it fresh; a read-only or signed-out viewer's read is never
+  kept. After the commit, a change publishes `room.changed` with the event's id on
+  `event:<id>`, at most once a second per event (the last of a burst goes at the end of its
+  second); `realtime.authorise("event", …)` gives that topic only to who can read the event
+  (online), checked again at each heartbeat (with `hearingScope`), and the browser reads the
+  room again after a spread 0.4 to 1.2 seconds. A heartbeat records presence only while the
+  room is open and publishes nothing (someone coming in reads it fresh, to see themselves).
+  While an admin impersonates, the heartbeat only reads the room, and its path is in the audit
+  log's `notChanges`. `summariseRooms()` in the mail tick takes online events ended in the last 30 days with no
   `room_summarised_at`, locks each row, and writes `eventRoomSummary` (contracts) into
   `chat_summary` unless an admin wrote one: who came and how many asked and said, the pinned
   message, the top 10 questions and as much of the chat (oldest first) as fits under 19,000
   characters, with "And N more messages." Members' words are escaped so they never format, and
-  `http://` and `www.` addresses go in as code, since the community won't link them. The
-  replay fills the summary first when the tick hasn't. `…/attendees` adds who came (`came`, the
+  addresses (`http://`, `https://`, `www.`) go in as code, so none becomes a link nobody chose.
+  The summary is taken once: a message hidden afterwards stays in it until an admin edits it.
+  The replay fills the summary first when the tick hasn't. `…/attendees` adds who came (`came`, the
   first heartbeat), with `rsvp` null for someone who came without answering. The demo account
   reads the room through `eventRoomView` (`privacy.ts`); the read-only middleware refuses its
   writes.

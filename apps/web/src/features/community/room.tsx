@@ -5,8 +5,10 @@
  * pinned message, who's in the room, a live chat and a Q&A tab where
  * members upvote questions and the host marks them answered.
  *
- * The stream says only that something changed (`room.changed`); the room
- * is read again through the API, which decides what this member may see.
+ * The stream says only that something changed (`room.changed`, at most
+ * once a second); the room is read again through the API, which decides
+ * what this member may see, after a spread delay so a full room doesn't
+ * ask at once.
  * While the page shows, a signed-in member says they're there every 30
  * seconds, which counts them in the room and as having come.
  */
@@ -24,6 +26,7 @@ import {
   slowModeLabel,
   videoEmbedSrc,
   videoPoster,
+  videoProviders,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowBigUp, Check, Pin, Play, Radio } from "lucide-react";
@@ -36,6 +39,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useConsent } from "../../lib/consent";
 import { useRealtimeEvent, useRealtimeTopic } from "../../lib/realtime";
 import { AuthorBadge, AuthorName, Avatar, ConfirmButton } from "./body";
 import { Clock, resetSpreadMs, useSoon } from "./chat";
@@ -60,11 +64,14 @@ export function useNow(ms = 15_000) {
   return at;
 }
 
+/** How long after a change the room is read again: spread, so 300 members don't ask at once. */
+const refetchMs = () => 400 + Math.random() * 800;
+
 export function LiveRoom({ event }: { event: CommunityEvent }) {
   const client = useQueryClient();
   const options = roomOptions(event.id);
   const query = useQuery(options);
-  const refresh = useSoon(() => void query.refetch(), 400);
+  const refresh = useSoon(() => void query.refetch(), refetchMs);
   const set = (room: EventRoom) => client.setQueryData(options.queryKey, room);
   useRealtimeTopic(realtimeTopic.event(event.id));
   useRealtimeEvent("room.changed", ({ data }) => {
@@ -184,10 +191,14 @@ function usePresence(
 
 /**
  * The stream: a YouTube or Vimeo player once asked for (nothing loads from
- * them before), or any other link (a Zoom webinar's) in a new tab.
+ * them before: YouTube's poster waits for the visitor to allow other
+ * sites' content, and until then the button says where it plays from), or
+ * any other link (a Zoom webinar's) in a new tab.
  */
 function Stream({ url, title }: { url: string; title: string }) {
   const [playing, setPlaying] = useState(false);
+  const { allowed } = useConsent();
+  const noteId = useId();
   const video = parseVideoUrl(url);
   if (!video || video.provider === "loom")
     return (
@@ -205,7 +216,7 @@ function Stream({ url, title }: { url: string; title: string }) {
         </a>
       </div>
     );
-  const poster = videoPoster(video);
+  const poster = allowed ? videoPoster(video) : null;
   return (
     <div className="cm-live-stage">
       {playing ? (
@@ -220,12 +231,18 @@ function Stream({ url, title }: { url: string; title: string }) {
         <button
           type="button"
           className="cm-live-play"
+          aria-describedby={allowed ? undefined : noteId}
           onClick={() => setPlaying(true)}
         >
           {poster && <img src={poster.src} alt="" loading="lazy" />}
           <span className="cm-live-play-label">
             <Play size={18} aria-hidden="true" /> Play the stream
           </span>
+          {!allowed && (
+            <span id={noteId} className="cm-live-play-note">
+              {`Plays from ${videoProviders[video.provider]}`}
+            </span>
+          )}
         </button>
       )}
     </div>

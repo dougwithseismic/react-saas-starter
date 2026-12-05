@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -648,6 +649,9 @@ export const communityEvents = pgTable(
     // PRD 118, part C: when its live room went into `chat_summary`, once,
     // after it ended (whether or not there was anything to put there).
     roomSummarisedAt: at("room_summarised_at"),
+    // Moves on with every change to its live room, in the change's own
+    // transaction: a read kept from before it is never served after it.
+    roomVersion: integer("room_version").notNull().default(0),
     // Part E: the series it's a date of, and which date (0 is the first).
     // Deleting the series leaves its dates as single events.
     seriesId: text("series_id").references(() => communityEventSeries.id, {
@@ -758,6 +762,14 @@ export const communityEventMessages = pgTable(
       t.authorId,
       t.eventId,
       t.createdAt,
+    ),
+    // One pinned message per room.
+    uniqueIndex("community_event_messages_pinned_idx")
+      .on(t.eventId)
+      .where(sql`${t.pinnedAt} is not null`),
+    check(
+      "community_event_messages_kind",
+      sql`${t.kind} in ('chat', 'question')`,
     ),
   ],
 );
