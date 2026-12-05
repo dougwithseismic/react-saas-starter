@@ -52,6 +52,9 @@ export const subscribers = pgTable(
     index("subscribers_status_idx").on(t.status),
     index("subscribers_source_idx").on(t.source),
     index("subscribers_created_idx").on(t.createdAt),
+    // Automations' "subscribes" trigger reads new confirmations by time
+    // (PRD 123).
+    index("subscribers_confirmed_idx").on(t.confirmedAt),
   ],
 );
 

@@ -1509,6 +1509,38 @@ export const auditRules: AuditRule[] = [
     action: "automation.audit_run",
     target: { type: "automation", fixed: "site-audit" },
   },
+  // Automations for people (PRD 123, part A): made, saved, turned on or
+  // off, deleted, and an email step's test send.
+  {
+    method: "POST",
+    path: "/api/admin/automations/flows",
+    action: "automation.flow_created",
+    target: { type: "automation_flow", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/automations/flows/{flowId}",
+    action: "automation.flow_updated",
+    target: { type: "automation_flow", param: "flowId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/automations/flows/{flowId}/turn",
+    action: "automation.flow_turned",
+    target: { type: "automation_flow", param: "flowId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/automations/flows/{flowId}",
+    action: "automation.flow_deleted",
+    target: { type: "automation_flow", param: "flowId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/automations/flows/{flowId}/test",
+    action: "automation.flow_test_sent",
+    target: { type: "automation_flow", param: "flowId" },
+  },
   // Outbound webhooks (PRD 67). Created and rolled secrets are only in the
   // response, which is never recorded.
   {

@@ -76,6 +76,9 @@ const visitorWrites = [
   /^\/api\/community\/email\/(unsubscribe|unsubscribe\/one-click)$/,
   // A newsletter email's poll link (PRD 120): its token says whose vote.
   /^\/api\/newsletter\/poll-votes$/,
+  // An automation email's "stop these emails" link (PRD 123): its token
+  // says whose.
+  /^\/api\/automations\/(unsubscribe|unsubscribe\/one-click)$/,
   /^\/api\/site\/(paywall-email|consent|personalise)$/,
   /^\/api\/pages\/unlock$/,
   /^\/api\/store\/cart\/(items|items\/[^/]+|note|fix|discount)$/,

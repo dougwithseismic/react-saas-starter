@@ -1,16 +1,76 @@
 ---
 title: Automations
-summary: Get a weekly report of how the site did, a note whenever someone publishes and a weekly site audit of broken links, missing alt text and stale pages, by email, in Slack or at a webhook, and see what every run sent.
+summary: Email people step by step after they sign up, buy, change plan, start a course or go quiet, with waits, tags, access and notes to the admins; and get a weekly report, a note whenever someone publishes and a weekly site audit, by email, in Slack or at a webhook.
 section: Operate
 covers-features: automations
-covers-screens: /admin/automations
-covers-tools: get_site_audit
-sources: apps/server/src/modules/automations/**, packages/contracts/src/automations.ts, apps/web/src/features/admin/automations.tsx, apps/web/src/features/admin/site-audit.tsx
+covers-screens: /admin/automations, /admin/automations/people, /admin/automations/people/$flowId
+covers-tools: get_site_audit, list_automations, get_automation, draft_automation, update_automation
+covers-api: Automations
+sources: apps/server/src/modules/automations/**, packages/contracts/src/automations.ts, packages/contracts/src/automation-flows.ts, apps/web/src/features/admin/automations.tsx, apps/web/src/features/admin/site-audit.tsx, apps/web/src/features/automations/**
 ---
 
-Admin → Automations has ready-made recipes you switch on, point at the places you want them sent, and test. Each one is off until you turn it on. Only admins can change them; viewers can look.
+Admin → Automations has two tabs. **For people** holds automations that take each person through steps of your own: emails, waits, tags, access and notes to the admins, started by something they did. **Reports and notices** holds ready-made recipes that tell your team how the site is doing. Everything is off until an admin turns it on. Only admins can change automations; viewers can look, with people's names and addresses hidden.
 
 ::video{demo="automations" title="Automations"}
+
+## Automations for people
+
+An automation is a trigger, optional conditions and a list of steps. When someone sets off the trigger and meets the conditions, they start at the first step and go down the list, one step at a time.
+
+**New automation** starts a blank one. **Starters** are ready-made ones; **Use this** makes a draft from one for you to read and change before turning it on:
+
+| Starter | Trigger | What it does |
+| --- | --- | --- |
+| Welcome to Pro | Starts a paid plan: Pro | A welcome email, then tips 3 days later. Anyone no longer on Pro leaves. |
+| Welcome to Team | Starts a paid plan: Team | A welcome email and a note to the admins, then a reminder to invite the team 5 days later. |
+| Win back a cancelled customer | Cancels a paid plan | A note to the admins, then two emails a week apart. Anyone who comes back to a paid plan leaves. It repeats, so a second cancellation starts them again. |
+| Nudge an unfinished course | Enrols in a course | Two nudges a week apart while the course is unfinished. Finishing it takes them out. |
+
+### Triggers
+
+| Trigger | Who starts |
+| --- | --- |
+| Signs up | Each new account, once its address is confirmed (straight away for accounts made through Google and the like). Confirming a changed address doesn't start it again. |
+| Subscribes to the newsletter | Each address that confirms its subscription |
+| Buys from the store | Each paid store order, for any product or one you pick |
+| Starts a paid plan | The owners of the organisation, for any paid plan or one you pick. A move from Pro to Team starts automations for Team only. |
+| Cancels a paid plan | The owners of the organisation, for any plan or one you pick |
+| Enrols in a course, Finishes a course | Each student, for any course or one you pick |
+| Attends an event | Everyone who said they were going, when the event ends |
+| Gets a tag | Each person a tag step tags |
+| Goes quiet | Each member whose last visit or sign-in was the number of days you pick ago (looked for once an hour) |
+
+Only what happens after you turn an automation on starts anyone, and only people whose address is confirmed: an account made before it was on doesn't start when it's confirmed later. Each person goes through an automation once, unless you tick **Let someone go through it again each time it's set off**; even then, nobody is in the same automation twice at once.
+
+### Conditions
+
+Conditions are checked when someone would start and again before every step, so someone who stops matching leaves, with why. You can ask for a plan (Free, Pro or Team), a tag they have or don't have, a newsletter subscription, or a course they haven't finished (the one that started them, or one you pick).
+
+### Steps
+
+- **Wait** a number of hours or days. A wait counts from when they reached it.
+- **Send an email** to them, with a subject, a preview line and words in Markdown. `{{first_name}}` is their first name, or "there". Only its letters go in (and dashes and apostrophes), so a name can't add a link or formatting to your email. **Send me a test** sends the saved email to you, marked as a test.
+- **Add or remove a tag**. Tags are short words joined by dashes, like `vip`. Adding a tag starts the automations that wait for it. When tags have started three automations in a row (one tags, which starts another that tags, and so on), the next tag still goes on but starts nothing, and the step says so: two automations that tag each other can't go round for ever.
+- **Give or take access**: give months of a paid plan, or take back what an automation gave. It goes to their organisation (the one that set it off, or the first they own) as a prepaid term, like a store purchase that includes a plan. It never changes a Stripe subscription. Someone with no organisation of their own passes the step.
+- **Tell the admins**: an email to every admin, naming who and which automation, with a link to it.
+
+Steps run within a minute of being due, and a restart or a second server never sends one twice. If a server stops while an email is with the provider, it's sent again only when the provider can tell it's the same email (Resend can); with SMTP it's passed instead, saying it may have gone.
+
+### Emails
+
+Emails go out through the newsletter's sending provider, from the newsletter's sender, with your postal address and a one-click unsubscribe. They aren't sent to anyone who bounced or complained, unsubscribed from the newsletter, or unsubscribed from automation emails. The link in each email opens a page that stops automation emails to that address, and keeps working after the automation is deleted; the newsletter is separate. When the newsletter can't send (no provider set up, or sending paused), each email is passed with the reason and people carry on through their steps. An email the provider was too busy for is tried again, three times in all. Nobody gets more than five automation emails in a day, from all your automations together: the sixth waits until the first is a day old, then goes.
+
+### Turning it on and off
+
+**Turn on** needs the automation saved and complete: at least one step that does something, and every email with a subject and words. Changing one that's on takes effect at once: anyone on a removed step moves to the next one, and a shorter wait counts from when they reached it. **Turn off** asks what happens to the people in it now: let them finish their steps, or take everyone out now. Either way, nobody new starts. An automation that's on can't be deleted; turn it off first.
+
+### What you see
+
+The list shows each automation with how many people are in it, finished and left early. Open one to see, for each step, how many are on it now, done, passed and failed; for emails, how many were sent, how many unsubscribed, and what they **Earned**: payments (store orders and paid invoices) from the people who got that email in the 7 days after, each payment credited once, to the latest automation email before it. The **People** tab lists everyone who's been through it, by step and status, with when their next step is due or why they left. **Activity** lists what the steps did lately.
+
+When an account is deleted, it leaves every automation, and the record of its steps (the emails it got and what they earned) and its tags go with it. Its unsubscribe is kept, so the address still gets no automation emails.
+
+Agents can read automations and write drafts with the `list_automations`, `get_automation`, `draft_automation` and `update_automation` tools, like every tool that writes off until an admin turns it on. An agent never turns an automation on, and can't change one that's on, or one that people are still going through after it was turned off: an admin takes them out, or they finish first. **Turn on** turns on what you see: if someone saved it since you opened it, you're asked to check it again. See [Agents and the API](/docs/agents-and-the-api).
 
 ## The recipes
 
@@ -69,4 +129,4 @@ Each send is tried once. If a channel fails, fix what the run log says and send 
 - The site audit follows the same schedule rules: it never runs late for a week before you turned it on.
 - If an audit stops before it finishes, nothing is sent, and the page says so with the time. Run it again. An audit stops after 10 minutes, and one that stops answering (say the server restarted mid-run) is marked as stopped after 15.
 - Connected agents get the first 25 pages and 150 problems of the latest audit, with counts of the rest.
-- Changing a recipe, sending a test and pressing Run now are recorded in the [audit log](/docs/the-admin-panel), like other admin changes.
+- Changing a recipe, sending a test and pressing Run now are recorded in the [audit log](/docs/the-admin-panel), like other admin changes. So are making, saving, turning on or off, deleting and testing an automation for people.

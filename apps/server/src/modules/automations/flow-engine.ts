@@ -1,0 +1,1430 @@
+/*
+ * The engine behind automations for people (PRD 123, part A), ticked every
+ * minute by the server.
+ *
+ * Starting people: triggers are read from what the product already
+ * records, each through a cursor in `job_runs`: the app event outbox
+ * (sign-ups, plans, store orders, courses), newsletter confirmations and
+ * community events that have ended. A window is read, everyone it starts is
+ * inserted (unique per automation, address and entry key, so reading a
+ * window twice starts nobody twice), then the cursor moves by
+ * compare-and-set. Each tick also reads the ten minutes before the cursor
+ * again, for rows stamped before it but committed after it was read.
+ * Inactivity is looked for once an hour (claimed in `job_runs`), and a tag
+ * step starts the automations waiting for its tag at once, three in a row
+ * at most. Anything that happened before an automation was turned on
+ * starts nobody, and only people whose address is confirmed start: an
+ * account's verified email, a newsletter confirmation or a paid order's.
+ *
+ * Moving people on: a run's `due_at` is when to look at it next (now, or a
+ * wait's end), so a restart loses nothing. Each tick claims due runs with
+ * `for update skip locked` and a five-minute lease, renewed before each
+ * step that does something, so one server moves each run; a server that
+ * dies mid-run lets the lease lapse and another picks it up. Each step a
+ * run takes is a unique row in `automation_flow_steps`, written before its
+ * effect, so a step runs once even when a run is picked up again; an
+ * email's row id is its idempotency key with the provider, and a provider
+ * without idempotency keys never gets an email again that was cut off
+ * mid-send. Nobody gets more than five automation emails a day. Conditions
+ * are checked when someone starts and before each step: anyone who stops
+ * matching leaves.
+ */
+import { randomUUID } from "node:crypto";
+import {
+  type AppEventPayload,
+  type FlowCondition,
+  type FlowStep,
+  type FlowTrigger,
+  type FlowTriggerType,
+  flowConditionLabels,
+  flowConditionSchema,
+  flowStepSchema,
+  flowTriggerSchema,
+  fromAddress,
+  higherPlan,
+  type PlanId,
+  plans,
+  waitMs,
+  waitText,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lte,
+  min,
+  schema,
+  sql,
+} from "@repo/db";
+import { z } from "zod";
+import type { Logger } from "../../lib/logger.js";
+import { emailFailureRetryable, type SendEmail } from "../auth/email.js";
+import { grantPlan, revokePlanGrants } from "../billing/plan-grants.js";
+import { type Transport, TransportError } from "../email/transport.js";
+import { readSettings } from "../newsletter/service.js";
+import { plansOf } from "../paywalls/access.js";
+import { flowEmailLinks, renderFlowEmail } from "./flow-mail.js";
+
+const {
+  appEvents,
+  automationFlowRuns: runs,
+  automationFlowSteps: stepRows,
+  automationFlows: flows,
+  automationTags: tags,
+  automationUnsubscribes: unsubscribes,
+  communityEventRsvps,
+  communityEvents,
+  courseEnrolments,
+  jobRuns,
+  member,
+  newsletterSuppressions,
+  planGrants,
+  subscribers,
+  user: users,
+} = schema;
+
+export const flowJobs = {
+  outbox: "automations.flows.outbox",
+  subscribers: "automations.flows.subscribers",
+  events: "automations.flows.events",
+  inactive: "automations.flows.inactive",
+} as const;
+
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+/** Triggers are read this far behind the clock. */
+const settleMs = 5_000;
+/**
+ * And this far before the cursor again, each tick: a row's time is when
+ * it was written, but it's seen when its transaction commits, which can be
+ * later. Starts are unique, so reading a row again starts nobody twice.
+ */
+const overlapMs = 10 * minute;
+/** Rows read per window; ties at its end are read with it. */
+const batch = 500;
+/** Runs claimed at a time, and how long a claim holds. */
+const runBatch = 100;
+const leaseMs = 5 * minute;
+/** An email or a note the provider was too busy for: tries in all. */
+const maxTries = 3;
+const retryMs = 5 * minute;
+/** People who went quiet are looked for within this many days of it. */
+const quietBand = 2 * day;
+/** Automations a tag can start in a row, so two can't start each other forever. */
+const tagHops = 3;
+/** Automation emails one address gets in a day, at most; the rest wait. */
+const emailsPerDay = 5;
+/** Plan grants an automation gave carry this before their order ids. */
+const automationPrefix = "automation:";
+
+export type RunContext = {
+  trigger: FlowTriggerType;
+  organizationId?: string;
+  courseId?: string;
+  orderId?: string;
+  eventId?: string;
+  /** How many automations in a row started each other by tags to get here. */
+  hops?: number;
+};
+
+export type LiveFlow = {
+  id: string;
+  name: string;
+  status: string;
+  trigger: FlowTrigger;
+  conditions: FlowCondition[];
+  steps: FlowStep[];
+  repeat: boolean;
+  enabledAt: Date | null;
+};
+
+type FlowRow = typeof flows.$inferSelect;
+type RunRow = typeof runs.$inferSelect;
+type Person = {
+  email: string;
+  userId: string | null;
+  name: string | null;
+  /** When their account was made, for sign-ups. */
+  joinedAt?: Date;
+};
+
+/** Something that happened, as the triggers see it. */
+type Signal = {
+  type: FlowTriggerType;
+  at: Date;
+  /** Its own key, which a repeating automation starts someone once per. */
+  key: string;
+  context: RunContext;
+  people: () => Promise<Person[]>;
+  /** A plan's move: from and to. */
+  plan?: { from: string; to: string; changed: boolean };
+  products?: string[];
+  courseId?: string;
+  tag?: string;
+};
+
+const stepsSchema = z.array(flowStepSchema);
+const conditionsSchema = z.array(flowConditionSchema);
+
+/** A stored automation, read; null when what's stored no longer parses. */
+export function readFlow(row: FlowRow): LiveFlow | null {
+  const trigger = flowTriggerSchema.safeParse(row.trigger);
+  const conditions = conditionsSchema.safeParse(row.conditions);
+  const steps = stepsSchema.safeParse(row.steps);
+  if (!trigger.success || !conditions.success || !steps.success) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    trigger: trigger.data,
+    conditions: conditions.data,
+    steps: steps.data,
+    repeat: row.repeat,
+    enabledAt: row.enabledAt,
+  };
+}
+
+/** A condition in words: "Their plan is Free". */
+export function conditionText(condition: FlowCondition) {
+  const label = flowConditionLabels[condition.type];
+  switch (condition.type) {
+    case "plan":
+      return `${label} ${condition.plans.map((plan) => plans[plan].name).join(" or ")}`;
+    case "has_tag":
+    case "lacks_tag":
+      return `${label} ${condition.tag}`;
+    default:
+      return label;
+  }
+}
+
+/** Whether a trigger fires on a signal. */
+function fires(trigger: FlowTrigger, signal: Signal) {
+  if (trigger.type !== signal.type) return false;
+  switch (trigger.type) {
+    case "bought":
+      return (
+        trigger.product === null ||
+        (signal.products ?? []).includes(trigger.product)
+      );
+    case "plan_started":
+      // A move between paid plans starts only the automation for the new one.
+      return trigger.plan === null
+        ? !signal.plan?.changed
+        : signal.plan?.to === trigger.plan;
+    case "plan_cancelled":
+      return trigger.plan === null || signal.plan?.from === trigger.plan;
+    case "course_enrolled":
+    case "course_finished":
+      return trigger.courseId === null || signal.courseId === trigger.courseId;
+    case "tag_added":
+      return signal.tag === trigger.tag;
+    default:
+      return true;
+  }
+}
+
+const once = <T>(load: () => Promise<T>) => {
+  let value: Promise<T> | null = null;
+  return () => {
+    value ??= load();
+    return value;
+  };
+};
+
+type StepResult =
+  | { kind: "done" }
+  | { kind: "retry"; at: Date }
+  | { kind: "failed"; detail: string };
+
+/** What an email step needs for a whole tick: the sender and its block. */
+type EmailState =
+  | { ready: true; sender: Transport; from: string; postalAddress: string }
+  | { ready: false; reason: string };
+
+export type FlowEngineDeps = {
+  /** The newsletter's provider, which automations' emails go through. */
+  transport: () => Transport | null;
+  /** Why the newsletter can't send now (no provider, a pause), or null. */
+  block: () => Promise<string | null>;
+  /** Account mail, for notes to the admins; null when it isn't set up. */
+  sendEmail: SendEmail | null;
+  origin: string;
+  siteName: string;
+  secret: string;
+  logger?: Pick<Logger, "info" | "warn">;
+  now?: () => Date;
+};
+
+export type FlowTick = { started: number; moved: number };
+
+export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
+  const now = deps.now ?? (() => new Date());
+  const origin = deps.origin.replace(/\/+$/, "");
+
+  async function liveFlows() {
+    const rows = await db.select().from(flows).where(eq(flows.status, "on"));
+    return rows.map(readFlow).filter((flow): flow is LiveFlow => flow !== null);
+  }
+
+  /* Who someone is ------------------------------------------------------ */
+
+  /** Accounts by id, with a confirmed address and not banned. */
+  async function peopleByIds(ids: string[]): Promise<Person[]> {
+    if (!ids.length) return [];
+    return db
+      .select({
+        email: users.email,
+        userId: users.id,
+        name: users.name,
+        joinedAt: users.createdAt,
+      })
+      .from(users)
+      .where(
+        and(
+          inArray(users.id, ids),
+          eq(users.banned, false),
+          eq(users.emailVerified, true),
+        ),
+      );
+  }
+
+  async function personByEmail(email: string): Promise<Person> {
+    const [found] = await db
+      .select({ userId: users.id, name: users.name })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${email.toLowerCase()}`)
+      .limit(1);
+    return { email, userId: found?.userId ?? null, name: found?.name ?? null };
+  }
+
+  /** An organisation's owners: who a plan's automations are for. */
+  async function owners(organizationId: string): Promise<Person[]> {
+    return db
+      .select({ email: users.email, userId: users.id, name: users.name })
+      .from(member)
+      .innerJoin(users, eq(users.id, member.userId))
+      .where(
+        and(
+          eq(member.organizationId, organizationId),
+          eq(member.role, "owner"),
+          eq(users.banned, false),
+          eq(users.emailVerified, true),
+        ),
+      );
+  }
+
+  /* Conditions ---------------------------------------------------------- */
+
+  async function holds(
+    condition: FlowCondition,
+    run: Pick<RunRow, "email" | "userId" | "context">,
+  ) {
+    const context = run.context as RunContext;
+    switch (condition.type) {
+      case "plan": {
+        const owned: PlanId[] = run.userId
+          ? await plansOf(db, run.userId, now())
+          : ["free"];
+        const best = owned.reduce<PlanId>(higherPlan, "free");
+        return condition.plans.includes(best);
+      }
+      case "has_tag":
+      case "lacks_tag": {
+        const [found] = await db
+          .select({ tag: tags.tag })
+          .from(tags)
+          .where(and(eq(tags.email, run.email), eq(tags.tag, condition.tag)))
+          .limit(1);
+        return condition.type === "has_tag" ? !!found : !found;
+      }
+      case "subscribed": {
+        const [found] = await db
+          .select({ id: subscribers.id })
+          .from(subscribers)
+          .where(
+            and(
+              eq(subscribers.email, run.email),
+              eq(subscribers.status, "confirmed"),
+            ),
+          )
+          .limit(1);
+        return !!found;
+      }
+      case "course_unfinished": {
+        if (!run.userId) return false;
+        const courseId = condition.courseId ?? context.courseId ?? null;
+        const [found] = await db
+          .select({ id: courseEnrolments.id })
+          .from(courseEnrolments)
+          .where(
+            and(
+              eq(courseEnrolments.userId, run.userId),
+              isNull(courseEnrolments.completedAt),
+              courseId ? eq(courseEnrolments.courseId, courseId) : undefined,
+            ),
+          )
+          .limit(1);
+        return !!found;
+      }
+    }
+  }
+
+  /** The first condition someone doesn't meet, in words; null if none. */
+  async function unmet(
+    flow: LiveFlow,
+    run: Pick<RunRow, "email" | "userId" | "context">,
+  ) {
+    for (const condition of flow.conditions)
+      if (!(await holds(condition, run))) return conditionText(condition);
+    return null;
+  }
+
+  /* Starting people ----------------------------------------------------- */
+
+  /** Starts someone on an automation; true when they started now. */
+  async function enrol(
+    flow: LiveFlow,
+    person: Person,
+    signal: Pick<Signal, "at" | "key" | "context">,
+  ) {
+    if (!flow.enabledAt || signal.at < flow.enabledAt) return false;
+    const signUp = signal.context.trigger === "signed_up";
+    // An account made before it was on started before it, whenever it's
+    // confirmed.
+    if (signUp && person.joinedAt && person.joinedAt < flow.enabledAt)
+      return false;
+    const email = person.email.trim().toLowerCase();
+    const first = flow.steps[0];
+    if (!email.includes("@") || !first) return false;
+    const entryKey = flow.repeat ? signal.key : "once";
+    // Read again (a window's overlap, a sign-up recorded twice): no need to
+    // look at their conditions.
+    const [before] = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.flowId, flow.id),
+          eq(runs.email, email),
+          eq(runs.entryKey, entryKey),
+        ),
+      )
+      .limit(1);
+    if (before) return false;
+    // An account signs up once, whatever its address is now.
+    if (signUp && person.userId) {
+      const [theirs] = await db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(and(eq(runs.flowId, flow.id), eq(runs.userId, person.userId)))
+        .limit(1);
+      if (theirs) return false;
+    }
+    const run = { email, userId: person.userId, context: signal.context };
+    if (await unmet(flow, run)) return false;
+    const at = now().toISOString();
+    // Only while it's on: this tick read it as on, but an admin may have
+    // turned it off since, and an agent may have changed it after that.
+    // One run per entry key, and one active run per person.
+    const made = await db.execute<{ id: string }>(sql`
+      insert into automation_flow_runs (id, flow_id, email, user_id, name,
+        context, entry_key, status, step_id, step_started_at, due_at,
+        started_at)
+      select ${randomUUID()}, ${flow.id}, ${email}, ${person.userId},
+        ${person.name}, ${JSON.stringify(signal.context)}::jsonb, ${entryKey},
+        'active', ${first.id}, ${at}, ${at}, ${at}
+      where exists (
+        select 1 from automation_flows
+        where id = ${flow.id} and status = 'on'
+      )
+      on conflict do nothing
+      returning id
+    `);
+    return made.rows.length > 0;
+  }
+
+  async function start(signals: Signal[], live: LiveFlow[]) {
+    let started = 0;
+    for (const signal of signals)
+      for (const flow of live) {
+        if (!fires(flow.trigger, signal)) continue;
+        for (const person of await signal.people())
+          if (await enrol(flow, person, signal)) started++;
+      }
+    return started;
+  }
+
+  /**
+   * Reads one source's window past its cursor, then moves the cursor by
+   * compare-and-set. The first tick starts the cursor at now: old events
+   * start nobody.
+   */
+  async function advance(
+    job: string,
+    at: Date,
+    read: (after: Date, until: Date) => Promise<{ end: Date; started: number }>,
+  ) {
+    const until = new Date(at.getTime() - settleMs);
+    const [cursor] = await db
+      .select({ at: jobRuns.lastRunAt })
+      .from(jobRuns)
+      .where(eq(jobRuns.name, job));
+    if (!cursor) {
+      await db
+        .insert(jobRuns)
+        .values({ name: job, lastRunAt: until })
+        .onConflictDoNothing();
+      return 0;
+    }
+    if (until <= cursor.at) return 0;
+    let started = 0;
+    // The overlap: rows that committed late, behind the cursor.
+    let from = new Date(cursor.at.getTime() - overlapMs);
+    while (from < cursor.at) {
+      const late = await read(from, cursor.at);
+      started += late.started;
+      if (late.end <= from) break;
+      from = late.end;
+    }
+    const fresh = await read(cursor.at, until);
+    await db
+      .update(jobRuns)
+      .set({ lastRunAt: fresh.end })
+      .where(and(eq(jobRuns.name, job), eq(jobRuns.lastRunAt, cursor.at)));
+    return started + fresh.started;
+  }
+
+  const wants = (live: LiveFlow[], types: FlowTriggerType[]) =>
+    live.filter((flow) => types.includes(flow.trigger.type));
+
+  const outboxNames = [
+    "user.signed_up",
+    "user.email_verified",
+    "subscription.started",
+    "subscription.changed",
+    "subscription.cancelled",
+    "order.paid",
+    "course.enrolled",
+    "course.completed",
+  ];
+  const outboxTypes: FlowTriggerType[] = [
+    "signed_up",
+    "plan_started",
+    "plan_cancelled",
+    "bought",
+    "course_enrolled",
+    "course_finished",
+  ];
+
+  function signalOf(row: typeof appEvents.$inferSelect): Signal | null {
+    const base = { at: row.occurredAt, key: `event:${row.id}` };
+    switch (row.name) {
+      // Signing up starts someone once their address is confirmed: at once
+      // for a Google or GitHub sign-up, else when they open the link.
+      case "user.signed_up":
+      case "user.email_verified": {
+        const { user } = row.payload as AppEventPayload<"user.email_verified">;
+        if (
+          row.name === "user.signed_up" &&
+          !(row.payload as AppEventPayload<"user.signed_up">).user.emailVerified
+        )
+          return null;
+        return {
+          ...base,
+          key: `signed-up:${user.id}`,
+          type: "signed_up",
+          context: { trigger: "signed_up" },
+          people: once(() => peopleByIds([user.id])),
+        };
+      }
+      case "subscription.started":
+      case "subscription.changed":
+      case "subscription.cancelled": {
+        const payload = row.payload as AppEventPayload<"subscription.started">;
+        const changed = row.name === "subscription.changed";
+        if (changed && payload.from.plan === payload.to.plan) return null;
+        const type =
+          row.name === "subscription.cancelled"
+            ? "plan_cancelled"
+            : "plan_started";
+        const organizationId = payload.organization.id;
+        return {
+          ...base,
+          type,
+          context: { trigger: type, organizationId },
+          plan: { from: payload.from.plan, to: payload.to.plan, changed },
+          people: once(() => owners(organizationId)),
+        };
+      }
+      case "order.paid": {
+        const { order, customer } =
+          row.payload as AppEventPayload<"order.paid">;
+        if (!order.email) return null;
+        const email = order.email;
+        return {
+          ...base,
+          type: "bought",
+          context: { trigger: "bought", orderId: order.id },
+          products: order.items
+            .map((item) => item.slug)
+            .filter((slug): slug is string => !!slug),
+          people: async () => [
+            {
+              email,
+              userId: customer.userId,
+              name: customer.name,
+            },
+          ],
+        };
+      }
+      case "course.enrolled":
+      case "course.completed": {
+        const { course, user } =
+          row.payload as AppEventPayload<"course.enrolled">;
+        const type =
+          row.name === "course.enrolled"
+            ? "course_enrolled"
+            : "course_finished";
+        return {
+          ...base,
+          type,
+          context: { trigger: type, courseId: course.id },
+          courseId: course.id,
+          people: once(() => peopleByIds([user.id])),
+        };
+      }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * The end of a window: the time of its 500th row, or `until`. Rows tied
+   * with it are read with it, so the next window misses none.
+   */
+  const windowEnd = (last: { at: Date | null } | undefined, until: Date) =>
+    last?.at ?? until;
+
+  async function fromOutbox(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, outboxTypes);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(appEvents.occurredAt, after),
+        lte(appEvents.occurredAt, end),
+        eq(appEvents.test, false),
+        inArray(appEvents.name, outboxNames),
+      );
+    const [last] = await db
+      .select({ at: appEvents.occurredAt })
+      .from(appEvents)
+      .where(inWindow(until))
+      .orderBy(asc(appEvents.occurredAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const rows = await db
+      .select()
+      .from(appEvents)
+      .where(inWindow(end))
+      .orderBy(asc(appEvents.occurredAt), asc(appEvents.id));
+    const signals = rows
+      .map(signalOf)
+      .filter((signal): signal is Signal => signal !== null);
+    return { end, started: await start(signals, listening) };
+  }
+
+  async function fromSubscribers(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, ["subscribed"]);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(subscribers.confirmedAt, after),
+        lte(subscribers.confirmedAt, end),
+        eq(subscribers.status, "confirmed"),
+      );
+    const [last] = await db
+      .select({ at: subscribers.confirmedAt })
+      .from(subscribers)
+      .where(inWindow(until))
+      .orderBy(asc(subscribers.confirmedAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const rows = await db
+      .select({ email: subscribers.email, at: subscribers.confirmedAt })
+      .from(subscribers)
+      .where(inWindow(end))
+      .orderBy(asc(subscribers.confirmedAt));
+    const signals: Signal[] = rows.flatMap((row) =>
+      row.at
+        ? [
+            {
+              type: "subscribed" as const,
+              at: row.at,
+              key: `subscribed:${row.at.toISOString()}`,
+              context: { trigger: "subscribed" as const },
+              people: once(async () => [await personByEmail(row.email)]),
+            },
+          ]
+        : [],
+    );
+    return { end, started: await start(signals, listening) };
+  }
+
+  async function fromEvents(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, ["event_attended"]);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(communityEvents.endsAt, after),
+        lte(communityEvents.endsAt, end),
+        isNull(communityEvents.cancelledAt),
+        isNotNull(communityEvents.publishedAt),
+      );
+    const [last] = await db
+      .select({ at: communityEvents.endsAt })
+      .from(communityEvents)
+      .where(inWindow(until))
+      .orderBy(asc(communityEvents.endsAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const ended = await db
+      .select({ id: communityEvents.id, endsAt: communityEvents.endsAt })
+      .from(communityEvents)
+      .where(inWindow(end))
+      .orderBy(asc(communityEvents.endsAt));
+    const signals: Signal[] = ended.map((event) => ({
+      type: "event_attended",
+      at: event.endsAt,
+      key: `event-attended:${event.id}`,
+      context: { trigger: "event_attended", eventId: event.id },
+      people: once(async () => {
+        const going = await db
+          .select({ userId: communityEventRsvps.userId })
+          .from(communityEventRsvps)
+          .where(
+            and(
+              eq(communityEventRsvps.eventId, event.id),
+              eq(communityEventRsvps.status, "going"),
+            ),
+          );
+        return peopleByIds(going.map((row) => row.userId));
+      }),
+    }));
+    return { end, started: await start(signals, listening) };
+  }
+
+  /**
+   * Once an hour (claimed in job_runs), each inactivity automation starts
+   * the people whose last visit or sign-in passed its days in the last two
+   * days. Their last sign-in is their session's, their last visit their
+   * newest analytics event.
+   */
+  async function fromInactivity(live: LiveFlow[], at: Date) {
+    const listening = wants(live, ["inactive"]);
+    if (!listening.length) return 0;
+    const [claimed] = await db
+      .insert(jobRuns)
+      .values({ name: flowJobs.inactive, lastRunAt: at })
+      .onConflictDoUpdate({
+        target: jobRuns.name,
+        set: { lastRunAt: at },
+        setWhere: sql`${jobRuns.lastRunAt} < ${new Date(at.getTime() - hour).toISOString()}`,
+      })
+      .returning({ name: jobRuns.name });
+    if (!claimed) return 0;
+    let started = 0;
+    for (const flow of listening) {
+      if (flow.trigger.type !== "inactive") continue;
+      const quietFor = flow.trigger.days * day;
+      const to = new Date(at.getTime() - quietFor);
+      const from = new Date(to.getTime() - quietBand);
+      const quiet = await db.execute<{
+        id: string;
+        email: string;
+        name: string;
+        seen: string;
+      }>(sql`
+        select u.id, u.email, u.name, seen.at as seen
+        from "user" u
+        cross join lateral (
+          select greatest(
+            u.created_at,
+            (select max(s.updated_at) from session s where s.user_id = u.id),
+            (select max(a.occurred_at) from analytics_events a where a.user_id = u.id)
+          ) as at
+        ) seen
+        where u.banned = false
+          and u.email_verified = true
+          and seen.at > ${from.toISOString()}
+          and seen.at <= ${to.toISOString()}
+        order by seen.at
+        limit 1000
+      `);
+      for (const row of quiet.rows) {
+        const seen = new Date(row.seen);
+        if (
+          await enrol(
+            flow,
+            { email: row.email, userId: row.id, name: row.name },
+            {
+              at: new Date(seen.getTime() + quietFor),
+              key: `inactive:${seen.toISOString()}`,
+              context: { trigger: "inactive" },
+            },
+          )
+        )
+          started++;
+      }
+    }
+    return started;
+  }
+
+  /**
+   * A tag step added a tag: the automations waiting for it start them,
+   * unless tags have started three in a row to get here. How many it
+   * didn't start for that.
+   */
+  async function tagAdded(run: RunRow, tag: string, at: Date) {
+    const live = (await liveFlows()).filter(
+      (flow) => flow.trigger.type === "tag_added" && flow.trigger.tag === tag,
+    );
+    const hops = ((run.context as RunContext).hops ?? 0) + 1;
+    if (hops > tagHops) return live.length;
+    for (const flow of live)
+      await enrol(
+        flow,
+        { email: run.email, userId: run.userId, name: run.name },
+        {
+          at,
+          key: `tag:${tag}:${at.toISOString()}`,
+          context: { trigger: "tag_added", hops },
+        },
+      );
+    return 0;
+  }
+
+  /* Steps --------------------------------------------------------------- */
+
+  /**
+   * The step's row for this run, made now (`fresh`) or found from before:
+   * a run picked up again after a restart or a lapsed lease.
+   */
+  async function claimStep(run: RunRow, step: FlowStep) {
+    const [made] = await db
+      .insert(stepRows)
+      .values({
+        id: randomUUID(),
+        runId: run.id,
+        flowId: run.flowId,
+        stepId: step.id,
+        outcome: "sending",
+        email: run.email,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (made) return { row: made, fresh: true };
+    const [found] = await db
+      .select()
+      .from(stepRows)
+      .where(and(eq(stepRows.runId, run.id), eq(stepRows.stepId, step.id)));
+    return found ? { row: found, fresh: false } : null;
+  }
+
+  async function settle(
+    rowId: string,
+    outcome: "done" | "sent" | "skipped" | "failed" | "retry",
+    detail: string,
+    extra: { tries?: number; sentAt?: Date } = {},
+  ) {
+    await db
+      .update(stepRows)
+      .set({ outcome, detail, updatedAt: now(), ...extra })
+      .where(eq(stepRows.id, rowId));
+  }
+
+  /** A failure the provider may get past: tried again, three times in all. */
+  async function tryAgain(
+    row: typeof stepRows.$inferSelect,
+    detail: string,
+    retry: boolean,
+  ): Promise<StepResult> {
+    const tries = row.tries + 1;
+    if (retry && tries < maxTries) {
+      await settle(row.id, "retry", detail, { tries });
+      return {
+        kind: "retry",
+        at: new Date(now().getTime() + retryMs * 2 ** (tries - 1)),
+      };
+    }
+    await settle(row.id, "failed", detail, { tries });
+    return { kind: "failed", detail };
+  }
+
+  /** Why someone mustn't be emailed, or null. */
+  async function stopped(email: string) {
+    const [suppressed] = await db
+      .select({ email: newsletterSuppressions.email })
+      .from(newsletterSuppressions)
+      .where(eq(newsletterSuppressions.email, email))
+      .limit(1);
+    if (suppressed)
+      return "Not sent: their address bounced, complained or was suppressed.";
+    const [left] = await db
+      .select({ email: unsubscribes.email })
+      .from(unsubscribes)
+      .where(eq(unsubscribes.email, email))
+      .limit(1);
+    if (left) return "Not sent: they unsubscribed from these emails.";
+    const [unsubscribed] = await db
+      .select({ id: subscribers.id })
+      .from(subscribers)
+      .where(
+        and(
+          eq(subscribers.email, email),
+          eq(subscribers.status, "unsubscribed"),
+        ),
+      )
+      .limit(1);
+    if (unsubscribed) return "Not sent: they unsubscribed from the newsletter.";
+    return null;
+  }
+
+  async function sendEmail(
+    flow: LiveFlow,
+    run: RunRow,
+    step: Extract<FlowStep, { type: "email" }>,
+    row: typeof stepRows.$inferSelect,
+    cutOff: boolean,
+    email: () => Promise<EmailState>,
+  ): Promise<StepResult> {
+    const state = await email();
+    if (!state.ready) {
+      await settle(row.id, "skipped", `Not sent: ${state.reason}`);
+      return { kind: "done" };
+    }
+    // Cut off mid-send (a restart, or a lease that lapsed while the
+    // provider was slow): a provider without idempotency keys may have
+    // taken it, so it isn't sent again.
+    if (cutOff && !state.sender.idempotent) {
+      await settle(
+        row.id,
+        "skipped",
+        "Not sent again: sending it was cut off, so it may have gone already.",
+      );
+      return { kind: "done" };
+    }
+    const stop = await stopped(run.email);
+    if (stop) {
+      await settle(row.id, "skipped", stop);
+      return { kind: "done" };
+    }
+    // Five a day at most, whichever automations they're from: the rest
+    // wait until the oldest is a day old.
+    const since = new Date(now().getTime() - day);
+    const [recent] = await db
+      .select({ n: count(), oldest: min(stepRows.sentAt) })
+      .from(stepRows)
+      .where(
+        and(
+          eq(stepRows.email, run.email),
+          eq(stepRows.outcome, "sent"),
+          gt(stepRows.sentAt, since),
+        ),
+      );
+    if (recent && recent.n >= emailsPerDay && recent.oldest) {
+      await settle(
+        row.id,
+        "retry",
+        `Waiting: they've had ${recent.n} automation emails in the last day.`,
+      );
+      return {
+        kind: "retry",
+        at: new Date(recent.oldest.getTime() + day + minute),
+      };
+    }
+    const message = renderFlowEmail({
+      step,
+      name: run.name,
+      to: run.email,
+      from: state.from,
+      siteName: deps.siteName,
+      origin,
+      postalAddress: state.postalAddress,
+      links: flowEmailLinks(origin, deps.secret, row.id, run.email),
+    });
+    // A try after a retry is marked as sending again, so being cut off
+    // during it reads as cut off too.
+    if (row.outcome !== "sending")
+      await db
+        .update(stepRows)
+        .set({ outcome: "sending", updatedAt: now() })
+        .where(eq(stepRows.id, row.id));
+    try {
+      const [result] = await state.sender.send([message], row.id);
+      if (result?.ok) {
+        await settle(row.id, "sent", "Sent", {
+          tries: row.tries + 1,
+          sentAt: now(),
+        });
+        return { kind: "done" };
+      }
+      return tryAgain(
+        row,
+        result ? `The provider refused it: ${result.error}` : "No answer",
+        result?.retry ?? true,
+      );
+    } catch (error) {
+      deps.logger?.warn(
+        {
+          flowId: flow.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "An automation's email couldn't go",
+      );
+      return tryAgain(
+        row,
+        "The provider couldn't take it",
+        error instanceof TransportError ? error.retry : true,
+      );
+    }
+  }
+
+  async function tag(
+    run: RunRow,
+    step: Extract<FlowStep, { type: "tag" }>,
+    row: typeof stepRows.$inferSelect,
+  ): Promise<StepResult> {
+    const at = now();
+    if (step.action === "add") {
+      const [added] = await db
+        .insert(tags)
+        .values({
+          email: run.email,
+          tag: step.tag,
+          flowId: run.flowId,
+          addedAt: at,
+        })
+        .onConflictDoNothing()
+        .returning({ tag: tags.tag });
+      const held = added ? await tagAdded(run, step.tag, at) : 0;
+      await settle(
+        row.id,
+        "done",
+        added
+          ? `Added the tag ${step.tag}.${held ? ` It started no automations: tags had already started ${tagHops} in a row.` : ""}`
+          : `They already had the tag ${step.tag}.`,
+      );
+      return { kind: "done" };
+    }
+    const removed = await db
+      .delete(tags)
+      .where(and(eq(tags.email, run.email), eq(tags.tag, step.tag)))
+      .returning({ tag: tags.tag });
+    await settle(
+      row.id,
+      "done",
+      removed.length
+        ? `Removed the tag ${step.tag}.`
+        : `They didn't have the tag ${step.tag}.`,
+    );
+    return { kind: "done" };
+  }
+
+  /** The organisation a plan goes to: the trigger's, else their own oldest. */
+  async function organizationOf(run: RunRow) {
+    const context = run.context as RunContext;
+    if (context.organizationId) return context.organizationId;
+    if (!run.userId) return null;
+    const [owned] = await db
+      .select({ id: member.organizationId })
+      .from(member)
+      .where(and(eq(member.userId, run.userId), eq(member.role, "owner")))
+      .orderBy(asc(member.createdAt))
+      .limit(1);
+    return owned?.id ?? null;
+  }
+
+  async function access(
+    run: RunRow,
+    step: Extract<FlowStep, { type: "access" }>,
+    row: typeof stepRows.$inferSelect,
+  ): Promise<StepResult> {
+    const organizationId = await organizationOf(run);
+    const planName = plans[step.plan].name;
+    if (!organizationId) {
+      await settle(
+        row.id,
+        "skipped",
+        "They have no organisation of their own to give it to.",
+      );
+      return { kind: "done" };
+    }
+    const at = now();
+    if (step.action === "give") {
+      await db.transaction((tx) =>
+        grantPlan(tx, {
+          organizationId,
+          plan: step.plan,
+          months: step.months,
+          orderId: `${automationPrefix}${run.flowId}`,
+          orderItemId: `${automationPrefix}${run.id}:${step.id}`,
+          at,
+        }),
+      );
+      await settle(
+        row.id,
+        "done",
+        `Gave ${step.months} month${step.months === 1 ? "" : "s"} of ${planName} to their organisation.`,
+      );
+      return { kind: "done" };
+    }
+    const given = await db
+      .select({ id: planGrants.orderItemId })
+      .from(planGrants)
+      .where(
+        and(
+          eq(planGrants.organizationId, organizationId),
+          eq(planGrants.plan, step.plan),
+          isNull(planGrants.revokedAt),
+          gt(planGrants.endsAt, at),
+          like(planGrants.orderId, `${automationPrefix}%`),
+        ),
+      );
+    if (!given.length) {
+      await settle(
+        row.id,
+        "skipped",
+        `Their organisation has no ${planName} from an automation to end.`,
+      );
+      return { kind: "done" };
+    }
+    await db.transaction((tx) =>
+      revokePlanGrants(
+        tx,
+        // An automation's grant always names its order line.
+        given.flatMap((grant) => (grant.id ? [grant.id] : [])),
+        at,
+      ),
+    );
+    await settle(row.id, "done", `Ended the ${planName} automations gave.`);
+    return { kind: "done" };
+  }
+
+  async function notify(
+    flow: LiveFlow,
+    run: RunRow,
+    step: Extract<FlowStep, { type: "notify" }>,
+    row: typeof stepRows.$inferSelect,
+  ): Promise<StepResult> {
+    if (!deps.sendEmail) {
+      await settle(row.id, "skipped", "Not sent: account email isn't set up.");
+      return { kind: "done" };
+    }
+    const admins = await db
+      .select({ id: users.id, email: users.email, name: users.name })
+      .from(users)
+      .where(and(eq(users.role, "admin"), eq(users.banned, false)))
+      .orderBy(asc(users.createdAt));
+    if (!admins.length) {
+      await settle(row.id, "skipped", "There are no admins to tell.");
+      return { kind: "done" };
+    }
+    const who = run.name ? `${run.name} (${run.email})` : run.email;
+    const body = [
+      step.body,
+      "",
+      `Who: ${who}`,
+      `Automation: ${flow.name}`,
+    ].join("\n");
+    let sent = 0;
+    let retry = false;
+    for (const admin of admins) {
+      try {
+        await deps.sendEmail(
+          {
+            kind: "notice",
+            email: admin.email,
+            name: admin.name,
+            url: `${origin}/admin/automations/people/${encodeURIComponent(flow.id)}`,
+            subject: step.subject,
+            body,
+          },
+          { idempotencyKey: `${row.id}:${admin.id}` },
+        );
+        sent++;
+      } catch (error) {
+        retry ||= emailFailureRetryable(error);
+      }
+    }
+    if (!sent) return tryAgain(row, "No admin's email could be sent", retry);
+    await settle(
+      row.id,
+      "done",
+      `Told ${sent} admin${sent === 1 ? "" : "s"}${sent < admins.length ? ` of ${admins.length}` : ""}.`,
+      { tries: row.tries + 1, sentAt: now() },
+    );
+    return { kind: "done" };
+  }
+
+  async function perform(
+    flow: LiveFlow,
+    run: RunRow,
+    step: Exclude<FlowStep, { type: "wait" }>,
+    email: () => Promise<EmailState>,
+  ): Promise<StepResult> {
+    const claimed = await claimStep(run, step);
+    if (!claimed)
+      return { kind: "retry", at: new Date(now().getTime() + minute) };
+    const { row, fresh } = claimed;
+    // Done before a restart cut the run off: move on.
+    if (!["sending", "retry"].includes(row.outcome)) return { kind: "done" };
+    try {
+      switch (step.type) {
+        case "email":
+          return await sendEmail(
+            flow,
+            run,
+            step,
+            row,
+            !fresh && row.outcome === "sending",
+            email,
+          );
+        case "tag":
+          return await tag(run, step, row);
+        case "access":
+          return await access(run, step, row);
+        case "notify":
+          return await notify(flow, run, step, row);
+      }
+    } catch (error) {
+      deps.logger?.warn(
+        {
+          flowId: flow.id,
+          step: step.type,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "An automation's step failed",
+      );
+      return tryAgain(row, "Something went wrong on the server", true);
+    }
+  }
+
+  /* Moving people on ---------------------------------------------------- */
+
+  const mine = (run: RunRow, claim: string) =>
+    and(eq(runs.id, run.id), eq(runs.claimId, claim));
+
+  /** Extends this server's lease on a run; false when it isn't ours now. */
+  async function renew(run: RunRow, claim: string) {
+    const [held] = await db
+      .update(runs)
+      .set({ claimedAt: now() })
+      .where(mine(run, claim))
+      .returning({ id: runs.id });
+    return !!held;
+  }
+
+  async function park(run: RunRow, claim: string, due: Date) {
+    await db
+      .update(runs)
+      .set({ dueAt: due, claimedAt: null, claimId: null })
+      .where(mine(run, claim));
+  }
+
+  async function end(
+    run: RunRow,
+    claim: string,
+    status: "done" | "left",
+    reason: string | null,
+  ) {
+    await db
+      .update(runs)
+      .set({
+        status,
+        reason,
+        dueAt: null,
+        claimedAt: null,
+        claimId: null,
+        finishedAt: now(),
+      })
+      .where(mine(run, claim));
+  }
+
+  async function moveOn(
+    given: RunRow,
+    claim: string,
+    flow: LiveFlow | null,
+    email: () => Promise<EmailState>,
+  ) {
+    if (!flow) {
+      await end(given, claim, "left", "The automation can't be read any more.");
+      return;
+    }
+    let run = given;
+    for (let hops = 0; hops <= flow.steps.length; hops++) {
+      const index = flow.steps.findIndex((step) => step.id === run.stepId);
+      const step = flow.steps[index];
+      if (!step) {
+        await end(run, claim, "left", "The step they were on was removed.");
+        return;
+      }
+      const missing = await unmet(flow, run);
+      if (missing) {
+        await end(run, claim, "left", `They stopped matching: ${missing}.`);
+        return;
+      }
+      const at = now();
+      if (step.type === "wait") {
+        const due = new Date(
+          (run.stepStartedAt ?? run.startedAt).getTime() + waitMs(step),
+        );
+        if (due > at) {
+          await park(run, claim, due);
+          return;
+        }
+        const claimed = await claimStep(run, step);
+        if (claimed?.row.outcome === "sending")
+          await settle(claimed.row.id, "done", `Waited ${waitText(step)}.`);
+      } else {
+        // Hold the run a while longer before doing something: a batch's
+        // last runs mustn't be picked up by another server meanwhile.
+        if (!(await renew(run, claim))) return;
+        const result = await perform(flow, run, step, email);
+        if (result.kind === "retry") {
+          await park(run, claim, result.at);
+          return;
+        }
+        if (result.kind === "failed") {
+          await end(
+            run,
+            claim,
+            "left",
+            `Step ${index + 1} failed: ${result.detail}.`,
+          );
+          return;
+        }
+      }
+      const next = flow.steps[index + 1];
+      if (!next) {
+        await end(run, claim, "done", null);
+        return;
+      }
+      const [moved] = await db
+        .update(runs)
+        .set({ stepId: next.id, stepStartedAt: at, dueAt: at })
+        .where(mine(run, claim))
+        .returning();
+      // Another server took the run over: it carries on from here.
+      if (!moved) return;
+      run = moved;
+    }
+    await park(run, claim, now());
+  }
+
+  /** Claims due runs and moves each on; how many it claimed. */
+  async function moveDue(email: () => Promise<EmailState>) {
+    const at = now();
+    const claim = randomUUID();
+    const claimed = await db.execute<{ id: string }>(sql`
+      update automation_flow_runs
+      set claimed_at = ${at.toISOString()}, claim_id = ${claim}
+      where id in (
+        select id from automation_flow_runs
+        where status = 'active'
+          and due_at <= ${at.toISOString()}
+          and (claimed_at is null or claimed_at < ${new Date(at.getTime() - leaseMs).toISOString()})
+        order by due_at
+        limit ${runBatch}
+        for update skip locked
+      )
+      returning id
+    `);
+    const ids = claimed.rows.map((row) => row.id);
+    if (!ids.length) return 0;
+    const rows = await db.select().from(runs).where(inArray(runs.id, ids));
+    const flowIds = [...new Set(rows.map((row) => row.flowId))];
+    const flowRows = await db
+      .select()
+      .from(flows)
+      .where(inArray(flows.id, flowIds));
+    const byId = new Map(flowRows.map((row) => [row.id, readFlow(row)]));
+    for (const run of rows) {
+      try {
+        await moveOn(run, claim, byId.get(run.flowId) ?? null, email);
+      } catch (error) {
+        deps.logger?.warn(
+          {
+            flowId: run.flowId,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "Moving someone through an automation failed; it's tried again",
+        );
+        await park(run, claim, new Date(now().getTime() + retryMs)).catch(
+          () => {},
+        );
+      }
+    }
+    return ids.length;
+  }
+
+  /** Whether automations' emails can go now, and why not. */
+  async function emailState(): Promise<EmailState> {
+    const sender = deps.transport();
+    if (!sender)
+      return { ready: false, reason: "No sending provider is set up." };
+    const blocked = await deps.block();
+    if (blocked) return { ready: false, reason: blocked };
+    const { settings } = await readSettings(db);
+    return {
+      ready: true,
+      sender,
+      from: fromAddress(settings, deps.siteName),
+      postalAddress: settings.postalAddress,
+    };
+  }
+
+  return {
+    emailState,
+    /**
+     * Starts the people the triggers found since the last tick, then moves
+     * everyone due on. Safe on every server at once.
+     */
+    async tick(): Promise<FlowTick> {
+      const at = now();
+      const live = await liveFlows();
+      let started = 0;
+      started += await advance(flowJobs.outbox, at, (after, until) =>
+        fromOutbox(live, after, until),
+      );
+      started += await advance(flowJobs.subscribers, at, (after, until) =>
+        fromSubscribers(live, after, until),
+      );
+      started += await advance(flowJobs.events, at, (after, until) =>
+        fromEvents(live, after, until),
+      );
+      started += await fromInactivity(live, at);
+      const email = once(emailState);
+      let moved = 0;
+      for (let round = 0; round < 10; round++) {
+        const claimed = await moveDue(email);
+        moved += claimed;
+        if (claimed < runBatch) break;
+      }
+      return { started, moved };
+    },
+  };
+}
+
+export type FlowEngine = ReturnType<typeof createFlowEngine>;

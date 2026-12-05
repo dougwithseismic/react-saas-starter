@@ -1,0 +1,125 @@
+/*
+ * Automations' emails to people (PRD 123, part A): one email step rendered
+ * for one person through the newsletter's renderer, without its headline or
+ * open pixel, with a footer saying why it came and a one-click unsubscribe.
+ * The link signs the step's row (`automation_flow_steps`), so an unsubscribe
+ * knows which email it came from, and the address, so it still works once
+ * the automation (and that row) is deleted.
+ */
+import {
+  type EmailFrame,
+  fillEmail,
+  fillFirstName,
+  renderNewsletterEmail,
+} from "@repo/contracts";
+import { signatureMatches, signatureOf } from "../community/signature.js";
+import type { OutgoingEmail } from "../email/transport.js";
+
+const encode = (value: string) => Buffer.from(value).toString("base64url");
+const decode = (value: string) => Buffer.from(value, "base64url").toString();
+const purpose = "automation-email";
+
+/**
+ * The token in an automation email's unsubscribe link: the step it sent
+ * and the address it went to.
+ */
+export function flowEmailToken(
+  secret: string,
+  stepRowId: string,
+  email: string,
+) {
+  const signed = `${stepRowId}\n${email}`;
+  return `${encode(signed)}.${signatureOf(secret, purpose, signed)}`;
+}
+
+/** The step row and address a link was made for; null if it isn't one. */
+export function readFlowEmailToken(secret: string, token: string) {
+  const [body, given, extra] = token.split(".");
+  if (!body || !given || extra !== undefined) return null;
+  const signed = decode(body);
+  const [stepRowId, email, more] = signed.split("\n");
+  if (!stepRowId || !email?.includes("@") || more !== undefined) return null;
+  return signatureMatches(given, signatureOf(secret, purpose, signed))
+    ? { stepRowId, email }
+    : null;
+}
+
+export type FlowEmailLinks = { page: string; oneClick: string };
+
+/** The unsubscribe page and the one-click address for a sent step. */
+export function flowEmailLinks(
+  origin: string,
+  secret: string,
+  stepRowId: string,
+  email: string,
+): FlowEmailLinks {
+  const token = encodeURIComponent(flowEmailToken(secret, stepRowId, email));
+  return {
+    page: `${origin}/email/automations?token=${token}`,
+    oneClick: `${origin}/api/automations/unsubscribe/one-click?token=${token}`,
+  };
+}
+
+/** One email step for one person, ready for the newsletter's transport. */
+export function renderFlowEmail(input: {
+  step: { subject: string; preheader: string; body: string };
+  name: string | null;
+  to: string;
+  from: string;
+  siteName: string;
+  origin: string;
+  postalAddress: string;
+  /** Null for an admin's test, which has no step row to unsubscribe from. */
+  links: FlowEmailLinks | null;
+}): OutgoingEmail {
+  const subject = fillFirstName(input.step.subject, input.name);
+  const frame: EmailFrame = {
+    siteName: input.siteName,
+    origin: input.origin,
+    webUrl: null,
+    upgradeUrl: input.origin,
+    postalAddress: input.postalAddress,
+    lifecycle: {
+      reason: input.links
+        ? `You're getting this because of your account with ${input.siteName}, or something you signed up for there.`
+        : "This is a test of an automation's email. Its unsubscribe link does nothing.",
+    },
+  };
+  const rendered = renderNewsletterEmail(
+    {
+      title: subject,
+      subtitle: "",
+      cover: null,
+      body: fillFirstName(input.step.body, input.name),
+      paidBody: "",
+      access: null,
+      preheader: fillFirstName(input.step.preheader, input.name),
+      authors: [],
+    },
+    "full",
+    frame,
+  );
+  const unsubscribe = input.links?.page ?? `${input.origin}/email/automations`;
+  const filled = fillEmail(rendered, {
+    link: (index) => rendered.links[index] ?? input.origin,
+    unsubscribe,
+    preferences: unsubscribe,
+    // An automation's email never carries a poll.
+    vote: () => input.origin,
+    pixel: "",
+  });
+  return {
+    from: input.from,
+    to: input.to,
+    subject: input.links ? subject : `[Test] ${subject}`,
+    html: filled.html,
+    text: filled.text,
+    headers: input.links
+      ? {
+          "List-Unsubscribe": `<${input.links.oneClick}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+      : {},
+    stream: "newsletter",
+  };
+}

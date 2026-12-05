@@ -29,6 +29,7 @@ import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createAttribution } from "../analytics/attribution.js";
 import { attributionPlugin } from "../analytics/plugin.js";
+import { forgetFlowAccount } from "../automations/forget.js";
 import type { Claims } from "../billing/claims.js";
 import type { Seats } from "../billing/seats.js";
 import { experimentPlugin } from "../experiments/plugin.js";
@@ -269,10 +270,12 @@ export function createAuth(
           // What it read on members-only pages (PRD 94, part B) goes first,
           // inside the deletion: a failure stops it, so the account is
           // still there to delete again, and nothing it read stays behind.
-          // So does its name on its agents' calls (PRD 113).
+          // So does its name on its agents' calls (PRD 113), and what
+          // automations held about it (PRD 123), which stop emailing it.
           before: async (user) => {
             await forgetPaywallAccount(db, user.id);
             await forgetMcpCaller(db, user.id);
+            await forgetFlowAccount(db, user.id);
           },
           after: async (user) => {
             analytics.capture("account.deleted", user.id);

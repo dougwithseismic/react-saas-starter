@@ -86,6 +86,7 @@ import type { Affiliates } from "../affiliates/service.js";
 import type { Annotations } from "../annotations/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
+import type { AutomationFlows } from "../automations/flows.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import type { CommentsService } from "../comments/service.js";
@@ -127,6 +128,7 @@ import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
 import { adTools } from "./ad-tools.js";
 import { annotationTools } from "./annotation-tools.js";
+import { automationTools } from "./automation-tools.js";
 import { commentTools } from "./comment-tools.js";
 import { communityTools } from "./community-tools.js";
 import { checkPlacedInstances, componentTools } from "./component-tools.js";
@@ -172,6 +174,8 @@ export type AgentToolServices = {
   handbook?: Handbook;
   // The site audit from Admin → Automations (PRD 82, part B): read-only.
   automations?: Pick<Automations, "latestAudit">;
+  // Automations for people (PRD 123, part A): agents read them and write drafts.
+  automationFlows?: AutomationFlows;
   // The answers library, which agents research and draft (PRD 59).
   answers: Answers;
   // The media library (PRD 75): agents find images and write alt text.
@@ -1843,6 +1847,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       community: services.community,
       events: services.communityEvents,
     }),
+    // Automations for people (PRD 123, part A): drafts only.
+    ...automationTools({ flows: services.automationFlows }),
     // A member's own messages (PRD 118, part A).
     ...messageTools({
       community: services.community,

@@ -40,7 +40,7 @@ Every space and thread moves with it: each space is at the address plus its own,
 
 1. Go to **Admin → Community** and choose **New space**.
 2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply), **chat** (members talk live, a message at a time) or **course** (for a course's students). Once a space has posts it can't become a chat, nor a chat stop being one.
-3. Choose who reads it: everyone signed in, any paid plan, some plans, or a feature.
+3. Choose who reads it: everyone signed in, any paid plan, some plans, a feature, or people who bought one of your store's products. A space can't be saved naming a product the store hasn't got.
 4. Set **slow mode** if you want members to wait between posts and replies there: from 10 seconds to an hour. Moderators and admins aren't slowed.
 
 To ask people a few questions before they join a space, open it and turn on **Approve members first**. See [Joining](#joining) for the community as a whole.

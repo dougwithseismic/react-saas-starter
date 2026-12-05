@@ -249,6 +249,8 @@ test("the read-only demo login never shows a real person", {
     toolCall: `call_${tag}`,
     sampleToolCall: `sample_mcp_sweep_${tag}`,
     automationRun: `autorun_${tag}`,
+    flow: `flow_${tag}`,
+    flowRun: `flowrun_${tag}`,
     appEvent: `appevt_${tag}`,
     hookRun: `hookrun_${tag}`,
     guardRun: `guard_${tag}`,
@@ -1116,6 +1118,46 @@ test("the read-only demo login never shows a real person", {
       },
       actorEmail: person.email,
     });
+    // An automation for people they went through, and the step that
+    // emailed them.
+    await db.insert(schema.automationFlows).values({
+      id: ids.flow,
+      name: "Sweep welcome",
+      status: "on",
+      trigger: { type: "signed_up" },
+      steps: [
+        {
+          id: "hello",
+          type: "email",
+          subject: "Hello",
+          preheader: "",
+          body: "Hi {{first_name}}",
+        },
+      ],
+      enabledAt: now,
+    });
+    await db.insert(schema.automationFlowRuns).values({
+      id: ids.flowRun,
+      flowId: ids.flow,
+      email: person.email.toLowerCase(),
+      userId: real.id,
+      name: person.name,
+      entryKey: "once",
+      status: "left",
+      stepId: "hello",
+      reason: `${person.email} asked for no more emails`,
+      finishedAt: now,
+    });
+    await db.insert(schema.automationFlowSteps).values({
+      id: `${ids.flowRun}_hello`,
+      runId: ids.flowRun,
+      flowId: ids.flow,
+      stepId: "hello",
+      outcome: "failed",
+      detail: `Couldn't email ${person.email}`,
+      email: person.email.toLowerCase(),
+      tries: 3,
+    });
     const eventName = appEventNames[0];
     assert.ok(eventName);
     await db.insert(schema.appEvents).values({
@@ -1783,6 +1825,7 @@ test("the read-only demo login never shows a real person", {
         downloadId: ids.download,
         enquiryId: ids.enquiry,
         recipe: "weekly-report",
+        flowId: ids.flow,
         // Their agent's: a tool it called (what came back is theirs), and
         // its session.
         name: "get_my_account",
@@ -2225,6 +2268,8 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/mcp-analytics/tools/:name",
       "/api/admin/mcp-analytics/sessions",
       "/api/admin/mcp-analytics/sessions/:key",
+      "/api/admin/automations/flows/:flowId/people",
+      "/api/admin/automations/flows/:flowId/activity",
     ])
       assert.equal(answered.get(path), 200, `${path} answered the viewer`);
     // And the agent tool that reads the same numbers.
@@ -2892,6 +2937,10 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.automationRuns)
       .where(eq(schema.automationRuns.id, ids.automationRun))
+      .catch(() => {});
+    await db
+      .delete(schema.automationFlows)
+      .where(eq(schema.automationFlows.id, ids.flow))
       .catch(() => {});
     await db
       .delete(schema.appEvents)
