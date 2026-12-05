@@ -491,7 +491,7 @@ cohorts and events), public events (waiting on the user's call).
 
 - [~] PRD 125 (building since 2026-12-05, design lane: branch `autopilot/125-monthly-or-yearly`, ports 8590/8591, test DB starter_gate_125, migration and template point numbered at merge) — Monthly or yearly on every paid plan: both prices on pricing, paywalls and
   checkout, **Switch to yearly** through Stripe, one renewal offer a term
-- [~] PRD 126 (building since 2026-12-05, commerce lane: branch `autopilot/126-payment-plans`, ports 8680/8681, test DB starter_gate_126, migration and template point numbered at merge) — Payment plans and an order bump: a product or course in N payments that stop
+- [~] PRD 126 (building since 2026-12-05, commerce lane, ports 8680/8681, test DB starter_gate_126: part A1, the order bump, in review as #243 from branch `autopilot/126-payment-plans`, migration renumbered to 0134 at merge; part A2, payment plans, on branch `autopilot/126-a2-payment-plans` with migration 0135 reserved, template point numbered at merge) — Payment plans and an order bump: a product or course in N payments that stop
   after the last, access suspended when retries fail, one tick-box bump at checkout
 - [ ] PRD 127 — Analytics → Revenue: MRR, ARR, new, expansion, contraction and churn by month and
   plan, store, course, gift and newsletter revenue net of refunds, cancellation reasons (after
