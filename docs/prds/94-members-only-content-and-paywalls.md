@@ -593,3 +593,14 @@ Open:
   switching a lock with free reads to it turns them off.
 - The Sign in block reads "Already bought it?" on a products lock, unless its words were
   changed.
+
+### Part C follow-ups in production (2026-12-05)
+
+- Merged as 0b06b88c (#233); server and web deployed 03:26Z. No migration (the paywall on a
+  store order rides in the order's existing attribution JSON) and no template point; production
+  still has 131 migrations.
+- Signed out, deleting a product and reading paywall results answer 401. The deployed bundle has
+  the products lock's "Already bought it?" footer and the results' Conversions and Store sales
+  labels.
+- Rebased at merge onto chat spaces (#232) and polls (#230); the only conflict was the community
+  service's imports.
