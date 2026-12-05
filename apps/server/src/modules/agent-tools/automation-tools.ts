@@ -5,7 +5,9 @@
  * turns one on, and can't change one that's on or that people are still
  * going through: an admin does both in Admin → Automations. Writes
  * go through the automations' service, so its rules hold, and like every
- * write tool they're off until an admin turns them on.
+ * write tool they're off until an admin turns them on. Part B adds
+ * branches to what they can write, and list_segments, to read the saved
+ * segments a condition or a branch can name.
  */
 import {
   flowInputSchema,
@@ -14,6 +16,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AutomationFlows } from "../automations/flows.js";
+import type { PeopleSegments } from "../automations/segments.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -34,7 +37,7 @@ const flowId = z
   .max(100)
   .describe("The automation's id, from list_automations");
 
-const shape = `An automation is { name, description, trigger, conditions, steps, repeat }. trigger.type is one of signed_up, subscribed, bought {product: slug|null}, plan_started {plan: "pro"|"team"|null}, plan_cancelled {plan|null}, course_enrolled {courseId|null}, course_finished {courseId|null}, event_attended, tag_added {tag}, inactive {days}. conditions (up to 5, checked when someone starts and before each step) are plan {plans: ["free"|"pro"|"team"]}, has_tag {tag}, lacks_tag {tag}, subscribed, course_unfinished {courseId|null: null is the course that set it off}. steps (up to 20, in order) each have a unique id (lower-case letters, numbers, dashes) and a type: wait {amount, unit: "hours"|"days"}, email {subject, preheader, body: Markdown, where {{first_name}} is their first name or "there"}, tag {action: "add"|"remove", tag}, access {action: "give"|"take", plan: "pro"|"team", months}, notify {subject, body} (an email to every admin). repeat lets someone go through it again each time it's set off. Tags are lower-case words joined by dashes.`;
+const shape = `An automation is { name, description, trigger, conditions, steps, repeat }. trigger.type is one of signed_up, subscribed, bought {product: slug|null}, plan_started {plan: "pro"|"team"|null}, plan_cancelled {plan|null}, plan_changed {from: "free"|"pro"|"team"|null, to: same|null} (null is any plan), payment_failed (the organisation's owners), course_enrolled {courseId|null}, course_finished {courseId|null}, event_attended, tag_added {tag}, inactive {days}. conditions (up to 5, checked when someone starts and before each step) are plan {plans: ["free"|"pro"|"team"]}, has_tag {tag}, lacks_tag {tag}, subscribed, bought {product: slug|null, days: number|null}, not_bought {product, days}, course_unfinished {courseId|null: null is the course that set it off}, in_segment {segmentId: from list_segments}, payment_overdue. steps (up to 20, in order) each have a unique id (lower-case letters, numbers, dashes; unique across the whole automation) and a type: wait {amount, unit: "hours"|"days"}, email {subject, preheader, body: Markdown, where {{first_name}} is their first name or "there"}, tag {action: "add"|"remove", tag}, access {action: "give"|"take", plan: "pro"|"team", months}, notify {subject, body} (an email to every admin), or branch {condition, yes: steps, no: steps}: if its condition holds they take the yes steps, else the no steps (up to 10 each, no branch inside a branch), then carry on after it. A branch's condition is any condition above, or opened {stepId} (they opened an earlier email step; a hint, since some mail apps open every email). 40 steps at most in all. repeat lets someone go through it again each time it's set off. Tags are lower-case words joined by dashes.`;
 
 const draftInputSchema = z
   .object({
@@ -42,7 +45,7 @@ const draftInputSchema = z
       .enum(flowStarters.map((starter) => starter.id) as [string, ...string[]])
       .optional()
       .describe(
-        "Make it from a starter automation instead of `automation`: welcome-pro, welcome-team, win-back or unfinished-course",
+        `Make it from a starter automation instead of \`automation\`: ${flowStarters.map((starter) => starter.id).join(", ")}`,
       ),
     automation: flowInputSchema
       .optional()
@@ -66,8 +69,10 @@ const updateInputSchema = z
 
 export function automationTools({
   flows,
+  segments,
 }: {
   flows?: AutomationFlows;
+  segments?: PeopleSegments;
 }): AgentTool[] {
   const service = () => {
     if (!flows)
@@ -81,6 +86,30 @@ export function automationTools({
   const editor = (id: string) =>
     `/admin/automations/people/${encodeURIComponent(id)}`;
   return [
+    defineTool({
+      name: "list_segments",
+      title: "List segments",
+      description:
+        "Lists the saved segments of people (Admin → Automations → Segments): each one's id, name, rules (all or any of: plan, has or lacks a tag, bought or hasn't bought a product or anything, ever or in the last N days, subscribed) and what uses it (automations, and newsletter posts not sent yet). An automation's in_segment condition, or a branch, names one by id.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        if (!segments)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "Segments aren't available here",
+            503,
+          );
+        const list = await segments.list();
+        return {
+          segments: list.segments.map((segment) => ({
+            ...segment,
+            editor: `/admin/automations/segments/${encodeURIComponent(segment.id)}`,
+          })),
+        };
+      },
+    }),
     defineTool({
       name: "list_automations",
       title: "List automations",

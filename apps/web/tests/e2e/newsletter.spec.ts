@@ -379,7 +379,7 @@ const adminPost: AdminPost = {
   preheader: "",
   seoTitle: "",
   seoDescription: "",
-  segment: { audience: "all", topics: [] },
+  segment: { audience: "all", topics: [], segmentId: null },
   comments: true,
   episode: null,
   poll: null,

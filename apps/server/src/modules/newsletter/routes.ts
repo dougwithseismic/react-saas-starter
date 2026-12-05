@@ -50,7 +50,6 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
@@ -61,6 +60,7 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
+import { pixelResponse, visitorOf } from "../../lib/tracking-pixel.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Audience } from "../audience/service.js";
@@ -1342,33 +1342,21 @@ export function newsletterRoutes(
   );
 }
 
-const pixel = Buffer.from(
-  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
-  "base64",
-);
-
 /**
  * The branded redirect and the open pixel, on the site's own address
  * (outside /api): /l/<token> counts a click and goes on to the link, tagged
  * to the post; /l/o/<token>.gif counts an open.
  */
 export function newsletterTrackingRoutes(sending: Newsletter["sending"]) {
-  const visitor = (c: Context<AppEnv>) => ({
-    agent: c.req.header("user-agent"),
-    ip: c.req.header(CLIENT_IP_HEADER),
-  });
   return new Hono<AppEnv>()
     .get("/l/o/:token", async (c) => {
       await sending
-        .open(c.req.param("token"), visitor(c))
+        .open(c.req.param("token"), visitorOf(c))
         .catch(() => undefined);
-      return c.body(pixel, 200, {
-        "Content-Type": "image/gif",
-        "Cache-Control": "no-store, max-age=0",
-      });
+      return pixelResponse(c);
     })
     .get("/l/:token", async (c) => {
-      const url = await sending.click(c.req.param("token"), visitor(c));
+      const url = await sending.click(c.req.param("token"), visitorOf(c));
       if (!url)
         return c.text("This link isn't valid.", 404, {
           "Cache-Control": "no-store",

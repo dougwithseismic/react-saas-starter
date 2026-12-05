@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -17,27 +18,32 @@ const timestamps = {
     .notNull()
     .$onUpdate(() => new Date()),
 };
-export const user = pgTable("user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").default(false).notNull(),
-  image: text("image"),
-  // App-wide role ("user", "viewer" or "admin"), owned by Better Auth's admin
-  // plugin. Never taken from a request; grant it in the database or at
-  // Admin → Users.
-  role: text("role").default("user").notNull(),
-  // Better Auth's admin plugin: a banned user can't sign in until the ban
-  // expires (null means never) or an admin lifts it.
-  banned: boolean("banned").default(false).notNull(),
-  banReason: text("ban_reason"),
-  banExpires: timestamp("ban_expires", { withTimezone: true }),
-  // Set by Better Auth's twoFactor plugin once TOTP is verified.
-  twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
-  // When the user finished onboarding in the web app. Null sends them to it.
-  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
-  ...timestamps,
-});
+export const user = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    image: text("image"),
+    // App-wide role ("user", "viewer" or "admin"), owned by Better Auth's admin
+    // plugin. Never taken from a request; grant it in the database or at
+    // Admin → Users.
+    role: text("role").default("user").notNull(),
+    // Better Auth's admin plugin: a banned user can't sign in until the ban
+    // expires (null means never) or an admin lifts it.
+    banned: boolean("banned").default(false).notNull(),
+    banReason: text("ban_reason"),
+    banExpires: timestamp("ban_expires", { withTimezone: true }),
+    // Set by Better Auth's twoFactor plugin once TOTP is verified.
+    twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+    // When the user finished onboarding in the web app. Null sends them to it.
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  // Addresses are matched without case (automations, newsletter recipients).
+  (t) => [index("user_email_lower_idx").on(sql`lower(${t.email})`)],
+);
 export const session = pgTable(
   "session",
   {

@@ -104,7 +104,8 @@ export const paywallBreakLine = "Paid subscribers only below this line";
 /**
  * Which subscribers a send goes to: everyone, those who don't pass the
  * post's lock (free), or those who do (paid); narrowed to subscribers who
- * chose these topics (someone who chose none gets every topic).
+ * chose these topics (someone who chose none gets every topic), and to a
+ * saved segment of people when one is picked (PRD 123, part B).
  */
 export const segmentAudiences = ["all", "free", "paid"] as const;
 export type SegmentAudience = (typeof segmentAudiences)[number];
@@ -116,9 +117,15 @@ export const segmentAudienceLabels: Record<SegmentAudience, string> = {
 export const segmentSchema = z.strictObject({
   audience: z.enum(segmentAudiences).default("all"),
   topics: z.array(z.string().min(1).max(200)).max(20).default([]),
+  /** A saved segment of people (segments.ts), or null for no narrowing. */
+  segmentId: z.string().min(1).max(200).nullable().default(null),
 });
 export type Segment = z.infer<typeof segmentSchema>;
-export const everyoneSegment: Segment = { audience: "all", topics: [] };
+export const everyoneSegment: Segment = {
+  audience: "all",
+  topics: [],
+  segmentId: null,
+};
 
 /**
  * A subject line test (part B): both subjects go to a sample of the list,

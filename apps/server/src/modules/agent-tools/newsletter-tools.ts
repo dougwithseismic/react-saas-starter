@@ -86,7 +86,7 @@ const fields = {
   segment: segmentSchema
     .optional()
     .describe(
-      "Who it emails: audience all, free or paid, and topics (empty: every subscriber)",
+      "Who it emails: audience all, free or paid, topics (empty: every subscriber), and segmentId: a saved segment of people from list_segments to narrow it to, or null",
     ),
   poll: pollInputSchema
     .nullable()

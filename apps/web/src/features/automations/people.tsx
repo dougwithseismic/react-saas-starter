@@ -7,6 +7,7 @@ import {
   type FlowActivity,
   type FlowRun,
   type FlowStep,
+  flowPlaces,
   flowRunStatuses,
 } from "@repo/contracts";
 import { Badge, Button, SettingsCard } from "@repo/ui";
@@ -47,11 +48,11 @@ function Time({ at, children }: { at: string; children: string }) {
 
 /** The step's name now, or that it's been taken out since. */
 function useStepName(steps: FlowStep[]) {
+  const places = flowPlaces(steps);
   return (stepId: string | null) => {
     if (!stepId) return null;
-    const index = steps.findIndex((step) => step.id === stepId);
-    const step = steps[index];
-    return step ? stepName(step, index) : "A step that's been removed";
+    const place = places.get(stepId);
+    return place ? stepName(place) : "A step that's been removed";
   };
 }
 
@@ -118,8 +119,9 @@ export function PeopleCard({
   const list = pages.flatMap((page) => page.people);
   const total = pages[0]?.total ?? 0;
   // A step from the URL that isn't in the automation still shows as picked.
+  const places = [...flowPlaces(steps).values()];
   const unknownStep =
-    search.step && !steps.some((step) => step.id === search.step);
+    search.step && !places.some((place) => place.step.id === search.step);
   return (
     <section id="people" className="scroll-mt-4">
       <SettingsCard
@@ -164,9 +166,9 @@ export function PeopleCard({
               }
             >
               <option value="">Any step</option>
-              {steps.map((step, index) => (
-                <option key={step.id} value={step.id}>
-                  {stepName(step, index)}
+              {places.map((place) => (
+                <option key={place.step.id} value={place.step.id}>
+                  {stepName(place)}
                 </option>
               ))}
               {unknownStep && (

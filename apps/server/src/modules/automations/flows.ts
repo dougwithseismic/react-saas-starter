@@ -23,18 +23,25 @@ import {
   type FlowList,
   type FlowPeople,
   type FlowPeopleQuery,
+  type FlowPlace,
   type FlowRun,
+  type FlowStep,
   type FlowStepStats,
   type FlowSummary,
   type FlowTurn,
   flowActivityOutcomes,
+  flowAllConditions,
+  flowAllSteps,
   flowInputSchema,
   flowLimits,
+  flowPlaces,
   flowProblem,
+  flowSegmentIds,
   flowStarter,
   flowStarters,
   planIds,
   plans,
+  waitMs,
 } from "@repo/contracts";
 import {
   alias,
@@ -44,6 +51,8 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
+  isNull,
   ne,
   schema,
   sql,
@@ -53,6 +62,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import { maskEmail } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
+import { byMachine, type PixelVisitor } from "../../lib/tracking-pixel.js";
 import {
   createEmailSender,
   type EmailEnv,
@@ -61,7 +71,12 @@ import {
 } from "../auth/email.js";
 import type { Transport } from "../email/transport.js";
 import { createFlowEngine, readFlow } from "./flow-engine.js";
-import { readFlowEmailToken, renderFlowEmail } from "./flow-mail.js";
+import {
+  readFlowEmailToken,
+  readFlowOpenToken,
+  renderFlowEmail,
+} from "./flow-mail.js";
+import { segmentsFound } from "./segment-match.js";
 
 const {
   automationFlowRuns: runs,
@@ -70,6 +85,7 @@ const {
   automationTags: tags,
   automationUnsubscribes: unsubscribes,
   courses,
+  peopleSegments,
   storeProducts,
   user: users,
 } = schema;
@@ -198,7 +214,7 @@ export function createAutomationFlows(
   }
 
   async function options(rows: FlowRow[]) {
-    const [courseRows, productRows, tagRows] = await Promise.all([
+    const [courseRows, productRows, tagRows, segmentRows] = await Promise.all([
       db
         .select({ id: courses.id, title: courses.title })
         .from(courses)
@@ -209,16 +225,20 @@ export function createAutomationFlows(
         .where(ne(storeProducts.status, "archived"))
         .orderBy(storeProducts.title),
       db.selectDistinct({ tag: tags.tag }).from(tags).limit(200),
+      db
+        .select({ id: peopleSegments.id, name: peopleSegments.name })
+        .from(peopleSegments)
+        .orderBy(peopleSegments.name),
     ]);
     const used = new Set(tagRows.map((row) => row.tag));
     for (const row of rows) {
       const read = readFlow(row);
       if (!read) continue;
       if (read.trigger.type === "tag_added") used.add(read.trigger.tag);
-      for (const condition of read.conditions)
+      for (const condition of flowAllConditions(read))
         if (condition.type === "has_tag" || condition.type === "lacks_tag")
           used.add(condition.tag);
-      for (const step of read.steps)
+      for (const step of flowAllSteps(read.steps))
         if (step.type === "tag") used.add(step.tag);
     }
     return {
@@ -226,37 +246,50 @@ export function createAutomationFlows(
       courses: courseRows,
       products: productRows,
       tags: [...used].sort(),
+      segments: segmentRows,
     };
+  }
+
+  /**
+   * A save naming a segment that isn't there is refused. In the save's
+   * transaction, so the segments it names can't be deleted meanwhile.
+   */
+  async function segmentsExist(tx: Transaction, input: FlowInput) {
+    const named = flowSegmentIds(input);
+    const found = await segmentsFound(tx, [...named]);
+    if (found.size < named.size)
+      throw invalid("A condition names a segment that doesn't exist");
   }
 
   /** What each step has done, and what its emails earned. */
   async function statsOf(flow: Flow): Promise<FlowStepStats[]> {
-    const [here, outcomes, unsubscribed, earned] = await Promise.all([
-      db
-        .select({ stepId: runs.stepId, n: count() })
-        .from(runs)
-        .where(and(eq(runs.flowId, flow.id), eq(runs.status, "active")))
-        .groupBy(runs.stepId),
-      db
-        .select({
-          stepId: stepRows.stepId,
-          outcome: stepRows.outcome,
-          n: count(),
-        })
-        .from(stepRows)
-        .where(eq(stepRows.flowId, flow.id))
-        .groupBy(stepRows.stepId, stepRows.outcome),
-      db
-        .select({ stepId: unsubscribes.stepId, n: count() })
-        .from(unsubscribes)
-        .where(eq(unsubscribes.flowId, flow.id))
-        .groupBy(unsubscribes.stepId),
-      db.execute<{
-        step_id: string;
-        currency: string;
-        amount: string;
-        email: string;
-      }>(sql`
+    const [here, outcomes, unsubscribed, earned, opens, paths] =
+      await Promise.all([
+        db
+          .select({ stepId: runs.stepId, n: count() })
+          .from(runs)
+          .where(and(eq(runs.flowId, flow.id), eq(runs.status, "active")))
+          .groupBy(runs.stepId),
+        db
+          .select({
+            stepId: stepRows.stepId,
+            outcome: stepRows.outcome,
+            n: count(),
+          })
+          .from(stepRows)
+          .where(eq(stepRows.flowId, flow.id))
+          .groupBy(stepRows.stepId, stepRows.outcome),
+        db
+          .select({ stepId: unsubscribes.stepId, n: count() })
+          .from(unsubscribes)
+          .where(eq(unsubscribes.flowId, flow.id))
+          .groupBy(unsubscribes.stepId),
+        db.execute<{
+          step_id: string;
+          currency: string;
+          amount: string;
+          email: string;
+        }>(sql`
         with mine as (
           select distinct email from automation_flow_steps
           where flow_id = ${flow.id} and outcome = 'sent'
@@ -288,8 +321,30 @@ export function createAutomationFlows(
         from credited where flow_id = ${flow.id}
         group by step_id, currency, email
       `),
-    ]);
-    return flow.steps.map((step) => {
+        db
+          .select({ stepId: stepRows.stepId, n: count() })
+          .from(stepRows)
+          .where(
+            and(
+              eq(stepRows.flowId, flow.id),
+              sql`${stepRows.openedAt} is not null`,
+            ),
+          )
+          .groupBy(stepRows.stepId),
+        db
+          .select({ stepId: stepRows.stepId, path: stepRows.path, n: count() })
+          .from(stepRows)
+          .where(
+            and(
+              eq(stepRows.flowId, flow.id),
+              sql`${stepRows.path} is not null`,
+            ),
+          )
+          .groupBy(stepRows.stepId, stepRows.path),
+      ]);
+    const took = (stepId: string, path: string) =>
+      paths.find((row) => row.stepId === stepId && row.path === path)?.n ?? 0;
+    return flowAllSteps(flow.steps).map((step) => {
       const outcome = (name: string) =>
         outcomes.find((row) => row.stepId === step.id && row.outcome === name)
           ?.n ?? 0;
@@ -308,10 +363,13 @@ export function createAutomationFlows(
         skipped: outcome("skipped"),
         failed: outcome("failed"),
         sent,
+        opened: opens.find((row) => row.stepId === step.id)?.n ?? 0,
         unsubscribes:
           unsubscribed.find((row) => row.stepId === step.id)?.n ?? 0,
         earned: [...money].map(([currency, amount]) => ({ currency, amount })),
         buyers: new Set(mine.map((row) => row.email)).size,
+        yes: took(step.id, "yes"),
+        no: took(step.id, "no"),
       };
     });
   }
@@ -326,8 +384,17 @@ export function createAutomationFlows(
   }
 
   /**
-   * After a save: anyone on a step that's gone moves to the next step that
-   * stayed (or finishes), and every waiting run is looked at again.
+   * After a save, for the people on each step:
+   * - a step that's gone, or that changed between a branch and a plain
+   *   step, sends them on to the next step that stayed (or finishes them);
+   * - a step that moved into a branch, between its paths or out of one
+   *   sends them back to the branch that now decides (the new one, or the
+   *   one they came through if it's still before the step), where they
+   *   walk their path again and go straight past what they've done;
+   * - a step whose kind or wait changed makes them due now, and the engine
+   *   works out when it ends (a wait counts from when they reached it).
+   * Everyone else keeps their due time, so a save sends nothing early. All
+   * of it is due now.
    */
   async function rehome(
     tx: Transaction,
@@ -335,31 +402,63 @@ export function createAutomationFlows(
     next: FlowInput,
     at: Date,
   ) {
-    const before = readFlow(row)?.steps ?? [];
-    const kept = new Set(next.steps.map((step) => step.id));
-    for (const [index, step] of before.entries()) {
-      if (kept.has(step.id)) continue;
-      const after = before.slice(index + 1).find((later) => kept.has(later.id));
-      const onStep = and(
-        eq(runs.flowId, row.id),
-        eq(runs.status, "active"),
-        eq(runs.stepId, step.id),
-      );
-      if (after)
+    const before = flowPlaces(readFlow(row)?.steps ?? []);
+    const after = flowPlaces(next.steps);
+    const isBranch = (step: FlowStep) => step.type === "branch";
+    const sameBranch = (a: FlowPlace["branch"], b: FlowPlace["branch"]) =>
+      a?.id === b?.id && a?.path === b?.path;
+    for (const [id, place] of before) {
+      const moved = after.get(id);
+      const kept = moved?.step;
+      let set: Partial<typeof runs.$inferInsert> | null = null;
+      if (!moved || !kept || isBranch(kept) !== isBranch(place.step)) {
+        // The step that came after it then, or after that, that's still here
+        // as it was.
+        let target = place.next;
+        while (target) {
+          const then = before.get(target)?.step;
+          const still = after.get(target)?.step;
+          if (then && still && isBranch(then) === isBranch(still)) break;
+          target = before.get(target)?.next ?? null;
+        }
+        set = target
+          ? { stepId: target, stepStartedAt: at, dueAt: at }
+          : { status: "done", dueAt: null, finishedAt: at };
+      } else if (!sameBranch(place.branch, moved.branch)) {
+        const branches = [moved.branch?.id, place.branch?.id]
+          .flatMap((branchId) => {
+            const found = branchId ? after.get(branchId) : undefined;
+            return found && isBranch(found.step) ? [found] : [];
+          })
+          // The one it came out of counts only if it's still before it.
+          .filter(
+            (found) =>
+              found.step.id === moved.branch?.id || found.order < moved.order,
+          )
+          .sort((a, b) => a.order - b.order);
+        const decides = branches[0]?.step.id;
+        set = decides
+          ? { stepId: decides, stepStartedAt: at, dueAt: at }
+          : { dueAt: at };
+      } else if (
+        kept.type !== place.step.type ||
+        (kept.type === "wait" &&
+          place.step.type === "wait" &&
+          waitMs(kept) !== waitMs(place.step))
+      )
+        set = { dueAt: at };
+      if (set)
         await tx
           .update(runs)
-          .set({ stepId: after.id, stepStartedAt: at, dueAt: at })
-          .where(onStep);
-      else
-        await tx
-          .update(runs)
-          .set({ status: "done", dueAt: null, finishedAt: at })
-          .where(onStep);
+          .set(set)
+          .where(
+            and(
+              eq(runs.flowId, row.id),
+              eq(runs.status, "active"),
+              eq(runs.stepId, id),
+            ),
+          );
     }
-    await tx
-      .update(runs)
-      .set({ dueAt: at })
-      .where(and(eq(runs.flowId, row.id), eq(runs.status, "active")));
   }
 
   async function load(id: string) {
@@ -383,8 +482,10 @@ export function createAutomationFlows(
           description: flow.description,
           status: flow.status,
           trigger: flow.trigger,
-          steps: flow.steps.length,
-          emails: flow.steps.filter((step) => step.type === "email").length,
+          steps: flowAllSteps(flow.steps).length,
+          emails: flowAllSteps(flow.steps).filter(
+            (step) => step.type === "email",
+          ).length,
           starter: flow.starter,
           counts: counts.get(flow.id) ?? { active: 0, done: 0, left: 0 },
           updatedAt: flow.updatedAt,
@@ -404,6 +505,11 @@ export function createAutomationFlows(
         options: await options(rows.map((row) => row.flow)),
         email: await emailReady(),
       };
+    },
+
+    /** The editor's choices, for segments' rules too. */
+    async options() {
+      return options(await db.select().from(flows));
     },
 
     async flow(id: string): Promise<Flow> {
@@ -433,22 +539,25 @@ export function createAutomationFlows(
       const fields = validInput(starter ?? input);
       const id = randomUUID();
       const at = now();
-      await db.insert(flows).values({
-        id,
-        name: fields.name,
-        description: fields.description,
-        status: "draft",
-        trigger: fields.trigger,
-        conditions: fields.conditions,
-        steps: fields.steps,
-        repeat: fields.repeat,
-        starter: starter?.id ?? null,
-        createdBy: actor.id,
-        createdByAgent: actor.agent,
-        updatedBy: actor.id,
-        updatedByAgent: actor.agent,
-        createdAt: at,
-        updatedAt: at,
+      await db.transaction(async (tx) => {
+        await segmentsExist(tx, fields);
+        await tx.insert(flows).values({
+          id,
+          name: fields.name,
+          description: fields.description,
+          status: "draft",
+          trigger: fields.trigger,
+          conditions: fields.conditions,
+          steps: fields.steps,
+          repeat: fields.repeat,
+          starter: starter?.id ?? null,
+          createdBy: actor.id,
+          createdByAgent: actor.agent,
+          updatedBy: actor.id,
+          updatedByAgent: actor.agent,
+          createdAt: at,
+          updatedAt: at,
+        });
       });
       return flowOf(await named(id));
     },
@@ -497,6 +606,13 @@ export function createAutomationFlows(
               "People are still going through this automation, so only an admin can change it. Ask one to take them out (turn it off with people leaving now), or wait until they've finished.",
             );
         }
+        // One that's on keeps running what's saved: it must still be
+        // complete (an "opened" branch's email still before it, and so on).
+        if (row.status === "on") {
+          const problem = flowProblem(fields);
+          if (problem) throw invalid(problem);
+        }
+        await segmentsExist(tx, fields);
         await tx
           .update(flows)
           .set({
@@ -512,6 +628,14 @@ export function createAutomationFlows(
           })
           .where(eq(flows.id, id));
         await rehome(tx, row, fields, at);
+        // A run the engine holds now was read with the old steps. A fresh
+        // claim id makes that worker's next write fail, so the run is
+        // picked up again with these steps once its lease lapses; each
+        // step's own record stops a send from repeating.
+        await tx
+          .update(runs)
+          .set({ claimId: randomUUID() })
+          .where(and(eq(runs.flowId, id), isNotNull(runs.claimId)));
       });
       return flowOf(await named(id));
     },
@@ -594,7 +718,9 @@ export function createAutomationFlows(
       to: { email: string; name: string },
     ) {
       const read = readFlow(await load(id));
-      const step = read?.steps.find((each) => each.id === stepId);
+      const step = flowAllSteps(read?.steps ?? []).find(
+        (each) => each.id === stepId,
+      );
       if (step?.type !== "email")
         throw invalid("That step isn't one of this automation's emails");
       if (!step.subject || !step.body.trim())
@@ -719,6 +845,29 @@ export function createAutomationFlows(
       // is what counts.
       await record(sent).catch(() => record(undefined));
       return { email: maskEmail(email) };
+    },
+
+    /**
+     * An email's open pixel was loaded: its first open is kept on its step
+     * row, for a branch on "opened" and the step's numbers. A scanner's
+     * load (its user agent, or within seconds of sending) isn't an open.
+     * True when this load was that first open.
+     */
+    async open(token: string, visitor: PixelVisitor = {}) {
+      const stepRowId = readFlowOpenToken(env.BETTER_AUTH_SECRET, token);
+      if (!stepRowId) return false;
+      const at = now();
+      const [found] = await db
+        .select({ sentAt: stepRows.sentAt })
+        .from(stepRows)
+        .where(eq(stepRows.id, stepRowId));
+      if (!found || byMachine(visitor.agent, found.sentAt, at)) return false;
+      const stamped = await db
+        .update(stepRows)
+        .set({ openedAt: at })
+        .where(and(eq(stepRows.id, stepRowId), isNull(stepRows.openedAt)))
+        .returning({ id: stepRows.id });
+      return stamped.length > 0;
     },
   };
 }

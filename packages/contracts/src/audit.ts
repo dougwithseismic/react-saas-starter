@@ -197,6 +197,10 @@ export const auditActions = {
   "automation.flow_turned": "Turned an automation on or off",
   "automation.flow_deleted": "Deleted an automation",
   "automation.flow_test_sent": "Sent a test of an automation's email",
+  // Segments of people (PRD 123, part B).
+  "automation.segment_created": "Made a segment",
+  "automation.segment_updated": "Edited a segment",
+  "automation.segment_deleted": "Deleted a segment",
   // Outbound webhooks (PRD 67). The secret is never recorded.
   "webhook.created": "Added a webhook",
   "webhook.updated": "Edited a webhook",
@@ -548,8 +552,9 @@ export const auditTargetTypes = [
   "media",
   // Automations (PRD 82, part A): the recipe.
   "automation",
-  // Automations for people (PRD 123, part A).
+  // Automations for people (PRD 123, part A), and segments (part B).
   "automation_flow",
+  "people_segment",
   // The store (PRD 93).
   "product",
   "category",

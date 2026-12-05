@@ -16,7 +16,7 @@ The switch at the top picks the view: **Components**, **Pages**, **Map**, **Expl
 
 ## See what you have
 
-- **Components** draws every app screen, site block, UI kit component and feature component as a card on one canvas, a column per kind. Search it as you type, or filter it by kind. A card shows the name, the kind and how often it's used. Feature components are the app's own pieces that five or more of its files use, such as the card every `/email/` link's page shows.
+- **Components** draws every app screen, site block, UI kit component and feature component as a card on one canvas, a column per kind. Search it as you type, or filter it by kind. A card shows the name, the kind and how often it's used. Feature components are the app's own pieces that five or more of its files use, such as the card every `/email/` link's page shows, or the tabs above each **Admin → Automations** page.
 - **Pages** is the same table as **Admin → Pages**, with every page drawn as a small live preview, and the app's own screens after them. **Grid** shows each page large. Click one to open its map: the live page on the left, joined to a live card for each block or component it uses. Select a card to **Edit in page editor**, open it in its component view, or **Show usage** to see every page that uses it.
 - **Map** is the whole product on one canvas. Solid lines join what renders what, and dashed lines join what links to what. Zoom in and each card draws live.
 

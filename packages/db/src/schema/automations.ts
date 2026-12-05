@@ -242,6 +242,11 @@ export const automationFlowSteps = pgTable(
     email: text("email"),
     tries: integer("tries").default(0).notNull(),
     sentAt: at("sent_at"),
+    // An email's first open, by its pixel (part B); a hint, since some mail
+    // apps load every image.
+    openedAt: at("opened_at"),
+    // A branch's path taken (yes or no), so a run picked up again takes it.
+    path: text("path"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -283,4 +288,21 @@ export const automationUnsubscribes = pgTable("automation_unsubscribes", {
   }),
   stepId: text("step_id"),
   at: at("at").defaultNow().notNull(),
+});
+
+// Segments of people (PRD 123, part B): saved rules (peopleSegmentRulesSchema
+// in the contracts) that newsletter sends and automations check by address.
+export const peopleSegments = pgTable("people_segments", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").default("").notNull(),
+  rules: jsonb("rules").$type<Record<string, unknown>>().notNull(),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
 });

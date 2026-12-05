@@ -87,6 +87,7 @@ import type { Annotations } from "../annotations/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { AutomationFlows } from "../automations/flows.js";
+import type { PeopleSegments } from "../automations/segments.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import type { CommentsService } from "../comments/service.js";
@@ -176,6 +177,8 @@ export type AgentToolServices = {
   automations?: Pick<Automations, "latestAudit">;
   // Automations for people (PRD 123, part A): agents read them and write drafts.
   automationFlows?: AutomationFlows;
+  // Segments of people (part B): agents read them for conditions and branches.
+  peopleSegments?: PeopleSegments;
   // The answers library, which agents research and draft (PRD 59).
   answers: Answers;
   // The media library (PRD 75): agents find images and write alt text.
@@ -1848,7 +1851,10 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       events: services.communityEvents,
     }),
     // Automations for people (PRD 123, part A): drafts only.
-    ...automationTools({ flows: services.automationFlows }),
+    ...automationTools({
+      flows: services.automationFlows,
+      segments: services.peopleSegments,
+    }),
     // A member's own messages (PRD 118, part A).
     ...messageTools({
       community: services.community,

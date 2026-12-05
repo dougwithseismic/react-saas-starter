@@ -4,12 +4,14 @@
  * the post's lock. A subscriber passes as the member with their address
  * would: a verified account whose workspaces' plans open it (PRD 94's
  * rules, as `plansOf` reads them, prepaid terms included). Without an
- * account they're free.
+ * account they're free. A saved segment of people (PRD 123, part B)
+ * narrows each chunk last; one that's been deleted matches nobody.
  */
 import {
   type AccessRule,
   type AccessViewer,
   type EmailCopy,
+  higherPlan,
   type PlanId,
   passes,
   planOfSubscriptions,
@@ -25,6 +27,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import { matchPeople, segmentRules } from "../automations/segment-match.js";
 import { runningGrants, withGrant } from "../billing/plan-grants.js";
 
 const { subscribers, newsletterSuppressions: suppressions } = schema;
@@ -109,6 +112,10 @@ export type Recipient = {
 
 const signedOut: AccessViewer = { signedIn: false, plans: [], staff: false };
 
+/** Their best plan across their workspaces; free without an account. */
+export const bestPlan = (viewers: Map<string, AccessViewer>, email: string) =>
+  (viewers.get(email)?.plans ?? []).reduce<PlanId>(higherPlan, "free");
+
 /**
  * Every recipient of a segment, with the copy each gets: the whole post
  * (`full`) for those who pass its lock, or the copy that stops at the
@@ -116,14 +123,17 @@ const signedOut: AccessViewer = { signedIn: false, plans: [], staff: false };
  * "paid" means any paid plan.
  */
 export async function recipientsOf(
-  db: Pick<Database, "select">,
+  db: Pick<Database, "select" | "execute">,
   segment: Segment,
   rule: AccessRule | null,
-  { chunk = 2000 }: { chunk?: number } = {},
+  { chunk = 2000, now = new Date() }: { chunk?: number; now?: Date } = {},
 ): Promise<{ recipients: Recipient[]; excluded: number }> {
   const recipients: Recipient[] = [];
   let excluded = 0;
   const paidRule: AccessRule = rule ?? { paid: true };
+  const people = segment.segmentId
+    ? await segmentRules(db, segment.segmentId)
+    : null;
   let after = "";
   for (;;) {
     const rows = await db
@@ -162,8 +172,24 @@ export async function recipientsOf(
       db,
       wanted.map((row) => row.email.toLowerCase()),
     );
+    const members = people
+      ? await matchPeople(
+          db,
+          people,
+          wanted.map((row) => row.email),
+          {
+            now,
+            plans: async (emails) =>
+              new Map(emails.map((email) => [email, bestPlan(viewers, email)])),
+          },
+        )
+      : null;
     for (const row of wanted) {
       const email = row.email.toLowerCase();
+      if (members && !members.has(email)) {
+        excluded += 1;
+        continue;
+      }
       const viewer = viewers.get(email) ?? signedOut;
       const paid = passes(paidRule, viewer);
       if (

@@ -53,6 +53,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
+import { byMachine } from "../../lib/tracking-pixel.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import type { OutgoingEmail, Transport } from "../email/transport.js";
@@ -102,16 +103,8 @@ const staleMs = 10 * 60 * 1000;
 const maxAttempts = 5;
 /** Batches one tick sends, so a tick ends while others wait their turn. */
 const batchesPerTick = 10;
-/** Opens and clicks this soon after sending are a scanner's. */
-const machineWindowMs = 10_000;
 /** Sent welcome emails before their complaints can pause sending. */
 const welcomeComplaintMinimum = 200;
-const machineAgent =
-  /bot|crawl|spider|preview|scan|proofpoint|mimecast|barracuda|safelinks|python|curl|wget|go-http|headless|java\//i;
-/** A link followed by a scanner: its user agent, or too soon after sending. */
-const byMachine = (agent: string | undefined, sentAt: Date | null, at: Date) =>
-  machineAgent.test(agent ?? "") ||
-  (!!sentAt && at.getTime() - sentAt.getTime() < machineWindowMs);
 /** The subject a subject line test's arm sends: B's, or the post's own. */
 const armSubject = (
   content: SendContent,
