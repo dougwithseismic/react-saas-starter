@@ -2,6 +2,20 @@
 
 ## 2026-12-05
 
+### Pay monthly or yearly on every paid plan (PRD 125) · New
+- **Monthly and Yearly** on the pricing page, on paywalls and in Billing, with what a year saves
+  against twelve monthly payments ("Save 16%"). Pro is £150 a year and Team £80 a seat a year in
+  the example; a plan gives the same seats and features either way.
+- **Switch to yearly** in Billing for owners and admins paying monthly. Stripe makes the change,
+  taking the unused part of the month off the first yearly payment, and Billing shows it once
+  Stripe has confirmed it. A free trial carries on and is billed yearly when it ends.
+- **A yearly offer before a renewal.** A week before a monthly renewal, owners get one email
+  and Billing shows the offer, with **Not now**, at most once a year.
+- Usage allowances stay monthly on a yearly price, gifts are still priced from the monthly
+  price, and affiliates earn on yearly payments as on monthly ones.
+- Set up: create a yearly price in Stripe and set `STRIPE_PRICE_PRO_YEARLY` or
+  `STRIPE_PRICE_TEAM_YEARLY`. Without Stripe keys, Billing stays switched off.
+- Try it: open the pricing page and choose **Yearly**.
 ### Automations that branch, two billing triggers, and segments of people (PRD 123, part B) · New
 - **If, otherwise**: a step that takes people one of two ways, on a plan, a tag, a purchase, a
   segment, an overdue payment or whether they opened an earlier email, then on to the step

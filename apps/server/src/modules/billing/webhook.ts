@@ -1,4 +1,10 @@
-import { entitlementsFor, isPerSeat, resolvePlan } from "@repo/contracts";
+import {
+  entitlementsFor,
+  isEntitled,
+  isPerSeat,
+  type PaidPlanId,
+  resolvePlan,
+} from "@repo/contracts";
 import { and, type Database, eq, isNull, lt, lte, or, schema } from "@repo/db";
 import type Stripe from "stripe";
 import type { Logger } from "../../lib/logger.js";
@@ -7,7 +13,12 @@ import type {
   AnalyticsProperties,
 } from "../analytics/analytics.js";
 import { paywallConversion } from "../paywalls/attribution.js";
-import { type PlanPrices, planForPrice, planItem } from "./config.js";
+import {
+  type PlanPrices,
+  planForPrice,
+  planItem,
+  type UsagePrices,
+} from "./config.js";
 import { applyGiftRefund, applyGiftSession } from "./gifts.js";
 import type {
   BillingHookContext,
@@ -43,6 +54,11 @@ type Context = {
   // Told, after the commit, of a gift that became paid (PRD 121), so its
   // email can go when its day has come.
   giftPaid?: (giftId: string) => void;
+  // Each plan's metered prices (PRD 70), and what asks Stripe, after the
+  // commit, to add them to a yearly subscription that hasn't got them
+  // (PRD 125): Checkout can't put a monthly price on a yearly one.
+  usagePrices?: UsagePrices;
+  addUsagePrices?: (subscriptionId: string, priceIds: string[]) => void;
   captures: Capture[];
   afterCommit: Array<() => void>;
   hookContext: BillingHookContext;
@@ -72,6 +88,8 @@ export async function applyStripeEvent(
     | "promotionCodes"
     | "storePaymentIntentId"
     | "giftPaid"
+    | "usagePrices"
+    | "addUsagePrices"
   >,
 ): Promise<{
   applied: boolean;
@@ -354,6 +372,11 @@ async function syncSubscription(
     // per-seat price (PRD 63).
     stripeItemId: item?.id ?? null,
     quantity: item?.quantity ?? null,
+    // How often and for how much the plan price bills (PRD 125).
+    priceInterval: item?.price?.recurring?.interval ?? null,
+    priceIntervalCount: item?.price?.recurring?.interval_count ?? null,
+    priceAmount: item?.price?.unit_amount ?? null,
+    priceCurrency: item?.price?.currency ?? null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
     cancelAt: date(subscription.cancel_at),
     canceledAt: date(subscription.canceled_at),
@@ -381,6 +404,7 @@ async function syncSubscription(
     })
     .returning({ id: schema.subscriptions.id });
   if (!row) return null; // A newer event already applied.
+  addYearlyUsagePrices(context, subscription, item?.price, plan);
   // A smaller plan (a downgrade or a cancellation) cancels the open
   // invitations it has no seat for, newest first.
   const after = planState(
@@ -404,6 +428,29 @@ async function syncSubscription(
         context.hookContext,
       );
   return { organizationId, plan };
+}
+
+// A yearly subscription on a plan with metered prices (PRD 125) gets them
+// from Stripe after the commit: Checkout can't mix a monthly price into a
+// yearly subscription, so it starts without them. Asked again on its next
+// event until they're there.
+function addYearlyUsagePrices(
+  context: Context,
+  subscription: Stripe.Subscription,
+  price: Stripe.Price | null | undefined,
+  plan: PaidPlanId | null,
+) {
+  const wanted = plan ? (context.usagePrices?.[plan] ?? []) : [];
+  const add = context.addUsagePrices;
+  if (!add || wanted.length === 0) return;
+  if (price?.recurring?.interval !== "year") return;
+  if (!isEntitled(subscription.status)) return;
+  const has = new Set(
+    (subscription.items?.data ?? []).map((entry) => entry.price?.id),
+  );
+  const missing = wanted.filter((id) => !has.has(id));
+  if (missing.length > 0)
+    context.afterCommit.push(() => add(subscription.id, missing));
 }
 
 function invoiceSubscriptionId(invoice: Stripe.Invoice) {

@@ -953,6 +953,13 @@
       "when": 1796471840701,
       "tag": "0135_automations-branch",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796474669516,
+      "tag": "0136_monthly_or_yearly",
+      "breakpoints": true
     }
   ]
 }

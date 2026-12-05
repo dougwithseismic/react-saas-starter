@@ -104,7 +104,10 @@ async function joinNorthwind(db: Database, adminId: string, now: Date) {
  * these name sample ones and say which plan each is.
  */
 async function subscriptions(db: Database, now: Date) {
-  const prices = { pro: ["sample_price_pro"], team: ["sample_price_team"] };
+  const prices = {
+    pro: { month: ["sample_price_pro"], year: [] },
+    team: { month: ["sample_price_team"], year: [] },
+  };
   const ago = (days: number) => new Date(now.getTime() - days * day);
   const customers: Array<{
     key: string;
@@ -250,7 +253,7 @@ async function subscriptions(db: Database, now: Date) {
               {
                 id: `sample_si_${customer.key}`,
                 quantity: customer.quantity ?? 1,
-                price: { id: prices[customer.plan][0] },
+                price: { id: prices[customer.plan].month[0] },
                 current_period_start: seconds(periodStart),
                 current_period_end: seconds(ended ?? periodEnd),
               },

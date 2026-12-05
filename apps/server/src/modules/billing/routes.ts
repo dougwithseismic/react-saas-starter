@@ -6,6 +6,7 @@ import {
   checkoutInputSchema,
   errorResponseSchema,
   invoiceListSchema,
+  yearlySwitchSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -119,14 +120,79 @@ export function billingRoutes(auth: Auth, billing: Billing) {
       }),
       async (c) => {
         const user = c.get("session").user;
-        const { plan, language } = c.req.valid("json");
+        const { plan, interval, language } = c.req.valid("json");
         const url = await billing.startCheckout(
           c.req.valid("param").organizationId,
           { id: user.id, email: user.email },
           plan,
-          language,
+          { interval, language },
         );
         return c.json({ url }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{organizationId}/billing/yearly",
+        tags: ["Billing"],
+        security,
+        summary: "Switch to yearly",
+        description:
+          "Asks Stripe to move the open monthly subscription to its plan's yearly price (PRD 125). Stripe's webhook writes the change; the billing summary shows it then.",
+        request: { params },
+        responses: {
+          202: {
+            description: "Asked of Stripe",
+            content: json(yearlySwitchSchema),
+          },
+          ...errors,
+          402: {
+            description: "The card was declined; nothing changed",
+            content: json(errorResponseSchema),
+          },
+          409: {
+            description:
+              "No monthly subscription that can switch: none, already yearly, set to end, a payment failing, or the plan isn't sold yearly",
+            content: json(errorResponseSchema),
+          },
+        },
+      }),
+      async (c) =>
+        c.json(
+          await billing.switchToYearly(
+            c.req.valid("param").organizationId,
+            c.get("session").user.id,
+          ),
+          202,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{organizationId}/billing/yearly-offers/{offerId}/dismiss",
+        tags: ["Billing"],
+        security,
+        summary: "Dismiss the yearly offer",
+        request: {
+          params: params.extend({ offerId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          204: { description: "Billing stops showing it" },
+          ...errors,
+          404: {
+            description: "No such offer for this organisation",
+            content: json(errorResponseSchema),
+          },
+        },
+      }),
+      async (c) => {
+        const { organizationId, offerId } = c.req.valid("param");
+        await billing.dismissYearlyOffer(
+          organizationId,
+          offerId,
+          c.get("session").user.id,
+        );
+        return c.body(null, 204);
       },
     )
     .openapi(

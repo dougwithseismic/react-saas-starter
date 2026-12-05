@@ -15,6 +15,7 @@ import {
   type PlanId,
   planCurrency,
   plans,
+  planTermEnd,
   type UsageLevel,
   usageAlertTitle,
   usageCrossed,
@@ -41,7 +42,11 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { SendEmail } from "../auth/email.js";
 import { describeError } from "../hooks/run.js";
-import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
+import {
+  organizationOwners,
+  organizationSubscriptions,
+  type SubscriptionRow,
+} from "./queries.js";
 import type { BillingGateway } from "./stripe.js";
 
 export type Usage = ReturnType<typeof createUsage>;
@@ -78,8 +83,10 @@ const calendarMonth = (now: Date): Period => monthBounds(monthOf(now));
 /**
  * The billing period usage counts in: the live subscription's current
  * period as the webhook last wrote it, carried forward a period at a time
- * when the renewal's webhook hasn't arrived yet. With no live subscription
- * (free, ended, or a prepaid term alone), the calendar month in UTC.
+ * when the renewal's webhook hasn't arrived yet. A yearly price's term
+ * (PRD 125) counts a month at a time, from its start: allowances are
+ * monthly whichever price is paid. With no live subscription (free,
+ * ended, or a prepaid term alone), the calendar month in UTC.
  */
 export function usagePeriod(current: SubscriptionRow | null, now: Date) {
   const start = current?.currentPeriodStart;
@@ -88,12 +95,31 @@ export function usagePeriod(current: SubscriptionRow | null, now: Date) {
     return calendarMonth(now);
   const length = end.getTime() - start.getTime();
   if (length <= 0) return calendarMonth(now);
-  if (now < end) return { start, end };
-  const behind = Math.floor((now.getTime() - end.getTime()) / length) + 1;
-  return {
+  const behind =
+    now < end ? 0 : Math.floor((now.getTime() - end.getTime()) / length) + 1;
+  const term = {
     start: new Date(start.getTime() + behind * length),
     end: new Date(end.getTime() + behind * length),
   };
+  // Longer than a month: a year, or several months.
+  const longer =
+    current.priceInterval === "year" ||
+    (current.priceInterval === "month" &&
+      (current.priceIntervalCount ?? 1) > 1);
+  return longer ? monthOfTerm(term, now) : term;
+}
+
+// The month of a longer term that `now` is in, counted from the term's
+// start: the same day each month, or the month's last day when it's
+// shorter. The last runs to the term's end.
+function monthOfTerm(term: Period, now: Date): Period {
+  let start = term.start;
+  for (let months = 1; ; months += 1) {
+    const end = planTermEnd(term.start, months);
+    if (end >= term.end) return { start, end: term.end };
+    if (now < end) return { start, end };
+    start = end;
+  }
 }
 
 /**
@@ -404,19 +430,6 @@ export function createUsage(
     return reported;
   }
 
-  async function owners(organizationId: string) {
-    return db
-      .select({ email: schema.user.email, name: schema.user.name })
-      .from(schema.member)
-      .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
-      .where(
-        and(
-          eq(schema.member.organizationId, organizationId),
-          sql`'owner' = any(string_to_array(${schema.member.role}, ','))`,
-        ),
-      );
-  }
-
   function warningEmail(
     organizationName: string,
     plan: PlanId,
@@ -480,7 +493,10 @@ export function createUsage(
           meter,
           alert.level,
         );
-        for (const owner of await owners(alert.organizationId)) {
+        for (const owner of await organizationOwners(
+          db,
+          alert.organizationId,
+        )) {
           await send({
             kind: "notice",
             email: owner.email,

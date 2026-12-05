@@ -39,3 +39,41 @@ forward and cut churn.
 - Read handbook 20-billing ("Prices"), `packages/contracts/src/billing.ts`,
   `apps/server/src/modules/billing` (stripe.ts reads a price's interval already) and PRD 121's
   notes (gifts price from the monthly price).
+
+## Implementation Notes
+
+### Part A (2026-12-05)
+
+Where things live (handbook 20's "Monthly or yearly" has the detail):
+
+- **Contracts**: `billing.ts` (each plan's `yearlyPrice` label, `priceParts` for an interval,
+  `yearlySaving`, `planYearlySaving`, `savingLabel`, `yearlyOfferDays`, `yearlyOfferGapDays`,
+  the summary's `checkoutPrices`, `subscription.interval` and `yearly`); `interval` on the
+  paywall checkout (`paywalls.ts`).
+- **Database**: the plan price's interval, interval count, amount and currency on
+  `subscriptions`, and `billing_yearly_offers` (one row per offered renewal). Migration
+  `0135_monthly_or_yearly`, generated with drizzle-kit (0133 is #240's, and 0134 is #243's).
+- **Server**: `billing/config.ts` (`PlanPrices` as `{ month, year }` per plan, `checkoutPrice`,
+  `planIntervals`, `billedInterval`); `billing/yearly.ts` (`switchable`, what Billing shows, the
+  offer's sweep and email); `switchToYearly` in `service.ts` and `switchPrice`/`planPrice`/
+  `addPrices` in `stripe.ts`; the webhook's price columns and metered prices on yearly
+  subscriptions; usage's month-of-term periods; gifts from the monthly price; Admin → Setup's
+  "Yearly prices" item.
+- **Web**: `site/kit/period.tsx` (`PeriodSwitch`, shared by the pricing page and paywalls),
+  `pricing.tsx`'s yearly bindings, Billing's period choice in the URL (`?interval=year`), the
+  yearly box, the switch dialog and `?switch=yearly`.
+
+Decisions:
+
+- Entitlements stay the plan's: a price only says how often it's paid. A price id is read from
+  the plan's monthly or yearly list, so existing subscribers on either keep their plan.
+- The switch only asks Stripe. Billing says "Switching to yearly" and polls until the webhook
+  writes the yearly price, as the PRD asks. The idempotency key is per minute, and the gateway
+  checks Stripe's live subscription first, so a double click is one switch and a retry after a
+  declined card isn't Stripe replaying its saved decline.
+- A yearly checkout of a plan with no yearly price is a 400, never a monthly checkout in its
+  place. Admin → Setup flags a plan whose `yearlyPrice` label shows without a yearly price.
+- The offer is a row per renewal with a unique index, so it's made once across instances, and
+  a 365-day gap keeps it to once a term. Offers aren't subscription state, so the app writes
+  them.
+- Usage allowances stay monthly on a yearly price; gifts never divide a yearly price down.

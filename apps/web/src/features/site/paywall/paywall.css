@@ -116,6 +116,14 @@
     line-height: 1.4;
     opacity: 0.72;
   }
+  /* Monthly or Yearly over the plans (PRD 125), across the whole row. */
+  .site-paywall-period {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .site-paywall-plan-saving {
+    font-weight: 600;
+  }
   .site-paywall-plan-points {
     display: grid;
     gap: 6px;

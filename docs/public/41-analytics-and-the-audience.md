@@ -19,7 +19,7 @@ The starter stores every analytics event in your own Postgres, from the browser 
 Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers and every registered event with its count, over 7, 30 or 90 days.
 
 - **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, and every link followed.
-- **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing, affiliates, tool use, bookings, email sign-ups, downloads and enquiries.
+- **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing (checkout and switching to yearly), affiliates, tool use, bookings, email sign-ups, downloads and enquiries.
 - **Sessions and bounces** follow GA4's rules. A session is engaged with two or more page views, an engaged signal or any other event; a bounce is a session that isn't engaged.
 
 Every event is named once, in a registry in code. Unregistered names and unexpected properties are dropped. Bots, admins and viewers are never stored from the browser. Paths have ids, queries and fragments removed, and referrers are reduced to a host. Events are kept for 400 days.

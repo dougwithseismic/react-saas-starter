@@ -5,6 +5,9 @@
  */
 import {
   headingId,
+  type PaidPlanId,
+  paidPlanIds,
+  plans,
   type SetupChecklist,
   type SetupItem,
 } from "@repo/contracts";
@@ -15,7 +18,12 @@ import {
   emailConfigured,
   missingEmailSettings,
 } from "../auth/email.js";
-import { missingStoreCheckoutSettings } from "../billing/config.js";
+import {
+  checkoutPrice,
+  missingStoreCheckoutSettings,
+  type PlanPriceEnv,
+  planPrices,
+} from "../billing/config.js";
 import { providerFromEnv } from "../email/transport.js";
 import { realCalls } from "../mcp-analytics/samples.js";
 import { defaultMediaDir, mediaStorageStatus } from "../media/storage.js";
@@ -27,8 +35,6 @@ type SetupEnv = Pick<
   | "ADMIN_PASSKEY_STEP_UP"
   | "STRIPE_SECRET_KEY"
   | "STRIPE_WEBHOOK_SECRET"
-  | "STRIPE_PRICE_PRO"
-  | "STRIPE_PRICE_TEAM"
   | "STRIPE_PUBLISHABLE_KEY"
   | "CONTACT_EMAIL"
   | "GOOGLE_CLIENT_ID"
@@ -45,6 +51,7 @@ type SetupEnv = Pick<
   | "S3_ACCESS_KEY_ID"
   | "S3_SECRET_ACCESS_KEY"
 > &
+  PlanPriceEnv &
   EmailEnv;
 
 /** A value is set when it isn't empty (price ids parse to a list). */
@@ -58,6 +65,8 @@ const guide = (heading: string | null, slug = "getting-started") => ({
   heading: heading === null ? null : headingId(heading),
 });
 const extras = "12. Switch on the extras";
+const planNames = (ids: PaidPlanId[]) =>
+  new Intl.ListFormat("en-GB").format(ids.map((id) => plans[id].name));
 
 export function createSetup(db: Database, env: SetupEnv) {
   return {
@@ -208,6 +217,35 @@ export function createSetup(db: Database, env: SetupEnv) {
               ? null
               : "Switch to live keys when you're ready to take money.",
         handbook: guide(extras),
+      });
+      // Monthly or yearly (PRD 125): a plan with a yearlyPrice label shows
+      // Yearly on the pricing page and paywalls, and checkout refuses it
+      // until the plan has a yearly price in Stripe.
+      const sold = planPrices(env);
+      const labelled = paidPlanIds.filter(
+        (plan) => plans[plan].yearlyPrice !== null,
+      );
+      const unpriced = labelled.filter(
+        (plan) => !checkoutPrice(sold, plan, "year"),
+      );
+      add({
+        id: "stripe-yearly",
+        group: "Payments",
+        title: "Yearly prices",
+        status: !unpriced.length ? "done" : set(key) ? "missing" : "optional",
+        detail: !labelled.length
+          ? "Every plan is sold monthly only"
+          : !unpriced.length
+            ? `${planNames(labelled)} sold monthly or yearly`
+            : `Yearly shows for ${planNames(unpriced)}, and checkout can't sell it`,
+        unlocks:
+          "Monthly or yearly on pricing, paywalls and checkout, and Switch to yearly in Billing.",
+        step: !unpriced.length
+          ? null
+          : stripeStep(
+              `Set ${unpriced.map((plan) => `STRIPE_PRICE_${plan.toUpperCase()}_YEARLY`).join(" and ")}, or set the plan's yearlyPrice to null in packages/contracts/src/billing.ts.`,
+            ),
+        handbook: guide("Sell a plan yearly", "billing"),
       });
       const webhookSet = set(env.STRIPE_WEBHOOK_SECRET);
       add({

@@ -94,6 +94,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of the Stripe webhook endpoint `https://<web domain>/api/billing/webhook`. |
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
+| `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_TEAM_YEARLY` | Optional yearly price ids for Pro and Team, in the same form. Unset sells the plan monthly only. |
 | `STRIPE_USAGE_PRICE_PRO`, `STRIPE_USAGE_PRICE_TEAM` | Optional. Each plan's metered prices for usage-based billing, comma separated, one per meter. Checkout adds them to the plan's subscription. See the billing handbook page's Usage section. |
 | `STRIPE_PUBLISHABLE_KEY` | Optional. Stripe publishable key (`pk_test_...`), for the store's checkout. The store's checkout stays off without it. |
 | `META_DATASET_ID` | Optional. Meta's dataset (pixel) id, digits only, from Events Manager. Turns on the pixel for visitors who accept tracking. Product feeds serve without it. |
@@ -209,7 +210,8 @@ The server starts without email, PostHog or Stripe and logs a warning that names
 
 Billing needs both Stripe keys on `server`. In the Stripe dashboard, in the same mode as the key:
 
-1. Create the Pro and Team prices and set `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM`.
+1. Create the Pro and Team prices and set `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` (and the
+   yearly ones in `STRIPE_PRICE_PRO_YEARLY` and `STRIPE_PRICE_TEAM_YEARLY`, if you sell them).
 2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.closed` (plus `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` for the store), on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
 3. In the Customer Portal settings, allow customers to update payment methods, cancel, and switch between the Pro and Team prices.
 

@@ -82,6 +82,48 @@ test("usage counts in the subscription's period, or the calendar month without o
   assert.deepEqual(usagePeriod(ended, now), usagePeriod(null, now));
 });
 
+test("a yearly price's allowance is a month at a time from the year's start", () => {
+  const yearly = (start: string, end: string, interval = "year", count = 1) =>
+    ({
+      status: "active",
+      currentPeriodStart: new Date(start),
+      currentPeriodEnd: new Date(end),
+      priceInterval: interval,
+      priceIntervalCount: count,
+    }) as SubscriptionRow;
+  const year = yearly("2026-01-31T09:00:00Z", "2027-01-31T09:00:00Z");
+  // The same day each month, or the month's last day when it's shorter.
+  assert.deepEqual(usagePeriod(year, new Date("2026-02-10T00:00:00Z")), {
+    start: new Date("2026-01-31T09:00:00Z"),
+    end: new Date("2026-02-28T09:00:00Z"),
+  });
+  assert.deepEqual(usagePeriod(year, new Date("2026-03-01T00:00:00Z")), {
+    start: new Date("2026-02-28T09:00:00Z"),
+    end: new Date("2026-03-31T09:00:00Z"),
+  });
+  // The last month runs to the year's end.
+  assert.deepEqual(usagePeriod(year, new Date("2027-01-15T00:00:00Z")), {
+    start: new Date("2026-12-31T09:00:00Z"),
+    end: new Date("2027-01-31T09:00:00Z"),
+  });
+  // Every three months is sliced too; a monthly price isn't.
+  const quarter = yearly(
+    "2026-11-01T00:00:00Z",
+    "2027-02-01T00:00:00Z",
+    "month",
+    3,
+  );
+  assert.deepEqual(usagePeriod(quarter, new Date("2026-12-04T12:00:00Z")), {
+    start: new Date("2026-12-01T00:00:00Z"),
+    end: new Date("2027-01-01T00:00:00Z"),
+  });
+  const month = yearly("2026-11-20T00:00:00Z", "2026-12-20T00:00:00Z", "month");
+  assert.deepEqual(usagePeriod(month, new Date("2026-12-04T12:00:00Z")), {
+    start: month.currentPeriodStart,
+    end: month.currentPeriodEnd,
+  });
+});
+
 test("a failed report waits a minute, doubling, at most six hours", () => {
   assert.equal(retryAfter(1), 60_000);
   assert.equal(retryAfter(2), 120_000);
@@ -105,7 +147,13 @@ test("usage reaches Stripe as a meter event, and checkout adds the plan's metere
   const metered = { id: "si_usage", price: { id: "price_usage_pro" } };
   const plan = { id: "si_plan", price: { id: "price_pro" } };
   assert.equal(
-    planItem({ pro: ["price_pro"], team: [] }, [metered, plan]),
+    planItem(
+      {
+        pro: { month: ["price_pro"], year: [] },
+        team: { month: [], year: [] },
+      },
+      [metered, plan],
+    ),
     plan,
   );
 

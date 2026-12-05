@@ -5,13 +5,16 @@ import {
   hasFeature,
   isPaymentFailing,
   isPerSeat,
+  labelAmount,
   plans,
+  planYearlySaving,
   priceParts,
   resolvePlan,
   roomierPlan,
   seatCheckoutMessage,
   seatLimitMessage,
   withinLimit,
+  yearlySaving,
 } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import type Stripe from "stripe";
@@ -19,9 +22,12 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import {
+  billedInterval,
+  checkoutPrice,
   missingBillingSettings,
   missingStoreCheckoutSettings,
   planForPrice,
+  planIntervals,
   planItem,
   planPrices,
   priceRole,
@@ -68,6 +74,16 @@ test("plans are flat or per seat, and a full plan points at a roomier one", () =
     amount: "£8",
     unit: "/seat/month",
   });
+  // Yearly (PRD 125): the yearly label's, or monthly's for a plan without.
+  assert.deepEqual(priceParts(plans.pro, "year"), {
+    amount: "£150",
+    unit: "/year",
+  });
+  assert.deepEqual(priceParts(plans.team, "year"), {
+    amount: "£80",
+    unit: "/seat/year",
+  });
+  assert.deepEqual(priceParts(plans.free, "year"), priceParts(plans.free));
   assert.equal(roomierPlan("free"), "pro");
   assert.equal(roomierPlan("pro"), "team");
   assert.equal(roomierPlan("team"), null);
@@ -82,11 +98,21 @@ test("plans are flat or per seat, and a full plan points at a roomier one", () =
   );
 });
 
-test("only a per-seat plan's first price follows members, on its own item", async () => {
-  const prices = { pro: ["price_pro"], team: ["price_seat", "price_flat_old"] };
+test("only a per-seat plan's first prices follow members, on their own item", async () => {
+  const prices = {
+    pro: { month: ["price_pro"], year: ["price_pro_year"] },
+    team: {
+      month: ["price_seat", "price_flat_old"],
+      year: ["price_seat_year", "price_seat_year_old"],
+    },
+  };
   assert.equal(priceRole(prices, "price_seat"), "seat");
+  // The first yearly price of a per-seat plan is per seat too (PRD 125).
+  assert.equal(priceRole(prices, "price_seat_year"), "seat");
+  assert.equal(priceRole(prices, "price_seat_year_old"), null);
   assert.equal(priceRole(prices, "price_flat_old"), null);
   assert.equal(priceRole(prices, "price_pro"), "flat");
+  assert.equal(priceRole(prices, "price_pro_year"), "flat");
   assert.equal(priceRole(prices, "price_other"), null);
   assert.equal(priceRole(prices, null), null);
   const addOn = { id: "si_addon", price: { id: "price_addon" } };
@@ -151,7 +177,10 @@ test("a seat sweep that can't get a connection lets the next one try", async () 
   const seats = createSeats(db, {
     enabled: true,
     gateway: { async updateSeats() {} } as unknown as BillingGateway,
-    prices: { pro: ["price_pro"], team: ["price_seat"] },
+    prices: {
+      pro: { month: ["price_pro"], year: [] },
+      team: { month: ["price_seat"], year: [] },
+    },
   });
   await assert.rejects(seats.reconcile(), /timeout/);
   await assert.rejects(seats.reconcile(), /timeout/);
@@ -184,13 +213,17 @@ test("billing settings are named when missing and prices map to plans", () => {
     "STRIPE_SECRET_KEY",
     "STRIPE_WEBHOOK_SECRET",
   ]);
-  assert.deepEqual(planPrices(off), { pro: [], team: [] });
+  assert.deepEqual(planPrices(off), {
+    pro: { month: [], year: [] },
+    team: { month: [], year: [] },
+  });
   const on = readEnvironment({
     ...base,
     STRIPE_SECRET_KEY: "sk_test_starter",
     STRIPE_WEBHOOK_SECRET: "whsec_starter",
     STRIPE_PRICE_PRO: "price_pro",
     STRIPE_PRICE_TEAM: "price_team_new, price_team_old",
+    STRIPE_PRICE_TEAM_YEARLY: "price_team_year",
   });
   assert.deepEqual(missingBillingSettings(on), []);
   // The store's checkout needs the browser's key too.
@@ -211,8 +244,59 @@ test("billing settings are named when missing and prices map to plans", () => {
     ["STRIPE_WEBHOOK_SECRET"],
   );
   const prices = planPrices(on);
-  assert.deepEqual(prices.team, ["price_team_new", "price_team_old"]);
+  assert.deepEqual(prices.team, {
+    month: ["price_team_new", "price_team_old"],
+    year: ["price_team_year"],
+  });
   assert.equal(planForPrice(prices, "price_team_old"), "team");
+  assert.equal(planForPrice(prices, "price_team_year"), "team");
+  // What checkout offers (PRD 125): the first of each list, either missing.
+  assert.equal(checkoutPrice(prices, "team", "year"), "price_team_year");
+  assert.equal(checkoutPrice(prices, "pro", "year"), null);
+  assert.deepEqual(planIntervals(prices, "team"), ["month", "year"]);
+  assert.deepEqual(planIntervals(prices, "pro"), ["month"]);
+  assert.deepEqual(planIntervals(planPrices(off), "pro"), []);
+  // How a stored subscription bills: as the webhook wrote it, else by the
+  // list its price is in.
+  const row = {
+    plan: "team",
+    stripePriceId: "price_team_old",
+    priceInterval: null,
+    priceIntervalCount: null,
+  };
+  assert.equal(billedInterval(prices, row), "month");
+  assert.equal(
+    billedInterval(prices, { ...row, stripePriceId: "price_team_year" }),
+    "year",
+  );
+  assert.equal(
+    billedInterval(prices, {
+      ...row,
+      priceInterval: "year",
+      priceIntervalCount: 1,
+    }),
+    "year",
+  );
+  assert.equal(
+    billedInterval(prices, {
+      ...row,
+      priceInterval: "month",
+      priceIntervalCount: 3,
+    }),
+    null,
+  );
+  assert.equal(
+    billedInterval(prices, {
+      ...row,
+      priceInterval: "week",
+      priceIntervalCount: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    billedInterval(prices, { ...row, stripePriceId: "price_x" }),
+    null,
+  );
   assert.equal(planForPrice(prices, "price_pro"), "pro");
   assert.equal(planForPrice(prices, "price_other"), null);
   assert.equal(planForPrice(prices, null), null);
@@ -266,4 +350,26 @@ test("the webhook refuses unsigned, wrongly signed and unconfigured deliveries",
   } finally {
     await pool.end();
   }
+});
+
+test("a yearly price's saving is worked out from the two prices, never overstated", () => {
+  // £150 a year against twelve £15 months is 16.67% less: 16%.
+  assert.equal(yearlySaving(1500, 15000), 16);
+  assert.equal(planYearlySaving(plans.pro), 16);
+  assert.equal(planYearlySaving(plans.team), 16);
+  assert.equal(planYearlySaving(plans.free), null);
+  // Costing the same or more, or a price of nothing, saves nothing.
+  assert.equal(yearlySaving(1000, 12000), null);
+  assert.equal(yearlySaving(1000, 13000), null);
+  assert.equal(yearlySaving(0, 1000), null);
+  // Two months free.
+  assert.equal(yearlySaving(1000, 10000), 16);
+  assert.equal(yearlySaving(1000, 6000), 50);
+  assert.equal(labelAmount("£1,250.50 a year"), 125050);
+  assert.equal(labelAmount("€1.250,50 a year"), 125050);
+  assert.equal(labelAmount("€15,50 a month"), 1550);
+  assert.equal(labelAmount("£1,500 a year"), 150000);
+  assert.equal(labelAmount("$9.5/mo"), 950);
+  assert.equal(labelAmount("£8 a seat a month"), 800);
+  assert.equal(labelAmount("Free"), null);
 });

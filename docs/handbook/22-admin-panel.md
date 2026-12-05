@@ -718,6 +718,7 @@ environment and the database:
 | Database | the migrations table can't be read | `drizzle.__drizzle_migrations` |
 | Your passkey | the admin looking has none and the step-up is on | `passkey`, `ADMIN_PASSKEY_STEP_UP` |
 | Stripe | no secret key, or fewer than two prices (test or live comes from the key's prefix) | `STRIPE_*` |
+| Yearly prices | Stripe's key is set and a plan with a `yearlyPrice` label has no yearly price, so checkout would refuse the Yearly the pricing page shows (PRD 125); optional without the key | `STRIPE_PRICE_<PLAN>_YEARLY`, `plans` |
 | Stripe webhook | no signing secret, or no event has arrived yet | `STRIPE_WEBHOOK_SECRET`, `billing_events` |
 | Account emails | no provider or no `EMAIL_FROM` ("Not set: RESEND_API_KEY, EMAIL_FROM", whatever is missing); once done, "From <EMAIL_FROM> through Resend" (or "Amazon SES"), with " · bounces aren't reported back" and a step while the webhook isn't set | `EMAIL_FROM`, `RESEND_*` or `AWS_SES_*` (`missingEmailSettings`) |
 | Marketing site | the home page isn't installed or published | `pages` (`slug = 'home'`) |
@@ -728,7 +729,7 @@ tag (`site_settings`), country targeting (done once a country header is named in
 and says Railway sends none, PRD 61), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
 personal access token in `apikey`, or an agent has called a tool over MCP in `agent_tool_calls`).
 Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or the email provider. Viewers can read it like the rest of
-the panel, except that the Stripe, Stripe webhook and Store checkout steps read "An admin sets
+the panel, except that the Stripe, Yearly prices, Stripe webhook and Store checkout steps read "An admin sets
 Stripe's keys on the server." instead of naming the settings, so the read-only demo account
 never sees a Stripe setting's name. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and
 heading (`headingId` turns a heading into its anchor), and cover it in

@@ -716,7 +716,10 @@ test("without Stripe keys seat changes are recorded and nothing calls Stripe", {
         invoicePromotionCodes: record("invoicePromotionCodes"),
         updateSeats: record("updateSeats"),
       },
-      prices: { pro: ["price_pro_test"], team: ["price_team_test"] },
+      prices: {
+        pro: { month: ["price_pro_test"], year: [] },
+        team: { month: ["price_team_test"], year: [] },
+      },
     });
     assert.deepEqual(await seatsOff.memberChanged(org.id, "member_added"), {
       seats: 2,

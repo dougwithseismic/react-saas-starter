@@ -305,6 +305,37 @@
     color: var(--primary);
     font-weight: var(--fr-font-weight-bold);
   }
+  /* Monthly or Yearly above the plans (PRD 125). */
+  .billing-period {
+    width: auto;
+    justify-self: start;
+    margin-bottom: 12px;
+  }
+  .billing-period [data-slot="segmented-item"] {
+    padding: 0 14px;
+  }
+  .plan-saving {
+    margin-left: 8px;
+    color: var(--primary);
+    font-size: 12px;
+  }
+  /* Switch to yearly in Current plan (PRD 125); tinted while the offer
+     made before this renewal stands. */
+  .billing-yearly {
+    display: grid;
+    gap: 10px;
+    padding: 12px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--fr-radius-card);
+  }
+  .billing-yearly[data-offer] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 6%, transparent);
+  }
+  .billing-yearly-heading {
+    color: var(--foreground);
+    font-weight: var(--fr-font-weight-bold);
+  }
   .billing-banner {
     display: flex;
     flex-wrap: wrap;

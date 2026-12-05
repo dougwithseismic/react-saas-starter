@@ -98,8 +98,32 @@ export interface BillingGateway {
     idempotencyKey: string;
   }): Promise<void>;
   // A plan price's amount, currency and interval (PRD 121), to price a
-  // gift from. Optional so a fake without it sells no gifts.
+  // gift from, and to show what yearly costs (PRD 125). Optional so a fake
+  // without it sells no gifts and offers no switch to yearly.
   planPrice?(priceId: string): Promise<PlanPrice>;
+  // Moves a subscription's plan item to another price (PRD 125: monthly to
+  // yearly). A paying subscription starts its new term now, charged at
+  // once with Stripe's credit for the unused part of the old one; a
+  // trialing one keeps its trial and first pays the new price when it
+  // ends. Other items, such as a metered price, stay. Throws
+  // PaymentDeclined when the card is refused, and nothing changes. Stripe
+  // confirms it through the webhook. Optional so a fake without it can't.
+  switchPrice?(input: {
+    subscriptionId: string;
+    fromPriceId: string;
+    priceId: string;
+    trialing: boolean;
+    idempotencyKey: string;
+  }): Promise<void>;
+  // Adds prices to a subscription with no quantity (PRD 125): a yearly
+  // subscription's monthly metered prices, which Checkout can't put on it.
+  // Stripe confirms it through the webhook. Optional so a fake without it
+  // adds none.
+  addPrices?(input: {
+    subscriptionId: string;
+    priceIds: readonly string[];
+    idempotencyKey: string;
+  }): Promise<void>;
   // A Checkout Session in payment mode for a gift (PRD 121): one payment,
   // the gift named in its metadata and its payment's. Returns its id and
   // URL. Optional so a fake without it sells no gifts.
@@ -115,6 +139,14 @@ export interface BillingGateway {
   }): Promise<{ id: string; url: string }>;
 }
 
+/** The card was refused for a change charged at once (PRD 125). */
+export class PaymentDeclined extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaymentDeclined";
+  }
+}
+
 const priceIntervals = ["day", "week", "month", "year"] as const;
 /** A recurring price as a gift is priced from it (PRD 121). */
 export type PlanPrice = {
@@ -123,6 +155,10 @@ export type PlanPrice = {
   interval: (typeof priceIntervals)[number];
   count: number;
 };
+
+/** True for a price billed once every month, or once every year. */
+export const billsEvery = (price: PlanPrice, interval: "month" | "year") =>
+  price.interval === interval && price.count === 1;
 
 /** A customer's subscriptions as a move reads them (PRD 100, part C3). */
 export type StripeCustomerSubscriptions = {
@@ -399,6 +435,52 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         {
           items: [{ id: item, quantity }],
           proration_behavior: "create_prorations",
+        },
+        { idempotencyKey },
+      );
+    },
+    async switchPrice({
+      subscriptionId,
+      fromPriceId,
+      priceId,
+      trialing,
+      idempotencyKey,
+    }) {
+      // As Stripe has it now: already on the yearly price means asked
+      // before, and only its webhook is still to come.
+      const { items: current } =
+        await stripe.subscriptions.retrieve(subscriptionId);
+      if (current.data.some((entry) => entry.price.id === priceId)) return;
+      const item = current.data.find((entry) => entry.price.id === fromPriceId);
+      if (!item) throw new Error("Subscription has no item on the plan price");
+      const items = [{ id: item.id, price: priceId }];
+      // A trial moves to the yearly price at no charge, its trial kept; a
+      // paid month starts the year now, its unused part credited on the
+      // first yearly invoice, which is charged at once or not at all.
+      const params: Stripe.SubscriptionUpdateParams = trialing
+        ? { items, proration_behavior: "none" }
+        : {
+            items,
+            billing_cycle_anchor: { type: "now" },
+            proration_behavior: "always_invoice",
+            payment_behavior: "error_if_incomplete",
+          };
+      try {
+        await stripe.subscriptions.update(subscriptionId, params, {
+          idempotencyKey,
+        });
+      } catch (error) {
+        if (error instanceof Stripe.errors.StripeCardError)
+          throw new PaymentDeclined(error.message);
+        throw error;
+      }
+    },
+    async addPrices({ subscriptionId, priceIds, idempotencyKey }) {
+      await stripe.subscriptions.update(
+        subscriptionId,
+        {
+          items: priceIds.map((price) => ({ price })),
+          proration_behavior: "none",
         },
         { idempotencyKey },
       );

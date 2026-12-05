@@ -2,16 +2,19 @@
  * What a paywall does (PRD 94): its events, the checkout a plan's button
  * starts, and the sign-up and sign-in round trips that come back to the
  * page. A visitor who isn't signed in signs up first and comes back to
- * `?paywall-plan=<plan>`, which picks the checkout up where it left off.
+ * `?paywall-plan=<plan>`, which picks the checkout up where it left off
+ * (with `&paywall-interval=year` for the yearly price, PRD 125).
  */
 import {
   type AccessRule,
+  type BillingInterval,
   lockCheckSchema,
   overlaySourceOf,
   type PaidPlanId,
   type PaywallClickTarget,
   type PaywallSale,
   pageAccessCheckSchema,
+  paywallIntervalParam,
   paywallPayerSchema,
   paywallResumeParam,
   paywallReturnParam,
@@ -54,18 +57,30 @@ export function pageAddress(href = window.location.href) {
   const url = new URL(href, window.location.origin);
   url.searchParams.delete(paywallReturnParam);
   url.searchParams.delete(paywallResumeParam);
+  url.searchParams.delete(paywallIntervalParam);
   return `${url.pathname}${url.search}`;
 }
 
-const withParam = (path: string, key: string, value: string) => {
+/** The page, to pick the plan's checkout up at, yearly when it says so. */
+const resumeAt = (
+  path: string,
+  plan: PaidPlanId,
+  interval?: BillingInterval,
+) => {
   const url = new URL(path, "http://site.invalid");
-  url.searchParams.set(key, value);
+  url.searchParams.set(paywallResumeParam, plan);
+  if (interval === "year") url.searchParams.set(paywallIntervalParam, interval);
+  else url.searchParams.delete(paywallIntervalParam);
   return `${url.pathname}${url.search}`;
 };
 
 /** Sign up, then back to the page; with a plan, its checkout picks up there. */
-export function signUpHref(path: string, plan?: PaidPlanId) {
-  const back = plan ? withParam(path, paywallResumeParam, plan) : path;
+export function signUpHref(
+  path: string,
+  plan?: PaidPlanId,
+  interval?: BillingInterval,
+) {
+  const back = plan ? resumeAt(path, plan, interval) : path;
   return `/sign-up?redirect=${encodeURIComponent(back)}`;
 }
 export const signInHref = (path: string) =>
@@ -74,8 +89,12 @@ export const signInHref = (path: string) =>
  * Someone signed in with no workspace to bill: they name one in
  * onboarding, which comes straight back to the plan's checkout.
  */
-export const workspaceHref = (path: string, plan: PaidPlanId) =>
-  `/onboarding?step=workspace&redirect=${encodeURIComponent(withParam(path, paywallResumeParam, plan))}`;
+export const workspaceHref = (
+  path: string,
+  plan: PaidPlanId,
+  interval?: BillingInterval,
+) =>
+  `/onboarding?step=workspace&redirect=${encodeURIComponent(resumeAt(path, plan, interval))}`;
 
 /** Which workspace a paywall's checkout would bill, for a signed-in visitor. */
 export const paywallPayerOptions = queryOptions({
@@ -185,12 +204,15 @@ export async function startPaywallCheckout(
   lock: { paywall: string | null },
   plan: PaidPlanId,
   language: string | null,
+  // Monthly unless it says yearly (PRD 125).
+  interval?: BillingInterval,
 ) {
   const { url } = await post(
     "/api/site/paywall-checkout",
     z.object({ url: z.string() }),
     {
       plan,
+      ...(interval ? { interval } : {}),
       paywall: lock.paywall || null,
       path: pageAddress(),
       ...reach(),

@@ -1,5 +1,12 @@
+import { billingIntervalSchema } from "@repo/contracts";
 import { z } from "zod";
-// Stripe sends people back here from Checkout with the outcome.
 export const billingSearch = z.object({
+  // Stripe sends people back here from Checkout with the outcome.
   checkout: z.enum(["success", "cancelled"]).optional().catch(undefined),
+  // The plans' prices shown (PRD 125), when not as the subscription is
+  // paid (monthly without one).
+  interval: billingIntervalSchema.optional().catch(undefined),
+  // Set by Switch to yearly while Stripe's webhook confirms it.
+  switch: z.enum(["yearly"]).optional().catch(undefined),
 });
+export type BillingSearch = z.infer<typeof billingSearch>;

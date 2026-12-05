@@ -606,6 +606,15 @@ export const analyticsEvents = {
     goal: true,
     properties: ["organizationId", "plan"],
   },
+  "billing.yearly_switch_requested": {
+    label: "Asked to switch to yearly",
+    description:
+      "An owner chose Switch to yearly, and Stripe was asked to change the subscription.",
+    source: "server",
+    category: "billing",
+    goal: true,
+    properties: ["organizationId", "plan"],
+  },
   "billing.subscribed": {
     label: "Subscribed",
     description: "Checkout completed and the subscription started.",

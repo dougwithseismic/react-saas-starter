@@ -12,9 +12,11 @@
 //   seat and project lines and trial line then come from billing.ts. Cards
 //   saved before plan ids existed are matched by name ("Team"), so stored
 //   pages follow billing without a data migration; "plan": "none" opts a
-//   card out.
+//   card out. Its price and unit are the monthly price's, or the yearly
+//   one's while the card shows yearly prices (PRD 125).
 
 import {
+  type BillingInterval,
   type Plan,
   type PlanId,
   planIds,
@@ -113,6 +115,18 @@ export function pricingCardPlan(card: PricingCardInput): PlanId | null {
   );
 }
 
+/**
+ * The plans a PricingPlans block's cards show that are sold yearly too: its
+ * Monthly and Yearly switch shows when there's one (PRD 125).
+ */
+export function pricingYearlyPlans(props: { plans?: unknown }): PlanId[] {
+  if (!Array.isArray(props.plans)) return [];
+  return props.plans.flatMap((card) => {
+    const id = pricingCardPlan((card ?? {}) as PricingCardInput);
+    return id && plans[id].yearlyPrice !== null ? [id] : [];
+  });
+}
+
 // The lines the site template writes for a plan's limits and trial, in any
 // version so far, so cards saved before plan ids follow billing too. A line
 // worded differently is the admin's own and stays as written.
@@ -133,11 +147,13 @@ function lineKind(text: unknown) {
 /**
  * What billing.ts fills on a PricingPlans block: prop paths ("plans.2.price")
  * and their live text. An empty string is a line that no longer applies (a
- * trial line on a plan without one); it isn't shown.
+ * trial line on a plan without one); it isn't shown. Prices are monthly, or
+ * yearly for `interval` "year" on plans sold yearly.
  */
-export function pricingBindings(props: {
-  plans?: unknown;
-}): Record<string, string> {
+export function pricingBindings(
+  props: { plans?: unknown },
+  interval: BillingInterval = "month",
+): Record<string, string> {
   const bound: Record<string, string> = {};
   if (!Array.isArray(props.plans)) return bound;
   props.plans.forEach((raw, i) => {
@@ -145,7 +161,7 @@ export function pricingBindings(props: {
     const id = pricingCardPlan(card);
     if (!id) return;
     const plan = plans[id];
-    const parts = priceParts(plan);
+    const parts = priceParts(plan, interval);
     const lines = planLines(plan);
     bound[`plans.${i}.price`] = parts.amount;
     bound[`plans.${i}.unit`] = parts.unit;

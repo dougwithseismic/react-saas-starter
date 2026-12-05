@@ -10,6 +10,7 @@ import {
   plans,
   pricingBindings,
   pricingCardPlan,
+  pricingYearlyPlans,
   resolvePlanTokens,
   siteTemplate,
   templateContent,
@@ -161,4 +162,25 @@ test("every plan's price is written in the plans' currency", () => {
       plans[id].price.startsWith(currencySymbol(planCurrency)),
       `${id}: ${plans[id].price} isn't in ${planCurrency}`,
     );
+});
+
+test("a pricing card shows its plan's yearly price on Yearly, where it has one", () => {
+  const cards = [
+    { plan: "free" },
+    { plan: "pro" },
+    { name: "Team" },
+    { plan: "none" },
+  ];
+  assert.deepEqual(pricingYearlyPlans({ plans: cards }), ["pro", "team"]);
+  assert.deepEqual(pricingYearlyPlans({ plans: [{ plan: "free" }] }), []);
+  const yearly = pricingBindings({ plans: cards }, "year");
+  assert.equal(yearly["plans.0.price"], "£0");
+  assert.equal(yearly["plans.0.unit"], "/month");
+  assert.equal(yearly["plans.1.price"], "£150");
+  assert.equal(yearly["plans.1.unit"], "/year");
+  assert.equal(yearly["plans.2.price"], "£80");
+  assert.equal(yearly["plans.2.unit"], "/seat/year");
+  assert.equal(yearly["plans.3.price"], undefined);
+  // Monthly unless asked.
+  assert.equal(pricingBindings({ plans: cards })["plans.1.unit"], "/month");
 });

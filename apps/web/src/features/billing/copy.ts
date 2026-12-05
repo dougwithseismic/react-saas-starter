@@ -7,6 +7,7 @@ import {
   meterCount,
   type PlanId,
   type PlanPricing,
+  periodCost,
   plans,
   usageAlertTitle,
   usageLimitMessage,
@@ -75,7 +76,8 @@ export function subscriptionStatus({ subscription }: BillingSummary) {
     case "active": {
       if (cancelAt) return `Cancelled. The plan stays until ${cancelAt}.`;
       const renews = date(subscription.currentPeriodEnd);
-      return renews ? `Renews on ${renews}.` : "Active.";
+      const yearly = subscription.interval === "year" ? "Paid yearly. " : "";
+      return renews ? `${yearly}Renews on ${renews}.` : `${yearly}Active.`;
     }
     case "past_due":
       return "The last payment failed. It is being retried, and the plan stays until the retries run out.";
@@ -95,6 +97,36 @@ export function subscriptionStatus({ subscription }: BillingSummary) {
     default:
       return `Status: ${subscription.status}.`;
   }
+}
+// Switch to yearly's words (PRD 125), from Stripe's two prices: the
+// heading (with the offer's renewal date while one stands), what a year
+// costs against twelve months, and what the switch does.
+export function yearlyCopy(summary: BillingSummary) {
+  const { yearly, subscription, organization } = summary;
+  if (!yearly) return null;
+  const { monthlyAmount, yearlyAmount, currency, quantity, saving, offer } =
+    yearly;
+  const plan = plans[summary.plan].name;
+  const pay = saving ? `Pay yearly and save ${saving}%` : "Pay yearly";
+  const year = periodCost(
+    formatMoney(yearlyAmount * quantity, currency),
+    quantity,
+    "year",
+  );
+  const twelve = formatMoney(monthlyAmount * 12 * quantity, currency);
+  const trialEnd =
+    subscription?.status === "trialing" && subscription.trialEnd
+      ? formatDate(subscription.trialEnd)
+      : null;
+  return {
+    heading: offer
+      ? `${plan} renews on ${formatDate(offer.renewsAt)}. ${pay}.`
+      : `${pay}.`,
+    detail: `${year}, against ${twelve} for twelve months paid monthly.`,
+    confirm: trialEnd
+      ? `${organization.name}'s ${plan} moves to ${year}. The free trial carries on, and the first yearly payment is taken when it ends on ${trialEnd}.`
+      : `${organization.name}'s ${plan} moves to ${year}, starting today. Stripe takes the unused part of this month off the first payment and charges the rest to the card on file now.`,
+  };
 }
 // What went wrong with a payment and what an owner or admin can do about it.
 export function paymentProblem({ organization, subscription }: BillingSummary) {

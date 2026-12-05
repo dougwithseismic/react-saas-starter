@@ -1042,10 +1042,15 @@ test("gifts: buying, sending, redeeming and ending a gift membership", {
 
     // A yearly first price isn't divided down: gifts are priced from the
     // plan's monthly price, and a plan with none isn't given.
-    const priced = (STRIPE_PRICE_PRO: string) =>
+    const priced = (STRIPE_PRICE_PRO: string, STRIPE_PRICE_PRO_YEARLY = "") =>
       createBilling(
         db,
-        readEnvironment({ ...base, ...stripeEnv, STRIPE_PRICE_PRO }),
+        readEnvironment({
+          ...base,
+          ...stripeEnv,
+          STRIPE_PRICE_PRO,
+          STRIPE_PRICE_PRO_YEARLY,
+        }),
         {
           gateway: {
             ...gateway,
@@ -1073,6 +1078,15 @@ test("gifts: buying, sending, redeeming and ending a gift membership", {
     ).gifts.offers();
     assert.deepEqual(
       yearlyFirst.plans[0]?.terms.map((term) => term.amount),
+      [1200, 3600, 7200, 14400],
+    );
+    // A yearly price of its own (PRD 125) changes nothing: still monthly's.
+    const withYearly = await priced(
+      "price_pro_test",
+      "price_pro_year",
+    ).gifts.offers();
+    assert.deepEqual(
+      withYearly.plans[0]?.terms.map((term) => term.amount),
       [1200, 3600, 7200, 14400],
     );
     const yearlyOnly = priced("price_pro_year");

@@ -6,18 +6,18 @@
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "99fd47b7a39d9ef548abacec780ec1bb1ea82780",
-      "date": "2026-12-05T09:21:34.000Z",
-      "commit": "bfb185d269"
+      "hash": "3815d0c756d2d7e8c01e5579bf339d4a20b409d0",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
-      "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "f2426912f97371e97de352acea25fe05173d5250",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "966c3c40880f42063255d3ab3fcca5577476a45a",
-      "date": "2026-12-05T12:08:35.000Z",
+      "hash": "68a50f8f10f1c538de86e9f5563a03aff0a2af2b",
+      "date": "2026-12-05T12:45:52.552Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "63e3138f51012fe70fe3869e89d5f9369cd9c26d",
-      "date": "2026-12-05T01:10:51.000Z",
-      "commit": "5992cc58b4"
+      "hash": "ecbe155d260519cef3b49adfeac98590ba26240d",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
@@ -56,14 +56,14 @@
       "commit": "e91714faf0"
     },
     "docs/public/22-members-only-content.md": {
-      "hash": "aa5bc97b9038ffd25e964cc16a927e8868371050",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/23-gift-memberships.md": {
-      "hash": "2f7de0a96125529583df92fe5ddb3f105bc385ff",
-      "date": "2026-12-05T01:10:51.000Z",
-      "commit": "5992cc58b4"
+      "hash": "19c5e19c9b4401666ba40ef864eada8c4539835e",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/24-courses.md": {
       "hash": "98db6d0ca1b8e06337c9373e7bf68657a42b6dc3",
@@ -131,9 +131,9 @@
       "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "c10b863b0ab7a71781b86670c29d643f83bc3b6c",
-      "date": "2026-12-05T09:21:34.000Z",
-      "commit": "bfb185d269"
+      "hash": "6b855e162052ef0d0387d04607a489311e3c5951",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -182,12 +182,12 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "75763a46bd85e0bcbd2d5a46f47f3ed9da41c855",
-      "date": "2026-12-05T12:08:51.183Z",
+      "date": "2026-12-05T12:09:04.000Z",
       "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
-      "date": "2026-12-05T12:08:51.183Z",
+      "date": "2026-12-05T12:09:04.000Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -207,7 +207,7 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
-      "date": "2026-12-05T12:08:51.183Z",
+      "date": "2026-12-05T12:09:04.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -252,7 +252,7 @@
     },
     "docs/public/65-the-design-workspace.md": {
       "hash": "869864c7b28c843eebd5c431d4f34676097df2ad",
-      "date": "2026-12-05T12:08:51.183Z",
+      "date": "2026-12-05T12:09:04.000Z",
       "commit": null
     },
     "docs/public/66-the-status-page.md": {
@@ -268,38 +268,80 @@
   },
   "changes": [
     {
-      "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-05T12:08:51.183Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T12:45:52.552Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/52-automations.md",
-      "date": "2026-12-05T12:08:51.183Z",
-      "commit": null,
-      "line": "Updated",
-      "added": false
-    },
-    {
-      "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-05T12:08:51.183Z",
-      "commit": null,
-      "line": "Updated",
-      "added": false
-    },
-    {
-      "file": "docs/public/65-the-design-workspace.md",
-      "date": "2026-12-05T12:08:51.183Z",
+      "file": "docs/public/02-run-it-locally.md",
+      "date": "2026-12-05T12:45:52.552Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
       "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-05T12:08:35.000Z",
+      "date": "2026-12-05T12:45:52.552Z",
       "commit": null,
-      "line": "A free sample lesson that plays a library video with chapters",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/23-gift-memberships.md",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-05T12:45:52.552Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-05T12:09:04.000Z",
+      "commit": null,
+      "line": "Automations that branch, two billing triggers, and segments of people",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-05T12:09:04.000Z",
+      "commit": null,
+      "line": "Automations that branch, two billing triggers, and segments of people",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-05T12:09:04.000Z",
+      "commit": null,
+      "line": "Automations that branch, two billing triggers, and segments of people",
+      "added": false
+    },
+    {
+      "file": "docs/public/65-the-design-workspace.md",
+      "date": "2026-12-05T12:09:04.000Z",
+      "commit": null,
+      "line": "Automations that branch, two billing triggers, and segments of people",
       "added": false
     },
     {

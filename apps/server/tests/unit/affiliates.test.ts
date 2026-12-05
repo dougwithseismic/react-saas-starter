@@ -102,6 +102,14 @@ test("commission months count from the first payment and end a day early", () =>
   assert.ok(
     !withinCommissionMonths(first, new Date("2027-03-01T08:59:58Z"), 12),
   );
+  // Switched to yearly in month four (PRD 125): that first yearly payment
+  // earns, as any payment in the term does; its renewal a year on doesn't.
+  assert.ok(
+    withinCommissionMonths(first, new Date("2026-06-14T10:00:00Z"), 12),
+  );
+  assert.ok(
+    !withinCommissionMonths(first, new Date("2027-06-14T10:00:00Z"), 12),
+  );
   assert.ok(withinCommissionMonths(first, new Date("2040-01-01"), null));
 });
 

@@ -24,7 +24,7 @@ import {
   sql,
 } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
-import { type PlanPrices, priceRole } from "./config.js";
+import { type PlanPrices, priceIdsOf, priceRole } from "./config.js";
 import type { BillingTransaction } from "./hooks.js";
 import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
 import type { BillingGateway } from "./stripe.js";
@@ -287,7 +287,7 @@ export function createSeats(
   // queries, and sends each organisation's count again.
   async function sweep() {
     const now = Date.now();
-    const planPriceIds = Object.values(prices).flat();
+    const planPriceIds = Object.values(prices).flatMap(priceIdsOf);
     if (planPriceIds.length === 0) return 0;
     const members =
       sql<number>`(select count(*) from ${schema.member} where ${schema.member.organizationId} = ${schema.subscriptions.organizationId})`.mapWith(

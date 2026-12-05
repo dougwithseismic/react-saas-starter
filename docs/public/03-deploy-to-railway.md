@@ -59,7 +59,7 @@ Each one is off until its variables are set on `server` in Railway, or in `apps/
 
 | Turn on | What you set | More |
 | --- | --- | --- |
-| Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first) | [Plans and billing](/docs/plans-and-billing) |
+| Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first), and `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_TEAM_YEARLY` to sell them yearly | [Plans and billing](/docs/plans-and-billing) |
 | Every email | `RESEND_API_KEY`, `EMAIL_FROM` (an address on a `mail.` subdomain verified in Resend) and `RESEND_WEBHOOK_SECRET` | [Email](/docs/email) |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | [Sign-in and accounts](/docs/sign-in-and-accounts) |
 | Analytics in PostHog | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST` on `server`, plus `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` on `web` | [Analytics and the audience](/docs/analytics-and-the-audience) |

@@ -11,10 +11,13 @@
  * A plan's button signs a visitor up first, or for someone signed in goes
  * straight to checkout for the workspace it bills ("Billed to …" when
  * they have more than one). Someone with no workspace of their own names
- * one first; one whose workspace already pays goes to its billing.
+ * one first; one whose workspace already pays goes to its billing. When a
+ * plan it offers is sold yearly too (PRD 125), Monthly and Yearly sit above
+ * the plans, and the yearly choice carries through sign-up to checkout.
  */
 import {
   type AccessRule,
+  type BillingInterval,
   featureLabels,
   type PaidPlanId,
   type PlanId,
@@ -22,6 +25,8 @@ import {
   paywallWords,
   plans,
   plansFor,
+  planYearlySaving,
+  savingLabel,
   whyLockedText,
 } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +35,7 @@ import { ApiError } from "../../../lib/auth-client";
 import { useUiStore } from "../../../stores/ui-store";
 import { sessionOptions } from "../../auth/queries";
 import { useBlockRoot, useEditing } from "../kit/editable";
+import { PeriodSwitch } from "../kit/period";
 import { defineBlock } from "../kit/ui";
 import {
   paywallPayerOptions,
@@ -206,18 +212,24 @@ function PlanList({
   const language = useUiStore((state) => state.siteLanguage);
   const [busy, setBusy] = useState<PaidPlanId | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [period, setPeriod] = useState<BillingInterval>("month");
   const opens = plansFor(rule);
+  const paid = opens.filter((id): id is PaidPlanId => id !== "free");
+  const yearly = paid.some((id) => plans[id].yearlyPrice !== null);
+  // The period a plan's button buys: yearly where it's sold yearly.
+  const periodOf = (plan: PaidPlanId): BillingInterval =>
+    period === "year" && plans[plan].yearlyPrice !== null ? "year" : "month";
   async function checkout(plan: PaidPlanId) {
     if (!lock) return;
     setBusy(plan);
     setProblem(null);
     try {
-      await startPaywallCheckout(lock, plan, language);
+      await startPaywallCheckout(lock, plan, language, periodOf(plan));
     } catch (error) {
       setBusy(null);
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === paywallPayerCodes["no-workspace"]) {
-        window.location.assign(workspaceHref(lock.path, plan));
+        window.location.assign(workspaceHref(lock.path, plan, periodOf(plan)));
         return;
       }
       // Its buttons go to billing once it knows.
@@ -232,11 +244,15 @@ function PlanList({
   }
   const routeFor = (plan: PaidPlanId): PlanRoute => {
     if (preview || !lock) return { to: "preview" };
-    if (pending) return { to: "undecided", href: signUpHref(lock.path, plan) };
-    if (!signedIn) return { to: "link", href: signUpHref(lock.path, plan) };
+    const signUp = signUpHref(lock.path, plan, periodOf(plan));
+    if (pending) return { to: "undecided", href: signUp };
+    if (!signedIn) return { to: "link", href: signUp };
     const reason = payer.data?.reason;
     if (reason === "no-workspace")
-      return { to: "link", href: workspaceHref(lock.path, plan) };
+      return {
+        to: "link",
+        href: workspaceHref(lock.path, plan, periodOf(plan)),
+      };
     if (reason === "already-subscribed" && payer.data?.billing)
       return { to: "link", href: payer.data.billing };
     return { to: "checkout" };
@@ -266,16 +282,32 @@ function PlanList({
         )}
       </div>
     );
-  const paid = opens.filter((id): id is PaidPlanId => id !== "free");
   return (
     <div ref={connect} className="site-paywall-plans" data-count={paid.length}>
+      {yearly && (
+        <PeriodSwitch
+          value={period}
+          onChange={setPeriod}
+          className="site-paywall-period"
+        />
+      )}
       {paid.map((id, index) => {
         const plan = plans[id];
+        const year = periodOf(id) === "year";
+        const saving = year ? planYearlySaving(plan) : null;
         return (
           <div key={id} className="site-paywall-plan">
             <div className="site-paywall-plan-head">
               <span className="site-paywall-plan-name">{plan.name}</span>
-              <span className="site-paywall-plan-price">{plan.price}</span>
+              <span className="site-paywall-plan-price">
+                {year ? plan.yearlyPrice : plan.price}
+                {saving !== null && (
+                  <span className="site-paywall-plan-saving">
+                    {" · "}
+                    {savingLabel(saving)}
+                  </span>
+                )}
+              </span>
             </div>
             {features && (
               <ul className="site-paywall-plan-points">

@@ -130,7 +130,7 @@ Design it in the editor like any overlay. Under **Overlay → Design**, choose w
 A paywall has three blocks of its own, which it can use and pages can't:
 
 - **Why it's locked** says what opens it, such as "This is included with Pro". Write your own words, or leave it empty to have it written from the lock;
-- **Plans** shows the plans that open the lock, each with its price, what's included and a button. Write `{plan}` in a button's words to include the plan's name;
+- **Plans** shows the plans that open the lock, each with its price, what's included and a button. Write `{plan}` in a button's words to include the plan's name. When a plan has a yearly price too, a **Monthly** and **Yearly** choice sits above the plans, with what a year saves, and the button checks out the price chosen, after sign-up if the visitor has no account yet;
 - **Sign in** is for members who already have an account.
 
 Write `{page title}` anywhere in a paywall's text to include the title of the page it's on.

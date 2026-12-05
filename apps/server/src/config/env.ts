@@ -187,6 +187,10 @@ export const environmentSchema = z.object({
   ),
   STRIPE_PRICE_PRO: priceIds,
   STRIPE_PRICE_TEAM: priceIds,
+  // Each plan's yearly prices (PRD 125), the same way: checkout offers the
+  // first beside the monthly one. Either list can be empty.
+  STRIPE_PRICE_PRO_YEARLY: priceIds,
+  STRIPE_PRICE_TEAM_YEARLY: priceIds,
   // Each plan's metered prices for usage-based billing (PRD 70), one per
   // meter, added to its checkout. Without them usage is still counted.
   STRIPE_USAGE_PRICE_PRO: priceIds,
