@@ -295,3 +295,16 @@ and the Skool comparison's live calls answer mention the room, so the template m
     summary;
   - a room's writes queue on the event's row: fine for a busy chat (a few a second), not for
     thousands of writers.
+
+### Part C in production (2026-12-05)
+
+- Merged as c555307e (#234); server and web deployed 05:35Z. Production has 132 migrations, the
+  `community_event_messages`, `community_event_presence` and `community_event_votes` tables,
+  `community_events.room_version` and the one-pinned-message index.
+- `/api/community/events/<id>/room` answers 401 signed out for the three real events, and 404 for
+  an event that doesn't exist.
+- Template point 68 replaced `/`, `/features`, `/features/courses`, `/features/community`,
+  `/features/events`, `/demos`, `/compare/starter-vs-skool` and `/compare/starter-vs-circle`; a
+  second dry run found 115 pages up to date (`/store/product` left alone for its unpublished
+  changes). `/features/events` now says an online event's page becomes a live room.
+- The open items above stand. With parts A, B and C live, the PRD is done.

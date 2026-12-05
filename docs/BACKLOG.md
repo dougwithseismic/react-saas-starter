@@ -461,7 +461,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
 
 - [x] PRD 102 part E — events on show: `/features/events`, recurring events, sample events and an
   events clip (LIVE 87e90fcd, #219; see the PRD 102 row)
-- [~] PRD 118 (part A LIVE 2026-12-05 28a9fd57 (#222, migration 0127_messages, template point 65: the Substack and Circle comparisons patched); part B LIVE 2026-12-05 02d78c68 (#232, migration 0129_chat_spaces, template point 67 applied: /features, /features/community and the Substack and Circle comparisons): a space can be a chat, with live messages, a thread on any message, unread counts and the moderation tools; part C (a live room on an event's page) building since 2026-12-05, side session creator lane: branch `autopilot/118c-live-room`, ports 8570/8571, test DBs starter_gate_118c and starter_dev_118c, migration and template point numbered at merge) — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
+- [x] PRD 118 (part A LIVE 2026-12-05 28a9fd57 (#222, migration 0127_messages, template point 65: the Substack and Circle comparisons patched); part B LIVE 2026-12-05 02d78c68 (#232, migration 0129_chat_spaces, template point 67 applied: /features, /features/community and the Substack and Circle comparisons): a space can be a chat, with live messages, a thread on any message, unread counts and the moderation tools; part C LIVE 2026-12-05 c555307e (#234, migration 0131_event_room, template point 68 applied: /, /features, the courses, community and events feature pages, /demos and the Skool and Circle comparisons): an online event's page becomes a live room with the stream (YouTube or Vimeo in the page, other links in a new tab), a live chat, a Q&A members upvote, pinning and moderation, who's in the room, and afterwards a summary into the replay; open: reports aren't applied in the room, no notification says a room opened, budgets per instance, the summary is taken once) — Direct messages and an inbox (A), chat spaces (B), a live room on an event's page
   with an embedded stream, live chat and Q&A (C, a go from the user 2026-12-04); real time from
   our own server, no third-party chat
 - [x] PRD 124 (part A LIVE 2026-12-04 b7cb86b3 (#224, migration 0125_join-questions-and-profile-fields, no site patch): questions before joining the community or a space with approval in the moderation queue, existing members let in when it comes on, and up to 12 profile fields owners choose (shown or private, list fields filter the directory); open: level-locked courses ignore community approval, members-only profiles open to any signed-in account) — Questions before joining with approval, and profile fields owners choose
@@ -472,7 +472,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
   welcome per plan, win-back and unfinished courses
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
-- **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A (live) → 118 B (live) → 118 C.
+- **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A (live) → 118 B (live) → 118 C (live c555307e, #234).
 - **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A (live) → 120 A (live) → 120 B.
 - **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C (done) → 123 A.
 - **Commerce** (side session): 122 A (live) → 121 A (live) → store-starters flake (live 734851a5, #231) → the four PRD 94C UX follow-ups (live 0b06b88c, #233) → the tools and content-report mobile flakes.
@@ -499,6 +499,8 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
   `daily=4000` without `variants=3` once on CI; tool address writes are now chained (PR #21), not
   reproduced locally, so watch for a repeat
 - [~] Flaky e2e (found 2026-12-05; building with the tools.spec.ts:82 flake as one PR, side session commerce lane: branch `autopilot/mobile-flakes-2`, ports 8680/8681, test DB starter_gate_flakes2): `[mobile] content-report.spec.ts:132` "the content view shows the funnel, credits pages and narrows to one landing page" failed once in #227's gate at line 181: after clicking the Traffic radio the URL stayed `/admin/analytics?view=content&sort=stale` for 5 s; passed 10/10 on rerun
+- [ ] Flaky e2e (found 2026-12-05 in #234's gate): `[desktop] feature-spotting.spec.ts:284` "while the cookie banner asks, the bar rises above its card, so both stay in reach" fails about 1 run in 5 to 10 (1 of 10 on main 90a14e02, 2 of 5 on #234's branch): the bar sits above the card, but the hit test at the buttons' centres finds something else on top of both, so either something still animates or covers them when it checks
+- [ ] Flaky e2e (found 2026-12-05 by the commerce lane while fixing the tools flake): `[mobile] experiments.spec.ts:974` fails 4 of 30, the same kind as tools.spec.ts:82: an unstubbed `/api/admin/agent-tools` fetch from agent-handoff.tsx is cancelled as the test moves on, and WebKit logs it as a page error. Also unchecked: other sideways-scrolling admin rows (form submissions, the experiments Segmented) may mis-hit on a real iPhone the way the analytics View row did
 
 - [x] Fixed: site addresses with a trailing slash 301 to the address without it (live 2026-11-29,
   f841e24, PR #36)
