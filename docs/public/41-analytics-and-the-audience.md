@@ -33,6 +33,7 @@ Admin → Analytics → Content answers which pages bring in customers.
 - Each visitor's **first touch** (landing page, referring site and `utm_*` tags) is kept, then credited to their account when they sign up and to their organisation when it first pays.
 - The **page table** lists each page with its new visitors, sessions that went on or left, and the sign-ups and paying customers whose first page it was. Sort by "Needs a look" to see stale pages (unchanged for 180 days) and falling ones (new visitors halved against the window before).
 - The **funnel** follows first visits through taking a step (a tool, a booking, a download or the newsletter) to signing up and paying. Choose a page to see the funnel for visitors who landed there.
+- The view, window, sort and filters are kept in the page's address, so a link or a reload shows the same report. Changing them updates the report in place, without a page transition, so a quick second press isn't lost.
 
 The user and organisation panels in Admin show where each one first came from. Experiments count their goals from the same stored events. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
 

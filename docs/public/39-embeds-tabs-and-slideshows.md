@@ -36,6 +36,8 @@ A Video block can also play an MP4 or WebM from your media library (Admin → Me
 
 The page loads only the poster until the video is about to scroll into view, and the video file itself only when it plays. Search engines are told about the video with its title, description and poster. The block's **Title** names it, and the video's description in the library is used when it has none.
 
+In a course lesson, the first Video block that plays a library, YouTube or Vimeo video (not a clip) gets the lesson player's controls underneath: skips, speed, chapters and, for a library video, Listen. YouTube and Vimeo are driven through their own players' messages, with nothing else of theirs loaded. See [Courses](/docs/courses).
+
 Replace the video in the library and every page that plays it gets the new one. The library won't delete a video, poster or captions file while something uses it, and **Used on** lists where.
 
 ## Videos in the docs
