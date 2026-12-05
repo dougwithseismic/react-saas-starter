@@ -27,7 +27,7 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "2ad1db128b25cd7486a78c0104d89e3e7c9f05c4",
-      "date": "2026-12-05T11:24:56.359Z",
+      "date": "2026-12-05T11:26:05.000Z",
       "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
@@ -126,9 +126,9 @@
       "commit": "bfb185d269"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
-      "hash": "68274ed05dd6e580ae540eb1771f7211678091db",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
+      "date": "2026-12-05T11:54:52.000Z",
+      "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c10b863b0ab7a71781b86670c29d643f83bc3b6c",
@@ -222,7 +222,7 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "7fdd849de5db3cc31d02b19c583aebd4a5b7b595",
-      "date": "2026-12-05T11:24:56.359Z",
+      "date": "2026-12-05T11:26:05.000Z",
       "commit": null
     },
     "docs/public/60-reusable-components.md": {
@@ -268,17 +268,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-05T11:24:56.359Z",
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-05T11:54:52.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Experiments: the status filter fits a phone instead of scrolling sideways",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-05T11:26:05.000Z",
+      "commit": null,
+      "line": "Order bumps: changelog, public docs, and a warning when the bump has no price",
       "added": false
     },
     {
       "file": "docs/public/59-the-store.md",
-      "date": "2026-12-05T11:24:56.359Z",
+      "date": "2026-12-05T11:26:05.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Order bumps: changelog, public docs, and a warning when the bump has no price",
       "added": false
     },
     {

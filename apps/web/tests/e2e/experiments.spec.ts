@@ -1242,6 +1242,31 @@ test("the dashboard shows what needs a decision and filters by status", async ({
     }),
   ).toHaveCount(0);
 
+  // On a phone the Status control fits its line: if it scrolled, WebKit would
+  // send taps to the group instead of the item.
+  if (isMobile) {
+    const statusGroup = page.locator(
+      '[data-slot="segmented"][aria-label="Status"]',
+    );
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await statusGroup.evaluate((el) => el.scrollWidth - el.clientWidth),
+        `Status overflow at ${width}px`,
+      ).toBeLessThanOrEqual(0);
+      // Down to 360 wide, no status label is cut short.
+      if (width >= 360)
+        expect(
+          await statusGroup.evaluate((el) =>
+            [...el.querySelectorAll("span.truncate")]
+              .filter((label) => label.scrollWidth > label.clientWidth)
+              .map((label) => label.textContent),
+          ),
+          `Status labels cut short at ${width}px`,
+        ).toEqual([]);
+    }
+    await page.setViewportSize({ width: 390, height: 800 });
+  }
   await page.getByRole("radio", { name: /Completed/ }).click();
   await expect(page).toHaveURL(/status=completed/);
   await expect(entries).toHaveCount(1);

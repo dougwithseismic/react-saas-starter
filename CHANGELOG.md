@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### Experiments' status filter fits a phone · Fixed
+- On a phone, All, Running, Drafts, Paused and Completed fit the screen, so the row no longer
+  slides sideways and every tap picks the status you touched.
+- Try it: Admin → Experiments on a phone, then tap a status above All tests.
 ### Offer one more thing at checkout with an order bump (PRD 126) · New
 - Pick a download or a course for any product to offer at checkout, with a tick box, its own
   line and an optional lower price.

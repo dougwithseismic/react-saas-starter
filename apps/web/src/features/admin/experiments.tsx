@@ -738,7 +738,7 @@ export default function AdminExperimentsPage() {
                   type="single"
                   aria-label="Status"
                   value={status}
-                  className="w-auto max-w-full overflow-x-auto whitespace-nowrap"
+                  className="w-full whitespace-nowrap sm:w-auto sm:max-w-full sm:overflow-x-auto"
                   onValueChange={(value) =>
                     value &&
                     void navigate({
@@ -756,9 +756,9 @@ export default function AdminExperimentsPage() {
                     <SegmentedItem
                       key={tab.value}
                       value={tab.value}
-                      className="shrink-0 px-2.5"
+                      className="flex-auto px-1 sm:shrink-0 sm:flex-none sm:px-2.5"
                     >
-                      {tab.label}
+                      <span className="truncate">{tab.label}</span>
                       <span className="text-(--fr-text-muted) tabular-nums">
                         {tab.value === "all"
                           ? all.length
