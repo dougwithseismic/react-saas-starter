@@ -722,4 +722,19 @@
     text-decoration-style: solid;
     text-decoration-color: currentColor;
   }
+  /* Under a giftable plan's button (PRD 121): quiet, centred, 44px tall. */
+  .site .pricing-gift-link {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-top: -8px;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 4px;
+  }
+  .site .pricing-gift-link:hover {
+    text-decoration-color: currentColor;
+  }
 }

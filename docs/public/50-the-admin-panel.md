@@ -33,6 +33,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Users | Search users, see their organisations, sessions and profile, change roles, impersonate, ban, end sessions, change or reset a profile |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
+| Gifts | Gift memberships sold, redeemed, still waiting and refunded, with each one's buyer, recipient and workspace (read-only); see [Gift memberships](/docs/gift-memberships) |
 | Site settings | One page each: General (site name, summary, share image, icons, Search Console tag, extra robots lines), Custom code, Cookie banner, Languages, Countries, Redirects, Response headers and Files |
 | Emails | Every account email: reword its subject, preview line and words with the values it's given, preview it, send yourself a test, load an earlier version or reset it (see [Email](/docs/email)) |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |

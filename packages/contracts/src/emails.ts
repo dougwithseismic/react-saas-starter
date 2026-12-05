@@ -22,6 +22,7 @@ export const emailKinds = [
   "formReply",
   "order",
   "course",
+  "gift",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -101,6 +102,11 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   formReply: messageKind(),
   order: messageKind(),
   course: messageKind("name"),
+  // A gift membership (PRD 121): its message and the link that redeems it.
+  gift: {
+    allowed: ["subject", "body", "url", "name", "siteName"],
+    required: ["url"],
+  },
 };
 
 /** Each kind as the admin lists it. */
@@ -168,6 +174,10 @@ export const emailKindLabels: Record<
   course: {
     label: "Course",
     description: "Welcomes, new lessons and completions for students.",
+  },
+  gift: {
+    label: "Gift",
+    description: "A gift membership, to the person it was given to.",
   },
 };
 

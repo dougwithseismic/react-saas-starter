@@ -554,6 +554,23 @@ async function reportUsage() {
 }
 const usageReports = setInterval(reportUsage, 60 * 1000);
 usageReports.unref();
+// Gift memberships (PRD 121): every minute, email paid gifts whose day has
+// come (retried with backoff), and invite recipients whose gift ends within
+// a week to subscribe. Without email nothing is sent: givers send the link.
+async function sendGifts() {
+  try {
+    const sent = await billing.gifts.sendDue();
+    const reminded = await billing.gifts.remindEnding();
+    if (sent || reminded) logger.info({ sent, reminded }, "Sent gift emails");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Sending gift emails failed; the next run retries",
+    );
+  }
+}
+const giftSends = setInterval(sendGifts, 60 * 1000);
+giftSends.unref();
 // Admin alerts: post what's due (retries included) every minute, and look
 // for tests ready to call every hour.
 async function deliverAlerts() {

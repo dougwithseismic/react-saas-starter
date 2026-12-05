@@ -23,6 +23,8 @@ export function analyticsPath(path: string) {
     path
       .split(/[?#]/)[0]
       ?.replace(/\/invitations\/[^/]+/, "/invitations/:id")
+      // A gift's link redeems it (PRD 121): the token never reaches analytics.
+      .replace(/^\/gift\/[^/]+/, "/gift/:token")
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }

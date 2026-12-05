@@ -1247,7 +1247,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     pages: ["pricing", "guides/add-a-plan", "integrations/stripe"],
     points: [
       "Flat or per-seat plans, with limits the server checks.",
-      "Checkout and the customer portal from Stripe, with a free trial.",
+      "Checkout and the customer portal from Stripe, with a free trial, and plans to give as gifts.",
       "Only Stripe's webhook changes a subscription, and each event is applied once.",
       "Billing stays off, and says so, until you add the keys.",
     ],

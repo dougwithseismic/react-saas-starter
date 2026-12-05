@@ -37,3 +37,42 @@ plans only to the person paying.
 ## Tasks
 
 - Read PRD 93 D2 (prepaid terms), `apps/server/src/modules/billing` and handbook 20-billing.
+
+## Implementation notes (part A)
+
+- **Plans**: every paid flat plan (`giftPlanIds`), which covers paid newsletter plans. Team isn't
+  giftable: its price is a seat's and a gift goes to a whole workspace. The price is the plan's
+  monthly Stripe price times the months (`giftAmount`): the first monthly price in the plan's
+  list, normally checkout's own. A yearly price is never divided down (a month of it would cost
+  less than a month bought monthly), so a plan with no monthly price isn't giftable. Redeeming a
+  gift you bought yourself stays allowed: it's prepaying at the full monthly price.
+- **Admin → Billing** doesn't exist as one screen, so the gifts list is Admin → Gifts
+  (`/admin/gifts`) under Customers, beside Subscriptions.
+- **Payment state** is written only by Stripe's webhook: `checkout.session.*` for a session with
+  `giftId` marks the gift paid, failed or expired; a full refund or a lost chargeback marks it
+  refunded and revokes its term, found by the `giftId` on the charge, so a refund delivered
+  before the paid event still wins. The gift's `plan_grants` row (`gift_id`) is written when the
+  person with the link redeems a gift the webhook marked paid: a rule extension of PRD 93 D2's
+  "only the order writer writes `plan_grants`".
+- **Redeeming** names the workspace before the button and lets someone who runs more than one
+  choose; the server checks the chosen `organizationId` again (they manage it, no open
+  subscription).
+- **Ending**: a reminder email a week before the workspace's last term of the plan ends, and,
+  in the last week of the terms covering a plan, billing's checkout for it is allowed with the
+  first payment deferred to the latest of those terms' ends (`trial_end`, at least 48 hours
+  away) instead of being refused as `PREPAID`.
+- **Affiliates**: a gift purchase earns no commission. Its payment has no invoice, so no invoice
+  listener runs; the recipient's later subscription earns like any other.
+- **Dormant**: without Stripe keys `/api/gifts/offers` says `enabled: false` and checkout answers
+  503. Without an email provider nothing is sent, and the giver copies the link from `/gifts`.
+- Migration `0128_gifts` (the `gifts` table, `plan_grants.gift_id`, `order_id` and
+  `order_item_id` nullable, and a check that each `plan_grants` row has an order line or a
+  gift). No new settings.
+
+## Open
+
+- A plan checkout opened before a redemption and completed after it still subscribes the
+  workspace, so the gift's term runs beside a paid subscription for a while. The redemption's
+  check for an open subscription can't see a Checkout that hasn't reached the webhook yet. Today
+  the fix is a refund of the gift; closing it would mean refusing a redemption while the
+  workspace has an open Checkout Session, or deferring the new subscription's first payment.

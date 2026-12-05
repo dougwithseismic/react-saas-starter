@@ -4,6 +4,7 @@ import {
   type PlanId,
   paidPlanIdSchema,
   planTermEnd,
+  prepaidCovers,
 } from "@repo/contracts";
 import {
   and,
@@ -14,6 +15,7 @@ import {
   gt,
   inArray,
   isNull,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
@@ -65,6 +67,40 @@ export async function grantPlan(
     at: Date;
   },
 ) {
+  await grant(tx, input, {
+    orderId: input.orderId,
+    orderItemId: input.orderItemId,
+  });
+}
+
+/**
+ * Grants a gift's term (PRD 121) to the workspace its recipient redeemed it
+ * for, queued after any running term of the plan like a store's. One grant
+ * per gift. Returns when the workspace's terms of the plan now end.
+ */
+export async function grantGift(
+  tx: BillingTransaction,
+  input: {
+    organizationId: string;
+    plan: PaidPlanId;
+    months: number;
+    giftId: string;
+    at: Date;
+  },
+) {
+  return grant(tx, input, { giftId: input.giftId });
+}
+
+async function grant(
+  tx: BillingTransaction,
+  input: {
+    organizationId: string;
+    plan: PaidPlanId;
+    months: number;
+    at: Date;
+  },
+  source: { orderId: string; orderItemId: string } | { giftId: string },
+) {
   await lockChain(tx, input.organizationId, input.plan);
   const [last] = await tx
     .select({ endsAt: schema.planGrants.endsAt })
@@ -89,10 +125,10 @@ export async function grantPlan(
       plan: input.plan,
       startsAt,
       endsAt,
-      orderId: input.orderId,
-      orderItemId: input.orderItemId,
+      ...source,
     })
-    .onConflictDoNothing({ target: schema.planGrants.orderItemId });
+    .onConflictDoNothing();
+  return endsAt;
 }
 
 /**
@@ -107,10 +143,24 @@ export async function revokePlanGrants(
   at: Date,
 ) {
   if (orderItemIds.length === 0) return;
-  const open = and(
-    inArray(schema.planGrants.orderItemId, orderItemIds),
-    isNull(schema.planGrants.revokedAt),
-  );
+  await revoke(tx, inArray(schema.planGrants.orderItemId, orderItemIds), at);
+}
+
+/** Ends a redeemed gift's term (PRD 121), now: it was refunded. */
+export async function revokeGiftGrant(
+  tx: BillingTransaction,
+  giftId: string,
+  at: Date,
+) {
+  await revoke(tx, eq(schema.planGrants.giftId, giftId), at);
+}
+
+async function revoke(
+  tx: BillingTransaction,
+  which: SQL | undefined,
+  at: Date,
+) {
+  const open = and(which, isNull(schema.planGrants.revokedAt));
   const chains = await tx
     .selectDistinct({
       organizationId: schema.planGrants.organizationId,
@@ -136,6 +186,7 @@ export async function revokePlanGrants(
  * each that hasn't started begins when the one before it ends, or now,
  * and lasts its months again. Running terms keep their dates. A term
  * whose months aren't known (its order line is gone) keeps its dates too.
+ * A gift's months are the gift's.
  */
 async function rechain(
   tx: BillingTransaction,
@@ -148,13 +199,16 @@ async function rechain(
       id: schema.planGrants.id,
       startsAt: schema.planGrants.startsAt,
       endsAt: schema.planGrants.endsAt,
-      months: schema.storeOrderItems.months,
+      months: sql<
+        number | null
+      >`coalesce(${schema.storeOrderItems.months}, ${schema.gifts.months})`,
     })
     .from(schema.planGrants)
     .leftJoin(
       schema.storeOrderItems,
       eq(schema.storeOrderItems.id, schema.planGrants.orderItemId),
     )
+    .leftJoin(schema.gifts, eq(schema.gifts.id, schema.planGrants.giftId))
     .where(
       and(
         eq(schema.planGrants.organizationId, organizationId),
@@ -185,17 +239,17 @@ async function rechain(
 }
 
 /**
- * Each organisation's running prepaid term: the best plan's, reaching
+ * Each organisation's running prepaid terms, one per plan, reaching
  * furthest (back-to-back terms of one plan count as one, to the last's
- * end). Organisations with none are left out.
+ * end).
  */
-export async function runningGrants(
+async function runningTerms(
   db: Pick<Executor, "select">,
   organizationIds: string[],
-  at = new Date(),
+  at: Date,
 ) {
-  const grants = new Map<string, PlanGrant>();
-  if (organizationIds.length === 0) return grants;
+  const terms: (PlanGrant & { organizationId: string })[] = [];
+  if (organizationIds.length === 0) return terms;
   const rows = await db
     .select({
       organizationId: schema.planGrants.organizationId,
@@ -227,11 +281,53 @@ export async function runningGrants(
   }
   for (const [key, endsAt] of reach) {
     const [organizationId, plan] = key.split(":") as [string, PaidPlanId];
+    terms.push({ organizationId, plan, endsAt });
+  }
+  return terms;
+}
+
+/**
+ * Each organisation's running prepaid term: the best plan's, reaching
+ * furthest (back-to-back terms of one plan count as one, to the last's
+ * end). Organisations with none are left out.
+ */
+export async function runningGrants(
+  db: Pick<Executor, "select">,
+  organizationIds: string[],
+  at = new Date(),
+) {
+  const grants = new Map<string, PlanGrant>();
+  for (const { organizationId, plan, endsAt } of await runningTerms(
+    db,
+    organizationIds,
+    at,
+  )) {
     const best = grants.get(organizationId);
     if (!best || higherPlan(best.plan, plan) !== best.plan)
       grants.set(organizationId, { plan, endsAt });
   }
   return grants;
+}
+
+/**
+ * The running prepaid term that covers `plan` for longest: of the terms
+ * whose plan is it or a higher one, the one ending last. A subscription to
+ * `plan` is first paid when it ends (PRD 121), whichever plan's it is.
+ */
+export async function coveringGrant(
+  db: Pick<Executor, "select">,
+  organizationId: string,
+  plan: PaidPlanId,
+  at = new Date(),
+) {
+  let latest: PlanGrant | null = null;
+  for (const term of await runningTerms(db, [organizationId], at))
+    if (
+      prepaidCovers(term.plan, plan) &&
+      (!latest || term.endsAt > latest.endsAt)
+    )
+      latest = { plan: term.plan, endsAt: term.endsAt };
+  return latest;
 }
 
 /** The plan a subscription gives, raised by a running prepaid term. */
@@ -255,6 +351,7 @@ export async function lineGrants(
     .from(schema.planGrants)
     .where(inArray(schema.planGrants.orderItemId, orderItemIds));
   for (const row of rows)
-    ends.set(row.orderItemId, row.revokedAt ? null : row.endsAt);
+    if (row.orderItemId)
+      ends.set(row.orderItemId, row.revokedAt ? null : row.endsAt);
   return ends;
 }

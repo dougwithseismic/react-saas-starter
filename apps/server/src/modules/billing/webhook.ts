@@ -8,6 +8,7 @@ import type {
 } from "../analytics/analytics.js";
 import { paywallConversion } from "../paywalls/attribution.js";
 import { type PlanPrices, planForPrice, planItem } from "./config.js";
+import { applyGiftRefund, applyGiftSession } from "./gifts.js";
 import type {
   BillingHookContext,
   BillingHooks,
@@ -39,6 +40,9 @@ type Context = {
   // The first invoice's payment of a store order that started a
   // subscription (PRD 93, part D2), looked up before the transaction.
   storePaymentIntentId?: string | null;
+  // Told, after the commit, of a gift that became paid (PRD 121), so its
+  // email can go when its day has come.
+  giftPaid?: (giftId: string) => void;
   captures: Capture[];
   afterCommit: Array<() => void>;
   hookContext: BillingHookContext;
@@ -67,6 +71,7 @@ export async function applyStripeEvent(
     | "refundedInvoiceId"
     | "promotionCodes"
     | "storePaymentIntentId"
+    | "giftPaid"
   >,
 ): Promise<{
   applied: boolean;
@@ -91,6 +96,17 @@ export async function applyStripeEvent(
       afterCommit,
       hookContext: { afterCommit: (task) => afterCommit.push(task) },
     };
+    // A gift's Checkout Session (PRD 121) is only a gift's.
+    if (
+      event.type.startsWith("checkout.session.") &&
+      (await giftSession(
+        context,
+        event as Stripe.Event & {
+          data: { object: Stripe.Checkout.Session };
+        },
+      ))
+    )
+      return { applied: true, captures: context.captures, afterCommit };
     switch (event.type) {
       case "checkout.session.completed":
         // A store bundle that starts a subscription (PRD 93, part D2) is
@@ -232,6 +248,31 @@ async function storeSession(
       context.hookContext,
     );
   return session.mode;
+}
+
+// A gift's session: paid, failed or expired. True when it was a gift's.
+async function giftSession(
+  context: Context,
+  event: Stripe.Event & { data: { object: Stripe.Checkout.Session } },
+) {
+  const kind = event.type.slice("checkout.session.".length);
+  if (
+    kind !== "completed" &&
+    kind !== "async_payment_succeeded" &&
+    kind !== "async_payment_failed" &&
+    kind !== "expired"
+  )
+    return false;
+  const paid = await applyGiftSession(
+    context.tx,
+    kind,
+    event.data.object,
+    context.at,
+  );
+  if (paid === false) return false;
+  const told = context.giftPaid;
+  if (paid && told) context.afterCommit.push(() => told(paid));
+  return true;
 }
 
 async function storeRefunded(
@@ -532,6 +573,19 @@ async function chargeRefunded(context: Context, charge: Stripe.Charge) {
   // first invoice of a subscription a bundle started (PRD 93, part D2),
   // which the store matches by the invoice or skips.
   const paymentIntentId = idOf(charge.payment_intent);
+  // A gift's payment (PRD 121): taken back by a full refund. The charge
+  // carries the PaymentIntent's metadata, so its gift is found even when
+  // the refund comes before the payment's completed event.
+  if (paymentIntentId && !invoiceId)
+    await applyGiftRefund(
+      context.tx,
+      {
+        paymentIntentId,
+        giftId: charge.metadata?.giftId ?? null,
+        taken: charge.refunded,
+      },
+      context.at,
+    );
   if (paymentIntentId)
     await storeRefunded(context, {
       paymentIntentId,
@@ -565,6 +619,17 @@ async function disputeClosed(context: Context, dispute: Stripe.Dispute) {
       fullyRefunded: false,
     });
   const paymentIntentId = idOf(dispute.payment_intent);
+  // A gift's payment (PRD 121): a lost chargeback takes it back.
+  if (paymentIntentId && !invoiceId)
+    await applyGiftRefund(
+      context.tx,
+      {
+        paymentIntentId,
+        giftId: charge?.metadata?.giftId ?? null,
+        taken: true,
+      },
+      context.at,
+    );
   if (paymentIntentId)
     await storeRefunded(context, {
       paymentIntentId,

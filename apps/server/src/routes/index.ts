@@ -60,6 +60,7 @@ import {
   createAutomations,
 } from "../modules/automations/service.js";
 import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
+import { giftRoutes } from "../modules/billing/gift-routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { commentsRoutes } from "../modules/comments/routes.js";
@@ -925,6 +926,7 @@ export function apiRoutes(
     .route("/api", demoRoutes(db, env))
     .route("/api", authMethodsRoutes(env))
     .route("/api", billingRoutes(auth, billing))
+    .route("/api", giftRoutes(auth, billing.gifts))
     .route("/api", ssoRoutes(auth, createSso(db, auth)))
     .route(
       "/api",

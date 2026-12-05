@@ -29,6 +29,7 @@ import FormNotification, {
   subject as formNotification,
 } from "./templates/form-notification.js";
 import FormReply, { subject as formReply } from "./templates/form-reply.js";
+import Gift, { subject as gift } from "./templates/gift.js";
 import Invitation, { subject as invitation } from "./templates/invitation.js";
 import MagicLink, { subject as magicLink } from "./templates/magic-link.js";
 import Notice, { subject as notice } from "./templates/notice.js";
@@ -68,6 +69,7 @@ export const templates: Record<EmailKind, Template> = {
   formReply: { component: FormReply, subject: formReply },
   order: { component: Order, subject: order },
   course: { component: Course, subject: course },
+  gift: { component: Gift, subject: gift },
 };
 
 /** An admin's edit of a kind (PRD 116, part B), sent in place of its template. */

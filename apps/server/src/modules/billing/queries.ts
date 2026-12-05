@@ -63,6 +63,45 @@ const managerRoles = (role: string) =>
   role.split(",").some((each) => each === "owner" || each === "admin");
 
 /**
+ * The workspaces a person owns or administers, their active one first,
+ * each with whether it has an open subscription: where a gift (PRD 121)
+ * can go.
+ */
+export async function managedWorkspaces(
+  db: Database,
+  userId: string,
+  activeOrganizationId: string | null | undefined,
+) {
+  const rows = await db
+    .select({
+      id: schema.member.organizationId,
+      role: schema.member.role,
+      name: schema.organization.name,
+    })
+    .from(schema.member)
+    .innerJoin(
+      schema.organization,
+      eq(schema.organization.id, schema.member.organizationId),
+    )
+    .where(eq(schema.member.userId, userId))
+    .orderBy(asc(schema.member.createdAt));
+  const manages = rows
+    .filter((row) => managerRoles(row.role))
+    .sort(
+      (a, b) =>
+        Number(b.id === activeOrganizationId) -
+        Number(a.id === activeOrganizationId),
+    );
+  return Promise.all(
+    manages.map(async (row) => ({
+      id: row.id,
+      name: row.name,
+      subscribed: Boolean((await organizationSubscriptions(db, row.id)).open),
+    })),
+  );
+}
+
+/**
  * The workspace a person's plan checkout bills: one they manage with no
  * open subscription, their active one first. Else why not: they manage
  * none, or each they manage already pays (its billing page). Paywalls'

@@ -12,6 +12,7 @@ import {
   CreditCard,
   FileText,
   FlaskConical,
+  Gift,
   Globe,
   GraduationCap,
   Handshake,
@@ -171,6 +172,8 @@ export const adminGroups = [
         icon: CreditCard,
         count: "activeSubscriptions",
       },
+      // Gift memberships (PRD 121)
+      { to: "/admin/gifts", label: "Gifts", icon: Gift, count: null },
     ],
   },
   {

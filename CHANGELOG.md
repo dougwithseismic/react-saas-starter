@@ -2,6 +2,26 @@
 
 ## 2026-12-05
 
+### Give a membership as a gift (PRD 121, part A) · New
+- **Give a plan as a gift** at `/gift`: one, three, six or twelve months of Pro (or a paid
+  newsletter's plan), paid once in Stripe Checkout, priced from the plan's own monthly price.
+  The giver adds the recipient's email, a message and the day it should arrive, up to a year
+  ahead. Pricing cards link a giftable plan to it.
+- **The recipient redeems it from a link**, signing in or creating an account first. The plan
+  goes on the workspace the page names (they choose, if they run more than one) for the
+  gift's months, after any prepaid term of it they already have. Without a workspace they set
+  one up and come straight back.
+- **Near the end they're invited to subscribe**: an email a week before, and **Keep Pro after …**
+  on the Billing tab, which subscribes now with the first payment on the day the gift ends.
+  Nothing renews by itself.
+- **Your gifts** at `/gifts` lists what you've given, where each one is, and its link to copy.
+- **Admin → Gifts** counts gifts sold, redeemed, waiting and refunded, and lists each one.
+- A full refund or a lost chargeback in Stripe takes a gift back, and its plan comes off the
+  workspace. A gift earns no affiliate commission.
+- Gifts stay off sale until Stripe's keys are set, and work without email: the giver sends the
+  link themselves until an email provider is set up.
+- Try it: open `/gift`, pick 3 months and give one to yourself at another address.
+
 ### Every part of the product has a doc (PRD 117, part C) · Improved
 - **The docs and the handbook** has its own doc: how the docs at `/docs` are written, dated and
   translated, what Admin → Docs → Coverage shows, and the handbook in Admin → Docs.
@@ -77,7 +97,6 @@
   that's been shared.
 - Try it: upload an MP3 in Admin → Media, give a post that audio, publish it, then open
   Admin → Newsletter → Podcast.
-
 ### The docs cover more, and an agent can keep them up to date (PRD 117, part B) · New
 - **What's in the starter** lists every part of the product, grouped as on `/features`: building
   your site, growth, selling, teaching and community, and running it, with a link to each doc.
@@ -91,7 +110,6 @@
   and it documents what isn't covered and refreshes docs that have fallen behind, one pull request
   at a time, until nothing is left. `pnpm docs:coverage --next` shows the next piece of work, and
   the checks now fail when a live feature has no doc that covers it.
-
 ### Events that repeat, sample events on a new site, and an events page (PRD 102, part E) · New
 - **Repeat an event** every week, every two weeks or every month: pick **Repeats** in Admin →
   Community → Events when you add one, and a last date if it has one. Dates are added eight

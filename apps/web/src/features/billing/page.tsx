@@ -2,6 +2,7 @@ import {
   type BillingSummary,
   billingRedirectSchema,
   currencyWords,
+  deferredBillingStart,
   entitlementsFor,
   type Invoice,
   isOpen,
@@ -178,6 +179,28 @@ export function BillingDetails({
             ),
           )}
         </ul>
+        {canManage && enabled && !open && summary.prepaid?.renewable && (
+          // The last week of a prepaid term (a gift's, PRD 121): subscribe
+          // now, first billed when the term ends.
+          <div className="actions">
+            <Button
+              disabled={busy}
+              onClick={() =>
+                summary.prepaid && onCheckout(summary.prepaid.plan)
+              }
+            >
+              Keep {plans[summary.prepaid.plan].name} after{" "}
+              {formatDate(summary.prepaid.endsAt)}
+            </Button>
+            <p className="helper">
+              Nothing is charged until{" "}
+              {formatDate(
+                deferredBillingStart(summary.prepaid.endsAt).toISOString(),
+              )}
+              , so there's no gap and nothing paid twice.
+            </p>
+          </div>
+        )}
         {!canManage ? (
           <p className="helper">Only owners and admins can change the plan.</p>
         ) : (

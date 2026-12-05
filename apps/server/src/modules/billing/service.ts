@@ -2,6 +2,7 @@ import {
   type BillingPortalInput,
   type BillingSubscription,
   type BillingSummary,
+  deferredBillingStart,
   entitlementsFor,
   isPaymentFailing,
   isPerSeat,
@@ -13,6 +14,7 @@ import {
   plans,
   prepaidCovers,
   prepaidMessage,
+  prepaidRenewable,
   seatCheckoutMessage,
   stripeLocale,
 } from "@repo/contracts";
@@ -29,8 +31,9 @@ import {
 } from "../auth/email.js";
 import { createClaims } from "./claims.js";
 import { missingBillingSettings, planPrices, usagePrices } from "./config.js";
+import { createGifts } from "./gifts.js";
 import type { BillingHooks } from "./hooks.js";
-import type { PlanGrant } from "./plan-grants.js";
+import { coveringGrant, type PlanGrant } from "./plan-grants.js";
 import {
   hadSubscription,
   organizationEntitlements,
@@ -57,8 +60,9 @@ export type BillingOptions = {
   // Replaces the store checkout's Stripe calls (PRD 93), for tests.
   storeGateway?: StoreCheckoutGateway;
   hooks?: BillingHooks;
-  // Replaces the email sender usage warnings go out on, for tests; null
-  // sends none. By default the server's email, when it's set up.
+  // Replaces the email sender usage warnings and gifts (PRD 121) go out
+  // on, for tests; null sends none. By default the server's email, when
+  // it's set up.
   sendEmail?: SendEmail | null;
 };
 export type Billing = ReturnType<typeof createBilling>;
@@ -110,17 +114,18 @@ export function createBilling(
   // organisation first when it isn't.
   const billingUrl = (organizationId: string) =>
     `${env.APP_ORIGIN}/organisation/billing?organisationId=${encodeURIComponent(organizationId)}`;
+  const sendEmail =
+    options.sendEmail !== undefined
+      ? options.sendEmail
+      : emailConfigured(env)
+        ? createEmailSender(env)
+        : null;
   // Metered usage (PRD 70): counted here, reported to Stripe on a timer.
   const usage = createUsage(db, {
     enabled,
     gateway,
     logger,
-    sendEmail:
-      options.sendEmail !== undefined
-        ? options.sendEmail
-        : emailConfigured(env)
-          ? createEmailSender(env)
-          : null,
+    sendEmail,
     billingUrl,
   });
   const usagePriceIds = usagePrices(env);
@@ -128,6 +133,17 @@ export function createBilling(
   // newsletter platform (PRD 100, part C3), linked to their person's
   // workspace through the webhook.
   const claims = createClaims(db, { gateway, prices, logger });
+  // Gift memberships (PRD 121): a prepaid term bought for someone else.
+  const gifts = createGifts(db, {
+    env,
+    enabled,
+    gateway,
+    prices,
+    logger,
+    sendEmail,
+    billingUrl,
+    stripeCall,
+  });
 
   // A site page, back from a paywall's checkout (PRD 94).
   const backTo = (path: string, outcome: string) =>
@@ -350,6 +366,7 @@ export function createBilling(
     seats,
     usage,
     claims,
+    gifts,
     /**
      * Counts `quantity` units of a meter for an organisation, once per
      * idempotency key; 402 (USAGE_LIMIT_REACHED) on a hard-capped meter
@@ -397,7 +414,13 @@ export function createBilling(
         seats: seatSummary,
         usage: usageSummary,
         prepaid: grant
-          ? { plan: grant.plan, endsAt: grant.endsAt.toISOString() }
+          ? {
+              plan: grant.plan,
+              endsAt: grant.endsAt.toISOString(),
+              // In its last week a plan it covers can be subscribed to,
+              // first paid when it ends (PRD 121).
+              renewable: prepaidRenewable(grant.endsAt),
+            }
           : null,
       };
     },
@@ -419,23 +442,31 @@ export function createBilling(
         throw new HTTPException(400, {
           message: "That plan is not available",
         });
-      const { open, grant } = await organizationSubscriptions(
-        db,
-        organizationId,
-      );
+      const { open } = await organizationSubscriptions(db, organizationId);
       if (open)
         throw new HTTPException(409, {
           message:
             "This organisation already has a subscription. Change plans in the billing portal.",
         });
-      refusePrepaid(grant, plan);
+      // In the last week of the prepaid terms that cover the plan (a
+      // gift's, PRD 121, or a bundle's), it can be subscribed to: the
+      // first payment is taken when the last of them ends, so nothing is
+      // paid twice.
+      const covering = await coveringGrant(db, organizationId, plan);
+      const billingStartsAt =
+        covering && prepaidRenewable(covering.endsAt)
+          ? deferredBillingStart(covering.endsAt)
+          : undefined;
+      if (!billingStartsAt) refusePrepaid(covering, plan);
       await refuseMoving(organizationId, member.name);
       const quantity = await startingSeats(organizationId, plan);
       // A trial once: not for an organisation that has had a subscription,
-      // nor for a buyer whose other workspace has.
-      const trialDays = (await hadSubscription(db, organizationId, user.id))
-        ? 0
-        : plans[plan].trialDays;
+      // nor for a buyer whose other workspace has, nor for one that's
+      // coming to the end of a prepaid term.
+      const trialDays =
+        billingStartsAt || (await hadSubscription(db, organizationId, user.id))
+          ? 0
+          : plans[plan].trialDays;
       const customer = await ensureCustomer(
         stripeGateway,
         organizationId,
@@ -451,6 +482,7 @@ export function createBilling(
           plan,
           quantity,
           trialDays,
+          ...(billingStartsAt ? { billingStartsAt } : {}),
           // The plan's metered price, when Stripe has one (PRD 70).
           ...(usagePriceIds[plan].length > 0
             ? { usagePriceIds: usagePriceIds[plan] }
@@ -580,6 +612,17 @@ export function createBilling(
           refundedInvoiceId,
           promotionCodes,
           storePaymentIntentId,
+          // A gift paid for today is emailed now, not on the next sweep.
+          giftPaid: () => {
+            gifts
+              .sendDue()
+              .catch((error) =>
+                logger.warn(
+                  { errorName: error instanceof Error ? error.name : "Error" },
+                  "Sending a paid gift's email failed; the sweep tries again",
+                ),
+              );
+          },
         });
         for (const capture of result.captures)
           analytics.capture(capture.event, capture.userId, capture.properties);

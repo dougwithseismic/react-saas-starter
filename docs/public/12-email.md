@@ -34,6 +34,7 @@ Every email is a React Email template in the repo, in `packages/emails/src/templ
 | Form auto-reply | A form with "Reply to the sender" gets an answer | `form-reply.tsx` |
 | Order emails | An order is paid, shipped or refunded, or its download links are sent again | `order.tsx` |
 | Course emails | A student enrols, a timed lesson opens, they've been away a week, they finish, or an import invites them | `course.tsx` |
+| Gift membership | A gift's day comes: its link to the recipient, from the giver (see [Gift memberships](/docs/gift-memberships)) | `gift.tsx` |
 
 Each email has an HTML part and a plain-text part, with your site's name (`APP_NAME`) and address (`APP_ORIGIN`) in the footer. One with an unsubscribe link also carries a `List-Unsubscribe` header, so mail apps can show their own unsubscribe button.
 
@@ -96,6 +97,7 @@ It opens React Email's preview at `http://localhost:3070`.
 - Password reset answers as usual ("if this account exists") but sends nothing.
 - Verification and email changes get "Email delivery is not configured. Contact your administrator."
 - Invitations are created without email; owners and admins copy the link from the organisation page.
+- Gift memberships are still sold and redeemed: the giver copies each gift's link from `/gifts` and sends it themselves.
 - Other features say so where you use them. Admin → Audience shows "Email isn't set up", a course import says no invitations can go, and automations and comment mentions record that email isn't set up and what to add.
 - Sign-up never fails because of email. A failed verification email is logged and the account is still created.
 - If the provider refuses an email or can't be reached, the user sees "Email delivery failed. Please try again later." The provider's own response is never shown.

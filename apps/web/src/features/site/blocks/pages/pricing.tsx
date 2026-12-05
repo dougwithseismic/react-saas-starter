@@ -13,6 +13,8 @@
  * it has none). Its price, unit, seat and project lines and trial line are
  * then filled in from billing.ts as it renders (pricingBindings), so the page
  * always says what billing charges; the editor shows them as set by billing.
+ * A plan that can be given (PRD 121) gets a "Give it as a gift" link under
+ * its button once gifts are on sale.
  */
 import {
   plans as billingPlans,
@@ -21,7 +23,10 @@ import {
   planIds,
   planLineHref,
   pricingBindings,
+  pricingCardPlan,
 } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { giftOffersOptions } from "../../../gifts/queries";
 import { type Tone, toneField, toneOf } from "../../kit/brand";
 import { ELink, EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
@@ -74,6 +79,19 @@ function cardTone(
   if (featured > 0)
     return featured === index + 1 ? "dark" : (pastels[index] ?? "mint");
   return byPosition[index] ?? "mint";
+}
+
+/** "Give it as a gift", for a plan on sale as one; not in the editor. */
+function GiftLink({ plan }: { plan: string | null }) {
+  const editing = useEditing();
+  const offers = useQuery({ ...giftOffersOptions, enabled: !editing });
+  if (editing || !plan || !offers.data?.enabled) return null;
+  if (!offers.data.plans.some((offer) => offer.plan === plan)) return null;
+  return (
+    <SiteLink href={`/gift?plan=${plan}`} className="pricing-gift-link t-body">
+      Give it as a gift
+    </SiteLink>
+  );
 }
 
 function PricingPlansView({
@@ -170,6 +188,7 @@ function PricingPlansView({
                       variant={dark ? "accent" : "dark"}
                       className="pages-block-btn"
                     />
+                    <GiftLink plan={pricingCardPlan(plan)} />
                     <ul
                       className="flex flex-col gap-2"
                       style={{

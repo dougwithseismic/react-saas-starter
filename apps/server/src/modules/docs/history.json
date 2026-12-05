@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "0b058f4c76",
-    "date": "2026-12-04T23:28:54.000Z"
+    "commit": "f41381bd82",
+    "date": "2026-12-04T23:57:59.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "7929990d470a460e3646c826fcf85bbc616d0635",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "0f5a702fb44b3c81a23ba0a81df651857124d355",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -36,9 +36,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/12-email.md": {
-      "hash": "d09243b6f8a089513ba41f83d2ed6a275253ba11",
-      "date": "2026-12-04T01:50:16.000Z",
-      "commit": "fe7b11332a"
+      "hash": "23274382f96a51d1780cc4575306b9d1868ef0fe",
+      "date": "2026-12-05T00:03:01.000Z",
+      "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -46,8 +46,8 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "83adbaa06a3fb8f00587ae74fc6d0df258e28127",
-      "date": "2026-12-04T23:33:32.000Z",
+      "hash": "63e3138f51012fe70fe3869e89d5f9369cd9c26d",
+      "date": "2026-12-05T00:03:01.000Z",
       "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
@@ -60,30 +60,35 @@
       "date": "2026-12-04T23:22:55.000Z",
       "commit": "e91714faf0"
     },
+    "docs/public/23-gift-memberships.md": {
+      "hash": "2f7de0a96125529583df92fe5ddb3f105bc385ff",
+      "date": "2026-12-05T00:03:01.000Z",
+      "commit": null
+    },
     "docs/public/24-courses.md": {
       "hash": "c85c7e7ae10fbebde0e522fdd775df0cee7fbe57",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/25-the-community.md": {
       "hash": "6ed526e77239970f9f8a68922b5d7fe9e03aca1b",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "ae0f81f6f5d71e0a1ddfaa1369cda98d6a3141ec",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
@@ -122,8 +127,8 @@
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "68274ed05dd6e580ae540eb1771f7211678091db",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "a0239111eac32334c3ba18a62a9b47f6752457ca",
@@ -157,13 +162,13 @@
     },
     "docs/public/47-the-media-library.md": {
       "hash": "549b0ed4ecb60e877332ab9bdbd3644748233ff8",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/49-coming-soon-and-maintenance-mode.md": {
       "hash": "5d7076384a685b00a8074d88c1ed5bbdc7802e47",
@@ -171,14 +176,14 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "52c2a49aa65c42348a93c4a2301a6a3b75d31a43",
-      "date": "2026-12-04T23:33:32.000Z",
+      "hash": "6034358c661890185a63c886cb81d96f3be80818",
+      "date": "2026-12-05T00:03:01.000Z",
       "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "fbf1842d0683fc963159df96164b579c41902a8f",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/52-automations.md": {
       "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
@@ -187,8 +192,8 @@
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
@@ -202,8 +207,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "874acb19607fe220f2f16fece33f4154273265ac",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -212,8 +217,8 @@
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
       "hash": "da5f961a5de8e5e4f5f05cf2b8379957b2fb477e",
@@ -257,127 +262,155 @@
     },
     "docs/public/67-the-docs-and-the-handbook.md": {
       "hash": "334098895a228ee060ab56c014c4644b1b7018c0",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1"
     }
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-04T23:33:32.000Z",
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-05T00:03:01.000Z",
       "commit": null,
+      "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-05T00:03:01.000Z",
+      "commit": null,
+      "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+      "added": false
+    },
+    {
+      "file": "docs/public/23-gift-memberships.md",
+      "date": "2026-12-05T00:03:01.000Z",
+      "commit": null,
+      "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+      "added": true
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-05T00:03:01.000Z",
+      "commit": null,
+      "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/31-answers-comparisons-and-free-tools.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/32-search-engines-and-assistants.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/40-ab-and-bandit-tests.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/48-languages-and-translations.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/53-webhooks-and-alerts.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/58-product-feeds-and-meta.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": false
     },
     {
       "file": "docs/public/67-the-docs-and-the-handbook.md",
-      "date": "2026-12-04T23:33:32.000Z",
-      "commit": null,
+      "date": "2026-12-04T23:37:13.000Z",
+      "commit": "2c3dc46af1",
       "line": "Docs: cover every screen, setting, agent tool, API area and server setting",
       "added": true
     },

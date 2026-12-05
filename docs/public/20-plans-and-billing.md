@@ -88,6 +88,7 @@ When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api
 - `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
 - `invoice.paid`, `invoice.payment_failed`
 - `charge.refunded`, `charge.dispute.closed`
+- `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, for the store and gift memberships
 
 ## Go live
 
@@ -99,7 +100,7 @@ When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api
 
 To change a price later, create the new price in Stripe, put its id first in the variable with the old id after a comma, update the label in `billing.ts`, and allow the new price in the Customer Portal.
 
-Paid invoices also drive affiliate commissions. See [The affiliate programme](/docs/the-affiliate-program).
+Paid invoices also drive affiliate commissions. See [The affiliate programme](/docs/the-affiliate-program). A gift membership's payment has no invoice, so it earns no commission. See [Gift memberships](/docs/gift-memberships).
 
 ## Agents
 

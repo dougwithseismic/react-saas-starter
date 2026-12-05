@@ -32,6 +32,7 @@ place an admin can:
   entries (see the workspace audit log below);
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
+- see gift memberships sold, redeemed, waiting and refunded (Admin → Gifts, PRD 121);
 - create, edit, publish and delete site pages, and translate them into the site's other
   languages (Admin → Site settings → Languages, then a page's Languages section in Admin → Pages;
   see [Site editor and pages](site-editor));
@@ -187,6 +188,7 @@ its siblings too. What a viewer sees:
 | Where | Masked for a viewer |
 | --- | --- |
 | Users, organisations, subscriptions, a user's detail (`admin/service.ts`) | names to initials, emails and organisation slugs masked, ban reasons hidden, sessions without address or browser |
+| Gifts (`billing/gifts.ts`, `adminList`) | buyers' and recipients' emails masked, a workspace's name to initials; search matches sample rows only |
 | Audit log and workspace audit (`audit/service.ts`) | actors' emails and an address used as a target's id (a suppression's) masked, a person's or workspace's label to initials, details through the allowlist, address and browser dropped. An entry on a content target (a page, form, component, design task, product and the like) made in the admin panel, with no workspace, keeps its details, with only emails and people's names masked, except a page comment's (`page.comment_*`), which is what someone wrote; a buyer's agent-tool entry carries their workspace, so it goes through the allowlist. A seed-written entry (`sample_audit_…`) reads whole. Filtering by a target or actor that isn't sample matches nothing, so the count can't confirm an address, and the "Everything done to this" links only show for sample rows |
 | Affiliates (`affiliates/privacy.ts`) | affiliates' and customers' names, emails, sites, pitches and payout references masked, invite links without their token; payout details refused (403) |
 | Alerts (`alerts/service.ts`) | the applicant in "… applied to be an affiliate" to initials, emails in titles masked |
@@ -588,6 +590,7 @@ is shown. The server refuses every admin call from anyone else.
 | `DELETE /api/admin/users/{userId}/sessions/{sessionId}` | ends one session; 404 when it's already gone |
 | `GET /api/admin/organisations` | `adminOrganisationListSchema`, `q` matches name or slug; plan from the entitling subscription, else the latest |
 | `GET /api/admin/subscriptions` | `adminSubscriptionListSchema`, `q` matches organisation name, status or plan. Read only |
+| `GET /api/admin/gifts` (`billing/gift-routes.ts`) | `adminGiftListSchema`: paid gifts newest first and the counts sold, redeemed, not redeemed and refunded; `q` matches either email or the plan. Read only |
 | `GET /api/admin/audit` (`modules/audit`) | `auditListSchema`, newest first; `auditListQuerySchema` adds `action`, `targetType`, `targetId` and `actorId` |
 | `GET /api/organizations/{organizationId}/audit` (`modules/audit/workspace.ts`) | `workspaceAuditListSchema`, an organisation's log for its owners and admins on a plan with `auditLog`; `.csv` exports it |
 
@@ -605,7 +608,7 @@ Drizzle renders unqualified columns in single-table selects.
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
 Overlays, Media, Forms, Experiments), SEO (Answers, Glossary), Growth (Analytics, Audience,
-Affiliates), Customers (Users, Organisations, Subscriptions) and Settings (Site settings, Emails, Integrations, Developers, Alerts,
+Affiliates), Customers (Users, Organisations, Subscriptions, Gifts) and Settings (Site settings, Emails, Integrations, Developers, Alerts,
 Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
@@ -641,7 +644,7 @@ engines won't see the switch. While the site isn't live,
 what visitors see and Change status (hidden on the Site status page itself). It reads
 `siteStatusOptions` without retrying and draws nothing if the status can't be read.
 
-**Emails (PRD 116, part B).** Emails (`/admin/email/templates`) lists the 15 kinds of account
+**Emails (PRD 116, part B).** Emails (`/admin/email/templates`) lists the 16 kinds of account
 email, whether each sends an admin's edit or its template in code, and who changed it last. A row
 opens its editor at `/admin/email/templates/<kind>` (`features/email/admin/`): the subject,
 preview line and words in React Email's editor, the variables that email is given, the server's
@@ -657,7 +660,7 @@ own addresses: Products (`/admin/store`, with `?q=`, `?status=` and `?page=`), C
 work. Viewers see every screen with the controls disabled; the server refuses their writes
 (`requireAdmin`).
 
-**List pages.** Users, Organisations and Subscriptions share the parts in
+**List pages.** Users, Organisations, Subscriptions and Gifts share the parts in
 `features/admin/list.tsx`:
 
 - `ListToolbar`: title, total and a search box that updates the URL 250ms after typing stops;

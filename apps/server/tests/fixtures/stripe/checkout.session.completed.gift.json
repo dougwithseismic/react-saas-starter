@@ -1,0 +1,49 @@
+{
+  "id": "evt_gift_completed",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793520000,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": { "id": null, "idempotency_key": null },
+  "type": "checkout.session.completed",
+  "data": {
+    "object": {
+      "id": "cs_test_gift",
+      "object": "checkout.session",
+      "mode": "payment",
+      "status": "complete",
+      "payment_status": "paid",
+      "ui_mode": "hosted",
+      "amount_subtotal": 3600,
+      "amount_total": 3600,
+      "currency": "gbp",
+      "customer": null,
+      "customer_details": {
+        "email": "giver@example.com",
+        "name": "Ada Lovelace",
+        "phone": null,
+        "address": null,
+        "tax_exempt": "none",
+        "tax_ids": []
+      },
+      "total_details": {
+        "amount_discount": 0,
+        "amount_shipping": 0,
+        "amount_tax": 0
+      },
+      "discounts": [],
+      "invoice": null,
+      "subscription": null,
+      "payment_intent": "pi_gift",
+      "client_reference_id": "{{giftId}}",
+      "metadata": { "giftId": "{{giftId}}" },
+      "success_url": "http://localhost:4300/gifts?gift={{giftId}}",
+      "cancel_url": "http://localhost:4300/gift?plan=pro&months=3",
+      "created": 1793519940,
+      "expires_at": 1793606340,
+      "livemode": false,
+      "url": null
+    }
+  }
+}
