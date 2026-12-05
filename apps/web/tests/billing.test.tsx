@@ -1,4 +1,5 @@
 import {
+  type BillingInterval,
   type BillingSubscription,
   type BillingSummary,
   entitlementsFor,
@@ -10,9 +11,9 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { PaymentAlert } from "../src/features/billing/banner";
 import { formatMoney, subscriptionStatus } from "../src/features/billing/copy";
@@ -22,6 +23,7 @@ const subscription = (
   overrides: Partial<BillingSubscription> = {},
 ): BillingSubscription => ({
   plan: "pro",
+  interval: "month",
   status: "active",
   cancelAtPeriodEnd: false,
   cancelAt: null,
@@ -43,6 +45,11 @@ const summary = (overrides: Partial<BillingSummary> = {}): BillingSummary => ({
   hasBillingAccount: false,
   trialAvailable: true,
   purchasable: ["pro", "team"],
+  checkoutPrices: [
+    { plan: "pro", interval: "month" },
+    { plan: "team", interval: "month" },
+  ],
+  yearly: null,
   seats: {
     pricing: "flat",
     used: 1,
@@ -222,7 +229,7 @@ describe("billing page", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Try Pro free for 14 days" }),
     );
-    expect(onCheckout).toHaveBeenCalledWith("pro");
+    expect(onCheckout).toHaveBeenCalledWith("pro", "month");
     expect(
       screen.getByRole("button", { name: "Try Team free for 14 days" }),
     ).toBeEnabled();
@@ -241,7 +248,7 @@ describe("billing page", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /^Keep Pro after / }),
     );
-    expect(onCheckout).toHaveBeenCalledWith("pro");
+    expect(onCheckout).toHaveBeenCalledWith("pro", "month");
     expect(screen.getByText(/^Nothing is charged until/)).toBeInTheDocument();
   });
   it("doesn't offer to keep a prepaid plan before its last week", () => {
@@ -352,6 +359,162 @@ describe("billing page", () => {
     expect(formatMoney(1900, "usd")).toMatch(/19\.00/);
     expect(formatMoney(1900, "jpy")).toMatch(/1,900/);
     expect(formatMoney(1900, "jpy")).not.toMatch(/19\.00/);
+  });
+});
+
+describe("monthly or yearly", () => {
+  const yearly = (
+    overrides: Partial<NonNullable<BillingSummary["yearly"]>> = {},
+  ): BillingSummary["yearly"] => ({
+    monthlyAmount: 1500,
+    yearlyAmount: 15000,
+    currency: "gbp",
+    quantity: 1,
+    saving: 16,
+    offer: null,
+    ...overrides,
+  });
+  function yearlyDetails(
+    value: BillingSummary,
+    props: Partial<ComponentProps<typeof BillingDetails>> = {},
+  ) {
+    const onCheckout = vi.fn(),
+      onYearly = vi.fn(),
+      onDismissOffer = vi.fn();
+    function Page() {
+      const [interval, setInterval] = useState<BillingInterval>("month");
+      return (
+        <BillingDetails
+          summary={value}
+          invoices={{ retry: vi.fn() }}
+          interval={interval}
+          onInterval={setInterval}
+          onCheckout={onCheckout}
+          onPortal={vi.fn()}
+          onYearly={onYearly}
+          onDismissOffer={onDismissOffer}
+          {...props}
+        />
+      );
+    }
+    render(<Page />);
+    return { onCheckout, onYearly, onDismissOffer };
+  }
+
+  it("offers Monthly and Yearly where checkout sells both, with the saving", async () => {
+    const { onCheckout } = yearlyDetails(
+      summary({
+        checkoutPrices: [
+          { plan: "pro", interval: "month" },
+          { plan: "pro", interval: "year" },
+          { plan: "team", interval: "month" },
+        ],
+      }),
+    );
+    const proCard = screen.getByRole("article", { name: "Pro" });
+    const teamCard = screen.getByRole("article", { name: "Team" });
+    expect(within(proCard).getByText("£15 a month")).toBeVisible();
+    expect(within(proCard).queryByText(/^Save/)).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    expect(within(proCard).getByText("£150 a year")).toBeVisible();
+    expect(within(proCard).getByText("Save 16%")).toBeVisible();
+    await userEvent.click(
+      within(proCard).getByRole("button", { name: "Try Pro free for 14 days" }),
+    );
+    expect(onCheckout).toHaveBeenCalledWith("pro", "year");
+    // Team has no yearly price here: its monthly one, said so.
+    expect(within(teamCard).getByText("£8 a seat a month")).toBeVisible();
+    expect(within(teamCard).getByText("Paid monthly only.")).toBeVisible();
+    await userEvent.click(within(teamCard).getByRole("button"));
+    expect(onCheckout).toHaveBeenLastCalledWith("team", "month");
+  });
+  it("shows no Monthly and Yearly switch when checkout sells one period", () => {
+    yearlyDetails(summary());
+    expect(screen.queryByRole("radio", { name: "Yearly" })).toBeNull();
+  });
+  it("offers Switch to yearly at Stripe's prices, and says what it charges", async () => {
+    const { onYearly } = yearlyDetails(pro({ yearly: yearly() }));
+    expect(screen.getByText("Pay yearly and save 16%.")).toBeVisible();
+    expect(
+      screen.getByText(
+        /^£150(\.00)? a year, against £180(\.00)? for twelve months paid monthly\.$/,
+      ),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch to yearly" }),
+    );
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      within(dialog).getByText(
+        /^Acme's Pro moves to £150(\.00)? a year, starting today\. Stripe takes the unused part of this month off/,
+      ),
+    ).toBeVisible();
+    expect(onYearly).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Switch to yearly" }),
+    );
+    expect(onYearly).toHaveBeenCalledOnce();
+  });
+  it("counts every seat on a per-seat plan, and keeps a trial", async () => {
+    yearlyDetails(
+      pro({
+        plan: "team",
+        subscription: subscription({
+          plan: "team",
+          status: "trialing",
+          trialEnd: "2026-12-10T00:00:00.000Z",
+        }),
+        yearly: yearly({
+          monthlyAmount: 800,
+          yearlyAmount: 8000,
+          quantity: 6,
+        }),
+      }),
+    );
+    expect(
+      screen.getByText(/^£480(\.00)? a year for 6 seats, against £576(\.00)?/),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch to yearly" }),
+    );
+    expect(
+      within(screen.getByRole("alertdialog")).getByText(
+        /The free trial carries on, and the first yearly payment is taken when it ends on /,
+      ),
+    ).toBeVisible();
+  });
+  it("makes the offer before a renewal, and Not now puts it away", async () => {
+    const { onDismissOffer } = yearlyDetails(
+      pro({
+        yearly: yearly({
+          offer: { id: "offer_1", renewsAt: "2026-12-01T00:00:00.000Z" },
+        }),
+      }),
+    );
+    expect(
+      screen.getByText(/^Pro renews on .+\. Pay yearly and save 16%\.$/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(onDismissOffer).toHaveBeenCalledWith("offer_1");
+  });
+  it("offers no switch while Stripe confirms one, or to members", () => {
+    yearlyDetails(pro({ yearly: yearly() }), { switching: true });
+    expect(
+      screen.queryByRole("button", { name: "Switch to yearly" }),
+    ).toBeNull();
+    cleanup();
+    yearlyDetails(pro({ canManage: false, yearly: yearly() }));
+    expect(
+      screen.queryByRole("button", { name: "Switch to yearly" }),
+    ).toBeNull();
+  });
+  it("says a subscription is paid yearly", () => {
+    expect(
+      subscriptionStatus(
+        pro({ subscription: subscription({ interval: "year" }) }),
+      ),
+    ).toMatch(/^Paid yearly\. Renews on /);
+    expect(subscriptionStatus(pro())).toMatch(/^Renews on /);
   });
 });
 

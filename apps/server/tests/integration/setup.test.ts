@@ -118,6 +118,46 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     assert.equal(readyItem("stripe")?.status, "done");
     assert.equal(readyItem("stripe")?.detail, "Live mode · 2 of 2 prices");
     assert.equal(readyItem("stripe")?.step, null);
+    // Yearly shows on pricing, but no plan has a yearly price (PRD 125).
+    assert.equal(readyItem("stripe-yearly")?.status, "missing");
+    assert.equal(
+      readyItem("stripe-yearly")?.detail,
+      "Yearly shows for Pro and Team, and checkout can't sell it",
+    );
+    assert.match(
+      readyItem("stripe-yearly")?.step ?? "",
+      /^Set STRIPE_PRICE_PRO_YEARLY and STRIPE_PRICE_TEAM_YEARLY, or set/,
+    );
+    const yearly = await createSetup(db, {
+      ...env,
+      STRIPE_PRICE_PRO_YEARLY: ["price_pro_yearly"],
+    }).checklist(admin.id);
+    const yearlyItem = yearly.items.find(
+      (entry) => entry.id === "stripe-yearly",
+    );
+    assert.equal(
+      yearlyItem?.detail,
+      "Yearly shows for Team, and checkout can't sell it",
+    );
+    assert.match(yearlyItem?.step ?? "", /^Set STRIPE_PRICE_TEAM_YEARLY, or/);
+    const both = await createSetup(db, {
+      ...env,
+      STRIPE_PRICE_PRO_YEARLY: ["price_pro_yearly"],
+      STRIPE_PRICE_TEAM_YEARLY: ["price_team_yearly"],
+    }).checklist(admin.id);
+    const bothItem = both.items.find((entry) => entry.id === "stripe-yearly");
+    assert.equal(bothItem?.status, "done");
+    assert.equal(bothItem?.detail, "Pro and Team sold monthly or yearly");
+    assert.equal(bothItem?.step, null);
+    // Without Stripe's key, checkout is off anyway.
+    const keyless = await createSetup(db, {
+      ...env,
+      STRIPE_SECRET_KEY: undefined,
+    }).checklist(admin.id);
+    assert.equal(
+      keyless.items.find((entry) => entry.id === "stripe-yearly")?.status,
+      "optional",
+    );
     assert.equal(readyItem("passkey")?.status, "optional");
     // Email sends; without the webhook secret, bounces don't come back.
     assert.equal(readyItem("email")?.status, "done");
@@ -210,7 +250,7 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     // (PRD 104). An admin is told.
     const viewerItem = (id: string) =>
       viewer.items.find((entry) => entry.id === id);
-    for (const id of ["stripe", "store-checkout"])
+    for (const id of ["stripe", "stripe-yearly", "store-checkout"])
       assert.equal(
         viewerItem(id)?.step,
         "An admin sets Stripe's keys on the server.",

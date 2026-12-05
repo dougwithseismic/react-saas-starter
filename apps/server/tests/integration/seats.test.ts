@@ -306,6 +306,7 @@ test("a per-seat plan follows members through Stripe, and full plans refuse invi
         itemId: `si_${suffix}`,
         priceId: "price_team_test",
         quantity: 2,
+        invoiceNow: false,
         idempotencyKey: seated[0]?.idempotencyKey,
       },
     ]);
@@ -384,6 +385,27 @@ test("a per-seat plan follows members through Stripe, and full plans refuse invi
     );
     assert.equal(seated.at(-1)?.quantity, 1);
     assert.equal(seated.at(-1)?.itemId, `si_${suffix}`);
+    assert.equal(seated.at(-1)?.invoiceNow, false);
+
+    // On a yearly price a seat added is invoiced now, not at a renewal up
+    // to a year away (PRD 125).
+    await deliver({ organizationId, quantity: 1 });
+    await db
+      .update(schema.subscriptions)
+      .set({ priceInterval: "year", priceIntervalCount: 1 })
+      .where(eq(schema.subscriptions.id, `sub_${suffix}`));
+    const rejoin = await ok(
+      "/api/auth/organization/invite-member",
+      { organizationId, email: second.email, role: "member" },
+      owner.cookie,
+    );
+    await ok(
+      "/api/auth/organization/accept-invitation",
+      { invitationId: rejoin.id },
+      second.cookie,
+    );
+    assert.equal(seated.at(-1)?.quantity, 2);
+    assert.equal(seated.at(-1)?.invoiceNow, true);
   } finally {
     for (const id of orgs)
       await db
@@ -494,6 +516,7 @@ test("seats leave other prices alone, back off from failures and hold the plan's
         itemId: `si_legacy_${suffix}`,
         priceId: "price_pro_test",
         quantity: 1,
+        invoiceNow: false,
         idempotencyKey: seated[0]?.idempotencyKey,
       },
     ]);
@@ -716,7 +739,10 @@ test("without Stripe keys seat changes are recorded and nothing calls Stripe", {
         invoicePromotionCodes: record("invoicePromotionCodes"),
         updateSeats: record("updateSeats"),
       },
-      prices: { pro: ["price_pro_test"], team: ["price_team_test"] },
+      prices: {
+        pro: { month: ["price_pro_test"], year: [] },
+        team: { month: ["price_team_test"], year: [] },
+      },
     });
     assert.deepEqual(await seatsOff.memberChanged(org.id, "member_added"), {
       seats: 2,

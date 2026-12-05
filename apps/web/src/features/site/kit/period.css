@@ -1,0 +1,49 @@
+/*
+ * Monthly or Yearly (PRD 125, period.tsx): two 44px options on a sky
+ * track, the chosen one dark. Imported with the module, never lazily, so a
+ * server-rendered page links it (the stylesheet guard, PRD 69).
+ */
+@layer components {
+  .site-period {
+    display: flex;
+    gap: 4px;
+    width: fit-content;
+    margin: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--sky);
+  }
+  .site-period label {
+    position: relative;
+    display: flex;
+    min-height: 44px;
+    min-width: 112px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 20px;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--dark-text);
+    font-size: 16px;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  /* The whole option is the radio, unseen: the label shows it. */
+  .site .site-period input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .site-period label:has(input:checked) {
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  .site-period label:has(input:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}

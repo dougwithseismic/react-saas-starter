@@ -79,7 +79,7 @@ test("a gift's link is its id signed with the server's secret", () => {
     },
     enabled: false,
     gateway: null,
-    prices: { pro: [], team: [] },
+    prices: { pro: { month: [], year: [] }, team: { month: [], year: [] } },
     logger: { warn() {}, error() {} },
     sendEmail: null,
     billingUrl: () => "",

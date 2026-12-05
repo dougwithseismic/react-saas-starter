@@ -255,6 +255,16 @@
   .pages-price-unit {
     margin-bottom: 4px;
   }
+  /* What a yearly price saves (PRD 125), beside the unit. */
+  .pages-price-saving {
+    margin: 0 0 4px 4px;
+    padding: 2px 8px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+  }
+  .site-period.pages-price-period {
+    margin: 0 auto 32px;
+  }
   .pages-price-cta {
     display: flex;
     justify-content: center;

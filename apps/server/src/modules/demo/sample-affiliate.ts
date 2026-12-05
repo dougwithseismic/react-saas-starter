@@ -469,7 +469,7 @@ export async function planSampleAffiliate(
     });
   }
 
-  const proPrice = planPrices(options.env).pro[0];
+  const proPrice = planPrices(options.env).pro.month[0];
   const subscription = proPrice
     ? ({
         id: "sample_evt_demo_subscription",

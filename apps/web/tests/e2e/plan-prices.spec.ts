@@ -54,9 +54,17 @@ function beforePerSeat(content: Content) {
   });
 }
 
-async function publicSite(page: BrowserPage, pages: Record<string, unknown>) {
+async function publicSite(
+  page: BrowserPage,
+  pages: Record<string, unknown>,
+  // The plans checkout sells yearly (GET /api/billing/plans).
+  yearly: string[] = ["pro", "team"],
+) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND" } } }),
+  );
+  await page.route("**/api/billing/plans", (route) =>
+    route.fulfill({ json: { yearly } }),
   );
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
@@ -111,6 +119,56 @@ for (const [label, change] of [
     }
   });
 }
+
+test("the pricing page shows each plan monthly or yearly, with the saving", async ({
+  page,
+}) => {
+  await publicSite(page, { "/pricing": stored("pricing") });
+  await page.goto("/pricing");
+  const prices = page.getByRole("group", { name: "Prices" });
+  const yearly = prices.getByRole("radio", { name: "Yearly" });
+  await expect(prices.getByRole("radio", { name: "Monthly" })).toBeChecked();
+  const team = teamCard(page);
+  await expect(team).toContainText("/seat/month");
+  await expect(team).not.toContainText("Save");
+  await yearly.click();
+  await expect(yearly).toBeChecked();
+  await expect(team).toContainText("£80");
+  await expect(team).toContainText("/seat/year");
+  await expect(team).toContainText("Save 16%");
+  const pro = page.locator(".pages-price-card").filter({
+    has: page.getByRole("heading", { name: "Pro", exact: true }),
+  });
+  await expect(pro).toContainText("£150");
+  await expect(pro).toContainText("/year");
+  // Free has no year to pay for.
+  const free = page.locator(".pages-price-card").filter({
+    has: page.getByRole("heading", { name: "Free", exact: true }),
+  });
+  await expect(free).toContainText("/month");
+  await expect(free).not.toContainText("Save");
+  // Cards that show no billing plan have no year to switch to.
+  await publicSite(page, {
+    "/pricing": stored("pricing", (content) => {
+      const cards = block(content, "PricingPlans").props.plans as Record<
+        string,
+        unknown
+      >[];
+      for (const card of cards) card.plan = "none";
+    }),
+  });
+  await page.goto("/pricing");
+  await expect(teamCard(page)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Yearly" })).toHaveCount(0);
+  // Nor while checkout has no yearly price to charge, labels or not.
+  await publicSite(page, { "/pricing": stored("pricing") }, []);
+  await page.goto("/pricing");
+  await expect(teamCard(page)).toContainText("/seat/month");
+  await expect(page.getByRole("radio", { name: "Yearly" })).toHaveCount(0);
+  await expect(page.locator(".pages-price-card").first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("/year");
+  await expect(page.locator("body")).not.toContainText("Save 16%");
+});
 
 test("the pricing FAQ names billing's prices", async ({ page }) => {
   await publicSite(page, { "/pricing": stored("pricing") });

@@ -1,4 +1,6 @@
 import {
+  type BillingInterval,
+  type BillingPlans,
   type BillingPortalInput,
   type BillingSubscription,
   type BillingSummary,
@@ -30,7 +32,15 @@ import {
   type SendEmail,
 } from "../auth/email.js";
 import { createClaims } from "./claims.js";
-import { missingBillingSettings, planPrices, usagePrices } from "./config.js";
+import {
+  billedInterval,
+  checkoutPrice,
+  missingBillingSettings,
+  type PlanPrices,
+  planIntervals,
+  planPrices,
+  usagePrices,
+} from "./config.js";
 import { createGifts } from "./gifts.js";
 import type { BillingHooks } from "./hooks.js";
 import { coveringGrant, type PlanGrant } from "./plan-grants.js";
@@ -46,11 +56,13 @@ import {
   createStripeClient,
   createStripeGateway,
   createStripeStoreCheckout,
+  PaymentDeclined,
   promotionCodesOf,
   type StoreCheckoutGateway,
 } from "./stripe.js";
 import { createUsage } from "./usage.js";
 import { applyStripeEvent } from "./webhook.js";
+import { createYearly, switchable } from "./yearly.js";
 
 export type BillingOptions = {
   analytics?: AnalyticsSink;
@@ -70,9 +82,13 @@ export type Billing = ReturnType<typeof createBilling>;
 const quiet: Pick<Logger, "warn" | "error"> = { warn() {}, error() {} };
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
-function subscriptionDto(row: SubscriptionRow): BillingSubscription {
+function subscriptionDto(
+  prices: PlanPrices,
+  row: SubscriptionRow,
+): BillingSubscription {
   return {
     plan: paidPlanIdSchema.safeParse(row.plan).data ?? null,
+    interval: billedInterval(prices, row),
     status: row.status,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     cancelAt: iso(
@@ -143,6 +159,16 @@ export function createBilling(
     sendEmail,
     billingUrl,
     stripeCall,
+  });
+  // Monthly or yearly (PRD 125): yearly's price beside the monthly one,
+  // and the offer before a monthly renewal.
+  const yearly = createYearly(db, {
+    enabled,
+    gateway,
+    prices,
+    logger,
+    sendEmail,
+    billingUrl,
   });
 
   // A site page, back from a paywall's checkout (PRD 94).
@@ -367,6 +393,7 @@ export function createBilling(
     usage,
     claims,
     gifts,
+    yearly,
     /**
      * Counts `quantity` units of a meter for an organisation, once per
      * idempotency key; 402 (USAGE_LIMIT_REACHED) on a hard-capped meter
@@ -377,6 +404,12 @@ export function createBilling(
     storeGateway,
     entitlements: (organizationId: string) =>
       organizationEntitlements(db, organizationId),
+    /** The plans checkout sells yearly; none while billing is off. */
+    plans: (): BillingPlans => ({
+      yearly: enabled
+        ? paidPlanIds.filter((id) => checkoutPrice(prices, id, "year") !== null)
+        : [],
+    }),
     async summary(
       organizationId: string,
       userId: string,
@@ -386,18 +419,28 @@ export function createBilling(
         db,
         organizationId,
       );
-      const [customer, seatSummary, usageSummary] = await Promise.all([
-        customerId(organizationId),
-        seats.summary(organizationId, plan, current),
-        usage.summary(organizationId, plan, current),
-      ]);
+      const [customer, seatSummary, usageSummary, yearlySummary] =
+        await Promise.all([
+          customerId(organizationId),
+          seats.summary(organizationId, plan, current),
+          usage.summary(organizationId, plan, current),
+          enabled && member.canManage ? yearly.standing(current) : null,
+        ]);
+      const checkoutPrices = enabled
+        ? paidPlanIds.flatMap((id) =>
+            planIntervals(prices, id).map((interval) => ({
+              plan: id,
+              interval,
+            })),
+          )
+        : [];
       return {
         enabled,
         organization: { id: organizationId, name: member.name },
         canManage: member.canManage,
         plan,
         entitlements: entitlementsFor(plan),
-        subscription: current ? subscriptionDto(current) : null,
+        subscription: current ? subscriptionDto(prices, current) : null,
         paymentFailed: current
           ? isPaymentFailing({
               status: current.status,
@@ -408,9 +451,9 @@ export function createBilling(
         // A subscription a store bundle started (PRD 93, part D2) had no
         // trial, so it leaves the trial for later.
         trialAvailable: rows.every((row) => row.storeOrderId !== null),
-        purchasable: enabled
-          ? paidPlanIds.filter((id) => prices[id].length > 0)
-          : [],
+        purchasable: [...new Set(checkoutPrices.map((price) => price.plan))],
+        checkoutPrices,
+        yearly: yearlySummary,
         seats: seatSummary,
         usage: usageSummary,
         prepaid: grant
@@ -428,19 +471,31 @@ export function createBilling(
       organizationId: string,
       user: { id: string; email: string },
       plan: PaidPlanId,
-      // The visitor's site language (PRD 54), for Checkout's own language.
-      language?: string,
-      // A paywall's checkout (PRD 94): the page to come back to, with
-      // ?paywall=done or ?paywall=cancelled, and what it carries for the
-      // webhook's attribution.
-      from?: { path: string; metadata: Record<string, string> },
+      choice: {
+        // The plan's monthly or yearly price (PRD 125): monthly by
+        // default, or the only one it has.
+        interval?: BillingInterval;
+        // The visitor's site language (PRD 54), for Checkout's own
+        // language.
+        language?: string;
+        // A paywall's checkout (PRD 94): the page to come back to, with
+        // ?paywall=done or ?paywall=cancelled, and what it carries for the
+        // webhook's attribution.
+        from?: { path: string; metadata: Record<string, string> };
+      } = {},
     ) {
+      const { language, from } = choice;
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
-      const priceId = prices[plan][0];
-      if (!priceId)
+      const sold = planIntervals(prices, plan);
+      const interval = choice.interval ?? sold[0];
+      const priceId = interval ? checkoutPrice(prices, plan, interval) : null;
+      if (!interval || !priceId)
         throw new HTTPException(400, {
-          message: "That plan is not available",
+          message:
+            choice.interval && sold.length > 0
+              ? `${plans[plan].name} isn't sold ${choice.interval === "year" ? "yearly" : "monthly"}`
+              : "That plan is not available",
         });
       const { open } = await organizationSubscriptions(db, organizationId);
       if (open)
@@ -483,8 +538,10 @@ export function createBilling(
           quantity,
           trialDays,
           ...(billingStartsAt ? { billingStartsAt } : {}),
-          // The plan's metered price, when Stripe has one (PRD 70).
-          ...(usagePriceIds[plan].length > 0
+          // The plan's metered price, when Stripe has one (PRD 70). Not on
+          // a yearly price: Checkout can't mix a monthly price in, so the
+          // webhook asks Stripe to add it once the subscription starts.
+          ...(interval === "month" && usagePriceIds[plan].length > 0
             ? { usagePriceIds: usagePriceIds[plan] }
             : {}),
           successUrl: from
@@ -518,7 +575,10 @@ export function createBilling(
     ) {
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
-      const priceId = prices[plan][0];
+      // The monthly price, or the yearly one for a plan sold only yearly.
+      const priceId =
+        checkoutPrice(prices, plan, "month") ??
+        checkoutPrice(prices, plan, "year");
       if (!priceId)
         throw new HTTPException(409, {
           message: `${plans[plan].name} can't be bought right now: its price isn't set up.`,
@@ -542,6 +602,64 @@ export function createBilling(
         user.email,
       );
       return { customerId: customer, priceId, quantity };
+    },
+    /**
+     * Switch to yearly (PRD 125): asks Stripe to move the open monthly
+     * subscription to its plan's yearly price. A paying one starts its year
+     * now, charged at once less Stripe's credit for the unused month; a
+     * trialing one keeps its trial. Nothing is written here: Stripe's
+     * webhook writes the change, and Billing shows it then.
+     */
+    async switchToYearly(organizationId: string, userId: string) {
+      const stripeGateway = live();
+      await manager(organizationId, userId);
+      const switchPrice = stripeGateway.switchPrice?.bind(stripeGateway);
+      const { open } = await organizationSubscriptions(db, organizationId);
+      refuseSample(open?.stripeCustomerId ?? null);
+      const can = switchable(prices, open ?? null);
+      if (!open || !can || !switchPrice)
+        throw new HTTPException(409, {
+          message: !open
+            ? "There's no subscription to switch. Choose a plan first."
+            : billedInterval(prices, open) === "year"
+              ? "This subscription is already paid yearly."
+              : open.cancelAtPeriodEnd || open.cancelAt
+                ? "This subscription is set to end. Resume it in Manage billing first."
+                : isPaymentFailing(open)
+                  ? "A payment is failing. Update the card in Manage billing first."
+                  : "This subscription can't be switched to yearly here. Use Manage billing.",
+        });
+      try {
+        await switchPrice({
+          subscriptionId: open.id,
+          fromPriceId: can.monthlyPriceId,
+          priceId: can.yearlyPriceId,
+          trialing: open.status === "trialing",
+          // One switch for a double request, but a new try once the card
+          // is updated after a decline: Stripe replays a key's first answer.
+          idempotencyKey: `yearly-${open.id}-${can.monthlyPriceId}-${Math.floor(Date.now() / 10_000)}`,
+        });
+      } catch (error) {
+        if (error instanceof PaymentDeclined)
+          throw new HTTPException(402, {
+            message: `The card was declined, so nothing changed: ${error.message} Update it in Manage billing and try again.`,
+          });
+        return stripeCall(() => Promise.reject(error));
+      }
+      analytics.capture("billing.yearly_switch_requested", userId, {
+        organizationId,
+        plan: can.plan,
+      });
+      return { requested: true as const };
+    },
+    /** "Not now" on the yearly offer in Billing (PRD 125). */
+    async dismissYearlyOffer(
+      organizationId: string,
+      offerId: string,
+      userId: string,
+    ) {
+      await manager(organizationId, userId);
+      await yearly.dismiss(organizationId, offerId, userId);
     },
     async openPortal(
       organizationId: string,
@@ -612,6 +730,28 @@ export function createBilling(
           refundedInvoiceId,
           promotionCodes,
           storePaymentIntentId,
+          // A yearly subscription's metered prices (PRD 125), asked of
+          // Stripe after the commit; its webhook writes them.
+          usagePrices: usagePriceIds,
+          addUsagePrices: (subscriptionId, priceIds) => {
+            const add = gateway.addPrices?.bind(gateway);
+            if (!add) return;
+            add({
+              subscriptionId,
+              priceIds,
+              // A new key each hour, so a failed add isn't replayed for a
+              // day; Stripe refuses a price the subscription already has.
+              idempotencyKey: `usage-prices-${subscriptionId}-${priceIds.join(",")}-${Math.floor(Date.now() / 3_600_000)}`,
+            }).catch((error) =>
+              logger.warn(
+                {
+                  subscriptionId,
+                  errorName: error instanceof Error ? error.name : "Error",
+                },
+                "Adding a yearly subscription's metered prices failed; its next event asks again",
+              ),
+            );
+          },
           // A gift paid for today is emailed now, not on the next sweep.
           giftPaid: () => {
             gifts

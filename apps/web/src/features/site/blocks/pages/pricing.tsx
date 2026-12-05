@@ -14,22 +14,31 @@
  * then filled in from billing.ts as it renders (pricingBindings), so the page
  * always says what billing charges; the editor shows them as set by billing.
  * A plan that can be given (PRD 121) gets a "Give it as a gift" link under
- * its button once gifts are on sale.
+ * its button once gifts are on sale. When a card's plan is sold yearly too
+ * (PRD 125), a Monthly and Yearly switch sits above the cards; on Yearly,
+ * those cards show the yearly price and what it saves.
  */
 import {
+  type BillingInterval,
   plans as billingPlans,
   currencySymbol,
   planCurrency,
   planIds,
   planLineHref,
+  planYearlySaving,
   pricingBindings,
   pricingCardPlan,
+  pricingYearlyPlans,
+  savingLabel,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { billingPlansOptions } from "../../../billing/queries";
 import { giftOffersOptions } from "../../../gifts/queries";
 import { type Tone, toneField, toneOf } from "../../kit/brand";
 import { ELink, EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
+import { PeriodSwitch } from "../../kit/period";
 import { defineBlock } from "../../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./shared";
 
@@ -101,15 +110,35 @@ function PricingPlansView({
   primary,
 }: PricingPlansProps) {
   const enabled = useEditing();
-  const bound = pricingBindings({ plans });
+  const [period, setPeriod] = useState<BillingInterval>("month");
+  // Yearly is only chosen through the switch, which shows only when a
+  // card's plan is sold yearly: by its label and by checkout.
+  const sold = useQuery(billingPlansOptions).data ?? [];
+  const yearlyPlans = pricingYearlyPlans({ plans }, sold);
+  const bound = pricingBindings(
+    { plans },
+    period === "year" ? yearlyPlans : [],
+  );
   const showCta = enabled || Boolean(ctaTitle) || Boolean(primary?.label);
   return (
     <Section className={cx("bg-white", PAD_Y)}>
       <div className={WRAP}>
+        {yearlyPlans.length > 0 && (
+          <PeriodSwitch
+            value={period}
+            onChange={setPeriod}
+            className="pages-price-period"
+          />
+        )}
         <div className="grid grid-cols-3 gap-5 @max-[992px]/page:grid-cols-1">
           {plans.map((plan, i) => {
             const tone = cardTone(plan.tone, i, featured);
             const dark = tone === "dark";
+            const id = pricingCardPlan(plan);
+            const saving =
+              period === "year" && id && yearlyPlans.includes(id)
+                ? planYearlySaving(billingPlans[id])
+                : null;
             return (
               <Reveal
                 // biome-ignore lint/suspicious/noArrayIndexKey: plans have no ids
@@ -171,6 +200,16 @@ function PricingPlansView({
                             : "var(--dark-text)",
                         }}
                       />
+                      {saving !== null && (
+                        <span
+                          className="t-tag pages-price-saving"
+                          style={{
+                            color: dark ? "var(--off-white)" : "var(--neutral)",
+                          }}
+                        >
+                          {savingLabel(saving)}
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div
@@ -188,7 +227,7 @@ function PricingPlansView({
                       variant={dark ? "accent" : "dark"}
                       className="pages-block-btn"
                     />
-                    <GiftLink plan={pricingCardPlan(plan)} />
+                    <GiftLink plan={id} />
                     <ul
                       className="flex flex-col gap-2"
                       style={{

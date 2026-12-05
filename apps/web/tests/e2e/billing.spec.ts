@@ -104,7 +104,10 @@ test("an owner picks a plan, goes to Checkout and sees it active on return", asy
   );
   await page.route(`${billingUrl}/checkout`, (route) => {
     expect(route.request().method()).toBe("POST");
-    expect(route.request().postDataJSON()).toEqual({ plan: "pro" });
+    expect(route.request().postDataJSON()).toEqual({
+      plan: "pro",
+      interval: "month",
+    });
     return route.fulfill({
       json: { url: "https://checkout.stripe.com/c/pay/cs_test_e2e" },
     });
@@ -132,6 +135,144 @@ test("an owner picks a plan, goes to Checkout and sees it active on return", asy
   await expect(
     page.getByRole("button", { name: "Manage billing" }),
   ).toBeVisible();
+});
+
+// Monthly or yearly (PRD 125): checkout sells the price picked, and Switch
+// to yearly goes through Stripe, shown once its webhook has written it.
+const bothPrices = ["pro", "team"].flatMap((plan) =>
+  ["month", "year"].map((interval) => ({ plan, interval })),
+);
+
+test("an owner picks yearly, and checkout sells the plan's yearly price", async ({
+  page,
+}) => {
+  const bodies: unknown[] = [];
+  await page.route(billingUrl, (route) =>
+    route.fulfill({ json: { ...free, checkoutPrices: bothPrices } }),
+  );
+  await page.route(`${billingUrl}/checkout`, (route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { url: "https://checkout.stripe.com/c/pay/cs_test_yearly" },
+    });
+  });
+  await page.route("https://checkout.stripe.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>Checkout</title><h1>Stripe Checkout</h1>",
+    }),
+  );
+  await page.goto("/organisation/billing");
+  const proCard = page.getByRole("article", { name: "Pro" });
+  await expect(proCard.locator(".plan-price")).toHaveText("£15 a month");
+  await page.getByRole("radio", { name: "Yearly" }).click();
+  await expect(page).toHaveURL(/[?&]interval=year/);
+  await expect(proCard.locator(".plan-price")).toHaveText(
+    "£150 a yearSave 16%",
+  );
+  // The choice is in the address, so a reload keeps it.
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Yearly" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await proCard
+    .getByRole("button", { name: "Try Pro free for 14 days" })
+    .click();
+  await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
+  expect(bodies).toEqual([{ plan: "pro", interval: "year" }]);
+});
+
+test("an owner switches to yearly, and Billing says so once Stripe confirms it", async ({
+  page,
+}) => {
+  const monthly = {
+    ...pro,
+    checkoutPrices: bothPrices,
+    subscription: { ...subscription, status: "active", interval: "month" },
+    yearly: {
+      monthlyAmount: 1500,
+      yearlyAmount: 15000,
+      currency: "gbp",
+      quantity: 1,
+      saving: 16,
+      offer: { id: "offer_e2e", renewsAt: "2026-12-15T00:00:00.000Z" },
+    },
+  };
+  const yearly = {
+    ...monthly,
+    subscription: { ...monthly.subscription, interval: "year" },
+    yearly: null,
+  };
+  let state: "monthly" | "offer dismissed" | "yearly" = "monthly";
+  const posted: string[] = [];
+  await page.route(billingUrl, (route) =>
+    route.fulfill({
+      json:
+        state === "yearly"
+          ? yearly
+          : state === "offer dismissed"
+            ? { ...monthly, yearly: { ...monthly.yearly, offer: null } }
+            : monthly,
+    }),
+  );
+  await page.route(`${billingUrl}/yearly-offers/offer_e2e/dismiss`, (route) => {
+    posted.push("dismiss");
+    state = "offer dismissed";
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(`${billingUrl}/yearly`, (route) => {
+    expect(route.request().method()).toBe("POST");
+    posted.push("yearly");
+    // Stripe hasn't confirmed it yet: Billing still says monthly.
+    return route.fulfill({ status: 202, json: { requested: true } });
+  });
+  await page.goto("/organisation/billing");
+  const offer = page.locator(".billing-yearly");
+  await expect(offer).toHaveAttribute("data-offer", "");
+  await expect(offer).toContainText(
+    /Pro renews on .+ 2026\. Pay yearly and save 16%\./,
+  );
+  await expect(offer).toContainText(
+    /£150(\.00)? a year, against £180(\.00)? for twelve months paid monthly\./,
+  );
+  // Not now: the offer goes, the way to yearly stays.
+  await offer.getByRole("button", { name: "Not now" }).click();
+  await expect(offer).not.toHaveAttribute("data-offer", "");
+  await expect(offer).toContainText("Pay yearly and save 16%.");
+  await expect(offer.getByRole("button", { name: "Not now" })).toHaveCount(0);
+
+  await offer.getByRole("button", { name: "Switch to yearly" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Switch to yearly?" });
+  await expect(confirm).toContainText(
+    "Stripe takes the unused part of this month off the first payment",
+  );
+  await confirm.getByRole("button", { name: "Switch to yearly" }).click();
+  await expect(page).toHaveURL(/[?&]switch=yearly/);
+  await expect(
+    page.getByText(
+      "Switching to yearly. Stripe is confirming it, which takes a few seconds.",
+    ),
+  ).toBeVisible();
+  // Asked once, and nothing shown as yearly until the webhook writes it.
+  await expect(offer).toHaveCount(0);
+  await expect(page.getByText(/Paid yearly\./)).toHaveCount(0);
+  state = "yearly"; // Stripe's webhook lands.
+  await expect(page.getByText("Acme's Pro is paid yearly now.")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText(/Paid yearly\./)).toBeVisible();
+  // The plans show as it's paid now, and Monthly is a click away.
+  const yearlyChoice = page.getByRole("radio", { name: "Yearly" });
+  await expect(yearlyChoice).toHaveAttribute("aria-checked", "true");
+  const proPrice = page
+    .getByRole("article", { name: "Pro" })
+    .locator(".plan-price");
+  await expect(proPrice).toContainText("£150 a year");
+  await page.getByRole("radio", { name: "Monthly" }).click();
+  await expect(page).toHaveURL(/[?&]interval=month/);
+  await expect(proPrice).toHaveText("£15 a month");
+  expect(posted).toEqual(["dismiss", "yearly"]);
 });
 
 test("a member sees the plan but cannot change it", async ({ page }) => {

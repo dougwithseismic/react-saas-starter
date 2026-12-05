@@ -26,6 +26,12 @@ isn't set up), and redeeming it puts the plan on their workspace for those month
 renews: in the term's last week they're invited to subscribe, first billed when it ends. See
 Gift memberships below.
 
+A paid plan can be paid monthly or yearly (PRD 125). The pricing page, paywalls and Billing
+offer Monthly and Yearly, with the saving worked out from the two prices. Owners and admins of a
+monthly subscription can **Switch to yearly** in Billing, through Stripe, and a week before a
+monthly renewal the starter offers it once a term, in Billing and by email. The plan's
+entitlements are the same whichever price is paid. See Monthly or yearly below.
+
 Plans can also include usage (PRD 70): each plan gets an amount of a meter (API calls in the
 example) every billing period, then either pays as it goes past it or is refused until the next
 period. Every member sees usage against what's included on the Billing tab, with the projected
@@ -45,7 +51,8 @@ the web app:
   picks the later of two plans, and a prepaid term from the store covers its own plan and every
   plan before it (`prepaidCovers`). Put a new plan where it ranks, not at the end.
 - `plans`: each plan's `name`, `description`, `pricing` (`flat` or `perSeat`), display `price`
-  (a label only; Checkout shows the real amount), `trialDays` and `entitlements`.
+  (a label only; Checkout shows the real amount), `yearlyPrice` (the yearly label, or `null`
+  for a plan not sold yearly), `trialDays` and `entitlements`.
 - `planCurrency` (GBP, the demo site's currency since 2026-12-03): the currency the plans' Stripe prices charge in, which every `price`
   label is written in (a unit test holds them to its symbol). While billing is on, Billing says
   "Prices are in GBP (£)" under the plans, and Admin → Store → Settings warns when the shop sells in another
@@ -56,7 +63,8 @@ the web app:
 - `entitledStatuses` (`active`, `trialing`, `past_due`) decide which subscription statuses grant
   the plan. `resolvePlan` falls back to `free`. `past_due` keeps the plan while Stripe retries.
 - Helpers: `entitlementsFor`, `hasFeature`, `withinLimit`, `isOpen`, `isPaymentFailing`,
-  `isPerSeat`, `priceParts`, `roomierPlan` and `seatLimitMessage`.
+  `isPerSeat`, `priceParts` (for an interval), `yearlySaving`, `planYearlySaving`,
+  `savingLabel`, `roomierPlan` and `seatLimitMessage`.
 
 The seat limit is enforced (see Seats below). The project limit and features are examples for
 your app to apply.
@@ -99,7 +107,8 @@ charges for each member, and its `seats` is a cap (`null` for none).
   subscription is on the per-seat price (or on a flat price with more than one seat, which goes
   back to one) and the gateway has `updateSeats`, it asks Stripe for that quantity on the plan's
   subscription item only, prorated (`proration_behavior: "create_prorations"`, idempotency key
-  `seats-<change id>`). No lock or connection waits on Stripe. One organisation's changes run
+  `seats-<change id>`). A seat added to a yearly price is invoiced at once (`invoiceNow`,
+  `always_invoice`, PRD 125), not at a renewal up to a year away. No lock or connection waits on Stripe. One organisation's changes run
   in turn within a process; a change that a newer row replaced (from another instance) isn't
   sent. The row's `state` is `requested`, `failed` (Stripe refused or was unreachable; logged)
   or `recorded` (nothing sent: keys unset, no subscription to change, replaced, or a fake
@@ -193,9 +202,79 @@ null for a hard cap. The example meter is `apiCalls`: Free none, Pro 10,000 capp
   `GET /api/app/hello` is metered on `apiCalls`.
 
 **Prices** are server config. `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` hold comma-separated
-Stripe price ids. Checkout offers the first; the rest still map existing subscribers to the
-plan (`planForPrice` in `modules/billing/config.ts`). A plan with no price isn't offered. On a
-per-seat plan only the first id is billed per seat (see Seats).
+Stripe price ids, and `STRIPE_PRICE_PRO_YEARLY` and `STRIPE_PRICE_TEAM_YEARLY` the yearly ones
+(PRD 125). Checkout offers the first of each; the rest still map existing subscribers to the
+plan (`planForPrice` in `modules/billing/config.ts`). Either list can be empty: a plan with no
+price at all isn't offered. `PlanPrices` is `{ month, year }` for each plan, read with
+`checkoutPrice`, `planIntervals` and `priceIdsOf`. On a per-seat plan only the first id of each
+list is billed per seat (see Seats).
+
+**Monthly or yearly** (PRD 125, `modules/billing/yearly.ts`).
+
+- **What's sold.** The summary's `checkoutPrices` lists each plan and interval checkout has a
+  price for (a yearly one only with a `yearlyPrice` label); Billing shows Monthly and Yearly when
+  it sells both somewhere, and a card sold one way only says so. The pricing page and paywalls
+  ask `GET /api/billing/plans` (public, `billing.plans()`, no Stripe call) which plans checkout
+  sells yearly: `{ yearly: ["pro"] }`, empty while billing is off. The site's page loader
+  fetches it with a page that has pricing cards or a paywall, so the switch is in the server
+  render. They offer Yearly only on those plans, so a yearly label without its Stripe price
+  never shows "£150 a year". They show the `price` and `yearlyPrice` labels from `plans`, with "Save N%" from
+  `planYearlySaving` (`labelAmount` reads "£1,250.50" and "€1.250,50" alike); `yearlySaving`
+  rounds down, so a saving is never overstated. Checkout takes `{ plan, interval? }`: monthly when left out, or the plan's
+  only interval; an interval the plan isn't sold in is a 400 naming it.
+- **What's stored.** The webhook writes the plan item's price as it came: `price_interval`,
+  `price_interval_count`, `price_amount` and `price_currency` on `subscriptions`. The summary's
+  `subscription.interval` is `billedInterval`: that, or on a row no event has written since,
+  which of the plan's lists its price is in. Billing's status says "Paid yearly." The demo's
+  sample subscriptions have none and fall back to the lists.
+- **Metered prices on a yearly subscription.** Stripe Checkout can't put a monthly metered
+  price on a yearly subscription, so a yearly checkout sends none. When the webhook writes a
+  live yearly subscription on a plan with `STRIPE_USAGE_PRICE_<PLAN>` that lacks them, it asks
+  Stripe after the commit to add them (`addYearlyUsagePrices`, `BillingGateway.addPrices`, key
+  `usage-prices-<subscription>-<prices>`), and again on its next event until they're there.
+- **Switch to yearly.** `POST .../billing/yearly` (`switchToYearly`), for owners and admins.
+  Only a subscription `switchable` allows: active or trialing, not set to end, no payment
+  failing, monthly, on a plan with a yearly price, and on a per-seat plan paying its per-seat
+  price (an older flat Team price counts no seats, and the per-seat year would bill every
+  member); anything else is a 409 that says why, and the demo's sample customer is refused. `BillingGateway.switchPrice` reads the subscription from
+  Stripe and does nothing when it's already on the yearly price. A trial moves to the yearly
+  price with no proration and keeps its trial. A paying month starts the year now
+  (`billing_cycle_anchor: now`, `always_invoice`, `error_if_incomplete`): Stripe takes the
+  unused part of the month off the first yearly invoice and charges the rest at once, or a
+  declined card is a 402 and nothing changes. The idempotency key is per ten seconds, so a
+  double request is one switch and a try after updating the card isn't Stripe replaying its
+  decline.
+  It sends `billing.yearly_switch_requested` and writes nothing: Billing says "Switching to
+  yearly" (`?switch=yearly`) and polls until the webhook has written the yearly price.
+- **What Billing shows owners.** The summary's `yearly`, for owners and admins of a subscription
+  that can switch: Stripe's monthly and yearly amounts (`planPrice`), the seats, the saving and
+  the standing offer. It's null when Stripe's two prices aren't one month and one year in one
+  currency, or Stripe can't say right now.
+- **The yearly offer.** `billing.yearly.sweep()` runs hourly from `index.ts`. It takes active
+  monthly subscriptions renewing within `yearlyOfferDays` (7), on a plan sold yearly, not set
+  to end, no payment failing, not a per-seat plan's older flat price, not the demo's samples,
+  with no offer made in the last
+  `yearlyOfferGapDays` (365), soonest renewal first, 100 an hour, and inserts a
+  `billing_yearly_offers` row per renewal (unique, so once across instances). Each owner gets a
+  `notice` email once, when email is set up ("Pay yearly for Pro and save 16%", key
+  `yearly-offer-<offer>-<owner>`); a failed email isn't sent again. Billing shows the offer
+  until the renewal or **Not now** (`POST .../billing/yearly-offers/{offerId}/dismiss`). The
+  offers aren't subscription state.
+- **Usage** allowances stay monthly: on a yearly price `usagePeriod` counts the term a month at a
+  time from its start (`monthOfTerm`), the last month running to the term's end.
+- **Gifts** are priced from the plan's monthly price only; a yearly price is never divided down,
+  and a plan sold only yearly can't be given.
+- **Affiliates** earn on what's paid within the commission months from the first payment, so a
+  switch-to-yearly invoice inside them earns its share and a yearly renewal after them doesn't.
+- **Seats on a yearly price.** A seat added is invoiced at once, prorated for the rest of the
+  year (`always_invoice`), so it's paid even if they cancel before the renewal; a seat taken
+  off is credited on the next invoice.
+- **Known limits.** A Stripe account still on classic billing mode may
+  refuse a monthly metered price on a yearly subscription; the webhook's request then fails and
+  is logged (asked again under a new key the next hour), and Switch to yearly on a subscription
+  with a monthly metered item fails the same way, as a Stripe error. The pricing page's Monthly
+  or Yearly choice isn't carried through sign-up: Billing opens on Monthly. PRD 127 will count a
+  yearly subscription as a twelfth of its price a month in MRR.
 
 **Switched on or off.** `missingBillingSettings` checks `STRIPE_SECRET_KEY` and
 `STRIPE_WEBHOOK_SECRET`. Without both, the summary says `enabled: false`, checkout, portal,
@@ -207,7 +286,9 @@ still resolve, so losing the keys doesn't drop paying organisations to Free.
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/organizations/{organizationId}/billing` | any member | plan, entitlements, subscription, `canManage`, `purchasable`, `seats` |
-| `POST .../billing/checkout` `{ plan, language? }` | owner, admin | a Stripe Checkout URL; 409 if a subscription is open |
+| `POST .../billing/checkout` `{ plan, interval?, language? }` | owner, admin | a Stripe Checkout URL for the plan's monthly or yearly price; 409 if a subscription is open |
+| `POST .../billing/yearly` | owner, admin | 202: Switch to yearly asked of Stripe; 402 when the card is declined; 409 when the subscription can't switch |
+| `POST .../billing/yearly-offers/{offerId}/dismiss` | owner, admin | 204: Billing stops showing the yearly offer; 404 for another organisation's |
 | `POST .../billing/portal` `{ returnPath?, flow? }` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet. Optional (PRD 101): `returnPath`, a site page to come back to instead of the Billing tab, and `flow: "cancel"`, Stripe's cancel step for the open subscription (409 with none, or one already ending). [Members' home](members-home) uses both |
 | `GET .../billing/invoices` | owner, admin | recent invoices from Stripe |
 | `POST /api/billing/webhook` | Stripe | signed events |
@@ -229,7 +310,7 @@ it as the session's `locale`. With no language, or one Stripe doesn't know, the 
 and Stripe follows the browser. The Customer Portal isn't localised.
 
 **Checkout from a paywall** (PRD 94; see the site editor page). A members-only page's paywall
-calls `POST /api/site/paywall-checkout` `{ plan, paywall, path, device?, source?, language? }`
+calls `POST /api/site/paywall-checkout` `{ plan, interval?, paywall, path, device?, source?, language? }`
 (signed in, rate-limited; `paywall` is null for the plain fallback, credited as `default`).
 `modules/paywalls` picks the organisation the visitor owns or administers that has no open
 subscription, their active one first (`payer`, also `GET /api/site/paywall-payer`), else answers
@@ -261,7 +342,7 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 | --- | --- |
 | `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid (one a paywall's Buy started also sends `paywall_converted` with plan `product` and its `sale`); a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
 | `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | a gift's: `applyGiftSession` (paid, failed, expired); else run `storeSession` for a store order (paid, failed, expired) |
-| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
+| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` and its price's interval, interval count, amount and currency (PRD 125); a live yearly one missing its plan's metered prices gets them asked of Stripe after the commit; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
@@ -465,8 +546,11 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
   `confirmInvite`), `memberChanged`, the seat summary, the checkout quantity and `reconcile`.
 - `apps/server/src/modules/billing/usage.ts`: `createUsage`; `record`, the usage summary,
   `report` (the outbox and the warning emails) and `usagePeriod`.
+- `apps/server/src/modules/billing/yearly.ts`: `switchable` and `createYearly` (`standing`,
+  `dismiss`, the offers' `sweep` and their email).
 - `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
-  `usagePrices`, `planForPrice`, `priceRole`, `planItem`.
+  `checkoutPrice`, `planIntervals`, `priceIdsOf`, `billedInterval`, `usagePrices`,
+  `planForPrice`, `priceRole`, `planItem`.
 - `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`, and
   `payingWorkspace` (the workspace a plan checkout bills; `fits` passes over more).
 - `apps/server/src/modules/billing/claims.ts`: `createClaims`; subscriptions moved from a
@@ -483,7 +567,7 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
   `seat_changes`, `plan_grants`, `gifts`, `usage_events`, `usage_periods`, `usage_alerts`,
-  `subscription_claims`.
+  `subscription_claims`, `billing_yearly_offers`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/web/src/features/gifts/`: `/gift` (`buy-page.tsx`), `/gifts` (`mine-page.tsx`,
   `status.ts`) and `/gift/$token` (`redeem-page.tsx`), in the store's frame; Admin → Gifts is
@@ -495,20 +579,39 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
 ### Change a price
 
 1. Create the new recurring price in Stripe.
-2. Put its id first in `STRIPE_PRICE_PRO` (or `_TEAM`) and keep the old id after a comma, so
+2. Put its id first in `STRIPE_PRICE_PRO` (or `_TEAM`, or `_PRO_YEARLY` for a yearly price) and
+   keep the old id after a comma, so
    current subscribers stay mapped to the plan. On a per-seat plan only the first id follows
    members: move subscribers on the old per-seat price to the new one in Stripe, or their seat
    count stops changing.
-3. Update the `price` label in `plans` in `packages/contracts/src/billing.ts`.
+3. Update the `price` label (or `yearlyPrice`) in `plans` in `packages/contracts/src/billing.ts`.
 4. Allow the new price in the Customer Portal settings in Stripe. Restart the server.
+
+### Sell a plan yearly
+
+1. In Stripe, create a yearly recurring price for the plan in the same currency as its monthly
+   one (per unit on a per-seat plan), and allow it in the Customer Portal settings.
+2. Set `STRIPE_PRICE_<PLAN>_YEARLY` to its id and restart. Checkout, the paywalls and Billing
+   offer it; monthly subscribers can switch, and the offer goes out before their renewals.
+3. Set the plan's `yearlyPrice` label in `plans` (`"£150 a year"`, `"£80 a seat a year"`), so
+   the pricing page and paywalls show it and work out the saving. A plan is sold yearly only
+   with both: `null` stops Yearly everywhere, the yearly price id unused (`checkoutPrice`),
+   and a label without the price shows no Yearly on the site (`GET /api/billing/plans`).
+4. A plan with metered prices needs nothing more: the webhook adds them to yearly subscriptions.
+
+Admin → Setup's **Yearly prices** item is missing while a plan has a `yearlyPrice` label and
+Stripe's key is set but the plan has no yearly price: Yearly would show, and checkout would
+refuse it with "Pro isn't sold yearly".
 
 ### Add a plan
 
 1. In `packages/contracts/src/billing.ts`, add the id to `planIds` (and `paidPlanIds` if paid)
    where it ranks: after every plan it includes, before every plan that includes it. Then an
    entry in `plans`.
-2. In `apps/server/src/config/env.ts`, add `STRIPE_PRICE_<PLAN>: priceIds`.
-3. In `apps/server/src/modules/billing/config.ts`, add it to `planPrices`.
+2. In `apps/server/src/config/env.ts`, add `STRIPE_PRICE_<PLAN>: priceIds` and
+   `STRIPE_PRICE_<PLAN>_YEARLY: priceIds`.
+3. In `apps/server/src/modules/billing/config.ts`, add both to `planPrices` as
+   `{ month, year }`.
 4. Add the variable to `apps/server/.env.example`, `deploy/.env.example`,
    `deploy/compose.yaml`, `deploy/RAILWAY.md` and `turbo.json`.
 5. Add a `more` line for it in `packages/contracts/src/site-template/pages/pricing.ts`, and
@@ -601,6 +704,8 @@ In test mode first:
   its metadata, for an account that verified the address; the webhook writes it. Never insert
   its `subscriptions` or `billing_customers` row from a claim.
 - Record the event id and its effects in one transaction; keep the stale-event guard.
+- Switch to yearly only asks Stripe; never write a subscription's price or interval from the
+  request. The yearly offers are prompts, not subscription state.
 - Listeners do side effects through `context.afterCommit`, and must not throw unless the whole
   event should retry.
 - Tests never call Stripe. Use `BillingGateway` fakes, the fixtures and signed payloads.
@@ -683,8 +788,22 @@ In test mode first:
   claims an import keeps, the metadata Stripe is asked for, checkout's `MOVING` meanwhile, the
   webhook writing the plan at the old price with `moved`, the counts, a retry once due and a
   later sign-up linked when they make a workspace.
-- `tests/unit/billing.test.ts` also covers `priceRole`, `planItem` and the gateway finding the
-  plan price's item among others.
+- `tests/unit/billing.test.ts` also covers `priceRole`, `planItem`, the gateway finding the
+  plan price's item among others, `priceParts` for a year, `yearlySaving`, `planYearlySaving`
+  and `labelAmount`.
+- `tests/integration/billing-yearly.test.ts` checks monthly or yearly against a fake gateway, a
+  fake email sender and the signed `customer.subscription.updated.yearly` fixture:
+  `GET /api/billing/plans` (Pro only, and none with billing off), `checkoutPrices`, a yearly
+  checkout (no metered prices) and a monthly one (with them), a plan
+  not sold yearly refused, the webhook storing the interval and amount, `yearly` for owners
+  only, the sweep making one offer and emailing it once, Not now (403, 404, 204), Switch to
+  yearly (403, 402 with nothing changed, 202 with the gateway's arguments, no local write), the
+  yearly webhook keeping the entitlements and asking for the metered prices, then 409 and no
+  more offers. `tests/unit/usage.test.ts` covers a yearly term's months.
+  `apps/web/tests/billing.test.tsx` ("monthly or yearly"), `tests/ssr-paywalls.test.tsx`, and
+  the e2e `billing.spec.ts`, `plan-prices.spec.ts` and `paywalls.spec.ts` cover the page, the
+  pricing block and the paywall, and the last three a site that has labels but no yearly price
+  (monthly only).
 - `tests/unit/usage.test.ts`: the levels, overage cost, the message naming the plan that lifts
   a cap, `usagePeriod` (the subscription's, carried forward, the calendar month), the retry
   waits, a metered item never taken for the plan, the meter event sent to a fake Stripe client

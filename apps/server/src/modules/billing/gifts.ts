@@ -65,7 +65,7 @@ import type { PlanPrices } from "./config.js";
 import type { BillingTransaction } from "./hooks.js";
 import { grantGift, revokeGiftGrant } from "./plan-grants.js";
 import { managedWorkspaces, organizationSubscriptions } from "./queries.js";
-import type { BillingGateway } from "./stripe.js";
+import { type BillingGateway, billsEvery } from "./stripe.js";
 
 type GiftEnv = Pick<
   Environment,
@@ -237,14 +237,15 @@ export function createGifts(
     });
 
   // A plan's gift prices from its monthly Stripe price, or null when it
-  // can't be given: no monthly price among the plan's prices. The first
-  // monthly one counts (checkout's own price, when that is monthly).
+  // can't be given: no monthly price among the plan's monthly prices (its
+  // yearly ones, PRD 125, are never divided down). The first that bills
+  // every month counts: checkout's own, when it does.
   async function termsOf(plan: PaidPlanId) {
     const lookup = gateway?.planPrice?.bind(gateway);
     if (!lookup) return null;
-    for (const priceId of prices[plan]) {
+    for (const priceId of prices[plan].month) {
       const price = await stripeCall(() => lookup(priceId));
-      if (price.interval !== "month" || price.count !== 1) continue;
+      if (!billsEvery(price, "month")) continue;
       return giftMonths.map((months) => ({
         months,
         amount: giftAmount(price.unitAmount, months),

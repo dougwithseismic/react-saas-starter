@@ -16,7 +16,7 @@ A paid newsletter is a plan (see [Plans and billing](/docs/plans-and-billing)), 
 
 Every flat plan can be given: Pro in the example plans, or a newsletter plan you add. A per-seat plan like Team can't, because its price is for one seat and a gift goes to a whole workspace.
 
-A gift lasts 1, 3, 6 or 12 months. Its price is the plan's monthly price from Stripe times the months. A plan with only a yearly price can't be given: a month of the year would cost less than a month bought monthly. You don't set gift prices anywhere. They follow the plan's price in `STRIPE_PRICE_PRO` (or the plan's own variable).
+A gift lasts 1, 3, 6 or 12 months. Its price is the plan's monthly price from Stripe times the months. A plan with only a yearly price can't be given: a month of the year would cost less than a month bought monthly. You don't set gift prices anywhere. They follow the plan's monthly price in `STRIPE_PRICE_PRO` (or the plan's own variable). A plan's yearly price, in `STRIPE_PRICE_PRO_YEARLY`, never changes a gift's.
 
 When gifts are on sale, the pricing page's plan cards get a **Give it as a gift** link under their button.
 

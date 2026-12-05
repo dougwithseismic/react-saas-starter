@@ -419,7 +419,10 @@ test("checkout comes back to a page of the site, without the paywall's params", 
 });
 
 test("a paywall's conversion: its plan's item, a trial at no MRR, discounts off", () => {
-  const prices = { pro: ["price_pro"], team: ["price_team", "price_seat"] };
+  const prices = {
+    pro: { month: ["price_pro"], year: [] },
+    team: { month: ["price_team", "price_seat"], year: [] },
+  };
   const price = (id: string, unit: number) =>
     ({
       id,

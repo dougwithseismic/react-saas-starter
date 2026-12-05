@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  billingIntervalSchema,
   entitlementsFor,
   type Feature,
   featureIds,
@@ -810,6 +811,8 @@ export const paywallMetadataKeys = {
 export const paywallReturnParam = "paywall";
 /** The address param that resumes a paywall's checkout after sign-up. */
 export const paywallResumeParam = "paywall-plan";
+// Beside it, "year" when the visitor chose the yearly price (PRD 125).
+export const paywallIntervalParam = "paywall-interval";
 /**
  * On `/api/pages` and an answer (part B): `1` answers without asking the
  * meter, so a link's preload, or a page borrowing another's header and
@@ -820,6 +823,8 @@ export const meterPreloadParam = "preload";
 /** Starts a checkout from a paywall, for the signed-in visitor's organisation. */
 export const paywallCheckoutInputSchema = z.strictObject({
   plan: paidPlanIdSchema,
+  // Monthly or yearly (PRD 125); monthly when left out.
+  interval: billingIntervalSchema.optional(),
   // The paywall's id, for attribution; left out (or null) for the plain
   // message a lock shows while no paywall is published, which is counted
   // as "default".

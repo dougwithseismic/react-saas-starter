@@ -15,9 +15,11 @@
  */
 import {
   type AccessRule,
+  billingIntervalSchema,
   type PageContent,
   type PaidPlanId,
   paidPlanIdSchema,
+  paywallIntervalParam,
   paywallPayerCodes,
   paywallResumeParam,
   paywallReturnParam,
@@ -131,6 +133,10 @@ export function PaywallReturn({
   const params = new URLSearchParams(search);
   const returned = params.get(paywallReturnParam);
   const resume = paidPlanIdSchema.safeParse(params.get(paywallResumeParam));
+  // The yearly price, when that's what they chose (PRD 125).
+  const interval = billingIntervalSchema.safeParse(
+    params.get(paywallIntervalParam),
+  ).data;
   const [state, setState] = useState<State>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [opened, setOpened] = useState("");
@@ -157,6 +163,7 @@ export function PaywallReturn({
         const {
           [paywallReturnParam]: _returned,
           [paywallResumeParam]: _resume,
+          [paywallIntervalParam]: _interval,
           ...rest
         } = previous;
         return rest;
@@ -205,13 +212,13 @@ export function PaywallReturn({
   /** On to the plan's checkout, or what stands in its way. */
   const resumeCheckout = async (plan: PaidPlanId) => {
     try {
-      await startPaywallCheckout({ paywall }, plan, language);
+      await startPaywallCheckout({ paywall }, plan, language, interval);
     } catch (error) {
       if (!alive.current) return;
       const code = error instanceof ApiError ? error.code : undefined;
       // No workspace to bill: they name one, and come straight back.
       if (code === paywallPayerCodes["no-workspace"]) {
-        window.location.assign(workspaceHref(pageAddress(), plan));
+        window.location.assign(workspaceHref(pageAddress(), plan, interval));
         return;
       }
       if (code === paywallPayerCodes["already-subscribed"]) {

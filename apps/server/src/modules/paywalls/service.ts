@@ -978,18 +978,21 @@ export function createPaywalls(
         paying.workspace.id,
         { id: session.user.id, email: session.user.email },
         input.plan,
-        input.language,
         {
-          path,
-          metadata: {
-            [paywallMetadataKeys.paywall]: input.paywall ?? "default",
-            [paywallMetadataKeys.path]: path.split("?")[0] ?? "/",
-            ...(input.device
-              ? { [paywallMetadataKeys.device]: input.device }
-              : {}),
-            ...(input.source
-              ? { [paywallMetadataKeys.source]: input.source.slice(0, 40) }
-              : {}),
+          interval: input.interval,
+          language: input.language,
+          from: {
+            path,
+            metadata: {
+              [paywallMetadataKeys.paywall]: input.paywall ?? "default",
+              [paywallMetadataKeys.path]: path.split("?")[0] ?? "/",
+              ...(input.device
+                ? { [paywallMetadataKeys.device]: input.device }
+                : {}),
+              ...(input.source
+                ? { [paywallMetadataKeys.source]: input.source.slice(0, 40) }
+                : {}),
+            },
           },
         },
       );

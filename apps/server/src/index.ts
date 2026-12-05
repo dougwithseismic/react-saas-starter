@@ -582,6 +582,22 @@ async function sendGifts() {
 }
 const giftSends = setInterval(sendGifts, 60 * 1000);
 giftSends.unref();
+// Monthly or yearly (PRD 125): every hour, offer the yearly price to
+// monthly subscribers renewing within a week, at most once a term, and
+// email their owners when email is set up.
+async function offerYearly() {
+  try {
+    const made = await billing.yearly.sweep();
+    if (made) logger.info({ made }, "Made yearly offers");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Making yearly offers failed; the next run retries",
+    );
+  }
+}
+const yearlyOffers = setInterval(offerYearly, 60 * 60 * 1000);
+yearlyOffers.unref();
 // Admin alerts: post what's due (retries included) every minute, and look
 // for tests ready to call every hour.
 async function deliverAlerts() {

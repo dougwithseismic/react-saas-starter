@@ -608,6 +608,11 @@ search, assistants or the share card.
   through `newUserCallbackURL`) and onboarding keep the redirect, onboarding is only "Name your
   workspace" on the way to a paywall's checkout (its last button says "Back to where you were"),
   and back on the page `PaywallReturn` (`paywall/return.tsx`) starts that plan's checkout.
+  When a plan it sells has a `yearlyPrice` and checkout sells it yearly (PRD 125,
+  `GET /api/billing/plans`), the Plans block shows Monthly and Yearly
+  above the plans (`PeriodSwitch` in `site/kit/period.tsx`, monthly to start with), each plan's
+  yearly label with "Save N%", and a yearly choice adds `&paywall-interval=year` to the
+  redirect and `interval` to the checkout.
   Signed in, the button calls `POST /api/site/paywall-checkout` (`paywalls.checkout`). The payer
   (`payer` in `modules/paywalls/service.ts`, also `GET /api/site/paywall-payer`) is an
   organisation the visitor owns or administers without an open subscription, their active one
@@ -2316,6 +2321,14 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   read-only with a lock and "From billing.ts" (`BlockSchema.bound`, read by `SchemaSettings`).
   The card's name, description, button and other lines stay editable. The pricing JSON-LD
   `Offer`s come from `plans` too, with a `UnitPriceSpecification` ("seat per month").
+- **Monthly or yearly** (PRD 125). When a card's plan has a `yearlyPrice` and checkout sells it
+  yearly (`pricingYearlyPlans(props, sold)`, with `sold` from the public `GET /api/billing/plans`,
+  which the page loader fetches for a page with a PricingPlans block), the block shows Monthly
+  and Yearly above the cards, monthly to start with. A label without its Stripe price shows no
+  switch. Yearly binds each such card to its yearly label (`pricingBindings(props, yearlyPlans)`:
+  "£80" and "/seat/year") with "Save N%" beside it; a plan not sold yearly, or a card not
+  linked, keeps what it shows. The choice is the visitor's and isn't stored; the editor and the
+  server render show monthly.
 - **Stored copy.** Migration `0037_live-plan-prices.sql` swapped the home FAQ's old answer
   ("Team at $49 a month") for the token version, only where a stored string was exactly a
   template wording, so an admin's own answer was left alone. Don't write a plan's price, limit

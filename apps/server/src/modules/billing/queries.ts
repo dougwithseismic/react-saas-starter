@@ -22,6 +22,24 @@ import { runningGrants, withGrant } from "./plan-grants.js";
 
 export type SubscriptionRow = typeof schema.subscriptions.$inferSelect;
 
+// The organisation's owners, who get billing's emails.
+export function organizationOwners(db: Database, organizationId: string) {
+  return db
+    .select({
+      id: schema.user.id,
+      email: schema.user.email,
+      name: schema.user.name,
+    })
+    .from(schema.member)
+    .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
+    .where(
+      and(
+        eq(schema.member.organizationId, organizationId),
+        sql`'owner' = any(string_to_array(${schema.member.role}, ','))`,
+      ),
+    );
+}
+
 // The organisation's subscriptions, newest first, with the one that decides
 // its plan: the live one, or else the latest so the page can say what ended.
 // `plan` is what it's on: the subscription's plan, raised by a prepaid term

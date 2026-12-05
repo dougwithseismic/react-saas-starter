@@ -2,8 +2,9 @@ import { z } from "zod";
 
 // Plans and what each one allows. The web app and the API both read these, so
 // a limit changes in one place. Stripe price ids are server configuration
-// (STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM); `price` is the label shown before
-// Checkout, which always shows the real amount. Keep the two in step.
+// (STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM, and STRIPE_PRICE_<PLAN>_YEARLY for
+// a yearly price); `price` and `yearlyPrice` are the labels shown before
+// Checkout, which always shows the real amount. Keep them in step.
 export const planIds = ["free", "pro", "team"] as const;
 // The currency the plans' Stripe prices charge in, which their labels are
 // written in. Admin → Store's settings say so when the shop sells in
@@ -30,12 +31,21 @@ export type Entitlements = z.infer<typeof entitlementsSchema>;
 // prorated. Its `seats` entitlement is a cap (null for none).
 export const planPricings = ["flat", "perSeat"] as const;
 export type PlanPricing = (typeof planPricings)[number];
+// Monthly or yearly (PRD 125). A paid plan can have a Stripe price for
+// each, or for one of them; entitlements are the plan's, whichever is paid.
+export const billingIntervals = ["month", "year"] as const;
+export const billingIntervalSchema = z.enum(billingIntervals);
+export type BillingInterval = z.infer<typeof billingIntervalSchema>;
 export type Plan = {
   id: PlanId;
   name: string;
   description: string;
   pricing: PlanPricing;
+  // The monthly price's label.
   price: string;
+  // The yearly price's label (PRD 125), or null for a plan not sold
+  // yearly. With it, pricing cards offer Monthly and Yearly.
+  yearlyPrice: string | null;
   // Free trial for an organisation's first subscription. 0 turns it off.
   trialDays: number;
   entitlements: Entitlements;
@@ -47,6 +57,7 @@ export const plans = {
     description: "For trying the app on your own.",
     pricing: "flat",
     price: "£0",
+    yearlyPrice: null,
     trialDays: 0,
     entitlements: { seats: 1, projects: 3, features: [] },
   },
@@ -56,6 +67,7 @@ export const plans = {
     description: "For small teams doing real work.",
     pricing: "flat",
     price: "£15 a month",
+    yearlyPrice: "£150 a year",
     trialDays: 14,
     entitlements: { seats: 5, projects: 25, features: ["apiAccess"] },
   },
@@ -65,6 +77,7 @@ export const plans = {
     description: "For growing teams that need more control.",
     pricing: "perSeat",
     price: "£8 a seat a month",
+    yearlyPrice: "£80 a seat a year",
     trialDays: 14,
     entitlements: {
       seats: 100,
@@ -215,13 +228,61 @@ export function isPerSeat(plan: PlanId) {
   return plans[plan].pricing === "perSeat";
 }
 // The price label without its period, for pricing cards that print the
-// period beside it: "£8" and "/seat/month".
-export function priceParts(plan: Plan) {
+// period beside it: "£8" and "/seat/month", or "£80" and "/seat/year". A
+// plan not sold yearly gives its monthly price.
+export function priceParts(plan: Plan, interval: BillingInterval = "month") {
+  const yearly = interval === "year" && plan.yearlyPrice !== null;
+  const period = yearly ? "year" : "month";
   return {
-    amount: plan.price.replace(/ a (seat a )?month$/, ""),
-    unit: plan.pricing === "perSeat" ? "/seat/month" : "/month",
+    amount: (yearly ? (plan.yearlyPrice ?? "") : plan.price).replace(
+      / a (seat a )?(month|year)$/,
+      "",
+    ),
+    unit: plan.pricing === "perSeat" ? `/seat/${period}` : `/${period}`,
   };
 }
+// The number in a price label, in minor units: "£1,250.50 a year" and
+// "€1.250,50 a year" are 125050. The last "." or "," is the decimal point
+// when one or two digits follow it; any other is a thousands separator.
+// null for a label without one.
+export function labelAmount(label: string): number | null {
+  const match = /\d[\d.,]*/.exec(label);
+  if (!match) return null;
+  const number = match[0].replace(/[.,]$/, "");
+  const decimal = /[.,](\d{1,2})$/.exec(number);
+  const whole = (decimal ? number.slice(0, decimal.index) : number).replace(
+    /[.,]/g,
+    "",
+  );
+  return Math.round(Number(`${whole}.${decimal?.[1] ?? "0"}`) * 100);
+}
+// What a year costs less on the yearly price than on twelve monthly
+// payments, as a whole percent rounded down so it's never overstated
+// (PRD 125). null when it costs the same or more. Both in minor units of
+// one currency.
+export function yearlySaving(monthly: number, yearly: number): number | null {
+  if (monthly <= 0 || yearly <= 0) return null;
+  const saving = Math.floor(((monthly * 12 - yearly) * 100) / (monthly * 12));
+  return saving > 0 ? saving : null;
+}
+// A plan's saving on its labels: Pro's £150 a year against £15 a month.
+export function planYearlySaving(plan: Plan): number | null {
+  const monthly = labelAmount(plan.price);
+  const yearly = plan.yearlyPrice ? labelAmount(plan.yearlyPrice) : null;
+  return monthly && yearly ? yearlySaving(monthly, yearly) : null;
+}
+// "Save 16%".
+export const savingLabel = (saving: number) => `Save ${saving}%`;
+// A formatted total for a month or a year (PRD 125): "£150 a year", or
+// "£800 a year for 10 seats". Each side formats the total its own way.
+export const periodCost = (
+  total: string,
+  quantity: number,
+  per: BillingInterval,
+) =>
+  quantity > 1
+    ? `${total} a ${per} for ${quantity} seats`
+    : `${total} a ${per}`;
 
 // Seats (PRD 63). Members and open invitations both take a seat, so an
 // invitation can't be sent past the plan's limit and accepted later.
@@ -483,6 +544,10 @@ export const prepaidTermSchema = z.object({
 
 export const billingSubscriptionSchema = z.object({
   plan: planIdSchema.nullable(),
+  // How often its plan price bills (PRD 125), as the webhook last wrote
+  // it; null for a price that's neither monthly nor yearly, or not known
+  // yet.
+  interval: billingIntervalSchema.nullable().default(null),
   status: z.string(),
   cancelAtPeriodEnd: z.boolean(),
   // When a scheduled cancellation takes effect, however it was scheduled.
@@ -507,6 +572,28 @@ export const billingSummarySchema = z.object({
   trialAvailable: z.boolean(),
   // Paid plans with a configured Stripe price.
   purchasable: z.array(paidPlanIdSchema),
+  // The prices checkout offers (PRD 125): each purchasable plan's monthly
+  // and yearly ones that are set up.
+  checkoutPrices: z
+    .array(
+      z.object({ plan: paidPlanIdSchema, interval: billingIntervalSchema }),
+    )
+    .default([]),
+  // A monthly subscription's way to yearly (PRD 125), for owners and
+  // admins while its plan has a yearly price: Stripe's two prices, in
+  // minor units of `currency` for each seat, the seats billed, the saving,
+  // and the offer made before this renewal, if there's one standing.
+  yearly: z
+    .object({
+      monthlyAmount: z.number().int().nonnegative(),
+      yearlyAmount: z.number().int().nonnegative(),
+      currency: z.string(),
+      quantity: z.number().int().positive(),
+      saving: z.number().int().positive().nullable(),
+      offer: z.object({ id: z.string(), renewsAt: z.string() }).nullable(),
+    })
+    .nullable()
+    .default(null),
   seats: seatSummarySchema,
   // A prepaid term a store bundle granted (PRD 93, part D2) running now,
   // the furthest-reaching of the best plan's: the plan and when it ends.
@@ -516,6 +603,9 @@ export const billingSummarySchema = z.object({
 });
 export const checkoutInputSchema = z.object({
   plan: paidPlanIdSchema,
+  // The plan's monthly or yearly price (PRD 125); monthly when left out,
+  // or the only one the plan has.
+  interval: billingIntervalSchema.optional(),
   // The language of the site page the visitor last read (PRD 54), so
   // Stripe Checkout opens in it. Unknown codes leave Stripe to choose.
   language: z.string().max(20).optional(),
@@ -535,6 +625,20 @@ export const billingPortalInputSchema = z.strictObject({
 });
 export type BillingPortalInput = z.infer<typeof billingPortalInputSchema>;
 export const billingRedirectSchema = z.object({ url: z.url() });
+// Switch to yearly (PRD 125): asked of Stripe, which confirms it through
+// the webhook; Billing shows the yearly plan once that's written.
+export const yearlySwitchSchema = z.object({ requested: z.literal(true) });
+// The plans checkout sells yearly, for the site's pricing cards and paywalls
+// (PRD 125). Public: a plan's yearlyPrice label alone doesn't make it
+// sellable, as its STRIPE_PRICE_*_YEARLY may not be set.
+export const billingPlansSchema = z.object({
+  yearly: z.array(paidPlanIdSchema),
+});
+export type BillingPlans = z.infer<typeof billingPlansSchema>;
+// How long before a monthly renewal the yearly offer is made, and how
+// long after one before another (PRD 125): once a term at most.
+export const yearlyOfferDays = 7;
+export const yearlyOfferGapDays = 365;
 export const invoiceSchema = z.object({
   id: z.string(),
   number: z.string().nullable(),

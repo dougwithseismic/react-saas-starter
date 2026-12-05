@@ -52,7 +52,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 - **Accounts and sign-in** by password, emailed link, passkey, Google or GitHub, with two-factor, several accounts per browser, email verification and password reset. See [Sign-in and accounts](/docs/sign-in-and-accounts).
 - **Organisations** with members, roles (owner, admin, member) and invitations. See [Organisations, members and roles](/docs/organisations-members-and-roles).
 - **Single sign-on and an audit log**, for teams on Okta, Google Workspace, Microsoft Entra or any OpenID Connect provider. See [Single sign-on and the audit log](/docs/single-sign-on-and-the-audit-log).
-- **Stripe billing per organisation**, with example Free, Pro and Team plans and the entitlements each one grants, and plans people can buy for someone else as a gift. See [Plans and billing](/docs/plans-and-billing) and [Gift memberships](/docs/gift-memberships).
+- **Stripe billing per organisation**, with example Free, Pro and Team plans, paid monthly or yearly, and the entitlements each one grants, and plans people can buy for someone else as a gift. See [Plans and billing](/docs/plans-and-billing) and [Gift memberships](/docs/gift-memberships).
 - **Email** from your own domain, with every email one you can reword in Admin. See [Email](/docs/email).
 - **An admin panel** for users, organisations, subscriptions, content and an audit log, with a read-only viewer role. See [The admin panel](/docs/the-admin-panel).
 - **Tools for AI agents** over MCP and WebMCP, analytics of what agents call, and an OpenAPI reference for the API. See [Agents and the API](/docs/agents-and-the-api) and [MCP analytics](/docs/mcp-analytics).

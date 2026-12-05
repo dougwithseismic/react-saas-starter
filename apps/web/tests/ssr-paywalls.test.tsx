@@ -30,6 +30,10 @@ import { renderToString } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
 import { newUserCallback } from "../src/features/auth/queries";
+import {
+  signUpHref,
+  workspaceHref,
+} from "../src/features/site/paywall/actions";
 import { Locked, lockCheckOptions } from "../src/features/site/paywall/code";
 import { sealedLocks } from "../src/features/site/paywall/return";
 import { firstShowing, forgetShown } from "../src/features/site/paywall/shown";
@@ -135,12 +139,16 @@ const sealedPage = (): PageContent => ({
 const renderPage = (
   content: PageContent,
   extra: Record<string, unknown> = {},
+  // The plans checkout sells yearly (GET /api/billing/plans).
+  yearly: string[] = ["pro", "team"],
 ) =>
   render({
     url: "/report",
     origin: "https://example.com",
     fetch: async (url: string) => {
       const parsed = new URL(url, "http://ssr.local");
+      if (parsed.pathname === "/api/billing/plans")
+        return Response.json({ yearly });
       if (parsed.pathname === "/api/pages")
         return Response.json({
           page: {
@@ -169,6 +177,7 @@ let page: Awaited<ReturnType<typeof render>>;
 let plain: Awaited<ReturnType<typeof render>>;
 let fallback: Awaited<ReturnType<typeof render>>;
 let products: Awaited<ReturnType<typeof render>>;
+let monthly: Awaited<ReturnType<typeof render>>;
 beforeAll(async () => {
   sealed = await renderPage(sealedBlock(), {
     paywalled: true,
@@ -185,6 +194,11 @@ beforeAll(async () => {
     paywalled: true,
     paywalls: [inline],
   });
+  monthly = await renderPage(
+    sealedBlock(),
+    { paywalled: true, paywalls: [inline] },
+    [],
+  );
   // A cold run transforms the whole app first.
 }, 30_000);
 
@@ -214,6 +228,31 @@ describe("a sealed Locked block", () => {
     );
     // Why it's locked, in words.
     expect(sealed.html).toContain("members on any of our paid plans");
+  });
+
+  it("offers each plan monthly or yearly, monthly to start with (PRD 125)", () => {
+    expect(sealed.html).toMatch(/<legend class="sr-only">Prices<\/legend>/);
+    expect(sealed.html).toMatch(
+      /type="radio"[^>]*checked=""[^>]*value="month"/,
+    );
+    expect(sealed.html).toContain(">Yearly<");
+    // Yearly comes back to the page's checkout with the yearly price.
+    expect(signUpHref("/report?tab=2", "pro", "year")).toBe(
+      `/sign-up?redirect=${encodeURIComponent("/report?tab=2&paywall-plan=pro&paywall-interval=year")}`,
+    );
+    expect(signUpHref("/report?paywall-interval=year", "team", "month")).toBe(
+      `/sign-up?redirect=${encodeURIComponent("/report?paywall-plan=team")}`,
+    );
+    expect(workspaceHref("/report", "pro", "year")).toBe(
+      `/onboarding?step=workspace&redirect=${encodeURIComponent("/report?paywall-plan=pro&paywall-interval=year")}`,
+    );
+  });
+
+  it("offers monthly only while checkout sells no plan yearly", () => {
+    expect(monthly.html).toContain("Everyone reads this intro");
+    expect(monthly.html).toContain("£15 a month");
+    expect(monthly.html).not.toContain(">Yearly<");
+    expect(monthly.html).not.toContain("a year");
   });
 
   it("marks the page as paywalled for search engines", () => {

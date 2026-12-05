@@ -87,7 +87,7 @@ Then open Admin → Pages and click **Install site template**. It adds the home 
 ## Make it yours
 
 - **The name.** The marketing copy lives in the pages you installed, so change it in the editor. The product name also appears in a handful of files in the web app.
-- **Plans and prices.** Plan names, the prices shown and what each plan unlocks are in `packages/contracts/src/billing.ts`. The amounts charged come from Stripe. See [Plans and billing](/docs/plans-and-billing).
+- **Plans and prices.** Plan names, the prices shown and what each plan unlocks are in `packages/contracts/src/billing.ts`. The amounts charged come from Stripe, a monthly price for each paid plan and, if you want one, a yearly price. See [Plans and billing](/docs/plans-and-billing).
 
 Before every deploy, run `pnpm verify`. It runs the linter, the type checks, the unit tests and the production builds.
 

@@ -44,6 +44,14 @@ export const subscriptions = pgTable(
     // add-ons, aren't stored.
     stripeItemId: text("stripe_item_id"),
     quantity: integer("quantity"),
+    // The plan price as the event carried it (PRD 125): how often it bills
+    // ("month", "year", or Stripe's "week" or "day"), every how many, and
+    // its amount for each unit, in minor units of its currency. Null on a
+    // row no event has written since they were added.
+    priceInterval: text("price_interval"),
+    priceIntervalCount: integer("price_interval_count"),
+    priceAmount: integer("price_amount"),
+    priceCurrency: text("price_currency"),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false).notNull(),
     cancelAt: at("cancel_at"),
     canceledAt: at("canceled_at"),
@@ -68,6 +76,39 @@ export const subscriptions = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [index("subscriptions_org_idx").on(t.organizationId)],
+);
+
+// The yearly price offered to a monthly subscription before one of its
+// renewals (PRD 125): made by the hourly sweep, at most once in
+// yearlyOfferGapDays, shown in Billing until the renewal or until it's
+// dismissed, and emailed to the owners once when email is set up. Not
+// subscription state: only the webhook writes that.
+export const billingYearlyOffers = pgTable(
+  "billing_yearly_offers",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // The renewal it's for: the period end when it was made.
+    renewsAt: at("renews_at").notNull(),
+    madeAt: at("made_at").defaultNow().notNull(),
+    emailedAt: at("emailed_at"),
+    dismissedAt: at("dismissed_at"),
+    dismissedBy: text("dismissed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    uniqueIndex("billing_yearly_offers_renewal_idx").on(
+      t.subscriptionId,
+      t.renewsAt,
+    ),
+    index("billing_yearly_offers_org_idx").on(t.organizationId),
+  ],
 );
 
 // Stripe event ids already applied, so a redelivered event is applied once.
