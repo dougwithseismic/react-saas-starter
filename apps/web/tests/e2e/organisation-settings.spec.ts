@@ -252,10 +252,14 @@ test("old organisation links land on the matching tab", async ({ page }) => {
   expect(state.setActive).toEqual([globex.id]);
   await expect(page.getByText("Switched to Globex")).toBeVisible();
 
+  // Each page draws before the next goto: leaving one while its lazy
+  // modules still load makes WebKit fail the import, which logs an error.
   await page.goto(`/organisations/${globex.id}/audit`);
   await expect(page).toHaveURL(/\/organisation\/audit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Globex");
   await page.goto(`/organisations?organisationId=${globex.id}`);
   await expect(page).toHaveURL(/\/organisation$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Globex");
   expect(state.setActive).toEqual([globex.id]);
 
   // One you're not in says so, with the way back to your own.

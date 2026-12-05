@@ -39,6 +39,8 @@ const AdminOrganisationsPage = lazy(
 const AdminSubscriptionsPage = lazy(
   () => import("../features/admin/subscriptions"),
 );
+// Gift memberships sold (PRD 121).
+const AdminGiftsPage = lazy(() => import("../features/admin/gifts"));
 const AdminPagesPage = lazy(() => import("../features/admin/pages"));
 const AdminOverlaysPage = lazy(() => import("../features/admin/overlays"));
 const NewOverlayPage = lazy(() => import("../features/admin/overlay-new"));
@@ -267,6 +269,19 @@ const CheckoutCompletePage = closedOr(
   lazyRouteComponent(() => import("../features/store/cart/complete-page")),
   SiteView,
 );
+// Gift memberships (PRD 121): buying one, the giver's own, and a gift's link.
+const GiftBuyPage = closedOr(
+  lazyRouteComponent(() => import("../features/gifts/buy-page")),
+  SiteView,
+);
+const MyGiftsPage = closedOr(
+  lazyRouteComponent(() => import("../features/gifts/mine-page")),
+  SiteView,
+);
+const GiftRedeemPage = closedOr(
+  lazyRouteComponent(() => import("../features/gifts/redeem-page")),
+  SiteView,
+);
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
 const AdminGlossaryImportPage = lazy(
   () => import("../features/glossary/admin/import"),
@@ -377,6 +392,13 @@ import {
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
+import {
+  giftBuySearch,
+  loadGiftBuy,
+  loadGiftView,
+  loadMyGifts,
+  myGiftsSearch,
+} from "../features/gifts/routes";
 import {
   glossaryIndexHead,
   glossaryTermHead,
@@ -1183,6 +1205,12 @@ const adminSubscriptions = createRoute({
   component: AdminSubscriptionsPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+const adminGifts = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "gifts",
+  component: AdminGiftsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
 const adminPages = createRoute({
   getParentRoute: () => adminRoute,
   path: "pages",
@@ -1680,6 +1708,49 @@ const checkoutCompleteRoute = createRoute({
     closedHead(match.pathname) ??
     cartHead("Thank you", "Your order.", match.pathname),
 });
+// Gift memberships (PRD 121): the server sends the shell for all three
+// (appPaths), and none is indexed; a gift's link is a secret.
+const giftBuyRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/gift",
+  component: GiftBuyPage,
+  ...closedSite,
+  validateSearch: (search) => giftBuySearch.parse(search),
+  loader: ({ context }) => (context.siteClosed ? undefined : loadGiftBuy()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead(
+      "Give a membership",
+      "Give someone a term of a plan.",
+      match.pathname,
+    ),
+});
+const myGiftsRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/gifts",
+  component: MyGiftsPage,
+  validateSearch: (search) => myGiftsSearch.parse(search),
+  beforeLoad: async (options) => {
+    const closed = await closedGuard(options);
+    if (!closed.siteClosed) await requireSession(options.location);
+    return closed;
+  },
+  loader: ({ context }) => (context.siteClosed ? undefined : loadMyGifts()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Your gifts", "Memberships you've given.", match.pathname),
+});
+const giftRedeemRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/gift/$token",
+  component: GiftRedeemPage,
+  ...closedSite,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadGiftView(params.token),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("A gift for you", "A membership, given.", match.pathname),
+});
 // The "Manage what you get" link in every newsletter email (PRD 100).
 const emailPreferences = createRoute({
   getParentRoute: () => root,
@@ -1943,6 +2014,9 @@ const routeTree = root.addChildren([
   certificateRoute,
   cartRoute,
   checkoutRoute,
+  giftBuyRoute,
+  myGiftsRoute,
+  giftRedeemRoute,
   checkoutCompleteRoute,
   emailPreferences,
   emailCourseReminders,
@@ -1968,6 +2042,7 @@ const routeTree = root.addChildren([
     adminUsers,
     adminOrganisations,
     adminSubscriptions,
+    adminGifts,
     adminPages,
     adminOverlays,
     adminNewOverlay,

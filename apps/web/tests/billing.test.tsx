@@ -229,6 +229,35 @@ describe("billing page", () => {
     // No Stripe customer yet, so there is nothing to manage.
     expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
   });
+  it("offers to keep a prepaid plan in its last week, billed from its end", async () => {
+    const endsAt = new Date(Date.now() + 5 * 864e5).toISOString();
+    const prepaid = (renewable: boolean) =>
+      summary({
+        plan: "pro",
+        entitlements: entitlementsFor("pro"),
+        prepaid: { plan: "pro", endsAt, renewable },
+      });
+    const { onCheckout } = details(prepaid(true));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Keep Pro after / }),
+    );
+    expect(onCheckout).toHaveBeenCalledWith("pro");
+    expect(screen.getByText(/^Nothing is charged until/)).toBeInTheDocument();
+  });
+  it("doesn't offer to keep a prepaid plan before its last week", () => {
+    details(
+      summary({
+        plan: "pro",
+        entitlements: entitlementsFor("pro"),
+        prepaid: {
+          plan: "pro",
+          endsAt: new Date(Date.now() + 30 * 864e5).toISOString(),
+          renewable: false,
+        },
+      }),
+    );
+    expect(screen.queryByRole("button", { name: /^Keep Pro/ })).toBeNull();
+  });
   it("shows a member the plan but no way to change it", () => {
     details(pro({ canManage: false }));
     expect(screen.getByText("Pro", { selector: ".plan-name" })).toBeVisible();

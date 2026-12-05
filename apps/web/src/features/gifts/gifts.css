@@ -1,0 +1,227 @@
+/*
+ * Gift memberships (PRD 121) in the store's language (store/cart/cart.css):
+ * the cart pages' title, cards and buttons, with a form of plain fields and
+ * pill terms. On phones every control is 44px.
+ */
+@layer components {
+  .gf-page {
+    max-width: 760px;
+  }
+  .gf-form {
+    display: grid;
+    gap: 20px;
+  }
+  .gf-field {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .gf-field > label,
+  .gf-field > legend {
+    padding: 0;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .gf-field input[type="email"],
+  .gf-field input[type="text"],
+  .gf-field input[type="date"],
+  .gf-field textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--ink);
+    font: 15px / 1.45 var(--font-body);
+  }
+  .gf-field input[type="date"] {
+    max-width: 320px;
+  }
+  .gf-field textarea {
+    min-height: 112px;
+    resize: vertical;
+  }
+  .gf-field input:focus-visible,
+  .gf-field textarea:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .gf-field [aria-invalid="true"] {
+    border-color: var(--danger, #c0392b);
+  }
+  .gf-pair {
+    display: grid;
+    gap: 20px;
+  }
+  @container page (min-width: 640px) {
+    .gf-pair {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  /* The terms and when to send: pills, one picked. */
+  .gf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .gf-choice {
+    position: relative;
+    display: grid;
+    min-width: 120px;
+    min-height: 56px;
+    align-content: center;
+    gap: 2px;
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--field);
+    cursor: pointer;
+    font-size: 15px;
+  }
+  .gf-choice input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .gf-choice:has(input:checked) {
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .gf-choice:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .gf-note {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 14px;
+  }
+  .gf-note p {
+    margin: 0;
+  }
+  .gf-choice:has(input:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .gf-choice strong {
+    font-weight: 600;
+  }
+  .gf-choice span {
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .gf-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .gf-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .gf-total p {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .gf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  /* A gift's message, as its giver wrote it. */
+  .gf-message {
+    margin: 0;
+    padding: 16px 20px;
+    border-left: 3px solid var(--primary);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--field);
+    font-size: 17px;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  /* The giver's gifts. */
+  .gf-list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gf-item {
+    display: grid;
+    gap: 10px;
+  }
+  .gf-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .gf-item-head p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .gf-status {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--field);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .gf-status[data-state="redeemed"] {
+    background: var(--mint, #e3f4ea);
+  }
+  .gf-status[data-state="waiting"] {
+    background: var(--lemon);
+  }
+  .gf-status[data-state="refunded"],
+  .gf-status[data-state="failed"] {
+    background: var(--rose);
+  }
+  .gf-link {
+    display: flex;
+    gap: 8px;
+  }
+  .gf-link input {
+    min-width: 0;
+    flex: 1;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--ink);
+    font: 14px / 1 var(--font-body);
+  }
+  .gf-link .site-btn {
+    flex: none;
+  }
+  @container page (max-width: 639px) {
+    .gf-choice {
+      flex: 1 1 40%;
+    }
+    .gf-link {
+      flex-direction: column;
+    }
+  }
+}

@@ -54,6 +54,10 @@ export const appPaths = [
   "dashboard",
   "email",
   "forgot-password",
+  // Gift memberships (PRD 121): buying one, the giver's list, and a
+  // gift's link, which is a secret.
+  "gift",
+  "gifts",
   "invitations",
   "onboarding",
   // Organisation settings (PRD 90); the old address redirects to them.

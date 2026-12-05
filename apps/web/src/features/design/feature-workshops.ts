@@ -67,6 +67,8 @@ export const featureWorkshopSkip: readonly string[] = [
 
 /** Components over the threshold without a workshop, by `<path>#<name>`, and why. */
 export const featureWorkshopsLeftOut: Record<string, string> = {
+  "store/cart/frame#StoreFrame":
+    "A public page's chrome: it reads the published site's header and footer from the server and wraps the cart, checkout and gift pages in them.",
   "answers/site-frame#AnswersFrame":
     "A public page's chrome: it reads the published site from the server and sets the document's language.",
   "glossary/links#GlossaryTerms":

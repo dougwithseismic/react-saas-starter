@@ -148,6 +148,24 @@ export function prepaidMessage(plan: PaidPlanId, endsAt: Date | string) {
   }).format(new Date(endsAt));
   return `${plans[plan].name} is prepaid until ${day}.`;
 }
+/**
+ * The last days of a prepaid term (a gift's or a store bundle's, PRD 121):
+ * a subscription to a plan it gives can start now, billed from the term's
+ * end, so nothing is paid twice and there's no gap.
+ */
+export const prepaidRenewDays = 7;
+// Stripe starts a deferred first payment no sooner than 48 hours away.
+export const deferredBillingMinMs = 48 * 60 * 60 * 1000 + 5 * 60 * 1000;
+export function prepaidRenewable(endsAt: Date | string, at = new Date()) {
+  const ends = new Date(endsAt).getTime();
+  return ends > at.getTime() && ends - at.getTime() <= prepaidRenewDays * 864e5;
+}
+/** When a subscription bought in a term's last days first pays: its end, or 48 hours away. */
+export function deferredBillingStart(endsAt: Date | string, at = new Date()) {
+  return new Date(
+    Math.max(new Date(endsAt).getTime(), at.getTime() + deferredBillingMinMs),
+  );
+}
 
 // A plan in a store bundle (PRD 93, part D2): "3 months of Pro", prepaid
 // and ending on its date, or "Pro membership", which starts the
@@ -456,6 +474,11 @@ export type MeterUsage = z.infer<typeof meterUsageSchema>;
 export const prepaidTermSchema = z.object({
   plan: paidPlanIdSchema,
   endsAt: z.string(),
+  /**
+   * In its last prepaidRenewDays (PRD 121): a plan it gives can be
+   * subscribed to now, first paid when it ends.
+   */
+  renewable: z.boolean().optional(),
 });
 
 export const billingSubscriptionSchema = z.object({

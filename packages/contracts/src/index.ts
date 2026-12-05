@@ -96,6 +96,7 @@ export * from "./form-quiz.js";
 export * from "./form-scores.js";
 export * from "./form-screens.js";
 export * from "./forms.js";
+export * from "./gifts.js";
 export * from "./glossary.js";
 export * from "./glossary-import.js";
 export * from "./glossary-today.js";

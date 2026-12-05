@@ -11,6 +11,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
 import { organization } from "./organizations.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -119,15 +120,74 @@ export const planGrants = pgTable(
     plan: text("plan").notNull(),
     startsAt: at("starts_at").notNull(),
     endsAt: at("ends_at").notNull(),
-    // The store order line that granted it: one grant per line.
-    orderId: text("order_id").notNull(),
-    orderItemId: text("order_item_id").notNull().unique(),
+    // What granted it, one grant each and never neither: a store order
+    // line, or a gift (PRD 121) its recipient redeemed.
+    orderId: text("order_id"),
+    orderItemId: text("order_item_id").unique(),
+    giftId: text("gift_id")
+      .unique()
+      .references(() => gifts.id, { onDelete: "cascade" }),
     revokedAt: at("revoked_at"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
     index("plan_grants_org_idx").on(t.organizationId, t.endsAt),
     check("plan_grants_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "plan_grants_has_source",
+      sql`${t.orderItemId} is not null or ${t.giftId} is not null`,
+    ),
+  ],
+);
+
+// Gift memberships (PRD 121): a prepaid term of a plan, bought once in
+// Stripe Checkout by the giver and redeemed from a link by the recipient,
+// which grants it to a workspace (plan_grants.gift_id). Only Stripe's
+// webhook moves `status` (pending → paid, failed, expired → refunded).
+export const gifts = pgTable(
+  "gifts",
+  {
+    id: text("id").primaryKey(),
+    plan: text("plan").notNull(),
+    months: integer("months").notNull(),
+    status: text("status").notNull().default("pending"),
+    // What Stripe charged, from the paid session.
+    amount: integer("amount"),
+    currency: text("currency"),
+    buyerUserId: text("buyer_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // The address Stripe took the payment from.
+    buyerEmail: text("buyer_email"),
+    fromName: text("from_name").notNull(),
+    recipientEmail: text("recipient_email").notNull(),
+    recipientName: text("recipient_name"),
+    message: text("message"),
+    // When the recipient is emailed: once paid and this has passed.
+    sendAt: at("send_at").notNull(),
+    sentAt: at("sent_at"),
+    sendAttempts: integer("send_attempts").notNull().default(0),
+    nextSendAt: at("next_send_at"),
+    checkoutSessionId: text("checkout_session_id").unique(),
+    paymentIntentId: text("payment_intent_id"),
+    paidAt: at("paid_at"),
+    refundedAt: at("refunded_at"),
+    redeemedAt: at("redeemed_at"),
+    redeemedBy: text("redeemed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    // When the recipient was invited to subscribe, near its end.
+    remindedAt: at("reminded_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gifts_buyer_idx").on(t.buyerUserId, t.createdAt),
+    index("gifts_payment_idx").on(t.paymentIntentId),
+    index("gifts_due_idx").on(t.status, t.sentAt, t.sendAt),
+    check("gifts_months", sql`${t.months} in (1, 3, 6, 12)`),
   ],
 );
 

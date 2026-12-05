@@ -19,6 +19,13 @@ A store bundle can also give a plan (PRD 93, part D2): months of it, prepaid, or
 subscription started at the bundle's checkout. See Plans from the store below and the
 [Store](store) page.
 
+A plan can be given as a gift (PRD 121): someone pays once for one, three, six or twelve
+months of a flat plan (Pro in the example, or a paid newsletter's plan) at `/gift`, the
+recipient gets a link by email on the day the giver picked (or from the giver, while email
+isn't set up), and redeeming it puts the plan on their workspace for those months. Nothing
+renews: in the term's last week they're invited to subscribe, first billed when it ends. See
+Gift memberships below.
+
 Plans can also include usage (PRD 70): each plan gets an amount of a meter (API calls in the
 example) every billing period, then either pays as it goes past it or is refused until the next
 period. Every member sees usage against what's included on the Billing tab, with the projected
@@ -252,14 +259,14 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 
 | Stripe event | Effect |
 | --- | --- |
-| `checkout.session.completed` | a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid; a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
-| `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | run `storeSession` for a store order (paid, failed, expired) |
+| `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid; a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
+| `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | a gift's: `applyGiftSession` (paid, failed, expired); else run `storeSession` for a store order (paid, failed, expired) |
 | `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
-| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent, and one with an invoice runs it too (with the invoice), which a store order paid by that invoice picks up and any other ignores |
-| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`), and `storeRefunded` for a store charge, as for `charge.refunded` |
+| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent, and `applyGiftRefund`, which takes a gift paid by it back once it's refunded in full, and one with an invoice runs it too (with the invoice), which a store order paid by that invoice picks up and any other ignores |
+| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`), and `storeRefunded` for a store charge, as for `charge.refunded`; a gift's charge takes the gift back |
 
 The server's Stripe SDK uses API version `2026-10-28.endive`; a hosted endpoint should use it
 and send exactly the events above.
@@ -309,7 +316,14 @@ the transaction; affiliate coupon codes use it (see the affiliates page).
   one (`storeSubscription`): both answer 409 `PREPAID`, "Pro is prepaid until 2 Mar 2027.
   Subscribe to Pro once it ends, or choose a higher plan." (`refusePrepaid`, `prepaidMessage`).
   A higher plan is allowed. The billing page shows that line instead of the plan's button, and
-  members' home leaves covered plans out of its upgrades.
+  members' home leaves covered plans out of its upgrades. The one exception is the term's last
+  `prepaidRenewDays` (7): then billing's checkout for a plan the term covers is allowed, with
+  Stripe's first payment put off to the term's end (`deferredBillingStart`: `trial_end` at
+  the end, or 48 hours away if that's sooner, Stripe's minimum) and no trial, so nothing is
+  paid twice and there's no gap. The term is the one covering the plan that ends last
+  (`coveringGrant`), not the highest plan's: a Team term ending before a Pro one doesn't bring
+  a Pro subscription's first payment forward. `summary.prepaid.renewable` says so, and the Billing tab
+  shows "Keep Pro after 4 Mar 2027" in Current plan.
 - **Starts the subscription**: the store's checkout asks billing for the workspace's customer
   and the plan's price (`storeSubscription`: `ensureCustomer`, and `startingSeats`, which is
   one for a flat plan and the workspace's member count for a per-seat one, as billing's own
@@ -356,6 +370,74 @@ account; the newsletter import names their customers, and `createBilling` return
 
 Nothing here writes `subscriptions` or `billing_customers` or charges anyone.
 
+**Gift memberships** (PRD 121, `billing/gifts.ts`, terms in
+`packages/contracts/src/gifts.ts`). A gift is a prepaid term (as above) bought by one person
+for another:
+
+- **What can be given**: every paid flat plan (`giftPlanIds`); a per-seat plan's price is a
+  seat's, and a gift goes to a whole workspace. Terms are 1, 3, 6 or 12 months
+  (`giftMonths`), priced from the plan's monthly Stripe price (`BillingGateway.planPrice`,
+  cached per price): the first price in the plan's list that bills every month, times the
+  months (`giftAmount`). A yearly price is never divided down, so a plan with no monthly price
+  isn't given. `GET /api/gifts/offers` lists them; `enabled` is false while billing is
+  switched off or no plan's price is set, and `emails` says whether the site can send email.
+- **Buying**: `POST /api/gifts/checkout` (signed in) writes a `gifts` row, `pending`, with the
+  recipient's address and name, how it's signed (`fromName`), a message (500 characters) and
+  when to send it (now, or a day up to `giftSendAheadDays` ahead), then opens Stripe Checkout
+  in payment mode for that amount with `giftId` in its metadata (`createGiftCheckout`). It
+  comes back to `/gifts?gift=<id>`, or to `/gift?plan&months` if they leave. Without Stripe
+  keys it answers 503 and the page says gifts aren't on sale.
+- **Paid only by the webhook**: `checkout.session.completed` (paid) or
+  `async_payment_succeeded` for a session with `giftId` marks it `paid` with the amount, the
+  currency, the payment intent and the buyer's address (`applyGiftSession`), in the webhook's
+  transaction and once (only from `pending`); `async_payment_failed` and `expired` mark it
+  `failed` or `expired`. A full refund (`charge.refunded` with `refunded`) or a lost chargeback
+  marks it `refunded` and, if it was redeemed, revokes its term (`applyGiftRefund`,
+  `revokeGiftGrant`); a partial refund leaves it. The refund finds the gift by the `giftId`
+  Stripe copies from the PaymentIntent's metadata onto its charge, whatever the gift's state,
+  so a refund delivered before the payment's `completed` event still takes it back and the late
+  event (which only moves a `pending` gift) changes nothing; a dispute naming its charge by id
+  is matched by the payment intent a paid gift saved. The giver's `/gifts` lists a gift still
+  waiting for its payment for 14 days (a bank debit stays processing for days).
+- **Sending**: `sendDue` (every minute from `index.ts`, and straight after the webhook marks
+  one paid) claims paid gifts whose day has come (`FOR UPDATE SKIP LOCKED`, held ten minutes),
+  sends the `gift` email through the email provider (PRD 116, idempotency key
+  `gift-email-<id>`) and sets `sent_at`; a failure waits and tries again, eight times at most.
+  Without an email provider nothing is sent: the giver's `/gifts` shows each paid gift's link
+  to pass on, and the link is the whole gift.
+- **The link**: `${APP_ORIGIN}/gift/<id>.<signature>`, signed with `BETTER_AUTH_SECRET`
+  (`signatureOf(…, "gift", id)`), so it can't be guessed from an id; there's nothing else to
+  type. `GET /api/gifts/redeem/{token}` shows who it's from, their message and whether it's
+  ready, redeemed or refunded, with no address in it; anything else is 404. Signed in and
+  ready, it lists the workspaces the viewer owns or administers (`managedWorkspaces`: the
+  active one first, each with whether it has an open subscription). Request logs and analytics
+  record the path as `/gift/:token` and `/api/gifts/redeem/:token`.
+- **Redeeming**: the page names the workspace before the button, with a choice for someone who
+  runs more than one. `POST /api/gifts/redeem` (signed in) takes the chosen `organizationId`
+  and checks it again: one they own or administer (else 403) with no open subscription (else
+  409 `ALREADY_SUBSCRIBED`). Without one it takes the only such workspace, and answers 409
+  `CHOOSE_WORKSPACE` when there's more than one. Then, in one transaction with the gift's row
+  locked, it writes a
+  `plan_grants` row (`grantGift`: `gift_id` set, no order) starting when that workspace's last
+  running term of the plan ends, or now, under the same `lockChain`. No workspace answers 409
+  `NO_WORKSPACE` (the page sends them to name one and come back); when each one they manage
+  already pays, 409 `ALREADY_SUBSCRIBED`; someone else's redemption 409 `GIFT_REDEEMED`, a refunded gift 409
+  `GIFT_REFUNDED`. The same person again gets where it went.
+- **Leftover overlap**: a plan checkout opened before a redemption and completed after it
+  still subscribes the workspace, so the gift's term then runs beside a subscription. Checking
+  for an open subscription narrows this but can't close it: the subscription's webhook comes
+  later. Refund the gift in that case.
+- **Near the end**: `remindEnding` (every minute) emails whoever redeemed it, once
+  (`reminded_at`, idempotency key `gift-reminder-<id>`), when the workspace's last term of the
+  plan ends within `giftReminderDays` (7) and it has no open subscription, linking to Billing,
+  where "Keep Pro after …" subscribes with billing deferred to the term's end (above).
+- **No commission**: a gift's payment has no invoice, so no invoice listener runs and no
+  affiliate earns on it. If the recipient later subscribes, those invoices earn as any do.
+- **Admin → Gifts** (`GET /api/admin/gifts`, `adminList`): paid gifts, newest first, with how
+  many were sold, redeemed, are waiting and were refunded, and each one's buyer, recipient,
+  workspace and term end. The read-only demo sees it with people masked and search limited to
+  sample rows (`privacyOf`).
+
 **Web**: the Billing tab of organisation settings, `/organisation/billing`
 (`features/billing/page.tsx`, PRD 90), shows the active organisation's plan, plan cards, Manage
 billing, invoices and alerts. Owners and admins see the tab and the sidebar's Billing; the
@@ -390,14 +472,22 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
 - `apps/server/src/modules/billing/claims.ts`: `createClaims`; subscriptions moved from a
   newsletter platform (`match`, `record`, `attachFor`, `attachSource`, `sweep`, `moving`,
   `counts`).
-- `apps/server/src/modules/billing/plan-grants.ts`: prepaid terms from store bundles
-  (`grantPlan`, `revokePlanGrants`, `runningGrants`, `withGrant`, `lineGrants`).
+- `apps/server/src/modules/billing/plan-grants.ts`: prepaid terms from store bundles and gifts
+  (`grantPlan`, `grantGift`, `revokePlanGrants`, `revokeGiftGrant`, `runningGrants`,
+  `withGrant`, `lineGrants`).
+- `apps/server/src/modules/billing/gifts.ts`: `createGifts` (offers, checkout, the giver's
+  list, the link, `redeem`, `sendDue`, `remindEnding`, `adminList`) and the webhook's
+  `applyGiftSession` and `applyGiftRefund`; `gift-routes.ts`: their routes.
+- `packages/contracts/src/gifts.ts`: the terms, `giftAmount`, and the gift DTOs.
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
-  `seat_changes`, `plan_grants`, `usage_events`, `usage_periods`, `usage_alerts`,
+  `seat_changes`, `plan_grants`, `gifts`, `usage_events`, `usage_periods`, `usage_alerts`,
   `subscription_claims`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
+- `apps/web/src/features/gifts/`: `/gift` (`buy-page.tsx`), `/gifts` (`mine-page.tsx`,
+  `status.ts`) and `/gift/$token` (`redeem-page.tsx`), in the store's frame; Admin → Gifts is
+  `features/admin/gifts.tsx`. The pricing block's cards link a giftable plan to `/gift`.
 - `apps/server/tests/fixtures/stripe/`: hand-written event fixtures.
 
 ## Change it
@@ -527,6 +617,12 @@ In test mode first:
   usage event's id.
 - A client never picks the idempotency key `meterUsage` counts by. Pass a key of your own only
   from the server.
+- A gift is paid, failed, expired or refunded only by the webhook. Its `plan_grants` row is
+  written only when the person with its link redeems a gift the webhook marked paid, and
+  revoked only by the webhook's refund or lost chargeback. Never mark one paid from Stripe's
+  return.
+- A gift's link is a secret: never put a gift's id alone where someone could redeem with it,
+  and never show a recipient's address on the link's page.
 - A Stripe customer id starting `sample_` is the demo seed's (PRD 85; see the admin panel page)
   and Stripe has never seen it: invoices come back empty and checkout and the portal are refused
   (409). Keep any new call that takes a customer id behind the same check.
@@ -561,6 +657,22 @@ In test mode first:
   `tests/unit/store-bundle-plans.test.ts` covers `planTermEnd`, `storeOneTimeOf` (by the
   invoice's lines, with tax in some prices and added to others), the subscription checkout's
   `customer_update` under Stripe Tax, `prepaidCovers` and the fair upgrade price.
+- `tests/integration/gifts.test.ts` checks gifts against the fake gateway, a fake email sender
+  and the signed `checkout.session.completed.gift` fixture: offers and their prices, each
+  refusal (billing off, a per-seat plan, a date too far), pending until the webhook, paid once
+  on a redelivery, sent on its day and retried after a failure, the link (no address in it, a
+  tampered signature 404), `NO_WORKSPACE`, redeeming, again by the same person,
+  `GIFT_REDEEMED`, a second gift stacking after the first, a partial refund doing nothing and a
+  full one revoking the term and refusing it after, `PREPAID` before the last week, the reminder
+  and a deferred checkout in it (waiting for the last covering term), a pending gift listed for
+  14 days, `async_payment_succeeded`, a refund delivered before the paid event, two redemptions
+  at once (one wins), choosing among workspaces (`CHOOSE_WORKSPACE`, 403, `ALREADY_SUBSCRIBED`),
+  pricing from the monthly price only, a `plan_grants` row with no source refused, and Admin →
+  Gifts' counts, with people masked for the demo.
+  `tests/unit/gifts.test.ts` covers `giftAmount`, the giftable plans, the checkout input,
+  `prepaidRenewable`, `deferredBillingStart` and the link's signature.
+  `apps/web/tests/gift-status.test.ts`, the Keep button in `tests/billing.test.tsx`, and
+  `apps/web/tests/e2e/gifts.spec.ts` (buying, the giver's list, redeeming, Admin → Gifts).
 - `tests/integration/paywalls.test.ts` checks a paywall's checkout (the organisation, the return
   address, the metadata and the trial once per buyer, against the fake gateway), both 409s and
   the webhook's `paywall_converted`; `tests/unit/paywalls.test.ts` covers `monthlyAmount` and

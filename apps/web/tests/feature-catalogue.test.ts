@@ -72,6 +72,8 @@ const docsSellingNone: Record<string, string> = {
   "run-it-locally": "setting up, not a feature",
   "take-new-features": "keeping your copy current, not a feature",
   "connect-forms": "the forms feature's second page, on where answers go",
+  "gift-memberships":
+    "the billing feature's second page, on giving a plan as a gift",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
 const pagesSellingNone: Record<string, string> = {

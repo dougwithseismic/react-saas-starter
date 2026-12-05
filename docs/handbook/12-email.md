@@ -11,11 +11,11 @@ One email provider sends everything the product emails: Resend by default, or Am
 are two streams, each from its own subdomain, so one can't hurt the other's reputation:
 
 - **Account mail** goes from `EMAIL_FROM`, an address on a `mail.` subdomain such as
-  `Acme <hello@mail.acme.com>`. It covers 15 kinds of email: password resets, email verification
+  `Acme <hello@mail.acme.com>`. It covers 16 kinds of email: password resets, email verification
   (also used for email changes), sign-in links (magic links), organisation invitations, affiliate
   notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
   tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
-  orders and [Courses](courses)' emails to students.
+  orders, [Courses](courses)' emails to students and gift memberships ([Billing](billing)).
 - **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
   Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
   their own suppressions.
@@ -96,6 +96,7 @@ The kinds, their templates and who sends them:
 | `formReply` | `form-reply.tsx` | a form's "Reply to the sender" |
 | `order` | `order.tsx` | the store's confirmations, shipping, refunds and download links |
 | `course` | `course.tsx` | course emails and import invitations ([Courses](courses)) |
+| `gift` | `gift.tsx` | a gift membership's link to its recipient, on the giver's chosen day (`billing/gifts.ts`, [Billing](billing)); its "ending soon" invitation goes as a `notice` |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,
 enquiries, form emails, orders and course emails; `html` replaces `body` where the server made

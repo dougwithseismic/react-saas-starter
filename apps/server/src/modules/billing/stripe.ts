@@ -19,6 +19,12 @@ export interface BillingGateway {
     // Seats on a per-seat plan (the member count), 1 on a flat plan.
     quantity: number;
     trialDays: number;
+    /**
+     * When the first payment is taken, for a subscription bought in a
+     * prepaid term's last days (PRD 121): it runs as a trial until then.
+     * At least 48 hours away; trialDays is 0 with it.
+     */
+    billingStartsAt?: Date;
     // The plan's metered prices (PRD 70), added with no quantity: Stripe
     // bills them from meter events.
     usagePriceIds?: readonly string[];
@@ -91,7 +97,32 @@ export interface BillingGateway {
     metadata: Record<string, string>;
     idempotencyKey: string;
   }): Promise<void>;
+  // A plan price's amount, currency and interval (PRD 121), to price a
+  // gift from. Optional so a fake without it sells no gifts.
+  planPrice?(priceId: string): Promise<PlanPrice>;
+  // A Checkout Session in payment mode for a gift (PRD 121): one payment,
+  // the gift named in its metadata and its payment's. Returns its id and
+  // URL. Optional so a fake without it sells no gifts.
+  createGiftCheckout?(input: {
+    giftId: string;
+    name: string;
+    amount: number;
+    currency: string;
+    email: string;
+    successUrl: string;
+    cancelUrl: string;
+    locale?: string;
+  }): Promise<{ id: string; url: string }>;
 }
+
+const priceIntervals = ["day", "week", "month", "year"] as const;
+/** A recurring price as a gift is priced from it (PRD 121). */
+export type PlanPrice = {
+  unitAmount: number;
+  currency: string;
+  interval: (typeof priceIntervals)[number];
+  count: number;
+};
 
 /** A customer's subscriptions as a move reads them (PRD 100, part C3). */
 export type StripeCustomerSubscriptions = {
@@ -181,6 +212,8 @@ export function createStripeClient(secretKey: string) {
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 export function createStripeGateway(stripe: Stripe): BillingGateway {
+  // A price never changes, so each is asked of Stripe once.
+  const prices = new Map<string, Promise<PlanPrice>>();
   return {
     async createCustomer({ organizationId, name, email }) {
       // The key makes concurrent first checkouts share one customer.
@@ -209,9 +242,13 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         metadata,
         subscription_data: {
           metadata,
-          ...(input.trialDays > 0
-            ? { trial_period_days: input.trialDays }
-            : {}),
+          ...(input.billingStartsAt
+            ? {
+                trial_end: Math.floor(input.billingStartsAt.getTime() / 1000),
+              }
+            : input.trialDays > 0
+              ? { trial_period_days: input.trialDays }
+              : {}),
         },
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
@@ -220,6 +257,57 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
       });
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;
+    },
+    planPrice(priceId) {
+      const cached = prices.get(priceId);
+      if (cached) return cached;
+      const price = stripe.prices.retrieve(priceId).then((found): PlanPrice => {
+        const interval = priceIntervals.find(
+          (each) => each === found.recurring?.interval,
+        );
+        if (found.unit_amount === null || !found.recurring || !interval)
+          throw new Error("A plan price must be recurring with an amount");
+        return {
+          unitAmount: found.unit_amount,
+          currency: found.currency,
+          interval,
+          count: found.recurring.interval_count,
+        };
+      });
+      prices.set(priceId, price);
+      price.catch(() => prices.delete(priceId));
+      return price;
+    },
+    async createGiftCheckout(input) {
+      const metadata = { giftId: input.giftId };
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          client_reference_id: input.giftId,
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: input.currency,
+                unit_amount: input.amount,
+                product_data: { name: input.name },
+              },
+            },
+          ],
+          customer_email: input.email,
+          customer_creation: "if_required",
+          metadata,
+          payment_intent_data: { metadata, description: input.name },
+          success_url: input.successUrl,
+          cancel_url: input.cancelUrl,
+          locale: (input.locale ??
+            "auto") as Stripe.Checkout.SessionCreateParams.Locale,
+        },
+        // A retry of the same gift reuses the session it made.
+        { idempotencyKey: `gift-checkout-${input.giftId}` },
+      );
+      if (!session.url) throw new Error("Checkout session has no URL");
+      return { id: session.id, url: session.url };
     },
     async createPortal({ customerId, returnUrl, cancelSubscription }) {
       const session = await stripe.billingPortal.sessions.create({

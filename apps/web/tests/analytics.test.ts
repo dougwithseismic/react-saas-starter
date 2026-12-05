@@ -27,6 +27,10 @@ it("drops credential properties and sensitive invitation URL state", () => {
     "/organisations/:id/billing",
   );
   expect(analyticsPath("/organisations")).toBe("/organisations");
+  // A gift's link redeems it: its token never reaches analytics.
+  expect(analyticsPath("/gift/gift_abc.c2ln?from=email")).toBe("/gift/:token");
+  expect(analyticsPath("/gift")).toBe("/gift");
+  expect(analyticsPath("/gifts")).toBe("/gifts");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),
