@@ -99,3 +99,11 @@ merge), touching `features` and `features/courses`.
   - the structured data takes the page's first library video even before it's published,
     where the player skips to the next video; a lesson with two videos and an unpublished
     first one gets its chapters on neither.
+
+### Production (2026-12-05)
+
+- Merged as 3c69e9c2 (#240). Server and web live 09:13Z.
+- 134 migrations; `course_lessons.chapters` is jsonb, NOT NULL, default `[]`. 11 lessons, none with chapters yet.
+- Site patch point 70 replaced /features and /features/courses ("made for phones" copy live). A second dry run found nothing to do; /store/product was left alone (unpublished changes).
+- The sample course's lessons have no video, so no lesson on production shows the player yet. A demo lesson with a library video and chapters is a follow-up.
+
