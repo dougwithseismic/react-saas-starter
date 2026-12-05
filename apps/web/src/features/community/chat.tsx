@@ -363,6 +363,8 @@ function ChatComposer({
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
   const [held, setHeld] = useState(false);
+  // The text as typed when it was sent, before mentions were written in.
+  const sent = useRef("");
   const send = useMutation({
     mutationFn: (body: string) =>
       createPost(space.slug, {
@@ -373,8 +375,11 @@ function ChatComposer({
         poll: null,
       }),
     onSuccess: (made) => {
-      setText("");
-      setPicked([]);
+      // Clear only what was sent: anything typed while it sent stays.
+      if (box.current?.value.trim() === sent.current) {
+        setText("");
+        setPicked([]);
+      }
       setHeld(made.held);
       void client.invalidateQueries({ queryKey: chatKey(space.slug) });
       onSent();
@@ -382,8 +387,11 @@ function ChatComposer({
   });
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    const body = withMentions(text.trim(), picked);
-    if (body && !send.isPending) send.mutate(body);
+    const typed = text.trim();
+    const body = withMentions(typed, picked);
+    if (!body || send.isPending) return;
+    sent.current = typed;
+    send.mutate(body);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends; Shift+Enter starts a new line.

@@ -2,6 +2,15 @@
 
 ## 2026-12-05
 
+### Polls, the podcast player and message boxes fixed · Fixed
+- A newsletter post's poll draws its answers as rows to tick again, and its podcast player shows
+  the scrubber's track. The site's own form styles had flattened both.
+- In chat spaces, direct messages and an event's live room, anything you type while a message
+  is still sending stays in the box instead of being wiped.
+- Poll choices no longer look already ticked on a phone in dark mode: the site's radios and
+  checkboxes are always drawn in its light colours.
+- Try it: vote in the poll at the end of the newsletter's first issue.
+
 ### Automations take people through emails and steps (PRD 123, part A) · New
 - **Admin → Automations → For people**: start someone when they sign up, subscribe, buy, start
   or cancel a paid plan, enrol in or finish a course, attend an event, get a tag or go quiet,

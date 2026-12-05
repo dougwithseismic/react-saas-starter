@@ -22,6 +22,11 @@
 
 @layer components {
   .site {
+    /*
+     * The site keeps its own colours whatever the app's theme, so native
+     * controls (radios, checkboxes, scrollbars) are drawn light too.
+     */
+    color-scheme: light;
     /* Brand */
     --primary: #ff5600;
     --primary-2: #e14c00;

@@ -495,8 +495,9 @@ function Composer({
   const [text, setText] = useState("");
   const send = useMutation({
     mutationFn: (body: string) => roomApi.send(eventId, { kind, body }),
-    onSuccess: (updated) => {
-      setText("");
+    onSuccess: (updated, body) => {
+      // Clear only what was sent: anything typed while it sent stays.
+      setText((current) => (current.trim() === body ? "" : current));
       onSent(updated);
     },
   });

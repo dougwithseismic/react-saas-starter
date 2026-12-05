@@ -294,8 +294,9 @@ function MessageBox({ conversation }: { conversation: DirectConversation }) {
   const [text, setText] = useState("");
   const send = useMutation({
     mutationFn: (body: string) => sendMessage(conversation.id, body),
-    onSuccess: (message) => {
-      setText("");
+    onSuccess: (message, body) => {
+      // Clear only what was sent: anything typed while it sent stays.
+      setText((current) => (current.trim() === body ? "" : current));
       client.setQueryData<ConversationPages>(
         conversationKey(conversation.id),
         (pages) => withMessage(pages, message),

@@ -100,7 +100,7 @@ Requests wait in the **Moderation** queue under **Asking to join**, with the ans
 
 ## Direct messages
 
-Members write to each other one to one. **Message** on a member's card under **Members**, or on their profile, opens a private conversation; replies arrive while it's open, without a reload. **Messages** (in the community's toolbar, at the top of the bell and on the Notifications page) lists their conversations, newest first, with what's unread.
+Members write to each other one to one. **Message** on a member's card under **Members**, or on their profile, opens a private conversation; replies arrive while it's open, without a reload, and Enter sends. **Messages** (in the community's toolbar, at the top of the bell and on the Notifications page) lists their conversations, newest first, with what's unread.
 
 - **Who can message me.** On the Notifications page each member picks **Everyone in the community**, **People I've messaged** or **Nobody**. It applies to conversations they already have too, which stay to read. With **Nobody** they can't send messages either, so nobody is left unable to answer them.
 - **Blocking.** **Block** in a conversation stops that person's messages, counts and notifications reaching them. The blocked person isn't told; what they send still looks sent to them. **Unblock** is on the Notifications page.
@@ -111,7 +111,7 @@ The messages arrive over a live connection to your own server, so there's no cha
 
 ## Chat spaces
 
-A **chat** space is a room where members talk live. Messages appear as they're sent, newest at the bottom, with a line where the new ones start since a member last looked, and **Load older messages** to read back. Members write in a box at the bottom (Enter sends), with **Mention** to bring someone in.
+A **chat** space is a room where members talk live. Messages appear as they're sent, newest at the bottom, with a line where the new ones start since a member last looked, and **Load older messages** to read back. Members write in a box at the bottom (Enter sends), with **Mention** to bring someone in. Anything typed while a message is still sending stays in the box, here, in direct messages and in an event's live room.
 
 - **Threads and reactions.** **Reply in thread** on a message opens a conversation under it, where replies also arrive live; the message shows how many replies it has. Members react to messages as they do to posts.
 - **The same rules as any space.** Who can read and write is the space's access rule, and its moderators, slow mode, held first posts, mutes and bans apply to each message. A held first message waits for a moderator, and only its author and the moderators see it until then. Moderators pin messages to a strip at the top, hide, delete and restore them.
