@@ -18,9 +18,8 @@ import {
   Link2Off,
   MailX,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { analytics } from "../../lib/analytics";
-import { ApiError } from "../../lib/auth-client";
 import {
   confirmSubscription,
   openDownload,
@@ -29,140 +28,25 @@ import {
   unsubscribe,
 } from "./api";
 import { Spinner } from "./fields";
+import {
+  Address,
+  Broken,
+  HomeButton,
+  Mark,
+  Shell,
+  Text,
+  Title,
+  usePostOnce,
+  Working,
+} from "./landing-kit";
 
 const confirmRoute = getRouteApi("/email/confirm");
 const unsubscribeRoute = getRouteApi("/email/unsubscribe");
 const downloadRoute = getRouteApi("/email/download");
 
-/** Posts the token once, after the first render. */
-export function usePostOnce<T>(
-  token: string | undefined,
-  post: (token: string) => Promise<T>,
-) {
-  const mutation = useMutation({ mutationFn: post });
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current || !token) return;
-    sent.current = true;
-    mutation.mutate(token);
-  }, [token, mutation]);
-  return mutation;
-}
-
-/**
- * The email links' pages (here and the newsletter's preferences): one card
- * on white under a way back to the site. `live` announces what the card
- * says as it changes; a page with a form turns it off.
- */
-export function Shell({
-  children,
-  live = true,
-}: {
-  children: ReactNode;
-  live?: boolean;
-}) {
-  return (
-    <div
-      className="site @container/page flex min-h-dvh flex-col"
-      style={{ background: "#fff", color: "var(--dark-text)" }}
-    >
-      <header className="site-wrap flex h-20 items-center">
-        <Link
-          to="/"
-          className="t-h6 inline-flex items-center gap-2 transition-colors hover:text-(--primary)"
-          style={{ color: "var(--neutral)" }}
-        >
-          <span
-            aria-hidden="true"
-            className="size-2.5 rounded-[2px]"
-            style={{ background: "var(--primary)" }}
-          />
-          Back to the site
-        </Link>
-      </header>
-      <main
-        id="main-content"
-        className="flex flex-1 items-start justify-center px-4 pt-[8vh] pb-20"
-      >
-        <div
-          className="aud-in flex w-full max-w-[560px] flex-col items-start gap-5 rounded-(--radius) p-10 @max-[768px]/page:p-6 @max-[480px]/page:p-4"
-          style={{ background: "var(--card)" }}
-          aria-live={live ? "polite" : undefined}
-        >
-          {children}
-        </div>
-      </main>
-    </div>
-  );
-}
-
-/** A pastel icon tile (the reference's 40px, 4px corners). */
-export function Mark({ icon, fill }: { icon: ReactNode; fill: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="grid size-10 flex-none place-items-center rounded-[4px]"
-      style={{ background: fill, color: "var(--neutral)" }}
-    >
-      {icon}
-    </span>
-  );
-}
-
 const Done = () => (
   <Mark icon={<Check size={18} strokeWidth={2.5} />} fill="var(--leaf)" />
 );
-
-export function Title({ children }: { children: ReactNode }) {
-  return (
-    <h1 className="t-h4" style={{ color: "var(--neutral)" }}>
-      {children}
-    </h1>
-  );
-}
-
-export function Text({ children }: { children: ReactNode }) {
-  return (
-    <p className="t-body" style={{ color: "var(--dark-text)" }}>
-      {children}
-    </p>
-  );
-}
-
-export function Address({ children }: { children: ReactNode }) {
-  return (
-    <strong
-      className="aud-address font-medium"
-      style={{ color: "var(--neutral)" }}
-    >
-      {children}
-    </strong>
-  );
-}
-
-export function Working({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="flex items-center gap-3"
-      style={{ color: "var(--dark-text)" }}
-    >
-      <Spinner size={18} />
-      <p className="t-body">{children}</p>
-    </div>
-  );
-}
-
-function HomeButton({
-  variant = "accent",
-}: {
-  variant?: "accent" | "outline-dark";
-}) {
-  return (
-    <Link to="/" className="site-btn mt-2" data-variant={variant}>
-      Go to the site
-    </Link>
-  );
-}
 
 /**
  * Back to where the confirm link was sent from: a free tool's result, or
@@ -174,28 +58,6 @@ function NextButton({ href }: { href: string }) {
       {isToolResultPath(href) ? "Open your result" : "Keep reading"}
       <ArrowRight size={16} aria-hidden="true" />
     </a>
-  );
-}
-
-/** A link that doesn't work: mistyped, cut short, or the post failed. */
-export function Broken({ error, what }: { error: unknown; what: string }) {
-  const missing =
-    !error ||
-    (error instanceof ApiError &&
-      (error.status === 404 || error.status === 400));
-  return (
-    <>
-      <Mark icon={<Link2Off size={18} />} fill="var(--pink)" />
-      <Title>
-        {missing ? "This link doesn't work" : "Something went wrong"}
-      </Title>
-      <Text>
-        {missing
-          ? `It may have been cut short when you copied it. Open the email again and use the whole link to ${what}.`
-          : problem(error)}
-      </Text>
-      <HomeButton variant="outline-dark" />
-    </>
   );
 }
 

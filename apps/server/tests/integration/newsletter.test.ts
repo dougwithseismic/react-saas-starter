@@ -355,9 +355,24 @@ test("the newsletter: write, publish, send and what visitors see", {
           body: "We raised the Team plan by a pound. See [the plans](http://localhost:4300/pricing).",
           paidBody: `Members-only numbers ${suffix}: churn held at 2.1%.`,
           access: { rule: { signedIn: true }, paywall: null },
+          // A poll (PRD 120), at the end of what each reader gets.
+          poll: {
+            question: "Which plan are you on?",
+            answers: [{ label: "Free" }, { label: "Team" }, { label: "Pro" }],
+            multiple: false,
+            closesAt: null,
+            results: "voters",
+            anonymous: false,
+          },
         },
       ),
     );
+    assert.equal(edited.poll.answers.length, 3);
+    const [freeAnswer, teamAnswer, proAnswer] = edited.poll.answers as {
+      id: string;
+      label: string;
+    }[];
+    assert.ok(freeAnswer && teamAnswer && proAnswer);
     // A save from the older copy is refused.
     const stale = await call(
       "PUT",
@@ -377,6 +392,7 @@ test("the newsletter: write, publish, send and what visitors see", {
       ),
     );
     assert.deepEqual(retitled.access, edited.access);
+    assert.deepEqual(retitled.poll, edited.poll);
     assert.equal(retitled.subtitle, edited.subtitle);
     assert.equal(retitled.paidBody, edited.paidBody);
 
@@ -397,6 +413,21 @@ test("the newsletter: write, publish, send and what visitors see", {
     assert.equal(
       ((await preview.json()).newsletter as SiteNewsletter).kind === "post",
       true,
+    );
+
+    const pollPath = `/api/newsletter/posts/${created.id}/poll`;
+    assert.equal((await call("GET", pollPath)).status, 404);
+    assert.equal((await call("GET", pollPath, member.cookie)).status, 404);
+    const previewPoll = await ok(await call("GET", pollPath, admin.cookie));
+    assert.equal(previewPoll.canVote, false);
+    assert.equal(previewPoll.note, "Votes open once the post is published.");
+    assert.equal(
+      (
+        await call("PUT", pollPath, admin.cookie, {
+          choices: [freeAnswer.id],
+        })
+      ).status,
+      403,
     );
 
     // The exact audience: the four confirmed less the suppressed one, and
@@ -592,6 +623,148 @@ test("the newsletter: write, publish, send and what visitors see", {
     );
     assert.equal(opened.status, 200);
     assert.equal(opened.headers.get("content-type"), "image/gif");
+
+    // The poll in the email: each answer a link signed for the reader, not
+    // tracked as a click; a test send's links count nothing.
+    const voteLinks = (html: string) =>
+      [
+        ...html.matchAll(
+          /href="(http:\/\/localhost:4300\/email\/poll\?token=[^"]+)"/g,
+        ),
+      ].map((match) => new URL(match[1] ?? "").searchParams.get("token") ?? "");
+    const readerVotes = voteLinks(free.html);
+    assert.equal(readerVotes.length, 3);
+    assert.equal(new Set(readerVotes).size, 3);
+    assert.ok(tests.every((email) => voteLinks(email.html).length === 0));
+    assert.ok(
+      tests.every((email) => email.html.includes("/email/poll?test=1")),
+    );
+    const emailVote = (body: unknown, agent = browser) =>
+      call("POST", "/api/newsletter/poll-votes", undefined, body, {
+        "user-agent": agent,
+      });
+    // A scanner following the link counts nothing; a forged one is refused.
+    const scanned = await ok(
+      await emailVote({ token: readerVotes[1] }, "Mozilla/5.0 Proofpoint"),
+    );
+    assert.equal(scanned.counted, false);
+    assert.deepEqual(scanned.poll.mine, []);
+    assert.equal(scanned.poll.voters, null);
+    assert.equal(
+      (await emailVote({ token: `${readerVotes[1]}x` })).status,
+      404,
+    );
+    // The reader's click counts, opens the results and names the post.
+    const voted = await ok(await emailVote({ token: readerVotes[1] }));
+    assert.equal(voted.counted, true);
+    assert.deepEqual(voted.poll.mine, [teamAnswer.id]);
+    assert.equal(voted.poll.voters, 1);
+    assert.equal(voted.post.url, `/newsletter/${slug}`);
+    // One vote each: another answer's link moves it; the page changes it.
+    const moved = await ok(await emailVote({ token: readerVotes[2] }));
+    assert.deepEqual(moved.poll.mine, [proAnswer.id]);
+    assert.equal(moved.poll.voters, 1);
+    const changed = await ok(
+      await emailVote({ token: readerVotes[2], choices: [freeAnswer.id] }),
+    );
+    assert.deepEqual(changed.poll.mine, [freeAnswer.id]);
+    assert.equal(
+      (
+        await emailVote({
+          token: readerVotes[2],
+          choices: [freeAnswer.id, teamAnswer.id],
+        })
+      ).status,
+      400,
+    );
+    // The member's email vote and their vote on the page are one.
+    const memberVotes = voteLinks(full.html);
+    await ok(await emailVote({ token: memberVotes[1] }));
+    const memberView = await ok(await call("GET", pollPath, member.cookie));
+    assert.deepEqual(memberView.mine, [teamAnswer.id]);
+    assert.equal(memberView.voters, 2);
+    const memberChanged = await ok(
+      await call("PUT", pollPath, member.cookie, { choices: [proAnswer.id] }),
+    );
+    assert.deepEqual(memberChanged.mine, [proAnswer.id]);
+    assert.equal(memberChanged.voters, 2);
+    // A visitor sees the poll and no counts; the read-only demo sees the
+    // counts and can't vote.
+    const visitorPoll = await ok(await call("GET", pollPath));
+    assert.equal(visitorPoll.voters, null);
+    assert.equal(visitorPoll.canVote, false);
+    assert.equal(visitorPoll.note, "Sign in to vote, or vote from the email.");
+    const viewerPoll = await ok(await call("GET", pollPath, viewer.cookie));
+    assert.equal(viewerPoll.voters, 2);
+    assert.equal(viewerPoll.canVote, false);
+    assert.equal(
+      (
+        await call("PUT", pollPath, viewer.cookie, {
+          choices: [freeAnswer.id],
+        })
+      ).status,
+      403,
+    );
+    // Results: counts per answer, where the votes came from, no names.
+    const pollResults = await ok(
+      await call(
+        "GET",
+        `/api/admin/newsletter/posts/${created.id}/results`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(pollResults.poll.voters, 2);
+    assert.deepEqual(pollResults.poll.via, { web: 1, email: 1 });
+    assert.deepEqual(
+      pollResults.poll.answers.map(
+        (answer: { votes: number; people: unknown }) => [
+          answer.votes,
+          answer.people,
+        ],
+      ),
+      [
+        [1, null],
+        [0, null],
+        [1, null],
+      ],
+    );
+    // An edit that takes an answer away takes its votes.
+    const latest = await ok(
+      await call(
+        "GET",
+        `/api/admin/newsletter/posts/${created.id}`,
+        admin.cookie,
+      ),
+    );
+    clock = new Date(clock.getTime() + 1000);
+    await ok(
+      await call(
+        "PUT",
+        `/api/admin/newsletter/posts/${created.id}`,
+        admin.cookie,
+        {
+          baseUpdatedAt: latest.updatedAt,
+          poll: {
+            question: "Which plan are you on?",
+            answers: [freeAnswer, teamAnswer],
+            multiple: false,
+            closesAt: null,
+            results: "voters",
+            anonymous: false,
+          },
+        },
+      ),
+    );
+    const trimmed = await ok(await call("GET", pollPath, viewer.cookie));
+    assert.equal(trimmed.voters, 1);
+    assert.deepEqual(
+      trimmed.answers.map((answer: { id: string }) => answer.id),
+      [freeAnswer.id, teamAnswer.id],
+    );
+    // Its link now says so, and counts nothing.
+    const stalePro = await ok(await emailVote({ token: memberVotes[2] }));
+    assert.equal(stalePro.counted, false);
+    assert.match(stalePro.poll.note, /taken out of the poll/);
 
     // One-click unsubscribe from the header: before the next send.
     const oneClick = new URL(
@@ -877,12 +1050,37 @@ test("the newsletter: write, publish, send and what visitors see", {
       user: { id: admin.id, email: admin.email, role: "admin" },
     } as never;
     const context = { session, headers: new Headers(), auditAlso() {} };
-    const drafted = (await tools
-      .get("draft_post")
-      ?.handler(
-        { title: `Agent issue ${suffix}`, body: "A short note.", sources: [] },
-        context,
-      )) as { post: { id: string; updatedAt: string }; editor: string };
+    const drafted = (await tools.get("draft_post")?.handler(
+      {
+        title: `Agent issue ${suffix}`,
+        body: "A short note.",
+        sources: [],
+        // An agent adds a poll to its draft (PRD 120).
+        poll: {
+          question: "What should the next issue cover?",
+          answers: [{ label: "Pricing" }, { label: "Hiring" }],
+          multiple: false,
+          closesAt: null,
+          results: "admins",
+          anonymous: false,
+        },
+      },
+      context,
+    )) as {
+      post: {
+        id: string;
+        updatedAt: string;
+        poll: {
+          answers: unknown[];
+          multiple: boolean;
+          results: string;
+        } | null;
+      };
+      editor: string;
+    };
+    assert.equal(drafted.post.poll?.answers.length, 2);
+    assert.equal(drafted.post.poll?.multiple, false);
+    assert.equal(drafted.post.poll?.results, "admins");
     // The agent's link opens the post's editor.
     assert.equal(drafted.editor, `/admin/newsletter/${drafted.post.id}`);
     const updated = (await tools.get("update_post")?.handler(

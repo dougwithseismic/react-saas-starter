@@ -171,6 +171,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "save_post_translation",
     "community_digest",
     "draft_community_post",
+    "community_poll_results",
     "create_community_event",
     "community_moderation_queue",
     "community_moderate",

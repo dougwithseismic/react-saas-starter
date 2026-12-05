@@ -44,8 +44,12 @@ import {
   joinStateSchema,
   mediaFilenameSchema,
   mediaLimits,
+  pollTallySchema,
+  pollViewSchema,
+  pollVoteSchema,
   reactionCountSchema,
   reactionKeySchema,
+  readPoll,
   spaceInputSchema,
   spaceSlugSchema,
 } from "@repo/contracts";
@@ -774,6 +778,97 @@ export function communityRoutes(
           const { postId, reaction } = c.req.valid("param");
           return c.json(
             await community.react(scope, postId, reaction, false),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/community/posts/{postId}/poll",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(pollVoteSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Votes in the post's poll (PRD 120), in place of this member's earlier vote; no choices takes it back. Returns the poll as they now see it.",
+              content: json(pollViewSchema),
+            },
+            ...memberErrors,
+            400: errorResponse(
+              "An answer that isn't the poll's, or two in a one-answer poll",
+            ),
+            403: errorResponse(
+              "This account can't vote here: read-only, muted, or the post was removed or waits for a moderator",
+            ),
+            409: errorResponse("The poll has closed"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "react", person.id);
+          return c.json(
+            await community.votePoll(
+              scope,
+              c.req.valid("param").postId,
+              c.req.valid("json").choices,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/posts/{postId}/poll/close",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Closes the post's poll now: its author or the space's moderators.",
+              content: json(pollViewSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(
+            await community.closePoll(scope, c.req.valid("param").postId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/posts/{postId}/poll/results",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "The poll's counts per answer and, unless it's anonymous, who chose each: the space's moderators only. The read-only demo gets the counts.",
+              content: json(pollTallySchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          const { tally, post } = await community.pollTally(
+            scope,
+            c.req.valid("param").postId,
+          );
+          return c.json(
+            communityView(privacyOf(c)).pollTally(tally, post),
             200,
           );
         },
@@ -1806,6 +1901,7 @@ export function communityRoutes(
             },
             ...adminErrors,
             404: errorResponse("That draft isn't here any more"),
+            409: errorResponse("The draft's poll is past its closing time"),
           },
         }),
         async (c) => {
@@ -1817,6 +1913,7 @@ export function communityRoutes(
               body: draft.body,
               question: draft.question,
               link: null,
+              poll: readPoll(draft.poll),
             });
             return c.json(made, 201);
           } catch (error) {

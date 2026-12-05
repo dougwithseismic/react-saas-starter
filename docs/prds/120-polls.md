@@ -36,3 +36,48 @@ Skool, Circle, beehiiv and Substack let creators ask their audience a quick ques
 ## Tasks
 
 - Read PRD 100 (newsletter tokens, blocks), PRD 102 A (posts) and PRD 97 (the rich text editor).
+
+## Implementation Notes
+
+### Part A (2026-12-04)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/polls.ts` (the poll and its input, limits, `settlePoll`,
+  `pollEditLosses`, `pollSettingsOf`, the reader's view, the team's tally, the email vote's
+  shapes, `pollClosingText`); the poll on community posts and drafts (`community.ts`), on
+  newsletter posts and their public shape (`newsletter.ts`, `newsletter-site.ts`), and the
+  email's `%%VOTE_<n>%%` slots (`newsletter-email.ts`).
+- **Database**: a jsonb `poll` column on `community_posts`, `community_drafts` and
+  `newsletter_posts`, and `poll_votes` (poll, answer, voter, user or subscriber, site or email).
+  Migration `0130_polls`, generated with drizzle-kit (renumbered from 0125 after PRDs 124, 122,
+  118 A, 121 A and 118 B landed).
+- **Server**: `modules/polls/service.ts` (counts, votes, edits, tallies, the subscriber's voter);
+  the community's poll routes and `pollReaderOf` in `community/`; `newsletter/polls.ts` (the
+  page's vote and the email's), the vote links in `sending.ts`, the poll in results; the agent
+  tools' `poll` fields and `community_poll_results`.
+- **Web**: `features/polls/` (the card, the editors' helpers, the styles), `community/poll.tsx`,
+  `newsletter/poll.tsx`, `newsletter/poll-email.tsx` (`/email/poll`) and
+  `newsletter/admin/poll-fields.tsx`; the poll section of the newsletter's Results.
+
+Decisions:
+
+- One poll per post, kept on the post's row: a poll has no life of its own, and a post's reads
+  already decide who sees it. Votes are rows, so counts are always counted, never stored.
+- A voter is `u:<user id>` or `s:<subscriber id>`. A subscriber whose address belongs to a
+  verified account votes as that member, so the email and the page share one vote, as the PRD's
+  "one vote per subscriber" asks.
+- An email's answer links open a page that sends the vote with a `POST`, so the link scanners
+  that fetch every link never vote. A click from a scanner's user agent, or within 10 seconds of
+  sending (the rule clicks already use), shows the poll without counting. Vote links aren't
+  tracked as clicks, so a poll doesn't swell "Clicks by link".
+- The poll sits at the end of what each reader gets, the same on the page, in the editor and in
+  both copies of the email: after the free part (before a sealed paywall) or after the paid one.
+- Community polls can't be edited once posted (members vote on what they read), but can be
+  closed early by their author or a moderator. Newsletter polls can be edited, because the
+  creator may need to fix a typo after sending: an answer sent back with its id keeps its votes,
+  and the editor says what an edit deletes before it's saved.
+- The read-only demo sees totals only: the team's counts whatever the poll says, never who
+  voted, and it can't vote. In newsletter polls no one sees who voted for what.
+- Two votes by one voter at once are serialised with a transaction-level advisory lock, so a
+  double click never leaves two answers in a one-answer poll.

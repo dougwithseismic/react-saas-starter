@@ -1,13 +1,13 @@
 ---
 title: The newsletter
-summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust. Add audio to a post and it's a podcast episode, with a public feed for Apple Podcasts and Spotify and a private feed for each paying member.
+summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, polls readers answer with one click, one-click unsubscribe and results you can trust. Add audio to a post and it's a podcast episode, with a public feed for Apple Podcasts and Spotify and a private feed for each paying member.
 section: Growth
 covers-features: newsletter
 covers-screens: /admin/newsletter, /admin/newsletter/sending, /admin/newsletter/import, /admin/newsletter/podcast, /admin/newsletter/$postId, /admin/newsletter/grow
 covers-settings: newsletter, referral
 covers-tools: draft_post, update_post, schedule_post, post_results, newsletter_health, get_post_text, save_post_translation
 covers-api: Newsletter
-sources: apps/server/src/modules/newsletter/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, apps/web/src/features/newsletter/**, apps/server/src/modules/agent-tools/post-translation-tools.ts
+sources: apps/server/src/modules/newsletter/**, apps/server/src/modules/polls/**, packages/contracts/src/newsletter*.ts, packages/contracts/src/podcast.ts, packages/contracts/src/polls.ts, apps/web/src/features/newsletter/**, apps/web/src/features/polls/**, apps/server/src/modules/agent-tools/post-translation-tools.ts
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
@@ -80,6 +80,17 @@ The public feed, at `/newsletter/podcast.xml`, carries your free episodes. Membe
 - Private feeds ask podcast directories not to list them, and Admin only shows how many there are, never whose.
 - The demo login doesn't get one.
 
+## Ask a poll
+
+Ask your readers a question in a post. In the editor, choose **Add a poll** at the end, write the question and two to ten answers, and choose whether readers can pick more than one, when voting closes (or leave it open), and whether results show after they vote or only to you.
+
+The poll comes at the end of what each reader gets: after the free part for readers the paywall keeps out, after the paid part for those it lets in.
+
+- **In the email**, each answer is a link. One click records that subscriber's vote, with no sign-in, and opens a page with the results, where they can change their answer until the poll closes. Each subscriber has one vote. Link scanners that open every link in an email don't vote, and links in a test send count nothing.
+- **On the site**, signed-in members vote on the post's page. Someone who subscribed with the same address as their account (once it's verified) has one vote, whether they vote from the email or the page.
+
+The post's **Results** tab shows how many people voted, on the site and from the email, and each answer's votes. Nobody, you included, sees who chose what in a newsletter poll. If you edit the poll after it goes out, taking an answer away deletes its votes, and the editor says so before you save.
+
 ## Bring your newsletter over
 
 If you're leaving Substack, beehiiv, Ghost or Kit, bring your archive and your list with you in **Admin → Newsletter → Import**.
@@ -142,7 +153,7 @@ When an address bounces for good, or someone marks your email as spam, it goes o
 
 ## Results
 
-Each post's **Results** tab shows how many it went to, delivered, bounced, complaints, unsubscribes, and clicks per link.
+Each post's **Results** tab shows how many it went to, delivered, bounced, complaints, unsubscribes, clicks per link and, for a post with a poll, its votes.
 
 Opens are labelled "includes Apple Mail privacy opens", and opens that look automatic, such as Apple's privacy proxy or a company's link scanner, are counted apart. Clicks from scanners are left out. Judge a post by its clicks: opens are a rough guide at best.
 
@@ -152,7 +163,7 @@ A paid newsletter is a plan, like any other. Add a plan for it (a "Supporter" pl
 
 ## Agents
 
-Your connected agent can draft posts and edit drafts, read a post's results and check sending health. It never sends: when it suggests a time, the post stays a draft until an admin confirms the schedule in the editor. Turn on `draft_post`, `update_post` and `schedule_post` in **Admin → Agents** first.
+Your connected agent can draft posts and edit drafts (a poll included), read a post's results (its poll's too) and check sending health. It never sends: when it suggests a time, the post stays a draft until an admin confirms the schedule in the editor. Turn on `draft_post`, `update_post` and `schedule_post` in **Admin → Agents** first.
 
 It can also translate a post into your site's other languages, for the web:
 

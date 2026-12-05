@@ -29,6 +29,7 @@ import {
   unlockLevelSchema,
   whyLockedText,
 } from "./paywalls.js";
+import { pollInputSchema, pollSchema, pollViewSchema } from "./polls.js";
 import { reservedPaths } from "./site.js";
 
 /* Limits ---------------------------------------------------------------- */
@@ -692,6 +693,8 @@ export const communityPostInputSchema = z.strictObject({
   body: bodySchema,
   link: communityLinkInputSchema.nullable().default(null),
   question: z.boolean().default(false),
+  /** A poll under the post (PRD 120); replies can't have one. */
+  poll: pollInputSchema.nullable().default(null),
 });
 export type CommunityPostInput = z.input<typeof communityPostInputSchema>;
 
@@ -796,6 +799,8 @@ export const communityPostSchema = z.object({
   /** Posted since the viewer's last visit. */
   fresh: z.boolean(),
   removed: removedSchema,
+  /** It has a poll (PRD 120). */
+  poll: z.boolean(),
 });
 export type CommunityPost = z.infer<typeof communityPostSchema>;
 
@@ -840,6 +845,8 @@ export const communityThreadSchema = z.object({
   names: namesSchema,
   /** Why the viewer can't reply, when they can't. */
   replyNote: z.string().nullable(),
+  /** The post's poll as this reader sees it (PRD 120). */
+  poll: pollViewSchema.nullable(),
 });
 export type CommunityThread = z.infer<typeof communityThreadSchema>;
 
@@ -1245,6 +1252,7 @@ export const communityDraftSchema = z.object({
   title: z.string(),
   body: z.string(),
   question: z.boolean(),
+  poll: pollSchema.nullable(),
   /** Whose agent drafted it. */
   author: z.string().nullable(),
   createdAt: z.string(),
@@ -1607,6 +1615,7 @@ export const communityDraftInputSchema = z.strictObject({
   title: z.string().trim().max(communityLimits.title).default(""),
   body: bodySchema,
   question: z.boolean().default(false),
+  poll: pollInputSchema.nullable().default(null),
 });
 export type CommunityDraftInput = z.input<typeof communityDraftInputSchema>;
 

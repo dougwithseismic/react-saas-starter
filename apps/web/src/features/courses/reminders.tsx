@@ -15,7 +15,7 @@ import { useEffect, useRef } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { problem } from "../audience/api";
 import { Spinner } from "../audience/fields";
-import { Mark, Shell, Text, Title, Working } from "../audience/landing";
+import { Mark, Shell, Text, Title, Working } from "../audience/landing-kit";
 import { setCourseReminders } from "./queries";
 
 function Broken({ error }: { error: unknown }) {

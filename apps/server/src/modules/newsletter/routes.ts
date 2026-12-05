@@ -18,6 +18,10 @@ import {
   okSchema,
   opensAdmin,
   type PostAccess,
+  pollEmailVoteInputSchema,
+  pollEmailVoteSchema,
+  pollViewSchema,
+  pollVoteSchema,
   postCreateSchema,
   postListQuerySchema,
   postPath,
@@ -168,7 +172,7 @@ export function newsletterOpens(
 /** Admin → Newsletter, the archive's Load more, preferences and the provider's webhooks. */
 export function newsletterRoutes(
   auth: Auth,
-  { posts, sending, welcome, referrals, revenue }: Newsletter,
+  { posts, sending, welcome, referrals, revenue, polls }: Newsletter,
   {
     pages,
     audience,
@@ -234,6 +238,16 @@ export function newsletterRoutes(
   app.use(
     "/newsletter/referrals/claim",
     rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }),
+  );
+  app.use(
+    "/newsletter/poll-votes",
+    rateLimit({ limit: 30, windowMs: 10 * 60 * 1000 }),
+  );
+  // A member's vote on the site; reading the poll stays unlimited.
+  app.on(
+    "PUT",
+    "/newsletter/posts/:postId/poll",
+    rateLimit({ limit: 30, windowMs: 10 * 60 * 1000 }),
   );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
@@ -386,6 +400,102 @@ export function newsletterRoutes(
           if (!preferences)
             throw new HTTPException(404, { message: "This link isn't valid." });
           return c.json(preferences, 200);
+        },
+      )
+      // --- Polls (PRD 120) ---------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/newsletter/posts/{postId}/poll",
+          tags,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "A post's poll as this reader sees it: the counts once they've voted (or it closed), or only for the team when the poll says so. Public.",
+              content: json(pollViewSchema),
+            },
+            404: errorResponse("The post isn't on the site, or has no poll"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const session = await requestSession(c, auth);
+          return c.json(
+            await polls.view(
+              c.req.valid("param").postId,
+              session?.user ?? null,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/newsletter/posts/{postId}/poll",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(pollVoteSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Votes, in place of this member's last vote; no answers takes it back.",
+              content: json(pollViewSchema),
+            },
+            400: errorResponse("An answer isn't in the poll, or too many"),
+            401: errorResponse("Sign in to vote"),
+            403: errorResponse(
+              "This account can't vote, or the post isn't published yet",
+            ),
+            404: errorResponse("The post isn't on the site, or has no poll"),
+            409: errorResponse("The poll has closed"),
+          },
+        }),
+        async (c) => {
+          const session = await requestSession(c, auth);
+          if (!session)
+            throw new HTTPException(401, { message: "Sign in to vote." });
+          return c.json(
+            await polls.vote(
+              c.req.valid("param").postId,
+              session.user,
+              c.req.valid("json").choices,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/newsletter/poll-votes",
+          tags,
+          request: {
+            body: { required: true, content: json(pollEmailVoteInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "A vote from an email's poll link: the page it opens sends the link's token. Without `choices` it votes for the linked answer (not when a scanner seems to have followed the link); with them it changes the vote. No sign-in: the token says whose.",
+              content: json(pollEmailVoteSchema),
+            },
+            400: errorResponse("An answer isn't in the poll, or too many"),
+            404: errorResponse("The link isn't valid"),
+            409: errorResponse("The poll has closed"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          return c.json(
+            await polls.emailVote(c.req.valid("json"), {
+              agent: c.req.header("user-agent"),
+            }),
+            200,
+          );
         },
       )
       // --- Admin: posts ------------------------------------------------

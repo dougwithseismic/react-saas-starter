@@ -309,6 +309,22 @@ test("chat spaces: live messages, threads and the space's rules", {
     );
     assert.equal(
       await refused(
+        await say(ana, "Hi", {
+          poll: {
+            question: "Which day?",
+            answers: [{ label: "Tuesday" }, { label: "Thursday" }],
+            multiple: false,
+            closesAt: null,
+            results: "voters",
+            anonymous: false,
+          },
+        }),
+        400,
+      ),
+      "A chat message can't have a poll",
+    );
+    assert.equal(
+      await refused(
         await say(ana, "x".repeat(communityLimits.chatMessage + 1)),
         400,
       ),

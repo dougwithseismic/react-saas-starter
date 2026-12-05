@@ -83,7 +83,7 @@ Admin → Audience leaves it out.
 Download tokens are 32 random bytes per request, also stored as a hash. Rotating
 `BETTER_AUTH_SECRET` breaks old confirm and unsubscribe links.
 
-**The links** (`apps/web/src/features/audience/landing.tsx`):
+**The links** (`apps/web/src/features/audience/landing.tsx`, drawn with the shared card in `landing-kit.tsx`, which the newsletter, community and courses email pages use too):
 
 | Page | Calls | Says |
 | --- | --- | --- |

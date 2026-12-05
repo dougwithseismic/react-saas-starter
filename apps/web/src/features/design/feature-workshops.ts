@@ -21,6 +21,7 @@ import answersMarkdown from "../answers/markdown.workshop";
 import answersUi from "../answers/ui.workshop";
 import audienceEmailForm from "../audience/email-form.workshop";
 import audienceFields from "../audience/fields.workshop";
+import audienceLandingKit from "../audience/landing-kit.workshop";
 import communityBody from "../community/body.workshop";
 import mediaPicker from "../media/picker.workshop";
 import mediaTiles from "../media/tiles.workshop";
@@ -40,6 +41,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "answers/ui": answersUi,
   "audience/email-form": audienceEmailForm,
   "audience/fields": audienceFields,
+  "audience/landing-kit": audienceLandingKit,
   "community/body": communityBody,
   "media/picker": mediaPicker,
   "media/tiles": mediaTiles,

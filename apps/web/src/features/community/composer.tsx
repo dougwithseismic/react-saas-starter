@@ -6,10 +6,12 @@
  * people who can read the space (the editor's link box finds them too).
  */
 import {
+  blankPoll,
   type CommunityThread,
   communityBodyProblem,
   communityLimits,
   mentionMarkdown,
+  type PollSettings,
   type SpaceCard,
   slowModeLabel,
 } from "@repo/contracts";
@@ -21,7 +23,9 @@ import {
   type RichTextProviders,
 } from "../../components/rich-text";
 import "../../components/rich-text/rich-text.css";
+import { pollProblem } from "../polls/draft";
 import { Popover } from "./body";
+import { PollFields } from "./poll";
 import {
   communityKey,
   createPost,
@@ -221,6 +225,7 @@ export function PostComposer({
   const [link, setLink] = useState("");
   const [linking, setLinking] = useState(false);
   const [question, setQuestion] = useState(false);
+  const [poll, setPoll] = useState<PollSettings | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const titleNeeded = space?.type !== "discussion";
   const send = useMutation({
@@ -230,6 +235,7 @@ export function PostComposer({
         body,
         link: linking && link.trim() ? link.trim() : null,
         question: space?.type !== "announcements" && question,
+        poll,
       }),
     onSuccess: (made) => {
       void client.invalidateQueries({ queryKey: communityKey });
@@ -243,7 +249,7 @@ export function PostComposer({
       ? "Choose a space."
       : titleNeeded && !title.trim()
         ? "Give the post a title."
-        : bodyProblem(body);
+        : (bodyProblem(body) ?? (poll && pollProblem(poll, { future: true })));
     setProblem(why);
     if (!why) send.mutate();
   };
@@ -322,6 +328,21 @@ export function PostComposer({
           onClick={() => setLinking(true)}
         >
           Add a link preview
+        </button>
+      )}
+      {poll ? (
+        <PollFields
+          value={poll}
+          onChange={setPoll}
+          onRemove={() => setPoll(null)}
+        />
+      ) : (
+        <button
+          type="button"
+          className="cm-link-button"
+          onClick={() => setPoll(blankPoll())}
+        >
+          Add a poll
         </button>
       )}
       {space && !space.moderator && (

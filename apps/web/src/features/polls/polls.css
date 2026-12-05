@@ -1,0 +1,188 @@
+/*
+ * A poll (PRD 120) in the site's language: a bordered card on the page's
+ * own background, the question in the body face, answers as rows to tick,
+ * and the counts as thin bars with the reader's own answer in the primary
+ * colour. It sits in a community post, a newsletter post and the page an
+ * email's vote opens, so it takes its colours from the site's tokens.
+ */
+@layer components {
+  .pl-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .pl-card {
+    display: grid;
+    gap: 10px;
+    margin: 20px 0 4px;
+    padding: 18px 20px;
+    border: 1px solid var(--stroke, #e4e4e0);
+    border-radius: 10px;
+    background: var(--page, #fff);
+    color: var(--dark-text, #3f3f3a);
+    text-align: start;
+  }
+  .pl-kicker {
+    margin: 0;
+    color: var(--grey, #6b6b64);
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  /* Two classes: over the site's own heading styles. */
+  .pl-card .pl-question {
+    margin: 0;
+    color: var(--neutral, #1c1c19);
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .pl-meta {
+    margin: 0;
+    color: var(--grey, #6b6b64);
+    font-size: 13px;
+  }
+  .pl-form {
+    display: grid;
+    gap: 12px;
+  }
+  .pl-choices {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  .pl-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--stroke, #e4e4e0);
+    border-radius: 8px;
+    color: var(--neutral, #1c1c19);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .pl-choice:hover,
+  .pl-choice:has(input:checked) {
+    border-color: var(--neutral, #1c1c19);
+  }
+  .pl-choice-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pl-choice input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary, #1c1c19);
+  }
+  .pl-answers {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pl-answer {
+    display: grid;
+    gap: 4px;
+  }
+  .pl-answer-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+  }
+  .pl-answer-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--neutral, #1c1c19);
+    overflow-wrap: anywhere;
+  }
+  .pl-answer[data-mine] .pl-answer-label {
+    font-weight: 600;
+  }
+  .pl-answer-count {
+    color: var(--grey, #6b6b64);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pl-bar {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--card, #f2f2ef);
+    overflow: hidden;
+  }
+  .pl-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--grey, #6b6b64);
+    transition: width 0.3s ease;
+  }
+  .pl-answer[data-mine] .pl-bar > span {
+    background: var(--primary, #1c1c19);
+  }
+  .pl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .pl-link {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--neutral, #1c1c19);
+    font: inherit;
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .pl-link:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .pl-note {
+    margin: 0;
+    color: var(--grey, #6b6b64);
+    font-size: 14px;
+  }
+  .pl-problem {
+    margin: 0;
+    color: #b42318;
+    font-size: 14px;
+  }
+  .pl-voters {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--stroke, #e4e4e0);
+    font-size: 14px;
+  }
+  .pl-voters dt {
+    color: var(--neutral, #1c1c19);
+    font-weight: 600;
+  }
+  .pl-voters dd {
+    margin: 0;
+    color: var(--dark-text, #3f3f3a);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pl-bar > span {
+      transition: none;
+    }
+  }
+}

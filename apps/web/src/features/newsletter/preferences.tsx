@@ -31,7 +31,7 @@ import {
   Text,
   Title,
   Working,
-} from "../audience/landing";
+} from "../audience/landing-kit";
 
 const preferencesPath = "/api/newsletter/preferences";
 

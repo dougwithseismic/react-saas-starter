@@ -33,7 +33,7 @@ import {
   Text,
   Title,
   Working,
-} from "../audience/landing";
+} from "../audience/landing-kit";
 
 const referralsPath = "/api/newsletter/referrals";
 

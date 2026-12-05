@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isMarkdownImageSrc } from "./markdown.js";
 import { accessRuleSchema } from "./paywalls.js";
 import { siteEpisodeSchema } from "./podcast.js";
+import { pollSchema } from "./polls.js";
 
 /*
  * The newsletter's public side (PRD 100): its addresses, its two system
@@ -119,6 +120,8 @@ export const publicPostSchema = postCardSchema.extend({
   seoDescription: z.string(),
   /** Its podcast episode and player (PRD 122, part A); null for a post. */
   episode: siteEpisodeSchema.nullable().optional(),
+  /** Its poll, after the free part (PRD 120); counts come from its own route. */
+  poll: pollSchema.nullable(),
 });
 export type PublicPost = z.infer<typeof publicPostSchema>;
 

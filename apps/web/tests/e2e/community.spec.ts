@@ -18,6 +18,9 @@ import {
   communityMentions,
   communityPageSlug,
   communityPushOffText,
+  type PollSettings,
+  type PollTally,
+  type PollView,
   type SitePage,
   type SpaceCard,
   siteTemplate,
@@ -57,6 +60,13 @@ const mo: Person = { id: "u_mo", name: "Mo Okafor", moderator: true };
 const people = [ana, bo, mo];
 
 type Reply = { id: string; authorId: string; body: string; at: string };
+// A post's poll (PRD 120): as written, with each member's answers.
+type Poll = Omit<PollSettings, "answers"> & {
+  id: string;
+  answers: { id: string; label: string }[];
+  closed: boolean;
+  votes: Map<string, string[]>;
+};
 type Post = {
   id: string;
   authorId: string;
@@ -65,6 +75,7 @@ type Post = {
   at: string;
   hidden: boolean;
   replies: Reply[];
+  poll?: Poll;
 };
 type Note = CommunityNotification & { userId: string };
 type Report = {
@@ -251,6 +262,36 @@ class FakeCommunity {
       removed: post.hidden
         ? { kind: "hidden", at: now, restoreUntil: null }
         : null,
+      poll: !!post.poll,
+    };
+  }
+
+  /** The poll on `post` as `who` sees it: the counts once they've voted, or to moderators. */
+  pollView(post: Post, poll: Poll): PollView {
+    const mine = poll.votes.get(this.who.id) ?? [];
+    const counted = mine.length > 0 || this.who.moderator;
+    const ballots = [...poll.votes.values()];
+    return {
+      id: poll.id,
+      question: poll.question,
+      answers: poll.answers.map((answer) => ({
+        ...answer,
+        votes: counted
+          ? ballots.filter((each) => each.includes(answer.id)).length
+          : null,
+      })),
+      multiple: poll.multiple,
+      closesAt: poll.closesAt,
+      closed: poll.closed,
+      results: poll.results,
+      anonymous: poll.anonymous,
+      voters: counted ? ballots.length : null,
+      mine,
+      canVote: !poll.closed,
+      canClose:
+        !poll.closed && (post.authorId === this.who.id || this.who.moderator),
+      note: counted ? null : "Vote to see the results.",
+      canSeeVoters: this.who.moderator && !poll.anonymous,
     };
   }
 
@@ -291,6 +332,7 @@ class FakeCommunity {
       })),
       names: Object.fromEntries(people.map((each) => [each.id, each.name])),
       replyNote: null,
+      poll: post.poll ? this.pollView(post, post.poll) : null,
     };
   }
 
@@ -434,7 +476,11 @@ class FakeCommunity {
     if (method === "POST" && made) {
       if (made[1] !== general.slug)
         return refuse(403, "You can't post in this space");
-      const input = request.postDataJSON() as { title: string; body: string };
+      const input = request.postDataJSON() as {
+        title: string;
+        body: string;
+        poll: PollSettings | null;
+      };
       const post: Post = {
         id: crypto.randomUUID(),
         authorId: this.who.id,
@@ -443,16 +489,77 @@ class FakeCommunity {
         at: new Date().toISOString(),
         hidden: false,
         replies: [],
+        poll: input.poll
+          ? {
+              ...input.poll,
+              id: "poll_1",
+              answers: input.poll.answers.map((answer, index) => ({
+                id: `a${index + 1}`,
+                label: answer.label,
+              })),
+              closed: false,
+              votes: new Map(),
+            }
+          : undefined,
       };
       this.posts.push(post);
       return json({ id: post.id, space: general.slug, held: false });
     }
-    const one = /^\/posts\/([^/]+)(\/[a-z]+)?$/.exec(path);
+    const one = /^\/posts\/([^/]+)((?:\/[a-z]+){0,2})$/.exec(path);
     if (!one?.[1]) return refuse(404, "Not found");
     const post = postOf(one[1]);
     if (!post) return refuse(404, "This post isn't here");
     const tail = one[2] ?? "";
     if (method === "GET" && tail === "") return json(this.thread(post));
+    if (tail.startsWith("/poll")) {
+      const poll = post.poll;
+      if (!poll) return refuse(404, "This post has no poll");
+      if (method === "PUT" && tail === "/poll") {
+        if (poll.closed) return refuse(409, "This poll has closed");
+        const { choices } = request.postDataJSON() as { choices: string[] };
+        if (choices.length) poll.votes.set(this.who.id, choices);
+        else poll.votes.delete(this.who.id);
+        return json(this.pollView(post, poll));
+      }
+      if (method === "POST" && tail === "/poll/close") {
+        if (post.authorId !== this.who.id && !this.who.moderator)
+          return refuse(403, "Only its author or a moderator can close it");
+        poll.closed = true;
+        return json(this.pollView(post, poll));
+      }
+      if (method === "GET" && tail === "/poll/results") {
+        if (!this.who.moderator)
+          return refuse(403, "Only this space's moderators can see that");
+        const ballots = [...poll.votes.entries()];
+        const tally: PollTally = {
+          poll: {
+            id: poll.id,
+            question: poll.question,
+            answers: poll.answers,
+            multiple: poll.multiple,
+            closesAt: poll.closesAt,
+            results: poll.results,
+            anonymous: poll.anonymous,
+          },
+          closed: poll.closed,
+          voters: ballots.length,
+          answers: poll.answers.map((answer) => {
+            const chose = ballots.filter(([, each]) =>
+              each.includes(answer.id),
+            );
+            return {
+              ...answer,
+              votes: chose.length,
+              people: poll.anonymous
+                ? null
+                : chose.map(([id]) => ({ id, name: this.author(id).name })),
+            };
+          }),
+          via: null,
+        };
+        return json(tally);
+      }
+    }
     if (method === "POST" && tail === "/read") return ok();
     if (method === "GET" && tail === "/reactions")
       return json({ reactions: [] });
@@ -710,6 +817,110 @@ test("a member posts, another replies and mentions them, and the first one's bel
   await expect(page.getByRole("heading", { name: "1 reply" })).toBeVisible();
   await expect(bell(page)).toHaveAccessibleName("Notifications, none unread");
   expect(fake.notes.every((note) => note.read)).toBe(true);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a member posts a poll, members vote and change their vote, a moderator sees who chose what, and its author closes it", async ({
+  page,
+}) => {
+  const fake = await community(page);
+  const poll = (scope: Page) =>
+    scope.getByRole("region", { name: "Which day for the meetup?" });
+  const answer = (label: string) =>
+    poll(page).getByRole("listitem").filter({ hasText: label });
+
+  // Ana writes a post with a poll.
+  await page.goto(base);
+  await page.getByRole("button", { name: "New post" }).click();
+  const composer = page.getByRole("form", { name: "New post" });
+  await composer.getByLabel("Title (optional)").fill("Meetup in January");
+  await composer.getByRole("textbox", { name: "Post" }).click();
+  await page.keyboard.type("Let's pick a day.");
+  await composer.getByRole("button", { name: "Add a poll" }).click();
+  await composer
+    .getByRole("textbox", { name: "Question" })
+    .fill("Which day for the meetup?");
+  // One answer isn't a poll: it says so before anything is sent.
+  await composer.getByLabel("Answer 1").fill("Friday");
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(composer.getByRole("alert")).toContainText("Answer 2");
+  expect(fake.posts).toHaveLength(0);
+  await composer.getByLabel("Answer 2").fill("Saturday");
+  expect(await overflowsSideways(page)).toBe(false);
+  await composer.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Meetup in January" }),
+  ).toBeVisible();
+  expect(fake.posts[0]?.poll).toMatchObject({
+    question: "Which day for the meetup?",
+    answers: [
+      { id: "a1", label: "Friday" },
+      { id: "a2", label: "Saturday" },
+    ],
+    multiple: false,
+    results: "voters",
+  });
+
+  // The counts wait for her vote; then she sees them, and can change it.
+  await expect(poll(page).getByText("Vote to see the results.")).toBeVisible();
+  await poll(page).getByLabel("Friday").check();
+  await poll(page).getByRole("button", { name: "Vote" }).click();
+  await expect(answer("Friday")).toContainText("100% · 1 vote");
+  await expect(answer("Friday")).toContainText("(your vote)");
+  await expect(
+    poll(page).getByText("Choose one · 1 person voted"),
+  ).toBeVisible();
+  await poll(page).getByRole("button", { name: "Change my vote" }).click();
+  await poll(page).getByLabel("Saturday").check();
+  await poll(page).getByRole("button", { name: "Save my vote" }).click();
+  await expect(answer("Saturday")).toContainText("100% · 1 vote");
+  await expect(answer("Friday")).toContainText("0% · 0 votes");
+  expect(fake.posts[0]?.poll?.votes.get(ana.id)).toEqual(["a2"]);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Bo finds it marked in the feed, votes, and can't close it.
+  fake.who = bo;
+  await page.goto(base);
+  const card = page
+    .getByRole("article")
+    .filter({ hasText: "Meetup in January" });
+  await expect(card.getByText("Poll", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Meetup in January" }).click();
+  await poll(page).getByLabel("Friday").check();
+  await poll(page).getByRole("button", { name: "Vote" }).click();
+  await expect(answer("Friday")).toContainText("50% · 1 vote");
+  await expect(poll(page).getByText("2 people voted")).toBeVisible();
+  await expect(
+    poll(page).getByRole("button", { name: "Close the poll" }),
+  ).toHaveCount(0);
+  await expect(
+    poll(page).getByRole("button", { name: "See who voted" }),
+  ).toHaveCount(0);
+
+  // Mo, a moderator, sees the counts without voting, and who chose what.
+  fake.who = mo;
+  await page.reload();
+  await expect(
+    poll(page).getByText("Choose one · 2 people voted"),
+  ).toBeVisible();
+  await expect(
+    poll(page).locator("label").filter({ hasText: "Saturday" }),
+  ).toContainText("50% · 1 vote");
+  await poll(page).getByRole("button", { name: "See who voted" }).click();
+  const voters = poll(page).locator(".pl-voters");
+  await expect(voters).toContainText(`1 vote: ${bo.name}`);
+  await expect(voters).toContainText(`1 vote: ${ana.name}`);
+
+  // Ana closes it: the counts stay, the vote can't change.
+  fake.who = ana;
+  await page.reload();
+  await poll(page).getByRole("button", { name: "Close the poll" }).click();
+  await expect(poll(page).getByText("Poll · closed")).toBeVisible();
+  await expect(
+    poll(page).getByRole("button", { name: "Change my vote" }),
+  ).toHaveCount(0);
+  await expect(answer("Saturday")).toContainText("(your vote)");
+  expect(fake.posts[0]?.poll?.closed).toBe(true);
   expect(await overflowsSideways(page)).toBe(false);
 });
 

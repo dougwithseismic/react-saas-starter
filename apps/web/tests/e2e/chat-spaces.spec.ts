@@ -303,6 +303,7 @@ class FakeChat {
         excerpt: communityExcerpt(message.body),
         image: null,
         question: false,
+        poll: false,
         answered: false,
         pinned: message.pinned,
         closed: false,
@@ -344,6 +345,7 @@ class FakeChat {
       })),
       names: this.names(),
       replyNote: null,
+      poll: null,
     };
   }
 

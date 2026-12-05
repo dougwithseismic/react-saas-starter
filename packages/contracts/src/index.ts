@@ -136,6 +136,7 @@ export * from "./paywalls.js";
 export * from "./plan-facts.js";
 export * from "./plan-quiz.js";
 export * from "./podcast.js";
+export * from "./polls.js";
 export * from "./realtime.js";
 export * from "./redirects.js";
 export * from "./sample-data.js";

@@ -9,8 +9,10 @@ import type { Logger } from "../../lib/logger.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import { providerFromEnv } from "../email/transport.js";
+import { createPolls } from "../polls/service.js";
 import { emailDomain } from "../sso/domain.js";
 import type { DnsResolver } from "./dns.js";
+import { createNewsletterPolls } from "./polls.js";
 import { createReferrals } from "./referrals.js";
 import { createVisitRecorder, revenueReport } from "./revenue.js";
 import { createSending, type ProviderInfo } from "./sending.js";
@@ -61,9 +63,11 @@ export function createNewsletter(
   let block: () => Promise<string | null> = async () => null;
   // The site's addresses come from the routes, which are made after this.
   let sitePaths: (() => Promise<Set<string>>) | undefined;
+  const polls = createPolls(db, { now: options.now });
   const posts = createNewsletterPosts(db, {
     now: options.now,
     sendBlock: () => block(),
+    polls,
   });
   const sending = createSending(db, {
     origin: env.APP_ORIGIN,
@@ -82,6 +86,7 @@ export function createNewsletter(
       undefined,
     sitePaths: () =>
       sitePaths ? sitePaths() : Promise.reject(new Error("No site addresses")),
+    polls,
     now: options.now,
   });
   block = sending.block;
@@ -114,6 +119,8 @@ export function createNewsletter(
     },
     welcome,
     referrals,
+    /** A post's poll: votes on the site and from the email (PRD 120). */
+    polls: createNewsletterPolls(db, { polls, voteFrom: sending.voteFrom }),
     /** For Analytics' event store: newsletter visits, for revenue per post. */
     recordVisit: createVisitRecorder(db, { logger: options.logger }),
     revenue: (days: number) =>

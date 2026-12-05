@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "d4ebff1e33",
-    "date": "2026-12-05T01:17:43.000Z"
+    "commit": "49824ff82a",
+    "date": "2026-12-05T02:05:29.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -66,13 +66,13 @@
       "commit": "5992cc58b4"
     },
     "docs/public/24-courses.md": {
-      "hash": "c85c7e7ae10fbebde0e522fdd775df0cee7fbe57",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "92541816d659c3550f1322357ad2389727a8ccdc",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "66f7cef7442777d800c6828156d626138996b58a",
-      "date": "2026-12-05T01:18:27.000Z",
+      "hash": "bd90f799d1aeae4ea767b7b5332e165369c6fb91",
+      "date": "2026-12-05T02:39:06.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -131,9 +131,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "a0239111eac32334c3ba18a62a9b47f6752457ca",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "1203fe180fbcc534d614d97c8e3b89cdd505e078",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -181,9 +181,9 @@
       "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "fbf1842d0683fc963159df96164b579c41902a8f",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "d6df04b22d3ea0c4d9f53839bb7ed1ae100b9a1c",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
@@ -206,9 +206,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "874acb19607fe220f2f16fece33f4154273265ac",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "e0198f80e05b2c3d391e32851b1db455f1dd4cdf",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -251,9 +251,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/65-the-design-workspace.md": {
-      "hash": "3ef7e4b4caa1a14e9f66f5381f32fca05ed0d8f6",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "5e313aab5fc76e0740061774ee7e8b49a753bf6f",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null
     },
     "docs/public/66-the-status-page.md": {
       "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
@@ -268,9 +268,51 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-05T01:18:27.000Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T02:39:06.000Z",
       "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/65-the-design-workspace.md",
+      "date": "2026-12-05T02:39:06.000Z",
+      "commit": null,
+      "line": "Polls in community and newsletter posts, with one-click email votes and results",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-05T02:00:15.000Z",
+      "commit": "02d78c6858",
       "line": "Chat spaces: members talk live, with a thread on any message",
       "added": false
     },
@@ -1846,6 +1888,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "02d78c6858",
+        "date": "2026-12-05T02:00:15.000Z",
+        "line": "Chat spaces: members talk live, with a thread on any message",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      },
+      {
         "commit": "5992cc58b4",
         "date": "2026-12-05T01:10:51.000Z",
         "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
@@ -1868,15 +1917,6 @@
         "date": "2026-12-05T01:16:12.000Z",
         "line": "Hide the overlay gallery filter row's scrollbar on phones, and list the docs pages that sell no feature",
         "files": ["apps/web/src/features/admin/overlay-new.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/65-the-design-workspace.md": [
-      {
-        "commit": "5992cc58b4",
-        "date": "2026-12-05T01:10:51.000Z",
-        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
-        "files": ["apps/web/src/features/design/feature-workshops.ts"],
         "more": 0
       }
     ]

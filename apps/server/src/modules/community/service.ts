@@ -76,16 +76,21 @@ import {
   joinLockText,
   joinRetryAt,
   opensCourse,
+  type Poll,
+  type PollSettings,
   pageHasAddress,
+  pollClosed,
   type ReactionKey,
   reactionKeys,
   readCourseAccess,
   readJoinSettings,
+  readPoll,
   readSpaceAccess,
   realtimeTopic,
   type SpaceAccess,
   type SpaceCourse,
   type SpaceInput,
+  settlePoll,
   slowModeLabel,
   spaceAccessSentence,
   spaceInputSchema,
@@ -118,6 +123,12 @@ import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
 import { openMessageReports, unreadMessages } from "../messages/counts.js";
+import {
+  createPolls,
+  memberVoter,
+  type PollReader,
+  type Polls,
+} from "../polls/service.js";
 import type { Realtime } from "../realtime/hub.js";
 import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
@@ -405,6 +416,7 @@ export function createCommunity(
     profiles,
     mailReady: givenMailReady,
     membersHomePath,
+    polls: givenPolls,
   }: {
     preview?: LinkPreviewer;
     now?: () => Date;
@@ -414,8 +426,11 @@ export function createCommunity(
     mailReady?: () => Promise<boolean>;
     /** Members' home's address, which the community's can't sit above. */
     membersHomePath?: () => Promise<string>;
+    /** Polls' votes (PRD 120). */
+    polls?: Polls;
   } = {},
 ) {
+  const polls = givenPolls ?? createPolls(db, { now });
   // The newsletter is made after the community: it says later (`connect`).
   let mailReady = givenMailReady ?? (async () => false);
   // The real-time channel (PRD 118), made after it too: chat spaces' live
@@ -1073,6 +1088,7 @@ export function createCommunity(
           row,
           !!scope.byId.get(row.spaceId)?.moderator,
         ),
+        poll: row.poll != null,
       };
     });
   }
@@ -1980,6 +1996,54 @@ export function createCommunity(
     });
   }
 
+  /**
+   * Who may do what with a post's poll (PRD 120): vote as a reaction is
+   * made (signed in, not read-only, not muted, the post live and
+   * approved). The space's moderators see the counts and who voted; the
+   * read-only demo sees the counts, never who. Its author or a moderator
+   * may close it.
+   */
+  function pollReaderOf(
+    scope: CommunityScope,
+    space: SpaceState,
+    thread: PostRow,
+  ): PollReader {
+    const me = scope.person;
+    const seen = {
+      team: space.moderator || scope.readOnly,
+      people: space.moderator && !scope.readOnly,
+      canClose:
+        !!me &&
+        !scope.readOnly &&
+        (space.moderator || thread.authorId === me.id),
+    };
+    if (!me) return { ...seen, voter: null, refusal: "Sign in to vote." };
+    const refusal = scope.readOnly
+      ? "This account can read the community but not vote in it."
+      : removedNow(thread)
+        ? "This post was removed."
+        : thread.heldAt
+          ? "This post is waiting for a moderator. Voting opens once it's approved."
+          : space.muted;
+    return { ...seen, voter: memberVoter(me.id), refusal };
+  }
+
+  /** A post's poll and what's needed to judge it: a thread, never a reply. */
+  async function pollAt(scope: CommunityScope, postId: string) {
+    const found = await seenPost(scope, postId);
+    const poll = found.post.parentId ? null : readPoll(found.post.poll);
+    if (!poll) throw fail(404, "This post has no poll");
+    return { ...found, poll };
+  }
+
+  /** A poll to keep from what was sent, refusing a closing time already past. */
+  function newPoll(input: PollSettings | null): Poll | null {
+    if (!input) return null;
+    if (pollClosed(input, now()))
+      throw fail(400, "Choose a closing time in the future");
+    return settlePoll(input, null);
+  }
+
   /** A draft as publishing needs it: its space's address and its words. */
   async function readDraft(id: string) {
     const [row] = await db
@@ -2205,19 +2269,23 @@ export function createCommunity(
       if (post.parentId) throw notFound();
       const me = scope.person;
       const at = now();
-      const replyRows = await db
-        .select()
-        .from(communityPosts)
-        .where(
-          and(
-            eq(communityPosts.parentId, post.id),
-            space.moderator
-              ? moderatorSees(at)
-              : or(visibleSql, ownHeldSql(me?.id)),
-          ),
-        )
-        .orderBy(asc(communityPosts.createdAt), asc(communityPosts.id))
-        .limit(communityLimits.replies);
+      const kept = readPoll(post.poll);
+      const [replyRows, poll] = await Promise.all([
+        db
+          .select()
+          .from(communityPosts)
+          .where(
+            and(
+              eq(communityPosts.parentId, post.id),
+              space.moderator
+                ? moderatorSees(at)
+                : or(visibleSql, ownHeldSql(me?.id)),
+            ),
+          )
+          .orderBy(asc(communityPosts.createdAt), asc(communityPosts.id))
+          .limit(communityLimits.replies),
+        kept ? polls.view(kept, pollReaderOf(scope, space, post)) : null,
+      ]);
       const [[card], people, reactions, reads, names] = await Promise.all([
         cardsOf(scope, [post]),
         peopleById(
@@ -2307,6 +2375,7 @@ export function createCommunity(
         },
         replies,
         names,
+        poll,
         replyNote: canReply
           ? null
           : !me
@@ -2593,8 +2662,9 @@ export function createCommunity(
     async createPost(
       scope: CommunityScope,
       slug: string,
-      input: Required<Omit<CommunityPostInput, "link">> & {
+      input: Required<Omit<CommunityPostInput, "link" | "poll">> & {
         link: string | null;
+        poll: PollSettings | null;
       },
     ) {
       const me = signedIn(scope);
@@ -2613,9 +2683,11 @@ export function createCommunity(
             400,
             "A chat message has no title or link preview: put it all in the message",
           );
+        if (input.poll) throw fail(400, "A chat message can't have a poll");
         assertChatBody(space, input.body);
       } else if (needsTitle(space) && !input.title)
         throw fail(400, "Give the post a title");
+      const poll = newPoll(input.poll ?? null);
       await assertNotSlowed(me, space);
       const held = await holds(me, space);
       const readers = await mentionPlan(scope, space, input.body, {
@@ -2632,6 +2704,7 @@ export function createCommunity(
           title: input.title,
           body: input.body,
           link,
+          poll,
           question:
             space.row.type !== "announcements" &&
             !isChat(space) &&
@@ -2809,6 +2882,63 @@ export function createCommunity(
       if (!held) await announce(scope, into, reply, post, readers);
       await chatChanged(into, post.id);
       return { id: reply.id, postId: post.id, held };
+    },
+
+    /* PRD 120: polls ------------------------------------------------------ */
+
+    /**
+     * Votes in a post's poll, in place of this member's earlier vote: no
+     * choices takes it back. Refused once it closes, on a removed or held
+     * post, and while the member is muted in the space.
+     */
+    async votePoll(scope: CommunityScope, postId: string, choices: string[]) {
+      signedIn(scope);
+      const { thread, space, poll } = await pollAt(scope, postId);
+      return polls.vote(
+        poll,
+        pollReaderOf(scope, space, thread),
+        choices,
+        "web",
+      );
+    },
+
+    /** Closes a post's poll now: its author or the space's moderators. */
+    async closePoll(scope: CommunityScope, postId: string) {
+      signedIn(scope);
+      const { thread, space, poll } = await pollAt(scope, postId);
+      const reader = pollReaderOf(scope, space, thread);
+      if (!reader.canClose)
+        throw fail(
+          403,
+          scope.readOnly
+            ? "This account can't change polls"
+            : "Only the post's author or a moderator can close its poll",
+        );
+      let closed = poll;
+      if (!pollClosed(poll, now())) {
+        closed = { ...poll, closesAt: now().toISOString() };
+        await db
+          .update(communityPosts)
+          .set({ poll: closed })
+          .where(eq(communityPosts.id, thread.id));
+      }
+      return polls.view(closed, reader);
+    },
+
+    /**
+     * A poll's results for the space's moderators: counts per answer and,
+     * unless the poll is anonymous, who chose each. The read-only demo
+     * gets the counts.
+     */
+    async pollTally(scope: CommunityScope, postId: string) {
+      const { thread, space, poll } = await pollAt(scope, postId);
+      if (!space.moderator && !scope.readOnly)
+        throw fail(403, "Only the space's moderators see who voted");
+      const tally = await polls.tally(poll, {
+        people: !scope.readOnly && !poll.anonymous,
+        via: false,
+      });
+      return { tally, post: { id: thread.id, authorId: thread.authorId } };
     },
 
     async react(
@@ -3808,7 +3938,13 @@ export function createCommunity(
     /** Keeps a post an agent drafted, for an admin to publish as their own. */
     async createDraft(
       actorId: string,
-      input: { space: string; title: string; body: string; question: boolean },
+      input: {
+        space: string;
+        title: string;
+        body: string;
+        question: boolean;
+        poll?: PollSettings | null;
+      },
     ) {
       const [space] = await db
         .select()
@@ -3839,6 +3975,7 @@ export function createCommunity(
           title: input.title,
           body: input.body,
           question: space.type !== "announcements" && input.question,
+          poll: newPoll(input.poll ?? null),
           createdBy: actorId,
           createdAt: at,
           updatedAt: at,
@@ -3863,6 +4000,13 @@ export function createCommunity(
      */
     async takeDraft(id: string) {
       const draft = await readDraft(id);
+      // Nothing edits a draft's poll, so one past its closing time can't go out.
+      const poll = readPoll(draft.poll);
+      if (poll && pollClosed(poll, now()))
+        throw fail(
+          409,
+          "This draft's poll is past its closing time. Discard the draft and ask for it again.",
+        );
       const [taken] = await db
         .delete(communityDrafts)
         .where(eq(communityDrafts.id, id))
@@ -4338,6 +4482,7 @@ export function createCommunity(
                   title: draft.title,
                   body: draft.body,
                   question: draft.question,
+                  poll: readPoll(draft.poll),
                   author,
                   createdAt: draft.createdAt.toISOString(),
                 },

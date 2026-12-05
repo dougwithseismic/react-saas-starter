@@ -103,6 +103,9 @@ export const communityPosts = pgTable(
     body: text("body").notNull(),
     // { url, site, title, description }, read once when posted.
     link: jsonb("link"),
+    // A poll (PRD 120) on a post, never a reply: the question, answers
+    // with their ids, and its settings. Its votes are poll_votes.
+    poll: jsonb("poll"),
     question: boolean("question").notNull().default(false),
     // The reply marked as the answer, on a question (the service checks
     // it is one of this thread's).
@@ -534,6 +537,8 @@ export const communityDrafts = pgTable(
     title: text("title").notNull().default(""),
     body: text("body").notNull(),
     question: boolean("question").notNull().default(false),
+    // The poll the agent added (PRD 120), as the post will keep it.
+    poll: jsonb("poll"),
     // The account whose agent drafted it.
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",

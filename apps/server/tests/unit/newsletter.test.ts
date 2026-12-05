@@ -90,6 +90,7 @@ test("the free copy stops at the paywall break; the full copy has it all", () =>
   assert.ok(full.links.includes("https://example.com/pricing"));
   const filled = fillEmail(full, {
     link: (index) => `https://example.com/l/d1.${index}.sig`,
+    vote: (index) => `https://example.com/email/poll?token=d1.${index}.sig`,
     unsubscribe: "https://example.com/email/unsubscribe?token=t&x=<y>",
     preferences: "https://example.com/email/preferences?token=t",
     pixel: "https://example.com/l/o/d1.sig.gif",

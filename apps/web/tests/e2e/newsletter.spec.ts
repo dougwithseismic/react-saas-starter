@@ -67,6 +67,7 @@ const post: PublicPost = {
   updatedAt: now,
   seoTitle: "",
   seoDescription: "",
+  poll: null,
 };
 
 /** One of the newsletter's system pages, as the template makes it. */
@@ -381,6 +382,7 @@ const adminPost: AdminPost = {
   segment: { audience: "all", topics: [] },
   comments: true,
   episode: null,
+  poll: null,
   status: "draft",
   scheduledAt: null,
   publishedAt: null,
@@ -1005,6 +1007,7 @@ const results: PostResults = {
     lastTouch: { signups: 5, paid: 2, orders: 1, revenue: gbp(29_000) },
     firstTouch: { signups: 3, paid: 1, orders: 0, revenue: gbp(19_000) },
   },
+  poll: null,
 };
 
 test("a sent post's results show the subject test's winner and what the post brought", async ({
