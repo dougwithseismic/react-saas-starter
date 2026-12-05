@@ -81,3 +81,18 @@ Decisions:
   voted, and it can't vote. In newsletter polls no one sees who voted for what.
 - Two votes by one voter at once are serialised with a transaction-level advisory lock, so a
   double click never leaves two answers in a one-answer poll.
+
+### Part A in production (2026-12-05)
+
+- Merged as 67f7536d (#230); server and web deployed 02:41Z. Production has 131 migrations, the
+  `poll_votes` table (empty) and a `poll` column on `community_posts`, `community_drafts` and
+  `newsletter_posts`.
+- Signed out, voting answers 401 on both kinds of post ("Sign in to vote." on a newsletter post),
+  community results answer 401, and `/email/poll` loads. No template pages changed; the site
+  patch dry run found 115 pages up to date.
+- Renumbered at merge from 0125 to 0130 (same SQL), after PRDs 124, 122, 118 A, 121 A and 118 B.
+  The rebase onto chat spaces refuses a poll on a chat message (400 "A chat message can't have a
+  poll"), keeps chat messages from becoming questions, and sends `poll: null` from the chat
+  composer.
+- Open: no sample poll on the starter yet. Vote bodies are checked before sign-in, so a malformed
+  vote signed out is a 400 rather than a 401.
