@@ -2,6 +2,23 @@
 
 ## 2026-12-05
 
+### Automations take people through emails and steps (PRD 123, part A) · New
+- **Admin → Automations → For people**: start someone when they sign up, subscribe, buy, start
+  or cancel a paid plan, enrol in or finish a course, attend an event, get a tag or go quiet,
+  then take them through steps in order: waits, emails, tags, plan access and notes to the
+  admins. Conditions (a plan, a tag, a subscription, an unfinished course) are checked before
+  every step, and anyone who stops matching leaves.
+- Four starters to begin from: welcome to Pro, welcome to Team, win back a cancelled customer,
+  and nudge an unfinished course.
+- Each step shows how many people are on it, done, passed and failed; each email how many were
+  sent, unsubscribed and what it earned in the 7 days after. People and Activity show where
+  everyone is and what happened.
+- Emails go through the newsletter's sending, with a one-click unsubscribe, and never to anyone
+  who bounced or unsubscribed. Steps run once, on time, through restarts and on every server.
+- Turning one off lets the people in it finish, or takes them out now. Agents can draft and edit
+  automations; only an admin turns one on.
+- Try it: **Admin → Automations → For people**, then **Use this** on a starter.
+
 ### A live room on an online event's page (PRD 118, part C) · New
 - **The stream, the chat and the Q&A in one place.** From 15 minutes before an online event
   starts until it ends, its page plays the YouTube or Vimeo stream (any other link, such as a

@@ -43,3 +43,18 @@ are the welcome emails.
 ## Tasks
 
 - Read PRD 100 B (welcome sequences), PRD 116 (one sender), PRD 82 and the event store.
+
+## Open
+
+From the review of part A (PR 235), left for later:
+
+- Saving an automation that's on makes every active run due at once, so a large one sends a
+  burst through the next ticks. Working out each run's due time in SQL from its step's start
+  and the new wait would move only the runs a change affects.
+- `personByEmail` matches `lower(email)`, which no index covers, and the hourly "goes quiet"
+  query runs once for each automation using it instead of once for all of them.
+- A plan grant given by an automation has no months that `rechain` can read (it reads them from
+  the store order line or the gift), so after a term ahead of it is revoked it keeps its dates
+  and the workspace may have a gap. A "take" also doesn't undo a subscription whose first
+  payment was deferred to that grant's end (`billing/service.ts`, `deferredBillingStart`): the
+  subscription starts billing later than it would have.

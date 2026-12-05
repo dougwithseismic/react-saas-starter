@@ -49,7 +49,7 @@ Account (`/account`) has these tabs:
 - **Tokens**: personal access tokens for connecting agents (see [Agents and the API](/docs/agents-and-the-api)).
 - **Privacy**: "Download my data". It builds a zip of everything held about the user (profile, sign-ins and devices, organisations, consents, affiliate records, orders, analytics) as JSON and CSV, with passwords, tokens and other secrets left out and nothing about anyone else. Records kept under their email address (newsletter, forms, orders placed without signing in) are included once they've verified it. It builds in the background, shows a link when it's ready (and emails one when email is set up), and is deleted after 24 hours. Up to three a day.
 
-Account deletion is refused while the user is the only owner of any organisation, so no organisation is left without an owner.
+Account deletion is refused while the user is the only owner of any organisation, so no organisation is left without an owner. A deleted account leaves every [automation](/docs/automations#automations-for-people) it was going through, and the record of what they sent it and its tags go too; an unsubscribe from automation emails is kept, so the address stays unsubscribed.
 
 ## Sign-up, onboarding and the dashboard
 

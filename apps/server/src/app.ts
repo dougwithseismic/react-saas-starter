@@ -62,6 +62,7 @@ import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
 import { createEmailSender, emailConfigured } from "./modules/auth/email.js";
+import type { AutomationFlows } from "./modules/automations/flows.js";
 import {
   type Automations,
   createAutomations,
@@ -283,6 +284,9 @@ export function createApp(
   // shutdown, which ends its streams; without one, the routes make their
   // own.
   givenRealtime?: Realtime,
+  // Automations for people (PRD 123, part A). The server's is ticked every
+  // minute; without one, the routes make their own, which nothing ticks.
+  givenAutomationFlows?: AutomationFlows,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -796,6 +800,7 @@ export function createApp(
       status,
       dataExports: givenDataExports,
       realtime: givenRealtime,
+      automationFlows: givenAutomationFlows,
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),

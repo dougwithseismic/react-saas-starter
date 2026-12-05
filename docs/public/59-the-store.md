@@ -33,6 +33,8 @@ Admin → Store marks each sample you haven't changed **Sample**. Choose **Remov
 
 A product can't go on sale without a price and a cover image. The editor says which one is missing.
 
+A product that a lock names can't be deleted: a page, folder, answer or community space for the people who bought it, or a Locked block in a page. Deleting it lists up to three of them and suggests archiving it instead.
+
 A digital product can carry a file to download: in its editor, **File to download** picks a PDF from the media library. Set that file to **Private** in Media, so only buyers with a link can open it.
 
 ## Options and stock
@@ -112,6 +114,8 @@ The store's emails share one template, `packages/emails/src/templates/order.tsx`
 ## The funnel
 
 **Analytics → Store** shows how many visitors viewed a product, added to their cart, started checkout and paid, over 7, 30 or 90 days, beside the orders, takings less refunds, the average order and the most viewed products with how often each was added and sold. A Bundles row shows how many paid orders had a bundle, their share of all paid orders and what the bundles sold for.
+
+An order that starts from a paywall's **Buy** counts as that paywall's conversion once it's paid, under **Store sales** in its results, never as MRR. Only the products the paywall offered count, less their share of any discount.
 
 ## Agents and events
 

@@ -63,6 +63,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
+import { AutomationsTabs } from "./automations-tabs";
 import {
   adminKey,
   automationRunsOptions,
@@ -1041,7 +1042,9 @@ export default function AdminAutomationsPage() {
     list.find((entry) => entry.id === search.recipe) ?? list[0] ?? null;
   return (
     <div className="flex-1 overflow-y-auto">
+      <AutomationsTabs current="recipes" />
       <SettingsPage
+        className="pt-5"
         title="Automations"
         description="A weekly report of how the site did, a note when someone publishes, and a site audit that finds broken links and missing alt text, sent by email, to Slack or to a webhook. Each is off until you turn it on, and every run is logged."
       >

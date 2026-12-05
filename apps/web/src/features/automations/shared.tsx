@@ -1,0 +1,115 @@
+/*
+ * What the automations list and editor (PRD 123, part A) share: the status
+ * badge, a trigger and a step in words, and the email notice.
+ */
+import {
+  type FlowOptions,
+  type FlowStatus,
+  type FlowStep,
+  type FlowSummary,
+  type FlowTrigger,
+  flowStepLabels,
+  flowTriggerLabels,
+  type PlanId,
+  plans,
+  waitText,
+} from "@repo/contracts";
+import { Alert, Badge } from "@repo/ui";
+
+export const emptyOptions: FlowOptions = {
+  plans: [],
+  courses: [],
+  products: [],
+  tags: [],
+};
+
+const statusBadges: Record<
+  FlowStatus,
+  { label: string; variant: "outline" | "success" | "neutral" }
+> = {
+  draft: { label: "Draft", variant: "outline" },
+  on: { label: "On", variant: "success" },
+  off: { label: "Off", variant: "neutral" },
+};
+
+export function StatusBadge({ status }: { status: FlowStatus }) {
+  const badge = statusBadges[status];
+  return <Badge variant={badge.variant}>{badge.label}</Badge>;
+}
+
+export const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
+/** A plan's name from the editor's choices, or the plan list's. */
+export function planName(id: PlanId, options: FlowOptions) {
+  return (
+    options.plans.find((plan) => plan.id === id)?.name ?? plans[id]?.name ?? id
+  );
+}
+
+/** What narrows a trigger, in words: "Pro", "Any course", "30 days". */
+export function triggerDetail(trigger: FlowTrigger, options: FlowOptions) {
+  switch (trigger.type) {
+    case "bought":
+      return trigger.product
+        ? (options.products.find((each) => each.slug === trigger.product)
+            ?.title ?? trigger.product)
+        : "Any product";
+    case "plan_started":
+    case "plan_cancelled":
+      return trigger.plan ? planName(trigger.plan, options) : "Any paid plan";
+    case "course_enrolled":
+    case "course_finished":
+      return trigger.courseId
+        ? (options.courses.find((each) => each.id === trigger.courseId)
+            ?.title ?? "A course that's gone")
+        : "Any course";
+    case "tag_added":
+      return trigger.tag || null;
+    case "inactive":
+      return plural(trigger.days, "day");
+    default:
+      return null;
+  }
+}
+
+/** "Starts a paid plan: Pro". */
+export function triggerText(trigger: FlowTrigger, options: FlowOptions) {
+  const detail = triggerDetail(trigger, options);
+  return `${flowTriggerLabels[trigger.type]}${detail ? `: ${detail}` : ""}`;
+}
+
+/** "4 in it now · 10 done · 1 left". */
+export const countsText = (counts: FlowSummary["counts"]) =>
+  `${counts.active.toLocaleString()} in it now · ${counts.done.toLocaleString()} done · ${counts.left.toLocaleString()} left`;
+
+/** "Step 2: Send an email", with an email's subject or a wait's length. */
+export function stepName(step: FlowStep, index: number) {
+  const base = `Step ${index + 1}: ${flowStepLabels[step.type]}`;
+  if (step.type === "wait") return `${base} (${waitText(step)})`;
+  if ((step.type === "email" || step.type === "notify") && step.subject)
+    return `${base} (“${step.subject}”)`;
+  if (step.type === "tag" && step.tag)
+    return `${base} (${step.action === "add" ? "add" : "remove"} ${step.tag})`;
+  return base;
+}
+
+/**
+ * Sending isn't ready: each email step is recorded as skipped, with why,
+ * and the person moves on to the next step.
+ */
+export function EmailNotice({
+  email,
+}: {
+  email: { ready: boolean; reason: string | null };
+}) {
+  if (email.ready) return null;
+  const reason = email.reason?.trim().replace(/[.\s]+$/, "");
+  return (
+    <Alert tone="warning">
+      {reason
+        ? `Emails are skipped until sending is ready: ${reason}. Other steps still run.`
+        : "Emails are skipped until sending is ready. Other steps still run."}
+    </Alert>
+  );
+}

@@ -66,6 +66,9 @@ const AdminStatusPage = lazy(() => import("../features/admin/status"));
 const AdminAutomationsPage = lazy(
   () => import("../features/admin/automations"),
 );
+// Automations for people (PRD 123, part A)
+const AutomationFlowsPage = lazy(() => import("../features/automations/list"));
+const AutomationFlowPage = lazy(() => import("../features/automations/editor"));
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
@@ -350,6 +353,7 @@ import {
   signInDoneSearch,
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
+import { flowSearch } from "../features/automations/search";
 import { billingSearch } from "../features/billing/search";
 import { adminCommentsSearch } from "../features/comments/search";
 import { LiveUpdates } from "../features/community/live";
@@ -1375,6 +1379,19 @@ const adminAutomations = createRoute({
   component: AdminAutomationsPage,
   validateSearch: (search) => automationsSearch.parse(search),
 });
+// Automations for people (PRD 123, part A): the list, and one in its editor
+// with the People card's filter in the URL.
+const adminAutomationFlows = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "automations/people",
+  component: AutomationFlowsPage,
+});
+const adminAutomationFlow = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "automations/people/$flowId",
+  component: AutomationFlowPage,
+  validateSearch: (search) => flowSearch.parse(search),
+});
 // Outbound webhooks (PRD 67)
 const adminMedia = createRoute({
   getParentRoute: () => adminRoute,
@@ -1796,6 +1813,18 @@ const emailCourseReminders = createRoute({
   ),
   component: lazyRouteComponent(() => import("../features/courses/reminders")),
 });
+// The "stop these emails" link in an automation's email (PRD 123, part A).
+const emailAutomations = createRoute({
+  getParentRoute: () => root,
+  path: "/email/automations",
+  head: emailHead(
+    "Stop these emails",
+    "Stop the automatic emails sent when something happens on your account.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/automations/email-link"),
+  ),
+});
 // The "turn these off" link in a community email (PRD 102, part A2).
 const emailCommunity = createRoute({
   getParentRoute: () => root,
@@ -2031,6 +2060,7 @@ const routeTree = root.addChildren([
   emailPoll,
   emailCourseReminders,
   emailCommunity,
+  emailAutomations,
   emailReferrals,
   legacyOrganisations,
   legacyOrganisation,
@@ -2073,6 +2103,8 @@ const routeTree = root.addChildren([
     adminAlerts,
     adminStatus,
     adminAutomations,
+    adminAutomationFlows,
+    adminAutomationFlow,
     adminIntegrations,
     adminDevelopers,
     adminDesign,

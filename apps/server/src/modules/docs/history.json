@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "c555307e78",
-    "date": "2026-12-05T05:33:52.000Z"
+    "commit": "20a8c301ce",
+    "date": "2026-12-05T06:14:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "fa0e4c388d90133605449da6f0200328b783ee95",
-      "date": "2026-12-05T05:33:52.000Z",
-      "commit": "c555307e78"
+      "hash": "531a91f86c2cf5a596d1d17ea244473908678b15",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "cc89965c9cfb525ec0e9f313cbbb1fa0b02e3ae1",
-      "date": "2026-12-05T05:35:01.000Z",
-      "commit": null
+      "date": "2026-12-05T05:56:29.000Z",
+      "commit": "94aeb4fbea"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -26,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "0f5a702fb44b3c81a23ba0a81df651857124d355",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "99a5ec7200434c611354ba01ac30cefcff985f8e",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -56,9 +56,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/22-members-only-content.md": {
-      "hash": "acd4f0ee8af3c0fd5c38d679bcdb38ca9310254d",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "aa5bc97b9038ffd25e964cc16a927e8868371050",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/23-gift-memberships.md": {
       "hash": "2f7de0a96125529583df92fe5ddb3f105bc385ff",
@@ -66,13 +66,13 @@
       "commit": "5992cc58b4"
     },
     "docs/public/24-courses.md": {
-      "hash": "92541816d659c3550f1322357ad2389727a8ccdc",
-      "date": "2026-12-05T02:40:23.000Z",
-      "commit": "67f7536d57"
+      "hash": "96cb6bb0486d346b1ff792a5d4f18574b01c08eb",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "ff90652db20c924215938b77c523464aeaa062b5",
-      "date": "2026-12-05T05:35:01.000Z",
+      "hash": "1984b093966a91bc49cf8a57103be8050b548b18",
+      "date": "2026-12-05T06:15:01.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -86,9 +86,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/32-search-engines-and-assistants.md": {
-      "hash": "ae0f81f6f5d71e0a1ddfaa1369cda98d6a3141ec",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "dcaa752b2f7484096723a9934ae89a033308d60e",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
@@ -141,9 +141,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
-      "hash": "b72db7af1f815c11dad57aa4548e48d2f1567a14",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "b59443591eaa5f829fdd0986edee02cdca46874b",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -181,14 +181,14 @@
       "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "d6df04b22d3ea0c4d9f53839bb7ed1ae100b9a1c",
-      "date": "2026-12-05T02:40:23.000Z",
-      "commit": "67f7536d57"
+      "hash": "c3916de9272ba763bf510a4aeb77ab80cddf3a02",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
-      "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "fe7b11332a"
+      "hash": "b52bc9216e866ef6625e7cfc3a61b24dfce39cc5",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -206,8 +206,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "1bb3f39d87b4edb1176d9c20c088357433b5f965",
-      "date": "2026-12-05T05:35:01.000Z",
+      "hash": "3803cfde66124c37dd7e10ce09b12abfbed62337",
+      "date": "2026-12-05T06:15:01.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "da5f961a5de8e5e4f5f05cf2b8379957b2fb477e",
-      "date": "2026-12-03T23:32:24.000Z",
-      "commit": "e91714faf0"
+      "hash": "cd4b2ae2cae604bb010aaac5a01dbb8a7c957931",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -268,23 +268,100 @@
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-05T05:35:01.000Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T06:15:01.000Z",
       "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/22-members-only-content.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/32-search-engines-and-assistants.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T06:15:01.000Z",
+      "commit": null,
+      "line": "Automations take people through emails and steps",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-05T05:56:29.000Z",
+      "commit": "94aeb4fbea",
       "line": "Polls on the feature pages, and a sample poll in the community and the first issue",
       "added": false
     },
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-05T05:35:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T05:56:29.000Z",
+      "commit": "94aeb4fbea",
       "line": "Polls on the feature pages, and a sample poll in the community and the first issue",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-05T05:35:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T05:56:29.000Z",
+      "commit": "94aeb4fbea",
       "line": "Polls on the feature pages, and a sample poll in the community and the first issue",
       "added": false
     },
@@ -1920,79 +1997,5 @@
       "added": true
     }
   ],
-  "stale": {
-    "docs/public/22-members-only-content.md": [
-      {
-        "commit": "0b06b88c75",
-        "date": "2026-12-05T03:24:57.000Z",
-        "line": "Paywall and store follow-ups from PRD 94 part C",
-        "files": [
-          "apps/server/src/modules/paywalls/attribution.ts",
-          "apps/server/src/modules/paywalls/product-locks.ts",
-          "apps/server/src/modules/paywalls/results.ts",
-          "apps/server/src/modules/paywalls/service.ts",
-          "apps/web/src/features/paywalls/access.tsx",
-          "apps/web/src/features/paywalls/lead-ins.tsx",
-          "apps/web/src/features/paywalls/overview.tsx",
-          "apps/web/src/features/paywalls/results.tsx",
-          "apps/web/src/features/site/paywall/actions.ts",
-          "apps/web/src/features/site/paywall/blocks.tsx",
-          "apps/web/src/features/site/paywall/offers.tsx",
-          "packages/contracts/src/paywalls.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "0b06b88c75",
-        "date": "2026-12-05T03:24:57.000Z",
-        "line": "Paywall and store follow-ups from PRD 94 part C",
-        "files": ["apps/server/src/modules/courses/funnel.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/32-search-engines-and-assistants.md": [
-      {
-        "commit": "5992cc58b4",
-        "date": "2026-12-05T01:10:51.000Z",
-        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
-        "files": ["packages/contracts/src/seo.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/43-overlays.md": [
-      {
-        "commit": "0b06b88c75",
-        "date": "2026-12-05T03:24:57.000Z",
-        "line": "Paywall and store follow-ups from PRD 94 part C",
-        "files": ["apps/server/src/modules/overlays/results.ts"],
-        "more": 0
-      },
-      {
-        "commit": "734851a5cb",
-        "date": "2026-12-05T01:16:12.000Z",
-        "line": "Hide the overlay gallery filter row's scrollbar on phones, and list the docs pages that sell no feature",
-        "files": ["apps/web/src/features/admin/overlay-new.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "0b06b88c75",
-        "date": "2026-12-05T03:24:57.000Z",
-        "line": "Paywall and store follow-ups from PRD 94 part C",
-        "files": [
-          "apps/server/src/modules/store/checkout-routes.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/routes.ts",
-          "apps/server/src/modules/store/service.ts",
-          "apps/web/src/features/store/cart/checkout-page.tsx",
-          "packages/contracts/src/store-checkout.ts"
-        ],
-        "more": 0
-      }
-    ]
-  }
+  "stale": {}
 }

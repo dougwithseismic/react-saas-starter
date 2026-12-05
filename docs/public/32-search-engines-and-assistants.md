@@ -18,7 +18,7 @@ Every public page answers with finished HTML in the first response: its words, s
 Site pages, answers, topics, authors, the free tools and these docs all render on the server. Visitors see the page painted before the JavaScript arrives.
 
 - An address with no page answers 404 with the not-found page and `noindex`.
-- The app's own screens (`/admin`, `/account`, sign-in and the rest) answer the plain app shell with `noindex`, and robots.txt disallows them.
+- The app's own screens (`/admin`, `/account`, sign-in and the rest) answer the plain app shell with `noindex`, and robots.txt disallows them. So do the gift pages: buying a gift (`/gift`), your gifts (`/gifts`) and a gift's link, which is a secret.
 - Pages in a running A/B test render the control on the server; the visitor's variant is drawn before the page shows.
 - If rendering ever fails, the web server falls back to the app shell, so the site never depends on it.
 

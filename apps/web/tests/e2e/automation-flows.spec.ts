@@ -1,0 +1,807 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  type Flow,
+  type FlowActivity,
+  type FlowDetail,
+  type FlowInput,
+  type FlowList,
+  type FlowRun,
+  type FlowStepStats,
+  flowProblem,
+  flowStarter,
+  flowStarters,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// Automations for people (PRD 123, part A). The API is stubbed: the engine,
+// triggers and sends are tested against a database in apps/server.
+const now = new Date().toISOString();
+const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+
+function makeFlow(id: string, input: FlowInput, extra: Partial<Flow> = {}) {
+  return {
+    id,
+    ...structuredClone(input),
+    status: "draft",
+    starter: null,
+    createdBy: { name: "Grace", agent: false },
+    updatedBy: { name: "Grace", agent: false },
+    createdAt: hourAgo,
+    updatedAt: hourAgo,
+    enabledAt: null,
+    problem: flowProblem(input),
+    ...extra,
+  } satisfies Flow;
+}
+
+/** On, from an agent's draft: a thank-you a day after a store order. */
+const thankBuyers = makeFlow(
+  "flow_thanks",
+  {
+    name: "Thank buyers",
+    description: "A thank-you a day after an order.",
+    trigger: { type: "bought", product: "starter-kit" },
+    conditions: [],
+    repeat: true,
+    steps: [
+      { id: "wait-1", type: "wait", amount: 1, unit: "days" },
+      {
+        id: "thank-you",
+        type: "email",
+        subject: "Thanks for buying",
+        preheader: "",
+        body: "Hi {{first_name}}, thank you.",
+      },
+    ],
+  },
+  {
+    status: "on",
+    enabledAt: hourAgo,
+    createdBy: { name: "Claude", agent: true },
+    updatedBy: { name: "Claude", agent: true },
+  },
+);
+
+/** A draft with an email still to write. */
+const courseNudge = makeFlow("flow_nudge", {
+  name: "Course nudge",
+  description: "",
+  trigger: { type: "course_enrolled", courseId: null },
+  conditions: [{ type: "course_unfinished", courseId: null }],
+  repeat: false,
+  steps: [{ id: "nudge", type: "email", subject: "", preheader: "", body: "" }],
+});
+
+const zeroStats = (stepId: string): FlowStepStats => ({
+  stepId,
+  here: 0,
+  done: 0,
+  skipped: 0,
+  failed: 0,
+  sent: 0,
+  unsubscribes: 0,
+  earned: [],
+  buyers: 0,
+});
+
+/** 60 people through Thank buyers: 3 waiting, 50 done, 7 gone. */
+const thankPeople: FlowRun[] = Array.from({ length: 60 }, (_, index) => {
+  const status = index < 3 ? "active" : index < 53 ? "done" : "left";
+  return {
+    id: `run_${index}`,
+    email: `person${index}@example.com`,
+    name: index % 2 ? `Person ${index}` : null,
+    userId: `user_${index}`,
+    status,
+    stepId: status === "active" ? "wait-1" : "thank-you",
+    dueAt:
+      status === "active"
+        ? new Date(Date.now() + 86_400_000).toISOString()
+        : null,
+    startedAt: new Date(Date.now() - (index + 2) * 3_600_000).toISOString(),
+    finishedAt: status === "active" ? null : hourAgo,
+    reason: status === "left" ? "They stopped matching its conditions." : null,
+  };
+});
+
+const activity: FlowActivity[] = [
+  {
+    id: "act_1",
+    runId: "run_3",
+    email: "person3@example.com",
+    stepId: "thank-you",
+    outcome: "sent",
+    detail: "Sent",
+    at: now,
+  },
+  {
+    id: "act_2",
+    runId: "run_3",
+    email: "person3@example.com",
+    stepId: "wait-1",
+    outcome: "done",
+    detail: "Waited 1 day",
+    at: hourAgo,
+  },
+];
+
+async function stub(
+  page: Page,
+  {
+    role = "admin",
+    flows = [thankBuyers, courseNudge],
+    email = { ready: true, reason: null },
+  }: {
+    role?: "admin" | "viewer";
+    flows?: Flow[];
+    email?: FlowList["email"];
+  } = {},
+) {
+  const state = new Map(flows.map((flow) => [flow.id, structuredClone(flow)]));
+  const usedBy = new Map<string, string>();
+  const creates: unknown[] = [];
+  const puts: unknown[] = [];
+  const turns: unknown[] = [];
+  const tests: unknown[] = [];
+  const deletes: string[] = [];
+  const peopleAsked: URLSearchParams[] = [];
+  let made = 0;
+
+  const options: FlowList["options"] = {
+    plans: [
+      { id: "free", name: "Free" },
+      { id: "pro", name: "Pro" },
+      { id: "team", name: "Team" },
+    ],
+    courses: [{ id: "course_1", title: "Writing for the web" }],
+    products: [{ slug: "starter-kit", title: "Starter kit" }],
+    tags: ["paid-customer", "vip"],
+  };
+  const peopleOf = (flow: Flow) =>
+    flow.id === thankBuyers.id ? thankPeople : [];
+  const counts = (flow: Flow) => {
+    const people = peopleOf(flow);
+    return {
+      active: people.filter((each) => each.status === "active").length,
+      done: people.filter((each) => each.status === "done").length,
+      left: people.filter((each) => each.status === "left").length,
+    };
+  };
+  const list = (): FlowList => ({
+    flows: [...state.values()].map((flow) => ({
+      id: flow.id,
+      name: flow.name,
+      description: flow.description,
+      status: flow.status,
+      trigger: flow.trigger,
+      steps: flow.steps.length,
+      emails: flow.steps.filter((step) => step.type === "email").length,
+      starter: flow.starter,
+      counts: counts(flow),
+      updatedAt: flow.updatedAt,
+      updatedBy: flow.updatedBy,
+    })),
+    starters: flowStarters.map((starter) => ({
+      id: starter.id,
+      name: starter.name,
+      description: starter.description,
+      usedBy: usedBy.get(starter.id) ?? null,
+    })),
+    options,
+    email,
+  });
+  const detail = (flow: Flow): FlowDetail => ({
+    flow,
+    counts: counts(flow),
+    stats: flow.steps.map((step) =>
+      flow.id === thankBuyers.id && step.id === "wait-1"
+        ? { ...zeroStats(step.id), here: 3, done: 57 }
+        : flow.id === thankBuyers.id && step.id === "thank-you"
+          ? {
+              ...zeroStats(step.id),
+              done: 50,
+              skipped: 2,
+              failed: 1,
+              sent: 50,
+              unsubscribes: 1,
+              earned: [
+                { currency: "gbp", amount: 4_800 },
+                { currency: "usd", amount: 1_200 },
+              ],
+              buyers: 3,
+            }
+          : zeroStats(step.id),
+    ),
+    email,
+  });
+  const refuse = (route: Route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { message: "Viewers can look but not change" } },
+    });
+
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({
+      json: {
+        users: 3,
+        admins: 1,
+        newUsers30d: 1,
+        organisations: 1,
+        activeSubscriptions: 0,
+        pastDueSubscriptions: 0,
+        affiliates: 0,
+        pendingApplications: 0,
+        pendingProposals: 0,
+        pages: 1,
+        publishedPages: 1,
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/automations/flows"),
+    async (route: Route) => {
+      const request = route.request();
+      const method = request.method();
+      const url = new URL(request.url());
+      if (url.pathname === "/api/admin/automations/flows") {
+        if (method === "GET") return route.fulfill({ json: list() });
+        if (role === "viewer") return refuse(route);
+        const body = request.postDataJSON() as FlowInput | { starter: string };
+        creates.push(body);
+        made++;
+        const id = `flow_new_${made}`;
+        let flow: Flow;
+        if ("starter" in body) {
+          const starter = flowStarter(body.starter);
+          if (!starter)
+            return route.fulfill({
+              status: 400,
+              json: { error: { message: "There's no starter by that name" } },
+            });
+          const { id: starterId, ...input } = starter;
+          flow = makeFlow(id, input, { starter: starterId });
+          usedBy.set(starterId, id);
+        } else flow = makeFlow(id, body);
+        state.set(id, flow);
+        return route.fulfill({ status: 201, json: flow });
+      }
+      const [, flowId, action] =
+        url.pathname.match(
+          /^\/api\/admin\/automations\/flows\/([^/]+)(?:\/([^/]+))?$/,
+        ) ?? [];
+      const flow = flowId ? state.get(flowId) : undefined;
+      if (!flow)
+        return route.fulfill({
+          status: 404,
+          json: { error: { message: "There's no automation by that id" } },
+        });
+      if (!action && method === "GET")
+        return route.fulfill({ json: detail(flow) });
+      if (action === "people") {
+        peopleAsked.push(url.searchParams);
+        const status = url.searchParams.get("status");
+        const step = url.searchParams.get("step");
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const matching = peopleOf(flow).filter(
+          (person) =>
+            (!status || person.status === status) &&
+            (!step || person.stepId === step),
+        );
+        return route.fulfill({
+          json: {
+            people: matching.slice(offset, offset + 50),
+            total: matching.length,
+          },
+        });
+      }
+      if (action === "activity")
+        return route.fulfill({
+          json: { activity: flow.id === thankBuyers.id ? activity : [] },
+        });
+      if (role === "viewer") return refuse(route);
+      if (!action && method === "PUT") {
+        const body = request.postDataJSON() as FlowInput;
+        puts.push(body);
+        Object.assign(flow, structuredClone(body), {
+          updatedAt: new Date().toISOString(),
+          problem: flowProblem(body),
+        });
+        return route.fulfill({ json: flow });
+      }
+      if (!action && method === "DELETE") {
+        if (flow.status === "on")
+          return route.fulfill({
+            status: 409,
+            json: { error: { message: "Turn it off before deleting it" } },
+          });
+        deletes.push(flow.id);
+        state.delete(flow.id);
+        return route.fulfill({ status: 204 });
+      }
+      if (action === "turn") {
+        const body = request.postDataJSON() as { on: boolean };
+        turns.push(body);
+        if (body.on && flow.problem)
+          return route.fulfill({
+            status: 400,
+            json: { error: { message: flow.problem } },
+          });
+        flow.status = body.on ? "on" : "off";
+        if (body.on) flow.enabledAt = new Date().toISOString();
+        return route.fulfill({ json: flow });
+      }
+      if (action === "test") {
+        tests.push(request.postDataJSON());
+        return route.fulfill({ json: { sentTo: "admin@example.com" } });
+      }
+      return route.fulfill({
+        status: 404,
+        json: { error: { message: "Not found" } },
+      });
+    },
+  );
+  return { creates, puts, turns, tests, deletes, peopleAsked, state };
+}
+
+const card = (page: Page, title: string) =>
+  page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+
+const step = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Steps" }).getByRole("listitem", { name });
+
+/** Sideways overflow of the page and of the admin's scrolling column. */
+const overflow = (page: Page) =>
+  page.evaluate(() => {
+    const column = document.querySelector(
+      '[data-slot="settings-page"]',
+    )?.parentElement;
+    return Math.max(
+      document.documentElement.scrollWidth - window.innerWidth,
+      column ? column.scrollWidth - column.clientWidth : 0,
+    );
+  });
+
+test("an admin uses a starter, changes its trigger and steps, and saves", async ({
+  page,
+  isMobile,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people");
+  await expect(
+    page.getByRole("heading", { name: "Automations", exact: true }),
+  ).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Automations" });
+  await expect(tabs.getByRole("link", { name: "For people" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    tabs.getByRole("link", { name: "Reports and notices" }),
+  ).not.toHaveAttribute("aria-current", "page");
+  if (!isMobile)
+    await expect(
+      page
+        .getByRole("navigation", { name: "Admin sections" })
+        .locator('[aria-current="page"]'),
+    ).toHaveCount(1);
+  // Sending is ready, so there's no notice.
+  await expect(page.getByText("Emails are skipped")).toHaveCount(0);
+
+  const flows = page.getByRole("list", { name: "Automations" });
+  await expect(flows.getByRole("listitem")).toHaveCount(2);
+  const thanks = flows.getByRole("listitem", { name: "Thank buyers" });
+  await expect(thanks).toContainText("Buys from the store: Starter kit");
+  await expect(thanks).toContainText("On");
+  await expect(thanks).toContainText("Drafted by an agent");
+  await expect(thanks).toContainText("2 steps · 1 email");
+  await expect(thanks).toContainText("3 in it now · 50 done · 7 left");
+  await expect(
+    flows.getByRole("listitem", { name: "Course nudge" }),
+  ).toContainText("Draft");
+
+  const starters = page.getByRole("list", { name: "Starters" });
+  await expect(starters.getByRole("listitem")).toHaveCount(flowStarters.length);
+  await starters
+    .getByRole("listitem", { name: "Welcome to Pro" })
+    .getByRole("button", { name: "Use this" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/automations\/people\/flow_new_1$/);
+  expect(api.creates).toEqual([{ starter: "welcome-pro" }]);
+  await expect(
+    page.getByRole("heading", { name: "Welcome to Pro", level: 1 }),
+  ).toBeVisible();
+
+  // The trigger: a paid plan, then a tag instead.
+  const trigger = card(page, "Trigger");
+  const when = trigger.getByLabel("Starts when someone");
+  await expect(when).toHaveValue("plan_started");
+  await expect(trigger.getByLabel("Plan")).toHaveValue("pro");
+  await when.selectOption({ label: "Gets a tag" });
+  await trigger.getByLabel("Tag").fill("VIP ");
+  await trigger
+    .getByRole("checkbox", {
+      name: "Let someone go through it again each time it's set off",
+    })
+    .click();
+
+  // A step: the first email's subject, and a new tag step moved up a place.
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeEnabled();
+  await step(page, "Step 1: Send an email")
+    .getByLabel("Subject")
+    .fill("Welcome aboard, {{first_name}}");
+  await page
+    .getByRole("group", { name: "Add a step" })
+    .getByRole("button", { name: "Add or remove a tag" })
+    .click();
+  await step(page, "Step 4: Add or remove a tag")
+    .getByLabel("Tag")
+    .fill("pro-welcomed");
+  await page.getByRole("button", { name: "Move step 4 up" }).click();
+  await expect(step(page, "Step 3: Add or remove a tag")).toBeVisible();
+  // Unsaved, it can't be turned on.
+  await expect(page.getByRole("button", { name: "Turn on" })).toBeDisabled();
+
+  await save.click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  const starter = flowStarter("welcome-pro");
+  if (!starter) throw new Error("No welcome-pro starter");
+  const [welcome, wait, tips] = starter.steps;
+  expect(api.puts[0]).toEqual({
+    name: "Welcome to Pro",
+    description: starter.description,
+    trigger: { type: "tag_added", tag: "vip" },
+    conditions: [{ type: "plan", plans: ["pro"] }],
+    steps: [
+      { ...welcome, subject: "Welcome aboard, {{first_name}}" },
+      wait,
+      {
+        id: expect.stringMatching(/^tag-[a-z0-9]{4}$/),
+        type: "tag",
+        action: "add",
+        tag: "pro-welcomed",
+      },
+      tips,
+    ],
+    repeat: true,
+  });
+  await expect(save).toBeDisabled();
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0);
+  await expect(trigger.getByLabel("Tag")).toHaveValue("vip");
+  await expect(page.getByRole("button", { name: "Turn on" })).toBeEnabled();
+
+  // Back on the list, the starter links to what was made from it.
+  await tabs.getByRole("link", { name: "For people" }).click();
+  await expect(
+    starters
+      .getByRole("listitem", { name: "Welcome to Pro" })
+      .getByRole("link", { name: "Open the one you made" }),
+  ).toHaveAttribute("href", "/admin/automations/people/flow_new_1");
+});
+
+test("Turn on waits for a complete, saved automation; Turn off asks about the people in it", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people/flow_nudge");
+  await expect(
+    page.getByRole("heading", { name: "Course nudge", level: 1 }),
+  ).toBeVisible();
+  const turnOn = page.getByRole("button", { name: "Turn on" });
+  await expect(turnOn).toBeDisabled();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Before it can be turned on" }),
+  ).toContainText("Step 1's email needs a subject and words.");
+  // A test sends the saved email, and this one has nothing in it yet.
+  const email = step(page, "Step 1: Send an email");
+  await expect(
+    email.getByRole("button", { name: "Send me a test" }),
+  ).toBeDisabled();
+
+  // Nameless, it won't save.
+  await page.getByLabel("Name", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByText("Check this before saving. Name the automation"),
+  ).toBeVisible();
+  expect(api.puts).toEqual([]);
+  await page.getByLabel("Name", { exact: true }).fill("Course nudge");
+
+  await email.getByLabel("Subject").fill("Pick up where you left off");
+  await email
+    .getByLabel("Words")
+    .fill("Hi {{first_name}}, your next lesson is waiting.");
+  await expect(turnOn).toBeDisabled();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  await expect(turnOn).toBeEnabled();
+  await expect(page.getByText("Before it can be turned on")).toHaveCount(0);
+
+  await email.getByRole("button", { name: "Send me a test" }).click();
+  await expect(email).toContainText("Sent to admin@example.com.");
+  expect(api.tests).toEqual([{ stepId: "nudge" }]);
+
+  await turnOn.click();
+  await expect(page.getByRole("button", { name: "Turn off" })).toBeVisible();
+  // It turns on what the admin saw: the copy saved last.
+  expect(api.turns).toEqual([
+    { on: true, updatedAt: api.state.get("flow_nudge")?.updatedAt },
+  ]);
+  await expect(page.getByText(/^On since/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Turn off" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Turn off “Course nudge”?");
+  await expect(
+    dialog.getByRole("radio", { name: /Let people in it finish/ }),
+  ).toBeChecked();
+  await dialog.getByRole("radio", { name: /Take everyone out now/ }).click();
+  await dialog.getByRole("button", { name: "Turn off" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.turns.at(-1)).toEqual({ on: false, people: "leave" });
+  await expect(turnOn).toBeVisible();
+
+  // Off, it can go.
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/automations\/people$/);
+  expect(api.deletes).toEqual(["flow_nudge"]);
+  await expect(
+    page.getByRole("list", { name: "Automations" }).getByRole("listitem"),
+  ).toHaveCount(1);
+});
+
+test("each step's numbers lead to its people, and the filter lives in the URL", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people/flow_thanks");
+  await expect(
+    page.getByRole("heading", { name: "Thank buyers", level: 1 }),
+  ).toBeVisible();
+
+  const email = step(page, "Step 2: Send an email");
+  const numbers = email.getByRole("definition");
+  await expect(email).toContainText("Sent50");
+  await expect(email).toContainText("Unsubscribes1");
+  await expect(numbers.filter({ hasText: "£48.00" })).toHaveCount(1);
+  await expect(numbers.filter({ hasText: "$12.00" })).toHaveCount(1);
+  await expect(email).toContainText("Buyers3");
+
+  // Everyone, 50 at a time.
+  const people = page.getByRole("list", { name: "People" });
+  await expect(people.getByRole("listitem")).toHaveCount(50);
+  await expect(page.getByText("60 people")).toBeVisible();
+  await page.getByRole("button", { name: /Show more \(10 more\)/ }).click();
+  await expect(people.getByRole("listitem")).toHaveCount(60);
+  expect(api.peopleAsked.at(-1)?.get("offset")).toBe("50");
+  await expect(
+    people.getByRole("listitem").filter({ hasText: "person55@example.com" }),
+  ).toContainText("They stopped matching its conditions.");
+
+  // Here now: the people waiting at the first step.
+  await step(page, "Step 1: Wait")
+    .getByRole("link", { name: "Here now: 3" })
+    .click();
+  await expect(page).toHaveURL(/step=wait-1/);
+  await expect(page).toHaveURL(/status=active/);
+  await expect(people.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByLabel("Status", { exact: true })).toHaveValue(
+    "active",
+  );
+  await expect(page.getByLabel("Step", { exact: true })).toHaveValue("wait-1");
+  const asked = api.peopleAsked.at(-1);
+  expect([asked?.get("status"), asked?.get("step")]).toEqual([
+    "active",
+    "wait-1",
+  ]);
+  await expect(people.getByRole("listitem").first()).toContainText(
+    "Step 1: Wait (1 day)",
+  );
+
+  await page.getByLabel("Status", { exact: true }).selectOption("left");
+  await page.getByLabel("Step", { exact: true }).selectOption("");
+  await expect(page).toHaveURL(/status=left/);
+  await expect(page).not.toHaveURL(/step=/);
+  await expect(people.getByRole("listitem")).toHaveCount(7);
+
+  // The filter comes back with the address.
+  await page.reload();
+  await expect(page.getByLabel("Status", { exact: true })).toHaveValue("left");
+  await expect(people.getByRole("listitem")).toHaveCount(7);
+
+  // The activity names each step.
+  const latest = page.getByRole("list", { name: "Activity" });
+  await expect(latest.getByRole("listitem")).toHaveCount(2);
+  await expect(latest.getByRole("listitem").first()).toContainText(
+    "Step 2: Send an email (“Thanks for buying”): Sent",
+  );
+});
+
+test("a viewer reads automations and their editor without changing anything", async ({
+  page,
+}) => {
+  await stub(page, { role: "viewer" });
+  await page.goto("/admin/automations/people");
+  await expect(
+    page.getByRole("list", { name: "Starters" }).getByRole("listitem"),
+  ).toHaveCount(flowStarters.length);
+  await expect(
+    page.getByRole("button", { name: "New automation" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this" })).toHaveCount(0);
+
+  await page
+    .getByRole("list", { name: "Automations" })
+    .getByRole("link", { name: "Thank buyers" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Thank buyers", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Starts when someone")).toBeDisabled();
+  await expect(
+    step(page, "Step 2: Send an email").getByLabel("Subject"),
+  ).toBeDisabled();
+  for (const name of ["Save", "Turn off", "Turn on", "Delete"])
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+      0,
+    );
+  await expect(
+    page.getByRole("button", { name: "Send me a test" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Add a step" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Move step|^Remove step/ }),
+  ).toHaveCount(0);
+  // Its numbers still lead to its people.
+  await expect(
+    page.getByRole("list", { name: "People" }).getByRole("listitem"),
+  ).toHaveCount(50);
+});
+
+test("the list and the editor fit a 375px phone, and say when emails can't go", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await stub(page, {
+    email: {
+      ready: false,
+      reason: "Add a sending provider in Admin → Email.",
+    },
+  });
+  await page.goto("/admin/automations/people");
+  await expect(
+    page.getByText(
+      "Emails are skipped until sending is ready: Add a sending provider in Admin → Email. Other steps still run.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Starters" }).getByRole("listitem").first(),
+  ).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.goto("/admin/automations/people/flow_thanks");
+  await expect(
+    page.getByRole("heading", { name: "Thank buyers", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("Emails are skipped")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "People" }).getByRole("listitem"),
+  ).toHaveCount(50);
+  const email = step(page, "Step 2: Send an email");
+  await expect(
+    email.getByRole("button", { name: "Send me a test" }),
+  ).toBeDisabled();
+  await expect(email).toContainText(
+    "Emails can't be sent yet: Add a sending provider in Admin → Email.",
+  );
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // Every kind of step and condition still fits.
+  await card(page, "Conditions")
+    .getByRole("button", { name: "Add a condition" })
+    .click();
+  for (const name of [
+    "Wait",
+    "Send an email",
+    "Add or remove a tag",
+    "Give or take access",
+    "Tell the admins",
+  ])
+    await page
+      .getByRole("group", { name: "Add a step" })
+      .getByRole("button", { name })
+      .click();
+  await expect(step(page, "Step 6: Give or take access")).toContainText(
+    "Adds 1 month of Pro to their organisation as a prepaid term.",
+  );
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("an automation email's link asks, then stops the emails; a bad link says so", async ({
+  page,
+}) => {
+  const asked: unknown[] = [];
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route("**/api/automations/unsubscribe", (route) => {
+    const body = route.request().postDataJSON() as { token: string };
+    asked.push(body);
+    return body.token === "good-token-0123456789"
+      ? route.fulfill({ json: { email: "j•••@e•••.com" } })
+      : route.fulfill({
+          status: 404,
+          json: { error: { message: "That link isn't valid" } },
+        });
+  });
+
+  await page.goto("/email/automations");
+  await expect(
+    page.getByRole("heading", { name: "This link doesn't work" }),
+  ).toBeVisible();
+  expect(asked).toEqual([]);
+
+  await page.goto("/email/automations?token=good-token-0123456789");
+  await expect(
+    page.getByRole("heading", { name: "Stop these emails?" }),
+  ).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  // Nothing stops until it's asked for.
+  expect(asked).toEqual([]);
+  await expect(async () => {
+    await page.getByRole("button", { name: "Stop these emails" }).click();
+    await expect(
+      page.getByText(
+        "Done. j•••@e•••.com won't get emails from these automations any more.",
+      ),
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  expect(asked.at(-1)).toEqual({ token: "good-token-0123456789" });
+
+  await page.goto("/email/automations?token=old-token");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Stop these emails" }).click();
+    await expect(
+      page.getByRole("heading", { name: "This link doesn't work" }),
+    ).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  await expect(page.getByText("That link isn't valid.")).toBeVisible();
+});

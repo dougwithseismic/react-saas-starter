@@ -126,7 +126,7 @@ There are two series of up to three emails each: **New subscribers** get theirs 
 3. Write the **Subject**, an optional **Preview line** and the email itself.
 4. Choose **Save**, then **Send a test** to get the saved email yourself.
 
-Each email's row shows how many it went to, how many are waiting for their day, and how many clicked, opened and unsubscribed. Welcome emails go out through the same sending as posts, so suppressions, the warm-up and unsubscribes apply, and they carry the same footer. Turning one off skips everyone still waiting for it. One that couldn't go within two days of its time, because sending was paused say, is skipped rather than sent late.
+Each email's row shows how many it went to, how many are waiting for their day, and how many clicked, opened and unsubscribed. Welcome emails go out through the same sending as posts, so suppressions, the warm-up and unsubscribes apply, and they carry the same footer. [Automations](/docs/automations#automations-for-people)' emails use this sending too, but in a plainer frame: no headline or open tracking, a footer that says why the person is getting it, and an unsubscribe that stops only automation emails. Turning one off skips everyone still waiting for it. One that couldn't go within two days of its time, because sending was paused say, is skipped rather than sent late.
 
 ### Referrals
 

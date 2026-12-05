@@ -27,7 +27,7 @@ Every lock has a rule:
 - **This feature**: members on any plan with a feature, such as API access. If you add that feature to another plan later, that plan opens the lock too.
 - **Bought a product**: anyone who bought one of the store products you pick, for example a guide's download or a course. The paywall lists them with a Buy button. See [Sell it once](#sell-it-once).
 
-A member passes when any organisation they belong to is on a plan that opens the lock. The plan counts while it's active, while it's in a trial, and while Stripe retries a failed payment. A cancelled or unpaid subscription opens nothing. Admins always see everything.
+A member passes when any organisation they belong to is on a plan that opens the lock. The plan counts while it's active, while it's in a trial, and while Stripe retries a failed payment. A cancelled or unpaid subscription opens nothing. Admins always see everything. A plan given for a time also counts while it lasts: one an admin grants, or one an [automation](/docs/automations#automations-for-people)'s **Give access** step grants, which its **Take access** step ends.
 
 A read-only **Viewer** account (a demo login, for example) sees the live site as a visitor on its own plans does. It can still read every page's draft in the admin, locked parts included, so don't give a viewer login to anyone who shouldn't read your members' content.
 

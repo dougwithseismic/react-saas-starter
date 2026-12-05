@@ -91,4 +91,4 @@ An [agent connected to your site](/docs/agents-and-the-api) can work on your cou
 - translate a course page's words, from its title and FAQ to each module's and lesson's title, into your site's other languages (`get_course_text`, `save_course_translation`). The translation waits in the course's **Translations** tab for you to publish. Lessons are pages, so they're translated as pages;
 - check a Kajabi or Teachable export before you import it (`check_course_import`): what importing would create, and each row it can't use and why. It writes nothing. Importing is yours to do, with **Import** in **Admin → Courses** (see [Import from Kajabi or Teachable](#import-from-kajabi-or-teachable)).
 
-How a course is doing, from enrolment to the lesson most people stop at, is in [analytics](/docs/analytics-and-the-audience).
+How a course is doing, from enrolment to the lesson most people stop at, is in [analytics](/docs/analytics-and-the-audience). Its paid step counts people who subscribed from a paywall on the course's pages. A store product bought through one of those paywalls isn't counted there.

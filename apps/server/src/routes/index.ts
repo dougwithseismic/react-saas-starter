@@ -54,6 +54,11 @@ import {
 } from "../modules/auth/email.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
+import { automationFlowRoutes } from "../modules/automations/flow-routes.js";
+import {
+  type AutomationFlows,
+  createAutomationFlows,
+} from "../modules/automations/flows.js";
 import { automationRoutes } from "../modules/automations/routes.js";
 import {
   type Automations,
@@ -434,6 +439,7 @@ export function apiRoutes(
     }),
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
+    automationFlows: givenAutomationFlows,
     appEvents = createAppEvents(db, { events }),
     meta = metaEventsFromEnv(db, env, createLogger(env)),
     feeds = feedsFor(db, env, meta, {
@@ -589,6 +595,8 @@ export function apiRoutes(
     googleFonts?: GoogleFonts;
     // The newsletter (PRD 100); the server's sends from its ticker.
     newsletter?: Newsletter;
+    // Automations for people (PRD 123, part A); the server ticks them.
+    automationFlows?: AutomationFlows;
     // Posts in the site's other languages (PRD 100, part C2), shared with
     // the sitemap and search.
     postTranslations?: PostTranslations;
@@ -665,6 +673,15 @@ export function apiRoutes(
     events: communityEvents,
     realtime,
   });
+
+  // Automations for people (PRD 123, part A) send through it too.
+  const automationFlows =
+    givenAutomationFlows ??
+    createAutomationFlows(db, env, {
+      transport: () => newsletter.provider.transport,
+      block: () => newsletter.sending.block(),
+      logger: createLogger(env),
+    });
   // Comment emails go the same way (PRD 101, part B).
   memberComments.connect({ mailReady });
   // Every published address, read fresh for each agent draft (PRD 59).
@@ -884,6 +901,7 @@ export function apiRoutes(
       media,
       forms,
       automations,
+      automationFlows,
       siteAddresses,
       siteStatus,
       origin: env.APP_ORIGIN,
@@ -956,6 +974,7 @@ export function apiRoutes(
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", statusRoutes(auth, status))
+    .route("/api", automationFlowRoutes(auth, automationFlows))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
     .route("/api", hookRoutes(auth, appEvents))

@@ -59,6 +59,12 @@ export type EmailFrame = {
   postalAddress: string;
   /** Referrals are on (part B): the footer links to the reader's page. */
   referrals?: boolean;
+  /**
+   * An email to one person rather than an issue (PRD 123's automations):
+   * no headline, byline or open pixel, the footer says why they're getting
+   * it, and it offers only an unsubscribe.
+   */
+  lifecycle?: { reason: string };
 };
 
 /** The per-recipient parts of a rendered email. */
@@ -309,7 +315,10 @@ export function renderNewsletterEmail(
           "",
         )}<p style="margin:4px 0 0;font-size:13px;color:#6b6b64">${escapeHtml(pollNote)}</p></div>`
     : "";
-  const footerLinks = `${frame.referrals ? `<a href="${emailSlots.referrals}" style="color:#6b6b64">Refer a friend</a> · ` : ""}<a href="${emailSlots.preferences}" style="color:#6b6b64">Manage what you get</a> · <a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`;
+  const lifecycle = frame.lifecycle ?? null;
+  const footerLinks = lifecycle
+    ? `<a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`
+    : `${frame.referrals ? `<a href="${emailSlots.referrals}" style="color:#6b6b64">Refer a friend</a> · ` : ""}<a href="${emailSlots.preferences}" style="color:#6b6b64">Manage what you get</a> · <a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`;
   const htmlOut = [
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(post.title)}</title></head>`,
     `<body style="margin:0;padding:0;background:#f5f5f2">`,
@@ -322,13 +331,17 @@ export function renderNewsletterEmail(
       ? `<p style="margin:0 0 20px;font-size:13px"><a href="${webLink}" style="color:#6b6b64">Read it on the web</a></p>`
       : "",
     cover,
-    `<h1 style="margin:0 0 8px;font-size:28px;line-height:1.25">${escapeHtml(post.title)}</h1>`,
-    post.subtitle
+    lifecycle
+      ? ""
+      : `<h1 style="margin:0 0 8px;font-size:28px;line-height:1.25">${escapeHtml(post.title)}</h1>`,
+    !lifecycle && post.subtitle
       ? `<p style="margin:0 0 8px;font-size:18px;color:#55554f">${escapeHtml(post.subtitle)}</p>`
       : "",
-    byline
-      ? `<p style="margin:0 0 24px;font-size:14px;color:#6b6b64">${escapeHtml(byline)}</p>`
-      : `<div style="height:16px"></div>`,
+    lifecycle
+      ? ""
+      : byline
+        ? `<p style="margin:0 0 24px;font-size:14px;color:#6b6b64">${escapeHtml(byline)}</p>`
+        : `<div style="height:16px"></div>`,
     listen
       ? `<p style="margin:0 0 24px"><a href="${webLink}" style="display:inline-block;padding:10px 18px;background:#1a1a17;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">&#9654; ${escapeHtml(listen)}</a></p>`
       : "",
@@ -337,21 +350,21 @@ export function renderNewsletterEmail(
     breakBox,
     `</td></tr></table>`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px"><tr><td style="padding:20px 32px;${font};font-size:12px;line-height:1.5;color:#6b6b64;text-align:center">`,
-    `<p style="margin:0 0 8px">You're getting this because you subscribed to ${escapeHtml(frame.siteName)}.</p>`,
+    `<p style="margin:0 0 8px">${escapeHtml(lifecycle?.reason ?? `You're getting this because you subscribed to ${frame.siteName}.`)}</p>`,
     frame.postalAddress
       ? `<p style="margin:0 0 8px">${escapeHtml(frame.postalAddress)}</p>`
       : "",
     `<p style="margin:0">${footerLinks}</p>`,
     `</td></tr></table>`,
     `</td></tr></table>`,
-    `<img src="${emailSlots.pixel}" width="1" height="1" alt="" style="display:block;border:0">`,
+    lifecycle
+      ? ""
+      : `<img src="${emailSlots.pixel}" width="1" height="1" alt="" style="display:block;border:0">`,
     `</body></html>`,
   ].join("");
 
   const textParts = [
-    post.title,
-    post.subtitle,
-    byline,
+    ...(lifecycle ? [] : [post.title, post.subtitle, byline]),
     "",
     frame.webUrl ? `Read it on the web: ${webLink}` : "",
     listen ? `${listen}: ${webLink}` : "",
@@ -368,10 +381,13 @@ export function renderNewsletterEmail(
     sealed ? `\n---- ${paywallBreakLine} ----\n\n${action}: ${upgrade}` : "",
     "",
     "----",
-    `You're getting this because you subscribed to ${frame.siteName}.`,
+    lifecycle?.reason ??
+      `You're getting this because you subscribed to ${frame.siteName}.`,
     frame.postalAddress,
-    ...(frame.referrals ? [`Refer a friend: ${emailSlots.referrals}`] : []),
-    `Manage what you get: ${emailSlots.preferences}`,
+    ...(frame.referrals && !lifecycle
+      ? [`Refer a friend: ${emailSlots.referrals}`]
+      : []),
+    ...(lifecycle ? [] : [`Manage what you get: ${emailSlots.preferences}`]),
     `Unsubscribe: ${emailSlots.unsubscribe}`,
   ];
   const textOut = textParts

@@ -33,6 +33,7 @@ import {
   emailSetupHint,
   missingEmailSettings,
 } from "./modules/auth/email.js";
+import { createAutomationFlows } from "./modules/automations/flows.js";
 import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
@@ -180,6 +181,15 @@ const newsletter = createNewsletter(db, env, {
 });
 if (env.NODE_ENV === "production" && newsletter.provider.problem)
   logger.warn(newsletter.provider.problem);
+// Automations for people (PRD 123, part A), every minute below: what
+// happened starts people, and steps that are due run, by the newsletter's
+// sending. Each step is claimed first, so a restart or a second server
+// runs it once.
+const automationFlows = createAutomationFlows(db, env, {
+  transport: () => newsletter.provider.transport,
+  block: () => newsletter.sending.block(),
+  logger,
+});
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
@@ -316,6 +326,7 @@ const app = createApp(
   dataExports,
   ads,
   realtime,
+  automationFlows,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -866,6 +877,25 @@ async function tickCommunityMail() {
 }
 const communityMailTicks = setInterval(tickCommunityMail, 60 * 1000);
 communityMailTicks.unref();
+let automationFlowsTicking = false;
+async function tickAutomationFlows() {
+  if (automationFlowsTicking) return;
+  automationFlowsTicking = true;
+  try {
+    const done = await automationFlows.tick();
+    if (done.started || done.moved)
+      logger.info(done, "Automations for people ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Automations for people failed; the next run retries",
+    );
+  } finally {
+    automationFlowsTicking = false;
+  }
+}
+const automationFlowTicks = setInterval(tickAutomationFlows, 60 * 1000);
+automationFlowTicks.unref();
 // Web push (PRD 102, part D), every minute: the bell's new notifications to
 // the browsers members turned notifications on in. Without VAPID keys it
 // does nothing, and the app says push isn't set up.
@@ -1090,6 +1120,7 @@ async function shutdown() {
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);
   clearInterval(communityMailTicks);
+  clearInterval(automationFlowTicks);
   clearInterval(communityPushTicks);
   clearInterval(messagePushTicks);
   clearInterval(courseImportTicks);

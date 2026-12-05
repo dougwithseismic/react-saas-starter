@@ -55,6 +55,7 @@ export * from "./app-events.js";
 export * from "./audience.js";
 export * from "./audit.js";
 export * from "./auth.js";
+export * from "./automation-flows.js";
 export * from "./automations.js";
 export * from "./billing.js";
 export * from "./captions.js";

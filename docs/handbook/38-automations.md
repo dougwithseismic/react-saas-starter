@@ -1,14 +1,19 @@
 ---
 title: Automations
-summary: Admin → Automations sends a weekly report, a note on every publish and a weekly site audit (broken links, missing alt text, descriptions, slow pages, pages to refresh) by email, to the Alerts Slack channel or to an Integrations webhook, claimed once across servers and logged run by run.
+summary: Admin → Automations takes people through steps (emails, waits, tags, plan access, notes to the admins) from what the product records, run once across servers and restarts; and sends a weekly report, a note on every publish and a weekly site audit by email, Slack or webhook, logged run by run.
 area: Product
 order: 38
 ---
 
 ## What it does
 
-Admin → Automations (`/admin/automations`) holds ready-made recipes an admin turns on, points at
-channels and tests. Part A of PRD 82 ships the first two; part B the third:
+Admin → Automations has two tabs: **For people** (`/admin/automations/people`, PRD 123), where
+each automation takes people through steps one by one, and **Reports and notices**
+(`/admin/automations`, PRD 82), recipes that tell the team how the site is doing. Automations
+for people have their own section below.
+
+The recipes are ready-made: an admin turns one on, points it at channels and tests it. Part A of
+PRD 82 ships the first two; part B the third:
 
 - **Weekly report**: on a chosen weekday and hour (UTC, Monday 08:00 by default), the last 7
   whole UTC days against the 7 before: visitors, the top 5 site pages, form answers, sign-ups
@@ -221,7 +226,123 @@ Its description tells an agent to fix problems through `get_page_text` and `prop
 (and `set_media_alt` for alt text), and to look for typos the same way. The server calls no
 model.
 
+## Automations for people
+
+PRD 123, part A. An automation is a trigger, up to 5 conditions and up to 20 steps
+(`flowInputSchema` in `packages/contracts/src/automation-flows.ts`), saved as a draft by an
+admin or an agent and turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Four
+starters (`flowStarters`: welcome to Pro, welcome to Team, win-back, unfinished course) make
+drafts.
+
+- **Triggers** come from what the product already records, each read through a cursor in
+  `job_runs` (`flowJobs`): the app event outbox (`user.signed_up`, `user.email_verified`,
+  `subscription.started`, `.changed`, `.cancelled`, `order.paid`, `course.enrolled`,
+  `.completed`), newsletter confirmations (`subscribers.confirmed_at`) and community events
+  that ended (their `going` RSVPs). A window is read up to 5 s behind the clock and 500 rows at
+  a time (ties at its end included), everyone it starts is inserted, then the cursor moves by
+  compare-and-set. Each tick also reads the 10 minutes behind the cursor again (`overlapMs`),
+  for rows stamped before the cursor that committed after it; runs' unique keys make the
+  re-read start nobody twice. A cursor's first tick starts at now. "Goes quiet" is looked for once an hour (claimed in
+  `job_runs`): members whose last sign-in, visit or sign-up passed the days within the last two
+  days. A tag step that adds a new tag starts the `tag_added` automations at once, carrying a
+  hop count in the run's `context`: past 3 hops (`tagHops`) the tag goes on but starts nothing,
+  and the step's detail says so. Anything that happened before `enabled_at` starts nobody.
+- **Only confirmed addresses start**, since anyone can sign up with anyone's address: people
+  come from `user.email_verified = true` (`peopleByIds`, `owners`, the inactivity query).
+  "Signs up" fires on `user.signed_up` when the account was confirmed at once (social sign-in)
+  and otherwise on `user.email_verified`, keyed `signed-up:<user id>`, once per account
+  (whatever its address now) and never for an account made before `enabled_at`. Plan triggers start the organisation's
+  owners, with the organisation in the run's `context`; a move between paid plans
+  (`subscription.changed`) starts only automations for that plan.
+- **Runs** (`automation_flow_runs`): one per person and entry, unique on automation, address and
+  entry key (`once`, or the trigger's own key when the automation repeats), and one active run
+  per person per automation (a partial unique index). Inserts are `on conflict do nothing`, so a
+  window read twice starts nobody twice, and go in only `where exists` the automation with
+  status `on`: a tick that read it as on before an admin turned it off starts nobody after.
+- **The scheduler**: `due_at` is when a run is looked at next (now, a wait's end, a retry), so a
+  restart loses nothing. Each tick (every minute, from `index.ts`) claims due runs with `for
+  update skip locked` and a 5-minute lease (`claimed_at`, `claim_id`), 100 at a time; every
+  write to a run checks its `claim_id`. Each step a run takes is a row in
+  `automation_flow_steps`, unique on run and step, written as `sending` before its effect, so a
+  run picked up again never repeats a finished step, and an email's row id is its idempotency
+  key with the provider. The lease is renewed (`renew`) before each step that does something
+  and the run is dropped if it's no longer ours. An email row found still `sending` (cut off
+  mid-send) is sent again only when the transport is `idempotent` (Resend); otherwise it's
+  `skipped` with "Not sent again: …". A try after a retry marks the row `sending` again first.
+  A wait is due at the step's start plus its length.
+- **Conditions** are checked at the start and before each step; someone who stops matching
+  leaves with "They stopped matching: …". `plan` reads the best of `plansOf` (subscriptions and
+  plan grants, at the engine's clock).
+- **Emails** go through the newsletter's provider (`newsletter.provider.transport`) from its
+  sender, gated by `newsletter.sending.block()`, rendered by `renderNewsletterEmail` with the
+  `lifecycle` frame (no headline or open pixel; a footer saying why and an unsubscribe link),
+  with `List-Unsubscribe` one-click headers and the `newsletter` stream. While sending can't
+  happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
+  held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter
+  unsubscribes are skipped. At most 5 automation emails per address per 24 hours
+  (`emailsPerDay`, counted on `automation_flow_steps_sent_idx`): the next is a `retry` due when
+  the oldest of them is a day old, plus a minute. A provider failure that may pass is tried
+  again, 3 tries in all, 5 then 10 minutes apart; one that won't ends the run as `left` with the
+  step's failure. `{{first_name}}` (`fillFirstName`) keeps only the first word's letters, marks,
+  dashes and apostrophes, at most 40, so a name can't inject Markdown.
+- **Unsubscribe**: the link signs the step row's id and the address (`flowEmailToken`, HMAC
+  with the auth secret, purpose `automation-email`), so an unsubscribe is counted on the email
+  it came from while that row exists, and still works (with `flow_id` null) after the
+  automation is deleted. `/email/automations?token=` asks before stopping;
+  `POST /api/automations/unsubscribe/one-click` is RFC 8058's. Both are visitor writes in
+  `middleware/read-only.ts`, so the demo's viewer opening the link isn't refused.
+- **Deleted accounts**: Better Auth's delete hook calls `forgetFlowAccount` (`forget.ts`), which
+  deletes the account's runs (by user id or address; their step rows cascade) and its tags.
+  The unsubscribe stays, like a newsletter suppression.
+- **Access**: give is `grantPlan` with order id `automation:<flowId>` and item
+  `automation:<runId>:<stepId>`, to the run's organisation or the person's oldest owned one;
+  take revokes running grants with an `automation:` order id for that organisation and plan.
+  Subscriptions are never written.
+- **Notes to the admins** use account mail (`notice`), idempotency key `<step row>:<admin>`.
+- **Saving** locks the row (`for update`) and checks, in that transaction, the `baseUpdatedAt`
+  an agent read and that an agent's target isn't on and has no active run (people finishing
+  after it was turned off would get the new steps); each refusal is a 409. **Turning on**
+  locks the row too and refuses an `updatedAt` older than the row's (someone saved since the
+  admin opened it), so what's checked is what goes on. Saving one that's on moves anyone on a
+  removed step to the next step that stayed (or finishes them) and makes every active run due
+  now, in the save's transaction, so a changed wait takes effect at once. **Turning off** stops new entries; people finish their steps, or
+  leave now with "The automation was turned off." One that's on can't be deleted.
+- **What an email earned**: store orders by address and paid invoices through the organisation's
+  members, paid within 7 days after a sent automation email, each payment credited once to the
+  latest such email before it (`distinct on`); buyers are distinct addresses.
+- **Agents**: `list_automations`, `get_automation` (reads), `draft_automation` and
+  `update_automation` (writes, off until an admin turns them on). A create is always a draft;
+  an agent can't change one that's on or has people in it (409), and `updatedAt` guards
+  against an older copy.
+
 ## Where it lives
+
+Automations for people:
+
+- `packages/contracts/src/automation-flows.ts`: triggers, conditions, steps, limits, labels,
+  `flowProblem` (what stops turning on), the starters and every DTO;
+  `newsletter-email.ts`: the `lifecycle` frame.
+- `packages/db/src/schema/automations.ts`: `automation_flows`, `automation_flow_runs`,
+  `automation_flow_steps`, `automation_tags`, `automation_unsubscribes`; `audience.ts`: the
+  `subscribers_confirmed_idx` (migration `0132_automation-flows`).
+- `apps/server/src/modules/automations/flow-engine.ts`: triggers, conditions, steps and the
+  scheduler; `flow-mail.ts`: the email and its unsubscribe token; `flows.ts`: the service
+  (list, detail and numbers, drafts, saves, turning on and off, tests, people, activity,
+  unsubscribes); `flow-routes.ts`: `GET`/`POST /api/admin/automations/flows`,
+  `GET`/`PUT`/`DELETE /api/admin/automations/flows/{flowId}`, `POST …/turn`, `POST …/test`,
+  `GET …/people`, `GET …/activity` (behind `requireAdmin`, people masked for read-only
+  accounts) and the public `POST /api/automations/unsubscribe` and `…/one-click`.
+- `apps/server/src/modules/audit/actions.ts`: `automation.flow_created`, `flow_updated`,
+  `flow_turned`, `flow_deleted`, `flow_test_sent`.
+- `apps/server/src/modules/agent-tools/automation-tools.ts`: the four tools.
+- `apps/server/src/index.ts`: the one-minute tick; `app.ts`, `routes/index.ts`: wiring.
+- `apps/web/src/features/admin/automations-tabs.tsx`: the tabs;
+  `apps/web/src/features/automations/`: the list and starters (`list.tsx`), the editor
+  (`editor.tsx`, `fields.tsx`), people and activity (`people.tsx`), queries and search, and the
+  public unsubscribe page (`email-link.tsx`).
+
+The recipes:
+
 
 - `packages/contracts/src/automations.ts`: recipes, channels, limits, the report and publish
   shapes, formatting helpers and every DTO.
@@ -269,6 +390,25 @@ model.
 
 Webhook payload fields are a contract with other people's Zaps: add fields, never rename them.
 
+### Add a trigger to automations for people
+
+1. Add the type to `flowTriggerTypes`, its shape to `flowTriggerSchema` and its words to
+   `flowTriggerLabels` in the contracts.
+2. Read it in the engine from something already recorded: an app event name in `signalOf` (and
+   `outboxNames`, `outboxTypes`), or a source of its own with a cursor in `flowJobs` read by
+   `advance`. Give each signal a key that's the same however often it's read.
+3. Match its options in `fires`, add its field to the editor (`fields.tsx`), and cover it in
+   `automation-flows.test.ts`.
+
+### Add a step
+
+1. Add it to `flowStepSchema` and `flowStepLabels` (and to `flowProblem` if it can be
+   incomplete).
+2. Run it in `perform` in the engine: claim its row first (done for you), settle the row with
+   what it did, and return `done`, `retry` or `failed`. An effect outside the database takes the
+   row id as its idempotency key.
+3. Edit it in `fields.tsx`, count it in `statsOf` if it has numbers of its own, and test it.
+
 ### Add a site audit check
 
 1. Add the kind to `siteAuditIssueKinds` and to a group in `siteAuditGroups` (or a new group with
@@ -281,6 +421,21 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
 4. Cover it in the integration test's seeded page.
 
 ## Rules
+
+Automations for people:
+
+- Triggers read what the product already records; never call the engine from another module.
+- Emails go through the newsletter's provider and respect suppressions and unsubscribes; access
+  goes through plan grants. Never write subscription state.
+- Every run write checks the claim, and every step's row is written before its effect.
+- Agents write drafts only; only an admin turns an automation on. No server-side model keys:
+  copy an agent wrote comes in through the tools.
+- Only confirmed addresses start; an email row cut off mid-send is resent only on an
+  idempotent transport; no more than 5 automation emails per address a day.
+- Tests use the fake transport and their own clock; nothing reaches a provider.
+
+The recipes:
+
 
 - Never touch the pages module or the publish UI to detect publishes: read `page.published`
   and `site.status_changed` from the event outbox. A new way to publish raises
@@ -301,9 +456,44 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
 ## Check it
 
 ```sh
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automation-flows.test.ts tests/integration/automation-flow-routes.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automations.test.ts
-pnpm --filter @repo/web test:e2e tests/e2e/automations.spec.ts
+pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/automations.spec.ts
 ```
+
+- `apps/server/tests/integration/automation-flows.test.ts`: drafts start nobody; a sign-up
+  recorded twice starts one run; the email (subject, stream, one-click headers, the row id as
+  idempotency key); a wait across a restart and two servers moving the run once; a dead
+  server's lease lapsing; welcome to Pro and Team (a move to Team starts Team's only; Pro's
+  leaves), win-back's note to the admins, coming back leaving it, and repeating; the unfinished
+  course nudging only who hasn't finished; turning off with people finishing or leaving;
+  deleting refused while on; emails skipped when sending is paused, with no provider and for a
+  suppressed address; a retry after a busy provider and a run that leaves on a refusal; the
+  unsubscribe token (bad, tampered, good) and a later email skipped; what an email earned (7
+  days, not 10); plan access given and taken through grants, and skipped with no organisation;
+  a tag starting the automation waiting for it; unconfirmed sign-ups (and an event claiming a
+  confirmation the account lacks) starting nobody, confirming starting them once, a changed
+  address and an account older than the automation not starting; a link typed as a name staying
+  text; an agent's save refused while people finish and allowed after, and turning on from an
+  older copy refused; a cut-off email skipped on a non-idempotent transport and resent under
+  the same key on an idempotent one; two automations tagging each other stopping after 3 hops;
+  the sixth email in a day waiting a day; unsubscribing after the automation is deleted;
+  `forgetFlowAccount`; and an event committed 3 minutes behind the cursor starting someone
+  while one 15 minutes behind doesn't.
+- `apps/server/tests/integration/automation-flow-routes.test.ts`: 401/403, viewers read with
+  people masked and can't write, starters and drafts, invalid saves, turning on refused with
+  what's missing, delete refused while on, the test email, people and activity, the public
+  unsubscribe (opened by the demo's viewer too) and one-click, and the agent tools (off until turned on, drafts only, an older
+  copy and one that's on refused).
+- `apps/web/tests/e2e/automation-flows.spec.ts`, with the API stubbed: an admin using a
+  starter, changing its trigger and steps and saving; Turn on waiting for a complete, saved
+  automation and Turn off asking about the people in it; each step's numbers leading to its
+  people with the filter in the URL; a viewer reading without changing anything; the list and
+  editor at 375px and the notice when emails can't go; and the email link asking before it
+  stops the emails, and a bad link saying so.
+
+The recipes:
+
 
 - `apps/server/tests/integration/automations.test.ts`: 401/403, viewers read but can't write,
   bad changes refused; the weekly numbers from seeded events, answers, users and paid invoices

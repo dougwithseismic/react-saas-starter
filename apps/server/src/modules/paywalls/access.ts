@@ -209,7 +209,11 @@ export async function confirmedSubscriber(
  * raised by a prepaid term a store bundle granted (PRD 93, part D2), else
  * Free. Someone in no organisation is on Free.
  */
-export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
+export async function plansOf(
+  db: Database,
+  userId: string,
+  at = new Date(),
+): Promise<PlanId[]> {
   const rows = await db
     .select({
       organizationId: schema.member.organizationId,
@@ -232,7 +236,7 @@ export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
     if (row.status) list.push({ plan: row.plan, status: row.status });
     byOrganization.set(row.organizationId, list);
   }
-  const grants = await runningGrants(db, [...byOrganization.keys()]);
+  const grants = await runningGrants(db, [...byOrganization.keys()], at);
   return [
     ...new Set(
       [...byOrganization].map(([organizationId, list]) =>
