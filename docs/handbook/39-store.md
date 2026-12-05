@@ -1079,28 +1079,37 @@ viewers) and keeps one, with a bump price (empty: its own) and the tick box's li
 to your order", up to 120 characters). Saving checks it in the save's transaction
 (`bumpColumns` in `bumps.ts`): it exists, isn't the product itself, is a download or a course
 (`bumpKinds`, so ticking it never changes where or how the order goes), has one variant (so one
-tick adds one) and isn't free; each answers 400 with why. Left out of a save, it's kept; null takes
-it off. The card says when checkout won't offer it now (`adminBumpOf`): a draft or archived
-product, no price, an unpublished course. Deleting the bump product takes the offer away.
+tick adds one), and its bump price isn't free and is below its own price (`bumpPriceProblem`, which
+the editor checks too, so ticking never costs more than adding it); each answers 400 with why. Left
+out of a save, it's kept; null takes it off. The card says when checkout won't offer it now
+(`adminBumpOf`): a draft or archived product, no price, an unpublished course. Deleting the bump product takes the offer away.
 
 **The offer.** `Cart.bump` comes from the first line whose product offers a bump that's on sale (a
-published course, in stock) and isn't in the cart on its own; a course only to a signed-in buyer
-who hasn't got it (`courseGrants`). `PUT /api/store/cart/bump { added }` ticks it in, as one line
-marked `bump` at the bump price, or takes it out; ticking when nothing's offered answers 409.
+published course, in stock) and that no other line gets the buyer already: a line of it or of its
+course, or a bundle holding either (`heldElsewhere`); a course only to a signed-in buyer who hasn't
+got it (`courseGrants`). Its price is the bump price, or its own when a sale took that lower. `PUT
+/api/store/cart/bump { added }` ticks it in, as one line marked `bump`, or takes that line out
+(only that one); ticking when nothing's offered answers 409.
 
-**Pricing.** `priceRows` prices a `bump` line at the bump price, one only, while a line of the
-product offering it is in the cart (`bumpPriceIn`). After that it's a line like any other: more
-than one (added, or a quantity set) clears `bump` and it's at its own price; taking out what
-offered it leaves it at its own price, and the cart says the price changed. Checkout charges what
-`priceRows` says, in the same session, keeps the bump price as the line's seen price and copies
-`bump` to the order line.
+**Pricing.** `priceRows` prices the cart's bump line (`bumpLineIn`) at the bump price, never above
+its own, one only: the `bump` line of the product the cart offers now, while that product can
+still be a bump (a download or a course with one variant). Any other `bump` line is a line like
+any other at its own price: more than one (added, or a quantity set) clears `bump`; so does the
+next change to the cart once what offered it is gone, it offers another, or the product was made
+physical or given options (`settleBumps`, run by every change and by joining a visitor's cart at
+sign-in, where a line ticked in on one side and added on the other is added). So a cart has one
+bump line at most, and the cart says when its price changed. Checkout charges what `priceRows`
+says, in the same session, keeps the bump price as the line's seen price and copies `bump` to the
+order line. Free shipping and the discount code are worked out on the cart as read before the
+transaction, so a subtotal that changed by then (a bump ticked or taken out in another tab)
+answers "your cart changed" rather than keeping either.
 
 **The order.** The line is sold, paid, granted (a course opens on the paid webhook), refunded and
 earns like any other. `/checkout/complete`, Account → Orders and Admin → Store → Orders say "Added
 at checkout".
 
 **Storage** (migration `0133_order-bump.sql`): `store_products.bump_product_id` (set null when that
-product's deleted), `bump_price` and `bump_text`; `store_cart_items.bump` and
+product's deleted, indexed for it), `bump_price` and `bump_text`; `store_cart_items.bump` and
 `store_order_items.bump`. The sample fingerprint counts the bump columns, so a sample an admin
 gives a bump becomes theirs.
 
@@ -1248,11 +1257,11 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   (`setPageUnlock`, `pageUnlock`); `features/site/paywall/offers.tsx` and
   `features/store/cart/paywall-return.ts`.
 - Order bumps (PRD 126, part A1): `packages/contracts/src/store.ts` (`bumpKinds`, `isBumpKind`,
-  `bumpDefaultText`, `bumpInputSchema`, `adminBumpSchema`, `bumpCandidatesSchema`) and
-  `store-checkout.ts` (`cartBumpSchema`, `cartBumpToggleSchema`, the lines' `bump`); migration
-  `0133_order-bump.sql`; `apps/server/src/modules/store/bumps.ts` (`bumpColumns`, `adminBumpOf`,
-  `bumpCandidates`, `bumpOffer`, `bumpPriceIn`), with the hook-in points in `cart.ts`
-  (`priceBump`, `bump`), `checkout.ts`, `service.ts`, `routes.ts`, `checkout-routes.ts` and
+  `bumpDefaultText`, `bumpPriceProblem`, `bumpInputSchema`, `adminBumpSchema`,
+  `bumpCandidatesSchema`) and `store-checkout.ts` (`cartBumpSchema`, `cartBumpToggleSchema`, the
+  lines' `bump`); migration `0133_order-bump.sql`; `apps/server/src/modules/store/bumps.ts` (`bumpColumns`, `adminBumpOf`,
+  `bumpCandidates`, `bumpOffer`, `bumpLineIn`), with the hook-in points in `cart.ts`
+  (`priceBump`, `settleBumps`, `bump`), `checkout.ts`, `service.ts`, `routes.ts`, `checkout-routes.ts` and
   `orders.ts`; `features/store/admin/bump.tsx` and `CheckoutBump` in `cart/lines.tsx`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);

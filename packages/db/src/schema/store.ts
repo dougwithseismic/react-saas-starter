@@ -103,6 +103,8 @@ export const storeProducts = pgTable(
   (t) => [
     index("store_products_status_idx").on(t.status, t.updatedAt),
     index("store_products_created_idx").on(t.createdAt),
+    // What offers a product as its bump, for deleting it (set null).
+    index("store_products_bump_idx").on(t.bumpProductId),
   ],
 );
 

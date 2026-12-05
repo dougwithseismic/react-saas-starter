@@ -605,6 +605,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               });
             }
           }
+          // Free shipping and the code were worked out on the cart as it
+          // was read: one changed since (a bump ticked or taken out in
+          // another tab) is charged as it is now, or not at all.
+          if (subtotal !== cart.subtotal) throw new CartChanged();
           // Checked again on what's charged: a bundle may have gained a
           // course since the cart was read, or lost its plan.
           const pagesSold = sold.filter((line) => line.kind === "page");

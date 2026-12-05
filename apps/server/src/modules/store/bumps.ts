@@ -12,6 +12,7 @@ import {
   type BumpCandidates,
   type BumpInput,
   bumpDefaultText,
+  bumpPriceProblem,
   type CartBump,
   isBumpKind,
   variantPrice,
@@ -34,30 +35,62 @@ import type { Executor } from "./cart.js";
 
 const { storeProducts: products, storeVariants: variants } = schema;
 type ProductRow = typeof products.$inferSelect;
+type BundleItemRow = Pick<
+  typeof schema.storeBundleItems.$inferSelect,
+  "courseId"
+>;
 type VariantRow = typeof variants.$inferSelect;
 type Row = {
-  item: { bump: boolean };
+  item: { bump: boolean; variantId: string };
   product: ProductRow | null;
 };
+/** A cart line priced, with a bundle's items: what bumpOffer reads. */
+type PricedLine = {
+  row: Row;
+  priced: { price: number };
+  bundle: {
+    items: { item: BundleItemRow; product: ProductRow | null }[];
+  } | null;
+  bump?: true;
+};
+
+/** The product offering checkout's bump: the first line's on sale that offers one. */
+function offeringIn(rows: Row[]) {
+  return (
+    rows.find(
+      ({ item, product }) =>
+        !item.bump && product?.status === "active" && !!product.bumpProductId,
+    )?.product ?? null
+  );
+}
 
 /**
- * The bump price a bump line sells at: the price the first line of a
- * product offering it names (its own price when that's null), or
- * undefined when nothing in the cart offers it now, so it sells at its
- * own price like any line.
+ * The cart's line sold as its order bump, with its bump price (null: its
+ * own): the line ticked in for the product the cart offers now, while
+ * that product can still be a bump (a download or a course with one
+ * variant). Null when there's none: a line ticked in that no longer is
+ * one sells at its own price like any line.
  */
-export function bumpPriceIn(
+export async function bumpLineIn(
+  executor: Executor,
   rows: Row[],
-  bump: Pick<ProductRow, "id"> | null,
-): number | null | undefined {
-  if (!bump) return undefined;
-  const offering = rows.find(
-    ({ item, product }) =>
-      !item.bump &&
-      product?.status === "active" &&
-      product.bumpProductId === bump.id,
-  );
-  return offering ? (offering.product?.bumpPrice ?? null) : undefined;
+): Promise<{ variantId: string; price: number | null } | null> {
+  const offering = offeringIn(rows);
+  const line = offering
+    ? rows.find(
+        ({ item, product }) =>
+          item.bump && product?.id === offering.bumpProductId,
+      )
+    : undefined;
+  if (!offering || !line?.product || !isBumpKind(line.product.kind))
+    return null;
+  const [{ count } = { count: 0 }] = await executor
+    .select({ count: sql<number>`count(*)::int` })
+    .from(variants)
+    .where(eq(variants.productId, line.product.id));
+  return Number(count) === 1
+    ? { variantId: line.item.variantId, price: offering.bumpPrice }
+    : null;
 }
 
 /** Why a product can't be an order bump, or null when it can. */
@@ -98,19 +131,17 @@ export async function bumpColumns(
     .from(products)
     .where(eq(products.id, input.productId))
     .for("share");
-  const [{ count } = { count: 0 }] = product
-    ? await tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(variants)
-        .where(eq(variants.productId, product.id))
+  const list = product
+    ? await tx.select().from(variants).where(eq(variants.productId, product.id))
     : [];
-  const problem = bumpProblem(product ?? null, Number(count), productId);
+  const variant = list[0];
+  const problem =
+    bumpProblem(product ?? null, list.length, productId) ??
+    bumpPriceProblem(
+      input.price,
+      product && variant ? (variantPrice(product, variant) ?? null) : null,
+    );
   if (problem) throw new HTTPException(400, { message: problem });
-  if (input.price !== null && input.price <= 0)
-    throw new HTTPException(400, {
-      message:
-        "A bump can't be free: give it a price, or leave it empty for its own",
-    });
   return {
     bumpProductId: input.productId,
     bumpPrice: input.price,
@@ -227,31 +258,46 @@ export async function bumpCandidates(
 }
 
 /**
+ * Whether another line already gets the buyer this product: a line of it
+ * or of the same course, or a bundle holding either.
+ */
+function heldElsewhere(priced: PricedLine[], product: ProductRow) {
+  const same = (other: Pick<ProductRow, "id" | "courseId"> | null) =>
+    !!other &&
+    (other.id === product.id ||
+      (!!product.courseId && other.courseId === product.courseId));
+  return priced.some(
+    ({ row, bundle }) =>
+      !row.item.bump &&
+      (same(row.product) ||
+        !!bundle?.items.some(
+          (loaded) =>
+            same(loaded.product) ||
+            (!!product.courseId && loaded.item.courseId === product.courseId),
+        )),
+  );
+}
+
+/**
  * The order bump a cart is offered (PRD 126, part A1): the first line
  * whose product offers one, while that bump is on sale (a published
- * course's, in stock), isn't in the cart on its own, and, for a course,
- * the buyer is signed in and hasn't got it. `added` when its line is in.
+ * course's, in stock), no other line gets the buyer it already (bundles
+ * included), and, for a course, the buyer is signed in and hasn't got it.
+ * `added` when its line is in, so the box can take it out again.
  */
 export async function bumpOffer(
   executor: Executor,
   rows: Row[],
-  priced: { row: Row; priced: { price: number }; bump?: true }[],
+  priced: PricedLine[],
   buyer: { userId: string | null },
   inStock: (product: ProductRow, variant: VariantRow) => Promise<boolean>,
 ): Promise<CartBump | null> {
-  const offering = rows.find(
-    ({ item, product }) =>
-      !item.bump && product?.status === "active" && !!product.bumpProductId,
-  )?.product;
+  const offering = offeringIn(rows);
   if (!offering?.bumpProductId) return null;
-  const bumpId = offering.bumpProductId;
-  // Already in the cart on its own: nothing to offer.
-  if (rows.some(({ item, product }) => !item.bump && product?.id === bumpId))
-    return null;
   const [product] = await executor
     .select()
     .from(products)
-    .where(eq(products.id, bumpId));
+    .where(eq(products.id, offering.bumpProductId));
   if (product?.status !== "active") return null;
   const list = await executor
     .select()
@@ -266,6 +312,8 @@ export async function bumpOffer(
     (each) => each.bump && each.row.product?.id === product.id,
   );
   if (!line) {
+    // Paid for twice otherwise, or, for a course, refused at checkout.
+    if (heldElsewhere(priced, product)) return null;
     if (product.kind === "course") {
       if (!buyer.userId) return null;
       if (!(await coursePublished(executor, product.courseId))) return null;
@@ -291,7 +339,10 @@ export async function bumpOffer(
     title: product.title,
     image: variant.image ?? product.media[0]?.src ?? null,
     kind: product.kind as CartBump["kind"],
-    price: line ? line.priced.price : (offering.bumpPrice ?? regularPrice),
+    // Never more than its own price, which a sale may have taken lower.
+    price: line
+      ? line.priced.price
+      : Math.min(offering.bumpPrice ?? regularPrice, regularPrice),
     regularPrice,
     text: offering.bumpText || bumpDefaultText(product.title),
     added: !!line,

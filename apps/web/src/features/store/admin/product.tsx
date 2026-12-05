@@ -12,6 +12,7 @@ import {
   activationIssues,
   activationMessage,
   adminProductSchema,
+  bumpPriceProblem,
   isAccountKind,
   normaliseVariants,
   type ProductInput,
@@ -425,6 +426,10 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
     bundleItems: bundle ? draft.bundleItems : undefined,
   });
   const blockedActive = draft.status === "active" && missing.length > 0;
+  // Ticking the bump never costs more than adding it on its own.
+  const bumpPrice = draft.bump
+    ? bumpPriceProblem(draft.bump.price, draft.bump.regularPrice)
+    : null;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -553,7 +558,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
   const submit = () => {
     if (readOnly || save.isPending) return;
     setAttempted(true);
-    if (!parsed.success || invalid.size || blockedActive) {
+    if (!parsed.success || invalid.size || blockedActive || bumpPrice) {
       toast.error(
         blockedActive
           ? activationMessage(missing)
@@ -929,7 +934,9 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   exclude={saved.id}
                   currency={currency}
                   disabled={readOnly}
-                  priceError={moneyError("bump") ?? issue("bump", "price")}
+                  priceError={
+                    moneyError("bump") ?? bumpPrice ?? issue("bump", "price")
+                  }
                   textError={issue("bump", "text")}
                   onValidity={validity("bump")}
                 />

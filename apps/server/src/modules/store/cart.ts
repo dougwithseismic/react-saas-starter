@@ -46,13 +46,14 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { BillingTransaction } from "../billing/hooks.js";
-import { bumpOffer, bumpPriceIn } from "./bumps.js";
+import { bumpLineIn, bumpOffer } from "./bumps.js";
 import {
   bundleUnits,
   type Component,
@@ -384,6 +385,7 @@ export async function priceRows(
   // An owned item takes its price off once per cart: the first bundle in
   // the cart that holds it gets the credit, not every one.
   const credited = new Set<string>();
+  const bumpLine = await bumpLineIn(executor, rows);
   const lines = rows.map((row): PricedRow => {
     const { item, variant, product } = row;
     if (product?.kind !== "bundle") {
@@ -394,12 +396,16 @@ export async function priceRows(
         taken(item.variantId),
         item.seenPrice,
       );
-      // An order bump (PRD 126, part A1), while what offers it is here.
-      const bump = item.bump ? bumpPriceIn(rows, product) : undefined;
+      // An order bump (PRD 126, part A1), while what offers it is here,
+      // and never above its own price, which a sale may have taken lower.
+      const bump =
+        bumpLine?.variantId === item.variantId
+          ? Math.min(bumpLine.price ?? own.price, own.price)
+          : undefined;
       const line =
         bump === undefined
           ? own
-          : priceBump(own, bump ?? own.price, item.quantity, item.seenPrice);
+          : priceBump(own, bump, item.quantity, item.seenPrice);
       const live = liveOf(product);
       const priced =
         live === null ? line : priceOnce(line, item.quantity, live);
@@ -613,8 +619,11 @@ export function createCart(db: Database, deps: CartDeps) {
             target: [items.cartId, items.variantId],
             set: {
               quantity: sql`greatest(${items.quantity}, excluded.quantity)`,
+              // Ticked in on one side and added on the other: added.
+              bump: sql`${items.bump} and excluded.bump`,
             },
           });
+      await settleBumps(tx, own.id);
       const [kept] = await tx
         .update(carts)
         .set({
@@ -682,10 +691,32 @@ export function createCart(db: Database, deps: CartDeps) {
   }
 
   async function touch(cartId: string) {
+    await settleBumps(db, cartId);
     await db
       .update(carts)
       .set({ updatedAt: new Date(), expiresAt: expiry() })
       .where(eq(carts.id, cartId));
+  }
+
+  /**
+   * A line ticked in that isn't the cart's order bump any more (what
+   * offered it went, or it can't be a bump now) becomes a line like any
+   * other, so a cart has one bump line at most (PRD 126, part A1).
+   */
+  async function settleBumps(executor: Executor, cartId: string) {
+    const rows = await rowsOf(executor, cartId);
+    if (!rows.some((row) => row.item.bump)) return;
+    const line = await bumpLineIn(executor, rows);
+    await executor
+      .update(items)
+      .set({ bump: false })
+      .where(
+        and(
+          eq(items.cartId, cartId),
+          eq(items.bump, true),
+          line ? ne(items.variantId, line.variantId) : undefined,
+        ),
+      );
   }
 
   /** The lines with their products, in the order they were added. */
@@ -1144,10 +1175,21 @@ export function createCart(db: Database, deps: CartDeps) {
             })
             .onConflictDoNothing();
         }
-      } else
-        await db
-          .delete(items)
-          .where(and(eq(items.cartId, cartId), eq(items.bump, true)));
+      } else {
+        // The cart's bump line only, sold out or not: a line ticked in that
+        // isn't one any more is a line like any other.
+        const line = await bumpLineIn(db, await rowsOf(db, cartId));
+        if (line)
+          await db
+            .delete(items)
+            .where(
+              and(
+                eq(items.cartId, cartId),
+                eq(items.variantId, line.variantId),
+                eq(items.bump, true),
+              ),
+            );
+      }
       await touch(cartId);
       return { ...found, value: await read(await byId(cartId)) };
     },

@@ -11,7 +11,7 @@ import type {
   CheckoutSession,
   PublicOrder,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -285,6 +285,8 @@ test("order bumps: the setting, the tick box, checkout and the order", {
       [{ productId: sizes }, "one variant"],
       [{ productId: `nope-${suffix}` }, "isn't in the store"],
       [{ productId: workbook, price: 0 }, "can't be free"],
+      [{ productId: workbook, price: 1900 }, "lower than its own price"],
+      [{ productId: workbook, price: 2500 }, "lower than its own price"],
     ] as const) {
       const message = await refused(
         await call("PUT", guidePath, admin.cookie, guideInput(bump)),
@@ -359,6 +361,16 @@ test("order bumps: the setting, the tick box, checkout and the order", {
     assert.equal(
       (await call("GET", `/api/admin/store/bump-items?q=${suffix}`)).status,
       401,
+    );
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `/api/admin/store/bump-items?q=${suffix}`,
+          buyer.cookie,
+        )
+      ).status,
+      403,
     );
     const found = await ok<BumpCandidates>(
       await call(
@@ -477,6 +489,161 @@ test("order bumps: the setting, the tick box, checkout and the order", {
     assert.equal(aloneItem?.bump, false);
     const seen = await ok<Cart>(await call("GET", "/api/store/cart", visitor));
     assert.equal(lineOf(seen, workbook)?.wasPrice, null);
+
+    // A visitor's fresh cart, for what follows.
+    const fresh = async (variantId: string, quantity = 1) => {
+      const response = await call("POST", "/api/store/cart/items", undefined, {
+        variantId,
+        quantity,
+      });
+      const cookie = cartCookieOf(response);
+      assert.ok(cookie);
+      await ok<CartChange>(response);
+      return cookie;
+    };
+    // The lines stored as ticked in: a visitor's cart by its cookie, an
+    // account's by its user id.
+    const flagsOf = async (owner: string) => {
+      const signed = owner.match(/^store_cart=(.+)$/)?.[1];
+      const value = signed ? decodeURIComponent(signed) : null;
+      const rows = await db
+        .select({ variantId: schema.storeCartItems.variantId })
+        .from(schema.storeCartItems)
+        .innerJoin(
+          schema.storeCarts,
+          eq(schema.storeCarts.id, schema.storeCartItems.cartId),
+        )
+        .where(
+          and(
+            eq(schema.storeCartItems.bump, true),
+            value
+              ? eq(schema.storeCarts.id, value.slice(0, value.lastIndexOf(".")))
+              : eq(schema.storeCarts.userId, owner),
+          ),
+        );
+      return rows.map((row) => row.variantId);
+    };
+
+    // A bump that can't be one any more after it was ticked (made
+    // physical, or given options) sells at its own price, ships, and isn't
+    // offered; the next change to the cart makes it a line like any other.
+    const changing = await fresh(variantOf(guide));
+    await ok<Cart>(await tick(changing, true));
+    await db
+      .update(schema.storeProducts)
+      .set({ kind: "physical" })
+      .where(eq(schema.storeProducts.id, workbook));
+    const shipped = await ok<Cart>(
+      await call("GET", "/api/store/cart", changing),
+    );
+    assert.equal(lineOf(shipped, workbook)?.unitPrice, 1900);
+    assert.equal(lineOf(shipped, workbook)?.bump, undefined);
+    assert.equal(shipped.subtotal, 2900 + 1900);
+    assert.equal(shipped.shipping, true);
+    assert.equal(shipped.bump, null);
+    await db
+      .update(schema.storeProducts)
+      .set({ kind: "digital" })
+      .where(eq(schema.storeProducts.id, workbook));
+    await db.insert(schema.storeVariants).values({
+      id: `${workbook}-v1`,
+      productId: workbook,
+      position: 1,
+    });
+    const optioned = await ok<Cart>(
+      await call("GET", "/api/store/cart", changing),
+    );
+    assert.equal(lineOf(optioned, workbook)?.unitPrice, 1900);
+    assert.equal(lineOf(optioned, workbook)?.bump, undefined);
+    assert.equal(optioned.bump, null);
+    await ok<CartChange>(
+      await call(
+        "PATCH",
+        `/api/store/cart/items/${variantOf(guide)}`,
+        changing,
+        { quantity: 2 },
+      ),
+    );
+    assert.deepEqual(await flagsOf(changing), [], "no longer ticked in");
+    await db
+      .delete(schema.storeVariants)
+      .where(eq(schema.storeVariants.id, `${workbook}-v1`));
+    const ordinary = await ok<Cart>(
+      await call("GET", "/api/store/cart", changing),
+    );
+    assert.equal(lineOf(ordinary, workbook)?.unitPrice, 1900);
+    assert.equal(lineOf(ordinary, workbook)?.bump, undefined);
+    assert.equal(ordinary.bump, null, "in the cart on its own now");
+
+    // A bump price above the product's price after a sale took it lower
+    // sells at the product's price.
+    await db
+      .update(schema.storeProducts)
+      .set({ price: 700 })
+      .where(eq(schema.storeProducts.id, workbook));
+    const onSale = await fresh(variantOf(guide));
+    assert.equal(
+      (await ok<Cart>(await call("GET", "/api/store/cart", onSale))).bump
+        ?.price,
+      700,
+    );
+    const saleTicked = await ok<Cart>(await tick(onSale, true));
+    assert.equal(lineOf(saleTicked, workbook)?.unitPrice, 700);
+    assert.equal(saleTicked.subtotal, 2900 + 700);
+    await db
+      .update(schema.storeProducts)
+      .set({ price: 1900 })
+      .where(eq(schema.storeProducts.id, workbook));
+
+    // A bundle holding the bump: nothing to offer, so it's never paid for
+    // twice.
+    const pack = await product("pack", { kind: "bundle", price: 3900 });
+    await db.insert(schema.storeBundleItems).values({
+      id: `pack-item-${suffix}`,
+      bundleId: pack,
+      productId: workbook,
+      variantId: variantOf(workbook),
+    });
+    const bundled = await fresh(variantOf(guide));
+    const withPack = (
+      await ok<CartChange>(
+        await call("POST", "/api/store/cart/items", bundled, {
+          variantId: variantOf(pack),
+          quantity: 1,
+        }),
+      )
+    ).cart;
+    assert.equal(withPack.lines.length, 2);
+    assert.equal(withPack.bump, null);
+
+    // The product offering it offers another since it was ticked: the
+    // first is a line like any other once the new one's ticked, and
+    // unticking takes out the new one's line only.
+    const switched = await fresh(variantOf(guide));
+    await ok<Cart>(await tick(switched, true));
+    await db
+      .update(schema.storeProducts)
+      .set({ bumpProductId: offersCourse })
+      .where(eq(schema.storeProducts.id, guide));
+    const offeredAnother = await ok<Cart>(
+      await call("GET", "/api/store/cart", switched),
+    );
+    assert.equal(lineOf(offeredAnother, workbook)?.unitPrice, 1900);
+    assert.equal(lineOf(offeredAnother, workbook)?.bump, undefined);
+    assert.equal(offeredAnother.bump?.productId, offersCourse);
+    assert.equal(offeredAnother.bump?.added, false);
+    const tickedAnother = await ok<Cart>(await tick(switched, true));
+    assert.equal(lineOf(tickedAnother, offersCourse)?.unitPrice, 900);
+    assert.deepEqual(await flagsOf(switched), [variantOf(offersCourse)]);
+    const untickedAnother = await ok<Cart>(await tick(switched, false));
+    assert.deepEqual(
+      untickedAnother.lines.map((line) => line.productId),
+      [guide, workbook],
+    );
+    await db
+      .update(schema.storeProducts)
+      .set({ bumpProductId: workbook })
+      .where(eq(schema.storeProducts.id, guide));
 
     // A course is offered to a signed-in buyer who hasn't got it, only.
     await db
@@ -598,6 +765,56 @@ test("order bumps: the setting, the tick box, checkout and the order", {
       [false, true],
     );
 
+    // --- Merging at sign-in -------------------------------------------------
+    // Ticked in on one side and added on the other: added, a line like any
+    // other at its own price.
+    const merger = await signup("bumps-merger");
+    await ok<CartChange>(
+      await call("POST", "/api/store/cart/items", merger.cookie, {
+        variantId: variantOf(guide),
+        quantity: 1,
+      }),
+    );
+    await ok<Cart>(await tick(merger.cookie, true));
+    const twoOf = await fresh(variantOf(workbook), 2);
+    const joined = await ok<Cart>(
+      await call("GET", "/api/store/cart", `${merger.cookie}; ${twoOf}`),
+    );
+    assert.equal(lineOf(joined, workbook)?.bump, undefined);
+    assert.equal(lineOf(joined, workbook)?.quantity, 2);
+    assert.equal(lineOf(joined, workbook)?.unitPrice, 1900);
+    assert.equal(joined.bump, null);
+    assert.deepEqual(await flagsOf(merger.id), []);
+    // Two carts with a bump each: the one the cart offers now stays, the
+    // other is a line like any other, so there's one bump line at most.
+    const kit = await product("kit", { price: 3500 });
+    const sheet = await product("sheet", { price: 1200 });
+    await db
+      .update(schema.storeProducts)
+      .set({ bumpProductId: sheet, bumpPrice: 500 })
+      .where(eq(schema.storeProducts.id, kit));
+    const merger2 = await signup("bumps-merger-two");
+    await ok<CartChange>(
+      await call("POST", "/api/store/cart/items", merger2.cookie, {
+        variantId: variantOf(kit),
+        quantity: 1,
+      }),
+    );
+    await ok<Cart>(await tick(merger2.cookie, true));
+    const otherDevice = await fresh(variantOf(guide));
+    await ok<Cart>(await tick(otherDevice, true));
+    const both = await ok<Cart>(
+      await call("GET", "/api/store/cart", `${merger2.cookie}; ${otherDevice}`),
+    );
+    assert.deepEqual(
+      both.lines.filter((line) => line.bump).map((line) => line.productId),
+      [sheet],
+    );
+    assert.equal(lineOf(both, sheet)?.unitPrice, 500);
+    assert.equal(lineOf(both, workbook)?.unitPrice, 1900);
+    assert.equal(lineOf(both, workbook)?.wasPrice, 900);
+    assert.deepEqual(await flagsOf(merger2.id), [variantOf(sheet)]);
+
     // A course bump: offered to the signed-in buyer, granted when paid,
     // and not offered once they have it.
     await db
@@ -681,6 +898,9 @@ test("order bumps: the setting, the tick box, checkout and the order", {
             .where(inArray(schema.storeVariants.productId, productIds)),
         ),
       );
+    await db
+      .delete(schema.storeBundleItems)
+      .where(inArray(schema.storeBundleItems.bundleId, productIds));
     await db
       .delete(schema.storeProducts)
       .where(inArray(schema.storeProducts.id, productIds));

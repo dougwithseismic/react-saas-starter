@@ -557,6 +557,21 @@ export const isBumpKind = (kind: string) =>
   (bumpKinds as readonly string[]).includes(kind);
 /** The tick box's words when the owner wrote none. */
 export const bumpDefaultText = (title: string) => `Add ${title} to your order`;
+/**
+ * Why a bump price can't be saved, or null: ticking the box never costs
+ * more than adding the product on its own (`regularPrice`).
+ */
+export function bumpPriceProblem(
+  price: number | null,
+  regularPrice: number | null,
+) {
+  if (price === null) return null;
+  if (price <= 0)
+    return "A bump can't be free: give it a price, or leave it empty for its own";
+  if (regularPrice !== null && price >= regularPrice)
+    return "A bump price is lower than its own price: leave it empty to sell it at its own";
+  return null;
+}
 
 /**
  * An order bump (PRD 126, part A1): one more product, offered at checkout

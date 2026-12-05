@@ -939,6 +939,13 @@
       "when": 1796453725770,
       "tag": "0133_lesson_chapters",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796468720309,
+      "tag": "0134_order-bump",
+      "breakpoints": true
     }
   ]
 }
