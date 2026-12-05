@@ -58,6 +58,13 @@ projects, `desktop` (Desktop Chrome) and `mobile` (iPhone 13), against
 `http://127.0.0.1:${WEB_PORT || 4300}`. Its `webServer` runs `pnpm dev` in `apps/web` (Vite only,
 no API) and reuses a running server outside CI.
 
+The dev server draws every page in the browser, where production renders public pages on the
+server. So a site page's first load cross-fades in with the app's page transition, which a
+server-rendered page skips (`main.tsx`). While a transition plays, nothing on the page takes a
+press. Playwright's clicks wait for it on their own, but a test that hit-tests by hand
+(`elementFromPoint`) waits for the page's transitions to end first, as Feature spotting's cookie
+banner test does with `watchTransitions`.
+
 There is no API behind the e2e run. Each test stubs the calls the page makes with `page.route`,
 for example `**/api/auth/get-session*` for the session (with `role: "admin"` for admin screens)
 and `**/api/admin/overview` for the admin shell. Signed-in session stubs need `onboardedAt` set,
@@ -346,7 +353,11 @@ Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
 - Tests never call Stripe. Use the event fixtures and signed payloads.
 - Use `TEST_DATABASE_URL` for database tests, pointing at a disposable, migrated database. Never
   your development or production database.
-- Every admin page e2e test stubs `/api/admin/pages`, and every other `/api/...` route it calls.
+- Every admin page e2e test stubs `/api/admin/pages`, and every other `/api/...` route it calls,
+  including what a panel reads in passing (Admin → Experiments' Opportunities reads
+  `/api/admin/agent-tools`). An unstubbed call fails and is tried again a second later, and a
+  reload or `goto` that lands while it's out cancels it, which WebKit reports as a page error
+  ("… due to access control checks").
 - Authorization is proven in server integration tests. e2e tests only prove the screens.
 - Do not change `turbo.json` without reading the installed Turborepo docs first.
 - Never commit demo video files: `demos/out/` is git-ignored, and the clips live in the media

@@ -39,6 +39,16 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  // Opportunities also reads the agent tools, for the draft tool's mode.
+  // Unstubbed, that call fails and is tried again a second later; a reload
+  // that lands while it's out cancels it, which WebKit reports as a page
+  // error ("… due to access control checks"). Tests with a tool route
+  // their own list.
+  await page.route("**/api/admin/agent-tools", (route) =>
+    route.fulfill({
+      json: { tools: [], days: 30, mcpPath: "/api/mcp", mcpUrl: null },
+    }),
+  );
 });
 
 async function signedIn(page: BrowserPage, role: "admin" | null) {
