@@ -38,7 +38,7 @@ On **Access**, under **Who can take it**:
 - **Free when they join your email list**: they confirm their address (double opt-in), then the course opens;
 - **Included with these plans**: members on the plans you tick. Everyone else sees those plans, with a button to subscribe. You can also pick **any plan with this feature**.
 
-The tab says your choice back in a sentence, such as "Included with Pro." With nothing ticked, only people you enrol can take it. A course can also be sold on its own as a store product, at a price or in monthly payments ([Payment plans](/docs/the-store#payment-plans)); if a payment is due and Stripe couldn't take it, its lessons lock until it's paid.
+The tab says your choice back in a sentence, such as "Included with Pro." With nothing ticked, only people you enrol can take it. A course can also be sold on its own as a store product, at a price or in monthly payments ([Payment plans](/docs/the-store#payment-plans)); if a payment is due and Stripe couldn't take it, its lessons lock until it's paid, and for good if Stripe stops the plan.
 
 A draft course's lessons open only to your team. When a member's plan ends, its lessons lock again and their progress is kept, so they pick up where they were if they come back.
 

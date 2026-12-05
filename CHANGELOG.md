@@ -7,8 +7,8 @@
   "or 3 monthly payments of £8.00" under the price.
 - Buyers choose **Pay in full** or the monthly payments in the cart. What they bought opens
   with the first payment, and Stripe stops taking payments after the last.
-- If a payment fails for good, access pauses and the buyer is emailed a link to pay. Paying it
-  opens everything again. Account → Orders shows where each plan is.
+- If a payment fails, access pauses and the buyer is emailed a link to pay it, which opens
+  everything again. A plan Stripe stops early stays closed. Account → Orders shows each plan.
 - Store → Orders shows each payment. Refunding everything paid cancels the rest; a partial
   refund keeps the plan running. Affiliates earn on each payment inside their window.
 - Try it: Admin → Store → a download or course → Payment plan.

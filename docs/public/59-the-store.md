@@ -95,9 +95,9 @@ A digital product or a course can be paid for in monthly payments, like a £24 c
 - The product's page, and a course's offer, say "or 3 monthly payments of £8.00 (£24.00 in all)" under the price. If the price rises past what the payments add up to, the plan comes off sale until it fits again.
 - When the cart holds that product alone, it offers **How to pay**: Pay in full, or the monthly payments, with what's due today and what follows. Anything else in the cart, an order bump included, means it's paid in full. Discount codes don't apply to a plan.
 - A plan goes on an account, so the buyer signs in before checkout. What they bought opens with the first payment, and Stripe takes the rest each month and stops after the last.
-- If a payment fails and Stripe's retries all fail too, what they bought is paused and the buyer is emailed a link to pay it. **Account → Orders** says a payment is due, with **Pay it now**. Paying it opens everything again.
-- In **Store → Orders**, a plan's order shows each payment, paid or failed, a **Paused** badge while one is due, and an alert if a payment was taken after the last, so you can refund it.
-- **Refund** spreads the amount over the payments, newest first. Refunding everything that's been paid cancels the payments still to come; a partial refund leaves the plan running. **Cancel** stops the plan too.
+- If a payment fails and Stripe's retries all fail too, what they bought is paused. While Stripe still holds the plan, the buyer is emailed a link to pay it, **Account → Orders** says a payment is due, with **Pay it now**, and paying it opens everything again. If Stripe stops the plan instead, what they bought stays closed for good, its unpaid payments are cancelled and no link is sent. Only a payment that completes the plan opens it again.
+- In **Store → Orders**, a plan's order shows each payment, paid or failed, a **Paused** badge while one is due, and an alert if a payment was taken after the last or after the plan stopped, so you can refund it.
+- **Refund** spreads the amount over the payments, newest first. Refunding everything that's been paid, or taking back what the order bought, cancels the payments still to come; any other partial refund leaves the plan running. If Stripe refunds part of the amount and then fails, the order says how much went back, and trying again asks only for the rest. **Cancel** stops the plan too.
 - An affiliate earns on every payment made inside the commission window, which starts with the first payment.
 
 ## Checkout
