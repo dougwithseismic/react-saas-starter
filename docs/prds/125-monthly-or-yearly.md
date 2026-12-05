@@ -78,3 +78,16 @@ Decisions:
   a 365-day gap keeps it to once a term. Offers aren't subscription state, so the app writes
   them.
 - Usage allowances stay monthly on a yearly price; gifts never divide a yearly price down.
+
+### Production (2026-12-05)
+
+- Merged as #250 (64319c03); server and web deployed. Production has 137 migrations, the
+  `billing_yearly_offers` table (0 rows) and the four price columns on `subscriptions`
+  (no subscriptions yet).
+- `GET /api/billing/plans` answers 200 with `{"yearly":[]}` and `Cache-Control: public,
+  max-age=300`: production has no Stripe keys, so Billing is off and `/pricing` shows the
+  monthly prices with no Yearly toggle, as the review's blocker fix intends.
+- `/docs/plans-and-billing` and `/changelog` show the change.
+- Open: the pricing card's button doesn't carry the Yearly choice into checkout (the buyer
+  picks Yearly again in Billing); yearly prices exist only once the Stripe keys and
+  `STRIPE_PRICE_PRO_YEARLY` / `STRIPE_PRICE_TEAM_YEARLY` are set.

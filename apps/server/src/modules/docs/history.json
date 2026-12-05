@@ -1,24 +1,24 @@
 {
   "version": 1,
   "base": {
-    "commit": "425eaed679",
-    "date": "2026-12-05T13:03:58.000Z"
+    "commit": "64319c035e",
+    "date": "2026-12-05T13:26:16.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "3815d0c756d2d7e8c01e5579bf339d4a20b409d0",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "f2426912f97371e97de352acea25fe05173d5250",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "68a50f8f10f1c538de86e9f5563a03aff0a2af2b",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -47,8 +47,8 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "d609619e69274832993d82c3fa75c49126e4e624",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
@@ -57,13 +57,13 @@
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/23-gift-memberships.md": {
       "hash": "19c5e19c9b4401666ba40ef864eada8c4539835e",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
       "hash": "98db6d0ca1b8e06337c9373e7bf68657a42b6dc3",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "6b855e162052ef0d0387d04607a489311e3c5951",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "2970da543e7bffd93dcbfce0a54cd1a6681ba5fa",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/52-automations.md": {
       "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "7fdd849de5db3cc31d02b19c583aebd4a5b7b595",
-      "date": "2026-12-05T12:49:20.000Z",
-      "commit": "fb11ae2962"
+      "hash": "fa8d7e7598662a8717b7cd61144fdfad0bdc2bf7",
+      "date": "2026-12-05T13:29:12.901Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -268,59 +268,66 @@
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-05T13:25:33.000Z",
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T13:29:12.901Z",
       "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/02-run-it-locally.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
-      "line": "Invoice seats added to a yearly price at once",
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
+      "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/22-members-only-content.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/23-gift-memberships.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
       "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-05T13:25:33.000Z",
-      "commit": null,
-      "line": "Say get_pricing lists the plans checkout sells yearly",
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e",
+      "line": "Pay monthly or yearly on every paid plan",
       "added": false
     },
     {
@@ -2200,15 +2207,5 @@
       "added": true
     }
   ],
-  "stale": {
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "84e77e20ba",
-        "date": "2026-12-05T12:50:58.000Z",
-        "line": "Stamp a fulfil's timeline event with the database clock",
-        "files": ["apps/server/src/modules/store/order-admin.ts"],
-        "more": 0
-      }
-    ]
-  }
+  "stale": {}
 }
