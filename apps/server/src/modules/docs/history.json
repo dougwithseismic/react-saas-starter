@@ -1,13 +1,8 @@
 {
   "version": 1,
   "base": {
-<<<<<<< HEAD
-    "commit": "bd6aa34eb0",
-    "date": "2026-12-05T07:30:37.000Z"
-=======
-    "commit": "c6f4329c94",
-    "date": "2026-12-05T06:37:10.000Z"
->>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
+    "commit": "9d7ef90cc4",
+    "date": "2026-12-05T08:24:03.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -31,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "99a5ec7200434c611354ba01ac30cefcff985f8e",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "4c6caa2fb3e477fa3d68bdc8a9a519d6c24eb415",
+      "date": "2026-12-05T08:24:03.000Z",
+      "commit": "9d7ef90cc4"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -76,15 +71,9 @@
       "commit": "46eacc935f"
     },
     "docs/public/25-the-community.md": {
-<<<<<<< HEAD
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
-      "date": "2026-12-05T07:56:40.000Z",
-      "commit": null
-=======
-      "hash": "1984b093966a91bc49cf8a57103be8050b548b18",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
->>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
+      "date": "2026-12-05T07:57:51.000Z",
+      "commit": "f2c32f67bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
@@ -247,14 +236,14 @@
       "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
-      "hash": "550b79ff75e4db3bda89adeb1cd333daee3f7434",
-      "date": "2026-12-04T23:17:57.000Z",
-      "commit": "28a9fd57a1"
+      "hash": "7651b94b5d918a3d843986d2094685c03d58703a",
+      "date": "2026-12-05T08:24:03.000Z",
+      "commit": "9d7ef90cc4"
     },
     "docs/public/63-events.md": {
       "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
-      "date": "2026-12-05T07:56:40.000Z",
-      "commit": null
+      "date": "2026-12-05T07:57:51.000Z",
+      "commit": "f2c32f67bb"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -279,23 +268,34 @@
   },
   "changes": [
     {
-<<<<<<< HEAD
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-05T08:24:03.000Z",
+      "commit": "9d7ef90cc4",
+      "line": "Signing up to join the community goes straight in",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-05T08:24:03.000Z",
+      "commit": "9d7ef90cc4",
+      "line": "Signing up to join the community goes straight in",
+      "added": false
+    },
+    {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-05T07:56:40.000Z",
-      "commit": null,
+      "date": "2026-12-05T07:57:51.000Z",
+      "commit": "f2c32f67bb",
       "line": "Fix newsletter polls, the episode player and message boxes",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-05T07:56:40.000Z",
-      "commit": null,
+      "date": "2026-12-05T07:57:51.000Z",
+      "commit": "f2c32f67bb",
       "line": "Fix newsletter polls, the episode player and message boxes",
       "added": false
     },
     {
-=======
->>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
       "file": "docs/public/01-whats-in-the-starter.md",
       "date": "2026-12-05T06:18:46.000Z",
       "commit": "46eacc935f",
