@@ -2,7 +2,8 @@
  * The real-time channel (PRD 118, part A): one Server-Sent Events stream
  * per browser tab at `realtimePath`, from the site's own server. Messages
  * use it first; chat spaces (part B, `space:<id>` and `chat.changed`) and
- * an event's live room (part C) add their topics and events here.
+ * an event's live room (part C, `event:<id>` and `room.changed`) add their
+ * topics and events here.
  *
  * - Topics. A stream always hears its person's own topic, `user:<id>`.
  *   `?topics=` asks for more, comma separated (`space:<id>`, `event:<id>`);
@@ -82,6 +83,12 @@ export const realtimeEventData = {
     /** The message whose thread changed (the message itself, or a reply in it). */
     threadId: z.string(),
   }),
+  /**
+   * PRD 118, part C: something changed in an event's live room (a message,
+   * a question, a vote, a moderator's action or someone coming in), on its
+   * `event:` topic. Only the id: each listener reads the room again.
+   */
+  "room.changed": z.object({ eventId: z.string() }),
 } as const;
 export type RealtimeEventType = keyof typeof realtimeEventData;
 export const realtimeEventTypes = Object.keys(

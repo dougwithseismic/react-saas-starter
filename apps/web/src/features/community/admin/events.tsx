@@ -793,11 +793,12 @@ function AttendeesDialog({
   });
   const people = list.data?.attendees ?? [];
   const going = people.filter((person) => person.rsvp === "going");
+  const came = people.filter((person) => person.came).length;
   return (
     <Dialog open={!!event} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <div className="grid gap-1 pr-8">
-          <DialogTitle>Who answered</DialogTitle>
+          <DialogTitle>Who answered and came</DialogTitle>
           <DialogDescription>{event?.title}</DialogDescription>
         </div>
         {list.isError ? (
@@ -808,6 +809,13 @@ function AttendeesDialog({
           <p className="text-muted-foreground">No one has answered yet.</p>
         ) : (
           <>
+            {event?.place === "online" && (
+              <p className="text-muted-foreground">
+                {came === 1
+                  ? "1 member came to the live room."
+                  : `${came} members came to the live room.`}
+              </p>
+            )}
             <ul className="grid divide-y divide-(--fr-panel-divider)">
               {people.map((person) => (
                 <li
@@ -822,9 +830,18 @@ function AttendeesDialog({
                       {person.email}
                     </span>
                   </span>
-                  <Badge variant={person.rsvp === "going" ? "tint" : "neutral"}>
-                    {rsvpStateLabels[person.rsvp]}
-                  </Badge>
+                  <span className="flex flex-wrap gap-1.5">
+                    {person.came && <Badge variant="tint">Came</Badge>}
+                    {person.rsvp ? (
+                      <Badge
+                        variant={person.rsvp === "going" ? "tint" : "neutral"}
+                      >
+                        {rsvpStateLabels[person.rsvp]}
+                      </Badge>
+                    ) : (
+                      <Badge variant="neutral">No answer</Badge>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

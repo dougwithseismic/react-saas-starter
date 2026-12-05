@@ -1,9 +1,9 @@
 ---
 title: Events
-summary: Run calls, workshops and meetups for your members in your community, once or every week, every two weeks or every month, with Going, Maybe and Can't go, a waitlist, reminders in the bell and by email, calendar files and a feed, notes after it ends, and the recording made a course lesson.
+summary: Run calls, workshops and meetups for your members in your community, once or every week, every two weeks or every month, with Going, Maybe and Can't go, a waitlist, reminders in the bell and by email, calendar files and a feed, a live room with the stream, a chat and a Q&A, notes and the chat's summary after it ends, and the recording made a course lesson.
 section: Growth
 covers-features: events
-sources: apps/server/src/modules/community/event*.ts, packages/contracts/src/community-events.ts, apps/web/src/features/community/events.tsx, apps/web/src/features/community/admin/events.tsx
+sources: apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx, apps/web/src/features/community/admin/events.tsx
 ---
 
 Events are the calls, workshops and meetups you run for your members, inside your [community](/docs/the-community) on your own site. Each one sits in a space and opens to whoever reads that space, so the plans that decide who reads also decide who comes. Members answer, get reminded and put it in their calendar, and once it's over the recording can become a course lesson.
@@ -30,10 +30,24 @@ Give an event a limit on places and, once it's full, **Going** becomes **Join th
 ## Online or in person
 
 - **A meeting**: add your video call's link. **Join the meeting** shows on the event's page to the members going, the host and the space's moderators, from 15 minutes before the start until the end. Until then, the page says when it will appear.
-- **A stream**: **Watch the stream** shows to everyone who can see the event.
+- **A stream**: **Watch the stream** shows to everyone who can see the event, and while the event is on, the stream plays in its [live room](#the-live-room).
 - **In person**: an address.
 
 A meeting's or a stream's link is never in an email, a calendar file or a calendar feed, so it doesn't get passed around. An online event with neither yet says so on its page, so nobody waits for a link that isn't there.
+
+## The live room
+
+An online event's page becomes its live room from 15 minutes before the start until the end. We don't host the video: the room plays your stream and gives your members somewhere to talk beside it.
+
+- **The stream.** A YouTube or Vimeo link plays right on the page when a member presses **Play the stream**. Nothing loads from YouTube or Vimeo before that, not even YouTube's preview picture until the visitor accepts other sites' content. Any other link, such as a Zoom webinar's, opens in a new tab with **Open the stream**.
+- **Who's in the room.** Members' photos and how many are here now, from everyone with the page open.
+- **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send.
+- **Q&A.** Members ask questions and upvote the ones they want answered, so the most wanted rise to the top. They can't upvote their own.
+- **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own.
+
+The space's rules come with it: a muted or banned member can't write, and slow mode counts the room's messages too. With **Hold new members' first post** on, a new member joins the chat once one of their posts has been approved. When the event ends the room closes, and the pinned message, the top questions and the chat become its summary under **From the chat**, unless you wrote one yourself. Make the recording a lesson and the summary goes with it.
+
+The read-only demo account sees how busy the room is, never what anyone wrote.
 
 ## Series
 
@@ -68,7 +82,7 @@ Event emails go out through your newsletter's sending, like the rest of the comm
 The list in **Admin → Community → Events** shows each event's status, space, time and answers. For each one:
 
 - **Edit** changes it. Moving the start keeps its length, and everyone who answered hears about the new time.
-- **Who answered** lists who's going, then the waitlist, then who said maybe, with **Copy who's going**.
+- **Who answered** lists who's going, then the waitlist, then who said maybe, with **Copy who's going**. For an online event it also shows who came to the live room.
 - **Cancel event** keeps it on the calendar, marked cancelled, and tells everyone who answered.
 - **Delete** takes it away. An event still to come that people answered has to be cancelled first, so they're told.
 
@@ -80,7 +94,7 @@ A new site comes with two sample events, so its calendar isn't empty: **Office h
 
 ## Replays
 
-After an event ends, edit it to add the recording (a video from your [media library](/docs/the-media-library) or a link), notes and a summary of the chat. Then **Replay as a lesson** adds a published lesson at the end of the course module you choose, with the video, the notes and the chat's summary, and the event's page links to it with **Watch the replay**. See [Courses](/docs/courses).
+After an event ends, edit it to add the recording (a video from your [media library](/docs/the-media-library) or a link), notes and a summary of the chat. An online event's summary is already written from its live room, and you can change it. Then **Replay as a lesson** adds a published lesson at the end of the course module you choose, with the video, the notes and the chat's summary, and the event's page links to it with **Watch the replay**. See [Courses](/docs/courses).
 
 ## Agents
 

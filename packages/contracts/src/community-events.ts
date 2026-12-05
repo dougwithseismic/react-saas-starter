@@ -601,8 +601,14 @@ export const communityEventAttendeesSchema = z.object({
       userId: z.string(),
       name: z.string(),
       email: z.string(),
-      rsvp: z.enum(rsvpStates),
+      /** Their answer, or null for someone who came without one. */
+      rsvp: z.enum(rsvpStates).nullable(),
       at: z.string(),
+      /**
+       * PRD 118, part C: when they first had the live room open, if they
+       * did (an online event's attendance).
+       */
+      came: z.string().nullable(),
     }),
   ),
 });

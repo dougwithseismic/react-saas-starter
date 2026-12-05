@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators. PRD 118 part C - an online event's live room: its YouTube or Vimeo stream on the page, a live chat and a Q&A with upvotes and answered questions, the host's pinned message and who's in the room, then the pinned message, top questions and chat in the event's summary and replay.
 area: Product
 order: 45
 ---
@@ -13,7 +13,7 @@ emails, the digest, reports, muting, slow mode, holds and bans. Part B adds even
 events that repeat and sample events. Part C adds points, levels, the member directory and the
 leaderboard. Part D makes the site an app members put on their home screen. PRD 124 part A
 asks people questions before they join, and adds the owner's own profile fields. PRD 118 adds
-direct messages (part A) and chat spaces (part B).
+direct messages (part A), chat spaces (part B) and an online event's live room (part C).
 PRD 120 adds polls to posts.
 
 Members get, at `/community`:
@@ -100,11 +100,13 @@ locked space's events are never sent. Members get:
   or **Every date**. Every date answers each date still to come and each date added later, and
   shows what they answered for the series; when one date is full, Going joins that date's
   waitlist. A member can still change one date. Each date keeps its own answers, reminders,
-  calendar file and place in the feed.
+  calendar file and place in the feed;
+- **the live room** (PRD 118 part C): an online event's page, from 15 minutes before the start
+  until the end, holds its stream, a chat and a Q&A. See [The live room](#the-live-room).
 
 An online event with no meeting link or stream yet says so ("The host hasn't added the
 meeting's link yet"), rather than promising one. The join, stream and replay buttons sit in one
-place on the page (`EventStage`), where a live room would go.
+place on the page (`EventStage`), with the live room there while it's open.
 
 The read-only demo account sees real events with their title, description, place and host
 hidden, never a meeting's or stream's link, and can't answer or subscribe. Sample events show
@@ -114,7 +116,8 @@ the host stay hidden.
 **Admins**, in Admin → Community → **Events** (`#events`): New event (a title, a space, start
 and end in a time zone, which defaults to the site's, online with a meeting link or a stream, or
 in person with an address, a host, a limit on places, a description and a cover), Published or a
-draft, **Edit**, **Who answered** (going, then the waitlist, then maybe, with Copy who's going),
+draft, **Edit**, **Who answered** (going, then the waitlist, then maybe, with Copy who's going;
+an online event also lists who came to its live room, marked **Came**),
 **Cancel event** (it stays listed, and who answered is told), **Delete** (one still to come
 that people answered must be cancelled first, so they're told), and after it ends:
 the recording (a video from the media library or a link), notes and the chat's summary, then
@@ -461,6 +464,37 @@ PRD 120 puts a poll under a post (never a reply):
   Admin → Community's drafts show an agent's poll with its closing time; one past it can't be
   published, only discarded and asked for again;
 - **not in chat**: a chat message can't have a poll.
+
+### The live room
+
+PRD 118 part C puts a live room on an online event's page from 15 minutes before it starts
+until it ends. We host no video: the room plays the event's stream link and talks beside it.
+Who sees the event sees the room; members who can write in its space chat and ask in it:
+
+- **the stream**: a YouTube or Vimeo link plays in the page once a member presses **Play the
+  stream** (nothing loads from them before: YouTube's poster waits for a yes to other sites'
+  content, and until then the button says where it plays from); any other link, a Zoom
+  webinar's say, opens in a new tab with **Open the stream**, and the page's own Watch the
+  stream link steps aside;
+- **Live now** (or **Opening soon** in the 15 minutes before) and **who's in the room**: their
+  photos and "N here", from the page saying every 30 seconds that it's open;
+- **the host's pinned message**, one at a time, above the chat;
+- **Chat**: the latest 200 messages, oldest at the top, staying at the bottom as they arrive.
+  Messages are plain text up to 500 characters; Enter sends;
+- **Q&A**: questions up to 300 characters, most upvoted first. A member upvotes others'
+  questions (not their own), once each, and takes it back with a second press. The host marks
+  one **Answered**;
+- **the host and moderators** (the space's, and admins) **Pin**, **Unpin**, **Hide** and
+  **Restore** any message, **Mark answered**, and delete any; a member deletes their own;
+- **the space's rules**: a muted or banned member can't write or vote, and slow mode counts the
+  room's messages (moderators are never slowed). With **Hold new members' first post** on, a
+  member none of whose posts has gone live can't write in the room until one is approved; the
+  room says so. Reports aren't used in the room;
+- **afterwards** the room takes no more messages, and the pinned message, the top 10 questions
+  and the chat become the event's **From the chat** summary, once, unless an admin wrote one.
+  A replay made into a lesson carries it. **Who answered** marks who came;
+- **the demo account** sees the room's counts and shape without its words, and can't write,
+  vote or be counted. Nor is a member counted while an admin acts as them.
 
 ## How it works
 
@@ -958,6 +992,51 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   read once per 300 ms; `ready` and `reset` read everything on screen again. The demo account
   reads `chat` through `communityView(...).chat` (`privacy.ts`), which hides a message's text
   as it does a reply's.
+- **An event's live room** (PRD 118 part C, `room.ts` and `room-routes.ts`, migration
+  `0131_event_room`, numbered at merge). `community_event_messages` holds the room's messages
+  (`kind` `chat` or `question`, `body`, `pinned_at`, `answered_at`, `hidden_at`/`hidden_by`),
+  `community_event_votes` one row per question and voter, and `community_event_presence` one
+  row per event and member (`first_seen_at`, `last_seen_at`); `community_events` gains
+  `room_summarised_at` and `room_version`. A CHECK keeps `kind` to the two, and a partial
+  unique index to one pinned message per event. Every route reads the event through the events service's `readable`,
+  so the space's rule, publishing and bans apply, and an in-person event has no room (404). It's
+  open from `joinOpensAt` until `ends_at` unless cancelled; writing needs a person who isn't
+  read-only (403), muted in the space (403) or waiting on a held first post (403, the
+  community's `firstPostWaits`), while it's open (409). Bodies lose control characters and bidi
+  overrides. `GET
+  /api/community/events/{id}/room` reads the pinned message, the latest 200 chat messages,
+  questions by votes then age, who's present (seen in the last 75 seconds, the first 50) and how
+  many came; `POST …/room/messages` (`{ kind, body }`), `DELETE …/messages/{id}`, `POST
+  …/messages/{id}/moderate` (`pin`, `unpin`, `hide`, `restore`, `answer`, `unanswer`; the host,
+  the space's moderators and admins; pinning unpins the rest in one transaction, hiding unpins),
+  `PUT`/`DELETE …/messages/{id}/vote` and `POST …/room/presence` each answer with the room as
+  the writer reads it. Per member: 120 messages, 300 actions and 100 heartbeats in 10 minutes.
+  Every change runs in a transaction that first moves `room_version` on, which holds the
+  event's row, so a room's changes go one at a time: slow mode (the space's
+  `slow_mode_seconds` over the member's room messages) is checked inside it, and two pins at
+  once leave one. The read is split: what every member sees alike (messages, vote counts,
+  who's here and how many came, names with levels) is kept a second per room, apart for
+  moderators, keyed by `room_version` so no instance serves it after a change; each viewer adds
+  their own votes and what they can do. `GET` takes the viewer's scope from `hearingScope`
+  (kept two seconds); writes build it fresh; a read-only or signed-out viewer's read is never
+  kept. After the commit, a change publishes `room.changed` with the event's id on
+  `event:<id>`, at most once a second per event (the last of a burst goes at the end of its
+  second); `realtime.authorise("event", …)` gives that topic only to who can read the event
+  (online), checked again at each heartbeat (with `hearingScope`), and the browser reads the
+  room again after a spread 0.4 to 1.2 seconds. A heartbeat records presence only while the
+  room is open and publishes nothing (someone coming in reads it fresh, to see themselves).
+  While an admin impersonates, the heartbeat only reads the room, and its path is in the audit
+  log's `notChanges`. `summariseRooms()` in the mail tick takes online events ended in the last 30 days with no
+  `room_summarised_at`, locks each row, and writes `eventRoomSummary` (contracts) into
+  `chat_summary` unless an admin wrote one: who came and how many asked and said, the pinned
+  message, the top 10 questions and as much of the chat (oldest first) as fits under 19,000
+  characters, with "And N more messages." Members' words are escaped so they never format, and
+  addresses (`http://`, `https://`, `www.`) go in as code, so none becomes a link nobody chose.
+  The summary is taken once: a message hidden afterwards stays in it until an admin edits it.
+  The replay fills the summary first when the tick hasn't. `…/attendees` adds who came (`came`, the
+  first heartbeat), with `rsvp` null for someone who came without answering. The demo account
+  reads the room through `eventRoomView` (`privacy.ts`); the read-only middleware refuses its
+  writes.
 
 **Polls (PRD 120).** A post's poll is kept on its row (`community_posts.poll`, jsonb, and
 `community_drafts.poll` for agents' drafts) as `Poll`: its id, question, answers with ids, one
@@ -1092,6 +1171,13 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   `routes.ts`; in the web app `features/community/chat.tsx` (the chat, its composer and
   `useLiveChat`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room` styles in
   `community.css`.
+- An event's live room (PRD 118 part C): `packages/contracts/src/community-room.ts` (limits,
+  timings, the room's schemas and `eventRoomSummary`), `room.changed` in `realtime.ts`; the three
+  tables in `packages/db/src/schema/community.ts` and `packages/db/drizzle/0131_event_room.sql`;
+  `community/room.ts` (`createEventRoom`, `roomSummaryOf`), `room-routes.ts`, `summariseRooms`
+  and `attendees` in `events.ts`, `eventRoomView` in `privacy.ts`; in the web app
+  `features/community/room.tsx` (`LiveRoom`, `roomShows`), `roomOptions` and `room` in
+  `queries.ts`, `EventStage` in `events.tsx`, the `cm-live` styles in `community.css`.
 
 ## Change it
 
@@ -1306,6 +1392,17 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   directory leaving chat out, a thread reply notifying, a reaction, moving and drafts refused,
   the kind kept once there are posts, pinned and hidden, slow mode (not for moderators), a held
   first message approved, the demo's hidden text and refused read, and paging back.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-room.test.ts` (PRD 118 part C): who reads a room and when it's
+  open, the `event:` topic only for who can see the event and dropped after a ban, chat and
+  questions, lengths, votes (not your own, once), pinning one at a time, answering only
+  questions, hiding and restoring, deleting, a mute, a ban, slow mode (not for moderators), the
+  demo's masked room, presence and who came, and the summary once after it ends, kept from an
+  admin's own and carried by a replay. `tests/unit/community-room.test.ts`: the summary's
+  shape, escaping and cut.
+- `pnpm --filter @repo/web exec playwright test event-room`: a member plays the stream, is
+  counted in the room, chats, sees another's message arrive, upvotes and asks; the host pins,
+  hides and marks answered; no room until 15 minutes before.
 - `pnpm --filter @repo/web exec playwright test chat-spaces`: a member reads a chat, mentions
   someone, sees a reply arrive live, reacts, and replies in the thread where the next reply
   arrives live; a held first message, slow mode, and a moderator approving, pinning and hiding;
@@ -1323,4 +1420,6 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   keys (see the deployment page), add the site to a phone's home screen, turn notifications on
   and reply to that member from another account. For messages, open `/community/members` as
   two members in two browsers and message one from the other. For a chat space, make one in
-  Admin → Community (kind **Chat**) and open it as two members side by side.
+  Admin → Community (kind **Chat**) and open it as two members side by side. For the live
+  room, add an online event starting in the next few minutes with a YouTube stream link and
+  open its page as a member and as its host.

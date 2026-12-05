@@ -1067,13 +1067,13 @@ const featureCopy: Record<string, FeatureCopy> = {
   },
   events: {
     pitch:
-      "Calls, workshops and meetups for your members, once or as a series, with RSVPs, reminders and replays.",
+      "Calls, workshops and meetups for your members, once or as a series, with RSVPs, a live room and replays.",
     pages: [],
     points: [
       "One-off events or weekly, fortnightly and monthly series, each date with its own answers and reminders.",
       "Going, Maybe or Can't go, with a limit on places and a waitlist that gives the next in line a place that opens.",
       "Reminders a day and an hour before, calendar files, Google and Outlook links, and a calendar feed of their own.",
-      "Online or in person. A meeting's link shows only to those going, from 15 minutes before, and never in an email.",
+      "Online, the event's page becomes a live room: your YouTube or Vimeo stream, a live chat and a Q&A members upvote.",
     ],
     steps: [
       {

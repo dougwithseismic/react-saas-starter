@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "d03d4b94f9",
-    "date": "2026-12-05T02:44:55.000Z"
+    "commit": "90a14e021c",
+    "date": "2026-12-05T03:28:41.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "6dc5f1c470dbbd09cfe222dc5fcb81745165583a",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "fa0e4c388d90133605449da6f0200328b783ee95",
+      "date": "2026-12-05T04:00:19.000Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -241,9 +241,9 @@
       "commit": "28a9fd57a1"
     },
     "docs/public/63-events.md": {
-      "hash": "abbb1ffcceeef165e5a06e6beae7a387a2987ce6",
-      "date": "2026-12-04T17:12:49.000Z",
-      "commit": "87e90fcd0b"
+      "hash": "16c60ff5252afcb95f6f474179a78d0f7a74f433",
+      "date": "2026-12-05T04:00:19.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -267,6 +267,20 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T04:00:19.000Z",
+      "commit": null,
+      "line": "Live room on an online event's page: stream, chat, Q&A and attendance",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-05T04:00:19.000Z",
+      "commit": null,
+      "line": "Live room review fixes: read load, impersonation, consent, held first posts",
+      "added": false
+    },
     {
       "file": "docs/public/24-courses.md",
       "date": "2026-12-05T02:40:23.000Z",
@@ -1886,19 +1900,43 @@
     }
   ],
   "stale": {
-    "docs/public/01-whats-in-the-starter.md": [
+    "docs/public/22-members-only-content.md": [
       {
-        "commit": "02d78c6858",
-        "date": "2026-12-05T02:00:15.000Z",
-        "line": "Chat spaces: members talk live, with a thread on any message",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "commit": "0b06b88c75",
+        "date": "2026-12-05T03:24:57.000Z",
+        "line": "Paywall and store follow-ups from PRD 94 part C",
+        "files": [
+          "apps/server/src/modules/paywalls/attribution.ts",
+          "apps/server/src/modules/paywalls/product-locks.ts",
+          "apps/server/src/modules/paywalls/results.ts",
+          "apps/server/src/modules/paywalls/service.ts",
+          "apps/web/src/features/paywalls/access.tsx",
+          "apps/web/src/features/paywalls/lead-ins.tsx",
+          "apps/web/src/features/paywalls/overview.tsx",
+          "apps/web/src/features/paywalls/results.tsx",
+          "apps/web/src/features/site/paywall/actions.ts",
+          "apps/web/src/features/site/paywall/blocks.tsx",
+          "apps/web/src/features/site/paywall/offers.tsx",
+          "packages/contracts/src/paywalls.ts"
+        ],
         "more": 0
-      },
+      }
+    ],
+    "docs/public/24-courses.md": [
       {
-        "commit": "5992cc58b4",
-        "date": "2026-12-05T01:10:51.000Z",
-        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "commit": "0b06b88c75",
+        "date": "2026-12-05T03:24:57.000Z",
+        "line": "Paywall and store follow-ups from PRD 94 part C",
+        "files": ["apps/server/src/modules/courses/funnel.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/25-the-community.md": [
+      {
+        "commit": "0b06b88c75",
+        "date": "2026-12-05T03:24:57.000Z",
+        "line": "Paywall and store follow-ups from PRD 94 part C",
+        "files": ["apps/server/src/modules/community/service.ts"],
         "more": 0
       }
     ],
@@ -1913,10 +1951,34 @@
     ],
     "docs/public/43-overlays.md": [
       {
+        "commit": "0b06b88c75",
+        "date": "2026-12-05T03:24:57.000Z",
+        "line": "Paywall and store follow-ups from PRD 94 part C",
+        "files": ["apps/server/src/modules/overlays/results.ts"],
+        "more": 0
+      },
+      {
         "commit": "734851a5cb",
         "date": "2026-12-05T01:16:12.000Z",
         "line": "Hide the overlay gallery filter row's scrollbar on phones, and list the docs pages that sell no feature",
         "files": ["apps/web/src/features/admin/overlay-new.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "0b06b88c75",
+        "date": "2026-12-05T03:24:57.000Z",
+        "line": "Paywall and store follow-ups from PRD 94 part C",
+        "files": [
+          "apps/server/src/modules/store/checkout-routes.ts",
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "apps/server/src/modules/store/routes.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/web/src/features/store/cart/checkout-page.tsx",
+          "packages/contracts/src/store-checkout.ts"
+        ],
         "more": 0
       }
     ]

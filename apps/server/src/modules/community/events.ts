@@ -89,6 +89,7 @@ import { importedLessonContent } from "../courses/imports.js";
 import type { Courses } from "../courses/service.js";
 import type { Pages } from "../pages/service.js";
 import { communityEventsView } from "./privacy.js";
+import { roomSummaryOf } from "./room.js";
 import {
   type Community,
   type CommunityPerson,
@@ -103,6 +104,7 @@ const {
   communityEventSeries: seriesTable,
   communityEventSeriesRsvps: seriesRsvps,
   communityEventNotices: notices,
+  communityEventPresence: presence,
   communityMemberSettings,
   communityModerators,
   courses,
@@ -1089,6 +1091,9 @@ export function createCommunityEvents(
 
     event: eventFor,
 
+    /** The event's row, if this person can see it; else why not (part C's room). */
+    readable,
+
     /**
      * A member's answer, for this date or (`forSeries`) for every date of
      * its series still to come and the ones it makes later. Each date's
@@ -1259,6 +1264,33 @@ export function createCommunityEvents(
           on conflict do nothing`);
         made += result.rowCount ?? 0;
       }
+      return { made };
+    },
+
+    /**
+     * PRD 118, part C: each ended event's live room as its chat summary,
+     * once (the email tick). One an admin wrote stays as it is.
+     */
+    async summariseRooms() {
+      const at = now();
+      const ended = await db
+        .select({ id: events.id })
+        .from(events)
+        .where(
+          and(
+            isNull(events.roomSummarisedAt),
+            eq(events.place, "online"),
+            lte(events.endsAt, at),
+            gt(events.endsAt, new Date(at.getTime() - 30 * day)),
+          ),
+        )
+        .limit(20);
+      let made = 0;
+      for (const { id } of ended)
+        await db.transaction(async (tx) => {
+          const row = await heldRow(tx, id);
+          if (await summarised(tx, row, at)) made += 1;
+        });
       return { made };
     },
 
@@ -1635,32 +1667,64 @@ export function createCommunityEvents(
       });
     },
 
-    /** Who answered what, for the host: going first, then the waitlist. */
+    /**
+     * Who answered what, for the host: going first, then the waitlist,
+     * maybe and can't go, then who came to the live room without an
+     * answer (PRD 118, part C), each with when they first came.
+     */
     async attendees(id: string): Promise<CommunityEventAttendees> {
       await rowOf(id);
-      const rows = await db
-        .select({
-          userId: rsvps.userId,
-          name: users.name,
-          email: users.email,
-          status: rsvps.status,
-          at: rsvps.updatedAt,
-        })
-        .from(rsvps)
-        .innerJoin(users, eq(users.id, rsvps.userId))
-        .where(eq(rsvps.eventId, id))
-        .orderBy(
-          sql`array_position(array['going','waitlist','maybe','not'], ${rsvps.status})`,
-          asc(rsvps.updatedAt),
-        );
+      const [rows, came] = await Promise.all([
+        db
+          .select({
+            userId: rsvps.userId,
+            name: users.name,
+            email: users.email,
+            status: rsvps.status,
+            at: rsvps.updatedAt,
+          })
+          .from(rsvps)
+          .innerJoin(users, eq(users.id, rsvps.userId))
+          .where(eq(rsvps.eventId, id))
+          .orderBy(
+            sql`array_position(array['going','waitlist','maybe','not'], ${rsvps.status})`,
+            asc(rsvps.updatedAt),
+          ),
+        db
+          .select({
+            userId: presence.userId,
+            name: users.name,
+            email: users.email,
+            at: presence.firstSeenAt,
+          })
+          .from(presence)
+          .innerJoin(users, eq(users.id, presence.userId))
+          .where(eq(presence.eventId, id))
+          .orderBy(asc(presence.firstSeenAt)),
+      ]);
+      const cameAt = new Map(came.map((row) => [row.userId, row.at] as const));
+      const answered = new Set(rows.map((row) => row.userId));
       return {
-        attendees: rows.map((row) => ({
-          userId: row.userId,
-          name: row.name,
-          email: row.email,
-          rsvp: row.status as RsvpState,
-          at: row.at.toISOString(),
-        })),
+        attendees: [
+          ...rows.map((row) => ({
+            userId: row.userId,
+            name: row.name,
+            email: row.email,
+            rsvp: row.status as RsvpState,
+            at: row.at.toISOString(),
+            came: iso(cameAt.get(row.userId) ?? null),
+          })),
+          ...came
+            .filter((row) => !answered.has(row.userId))
+            .map((row) => ({
+              userId: row.userId,
+              name: row.name,
+              email: row.email,
+              rsvp: null,
+              at: row.at.toISOString(),
+              came: row.at.toISOString(),
+            })),
+        ],
       };
     },
 
@@ -1680,7 +1744,16 @@ export function createCommunityEvents(
       // The event's row is held until the lesson is made, so a second
       // click can't make a second lesson.
       await db.transaction(async (tx) => {
-        const row = await heldRow(tx, id);
+        const held = await heldRow(tx, id);
+        // Its room goes into the chat summary first, if the tick hasn't yet.
+        const row =
+          statusOf(held, now()) === "ended"
+            ? {
+                ...held,
+                chatSummary:
+                  (await summarised(tx, held, now())) ?? held.chatSummary,
+              }
+            : held;
         const replayLessonId = await replayOf(row, actorId, target);
         await tx
           .update(events)
@@ -1690,6 +1763,31 @@ export function createCommunityEvents(
       return adminOne(scope, id);
     },
   };
+
+  /**
+   * Puts the held, ended `row`'s live room into its chat summary unless
+   * that's done or an admin wrote one, marking it done either way.
+   * Answers with the summary it wrote, if it wrote one.
+   */
+  async function summarised(
+    tx: Pick<Database, "select" | "update">,
+    row: EventRow,
+    at: Date,
+  ) {
+    if (row.roomSummarisedAt) return null;
+    const summary =
+      row.chatSummary || row.place !== "online"
+        ? ""
+        : await roomSummaryOf(tx, row);
+    await tx
+      .update(events)
+      .set({
+        roomSummarisedAt: at,
+        ...(summary ? { chatSummary: summary, updatedAt: at } : {}),
+      })
+      .where(eq(events.id, row.id));
+    return summary || null;
+  }
 
   /** Makes `row`'s replay lesson, and answers with its id. */
   async function replayOf(

@@ -2062,6 +2062,27 @@ export function createCommunity(
   return {
     settings,
     scopeFor,
+    /**
+     * Someone's scope for a real-time check, built at most every two
+     * seconds per person (an event's live room, PRD 118 part C).
+     */
+    hearingScope,
+    /** People as authors in a space: badges, levels and profiles as shown. */
+    async authors(
+      scope: CommunityScope,
+      ids: readonly (string | null)[],
+      spaceId: string,
+    ) {
+      const people = await peopleById(ids, scope);
+      return (id: string | null) =>
+        authorOf(scope, id ? people.get(id) : undefined, spaceId);
+    },
+    /**
+     * Whether someone's next words in a space wait for a moderator: "Hold
+     * new members' first post" is on and none of theirs has gone live. An
+     * event's live room refuses them until one has.
+     */
+    firstPostWaits: holds,
 
     /**
      * Whether the site can send email, once the newsletter is made; the

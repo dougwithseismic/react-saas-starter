@@ -59,6 +59,7 @@ import {
   problemOf,
   rsvpEvent,
 } from "./queries";
+import { LiveRoom, roomShows, useNow } from "./room";
 
 /* Small parts --------------------------------------------------------------- */
 
@@ -614,8 +615,11 @@ function AddToCalendar({ event }: { event: CommunityEvent }) {
   );
 }
 
-/** Online: the meeting's link once it opens, the stream, or when it opens. */
-function Online({ event }: { event: CommunityEvent }) {
+/**
+ * Online: the meeting's link once it opens, the stream (unless the live
+ * room plays it), or when it opens.
+ */
+function Online({ event, inRoom }: { event: CommunityEvent; inRoom: boolean }) {
   const online = event.online;
   if (!online || event.status === "cancelled" || event.status === "ended")
     return null;
@@ -644,7 +648,7 @@ function Online({ event }: { event: CommunityEvent }) {
           shows here 15 minutes before it starts, once they have.
         </p>
       ) : null}
-      {online.stream && (
+      {online.stream && !inRoom && (
         <a
           href={online.stream}
           className="site-btn"
@@ -660,13 +664,16 @@ function Online({ event }: { event: CommunityEvent }) {
 }
 
 /**
- * The event's stage: how to take part (the meeting, the stream) and, after
- * it, the replay. One place on the page, so a live room can take it over.
+ * The event's stage: how to take part (the meeting, and from 15 minutes
+ * before until the end, the live room with its stream, PRD 118 part C)
+ * and, after it, the replay.
  */
 function EventStage({ event }: { event: CommunityEvent }) {
+  const live = roomShows(event, useNow());
   return (
     <div className="cm-event-stage">
-      <Online event={event} />
+      <Online event={event} inRoom={live} />
+      {live && <LiveRoom event={event} />}
       {event.replay && (
         <SiteLink href={event.replay.href} className="cm-link-card">
           <span className="cm-strong">

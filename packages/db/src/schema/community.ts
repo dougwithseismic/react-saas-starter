@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -645,6 +646,12 @@ export const communityEvents = pgTable(
       () => courseLessons.id,
       { onDelete: "set null" },
     ),
+    // PRD 118, part C: when its live room went into `chat_summary`, once,
+    // after it ended (whether or not there was anything to put there).
+    roomSummarisedAt: at("room_summarised_at"),
+    // Moves on with every change to its live room, in the change's own
+    // transaction: a read kept from before it is never served after it.
+    roomVersion: integer("room_version").notNull().default(0),
     // Part E: the series it's a date of, and which date (0 is the first).
     // Deleting the series leaves its dates as single events.
     seriesId: text("series_id").references(() => communityEventSeries.id, {
@@ -718,6 +725,87 @@ export const communityEventNotices = pgTable(
     index("community_event_notices_unmailed_idx")
       .on(t.createdAt)
       .where(sql`${t.emailedAt} is null`),
+  ],
+);
+
+// PRD 118, part C: a chat message or a question in an event's live room.
+// Plain text. A moderator hides one (`hidden_at`); its author or a
+// moderator deletes one outright. `pinned_at` is on one message at most;
+// `answered_at` marks a question the host answered.
+export const communityEventMessages = pgTable(
+  "community_event_messages",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull(),
+    body: text("body").notNull(),
+    pinnedAt: at("pinned_at"),
+    answeredAt: at("answered_at"),
+    hiddenAt: at("hidden_at"),
+    hiddenBy: text("hidden_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("community_event_messages_event_idx").on(
+      t.eventId,
+      t.kind,
+      t.createdAt,
+    ),
+    index("community_event_messages_author_idx").on(
+      t.authorId,
+      t.eventId,
+      t.createdAt,
+    ),
+    // One pinned message per room.
+    uniqueIndex("community_event_messages_pinned_idx")
+      .on(t.eventId)
+      .where(sql`${t.pinnedAt} is not null`),
+    check(
+      "community_event_messages_kind",
+      sql`${t.kind} in ('chat', 'question')`,
+    ),
+  ],
+);
+
+// Part C: a member's upvote on a question, one each.
+export const communityEventVotes = pgTable(
+  "community_event_votes",
+  {
+    messageId: text("message_id")
+      .notNull()
+      .references(() => communityEventMessages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+);
+
+// Part C: who had an event's room open, first and last seen. Someone seen
+// in the last 75 seconds is in the room now; a row at all means they came.
+export const communityEventPresence = pgTable(
+  "community_event_presence",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    firstSeenAt: at("first_seen_at").defaultNow().notNull(),
+    lastSeenAt: at("last_seen_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index("community_event_presence_seen_idx").on(t.eventId, t.lastSeenAt),
   ],
 );
 

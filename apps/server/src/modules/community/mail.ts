@@ -225,8 +225,14 @@ export function createCommunityMail(
      * member's comment, and comments on what someone teaches or wrote.
      */
     comments?: Pick<CommentsService, "unmailed" | "unmark" | "reads">;
-    /** Events (part B): makes their reminders each tick. */
-    events?: Pick<CommunityEventsService, "remind" | "extendSeries">;
+    /**
+     * Events (part B): makes their reminders each tick, and (PRD 118 C)
+     * puts ended events' live rooms into their chat summaries.
+     */
+    events?: Pick<
+      CommunityEventsService,
+      "remind" | "extendSeries" | "summariseRooms"
+    >;
     /** PRD 100's provider adapter; null when the site has none. */
     transport: () => Transport | null;
     /** PRD 100's block: a reason sending can't go now, or null. */
@@ -1262,6 +1268,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       await escalate();
       await events?.extendSeries();
       await events?.remind();
+      await events?.summariseRooms();
       const sender = transport();
       if (!sender || (await block())) return run;
       const from = fromAddress((await readSettings(db)).settings, siteName);

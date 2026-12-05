@@ -66,10 +66,13 @@ import {
 /** Messages from one person this close together share one heading. */
 const groupGapMs = 5 * 60_000;
 /** Up to how long a tab waits to refetch after `reset`. */
-const resetSpreadMs = 5_000;
+export const resetSpreadMs = 5_000;
 
-/** Runs `run` once, shortly after the last of a burst of calls. */
-function useSoon(run: () => void, ms = 300) {
+/**
+ * Runs `run` once, shortly after the first of a burst of calls: `ms` later,
+ * or as long as `ms()` says each time (a spread delay).
+ */
+export function useSoon(run: () => void, ms: number | (() => number) = 300) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(run);
   useLayoutEffect(() => {
@@ -83,10 +86,13 @@ function useSoon(run: () => void, ms = 300) {
   );
   return useCallback(() => {
     if (timer.current) return;
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      latest.current();
-    }, ms);
+    timer.current = setTimeout(
+      () => {
+        timer.current = null;
+        latest.current();
+      },
+      typeof ms === "function" ? ms() : ms,
+    );
   }, [ms]);
 }
 
@@ -147,7 +153,7 @@ function dayLabel(iso: string) {
   });
 }
 
-function Clock({ at }: { at: string }) {
+export function Clock({ at }: { at: string }) {
   return (
     <time
       dateTime={at}
