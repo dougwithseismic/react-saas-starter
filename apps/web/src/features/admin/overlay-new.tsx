@@ -274,7 +274,9 @@ function Filters<Value extends string>({
       <span className="w-20 shrink-0 text-(--fr-text-muted) max-sm:w-14 max-sm:text-[12px]">
         {label}
       </span>
-      <ul className="-mr-5 sm:mr-0 flex min-w-0 flex-1 gap-1.5 overflow-x-auto pr-5 sm:flex-wrap sm:overflow-visible sm:pr-0">
+      {/* No scrollbar on the swipeable row: a scrollbar shown after it
+          scrolls covers the chips' lower half and takes the press. */}
+      <ul className="-mr-5 sm:mr-0 flex min-w-0 flex-1 gap-1.5 overflow-x-auto pr-5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pr-0 [&::-webkit-scrollbar]:hidden">
         {options.map((value) => (
           <li key={value ?? "all"}>
             <Link
