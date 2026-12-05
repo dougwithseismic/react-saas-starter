@@ -74,6 +74,13 @@ const docsSellingNone: Record<string, string> = {
   "connect-forms": "the forms feature's second page, on where answers go",
   "gift-memberships":
     "the billing feature's second page, on giving a plan as a gift",
+  comments:
+    "the courses and newsletter features' page on comments under lessons and posts",
+  "the-design-workspace":
+    "where you and your agents change the product's look, not a feature it sells",
+  "the-docs-and-the-handbook": "how these docs are kept, not a feature",
+  "the-status-page":
+    "the public status page that comes with running it, not a feature on the features page",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
 const pagesSellingNone: Record<string, string> = {
