@@ -1343,6 +1343,17 @@ test("locked content is cut out on the server for everyone without access, and o
         currency: "usd",
         amount: 1900,
       }),
+      // A store order its Buy started, paid (part C): a conversion, with
+      // what it took as a sale, not MRR.
+      event("paywall_converted", {
+        plan: "product",
+        path: `/${article.slug}`,
+        device: "desktop",
+        source: "direct",
+        currency: "gbp",
+        order: `ord_${suffix}`,
+        sale: 900,
+      }),
     ]);
     assert.equal(
       (
@@ -1387,10 +1398,11 @@ test("locked content is cut out on the server for everyone without access, and o
     assert.deepEqual(results.totals, {
       shows: 2,
       clicks: 1,
-      conversions: 1,
+      conversions: 2,
       trials: 0,
-      rate: 0.5,
+      rate: 1,
       mrr: [{ currency: "usd", amount: 1900 }],
+      sales: [{ currency: "gbp", amount: 900 }],
     });
     assert.equal(results.daily.length, 7);
     assert.deepEqual(
@@ -1398,14 +1410,17 @@ test("locked content is cut out on the server for everyone without access, and o
         row.key,
         row.conversions,
       ]),
-      [["pro", 1]],
+      [
+        ["pro", 1],
+        ["product", 1],
+      ],
     );
     assert.deepEqual(
       results.devices.map((row: { key: string | null; shows: number }) => [
         row.key,
         row.shows,
       ]),
-      // The same shows; phone's subscription puts it first.
+      // The same shows and conversions; phone's click puts it first.
       [
         ["phone", 1],
         ["desktop", 1],
@@ -1423,7 +1438,7 @@ test("locked content is cut out on the server for everyone without access, and o
     );
     assert.equal(listed.isDefault, true);
     assert.equal(listed.display, "inline");
-    assert.deepEqual(listed.week, { shows: 2, clicks: 1, conversions: 1 });
+    assert.deepEqual(listed.week, { shows: 2, clicks: 1, conversions: 2 });
     assert.equal(
       paywallList.paywalls.find(
         (paywall: { id: string }) => paywall.id === over.id,

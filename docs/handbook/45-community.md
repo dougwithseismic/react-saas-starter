@@ -239,9 +239,10 @@ Moderators and admins aren't slowed. The composer says when it's on.
 - make **spaces**: a name, an address, an emoji, a description, a type and who can read it:
   - types: **discussion** (anyone who can read it posts), **announcements** (only admins and
     moderators post; members reply) and **course** (for a course's students);
-  - who reads it: everyone signed in, any paid plan, some plans, or a feature (the paywall's
-    rules, PRD 94), or the students of a course. "Free with your email" isn't offered: everyone
-    here is signed in;
+  - who reads it: everyone signed in, any paid plan, some plans, a feature or the buyers of a
+    product ("Bought a product"; the paywall's rules, PRD 94), or the students of a course.
+    "Free with your email" isn't offered: everyone here is signed in. A space naming a product
+    the store hasn't got isn't saved (400), and the store won't delete a product a space names;
 - put spaces in **groups**, and order both;
 - add and remove **moderators** by email, for a space or all spaces;
 - set each space's **slow mode** (part A2);

@@ -75,6 +75,10 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import {
+  locksNaming,
+  productInLockMessage,
+} from "../paywalls/product-locks.js";
+import {
   adminBundle,
   bundleCandidates,
   bundleResults,
@@ -1389,6 +1393,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
      * Deletes a product. The categories it was in count as saved (their
      * updatedAt moves), so a category editor still listing it gets CONFLICT
      * and Reloads; they're locked before the product, as every save does.
+     * A page's own product, or one any lock names, is refused: its buyers
+     * get in through it (PRD 94, part C).
      */
     async deleteProduct(id: string) {
       await db
@@ -1419,6 +1425,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             throw new HTTPException(400, {
               message:
                 "A page's product can't be deleted: its buyers would lose the page. Take it off sale from the page's Access settings instead.",
+            });
+          // Any other lock that names it ("Bought a product") is how its
+          // buyers get in too: deleting it would lock them out.
+          const locks = await locksNaming(tx, id);
+          if (locks.length)
+            throw new HTTPException(409, {
+              message: productInLockMessage(locks),
+              cause: { code: "PRODUCT_IN_LOCK" },
             });
           // A category save that added it in between locked the product
           // first; its category wasn't locked here, so start again.

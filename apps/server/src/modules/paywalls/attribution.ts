@@ -6,8 +6,17 @@
  * starts when Stripe first calls it active or trialing: at creation, or
  * when an incomplete one's first payment goes through. A trial counts
  * with `trial: true` and no MRR until it's paid for.
+ *
+ * A store order a "Bought a product" paywall's Buy started (part C) makes
+ * one too, when it's paid: plan "product", with what the paywall's
+ * products sold for as its `sale` (not MRR: it's paid once).
  */
-import { paywallMetadataKeys, planCurrency } from "@repo/contracts";
+import {
+  paywallMetadataKeys,
+  paywallSalePlan,
+  paywallSaleSchema,
+  planCurrency,
+} from "@repo/contracts";
 import type Stripe from "stripe";
 import { type PlanPrices, planItem } from "../billing/config.js";
 
@@ -141,5 +150,59 @@ export function paywallConversion(
           ),
       trial,
     },
+  };
+}
+
+type SaleLine = {
+  productId: string | null;
+  unitPrice: number;
+  quantity: number;
+  bundleLineId: string | null;
+};
+
+/**
+ * The paywall_converted a paid store order makes, or null when no
+ * paywall's Buy started its checkout or none of the products it offered
+ * is in the order. Its sale is those products' lines less their share of
+ * the order's discount: the rest of the cart, shipping and tax aren't the
+ * paywall's.
+ */
+export function paywallSaleConversion(
+  order: {
+    id: string;
+    currency: string;
+    subtotal: number;
+    discount: number;
+    attribution: { paywall?: unknown } | null;
+  },
+  lines: SaleLine[],
+) {
+  const read = paywallSaleSchema.safeParse(order.attribution?.paywall);
+  if (!read.success) return null;
+  const sale = read.data;
+  const offered = new Set(sale.products);
+  // Charged lines only: a bundle's items are inside its line, at 0.
+  const sold = lines.filter(
+    (line) =>
+      !line.bundleLineId && line.productId && offered.has(line.productId),
+  );
+  if (!sold.length) return null;
+  const gross = sold.reduce(
+    (sum, line) => sum + line.unitPrice * line.quantity,
+    0,
+  );
+  const off =
+    order.subtotal > 0
+      ? Math.min(1, Math.max(0, order.discount) / order.subtotal)
+      : 0;
+  return {
+    paywall: sale.paywall ?? "default",
+    plan: paywallSalePlan,
+    path: sale.path,
+    ...(sale.device ? { device: sale.device } : {}),
+    ...(sale.source ? { source: sale.source } : {}),
+    order: order.id,
+    currency: order.currency.toLowerCase(),
+    sale: Math.max(0, Math.round(gross * (1 - off))),
   };
 }

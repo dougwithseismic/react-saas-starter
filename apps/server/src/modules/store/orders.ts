@@ -60,6 +60,7 @@ import type {
 } from "../billing/hooks.js";
 import { grantPlan, lineGrants } from "../billing/plan-grants.js";
 import type { Experiments } from "../experiments/service.js";
+import { paywallSaleConversion } from "../paywalls/attribution.js";
 import {
   type CancelSubscription,
   endSubscription,
@@ -995,8 +996,26 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     const links = deps.downloadSecret
       ? downloadLinks(deps.appOrigin, deps.downloadSecret, now.id, files)
       : [];
+    // Bought through a paywall's Buy (PRD 94, part C): that paywall's
+    // conversion, with what its products sold for.
+    const fromPaywall = paywallSaleConversion(paid, items);
     context.afterCommit(() => {
       void deps.events?.enqueue([
+        ...(fromPaywall
+          ? [
+              {
+                name: "paywall_converted",
+                source: "server" as const,
+                visitorId: paid.visitorId,
+                userId: paid.userId,
+                sessionId: null,
+                path: null,
+                referrer: null,
+                properties: fromPaywall,
+                occurredAt: event.at,
+              },
+            ]
+          : []),
         {
           name: "store.purchased",
           source: "server",

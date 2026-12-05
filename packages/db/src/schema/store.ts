@@ -352,6 +352,15 @@ export const storeOrders = pgTable(
       pageUrl: string | null;
       consent: string | null;
       tracked?: boolean;
+      // The paywall whose Buy started checkout (PRD 94, part C follow-up):
+      // paid, its products count as that paywall's conversion.
+      paywall?: {
+        paywall?: string | null;
+        path: string;
+        device?: "desktop" | "tablet" | "phone";
+        source?: string;
+        products: string[];
+      };
     }>(),
     // The affiliate link the browser that opened checkout came through (its
     // referral cookie), for a commission on the courses the order sells

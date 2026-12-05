@@ -1265,6 +1265,73 @@ test("an admin gives a locked page free reads and early access, on the site's cl
   expect(errors).toEqual([]);
 });
 
+test("Pay to unlock has no free reads, even switched from a lock that had them", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The editor's panels need a wide screen",
+  );
+  // PRD 94, part C follow-up: a read would open the whole page that's sold.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const draft = reportDraft(report("page", true));
+  draft.access = {
+    rule: { email: true },
+    paywall: null,
+    visible: 1,
+    meter: true,
+  };
+  await adminSite(page, [draft]);
+  const sold: unknown[] = [];
+  await page.route(`**/api/admin/pages/${draft.id}/unlock`, async (route) => {
+    if (route.request().method() === "PUT") {
+      sold.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: {
+          access: {
+            rule: { products: ["prod_report"] },
+            paywall: null,
+            visible: 1,
+          },
+          accessFolder: null,
+          unlock: {
+            productId: "prod_report",
+            price: 900,
+            status: "active",
+            selling: true,
+            sold: 0,
+          },
+          currency: "gbp",
+        },
+      });
+    }
+    return route.fulfill({ json: { unlock: null, currency: "gbp" } });
+  });
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await panel.getByRole("button", { name: "Change who can see it" }).click();
+  const dialog = page.getByRole("dialog", { name: "Who can see /report" });
+  const leadIns = dialog.getByRole("group", { name: "Lead-ins" });
+  await expect(
+    leadIns.getByRole("checkbox", { name: "Free reads" }),
+  ).toBeChecked();
+  await dialog.getByRole("radio", { name: /^Pay to unlock/ }).click();
+  await expect(
+    leadIns.getByRole("checkbox", { name: "Free reads" }),
+  ).toHaveCount(0);
+  await expect(
+    leadIns.getByRole("checkbox", { name: "Early access" }),
+  ).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Price" }).fill("9");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sold).toEqual([{ price: 900, paywall: null, visible: 1 }]);
+  expect(errors).toEqual([]);
+});
+
 test("an admin makes a folder members-only from Admin → Pages", async ({
   page,
 }) => {

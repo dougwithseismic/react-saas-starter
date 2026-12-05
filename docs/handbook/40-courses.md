@@ -450,7 +450,8 @@ issued to the people followed.
 Revenue is only what the product records about the course:
 
 - `subscriptions`, `trials` and `mrr`: the `paywall_converted` events whose page is the course's
-  page or one of its lessons, in the window. That's a subscription the course's own offer
+  page or one of its lessons, in the window, leaving out a paywall's store sales (plan
+  `product`). That's a subscription the course's own offer
   started through the paywall's checkout, written by Stripe's webhook with its plan and new
   monthly revenue (a trial with none until it's paid), so nothing here calls Stripe. `mrr` is by
   currency, in the smallest unit;

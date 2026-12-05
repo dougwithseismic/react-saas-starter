@@ -318,13 +318,17 @@ function Locks({ data }: { data: PaywallOverview }) {
 function Earnings({ data }: { data: PaywallOverview }) {
   const { earnings } = data;
   const nothing = !earnings.shows && !earnings.clicks && !earnings.conversions;
+  // Store sales only once a "Bought a product" paywall has sold (part C).
+  const selling = earnings.sales.length > 0;
   return (
     <Section
       title="What it earns"
       hint="Last 30 days (UTC), from the paywalls' own events, as Analytics counts them."
     >
       <div className="grid gap-4 px-5 pb-5">
-        <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1">
+        <div
+          className={`grid gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 ${selling ? "grid-cols-6" : "grid-cols-5"}`}
+        >
           <Tile label="Shows" value={count(earnings.shows)} />
           <Tile
             label="Clicks"
@@ -332,9 +336,9 @@ function Earnings({ data }: { data: PaywallOverview }) {
             hint="A plan, Sign in or an email"
           />
           <Tile
-            label="Subscriptions"
+            label="Conversions"
             value={count(earnings.conversions)}
-            hint="Started from a paywall"
+            hint="Subscriptions and store sales from a paywall"
           />
           <Tile label="Trials" value={count(earnings.trials)} />
           <Tile
@@ -342,6 +346,13 @@ function Earnings({ data }: { data: PaywallOverview }) {
             value={mrrText(earnings.mrr)}
             hint="Yearly plans by the month"
           />
+          {selling && (
+            <Tile
+              label="Store sales"
+              value={mrrText(earnings.sales)}
+              hint="Products bought through a paywall, after discounts"
+            />
+          )}
         </div>
         <p className="text-(--fr-text-muted)">
           {data.emails.joined === 0
@@ -355,16 +366,21 @@ function Earnings({ data }: { data: PaywallOverview }) {
             <TableHead>Paywall</TableHead>
             <TableHead className="text-right">Shows</TableHead>
             <TableHead className="text-right max-sm:hidden">Clicks</TableHead>
-            <TableHead className="text-right">Subscriptions</TableHead>
+            <TableHead className="text-right">Conversions</TableHead>
             <TableHead className="text-right max-sm:hidden">Emails</TableHead>
             <TableHead className="text-right max-md:hidden">
               New monthly revenue
             </TableHead>
+            {selling && (
+              <TableHead className="text-right max-lg:hidden">
+                Store sales
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {earnings.paywalls.length === 0 && (
-            <EmptyRow columns={6}>
+            <EmptyRow columns={selling ? 7 : 6}>
               {nothing
                 ? "No paywall has shown in the last 30 days."
                 : "Nothing to split yet."}
@@ -400,6 +416,11 @@ function Earnings({ data }: { data: PaywallOverview }) {
               <TableCell className="text-right tabular-nums max-md:hidden">
                 {mrrText(row.mrr)}
               </TableCell>
+              {selling && (
+                <TableCell className="text-right tabular-nums max-lg:hidden">
+                  {mrrText(row.sales)}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -408,16 +429,22 @@ function Earnings({ data }: { data: PaywallOverview }) {
         <TableHeader>
           <TableRow>
             <TableHead>Page</TableHead>
-            <TableHead className="text-right">Subscriptions</TableHead>
+            <TableHead className="text-right">Conversions</TableHead>
             <TableHead className="text-right max-sm:hidden">
               New monthly revenue
             </TableHead>
+            {selling && (
+              <TableHead className="text-right max-md:hidden">
+                Store sales
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {earnings.pages.length === 0 && (
-            <EmptyRow columns={3}>
-              No subscription has started from a paywall in the last 30 days.
+            <EmptyRow columns={selling ? 4 : 3}>
+              Nothing has been subscribed to or bought from a paywall in the
+              last 30 days.
             </EmptyRow>
           )}
           {earnings.pages.map((row) => (
@@ -431,6 +458,11 @@ function Earnings({ data }: { data: PaywallOverview }) {
               <TableCell className="text-right tabular-nums max-sm:hidden">
                 {mrrText(row.mrr)}
               </TableCell>
+              {selling && (
+                <TableCell className="text-right tabular-nums max-md:hidden">
+                  {mrrText(row.sales)}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>

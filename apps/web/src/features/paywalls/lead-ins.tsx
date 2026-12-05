@@ -64,11 +64,17 @@ export function LeadIns({
   value,
   onChange,
   what,
+  freeReads = true,
 }: {
   value: LeadInValues;
   onChange: (value: LeadInValues) => void;
   /** "page", "folder's pages" or "answer", in its sentences. */
   what: string;
+  /**
+   * Whether free reads are offered. Not for a page sold once (Pay to
+   * unlock): a read opens the whole page, so it would give it away.
+   */
+  freeReads?: boolean;
 }) {
   const id = useId();
   const zone = useSiteZone();
@@ -79,18 +85,20 @@ export function LeadIns({
   return (
     <fieldset className="grid gap-3 rounded-md border border-(--fr-card-border) px-3 py-2.5">
       <legend className="px-1 text-label">Lead-ins</legend>
-      <CheckboxField
-        label="Free reads"
-        checked={value.meter}
-        onCheckedChange={(on) => onChange({ ...value, meter: on === true })}
-        description={
-          reads === null
-            ? `Visitors without access can open this ${what} with one of their free reads a month.`
-            : reads.reads === 0
-              ? "Free reads are off for the site. Set how many visitors get in Admin → Paywalls."
-              : `Visitors without access can open this ${what} with one of their ${reads.reads} free ${reads.reads === 1 ? "read" : "reads"} a month. A ${what} read again that month counts once.`
-        }
-      />
+      {freeReads && (
+        <CheckboxField
+          label="Free reads"
+          checked={value.meter}
+          onCheckedChange={(on) => onChange({ ...value, meter: on === true })}
+          description={
+            reads === null
+              ? `Visitors without access can open this ${what} with one of their free reads a month.`
+              : reads.reads === 0
+                ? "Free reads are off for the site. Set how many visitors get in Admin → Paywalls."
+                : `Visitors without access can open this ${what} with one of their ${reads.reads} free ${reads.reads === 1 ? "read" : "reads"} a month. A ${what} read again that month counts once.`
+          }
+        />
+      )}
       <CheckboxField
         label="Early access"
         checked={value.opensAt !== null}

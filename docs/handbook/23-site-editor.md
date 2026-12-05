@@ -592,7 +592,9 @@ search, assistants or the share card.
   sealed node draws its paywall (`PaywallView` in `features/site/paywall/view.tsx`), or
   `FallbackPaywall` when none is published. The paywall's own blocks (`PaywallPlans`,
   `PaywallSignIn`, `PaywallWhy` in `paywall/blocks.tsx`) read the lock from `LockContext`;
-  `{page title}` and `{plan}` in its words are filled in (`withPaywallWords`). "In place" is a
+  `{page title}` and `{plan}` in its words are filled in (`withPaywallWords`). The Sign in block's
+  "Already a member?" reads "Already bought it?" on a "Bought a product" lock, whose buyers
+  aren't members, unless the paywall's words were changed. "In place" is a
   region in the page's flow with the text above fading into it; "Over the page" is an
   `aria-modal` dialog that holds focus and locks scroll (a bottom sheet on phones), over the
   visible sections faded behind it, with "Back to {site name}" as its way out (none on the home
@@ -799,10 +801,18 @@ store, and a page can be sold on its own.
   cancelled, and whose line isn't taken back. A guest's order counts once their account has the
   order's address verified (`store_orders_email_idx` on `lower(email)`). A full refund, a cancel or
   an admin taking the line back closes the lock again. Course access reads the same viewer, so a
-  community space's products rule works too, though Community's admin doesn't offer it yet.
-  The Access dialog picks the products by search (`ProductsField`, Admin → Store's products);
-  saving a rule naming a product that doesn't exist answers 400 (`assertProducts`). A newsletter
-  post can't use it: an email reader's purchases aren't known.
+  community space can be for a product's buyers too (Admin → Community offers "Bought a
+  product"). The Access dialog picks the products by search (`ProductsField`, Admin → Store's
+  products); saving a page, folder, answer or space rule naming a product that doesn't exist
+  answers 400 (`assertRuleProducts` in `modules/paywalls/product-locks.ts`). A newsletter post
+  can't use it: an email reader's purchases aren't known.
+- A product a lock names can't be deleted while it does: Admin → Store's delete answers 409
+  `PRODUCT_IN_LOCK`, naming up to three of the locks ("The page /guide opens for its buyers, so
+  deleting it would lock them out. Take it off that lock first, or archive it: archived, its
+  buyers keep what they bought."). `locksNaming` looks in pages' and folders' locks, answers,
+  community spaces, and Locked blocks in pages (draft and published), their translations and
+  rules, test variants and components not deleted (`lockedBlockProducts` in the contracts walks
+  a tree). Archiving keeps the product and its buyers' access, so it's the way to stop selling.
 - The paywall of a products lock lists what's on sale and a Buy button for each (`ProductOffers`
   in `features/site/paywall/offers.tsx`, in place of the plans), from public
   `GET /api/store/offers?products=` (`lockOffers` in `modules/store/service.ts`: active, priced,
@@ -813,12 +823,24 @@ store, and a page can be sold on its own.
   account first" with a sign-in link, back to the page. With no Stripe keys the button shows the
   checkout preview label, as product pages do. Its click is `paywall_clicked` with target `plan`
   and plan `product`.
+- Buy remembers the paywall too (`paywallSaleOf`: the paywall, page, device, source and the
+  product, kept in this tab with the way back; a second Buy on the same paywall adds its
+  product). Checkout sends it as `paywall` (`paywallSaleSchema`) and the order keeps it in
+  `store_orders.attribution`. When Stripe's webhook marks the order paid it sends
+  `paywall_converted` with plan `product`, the order, its currency and `sale`: the lines of the
+  products the paywall offered, less their share of the order's discount, without the rest of
+  the cart, shipping or tax (`paywallSaleConversion` in `modules/paywalls/attribution.ts`). An
+  order with none of them sends none. It's first-party, like a subscription's, whatever the
+  cookie banner said. Results count it as a conversion with its takings as store sales, not new
+  monthly revenue.
 - **Pay to unlock** (`PUT /api/admin/pages/{pageId}/unlock`, `requireAdmin`, audited as
   `page.access_changed` with the product and price) sells one page. It makes the page's own
   product the first time (kind `page`, `store_products.page_id`, unique, deleted with the page;
   `sellPage` in `modules/store/page-sales.ts`), sets its price and makes it active, and sets the
-  page's lock to Bought a product naming it, with the paywall, what shows above it and the
-  lead-ins as any lock. A price must be above zero. Choosing another lock later turns the
+  page's lock to Bought a product naming it, with the paywall, what shows above it and early
+  access as any lock. Not free reads: a read would open the whole page, so the dialog hides the
+  choice and the server drops `meter` (switching a lock with free reads to Pay to unlock turns
+  them off). A price must be above zero. Choosing another lock later turns the
   product back to a draft (`stopSellingPage`); its orders stay, and selling again reuses it.
   `GET /api/admin/pages/{pageId}/unlock` answers the dialog: the price, whether it's on sale,
   and how many paid orders bought it. A page product never shows in the shop, its product page

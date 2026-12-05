@@ -10,6 +10,7 @@ import {
   overlaySourceOf,
   type PaidPlanId,
   type PaywallClickTarget,
+  type PaywallSale,
   pageAccessCheckSchema,
   paywallPayerSchema,
   paywallResumeParam,
@@ -33,6 +34,20 @@ function reach() {
     source: overlaySourceOf(visit.referrer, visit.utm),
   };
 }
+
+/**
+ * The paywall a store sale starts from (PRD 94, part C): checkout keeps it
+ * with the order, so once paid the products count as its conversion.
+ */
+export const paywallSaleOf = (
+  lock: LockInfo,
+  products: string[],
+): PaywallSale => ({
+  paywall: lock.paywall || null,
+  path: pageAddress(),
+  ...reach(),
+  products,
+});
 
 /** The address without a paywall's own params: where checkout comes back to. */
 export function pageAddress(href = window.location.href) {

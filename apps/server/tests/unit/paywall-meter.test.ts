@@ -356,6 +356,8 @@ test("paywalls since deleted earn as one row", () => {
     clicks: 1,
     conversions: 0,
     mrr: usd ? [{ currency: "usd", amount: usd }] : [],
+    // A store sale's takings merge the same way.
+    sales: usd ? [{ currency: "eur", amount: usd * 2 }] : [],
     joined: 1,
   });
   const one = [row("a", false, 5, 0), row("x", true, 7, 0)];
@@ -380,6 +382,7 @@ test("paywalls since deleted earn as one row", () => {
     clicks: 2,
     conversions: 0,
     mrr: [{ currency: "usd", amount: 750 }],
+    sales: [{ currency: "eur", amount: 1500 }],
     joined: 2,
   });
 });
@@ -399,6 +402,7 @@ test("the earnings rows sort the same whether or not any were merged", () => {
     clicks: 0,
     conversions,
     mrr: [],
+    sales: [],
     joined,
   });
   // Rows with no events (addresses given only) come after, in the order

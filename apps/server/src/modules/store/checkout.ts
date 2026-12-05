@@ -27,6 +27,7 @@ import {
   type DiscountList,
   type discountInputSchema,
   isAccountKind,
+  type PaywallSale,
   paywallPayerCodes,
   planItemTitle,
   plans,
@@ -95,6 +96,8 @@ export type CheckoutVisitor = {
     consent: string | null;
     // The banner allowed tracking, and it isn't a bot or staff.
     tracked?: boolean;
+    // The paywall whose Buy sent them, for its results once it's paid.
+    paywall?: PaywallSale;
   };
   /**
    * The affiliate link it came through (its referral cookie), for a

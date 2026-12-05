@@ -415,7 +415,9 @@ preview's setting, `store_settings.checkout_preview`, in `0082_store-checkout-pr
   refunded in full, disputed), whatever the order's state. A refund that arrives before the
   payment is kept here, and the payment applies it.
 - Deleting a product (by hand, or Admin → Store's "Remove sample products") takes its variants
-  and every cart item of them with it. Order items keep their copy, with the product and
+  and every cart item of them with it. A product a members' lock names ("Bought a product", PRD
+  94) isn't deleted while one does (409 `PRODUCT_IN_LOCK`, naming the locks): its buyers would
+  lose what it opens. Archive it instead, or take it off the locks first. Order items keep their copy, with the product and
   variant set to null: the order, its completion page, its webhook events and its refunds all
   work from the copy, and stock is only taken for variants that still exist.
 - `store_discounts`: the codes made in Discounts, each a bare Stripe coupon with no promotion
