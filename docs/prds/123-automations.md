@@ -35,6 +35,10 @@ are the welcome emails.
 ## Parts
 
 - **Part A**: the engine, triggers, steps, the editor and the starter automations.
+- **Part B** (planned 2026-12-05 from the gap scan: Circle 2026-11-19, Ghost 2026-11-04 and Mighty
+  2026-11-16 shipped branching and lifecycle automations): an if/else step on a plan, tag, purchase
+  or email opened; triggers for a change of plan and a failed payment; and segments by tag, plan or
+  purchase that newsletter sends and automations both use.
 
 ## Tasks
 
