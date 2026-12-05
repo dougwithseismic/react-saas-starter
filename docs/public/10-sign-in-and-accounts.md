@@ -53,7 +53,7 @@ Account deletion is refused while the user is the only owner of any organisation
 
 ## Sign-up, onboarding and the dashboard
 
-Sign-up asks for a name, work email and password, then sends the user to onboarding: a few words about them, a workspace (accept a pending invitation, continue in an existing organisation or create one), invite up to five teammates, done. Each step has its own address, so refreshing or going back keeps the place.
+Sign-up asks for a name, work email and password, then sends the user to onboarding: a few words about them, a workspace (accept a pending invitation, continue in an existing organisation or create one), invite up to five teammates, done. Each step has its own address, so refreshing or going back keeps the place. Someone signing up from the community's join button skips it and lands straight in the community; onboarding waits until they open the app.
 
 The dashboard then shows a getting-started checklist (verify email, workspace, invite, secure the account, and a plan when billing is on), which the user can hide, and cards for their team, plan and security.
 

@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### Joining the community goes straight in · Improved
+- Signing up from **Join with a free account** now lands you in the community. The workspace,
+  invite and tips steps are for the app, and wait until you open it.
+- The verification email links back to the community too.
+- Try it: on the home page, **Join with a free account**.
+
 ### A fresh install comes with a community and a newsletter to look round · Improved
 - **Install site template** now also adds the sample community spaces with their posts, events
   and a poll, and the newsletter's first issue with its poll, so a new site's community and

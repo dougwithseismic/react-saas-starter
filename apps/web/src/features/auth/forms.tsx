@@ -38,7 +38,11 @@ import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { useUiStore } from "../../stores/ui-store";
-import { landingAfterSignIn, signInCallback } from "../members/landing";
+import {
+  joinsCommunity,
+  landingAfterSignIn,
+  signInCallback,
+} from "../members/landing";
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
@@ -732,15 +736,21 @@ function SignUp() {
         : null,
   };
   const signUp = useMutation({
-    mutationFn: async () =>
-      unwrap(
+    mutationFn: async () => {
+      const target = readSearch().redirect;
+      const back = target ? safeRedirect(target) : undefined;
+      // Someone joining the community verifies back into it.
+      const after =
+        back && joinsCommunity(back) ? back : "/dashboard?verified=1";
+      return unwrap(
         await authClient.signUp.email({
           name: name.trim(),
           email,
           password,
-          callbackURL: `${window.location.origin}/dashboard?verified=1`,
+          callbackURL: `${window.location.origin}${after}`,
         }),
-      ),
+      );
+    },
     onSuccess: async () => {
       analytics.track("auth_flow_completed", {
         action: "sign-up",
@@ -748,10 +758,16 @@ function SignUp() {
       });
       await reset();
       const target = readSearch().redirect;
-      await navigate({
-        to: "/onboarding",
-        search: { redirect: target ? safeRedirect(target) : undefined },
-      });
+      const back = target ? safeRedirect(target) : undefined;
+      if (back && joinsCommunity(back)) {
+        const destination = new URL(back, window.location.origin);
+        await navigate({
+          to: destination.pathname,
+          search: Object.fromEntries(destination.searchParams),
+        });
+        return;
+      }
+      await navigate({ to: "/onboarding", search: { redirect: back } });
     },
   });
   return (

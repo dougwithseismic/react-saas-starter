@@ -10,6 +10,7 @@ import {
   appPathSegments,
   membersLandingPath,
   opensAdmin,
+  paywallResumeParam,
   slugFromPath,
 } from "@repo/contracts";
 import { queryClient } from "../../lib/query-client";
@@ -95,4 +96,18 @@ export async function landingAfterSignIn(
   if (!session || !settings || opensAdmin(session.user.role))
     return "/dashboard";
   return safeRedirect(membersLandingPath(settings, origin));
+}
+
+/**
+ * Whether a sign-up's safe `redirect` joins the community: a page under
+ * /community that isn't on its way to a paywall's checkout (which needs a
+ * workspace to bill). Those go straight in; the app's onboarding waits
+ * until they open the app, which asks for it then.
+ */
+export function joinsCommunity(redirect: string) {
+  const url = new URL(redirect, "http://site.invalid");
+  return (
+    firstSegment(url.pathname) === "community" &&
+    !url.searchParams.has(paywallResumeParam)
+  );
 }

@@ -363,7 +363,11 @@ The screens, in `apps/web/src/features/`:
   and calls `authClient.signIn.sso`; a password refused with `SSO_REQUIRED` offers it in the
   error. Errors go through `friendlyAuthError` in `auth/errors.ts`.
 - **Sign-up** asks for name, work email and password, with a strength meter that counts the
-  characters still needed. An existing email offers "Sign in instead". It ends at `/onboarding`.
+  characters still needed. An existing email offers "Sign in instead". It ends at `/onboarding`,
+  unless its `redirect` joins the community (`joinsCommunity` in `members/landing.ts`: a page
+  under `/community` that isn't resuming a paywall's checkout). Those go straight to that page,
+  and the verification email links back to it; onboarding waits until they open the app, where
+  the protected routes ask for it.
 - **Two-factor** (`auth/two-factor.tsx`, `/two-factor`). A sign-in answered with
   `twoFactorRedirect` lands here (`onTwoFactorRequired` in `lib/auth-client.ts`). Six digits
   submit themselves; "Use a backup code instead" switches to a backup code. "Trust this browser
