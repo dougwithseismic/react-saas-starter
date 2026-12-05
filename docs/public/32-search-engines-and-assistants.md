@@ -45,6 +45,7 @@ They update when you publish. Answers, topics, authors, the free tools and these
 | A topic or the answers library | `CollectionPage` |
 | An author | `ProfilePage` with a `Person` |
 | A free tool | `WebApplication` and `BreadcrumbList` |
+| A course lesson with a video | `VideoObject`, with the lesson's chapters as its parts (`hasPart` clips), each linking to the lesson at that second (`?t=135`). A YouTube or Vimeo video is included when it has a poster (or YouTube's own frame) and the page has a publish date |
 
 ## Share cards
 

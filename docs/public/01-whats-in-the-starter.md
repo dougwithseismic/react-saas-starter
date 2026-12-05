@@ -41,7 +41,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 
 ### Teach and community
 
-- **Courses** of modules and lessons, each lesson a page you write in the editor, with free preview lessons. See [Courses](/docs/courses).
+- **Courses** of modules and lessons, each lesson a page you write in the editor, with free preview lessons and a player made for phones: speed, 15-second skips, chapters, and Listen, which keeps playing with the screen off. See [Courses](/docs/courses).
 - **A newsletter** at `/newsletter`, emailed from your own domain, with paid posts, and podcast episodes with a public feed for Apple Podcasts and Spotify and a private one for each paying member. See [The newsletter](/docs/the-newsletter).
 - **A community** at `/community`, with spaces by plan, threads, live chat spaces and direct messages, a digest and moderation, and an app members add to their phone's home screen. See [The community](/docs/the-community).
 - **Events**: calls, workshops and meetups, once or as a series, with RSVPs, reminders, a live room with the stream, a chat and a Q&A, and replays. See [Events](/docs/events).
