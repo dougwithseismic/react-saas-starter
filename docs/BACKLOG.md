@@ -473,7 +473,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
 - **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A (live) → 118 B (live) → 118 C (live c555307e, #234).
-- **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A (live) → 120 A (live) → 120 B (live 94aeb4fb, #236).
+- **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A (live) → 120 A (live) → 120 B (live 94aeb4fb, #236) → 125 A.
 - **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C (done) → 123 A.
 - **Commerce** (side session): 122 A (live) → 121 A (live) → store-starters flake (live 734851a5, #231) → the four PRD 94C UX follow-ups (live 0b06b88c, #233) → the tools and content-report mobile flakes.
 - Parked by the user on 2026-12-04 ("more to upkeep"): PRD 119 (Circle and Skool imports) and
@@ -489,7 +489,7 @@ buyer would still pick a competitor for, from `docs/MARKET.md` ("Next gaps, plan
 on our server, against DECISIONS), a tip jar and chat search (low value), challenges (later, from
 cohorts and events), public events (waiting on the user's call).
 
-- [ ] PRD 125 — Monthly or yearly on every paid plan: both prices on pricing, paywalls and
+- [~] PRD 125 (building since 2026-12-05, design lane: branch `autopilot/125-monthly-or-yearly`, ports 8590/8591, test DB starter_gate_125, migration and template point numbered at merge) — Monthly or yearly on every paid plan: both prices on pricing, paywalls and
   checkout, **Switch to yearly** through Stripe, one renewal offer a term
 - [ ] PRD 126 — Payment plans and an order bump: a product or course in N payments that stop
   after the last, access suspended when retries fail, one tick-box bump at checkout
