@@ -2,6 +2,17 @@
 
 ## 2026-12-05
 
+### Sell a digital product or a course in monthly payments (PRD 126) · New
+- Give a download or a course a payment plan of 2 to 12 monthly payments. Its page shows
+  "or 3 monthly payments of £8.00" under the price.
+- Buyers choose **Pay in full** or the monthly payments in the cart. What they bought opens
+  with the first payment, and Stripe stops taking payments after the last.
+- If a payment fails for good, access pauses and the buyer is emailed a link to pay. Paying it
+  opens everything again. Account → Orders shows where each plan is.
+- Store → Orders shows each payment. Refunding everything paid cancels the rest; a partial
+  refund keeps the plan running. Affiliates earn on each payment inside their window.
+- Try it: Admin → Store → a download or course → Payment plan.
+
 ### Pay monthly or yearly on every paid plan (PRD 125) · New
 - **Monthly and Yearly** on the pricing page, on paywalls and in Billing, with what a year saves
   against twelve monthly payments ("Save 16%"). Pro is £150 a year and Team £80 a seat a year in

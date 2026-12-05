@@ -40,6 +40,8 @@ Owners and admins of an organisation paying monthly can **Switch to yearly** on 
 
 A week before a monthly renewal, the starter offers the yearly price, at most once a year: owners get an email if email is set up, and the billing page shows the offer until the renewal or until someone chooses **Not now**.
 
+A store order paid for in monthly payments is a Stripe subscription too, but never an organisation's plan: the webhook hands its payments to the store, and they don't change anyone's plan or seats. See [Payment plans](/docs/the-store#payment-plans).
+
 On Team paid yearly, a member who joins is charged straight away for the rest of the year, and one who leaves is credited on the next invoice. Usage allowances stay monthly on a yearly price: the year is counted a month at a time from its start. Gift memberships are priced from the monthly price, and affiliates earn on yearly payments within their commission months as on monthly ones.
 
 ## Usage-based billing
