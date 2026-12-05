@@ -10,9 +10,9 @@
  * window twice starts nobody twice), then the cursor moves by
  * compare-and-set. Each tick also reads the ten minutes before the cursor
  * again, for rows stamped before it but committed after it was read.
- * Inactivity is looked for once an hour (claimed in `job_runs`), and a tag
- * step starts the automations waiting for its tag at once, three in a row
- * at most. Anything that happened before an automation was turned on
+ * Inactivity is looked for once an hour (claimed in `job_runs`), in one
+ * query for every automation, and a tag step starts the automations
+ * waiting for its tag at once, three in a row at most. Anything that happened before an automation was turned on
  * starts nobody, and only people whose address is confirmed start: an
  * account's verified email, a newsletter confirmation or a paid order's.
  *
@@ -28,21 +28,34 @@
  * mid-send. Nobody gets more than five automation emails a day. Conditions
  * are checked when someone starts and before each step: anyone who stops
  * matching leaves.
+ *
+ * Branches (part B): a branch checks its condition once, records the path
+ * on its step row, and sends the run down that path's steps, then on to
+ * the step after the branch (`flowPlaces` in the contracts). A run picked
+ * up again reads the path back, so it never changes its mind.
  */
 import { randomUUID } from "node:crypto";
 import {
   type AppEventPayload,
+  type FlowBranchCondition,
+  type FlowBranchPath,
   type FlowCondition,
+  type FlowLeafStep,
   type FlowStep,
   type FlowTrigger,
   type FlowTriggerType,
   flowConditionLabels,
   flowConditionSchema,
+  flowPlaces,
   flowStepSchema,
   flowTriggerSchema,
   fromAddress,
   higherPlan,
+  isPaymentFailing,
+  isPersonCondition,
+  type PeopleSegmentRules,
   type PlanId,
+  personConditionText,
   plans,
   waitMs,
   waitText,
@@ -71,6 +84,7 @@ import { type Transport, TransportError } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
 import { plansOf } from "../paywalls/access.js";
 import { flowEmailLinks, renderFlowEmail } from "./flow-mail.js";
+import { matchPeople, segmentRules } from "./segment-match.js";
 
 const {
   appEvents,
@@ -85,8 +99,10 @@ const {
   jobRuns,
   member,
   newsletterSuppressions,
+  peopleSegments,
   planGrants,
   subscribers,
+  subscriptions,
   user: users,
 } = schema;
 
@@ -192,15 +208,26 @@ export function readFlow(row: FlowRow): LiveFlow | null {
   };
 }
 
-/** A condition in words: "Their plan is Free". */
-export function conditionText(condition: FlowCondition) {
+/**
+ * A condition in words: "Their plan is Free", "They're in the segment
+ * Customers". `segment` is the segment's name, when it's about one.
+ */
+export function conditionText(
+  condition: FlowBranchCondition,
+  /** The segment's name, or the opened email's step ("Step 1"). */
+  name?: string,
+) {
+  if (isPersonCondition(condition))
+    return personConditionText(condition, {
+      plan: (id) => plans[id as PlanId]?.name ?? id,
+      product: (slug) => slug,
+    });
   const label = flowConditionLabels[condition.type];
   switch (condition.type) {
-    case "plan":
-      return `${label} ${condition.plans.map((plan) => plans[plan].name).join(" or ")}`;
-    case "has_tag":
-    case "lacks_tag":
-      return `${label} ${condition.tag}`;
+    case "in_segment":
+      return `${label} ${name ?? "that was deleted"}`;
+    case "opened":
+      return `${label} in ${name ?? "an earlier step"}`;
     default:
       return label;
   }
@@ -227,6 +254,11 @@ function fires(trigger: FlowTrigger, signal: Signal) {
       return trigger.courseId === null || signal.courseId === trigger.courseId;
     case "tag_added":
       return signal.tag === trigger.tag;
+    case "plan_changed":
+      return (
+        (trigger.from === null || signal.plan?.from === trigger.from) &&
+        (trigger.to === null || signal.plan?.to === trigger.to)
+      );
     default:
       return true;
   }
@@ -324,36 +356,79 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
 
   /* Conditions ---------------------------------------------------------- */
 
-  async function holds(
-    condition: FlowCondition,
-    run: Pick<RunRow, "email" | "userId" | "context">,
-  ) {
+  type Checked = Pick<RunRow, "email" | "userId" | "context"> & {
+    /** The run, once there is one: what "opened" looks in. */
+    id?: string;
+  };
+
+  /** Their best plan, as the engine's clock reads their account's. */
+  /** Their best plan, read once for a check however many rules ask. */
+  const planOf = (run: Checked) => {
+    const best = once(async () =>
+      (run.userId ? await plansOf(db, run.userId, now()) : []).reduce<PlanId>(
+        higherPlan,
+        "free",
+      ),
+    );
+    return async (emails: string[]) => {
+      const plan = await best();
+      return new Map(emails.map((email) => [email, plan]));
+    };
+  };
+
+  /** The organisations a payment check looks at: the trigger's, else those they own. */
+  async function organizationsOf(run: Checked) {
     const context = run.context as RunContext;
+    if (context.organizationId) return [context.organizationId];
+    if (!run.userId) return [];
+    // The ones they own: a member who isn't an owner can't change the card.
+    const rows = await db
+      .select({ id: member.organizationId })
+      .from(member)
+      .where(and(eq(member.userId, run.userId), eq(member.role, "owner")));
+    return rows.map((row) => row.id);
+  }
+
+  async function holds(
+    condition: FlowBranchCondition,
+    run: Checked,
+  ): Promise<boolean> {
+    const context = run.context as RunContext;
+    if (isPersonCondition(condition) || condition.type === "in_segment") {
+      const rules: PeopleSegmentRules = isPersonCondition(condition)
+        ? { match: "all", conditions: [condition] }
+        : await segmentRules(db, condition.segmentId);
+      const matched = await matchPeople(db, rules, [run.email], {
+        plans: planOf(run),
+        now: now(),
+      });
+      return matched.size > 0;
+    }
     switch (condition.type) {
-      case "plan": {
-        const owned: PlanId[] = run.userId
-          ? await plansOf(db, run.userId, now())
-          : ["free"];
-        const best = owned.reduce<PlanId>(higherPlan, "free");
-        return condition.plans.includes(best);
+      // Billing's own rule (`isPaymentFailing`): Stripe is retrying, or gave
+      // up and left it unpaid.
+      case "payment_overdue": {
+        const organizations = await organizationsOf(run);
+        if (!organizations.length) return false;
+        const found = await db
+          .select({
+            status: subscriptions.status,
+            paymentFailedAt: subscriptions.paymentFailedAt,
+          })
+          .from(subscriptions)
+          .where(inArray(subscriptions.organizationId, organizations));
+        return found.some(isPaymentFailing);
       }
-      case "has_tag":
-      case "lacks_tag": {
+      case "opened": {
+        if (!run.id) return false;
         const [found] = await db
-          .select({ tag: tags.tag })
-          .from(tags)
-          .where(and(eq(tags.email, run.email), eq(tags.tag, condition.tag)))
-          .limit(1);
-        return condition.type === "has_tag" ? !!found : !found;
-      }
-      case "subscribed": {
-        const [found] = await db
-          .select({ id: subscribers.id })
-          .from(subscribers)
+          .select({ id: stepRows.id })
+          .from(stepRows)
           .where(
             and(
-              eq(subscribers.email, run.email),
-              eq(subscribers.status, "confirmed"),
+              eq(stepRows.runId, run.id),
+              eq(stepRows.stepId, condition.stepId),
+              isNotNull(stepRows.openedAt),
             ),
           )
           .limit(1);
@@ -378,13 +453,25 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     }
   }
 
+  /** A condition in words, with its segment's or email's name. */
+  async function describe(condition: FlowBranchCondition, flow?: LiveFlow) {
+    if (condition.type === "opened")
+      return conditionText(
+        condition,
+        flow && flowPlaces(flow.steps).get(condition.stepId)?.name,
+      );
+    if (condition.type !== "in_segment") return conditionText(condition);
+    const [found] = await db
+      .select({ name: peopleSegments.name })
+      .from(peopleSegments)
+      .where(eq(peopleSegments.id, condition.segmentId));
+    return conditionText(condition, found?.name);
+  }
+
   /** The first condition someone doesn't meet, in words; null if none. */
-  async function unmet(
-    flow: LiveFlow,
-    run: Pick<RunRow, "email" | "userId" | "context">,
-  ) {
+  async function unmet(flow: LiveFlow, run: Checked) {
     for (const condition of flow.conditions)
-      if (!(await holds(condition, run))) return conditionText(condition);
+      if (!(await holds(condition, run))) return describe(condition);
     return null;
   }
 
@@ -512,6 +599,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     "subscription.started",
     "subscription.changed",
     "subscription.cancelled",
+    "payment.failed",
     "order.paid",
     "course.enrolled",
     "course.completed",
@@ -520,10 +608,29 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     "signed_up",
     "plan_started",
     "plan_cancelled",
+    "plan_changed",
+    "payment_failed",
     "bought",
     "course_enrolled",
     "course_finished",
   ];
+
+  /**
+   * What an outbox row sets off. A change of plan is two signals: the
+   * start or end of a paid plan, and the change itself.
+   */
+  function signalsOf(row: typeof appEvents.$inferSelect): Signal[] {
+    const signal = signalOf(row);
+    if (!signal?.plan) return signal ? [signal] : [];
+    return [
+      signal,
+      {
+        ...signal,
+        type: "plan_changed",
+        context: { ...signal.context, trigger: "plan_changed" },
+      },
+    ];
+  }
 
   function signalOf(row: typeof appEvents.$inferSelect): Signal | null {
     const base = { at: row.occurredAt, key: `event:${row.id}` };
@@ -563,6 +670,22 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
           context: { trigger: type, organizationId },
           plan: { from: payload.from.plan, to: payload.to.plan, changed },
           people: once(() => owners(organizationId)),
+        };
+      }
+      // Stripe couldn't take a payment: the organisation's owners. Its own
+      // retries each set it off again (a repeating automation runs once at
+      // a time per person).
+      case "payment.failed": {
+        const { organization } =
+          row.payload as AppEventPayload<"payment.failed">;
+        return {
+          ...base,
+          type: "payment_failed",
+          context: {
+            trigger: "payment_failed",
+            organizationId: organization.id,
+          },
+          people: once(() => owners(organization.id)),
         };
       }
       case "order.paid": {
@@ -637,10 +760,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       .from(appEvents)
       .where(inWindow(end))
       .orderBy(asc(appEvents.occurredAt), asc(appEvents.id));
-    const signals = rows
-      .map(signalOf)
-      .filter((signal): signal is Signal => signal !== null);
-    return { end, started: await start(signals, listening) };
+    return { end, started: await start(rows.flatMap(signalsOf), listening) };
   }
 
   async function fromSubscribers(live: LiveFlow[], after: Date, until: Date) {
@@ -729,10 +849,16 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
    * Once an hour (claimed in job_runs), each inactivity automation starts
    * the people whose last visit or sign-in passed its days in the last two
    * days. Their last sign-in is their session's, their last visit their
-   * newest analytics event.
+   * newest analytics event. One query finds them for every automation:
+   * when each person was last seen is worked out once, then matched
+   * against each automation's two days, a thousand at most for each.
    */
   async function fromInactivity(live: LiveFlow[], at: Date) {
-    const listening = wants(live, ["inactive"]);
+    const listening = wants(live, ["inactive"]).flatMap((flow) =>
+      flow.trigger.type === "inactive"
+        ? [{ flow, quietFor: flow.trigger.days * day }]
+        : [],
+    );
     if (!listening.length) return 0;
     const [claimed] = await db
       .insert(jobRuns)
@@ -744,49 +870,55 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       })
       .returning({ name: jobRuns.name });
     if (!claimed) return 0;
-    let started = 0;
-    for (const flow of listening) {
-      if (flow.trigger.type !== "inactive") continue;
-      const quietFor = flow.trigger.days * day;
+    const bands = listening.map(({ flow, quietFor }) => {
       const to = new Date(at.getTime() - quietFor);
-      const from = new Date(to.getTime() - quietBand);
-      const quiet = await db.execute<{
-        id: string;
-        email: string;
-        name: string;
-        seen: string;
-      }>(sql`
-        select u.id, u.email, u.name, seen.at as seen
+      return sql`(${flow.id}, ${new Date(to.getTime() - quietBand).toISOString()}::timestamptz, ${to.toISOString()}::timestamptz)`;
+    });
+    const quiet = await db.execute<{
+      flow_id: string;
+      id: string;
+      email: string;
+      name: string;
+      seen: string;
+    }>(sql`
+      with bands (flow_id, from_at, to_at) as (values ${sql.join(bands, sql`, `)}),
+      seen as (
+        select u.id, u.email, u.name, greatest(
+          u.created_at,
+          (select max(s.updated_at) from session s where s.user_id = u.id),
+          (select max(a.occurred_at) from analytics_events a where a.user_id = u.id)
+        ) as at
         from "user" u
-        cross join lateral (
-          select greatest(
-            u.created_at,
-            (select max(s.updated_at) from session s where s.user_id = u.id),
-            (select max(a.occurred_at) from analytics_events a where a.user_id = u.id)
-          ) as at
-        ) seen
-        where u.banned = false
-          and u.email_verified = true
-          and seen.at > ${from.toISOString()}
-          and seen.at <= ${to.toISOString()}
-        order by seen.at
-        limit 1000
-      `);
-      for (const row of quiet.rows) {
-        const seen = new Date(row.seen);
-        if (
-          await enrol(
-            flow,
-            { email: row.email, userId: row.id, name: row.name },
-            {
-              at: new Date(seen.getTime() + quietFor),
-              key: `inactive:${seen.toISOString()}`,
-              context: { trigger: "inactive" },
-            },
-          )
+        where u.banned = false and u.email_verified = true
+      ),
+      matched as (
+        select b.flow_id, s.id, s.email, s.name, s.at as seen,
+          row_number() over (partition by b.flow_id order by s.at) as n
+        from seen s
+        join bands b on s.at > b.from_at and s.at <= b.to_at
+      )
+      select flow_id, id, email, name, seen from matched
+      where n <= 1000
+      order by flow_id, seen
+    `);
+    const byFlow = new Map(listening.map((each) => [each.flow.id, each]));
+    let started = 0;
+    for (const row of quiet.rows) {
+      const listener = byFlow.get(row.flow_id);
+      if (!listener) continue;
+      const seen = new Date(row.seen);
+      if (
+        await enrol(
+          listener.flow,
+          { email: row.email, userId: row.id, name: row.name },
+          {
+            at: new Date(seen.getTime() + listener.quietFor),
+            key: `inactive:${seen.toISOString()}`,
+            context: { trigger: "inactive" },
+          },
         )
-          started++;
-      }
+      )
+        started++;
     }
     return started;
   }
@@ -846,7 +978,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     rowId: string,
     outcome: "done" | "sent" | "skipped" | "failed" | "retry",
     detail: string,
-    extra: { tries?: number; sentAt?: Date } = {},
+    extra: { tries?: number; sentAt?: Date; path?: FlowBranchPath } = {},
   ) {
     await db
       .update(stepRows)
@@ -1181,7 +1313,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
   async function perform(
     flow: LiveFlow,
     run: RunRow,
-    step: Exclude<FlowStep, { type: "wait" }>,
+    step: Exclude<FlowLeafStep, { type: "wait" }>,
     email: () => Promise<EmailState>,
   ): Promise<StepResult> {
     const claimed = await claimStep(run, step);
@@ -1262,6 +1394,39 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       .where(mine(run, claim));
   }
 
+  /**
+   * A branch's path for this run: decided once, on its step row, and read
+   * back from there after that. Null when its row can't be claimed yet.
+   */
+  async function decide(
+    flow: LiveFlow,
+    run: RunRow,
+    step: Extract<FlowStep, { type: "branch" }>,
+  ): Promise<FlowBranchPath | null> {
+    const claimed = await claimStep(run, step);
+    if (!claimed) return null;
+    const taken = (path: string | null) =>
+      path === "yes" || path === "no" ? path : null;
+    const before = taken(claimed.row.path);
+    if (before) return before;
+    const yes = await holds(step.condition, run);
+    const path: FlowBranchPath = yes ? "yes" : "no";
+    const detail = `${yes ? "Yes" : "No"}: ${await describe(step.condition, flow)}.`;
+    // Two servers on the same run (a lease that lapsed): the first path
+    // written stands.
+    const [set] = await db
+      .update(stepRows)
+      .set({ outcome: "done", detail, path, updatedAt: now() })
+      .where(and(eq(stepRows.id, claimed.row.id), isNull(stepRows.path)))
+      .returning({ path: stepRows.path });
+    if (set) return path;
+    const [found] = await db
+      .select({ path: stepRows.path })
+      .from(stepRows)
+      .where(eq(stepRows.id, claimed.row.id));
+    return taken(found?.path ?? null) ?? path;
+  }
+
   async function moveOn(
     given: RunRow,
     claim: string,
@@ -1272,31 +1437,55 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       await end(given, claim, "left", "The automation can't be read any more.");
       return;
     }
+    const places = flowPlaces(flow.steps);
     let run = given;
-    for (let hops = 0; hops <= flow.steps.length; hops++) {
-      const index = flow.steps.findIndex((step) => step.id === run.stepId);
-      const step = flow.steps[index];
-      if (!step) {
+    for (let hops = 0; hops <= places.size; hops++) {
+      const place = run.stepId ? places.get(run.stepId) : undefined;
+      if (!place) {
         await end(run, claim, "left", "The step they were on was removed.");
         return;
       }
+      const { step } = place;
       const missing = await unmet(flow, run);
       if (missing) {
         await end(run, claim, "left", `They stopped matching: ${missing}.`);
         return;
       }
       const at = now();
+      let next = place.next;
       if (step.type === "wait") {
         const due = new Date(
           (run.stepStartedAt ?? run.startedAt).getTime() + waitMs(step),
         );
         if (due > at) {
-          await park(run, claim, due);
+          // A wait they've done already (a save sent them back to a branch
+          // before it) doesn't hold them again.
+          const [waited] = await db
+            .select({ id: stepRows.id })
+            .from(stepRows)
+            .where(
+              and(
+                eq(stepRows.runId, run.id),
+                eq(stepRows.stepId, step.id),
+                eq(stepRows.outcome, "done"),
+              ),
+            );
+          if (!waited) {
+            await park(run, claim, due);
+            return;
+          }
+        } else {
+          const claimed = await claimStep(run, step);
+          if (claimed?.row.outcome === "sending")
+            await settle(claimed.row.id, "done", `Waited ${waitText(step)}.`);
+        }
+      } else if (step.type === "branch") {
+        const path = await decide(flow, run, step);
+        if (!path) {
+          await park(run, claim, new Date(at.getTime() + minute));
           return;
         }
-        const claimed = await claimStep(run, step);
-        if (claimed?.row.outcome === "sending")
-          await settle(claimed.row.id, "done", `Waited ${waitText(step)}.`);
+        next = step[path][0]?.id ?? place.next;
       } else {
         // Hold the run a while longer before doing something: a batch's
         // last runs mustn't be picked up by another server meanwhile.
@@ -1311,19 +1500,18 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
             run,
             claim,
             "left",
-            `Step ${index + 1} failed: ${result.detail}.`,
+            `${place.name} failed: ${result.detail}.`,
           );
           return;
         }
       }
-      const next = flow.steps[index + 1];
       if (!next) {
         await end(run, claim, "done", null);
         return;
       }
       const [moved] = await db
         .update(runs)
-        .set({ stepId: next.id, stepStartedAt: at, dueAt: at })
+        .set({ stepId: next, stepStartedAt: at, dueAt: at })
         .where(mine(run, claim))
         .returning();
       // Another server took the run over: it carries on from here.

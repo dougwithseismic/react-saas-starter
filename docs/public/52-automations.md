@@ -1,15 +1,15 @@
 ---
 title: Automations
-summary: Email people step by step after they sign up, buy, change plan, start a course or go quiet, with waits, tags, access and notes to the admins; and get a weekly report, a note whenever someone publishes and a weekly site audit, by email, in Slack or at a webhook.
+summary: Email people step by step after they sign up, buy, change plan, miss a payment, start a course or go quiet, with waits, tags, access, notes to the admins and if/otherwise branches; keep segments of people for newsletter sends and automations; and get a weekly report, a note whenever someone publishes and a weekly site audit, by email, in Slack or at a webhook.
 section: Operate
 covers-features: automations
-covers-screens: /admin/automations, /admin/automations/people, /admin/automations/people/$flowId
-covers-tools: get_site_audit, list_automations, get_automation, draft_automation, update_automation
+covers-screens: /admin/automations, /admin/automations/people, /admin/automations/people/$flowId, /admin/automations/segments, /admin/automations/segments/$segmentId
+covers-tools: get_site_audit, list_automations, get_automation, draft_automation, update_automation, list_segments
 covers-api: Automations
-sources: apps/server/src/modules/automations/**, packages/contracts/src/automations.ts, packages/contracts/src/automation-flows.ts, apps/web/src/features/admin/automations.tsx, apps/web/src/features/admin/site-audit.tsx, apps/web/src/features/automations/**
+sources: apps/server/src/modules/automations/**, packages/contracts/src/automations.ts, packages/contracts/src/automation-flows.ts, packages/contracts/src/segments.ts, apps/web/src/features/admin/automations.tsx, apps/web/src/features/admin/site-audit.tsx, apps/web/src/features/automations/**
 ---
 
-Admin → Automations has two tabs. **For people** holds automations that take each person through steps of your own: emails, waits, tags, access and notes to the admins, started by something they did. **Reports and notices** holds ready-made recipes that tell your team how the site is doing. Everything is off until an admin turns it on. Only admins can change automations; viewers can look, with people's names and addresses hidden.
+Admin → Automations has three tabs. **For people** holds automations that take each person through steps of your own: emails, waits, tags, access, notes to the admins and branches that take people one way or another, started by something they did. **Segments** holds groups of people by rules (their plan, tags and purchases), for a newsletter post or an automation to use. **Reports and notices** holds ready-made recipes that tell your team how the site is doing. Everything is off until an admin turns it on. Only admins can change automations; viewers can look, with people's names and addresses hidden.
 
 ::video{demo="automations" title="Automations"}
 
@@ -25,6 +25,7 @@ An automation is a trigger, optional conditions and a list of steps. When someon
 | Welcome to Team | Starts a paid plan: Team | A welcome email and a note to the admins, then a reminder to invite the team 5 days later. |
 | Win back a cancelled customer | Cancels a paid plan | A note to the admins, then two emails a week apart. Anyone who comes back to a paid plan leaves. It repeats, so a second cancellation starts them again. |
 | Nudge an unfinished course | Enrols in a course | Two nudges a week apart while the course is unfinished. Finishing it takes them out. |
+| Recover a failed payment | A payment fails | An email asking them to update their card, then three days later, if the payment is still overdue, a second email and a note to the admins. |
 
 ### Triggers
 
@@ -35,6 +36,8 @@ An automation is a trigger, optional conditions and a list of steps. When someon
 | Buys from the store | Each paid store order, for any product or one you pick |
 | Starts a paid plan | The owners of the organisation, for any paid plan or one you pick. A move from Pro to Team starts automations for Team only. |
 | Cancels a paid plan | The owners of the organisation, for any plan or one you pick |
+| Changes plan | The owners of the organisation, when it moves from one plan to another: from any plan or one you pick, to any plan or one you pick. Free counts, so Free to Pro is a change, and so is Team to Free. A change of seats alone isn't. |
+| A payment fails | The owners of the organisation, each time Stripe can't take a payment, retries included. Someone already in the automation isn't started again. |
 | Enrols in a course, Finishes a course | Each student, for any course or one you pick |
 | Attends an event | Everyone who said they were going, when the event ends |
 | Gets a tag | Each person a tag step tags |
@@ -44,7 +47,7 @@ Only what happens after you turn an automation on starts anyone, and only people
 
 ### Conditions
 
-Conditions are checked when someone would start and again before every step, so someone who stops matching leaves, with why. You can ask for a plan (Free, Pro or Team), a tag they have or don't have, a newsletter subscription, or a course they haven't finished (the one that started them, or one you pick).
+Conditions are checked when someone would start and again before every step, so someone who stops matching leaves, with why. You can ask for a plan (Free, Pro or Team), a tag they have or don't have, a newsletter subscription, something they bought or haven't bought (a product or anything, ever or in the last so many days), a [segment](#segments) they're in, a payment that's overdue (Stripe couldn't take it and is still trying, or gave up) on the organisation that started them, or on one they own, or a course they haven't finished (the one that started them, or one you pick).
 
 ### Steps
 
@@ -53,6 +56,9 @@ Conditions are checked when someone would start and again before every step, so 
 - **Add or remove a tag**. Tags are short words joined by dashes, like `vip`. Adding a tag starts the automations that wait for it. When tags have started three automations in a row (one tags, which starts another that tags, and so on), the next tag still goes on but starts nothing, and the step says so: two automations that tag each other can't go round for ever.
 - **Give or take access**: give months of a paid plan, or take back what an automation gave. It goes to their organisation (the one that set it off, or the first they own) as a prepaid term, like a store purchase that includes a plan. It never changes a Stripe subscription. Someone with no organisation of their own passes the step.
 - **Tell the admins**: an email to every admin, naming who and which automation, with a link to it.
+- **If, otherwise**: a condition, then two short lists of steps. **If yes** is for people it's true of, **Otherwise** for everyone else, and either can be empty. After their path, everyone carries on with the step after the branch. A branch can ask anything a condition can, or whether they **opened an email** earlier in the same automation. It decides once: someone picked up again after a restart takes the same path. Each path holds up to 10 steps, a path can't hold another branch, and an automation has 40 steps at most, paths included.
+
+Opens are counted when someone's mail app loads a small invisible picture in the email. Security scanners that fetch it as the email arrives don't count. Some mail apps load every picture to protect privacy, and some never do, so treat an open as a hint, not proof: a branch on "opened" is good for choosing which email comes next, not for taking anything away.
 
 Steps run within a minute of being due, and a restart or a second server never sends one twice. If a server stops while an email is with the provider, it's sent again only when the provider can tell it's the same email (Resend can); with SMTP it's passed instead, saying it may have gone.
 
@@ -62,15 +68,26 @@ Emails go out through the newsletter's sending provider, from the newsletter's s
 
 ### Turning it on and off
 
-**Turn on** needs the automation saved and complete: at least one step that does something, and every email with a subject and words. Changing one that's on takes effect at once: anyone on a removed step moves to the next one, and a shorter wait counts from when they reached it. **Turn off** asks what happens to the people in it now: let them finish their steps, or take everyone out now. Either way, nobody new starts. An automation that's on can't be deleted; turn it off first.
+**Turn on** needs the automation saved and complete: at least one step that does something, and every email with a subject and words. A change to one that's on has to be complete in the same way, and takes effect at once for the people it touches: anyone on a removed step moves to the next one; anyone on a step you moved into a branch, to its other path or out of it goes back to the branch, which keeps the path they took and skips what they've done; and anyone on a wait you made longer or shorter is due that long after they reached it. Everyone else keeps their place and their time, so saving doesn't send a rush of emails. **Turn off** asks what happens to the people in it now: let them finish their steps, or take everyone out now. Either way, nobody new starts. An automation that's on can't be deleted; turn it off first.
 
 ### What you see
 
-The list shows each automation with how many people are in it, finished and left early. Open one to see, for each step, how many are on it now, done, passed and failed; for emails, how many were sent, how many unsubscribed, and what they **Earned**: payments (store orders and paid invoices) from the people who got that email in the 7 days after, each payment credited once, to the latest automation email before it. The **People** tab lists everyone who's been through it, by step and status, with when their next step is due or why they left. **Activity** lists what the steps did lately.
+The list shows each automation with how many people are in it, finished and left early. Open one to see, for each step, how many are on it now, done, passed and failed; for a branch, how many went each way; for emails, how many were sent, opened (a hint, as above) and unsubscribed, and what they **Earned**: payments (store orders and paid invoices) from the people who got that email in the 7 days after, each payment credited once, to the latest automation email before it. The **People** tab lists everyone who's been through it, by step and status, with when their next step is due or why they left. **Activity** lists what the steps did lately.
 
 When an account is deleted, it leaves every automation, and the record of its steps (the emails it got and what they earned) and its tags go with it. Its unsubscribe is kept, so the address still gets no automation emails.
 
-Agents can read automations and write drafts with the `list_automations`, `get_automation`, `draft_automation` and `update_automation` tools, like every tool that writes off until an admin turns it on. An agent never turns an automation on, and can't change one that's on, or one that people are still going through after it was turned off: an admin takes them out, or they finish first. **Turn on** turns on what you see: if someone saved it since you opened it, you're asked to check it again. See [Agents and the API](/docs/agents-and-the-api).
+Agents can read automations and segments and write drafts, branches included, with the `list_automations`, `get_automation`, `list_segments`, `draft_automation` and `update_automation` tools, like every tool that writes off until an admin turns it on. An agent never turns an automation on, and can't change one that's on, or one that people are still going through after it was turned off: an admin takes them out, or they finish first. **Turn on** turns on what you see: if someone saved it since you opened it, you're asked to check it again. See [Agents and the API](/docs/agents-and-the-api).
+
+## Segments
+
+A segment is a group of people by rules: **all of these** or **any of these**, from up to 10 rules about each person by email address. A rule can ask for their plan (their best across their organisations), a tag they have or don't have, something they bought or haven't bought (a product or anything, ever or in the last so many days; refunded orders don't count), or a newsletter subscription. Someone who subscribes but has no account can still match tags, purchases and the subscription.
+
+**Who it matches now** counts newsletter subscribers and accounts that match, as you edit the rules, before you save. A segment is read fresh every time it's used, so it's never out of date.
+
+- **Newsletter**: under a post's audience, **Only people in a segment** sends it only to the subscribers in it (on top of the audience and topics you picked). The count in the send dialog uses the same rules, so it's who gets it.
+- **Automations**: a condition or a branch can ask "They're in the segment".
+
+Each segment says what uses it. One that an automation or an unsent post uses (including a send that's paused before it started) can't be deleted; change those first. If a segment is gone by the time a post sends, the post goes to nobody rather than everyone. Viewers can read segments but not change them.
 
 ## The recipes
 
@@ -129,4 +146,4 @@ Each send is tried once. If a channel fails, fix what the run log says and send 
 - The site audit follows the same schedule rules: it never runs late for a week before you turned it on.
 - If an audit stops before it finishes, nothing is sent, and the page says so with the time. Run it again. An audit stops after 10 minutes, and one that stops answering (say the server restarted mid-run) is marked as stopped after 15.
 - Connected agents get the first 25 pages and 150 problems of the latest audit, with counts of the rest.
-- Changing a recipe, sending a test and pressing Run now are recorded in the [audit log](/docs/the-admin-panel), like other admin changes. So are making, saving, turning on or off, deleting and testing an automation for people.
+- Changing a recipe, sending a test and pressing Run now are recorded in the [audit log](/docs/the-admin-panel), like other admin changes. So are making, saving, turning on or off, deleting and testing an automation for people, and making, saving and deleting a segment.

@@ -10,11 +10,15 @@ import {
   flowProblem,
   flowStarter,
   flowStarters,
+  type PeopleSegment,
+  type PeopleSegmentCount,
+  type PeopleSegmentInput,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Automations for people (PRD 123, part A). The API is stubbed: the engine,
-// triggers and sends are tested against a database in apps/server.
+// Automations for people (PRD 123, parts A and B). The API is stubbed: the
+// engine, triggers, branches, segments and sends are tested against a
+// database in apps/server.
 const now = new Date().toISOString();
 const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
 
@@ -82,7 +86,25 @@ const zeroStats = (stepId: string): FlowStepStats => ({
   unsubscribes: 0,
   earned: [],
   buyers: 0,
+  opened: 0,
+  yes: 0,
+  no: 0,
 });
+
+/** A saved segment that an automation uses, so it can't be deleted. */
+const vips: PeopleSegment = {
+  id: "seg_vips",
+  name: "VIPs",
+  description: "",
+  rules: { match: "all", conditions: [{ type: "has_tag", tag: "vip" }] },
+  updatedBy: "Grace",
+  createdAt: hourAgo,
+  updatedAt: hourAgo,
+  usedBy: {
+    automations: [{ id: "flow_thanks", name: "Thank buyers" }],
+    posts: [],
+  },
+};
 
 /** 60 people through Thank buyers: 3 waiting, 50 done, 7 gone. */
 const thankPeople: FlowRun[] = Array.from({ length: 60 }, (_, index) => {
@@ -145,6 +167,9 @@ async function stub(
   const tests: unknown[] = [];
   const deletes: string[] = [];
   const peopleAsked: URLSearchParams[] = [];
+  const segments = new Map([[vips.id, structuredClone(vips)]]);
+  const segmentWrites: { method: string; body: unknown }[] = [];
+  const counted: unknown[] = [];
   let made = 0;
 
   const options: FlowList["options"] = {
@@ -156,7 +181,12 @@ async function stub(
     courses: [{ id: "course_1", title: "Writing for the web" }],
     products: [{ slug: "starter-kit", title: "Starter kit" }],
     tags: ["paid-customer", "vip"],
+    segments: [],
   };
+  const optionsNow = (): FlowList["options"] => ({
+    ...options,
+    segments: [...segments.values()].map(({ id, name }) => ({ id, name })),
+  });
   const peopleOf = (flow: Flow) =>
     flow.id === thankBuyers.id ? thankPeople : [];
   const counts = (flow: Flow) => {
@@ -187,7 +217,7 @@ async function stub(
       description: starter.description,
       usedBy: usedBy.get(starter.id) ?? null,
     })),
-    options,
+    options: optionsNow(),
     email,
   });
   const detail = (flow: Flow): FlowDetail => ({
@@ -365,7 +395,85 @@ async function stub(
       });
     },
   );
-  return { creates, puts, turns, tests, deletes, peopleAsked, state };
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/automations/segments"),
+    async (route: Route) => {
+      const request = route.request();
+      const method = request.method();
+      const url = new URL(request.url());
+      const path = url.pathname.replace("/api/admin/automations/segments", "");
+      if (path === "/count") {
+        counted.push(JSON.parse(url.searchParams.get("rules") ?? "null"));
+        return route.fulfill({
+          json: {
+            subscribers: 120,
+            subscribersMatching: 14,
+            accounts: 80,
+            accountsMatching: 9,
+          } satisfies PeopleSegmentCount,
+        });
+      }
+      if (path === "" && method === "GET")
+        return route.fulfill({
+          json: {
+            segments: [...segments.values()],
+            options: {
+              plans: options.plans,
+              products: options.products,
+              tags: options.tags,
+            },
+          },
+        });
+      if (role === "viewer") return refuse(route);
+      const body = request.postDataJSON() as PeopleSegmentInput | null;
+      segmentWrites.push({ method, body });
+      if (path === "" && method === "POST" && body) {
+        const id = `seg_new_${segments.size}`;
+        const { baseUpdatedAt: _, ...input } = body;
+        const made: PeopleSegment = {
+          id,
+          ...input,
+          description: input.description ?? "",
+          updatedBy: "Grace",
+          createdAt: now,
+          updatedAt: now,
+          usedBy: { automations: [], posts: [] },
+        };
+        segments.set(id, made);
+        return route.fulfill({ status: 201, json: made });
+      }
+      const segment = segments.get(decodeURIComponent(path.slice(1)));
+      if (!segment)
+        return route.fulfill({
+          status: 404,
+          json: { error: { message: "There's no segment by that id" } },
+        });
+      if (method === "PUT" && body) {
+        const { baseUpdatedAt: _, ...input } = body;
+        Object.assign(segment, input, { updatedAt: new Date().toISOString() });
+        return route.fulfill({ json: segment });
+      }
+      if (method === "DELETE") {
+        segments.delete(segment.id);
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({
+        status: 404,
+        json: { error: { message: "Not found" } },
+      });
+    },
+  );
+  return {
+    creates,
+    puts,
+    turns,
+    tests,
+    deletes,
+    peopleAsked,
+    state,
+    segmentWrites,
+    counted,
+  };
 }
 
 const card = (page: Page, title: string) =>
@@ -747,6 +855,218 @@ test("the list and the editor fit a 375px phone, and say when emails can't go", 
     "Adds 1 month of Pro to their organisation as a prepaid term.",
   );
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("an admin starts one on a change of plan, branches on an email being opened, fills both paths, and saves", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people/flow_nudge");
+  await expect(
+    page.getByRole("heading", { name: "Course nudge", level: 1 }),
+  ).toBeVisible();
+
+  // Started by a move from Pro to Team, with nothing else to check.
+  const trigger = card(page, "Trigger");
+  await trigger
+    .getByLabel("Starts when someone")
+    .selectOption({ label: "Changes plan" });
+  await trigger.getByLabel("From").selectOption({ label: "Pro" });
+  await trigger.getByLabel("To").selectOption({ label: "Team" });
+  await card(page, "Conditions")
+    .getByRole("button", { name: "Remove condition 1" })
+    .click();
+
+  const nudge = step(page, "Step 1: Send an email");
+  await nudge.getByLabel("Subject").fill("Still there?");
+  await nudge.getByLabel("Words").fill("Here's where you left off.");
+  await page
+    .getByRole("group", { name: "Add a step" })
+    .getByRole("button", { name: "If, otherwise" })
+    .click();
+  const branch = step(page, "Step 2: If, otherwise");
+  await branch
+    .getByLabel("If", { exact: true })
+    .selectOption({ label: "They opened the email" });
+  // The email before it is picked for them.
+  await expect(branch.getByLabel("Email", { exact: true })).toHaveValue(
+    "nudge",
+  );
+  await expect(branch).toContainText(
+    "Nothing: they go straight on to the step after the branch.",
+  );
+
+  await branch
+    .getByRole("group", { name: "Add to “If yes”" })
+    .getByRole("button", { name: "Add or remove a tag" })
+    .click();
+  await step(page, "Step 2's yes path, step 1: Add or remove a tag")
+    .getByLabel("Tag")
+    .fill("engaged");
+  await branch
+    .getByRole("group", { name: "Add to “Otherwise”" })
+    .getByRole("button", { name: "Send an email" })
+    .click();
+  const again = step(page, "Step 2's no path, step 1: Send an email");
+  await again.getByLabel("Subject").fill("In case you missed it");
+  await again.getByLabel("Words").fill("Here it is again.");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  expect(api.puts[0]).toEqual({
+    name: "Course nudge",
+    description: "",
+    trigger: { type: "plan_changed", from: "pro", to: "team" },
+    conditions: [],
+    repeat: false,
+    steps: [
+      {
+        id: "nudge",
+        type: "email",
+        subject: "Still there?",
+        preheader: "",
+        body: "Here's where you left off.",
+      },
+      {
+        id: expect.stringMatching(/^branch-[a-z0-9]{4}$/),
+        type: "branch",
+        condition: { type: "opened", stepId: "nudge" },
+        yes: [
+          {
+            id: expect.stringMatching(/^tag-[a-z0-9]{4}$/),
+            type: "tag",
+            action: "add",
+            tag: "engaged",
+          },
+        ],
+        no: [
+          {
+            id: expect.stringMatching(/^email-[a-z0-9]{4}$/),
+            type: "email",
+            subject: "In case you missed it",
+            preheader: "",
+            body: "Here it is again.",
+          },
+        ],
+      },
+    ],
+  });
+  // Saved and complete: it can be turned on, and the branch counts its paths.
+  await expect(page.getByRole("button", { name: "Turn on" })).toBeEnabled();
+  await expect(branch).toContainText("Went yes");
+  await expect(branch).toContainText("Went no");
+});
+
+test("an admin makes a segment, sees who it matches, and an automation checks it; one in use can't be deleted", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/segments");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Automations" })
+      .getByRole("link", { name: "Segments" }),
+  ).toHaveAttribute("aria-current", "page");
+  const row = page
+    .getByRole("list", { name: "Segments" })
+    .getByRole("listitem", { name: "VIPs" });
+  await expect(row).toContainText("They have the tag vip.");
+  await expect(row).toContainText("Used by 1 automation");
+
+  await row.getByRole("link", { name: "VIPs" }).click();
+  await expect(
+    page.getByRole("heading", { name: "VIPs", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await expect(
+    page.getByRole("list", { name: "Used by" }).getByRole("link"),
+  ).toHaveAttribute("href", "/admin/automations/people/flow_thanks");
+  await expect(page.getByLabel("Matches")).toContainText("14 of 120 confirmed");
+  await expect(page.getByLabel("Matches")).toContainText(
+    "9 of 80 with a confirmed address",
+  );
+
+  await page.goto("/admin/automations/segments");
+  await page.getByRole("link", { name: "New segment" }).click();
+  await expect(page).toHaveURL(/\/admin\/automations\/segments\/new$/);
+  await page.getByLabel("Name", { exact: true }).fill("Recent buyers");
+  const first = page.getByRole("listitem", { name: "Rule 1" });
+  await first
+    .getByLabel("Rule 1", { exact: true })
+    .selectOption({ label: "They bought" });
+  await first.getByLabel("In the last").fill("30");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  const second = page.getByRole("listitem", { name: "Rule 2" });
+  await second
+    .getByLabel("Rule 2", { exact: true })
+    .selectOption({ label: "They don't have the tag" });
+  await second.getByLabel("Tag").fill("staff");
+  const rules = {
+    match: "all",
+    conditions: [
+      { type: "bought", product: null, days: 30 },
+      { type: "lacks_tag", tag: "staff" },
+    ],
+  };
+  // Counted as they're edited, before saving.
+  await expect.poll(() => api.counted.at(-1)).toEqual(rules);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/automations\/segments\/seg_new_1$/);
+  await expect(
+    page.getByRole("heading", { name: "Recent buyers", level: 1 }),
+  ).toBeVisible();
+  expect(api.segmentWrites).toEqual([
+    {
+      method: "POST",
+      body: { name: "Recent buyers", description: "", rules },
+    },
+  ]);
+  // Nothing uses it yet, so it can go.
+  await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
+
+  // An automation checks it as a condition.
+  await page.goto("/admin/automations/people/flow_nudge");
+  const conditions = card(page, "Conditions");
+  await conditions
+    .getByRole("listitem", { name: "Condition 1" })
+    .getByLabel("Condition 1", { exact: true })
+    .selectOption({ label: "They're in the segment" });
+  const segment = conditions.getByLabel("Segment", { exact: true });
+  await expect(segment).toHaveValue("seg_vips");
+  await segment.selectOption({ label: "Recent buyers" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  expect((api.puts[0] as { conditions: unknown }).conditions).toEqual([
+    { type: "in_segment", segmentId: "seg_new_1" },
+  ]);
+});
+
+test("a viewer reads segments without changing them, on a 375px phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const api = await stub(page, { role: "viewer" });
+  await page.goto("/admin/automations/segments");
+  await expect(
+    page.getByRole("list", { name: "Segments" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "New segment" })).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.getByRole("link", { name: "VIPs" }).click();
+  await expect(
+    page.getByRole("heading", { name: "VIPs", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Tag")).toBeDisabled();
+  for (const name of ["Save", "Delete", "Add a rule"])
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+      0,
+    );
+  await expect(page.getByLabel("Matches")).toContainText("14 of 120 confirmed");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(api.segmentWrites).toEqual([]);
 });
 
 test("an automation email's link asks, then stops the emails; a bad link says so", async ({

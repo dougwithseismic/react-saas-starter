@@ -381,6 +381,17 @@ test("the newsletter: write, publish, send and what visitors see", {
       { baseUpdatedAt: created.updatedAt, subtitle: "Older" },
     );
     assert.equal(stale.status, 409);
+    // A send can't narrow to a segment of people that doesn't exist.
+    const nowhere = await call(
+      "PUT",
+      `/api/admin/newsletter/posts/${created.id}`,
+      admin.cookie,
+      {
+        baseUpdatedAt: edited.updatedAt,
+        segment: { audience: "all", topics: [], segmentId: "missing" },
+      },
+    );
+    assert.equal(nowhere.status, 400);
     // Only the fields sent change: the lock and the rest stay.
     clock = new Date(clock.getTime() + 1000);
     const retitled = await ok(

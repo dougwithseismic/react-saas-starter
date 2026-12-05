@@ -61,10 +61,14 @@ export type EmailFrame = {
   referrals?: boolean;
   /**
    * An email to one person rather than an issue (PRD 123's automations):
-   * no headline, byline or open pixel, the footer says why they're getting
-   * it, and it offers only an unsubscribe.
+   * no headline or byline (and no open pixel unless asked for), the footer
+   * says why they're getting it, and it offers only an unsubscribe.
    */
-  lifecycle?: { reason: string };
+  lifecycle?: {
+    reason: string;
+    /** An automation's email carries the open pixel too (PRD 123, part B). */
+    pixel?: boolean;
+  };
 };
 
 /** The per-recipient parts of a rendered email. */
@@ -357,7 +361,7 @@ export function renderNewsletterEmail(
     `<p style="margin:0">${footerLinks}</p>`,
     `</td></tr></table>`,
     `</td></tr></table>`,
-    lifecycle
+    lifecycle && !lifecycle.pixel
       ? ""
       : `<img src="${emailSlots.pixel}" width="1" height="1" alt="" style="display:block;border:0">`,
     `</body></html>`,

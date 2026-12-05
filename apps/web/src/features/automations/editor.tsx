@@ -1,7 +1,8 @@
 /*
- * One automation for people (PRD 123, part A), edited as a list: its name,
- * the trigger, conditions and steps, each step with how many people are on
- * it and what its emails earned; then who's in it and what it did lately.
+ * One automation for people (PRD 123), edited as a list: its name, the
+ * trigger, conditions and steps (a branch holds two short lists), each step
+ * with how many people are on it and what its emails earned; then who's in
+ * it and what it did lately.
  * Changes are a draft until Save; Turn on needs it saved and complete
  * (flow.problem says what's missing), and Turn off asks whether the people
  * in it finish or leave. Viewers read everything; the server refuses their
@@ -12,6 +13,8 @@ import {
   type FlowDetail,
   type FlowInput,
   type FlowOptions,
+  type FlowStep,
+  flowAllSteps,
   flowInputSchema,
   flowLimits,
   flowSchema,
@@ -91,15 +94,31 @@ const stable = (value: unknown) =>
       : entry,
   );
 
-/** "Step 2: Name the tag", from where zod found the problem. */
+/**
+ * "Step 2: Name the tag", or "Step 2's yes path, step 1: …", from where zod
+ * found the problem.
+ */
 function issueText(path: PropertyKey[], message: string) {
-  const [part, index] = path;
-  if (part === "steps" && typeof index === "number")
-    return `Step ${index + 1}: ${message}`;
+  const [part, index, side, at] = path;
+  if (part === "steps" && typeof index === "number") {
+    const inner =
+      (side === "yes" || side === "no") && typeof at === "number"
+        ? `'s ${side} path, step ${at + 1}`
+        : "";
+    return `Step ${index + 1}${inner}: ${message}`;
+  }
   if (part === "conditions" && typeof index === "number")
     return `Condition ${index + 1}: ${message}`;
   if (part === "trigger") return `Trigger: ${message}`;
   return message;
+}
+
+/** Tags to suggest: those in use, and those this draft names. */
+function tagsOf(options: FlowOptions, steps: FlowStep[]) {
+  const named = flowAllSteps(steps).flatMap((step) =>
+    step.type === "tag" && step.tag ? [step.tag] : [],
+  );
+  return [...new Set([...options.tags, ...named])].sort();
 }
 
 function TurnOffDialog({
@@ -317,7 +336,7 @@ function Editor({
   const emailReason = detail.email.reason?.trim().replace(/[.\s]+$/, "");
   const blockedTest = (stepId: string) => {
     if (dirty) return "Save your changes first: a test sends the saved email.";
-    const step = flow.steps.find((each) => each.id === stepId);
+    const step = flowAllSteps(flow.steps).find((each) => each.id === stepId);
     if (step?.type !== "email")
       return "Save it first: a test sends the saved email.";
     if (!detail.email.ready)
@@ -432,7 +451,7 @@ function Editor({
               {error}
             </Alert>
           )}
-          {flow.steps.some((step) => step.type === "email") && (
+          {flowAllSteps(flow.steps).some((step) => step.type === "email") && (
             <EmailNotice email={detail.email} />
           )}
         </div>
@@ -507,7 +526,7 @@ function Editor({
             onChange={(steps) => change({ steps })}
           />
           <datalist id={ids.tags}>
-            {options.tags.map((tag) => (
+            {tagsOf(options, draft.steps).map((tag) => (
               <option key={tag} value={tag} />
             ))}
           </datalist>

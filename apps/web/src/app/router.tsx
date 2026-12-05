@@ -69,6 +69,10 @@ const AdminAutomationsPage = lazy(
 // Automations for people (PRD 123, part A)
 const AutomationFlowsPage = lazy(() => import("../features/automations/list"));
 const AutomationFlowPage = lazy(() => import("../features/automations/editor"));
+const PeopleSegmentsPage = lazy(
+  () => import("../features/automations/segments"),
+);
+const PeopleSegmentPage = lazy(() => import("../features/automations/segment"));
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
@@ -1392,6 +1396,18 @@ const adminAutomationFlow = createRoute({
   component: AutomationFlowPage,
   validateSearch: (search) => flowSearch.parse(search),
 });
+// Segments of people (part B): the list, and one in its editor (`new` for
+// one not saved yet).
+const adminPeopleSegments = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "automations/segments",
+  component: PeopleSegmentsPage,
+});
+const adminPeopleSegment = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "automations/segments/$segmentId",
+  component: PeopleSegmentPage,
+});
 // Outbound webhooks (PRD 67)
 const adminMedia = createRoute({
   getParentRoute: () => adminRoute,
@@ -2105,6 +2121,8 @@ const routeTree = root.addChildren([
     adminAutomations,
     adminAutomationFlows,
     adminAutomationFlow,
+    adminPeopleSegments,
+    adminPeopleSegment,
     adminIntegrations,
     adminDevelopers,
     adminDesign,

@@ -13,15 +13,21 @@ import {
   type FlowInput,
   type FlowList,
   type FlowPeople,
+  type PeopleSegment,
+  type PeopleSegmentCount,
+  type PeopleSegmentList,
   readOnlyMessage,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { maskEmail } from "../../src/lib/demo-privacy.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { flowJobs } from "../../src/modules/automations/flow-engine.js";
-import { flowEmailToken } from "../../src/modules/automations/flow-mail.js";
+import {
+  flowEmailToken,
+  flowOpenToken,
+} from "../../src/modules/automations/flow-mail.js";
 import { createAutomationFlows } from "../../src/modules/automations/flows.js";
 import { fakeTransport } from "../../src/modules/email/transport.js";
 
@@ -79,9 +85,21 @@ test("automations for people: admins change them, read-only accounts read them m
     flows,
   );
   const users: string[] = [];
+  const emails: string[] = [];
+  // This file's own rows only: the database may be shared.
   const reset = async () => {
-    await db.delete(schema.automationFlows);
-    await db.delete(schema.automationUnsubscribes);
+    if (users.length) {
+      await db
+        .delete(schema.automationFlows)
+        .where(inArray(schema.automationFlows.createdBy, users));
+      await db
+        .delete(schema.peopleSegments)
+        .where(inArray(schema.peopleSegments.createdBy, users));
+    }
+    if (emails.length)
+      await db
+        .delete(schema.automationUnsubscribes)
+        .where(inArray(schema.automationUnsubscribes.email, emails));
     await db
       .delete(schema.jobRuns)
       .where(inArray(schema.jobRuns.name, Object.values(flowJobs)));
@@ -99,6 +117,7 @@ test("automations for people: admins change them, read-only accounts read them m
     assert.equal(response.status, 200, await response.clone().text());
     const result = await response.json();
     users.push(result.user.id);
+    emails.push(email);
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
     if (role) {
@@ -167,7 +186,6 @@ test("automations for people: admins change them, read-only accounts read them m
     const viewer = await account("flows-viewer", "viewer");
 
     const empty = await ok<FlowList>(await call("GET", base, viewer.cookie));
-    assert.deepEqual(empty.flows, []);
     assert.deepEqual(
       empty.starters.map((starter) => [starter.id, starter.usedBy]),
       [
@@ -175,6 +193,7 @@ test("automations for people: admins change them, read-only accounts read them m
         ["welcome-team", null],
         ["win-back", null],
         ["unfinished-course", null],
+        ["failed-payment", null],
       ],
     );
     assert.deepEqual(empty.email, { ready: true, reason: null });
@@ -206,8 +225,12 @@ test("automations for people: admins change them, read-only accounts read them m
       listed.starters.find((starter) => starter.id === "win-back")?.usedBy,
       winBack.id,
     );
+    const ours = new Set([winBack.id, hello.id]);
     assert.deepEqual(
-      listed.flows.map((flow) => [flow.name, flow.steps, flow.emails]).sort(),
+      listed.flows
+        .filter((flow) => ours.has(flow.id))
+        .map((flow) => [flow.name, flow.steps, flow.emails])
+        .sort(),
       [
         ["Say hello", 1, 1],
         ["Win back a cancelled customer", 5, 2],
@@ -273,6 +296,18 @@ test("automations for people: admins change them, read-only accounts read them m
     );
     assert.equal(on.status, "on");
     assert.ok(on.enabledAt);
+    // While it's on, a save that couldn't be turned on is refused.
+    const liveBlank = await call(
+      "PUT",
+      `${base}/${hello.id}`,
+      admin.cookie,
+      blank,
+    );
+    assert.equal(liveBlank.status, 400);
+    assert.match(
+      (await liveBlank.json()).error.message,
+      /needs a subject and words/,
+    );
     assert.equal(
       (await call("DELETE", `${base}/${hello.id}`, admin.cookie)).status,
       409,
@@ -331,7 +366,8 @@ test("automations for people: admins change them, read-only accounts read them m
       detail: "Sent",
       email: member.email,
       tries: 1,
-      sentAt: new Date(),
+      // A minute ago: an open within seconds of sending is a scanner's.
+      sentAt: new Date(Date.now() - 60_000),
     });
     const seen = await ok<FlowPeople>(
       await call("GET", `${base}/${hello.id}/people?status=done`, admin.cookie),
@@ -419,7 +455,12 @@ test("automations for people: admins change them, read-only accounts read them m
     };
     const read = await tool("list_automations", {});
     assert.equal(read.status, 200, JSON.stringify(read.body));
-    assert.equal(read.body.result.automations.length, 2);
+    assert.equal(
+      read.body.result.automations.filter((flow: { id: string }) =>
+        ours.has(flow.id),
+      ).length,
+      2,
+    );
     const got = await tool("get_automation", { flowId: hello.id });
     assert.equal(got.status, 200, JSON.stringify(got.body));
     assert.equal(got.body.result.flow.status, "on");
@@ -468,6 +509,201 @@ test("automations for people: admins change them, read-only accounts read them m
     });
     assert.equal(live.status, 409, JSON.stringify(live.body));
     assert.equal((await flows.flow(hello.id)).name, "Say hello");
+
+    /* The open pixel ----------------------------------------------------- */
+
+    const pixel = await call(
+      "GET",
+      `/api/automations/open/${flowOpenToken(env.BETTER_AUTH_SECRET, stepRowId)}.gif`,
+    );
+    assert.equal(pixel.status, 200);
+    assert.equal(pixel.headers.get("content-type"), "image/gif");
+    assert.match(pixel.headers.get("cache-control") ?? "", /no-store/);
+    const [openedRow] = await db
+      .select({ openedAt: schema.automationFlowSteps.openedAt })
+      .from(schema.automationFlowSteps)
+      .where(eq(schema.automationFlowSteps.id, stepRowId));
+    assert.ok(openedRow?.openedAt);
+    // A link that isn't one still gets the picture, and records nothing.
+    const notOne = await call(
+      "GET",
+      "/api/automations/open/aaaaaaaaaaaaaaaa.bbbbbbbb.gif",
+    );
+    assert.equal(notOne.status, 200);
+    assert.equal(notOne.headers.get("content-type"), "image/gif");
+
+    /* Segments of people ------------------------------------------------- */
+
+    const segmentsBase = "/api/admin/automations/segments";
+    const vipRules = {
+      match: "all" as const,
+      conditions: [{ type: "has_tag" as const, tag: "vip" }],
+    };
+    assert.equal((await call("GET", segmentsBase)).status, 401);
+    assert.equal((await call("GET", segmentsBase, member.cookie)).status, 403);
+    const noSegments = await ok<PeopleSegmentList>(
+      await call("GET", segmentsBase, viewer.cookie),
+    );
+    assert.ok(noSegments.options.plans.length > 0);
+    assert.equal(
+      (
+        await call("POST", segmentsBase, viewer.cookie, {
+          name: "VIPs",
+          description: "",
+          rules: vipRules,
+        })
+      ).status,
+      403,
+    );
+    const vips = await ok<PeopleSegment>(
+      await call("POST", segmentsBase, admin.cookie, {
+        name: "VIPs",
+        description: "Tagged by hand",
+        rules: vipRules,
+      }),
+      201,
+    );
+    assert.equal(vips.updatedBy, "flows-admin");
+    assert.equal(
+      (
+        await call("POST", segmentsBase, admin.cookie, {
+          name: "Empty",
+          description: "",
+          rules: { match: "all", conditions: [] },
+        })
+      ).status,
+      400,
+    );
+    const counted = await ok<PeopleSegmentCount>(
+      await call(
+        "GET",
+        `${segmentsBase}/count?rules=${encodeURIComponent(JSON.stringify(vipRules))}`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(counted.accountsMatching, 0);
+    assert.equal(counted.subscribersMatching, 0);
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `${segmentsBase}/count?rules=%7Bnope%7D`,
+          admin.cookie,
+        )
+      ).status,
+      400,
+    );
+    const renamed = await ok<PeopleSegment>(
+      await call("PUT", `${segmentsBase}/${vips.id}`, admin.cookie, {
+        name: "Very important",
+        description: "",
+        rules: vipRules,
+        baseUpdatedAt: vips.updatedAt,
+      }),
+    );
+    assert.equal(renamed.name, "Very important");
+    assert.equal(
+      (
+        await call("PUT", `${segmentsBase}/${vips.id}`, admin.cookie, {
+          name: "From an old copy",
+          description: "",
+          rules: vipRules,
+          baseUpdatedAt: vips.updatedAt,
+        })
+      ).status,
+      409,
+    );
+    // An automation that checks it, on a branch: it can't be deleted.
+    const checks = await ok<Flow>(
+      await call(
+        "POST",
+        base,
+        admin.cookie,
+        input({
+          name: "VIP or not",
+          steps: [
+            {
+              id: "vip",
+              type: "branch",
+              condition: { type: "in_segment", segmentId: vips.id },
+              yes: [{ id: "tag-vip", type: "tag", action: "add", tag: "seen" }],
+              no: [],
+            },
+          ],
+        }),
+      ),
+      201,
+    );
+    const inUse = await ok<PeopleSegment>(
+      await call("GET", `${segmentsBase}/${vips.id}`, viewer.cookie),
+    );
+    assert.deepEqual(inUse.usedBy.automations, [
+      { id: checks.id, name: "VIP or not" },
+    ]);
+    const blocked = await call(
+      "DELETE",
+      `${segmentsBase}/${vips.id}`,
+      admin.cookie,
+    );
+    assert.equal(blocked.status, 409);
+    assert.match((await blocked.json()).error.message, /VIP or not/);
+    assert.equal(
+      (
+        await call(
+          "POST",
+          base,
+          admin.cookie,
+          input({
+            name: "Nowhere",
+            conditions: [{ type: "in_segment", segmentId: "missing" }],
+          }),
+        )
+      ).status,
+      400,
+    );
+    const segmentList = await tool("list_segments", {});
+    assert.equal(segmentList.status, 200, JSON.stringify(segmentList.body));
+    assert.deepEqual(
+      segmentList.body.result.segments
+        .filter((segment: PeopleSegment) => segment.id === vips.id)
+        .map((segment: PeopleSegment) => segment.name),
+      ["Very important"],
+    );
+    assert.equal(
+      (await call("DELETE", `${base}/${checks.id}`, admin.cookie)).status,
+      204,
+    );
+    assert.equal(
+      (await call("DELETE", `${segmentsBase}/${vips.id}`, viewer.cookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await call("DELETE", `${segmentsBase}/${vips.id}`, admin.cookie)).status,
+      204,
+    );
+    assert.equal(
+      (await call("GET", `${segmentsBase}/${vips.id}`, admin.cookie)).status,
+      404,
+    );
+    // Every write to a segment is in the audit log, against the segment.
+    const audited = await db
+      .select({
+        action: schema.auditLog.action,
+        targetId: schema.auditLog.targetId,
+      })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.actorId, admin.id),
+          eq(schema.auditLog.targetId, vips.id),
+        ),
+      );
+    assert.deepEqual(audited.map((row) => row.action).sort(), [
+      "automation.segment_created",
+      "automation.segment_deleted",
+      "automation.segment_updated",
+    ]);
 
     // Off, then deleted.
     await ok<Flow>(

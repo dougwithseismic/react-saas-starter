@@ -1849,8 +1849,10 @@ test("the read-only demo login never shows a real person", {
         organizationId: ids.sharedOrg,
         conversationId: demoConversation,
         slug,
-        // Nothing of a person's lives under these; they answer 404.
+        // Nothing of a person's lives under these; they answer 404. (A
+        // segment is rules; its count is numbers.)
         id: "missing",
+        segmentId: "missing",
         answerId: "missing",
         language: "fr",
         experimentId: "missing",

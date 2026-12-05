@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { paidPlanIdSchema, planIdSchema } from "./billing.js";
+import {
+  type PersonCondition,
+  personConditionLabels,
+  personConditionOptions,
+  personTagSchema,
+} from "./segments.js";
 
 /*
- * Automations for people (PRD 123, part A): a trigger, optional
- * conditions, and steps run one after another for each person who sets it
- * off. Admin → Automations → For people edits them as a list. They're the
+ * Automations for people (PRD 123): a trigger, optional conditions, and
+ * steps run one after another for each person who sets it off. Part B adds
+ * a branch, a step with two short paths of steps, taken on a condition.
+ * Admin → Automations → For people edits them as a list. They're the
  * person-by-person kind; the recipes beside them (PRD 82, automations.ts)
  * report to the team. See docs/handbook/38-automations.md.
  */
@@ -12,7 +19,10 @@ import { paidPlanIdSchema, planIdSchema } from "./billing.js";
 export const flowLimits = {
   nameMax: 80,
   descriptionMax: 300,
+  /** Steps in an automation's main list, in a branch's path, and in all. */
   steps: 20,
+  pathSteps: 10,
+  allSteps: 40,
   conditions: 5,
   subjectMax: 150,
   preheaderMax: 150,
@@ -31,16 +41,7 @@ export const flowLimits = {
 } as const;
 
 /** A tag: lower-case letters, digits and dashes, like `paid-customer`. */
-export const flowTagSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(1, "Name the tag")
-  .max(flowLimits.tagMax)
-  .regex(
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    "Use lower-case letters, numbers and dashes, like paid-customer",
-  );
+export const flowTagSchema = personTagSchema;
 
 /* Triggers ----------------------------------------------------------- */
 
@@ -55,6 +56,8 @@ export const flowTriggerTypes = [
   "event_attended",
   "tag_added",
   "inactive",
+  "plan_changed",
+  "payment_failed",
 ] as const;
 export type FlowTriggerType = (typeof flowTriggerTypes)[number];
 
@@ -93,6 +96,18 @@ export const flowTriggerSchema = z.discriminatedUnion("type", [
       .min(flowLimits.inactiveDays.min)
       .max(flowLimits.inactiveDays.max),
   }),
+  /**
+   * Their organisation moved from one plan to another: from and to are
+   * each a plan, or null for any. Starting, changing and ending a paid
+   * plan all count.
+   */
+  z.object({
+    type: z.literal("plan_changed"),
+    from: planIdSchema.nullable(),
+    to: planIdSchema.nullable(),
+  }),
+  /** Stripe couldn't take a payment from their organisation. */
+  z.object({ type: z.literal("payment_failed") }),
 ]);
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>;
 
@@ -107,36 +122,68 @@ export const flowTriggerLabels: Record<FlowTriggerType, string> = {
   event_attended: "Attends an event",
   tag_added: "Gets a tag",
   inactive: "Goes quiet",
+  plan_changed: "Changes plan",
+  payment_failed: "A payment fails",
 };
 
 /* Conditions --------------------------------------------------------- */
 
-export const flowConditionSchema = z.discriminatedUnion("type", [
-  /** Their best plan, across their organisations, is one of these. */
-  z.object({
-    type: z.literal("plan"),
-    plans: z.array(planIdSchema).min(1, "Pick at least one plan"),
-  }),
-  z.object({ type: z.literal("has_tag"), tag: flowTagSchema }),
-  z.object({ type: z.literal("lacks_tag"), tag: flowTagSchema }),
-  /** A confirmed newsletter subscriber. */
-  z.object({ type: z.literal("subscribed") }),
+const flowConditionOptions = [
+  ...personConditionOptions,
   /** Enrolled and not finished: this course, or the one that set it off. */
   z.object({
     type: z.literal("course_unfinished"),
     courseId: z.string().nullable(),
   }),
-]);
+  /** In a saved segment (segments.ts), checked when it's read. */
+  z.object({
+    type: z.literal("in_segment"),
+    segmentId: z.string().min(1, "Pick a segment"),
+  }),
+  /**
+   * The trigger's organisation, or else one of theirs, has a subscription
+   * Stripe couldn't charge (past due or unpaid).
+   */
+  z.object({ type: z.literal("payment_overdue") }),
+] as const;
+
+export const flowConditionSchema = z.discriminatedUnion(
+  "type",
+  flowConditionOptions,
+);
 export type FlowCondition = z.infer<typeof flowConditionSchema>;
 export type FlowConditionType = FlowCondition["type"];
 
-export const flowConditionLabels: Record<FlowConditionType, string> = {
-  plan: "Their plan is",
-  has_tag: "They have the tag",
-  lacks_tag: "They don't have the tag",
-  subscribed: "They subscribe to the newsletter",
+/** What a branch can check: any condition, or an earlier email opened. */
+export const flowBranchConditionSchema = z.discriminatedUnion("type", [
+  ...flowConditionOptions,
+  /**
+   * They opened this email step of the automation, as its pixel saw it.
+   * Mail apps that load images for privacy open everything, so it's a hint.
+   */
+  z.object({
+    type: z.literal("opened"),
+    stepId: z.string().min(1, "Pick an email"),
+  }),
+]);
+export type FlowBranchCondition = z.infer<typeof flowBranchConditionSchema>;
+export type FlowBranchConditionType = FlowBranchCondition["type"];
+
+export const flowConditionLabels: Record<FlowBranchConditionType, string> = {
+  ...personConditionLabels,
   course_unfinished: "They haven't finished the course",
+  in_segment: "They're in the segment",
+  payment_overdue: "Their payment is overdue",
+  opened: "They opened the email",
 };
+
+/** Whether a condition is about the person alone (a segment's kind). */
+export const isPersonCondition = (
+  condition: FlowBranchCondition,
+): condition is PersonCondition =>
+  personConditionOptions.some(
+    (option) => option.shape.type.value === condition.type,
+  );
 
 /* Steps -------------------------------------------------------------- */
 
@@ -147,7 +194,7 @@ const stepId = z
     "A step id is short, lower-case letters, numbers and dashes",
   );
 
-export const flowStepSchema = z.discriminatedUnion("type", [
+const flowLeafStepOptions = [
   z.object({
     id: stepId,
     type: z.literal("wait"),
@@ -191,9 +238,43 @@ export const flowStepSchema = z.discriminatedUnion("type", [
     subject: z.string().trim().max(flowLimits.subjectMax),
     body: z.string().trim().max(flowLimits.noticeMax),
   }),
+] as const;
+
+/** A step that does one thing: anything but a branch. */
+export const flowLeafStepSchema = z.discriminatedUnion(
+  "type",
+  flowLeafStepOptions,
+);
+export type FlowLeafStep = z.infer<typeof flowLeafStepSchema>;
+
+const flowPathSchema = z
+  .array(flowLeafStepSchema)
+  .max(
+    flowLimits.pathSteps,
+    `A path has at most ${flowLimits.pathSteps} steps`,
+  );
+
+/**
+ * If its condition holds they take the yes path, else the no path, then
+ * carry on after it. Either path can be empty; a branch holds no branches.
+ */
+export const flowBranchStepSchema = z.object({
+  id: stepId,
+  type: z.literal("branch"),
+  condition: flowBranchConditionSchema,
+  yes: flowPathSchema,
+  no: flowPathSchema,
+});
+export type FlowBranchStep = z.infer<typeof flowBranchStepSchema>;
+
+export const flowStepSchema = z.discriminatedUnion("type", [
+  ...flowLeafStepOptions,
+  flowBranchStepSchema,
 ]);
 export type FlowStep = z.infer<typeof flowStepSchema>;
 export type FlowStepType = FlowStep["type"];
+export const flowBranchPaths = ["yes", "no"] as const;
+export type FlowBranchPath = (typeof flowBranchPaths)[number];
 
 export const flowStepLabels: Record<FlowStepType, string> = {
   wait: "Wait",
@@ -201,7 +282,71 @@ export const flowStepLabels: Record<FlowStepType, string> = {
   tag: "Add or remove a tag",
   access: "Give or take access",
   notify: "Tell the admins",
+  branch: "If, otherwise",
 };
+
+/** Where a step is in an automation, and what comes after it. */
+export type FlowPlace = {
+  step: FlowStep;
+  /** "Step 3", or "Step 3's yes path, step 2". */
+  name: string;
+  /** The branch and path it's in, or null in the main list. */
+  branch: { id: string; path: FlowBranchPath } | null;
+  /**
+   * The step after it, or null at the end. A path's last step goes on to
+   * the step after its branch; a branch's own is where an empty path goes.
+   */
+  next: string | null;
+  /** Its place in walking order: a branch, then its yes path, then no. */
+  order: number;
+};
+
+/** Every step, by id, in walking order. */
+export function flowPlaces(steps: readonly FlowStep[]) {
+  const places = new Map<string, FlowPlace>();
+  let order = 0;
+  steps.forEach((step, index) => {
+    const after = steps[index + 1]?.id ?? null;
+    const name = `Step ${index + 1}`;
+    places.set(step.id, { step, name, branch: null, next: after, order });
+    order++;
+    if (step.type !== "branch") return;
+    for (const path of flowBranchPaths)
+      step[path].forEach((inner, at) => {
+        places.set(inner.id, {
+          step: inner,
+          name: `${name}'s ${path} path, step ${at + 1}`,
+          branch: { id: step.id, path },
+          next: step[path][at + 1]?.id ?? after,
+          order,
+        });
+        order++;
+      });
+  });
+  return places;
+}
+
+/** Every step in walking order, branches' paths included. */
+export const flowAllSteps = (steps: readonly FlowStep[]) =>
+  [...flowPlaces(steps).values()].map((place) => place.step);
+
+/** Every condition an automation checks: its own, then its branches'. */
+export const flowAllConditions = (
+  flow: Pick<FlowInput, "conditions" | "steps">,
+): FlowBranchCondition[] => [
+  ...flow.conditions,
+  ...flow.steps.flatMap((step) =>
+    step.type === "branch" ? [step.condition] : [],
+  ),
+];
+
+/** The saved segments of people an automation names. */
+export const flowSegmentIds = (flow: Pick<FlowInput, "conditions" | "steps">) =>
+  new Set(
+    flowAllConditions(flow).flatMap((condition) =>
+      condition.type === "in_segment" ? [condition.segmentId] : [],
+    ),
+  );
 
 /** A wait's length in milliseconds. */
 export function waitMs(step: Extract<FlowStep, { type: "wait" }>) {
@@ -254,15 +399,32 @@ export const flowInputSchema = z
   })
   .superRefine((flow, ctx) => {
     const ids = new Set<string>();
-    flow.steps.forEach((step, index) => {
+    const all = flow.steps.flatMap((step, index) => [
+      { step, path: ["steps", index] },
+      ...(step.type === "branch"
+        ? flowBranchPaths.flatMap((side) =>
+            step[side].map((inner, at) => ({
+              step: inner,
+              path: ["steps", index, side, at],
+            })),
+          )
+        : []),
+    ]);
+    for (const { step, path } of all) {
       if (ids.has(step.id))
         ctx.addIssue({
           code: "custom",
-          path: ["steps", index, "id"],
+          path: [...path, "id"],
           message: "Two steps have the same id",
         });
       ids.add(step.id);
-    });
+    }
+    if (all.length > flowLimits.allSteps)
+      ctx.addIssue({
+        code: "custom",
+        path: ["steps"],
+        message: `An automation has at most ${flowLimits.allSteps} steps in all`,
+      });
   });
 export type FlowInput = z.infer<typeof flowInputSchema>;
 
@@ -271,14 +433,25 @@ export type FlowInput = z.infer<typeof flowInputSchema>;
  * can go. Drafts can be saved with any of these.
  */
 export function flowProblem(flow: Pick<FlowInput, "steps">): string | null {
-  if (!flow.steps.some((step) => step.type !== "wait"))
+  const places = [...flowPlaces(flow.steps).values()];
+  if (
+    !places.some(({ step }) => step.type !== "wait" && step.type !== "branch")
+  )
     return "Add a step that does something: an email, a tag, access or a note to the admins.";
-  for (const [index, step] of flow.steps.entries()) {
-    const n = index + 1;
+  for (const { step, name, order } of places) {
     if (step.type === "email" && (!step.subject || !step.body.trim()))
-      return `Step ${n}'s email needs a subject and words.`;
+      return `${name}'s email needs a subject and words.`;
     if (step.type === "notify" && !step.subject)
-      return `Step ${n}'s note to the admins needs a subject.`;
+      return `${name}'s note to the admins needs a subject.`;
+    if (step.type !== "branch") continue;
+    if (!step.yes.length && !step.no.length)
+      return `${name}'s branch needs a step on at least one of its paths.`;
+    const { condition } = step;
+    if (condition.type === "opened") {
+      const email = places.find((place) => place.step.id === condition.stepId);
+      if (email?.step.type !== "email" || email.order >= order)
+        return `${name}'s branch checks an email that isn't before it.`;
+    }
   }
   return null;
 }
@@ -351,9 +524,14 @@ export const flowStepStatsSchema = z.object({
   failed: z.number().int(),
   /** Emails: sent, stopped by an unsubscribe from one, and what they earned. */
   sent: z.number().int(),
+  /** Emails: opened, as their pixel saw it (a hint: some mail apps open all). */
+  opened: z.number().int(),
   unsubscribes: z.number().int(),
   earned: z.array(flowMoneySchema),
   buyers: z.number().int(),
+  /** A branch: who took each path. */
+  yes: z.number().int(),
+  no: z.number().int(),
 });
 export type FlowStepStats = z.infer<typeof flowStepStatsSchema>;
 
@@ -449,6 +627,8 @@ export const flowOptionsSchema = z.object({
   products: z.array(z.object({ slug: z.string(), title: z.string() })),
   /** Tags in use, by automations or on people. */
   tags: z.array(z.string()),
+  /** Saved segments, for a condition or a branch. */
+  segments: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 export type FlowOptions = z.infer<typeof flowOptionsSchema>;
 
@@ -592,6 +772,46 @@ export const flowStarters: readonly (FlowInput & { id: string })[] = [
         subject: "Still want to finish?",
         preheader: "Everything's where you left it.",
         body: "Hi {{first_name}},\n\nJust a last note: your course is still waiting for you, with your progress saved. Reply if something's in the way, and we'll help.",
+      },
+    ],
+  },
+  {
+    id: "failed-payment",
+    name: "Recover a failed payment",
+    description:
+      "When a payment fails: an email asking them to update their card, then three days later, if it's still overdue, a second email and a note to the admins.",
+    trigger: { type: "payment_failed" },
+    conditions: [],
+    repeat: true,
+    steps: [
+      {
+        id: "update-card",
+        type: "email",
+        subject: "Your payment didn't go through",
+        preheader: "Updating your card takes a minute.",
+        body: "Hi {{first_name}},\n\nWe couldn't take your last payment. It happens: a card expires, or the bank says no.\n\nYou can update your card from your billing page. Your plan carries on meanwhile, and we'll try the payment again.",
+      },
+      { id: "wait-3-days", type: "wait", amount: 3, unit: "days" },
+      {
+        id: "still-overdue",
+        type: "branch",
+        condition: { type: "payment_overdue" },
+        yes: [
+          {
+            id: "reminder",
+            type: "email",
+            subject: "Your plan needs a new card",
+            preheader: "So nothing stops.",
+            body: "Hi {{first_name}},\n\nYour payment still hasn't gone through. Update your card from your billing page so your plan doesn't end.\n\nReply if something's wrong and we'll help.",
+          },
+          {
+            id: "tell-admins",
+            type: "notify",
+            subject: "A payment is still overdue",
+            body: "A customer's payment failed three days ago and still hasn't gone through. A personal note may help.",
+          },
+        ],
+        no: [],
       },
     ],
   },

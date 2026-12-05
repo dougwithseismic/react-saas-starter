@@ -1541,6 +1541,25 @@ export const auditRules: AuditRule[] = [
     action: "automation.flow_test_sent",
     target: { type: "automation_flow", param: "flowId" },
   },
+  // Segments of people (PRD 123, part B).
+  {
+    method: "POST",
+    path: "/api/admin/automations/segments",
+    action: "automation.segment_created",
+    target: { type: "people_segment", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/automations/segments/{segmentId}",
+    action: "automation.segment_updated",
+    target: { type: "people_segment", param: "segmentId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/automations/segments/{segmentId}",
+    action: "automation.segment_deleted",
+    target: { type: "people_segment", param: "segmentId" },
+  },
   // Outbound webhooks (PRD 67). Created and rolled secrets are only in the
   // response, which is never recorded.
   {

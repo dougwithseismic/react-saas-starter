@@ -17,7 +17,7 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "966c3c40880f42063255d3ab3fcca5577476a45a",
-      "date": "2026-12-05T12:08:19.417Z",
+      "date": "2026-12-05T12:08:35.000Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -67,7 +67,7 @@
     },
     "docs/public/24-courses.md": {
       "hash": "98db6d0ca1b8e06337c9373e7bf68657a42b6dc3",
-      "date": "2026-12-05T11:56:14.000Z",
+      "date": "2026-12-05T12:08:35.000Z",
       "commit": null
     },
     "docs/public/25-the-community.md": {
@@ -122,7 +122,7 @@
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
       "hash": "8f8755947bc8b7e85f5c0a43daf3a08a2c2acd1d",
-      "date": "2026-12-05T12:08:19.417Z",
+      "date": "2026-12-05T12:08:35.000Z",
       "commit": null
     },
     "docs/public/40-ab-and-bandit-tests.md": {
@@ -181,14 +181,14 @@
       "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "ab2bc58c719dd12f43ebe4146a107a7729a91e52",
-      "date": "2026-12-05T09:21:34.000Z",
-      "commit": "bfb185d269"
+      "hash": "75763a46bd85e0bcbd2d5a46f47f3ed9da41c855",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
-      "hash": "b52bc9216e866ef6625e7cfc3a61b24dfce39cc5",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -206,9 +206,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "3803cfde66124c37dd7e10ce09b12abfbed62337",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -251,9 +251,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/65-the-design-workspace.md": {
-      "hash": "5e313aab5fc76e0740061774ee7e8b49a753bf6f",
-      "date": "2026-12-05T02:40:23.000Z",
-      "commit": "67f7536d57"
+      "hash": "869864c7b28c843eebd5c431d4f34676097df2ad",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null
     },
     "docs/public/66-the-status-page.md": {
       "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
@@ -268,22 +268,50 @@
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-05T12:08:19.417Z",
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-05T12:08:51.183Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
-      "date": "2026-12-05T12:08:19.417Z",
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-05T12:08:51.183Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/65-the-design-workspace.md",
+      "date": "2026-12-05T12:08:51.183Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-05T12:08:35.000Z",
+      "commit": null,
+      "line": "A free sample lesson that plays a library video with chapters",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-05T11:56:14.000Z",
+      "date": "2026-12-05T12:08:35.000Z",
+      "commit": null,
+      "line": "A free sample lesson that plays a library video with chapters",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-12-05T12:08:35.000Z",
       "commit": null,
       "line": "A free sample lesson that plays a library video with chapters",
       "added": false

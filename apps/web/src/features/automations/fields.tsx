@@ -1,25 +1,37 @@
 /*
- * An automation's parts as the editor shows them (PRD 123, part A): the
- * trigger, the conditions and the steps, each a card of plain fields in a
- * list, not a canvas. The editor holds the draft; these only change it.
+ * An automation's parts as the editor shows them (PRD 123): the trigger,
+ * the conditions and the steps, each a card of plain fields in a list, not
+ * a canvas. A branch (part B) is a step with its condition and two short
+ * lists inside it. The editor holds the draft; these only change it.
  */
 import {
+  type FlowBranchCondition,
+  type FlowBranchConditionType,
+  type FlowBranchPath,
+  type FlowBranchStep,
   type FlowCondition,
   type FlowConditionType,
+  type FlowLeafStep,
   type FlowOptions,
+  type FlowPlace,
   type FlowStep,
   type FlowStepStats,
   type FlowStepType,
   type FlowTrigger,
   type FlowTriggerType,
+  flowAllSteps,
+  flowBranchPaths,
   flowConditionLabels,
   flowLimits,
+  flowPlaces,
   flowStepLabels,
   flowTriggerLabels,
   flowTriggerTypes,
   formatAmount,
   type PaidPlanId,
+  type PlanId,
   paidPlanIds,
+  planIds,
   waitText,
 } from "@repo/contracts";
 import {
@@ -31,76 +43,54 @@ import {
   Textarea,
 } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Send, Trash2, X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
-import { planName, plural } from "./shared";
+import { ArrowDown, ArrowUp, Plus, Send, Trash2 } from "lucide-react";
+import { type ReactNode, useId } from "react";
+import {
+  ConditionFields,
+  type EmailChoice,
+  type IssueAt,
+  NumberInput,
+  newCondition,
+  Select,
+} from "./conditions";
+import { planName, plural, stepName } from "./shared";
 
 export type Issue = (path: (string | number)[]) => string | null;
-
-/* Small pieces ------------------------------------------------------- */
-
-/**
- * A whole number that's only passed on while it's in range, so clearing
- * the box to type another doesn't jump to the minimum.
- */
-function NumberInput({
-  value,
-  min,
-  max,
-  onValue,
-  ...props
-}: Omit<ComponentProps<"input">, "value" | "onChange" | "min" | "max"> & {
-  value: number;
-  min: number;
-  max: number;
-  onValue: (value: number) => void;
-}) {
-  const [text, setText] = useState(String(value));
-  const [shown, setShown] = useState(value);
-  if (shown !== value) {
-    setShown(value);
-    setText(String(value));
-  }
-  return (
-    <Input
-      {...props}
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
-      value={text}
-      onChange={(event) => {
-        const next = event.target.value;
-        setText(next);
-        const number = Number(next);
-        if (
-          next.trim() !== "" &&
-          Number.isInteger(number) &&
-          number >= min &&
-          number <= max
-        ) {
-          setShown(number);
-          onValue(number);
-        }
-      }}
-      onBlur={() => setText(String(value))}
-    />
-  );
-}
-
-function Select({ className, ...props }: ComponentProps<"select">) {
-  return (
-    <select
-      className={`w-full min-w-0 max-w-full ${className ?? ""}`}
-      {...props}
-    />
-  );
-}
 
 const paidPlans = (options: FlowOptions) =>
   paidPlanIds.map((id) => ({ id, name: planName(id, options) }));
 
 /* The trigger -------------------------------------------------------- */
+
+/** Any plan, or one, free included: a change of plan's ends. */
+function PlanSelect({
+  id,
+  value,
+  options,
+  onValue,
+}: {
+  id: string;
+  value: PlanId | null;
+  options: FlowOptions;
+  onValue: (plan: PlanId | null) => void;
+}) {
+  return (
+    <Select
+      id={id}
+      value={value ?? ""}
+      onChange={(event) =>
+        onValue((event.target.value || null) as PlanId | null)
+      }
+    >
+      <option value="">Any plan</option>
+      {planIds.map((plan) => (
+        <option key={plan} value={plan}>
+          {planName(plan, options)}
+        </option>
+      ))}
+    </Select>
+  );
+}
 
 const triggerHints: Partial<Record<FlowTriggerType, string>> = {
   signed_up: "When they make an account.",
@@ -108,6 +98,10 @@ const triggerHints: Partial<Record<FlowTriggerType, string>> = {
   bought: "When a store order of theirs is paid.",
   plan_started: "When their organisation moves onto a paid plan.",
   plan_cancelled: "When their organisation's subscription ends.",
+  plan_changed:
+    "When their organisation moves from one plan to another, free included.",
+  payment_failed:
+    "When Stripe can't take a payment from their organisation, retries included. Someone already in it isn't started again.",
   event_attended:
     "When a community event they said they're going to has ended.",
   inactive: "No visit and no sign-in from them for this many days.",
@@ -135,6 +129,8 @@ function newTrigger(type: FlowTriggerType, before: FlowTrigger): FlowTrigger {
             ? before.courseId
             : null,
       };
+    case "plan_changed":
+      return { type, from: null, to: null };
     case "tag_added":
       return { type, tag: "" };
     case "inactive":
@@ -161,7 +157,7 @@ export function TriggerCard({
   onTrigger: (trigger: FlowTrigger) => void;
   onRepeat: (repeat: boolean) => void;
 }) {
-  const ids = { type: useId(), detail: useId() };
+  const ids = { type: useId(), detail: useId(), to: useId() };
   return (
     <SettingsCard
       title="Trigger"
@@ -232,6 +228,26 @@ export function TriggerCard({
               ))}
             </Select>
           </Field>
+        )}
+        {trigger.type === "plan_changed" && (
+          <>
+            <Field label="From" htmlFor={ids.detail}>
+              <PlanSelect
+                id={ids.detail}
+                value={trigger.from}
+                options={options}
+                onValue={(from) => onTrigger({ ...trigger, from })}
+              />
+            </Field>
+            <Field label="To" htmlFor={ids.to}>
+              <PlanSelect
+                id={ids.to}
+                value={trigger.to}
+                options={options}
+                onValue={(to) => onTrigger({ ...trigger, to })}
+              />
+            </Field>
+          </>
         )}
         {(trigger.type === "course_enrolled" ||
           trigger.type === "course_finished") && (
@@ -307,157 +323,13 @@ export function TriggerCard({
 
 /* Conditions --------------------------------------------------------- */
 
-const conditionTypes = Object.keys(flowConditionLabels) as FlowConditionType[];
-
-function newCondition(
-  type: FlowConditionType,
-  before?: FlowCondition,
-): FlowCondition {
-  const tag =
-    before && (before.type === "has_tag" || before.type === "lacks_tag")
-      ? before.tag
-      : "";
-  switch (type) {
-    case "plan":
-      return { type, plans: [] };
-    case "has_tag":
-    case "lacks_tag":
-      return { type, tag };
-    case "course_unfinished":
-      return { type, courseId: null };
-    default:
-      return { type };
-  }
-}
-
-function ConditionRow({
-  condition,
-  index,
-  options,
-  tagList,
-  issue,
-  onChange,
-  onRemove,
-}: {
-  condition: FlowCondition;
-  index: number;
-  options: FlowOptions;
-  tagList: string;
-  issue: Issue;
-  onChange: (condition: FlowCondition) => void;
-  onRemove?: () => void;
-}) {
-  const ids = { type: useId(), detail: useId() };
-  const n = index + 1;
-  return (
-    <li
-      aria-label={`Condition ${n}`}
-      className="grid gap-3 rounded-lg border border-(--fr-card-border) p-3"
-    >
-      <div className="flex items-end gap-2">
-        <Field
-          label={`Condition ${n}`}
-          htmlFor={ids.type}
-          className="min-w-0 flex-1"
-        >
-          <Select
-            id={ids.type}
-            value={condition.type}
-            onChange={(event) =>
-              onChange(
-                newCondition(
-                  event.target.value as FlowConditionType,
-                  condition,
-                ),
-              )
-            }
-          >
-            {conditionTypes.map((type) => (
-              <option key={type} value={type}>
-                {flowConditionLabels[type]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {onRemove && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={`Remove condition ${n}`}
-            onClick={onRemove}
-          >
-            <X />
-          </Button>
-        )}
-      </div>
-      {condition.type === "plan" && (
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 text-foreground">Plans</legend>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {options.plans.map((plan) => (
-              <CheckboxField
-                key={plan.id}
-                label={plan.name}
-                checked={condition.plans.includes(plan.id)}
-                onCheckedChange={(checked) =>
-                  onChange({
-                    ...condition,
-                    plans: checked
-                      ? [...condition.plans, plan.id]
-                      : condition.plans.filter((id) => id !== plan.id),
-                  })
-                }
-              />
-            ))}
-          </div>
-          {issue(["conditions", index, "plans"]) && (
-            <p role="alert" className="text-[11px] text-destructive">
-              {issue(["conditions", index, "plans"])}
-            </p>
-          )}
-        </fieldset>
-      )}
-      {(condition.type === "has_tag" || condition.type === "lacks_tag") && (
-        <Field
-          label="Tag"
-          htmlFor={ids.detail}
-          error={issue(["conditions", index, "tag"])}
-        >
-          <Input
-            id={ids.detail}
-            list={tagList}
-            value={condition.tag}
-            maxLength={flowLimits.tagMax}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) =>
-              onChange({ ...condition, tag: event.target.value })
-            }
-          />
-        </Field>
-      )}
-      {condition.type === "course_unfinished" && (
-        <Field label="Course" htmlFor={ids.detail}>
-          <Select
-            id={ids.detail}
-            value={condition.courseId ?? ""}
-            onChange={(event) =>
-              onChange({ ...condition, courseId: event.target.value || null })
-            }
-          >
-            <option value="">The course that set it off</option>
-            {options.courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.title}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
-    </li>
-  );
-}
+/** What an automation's conditions can check; a branch can also ask "opened". */
+const branchConditionTypes = Object.keys(
+  flowConditionLabels,
+) as FlowBranchConditionType[];
+const conditionTypes = branchConditionTypes.filter(
+  (type): type is FlowConditionType => type !== "opened",
+);
 
 export function ConditionsCard({
   conditions,
@@ -487,26 +359,31 @@ export function ConditionsCard({
       ) : (
         <ul aria-label="Conditions" className="grid gap-2">
           {conditions.map((condition, index) => (
-            <ConditionRow
+            <li
               // Conditions have no ids; their place is who they are.
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
               key={index}
-              condition={condition}
-              index={index}
-              options={options}
-              tagList={tagList}
-              issue={issue}
-              onChange={(next) =>
-                onChange(
-                  conditions.map((each, at) => (at === index ? next : each)),
-                )
-              }
-              onRemove={
-                readOnly
-                  ? undefined
-                  : () => onChange(conditions.filter((_, at) => at !== index))
-              }
-            />
+              aria-label={`Condition ${index + 1}`}
+              className="rounded-lg border border-(--fr-card-border) p-3"
+            >
+              <ConditionFields<FlowCondition>
+                condition={condition}
+                label={`Condition ${index + 1}`}
+                types={conditionTypes}
+                options={options}
+                tagList={tagList}
+                issue={(key) => issue(["conditions", index, key])}
+                readOnly={readOnly}
+                onChange={(next) =>
+                  onChange(
+                    conditions.map((each, at) => (at === index ? next : each)),
+                  )
+                }
+                onRemove={() =>
+                  onChange(conditions.filter((_, at) => at !== index))
+                }
+              />
+            </li>
           ))}
         </ul>
       )}
@@ -517,7 +394,9 @@ export function ConditionsCard({
             size="sm"
             variant="secondary"
             disabled={full}
-            onClick={() => onChange([...conditions, newCondition("plan")])}
+            onClick={() =>
+              onChange([...conditions, newCondition<FlowCondition>("plan")])
+            }
           >
             <Plus /> Add a condition
           </Button>
@@ -535,34 +414,52 @@ export function ConditionsCard({
 /* Steps -------------------------------------------------------------- */
 
 export const stepTypes = Object.keys(flowStepLabels) as FlowStepType[];
+/** What a branch's paths hold: anything but another branch. */
+const leafTypes = stepTypes.filter(
+  (type): type is FlowLeafStep["type"] => type !== "branch",
+);
 
-/** A new step's id: its kind and its place, like `email-3`, never reused. */
 /**
  * "email-k3f9": random rather than counted, so a new step never takes the id
  * of one removed earlier, whose history (and earnings) is kept under it.
+ * Unique across the whole automation, branches' paths included.
  */
 export function newStepId(type: FlowStepType, steps: FlowStep[]) {
-  const taken = new Set(steps.map((step) => step.id));
+  const taken = new Set(flowAllSteps(steps).map((step) => step.id));
   for (;;) {
     const id = `${type}-${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
     if (!taken.has(id)) return id;
   }
 }
 
-export function newStep(type: FlowStepType, steps: FlowStep[]): FlowStep {
+export function newStep<T extends FlowStepType>(
+  type: T,
+  steps: FlowStep[],
+): Extract<FlowStep, { type: T }> {
   const id = newStepId(type, steps);
-  switch (type) {
-    case "wait":
-      return { id, type, amount: 1, unit: "days" };
-    case "email":
-      return { id, type, subject: "", preheader: "", body: "" };
-    case "tag":
-      return { id, type, action: "add", tag: "" };
-    case "access":
-      return { id, type, action: "give", plan: "pro", months: 1 };
-    case "notify":
-      return { id, type, subject: "", body: "" };
-  }
+  const step: FlowStep = (() => {
+    switch (type as FlowStepType) {
+      case "wait":
+        return { id, type: "wait", amount: 1, unit: "days" };
+      case "email":
+        return { id, type: "email", subject: "", preheader: "", body: "" };
+      case "tag":
+        return { id, type: "tag", action: "add", tag: "" };
+      case "access":
+        return { id, type: "access", action: "give", plan: "pro", months: 1 };
+      case "notify":
+        return { id, type: "notify", subject: "", body: "" };
+      case "branch":
+        return {
+          id,
+          type: "branch",
+          condition: { type: "has_tag", tag: "" },
+          yes: [],
+          no: [],
+        };
+    }
+  })();
+  return step as Extract<FlowStep, { type: T }>;
 }
 
 export type StepTest = {
@@ -572,6 +469,23 @@ export type StepTest = {
   sent: { stepId: string; to: string } | null;
   run: (stepId: string) => void;
 };
+
+/** What every step card needs from the editor. */
+type StepContext = {
+  flowId: string;
+  /** The whole draft, for new ids, limits and the emails before a branch. */
+  steps: FlowStep[];
+  places: Map<string, FlowPlace>;
+  stats: FlowStepStats[];
+  options: FlowOptions;
+  tagList: string;
+  issue: Issue;
+  test: StepTest;
+  readOnly: boolean;
+};
+
+/** "step 2's yes path, step 1", for a button's label. */
+const lower = (name: string) => `${name[0]?.toLowerCase()}${name.slice(1)}`;
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -611,8 +525,17 @@ function StepStats({
           </Link>
         </dd>
       </div>
-      <Stat label="Done">{stats.done.toLocaleString()}</Stat>
-      <Stat label="Skipped">{stats.skipped.toLocaleString()}</Stat>
+      {step.type === "branch" ? (
+        <>
+          <Stat label="Went yes">{stats.yes.toLocaleString()}</Stat>
+          <Stat label="Went no">{stats.no.toLocaleString()}</Stat>
+        </>
+      ) : (
+        <>
+          <Stat label="Done">{stats.done.toLocaleString()}</Stat>
+          <Stat label="Skipped">{stats.skipped.toLocaleString()}</Stat>
+        </>
+      )}
       <Stat label="Failed">
         <span className={stats.failed ? "text-destructive" : undefined}>
           {stats.failed.toLocaleString()}
@@ -621,6 +544,15 @@ function StepStats({
       {step.type === "email" && (
         <>
           <Stat label="Sent">{stats.sent.toLocaleString()}</Stat>
+          <div
+            className="flex items-baseline gap-1"
+            title="Their mail app loaded the email's pictures. Some open every email to protect privacy, so it's a hint."
+          >
+            <dt className="text-(--fr-text-muted)">Opened</dt>
+            <dd className="text-foreground tabular-nums">
+              {stats.opened.toLocaleString()}
+            </dd>
+          </div>
           <Stat label="Unsubscribes">
             {stats.unsubscribes.toLocaleString()}
           </Stat>
@@ -649,27 +581,24 @@ function StepStats({
   );
 }
 
-function StepFields({
+function LeafFields({
   step,
-  index,
   options,
   tagList,
-  issue,
+  at,
   test,
   readOnly,
   onChange,
 }: {
-  step: FlowStep;
-  index: number;
+  step: FlowLeafStep;
   options: FlowOptions;
   tagList: string;
-  issue: Issue;
+  at: IssueAt;
   test: StepTest;
   readOnly: boolean;
-  onChange: (step: FlowStep) => void;
+  onChange: (step: FlowLeafStep) => void;
 }) {
   const ids = { a: useId(), b: useId(), c: useId() };
-  const at = (key: string) => issue(["steps", index, key]);
   switch (step.type) {
     case "wait":
       return (
@@ -932,61 +861,207 @@ function StepFields({
   }
 }
 
-function StepCard({
-  flowId,
+/** The email steps someone has passed before a branch, for "opened". */
+function emailsBefore(ctx: StepContext, branchId: string): EmailChoice[] {
+  const order = ctx.places.get(branchId)?.order ?? 0;
+  return [...ctx.places.values()].flatMap((place) =>
+    place.step.type === "email" && place.order < order
+      ? [{ id: place.step.id, name: stepName(place) }]
+      : [],
+  );
+}
+
+const pathTitles: Record<FlowBranchPath, string> = {
+  yes: "If yes",
+  no: "Otherwise",
+};
+const emptyPath = "Nothing: they go straight on to the step after the branch.";
+
+function BranchFields({
   step,
-  index,
-  count,
-  stats,
-  options,
-  tagList,
-  issue,
-  test,
-  readOnly,
+  issuePath,
+  ctx,
+  onChange,
+}: {
+  step: FlowBranchStep;
+  issuePath: (string | number)[];
+  ctx: StepContext;
+  onChange: (step: FlowBranchStep) => void;
+}) {
+  const total = flowAllSteps(ctx.steps).length;
+  return (
+    <div className="grid gap-4">
+      <ConditionFields<FlowBranchCondition>
+        condition={step.condition}
+        label="Condition"
+        kindLabel="If"
+        types={branchConditionTypes}
+        options={ctx.options}
+        emails={emailsBefore(ctx, step.id)}
+        tagList={ctx.tagList}
+        issue={(key) => ctx.issue([...issuePath, "condition", key])}
+        readOnly={ctx.readOnly}
+        onChange={(condition) => onChange({ ...step, condition })}
+      />
+      {flowBranchPaths.map((path) => {
+        const list = step[path];
+        const full =
+          list.length >= flowLimits.pathSteps || total >= flowLimits.allSteps;
+        const setList = (next: FlowLeafStep[]) =>
+          onChange({ ...step, [path]: next });
+        return (
+          <section
+            key={path}
+            aria-label={`${ctx.places.get(step.id)?.name ?? "Branch"}: ${pathTitles[path]}`}
+            className={`grid gap-2 border-l-2 pl-3 ${path === "yes" ? "border-(--fr-success)" : "border-(--fr-text-muted)"}`}
+          >
+            <h4 className="font-[550] text-foreground">{pathTitles[path]}</h4>
+            {list.length === 0 ? (
+              <p className="text-(--fr-text-muted)">{emptyPath}</p>
+            ) : (
+              <ol className="grid gap-2">
+                {list.map((inner, at) => (
+                  <StepCard
+                    key={inner.id}
+                    step={inner}
+                    badge={String(at + 1)}
+                    issuePath={[...issuePath, path, at]}
+                    first={at === 0}
+                    last={at === list.length - 1}
+                    ctx={ctx}
+                    onChange={(next) =>
+                      setList(
+                        list.map((each, index) =>
+                          index === at ? (next as FlowLeafStep) : each,
+                        ),
+                      )
+                    }
+                    onMove={(by) => setList(moved(list, at, by))}
+                    onRemove={() =>
+                      setList(list.filter((_, index) => index !== at))
+                    }
+                  />
+                ))}
+              </ol>
+            )}
+            {!ctx.readOnly && (
+              <AddStep
+                label={`Add to “${pathTitles[path]}”`}
+                types={leafTypes}
+                full={full}
+                most={
+                  list.length >= flowLimits.pathSteps
+                    ? flowLimits.pathSteps
+                    : flowLimits.allSteps
+                }
+                onAdd={(type) => setList([...list, newStep(type, ctx.steps)])}
+              />
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function moved<T>(list: T[], index: number, by: -1 | 1) {
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  if (item !== undefined) next.splice(index + by, 0, item);
+  return next;
+}
+
+function AddStep<T extends FlowStepType>({
+  label,
+  types,
+  full,
+  most,
+  onAdd,
+}: {
+  label: string;
+  types: readonly T[];
+  full: boolean;
+  most: number;
+  onAdd: (type: T) => void;
+}) {
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-foreground">
+        {label}
+        {full && (
+          <span className="ml-1.5 text-(--fr-text-muted)">
+            (that's the most: {most})
+          </span>
+        )}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {types.map((type) => (
+          <Button
+            key={type}
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={full}
+            onClick={() => onAdd(type)}
+          >
+            <Plus /> {flowStepLabels[type]}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function StepCard({
+  step,
+  badge,
+  issuePath,
+  first,
+  last,
+  ctx,
   onChange,
   onMove,
   onRemove,
 }: {
-  flowId: string;
   step: FlowStep;
-  index: number;
-  count: number;
-  stats: FlowStepStats | undefined;
-  options: FlowOptions;
-  tagList: string;
-  issue: Issue;
-  test: StepTest;
-  readOnly: boolean;
+  /** The number in its circle: its place in its list. */
+  badge: string;
+  issuePath: (string | number)[];
+  first: boolean;
+  last: boolean;
+  ctx: StepContext;
   onChange: (step: FlowStep) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
-  const n = index + 1;
+  const name = ctx.places.get(step.id)?.name ?? `Step ${badge}`;
   const label = flowStepLabels[step.type];
+  const stats = ctx.stats.find((each) => each.stepId === step.id);
+  const nested = issuePath.length > 2;
   return (
     <li
-      aria-label={`Step ${n}: ${label}`}
-      className="grid gap-3 rounded-xl border border-(--fr-card-border) bg-card p-3.25 shadow-card"
+      aria-label={`${name}: ${label}`}
+      className={`grid gap-3 rounded-xl border border-(--fr-card-border) bg-card p-3.25 ${nested ? "" : "shadow-card"}`}
     >
       <div className="flex items-center gap-2">
         <span
           aria-hidden
           className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--fr-input) font-[550] text-[11px] text-foreground tabular-nums"
         >
-          {n}
+          {badge}
         </span>
         <h3 className="min-w-0 flex-1 truncate font-[550] text-foreground">
-          <span className="sr-only">Step {n}: </span>
+          <span className="sr-only">{name}: </span>
           {label}
         </h3>
-        {!readOnly && (
+        {!ctx.readOnly && (
           <div className="flex shrink-0 items-center">
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Move step ${n} up`}
-              disabled={index === 0}
+              aria-label={`Move ${lower(name)} up`}
+              disabled={first}
               onClick={() => onMove(-1)}
             >
               <ArrowUp />
@@ -995,8 +1070,8 @@ function StepCard({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Move step ${n} down`}
-              disabled={index === count - 1}
+              aria-label={`Move ${lower(name)} down`}
+              disabled={last}
               onClick={() => onMove(1)}
             >
               <ArrowDown />
@@ -1005,7 +1080,7 @@ function StepCard({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Remove step ${n}`}
+              aria-label={`Remove ${lower(name)}`}
               onClick={onRemove}
             >
               <Trash2 />
@@ -1013,17 +1088,25 @@ function StepCard({
           </div>
         )}
       </div>
-      <StepFields
-        step={step}
-        index={index}
-        options={options}
-        tagList={tagList}
-        issue={issue}
-        test={test}
-        readOnly={readOnly}
-        onChange={onChange}
-      />
-      {stats && <StepStats flowId={flowId} step={step} stats={stats} />}
+      {step.type === "branch" ? (
+        <BranchFields
+          step={step}
+          issuePath={issuePath}
+          ctx={ctx}
+          onChange={onChange}
+        />
+      ) : (
+        <LeafFields
+          step={step}
+          options={ctx.options}
+          tagList={ctx.tagList}
+          at={(key) => ctx.issue([...issuePath, key])}
+          test={ctx.test}
+          readOnly={ctx.readOnly}
+          onChange={onChange}
+        />
+      )}
+      {stats && <StepStats flowId={ctx.flowId} step={step} stats={stats} />}
     </li>
   );
 }
@@ -1049,13 +1132,19 @@ export function StepsCard({
   test: StepTest;
   onChange: (steps: FlowStep[]) => void;
 }) {
-  const full = steps.length >= flowLimits.steps;
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...steps];
-    const [step] = next.splice(index, 1);
-    if (step) next.splice(index + by, 0, step);
-    onChange(next);
+  const ctx: StepContext = {
+    flowId,
+    steps,
+    places: flowPlaces(steps),
+    stats,
+    options,
+    tagList,
+    issue,
+    test,
+    readOnly,
   };
+  const total = flowAllSteps(steps).length;
+  const full = steps.length >= flowLimits.steps || total >= flowLimits.allSteps;
   return (
     <section aria-labelledby="steps-title" className="grid gap-2.5">
       <div className="grid gap-1">
@@ -1063,64 +1152,48 @@ export function StepsCard({
           Steps
         </h2>
         <p className="text-muted-foreground leading-[1.6]">
-          They run one after another, from the top. Each shows how many people
-          are on it now and what it did.
+          They run one after another, from the top. An “If, otherwise” step
+          takes each person down one of its two paths, then on to the step after
+          it. Each shows how many people are on it now and what it did.
         </p>
       </div>
       {steps.length === 0 ? (
         <p className="rounded-xl border border-(--fr-card-border) border-dashed px-4 py-6 text-center text-(--fr-text-muted)">
-          No steps yet. Add a wait, an email, a tag, access or a note to the
-          admins.
+          No steps yet. Add a wait, an email, a tag, access, a note to the
+          admins or an “If, otherwise”.
         </p>
       ) : (
         <ol aria-label="Steps" className="grid gap-2.5">
           {steps.map((step, index) => (
             <StepCard
               key={step.id}
-              flowId={flowId}
               step={step}
-              index={index}
-              count={steps.length}
-              stats={stats.find((each) => each.stepId === step.id)}
-              options={options}
-              tagList={tagList}
-              issue={issue}
-              test={test}
-              readOnly={readOnly}
+              badge={String(index + 1)}
+              issuePath={["steps", index]}
+              first={index === 0}
+              last={index === steps.length - 1}
+              ctx={ctx}
               onChange={(next) =>
                 onChange(steps.map((each, at) => (at === index ? next : each)))
               }
-              onMove={(by) => move(index, by)}
+              onMove={(by) => onChange(moved(steps, index, by))}
               onRemove={() => onChange(steps.filter((_, at) => at !== index))}
             />
           ))}
         </ol>
       )}
       {!readOnly && (
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 text-foreground">
-            Add a step
-            {full && (
-              <span className="ml-1.5 text-(--fr-text-muted)">
-                (that's the most: {flowLimits.steps})
-              </span>
-            )}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {stepTypes.map((type) => (
-              <Button
-                key={type}
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={full}
-                onClick={() => onChange([...steps, newStep(type, steps)])}
-              >
-                <Plus /> {flowStepLabels[type]}
-              </Button>
-            ))}
-          </div>
-        </fieldset>
+        <AddStep
+          label="Add a step"
+          types={stepTypes}
+          full={full}
+          most={
+            steps.length >= flowLimits.steps
+              ? flowLimits.steps
+              : flowLimits.allSteps
+          }
+          onAdd={(type) => onChange([...steps, newStep(type, steps)])}
+        />
       )}
     </section>
   );

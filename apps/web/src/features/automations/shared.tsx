@@ -1,11 +1,11 @@
 /*
- * What the automations list and editor (PRD 123, part A) share: the status
- * badge, a trigger and a step in words, and the email notice.
+ * What the automations list and editor (PRD 123) share: the status badge,
+ * a trigger and a step in words, and the email notice.
  */
 import {
   type FlowOptions,
+  type FlowPlace,
   type FlowStatus,
-  type FlowStep,
   type FlowSummary,
   type FlowTrigger,
   flowStepLabels,
@@ -21,6 +21,7 @@ export const emptyOptions: FlowOptions = {
   courses: [],
   products: [],
   tags: [],
+  segments: [],
 };
 
 const statusBadges: Record<
@@ -64,6 +65,10 @@ export function triggerDetail(trigger: FlowTrigger, options: FlowOptions) {
         ? (options.courses.find((each) => each.id === trigger.courseId)
             ?.title ?? "A course that's gone")
         : "Any course";
+    case "plan_changed":
+      return trigger.from || trigger.to
+        ? `${trigger.from ? planName(trigger.from, options) : "Any plan"} to ${trigger.to ? planName(trigger.to, options) : "any plan"}`
+        : null;
     case "tag_added":
       return trigger.tag || null;
     case "inactive":
@@ -83,9 +88,12 @@ export function triggerText(trigger: FlowTrigger, options: FlowOptions) {
 export const countsText = (counts: FlowSummary["counts"]) =>
   `${counts.active.toLocaleString()} in it now · ${counts.done.toLocaleString()} done · ${counts.left.toLocaleString()} left`;
 
-/** "Step 2: Send an email", with an email's subject or a wait's length. */
-export function stepName(step: FlowStep, index: number) {
-  const base = `Step ${index + 1}: ${flowStepLabels[step.type]}`;
+/**
+ * "Step 2: Send an email", with an email's subject or a wait's length; a
+ * step in a branch is "Step 2's yes path, step 1: …".
+ */
+export function stepName({ step, name }: Pick<FlowPlace, "step" | "name">) {
+  const base = `${name}: ${flowStepLabels[step.type]}`;
   if (step.type === "wait") return `${base} (${waitText(step)})`;
   if ((step.type === "email" || step.type === "notify") && step.subject)
     return `${base} (“${step.subject}”)`;

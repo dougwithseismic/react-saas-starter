@@ -19,6 +19,7 @@ import {
   type Episode,
   episodeAudioPath,
   episodeSchema,
+  everyoneSegment,
   hasPaidPart,
   isPodcastAudio,
   type LockCheck,
@@ -80,6 +81,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { segmentsFound } from "../automations/segment-match.js";
 import { createPolls, type Polls } from "../polls/service.js";
 import { recipientsOf } from "./recipients.js";
 
@@ -237,7 +239,7 @@ const coverOf = (row: PostRow): PostCover | null => {
 };
 const segmentOf = (value: unknown): Segment => {
   const parsed = segmentSchema.safeParse(value);
-  return parsed.success ? parsed.data : { audience: "all", topics: [] };
+  return parsed.success ? parsed.data : everyoneSegment;
 };
 const subjectTestOf = (value: unknown): SubjectTest | null => {
   const parsed = subjectTestSchema.nullable().safeParse(value);
@@ -733,6 +735,13 @@ export function createNewsletterPosts(
         )
           throw refused(
             "That audio file isn't in the library any more. Choose another.",
+          );
+        // A saved segment of people it narrows to (PRD 123, part B), held
+        // until the save is in so it can't be deleted meanwhile.
+        const segmentId = fields.segment?.segmentId;
+        if (segmentId && !(await segmentsFound(tx, [segmentId])).size)
+          throw refused(
+            "That segment doesn't exist any more. Choose another, or none.",
           );
         // The poll keeps its ids through an edit, and loses the votes for
         // what the edit takes away. Left out, it stays as it is.

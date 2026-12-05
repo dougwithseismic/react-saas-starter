@@ -2,6 +2,25 @@
 
 ## 2026-12-05
 
+### Automations that branch, two billing triggers, and segments of people (PRD 123, part B) · New
+- **If, otherwise**: a step that takes people one of two ways, on a plan, a tag, a purchase, a
+  segment, an overdue payment or whether they opened an earlier email, then on to the step
+  after it. It decides once, so a restart never changes someone's path, and it shows how many
+  went each way.
+- **Two triggers**: **Changes plan** (from any plan or one you pick, to any or one you pick) and
+  **A payment fails**, both for the organisation's owners. They read what billing already
+  records; nothing about payments is written. A new starter, **Recover a failed payment**,
+  emails them, waits three days and, if it's still overdue, emails again and tells the admins.
+- **Segments**: Admin → Automations → **Segments** keeps groups of people by plan, tags, purchases
+  (ever or in the last so many days) and newsletter subscription, with a live count as you edit.
+  A newsletter post can go to just one segment, and an automation can check one. A segment in
+  use can't be deleted.
+- **Opens**: each automation email counts its opens, shown as a hint, since some mail apps open
+  every email.
+- Saving an automation that's on now moves only the people the change touches, so it no longer
+  sends a rush of emails, and "goes quiet" is looked for in one query for every automation.
+- Try it: **Admin → Automations → For people**, **Use this** on **Recover a failed payment**; then
+  **Segments → New segment**.
 ### Try the lesson player on the sample course · Improved
 - The sample course's free first lesson, "Pick the customer you can win first", now plays a
   short tour of courses from your media library, with five chapters. You and your visitors can

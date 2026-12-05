@@ -1,10 +1,11 @@
 /*
  * Automations' emails to people (PRD 123, part A): one email step rendered
- * for one person through the newsletter's renderer, without its headline or
- * open pixel, with a footer saying why it came and a one-click unsubscribe.
- * The link signs the step's row (`automation_flow_steps`), so an unsubscribe
- * knows which email it came from, and the address, so it still works once
- * the automation (and that row) is deleted.
+ * for one person through the newsletter's renderer, without its headline,
+ * with a footer saying why it came and a one-click unsubscribe. The link
+ * signs the step's row (`automation_flow_steps`), so an unsubscribe knows
+ * which email it came from, and the address, so it still works once the
+ * automation (and that row) is deleted. Part B adds an open pixel, signed
+ * for opens alone, so a branch can ask whether an email was opened.
  */
 import {
   type EmailFrame,
@@ -18,6 +19,7 @@ import type { OutgoingEmail } from "../email/transport.js";
 const encode = (value: string) => Buffer.from(value).toString("base64url");
 const decode = (value: string) => Buffer.from(value, "base64url").toString();
 const purpose = "automation-email";
+const openPurpose = "automation-open";
 
 /**
  * The token in an automation email's unsubscribe link: the step it sent
@@ -44,9 +46,25 @@ export function readFlowEmailToken(secret: string, token: string) {
     : null;
 }
 
-export type FlowEmailLinks = { page: string; oneClick: string };
+/** The token in an email's open pixel: its step row, signed for opens. */
+export function flowOpenToken(secret: string, stepRowId: string) {
+  return `${encode(stepRowId)}.${signatureOf(secret, openPurpose, stepRowId)}`;
+}
 
-/** The unsubscribe page and the one-click address for a sent step. */
+/** The step row an open pixel was made for; null if it isn't one. */
+export function readFlowOpenToken(secret: string, token: string) {
+  const [body, given, extra] = token.replace(/\.gif$/, "").split(".");
+  if (!body || !given || extra !== undefined) return null;
+  const stepRowId = decode(body);
+  return stepRowId &&
+    signatureMatches(given, signatureOf(secret, openPurpose, stepRowId))
+    ? stepRowId
+    : null;
+}
+
+export type FlowEmailLinks = { page: string; oneClick: string; open: string };
+
+/** The unsubscribe page, one-click address and open pixel for a sent step. */
 export function flowEmailLinks(
   origin: string,
   secret: string,
@@ -57,6 +75,7 @@ export function flowEmailLinks(
   return {
     page: `${origin}/email/automations?token=${token}`,
     oneClick: `${origin}/api/automations/unsubscribe/one-click?token=${token}`,
+    open: `${origin}/api/automations/open/${flowOpenToken(secret, stepRowId)}.gif`,
   };
 }
 
@@ -83,6 +102,7 @@ export function renderFlowEmail(input: {
       reason: input.links
         ? `You're getting this because of your account with ${input.siteName}, or something you signed up for there.`
         : "This is a test of an automation's email. Its unsubscribe link does nothing.",
+      pixel: !!input.links,
     },
   };
   const rendered = renderNewsletterEmail(
@@ -106,7 +126,7 @@ export function renderFlowEmail(input: {
     preferences: unsubscribe,
     // An automation's email never carries a poll.
     vote: () => input.origin,
-    pixel: "",
+    pixel: input.links?.open ?? "",
   });
   return {
     from: input.from,

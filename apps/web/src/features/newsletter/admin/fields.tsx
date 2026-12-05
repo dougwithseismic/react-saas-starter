@@ -41,6 +41,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Images, X } from "lucide-react";
 import { useId, useState } from "react";
+import { segmentListOptions } from "../../automations/queries";
 import { MediaPicker } from "../../media/picker";
 import { PaywallSelect, RuleFields } from "../../paywalls/access";
 import { postAudienceOptions } from "../queries";
@@ -280,7 +281,11 @@ export function SegmentFields({
 }) {
   const settled = useSettled(segment);
   const audience = useQuery(postAudienceOptions(postId, settled));
+  // Saved segments of people (PRD 123, part B) narrow it further.
+  const saved = useQuery(segmentListOptions);
+  const segments = saved.data?.segments ?? [];
   const full = segment.topics.length >= 20;
+  const segmentId = useId();
   return (
     <div className="grid gap-4">
       <GroupField
@@ -339,6 +344,42 @@ export function SegmentFields({
           </div>
         )}
       </GroupField>
+      <Field
+        label="Only people in a segment"
+        htmlFor={segmentId}
+        hint={
+          <>
+            Its rules (plan, tags, purchases) are read when the post sends.{" "}
+            <Link
+              to="/admin/automations/segments"
+              className="underline underline-offset-2"
+            >
+              {segments.length ? "Edit segments" : "Make a segment"}
+            </Link>
+          </>
+        }
+      >
+        <select
+          id={segmentId}
+          className="w-full min-w-0"
+          value={segment.segmentId ?? ""}
+          onChange={(event) =>
+            onChange({ ...segment, segmentId: event.target.value || null })
+          }
+        >
+          <option value="">No segment: everyone above</option>
+          {segments.map((each) => (
+            <option key={each.id} value={each.id}>
+              {each.name}
+            </option>
+          ))}
+          {segment.segmentId &&
+            saved.isSuccess &&
+            !segments.some((each) => each.id === segment.segmentId) && (
+              <option value={segment.segmentId}>A segment that's gone</option>
+            )}
+        </select>
+      </Field>
       <div
         className="grid gap-0.5 rounded-md bg-(--fr-input) px-3 py-2.5"
         aria-live="polite"
@@ -354,8 +395,8 @@ export function SegmentFields({
             </span>
             <span className="text-muted-foreground">
               {count(audience.data.free)} free · {count(audience.data.paid)}{" "}
-              paid · {count(audience.data.excluded)} left out (suppressed, or
-              other topics)
+              paid · {count(audience.data.excluded)} left out (suppressed, other
+              topics{segment.segmentId ? ", or not in the segment" : ""})
             </span>
           </>
         )}

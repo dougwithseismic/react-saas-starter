@@ -1,7 +1,8 @@
 /*
- * Automations for people (PRD 123, part A): the admin API's lists, one
- * automation with its numbers, the people in it and what it did lately,
- * and the public one-click unsubscribe.
+ * Automations for people (PRD 123): the admin API's lists, one automation
+ * with its numbers, the people in it and what it did lately, the public
+ * one-click unsubscribe, and the segments of people (part B) with who they
+ * match now.
  */
 import {
   type FlowRun,
@@ -10,8 +11,15 @@ import {
   flowListSchema,
   flowPeopleSchema,
   flowUnsubscribeResultSchema,
+  type PeopleSegmentRules,
+  peopleSegmentCountSchema,
+  peopleSegmentListSchema,
 } from "@repo/contracts";
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+} from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
 import { adminKey } from "../admin/queries";
 
@@ -79,3 +87,31 @@ export const unsubscribeFromFlows = (token: string) =>
   post("/api/automations/unsubscribe", flowUnsubscribeResultSchema, {
     token,
   });
+
+export const segmentsApi = "/api/admin/automations/segments";
+export const segmentPath = (segmentId: string) =>
+  `${segmentsApi}/${encodeURIComponent(segmentId)}`;
+
+/** Every segment's queries; automations' choices list them too. */
+export const segmentsKey = [...adminKey, "segments"] as const;
+
+export const segmentListOptions = queryOptions({
+  queryKey: segmentsKey,
+  queryFn: ({ signal }) => api(segmentsApi, peopleSegmentListSchema, signal),
+});
+
+/** Who the rules match now; the last count stays up while the next loads. */
+export const segmentCountOptions = (rules: PeopleSegmentRules) => {
+  const json = JSON.stringify(rules);
+  return queryOptions({
+    queryKey: [...segmentsKey, "count", json],
+    queryFn: ({ signal }) =>
+      api(
+        `${segmentsApi}/count?rules=${encodeURIComponent(json)}`,
+        peopleSegmentCountSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+};

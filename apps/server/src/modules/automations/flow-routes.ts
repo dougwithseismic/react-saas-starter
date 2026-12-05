@@ -1,6 +1,6 @@
 /*
- * Automations for people (PRD 123, part A): Admin → Automations → For
- * people, and the public unsubscribe their emails link to. Admins write;
+ * Automations for people (PRD 123): Admin → Automations → For people, and
+ * the public unsubscribe and open pixel their emails carry. Admins write;
  * read-only accounts read, with people masked; every write is recorded in
  * the audit log (audit/actions.ts).
  */
@@ -30,6 +30,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { pixelResponse, visitorOf } from "../../lib/tracking-pixel.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { AutomationFlows } from "./flows.js";
@@ -336,6 +337,33 @@ export function automationFlowRoutes(auth: Auth, flows: AutomationFlows) {
         if (!done) throw badLink();
         c.set("auditSkip", true);
         return c.json({ ok: true as const }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/automations/open/{token}",
+        tags: publicTags,
+        request: {
+          params: z.object({ token: z.string().min(16).max(400) }),
+        },
+        responses: {
+          200: {
+            description:
+              "An automation email's open pixel: a 1×1 GIF that records the email's first open, for a branch on \"opened\". Scanners' loads (by user agent, or within 10 seconds of sending) don't count. Mail apps that load images for privacy open every email, so an open is a hint. Public.",
+            content: {
+              "image/gif": {
+                schema: { type: "string" as const, format: "binary" },
+              },
+            },
+          },
+        },
+      }),
+      async (c) => {
+        await flows
+          .open(c.req.valid("param").token, visitorOf(c))
+          .catch(() => false);
+        return pixelResponse(c);
       },
     );
 }

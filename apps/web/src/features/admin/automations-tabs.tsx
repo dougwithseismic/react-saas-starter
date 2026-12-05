@@ -1,21 +1,22 @@
 /*
  * Admin → Automations' tabs: automations for people (PRD 123), each a
- * trigger and steps run person by person, and the reports and notices to
- * the team (PRD 82's recipes). Its own file so neither page loads the
- * other.
+ * trigger and steps run person by person; the segments of people they and
+ * newsletter sends check (part B); and the reports and notices to the team
+ * (PRD 82's recipes). Its own file so no page loads the others.
  */
 import { tabTriggerClass } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 
 const tabs = [
   { to: "/admin/automations/people", label: "For people", page: "people" },
+  { to: "/admin/automations/segments", label: "Segments", page: "segments" },
   { to: "/admin/automations", label: "Reports and notices", page: "recipes" },
 ] as const;
 
 export function AutomationsTabs({
   current,
 }: {
-  current: "people" | "recipes";
+  current: (typeof tabs)[number]["page"];
 }) {
   return (
     // Above the page's title, in its column.

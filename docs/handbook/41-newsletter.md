@@ -42,8 +42,9 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
   each says every vote so far is cleared, and removing the poll says saving deletes it and
   every vote in it;
 - choose where it goes: web and email, web only, or email only; and who it emails: everyone,
-  free subscribers, paid ones (whose plan passes the lock) and topics they chose. The exact
-  count shows before it goes;
+  free subscribers, paid ones (whose plan passes the lock) and topics they chose, and
+  optionally only the people in a saved segment of people (Admin → Automations → Segments, PRD
+  123 part B). The exact count shows before it goes;
 - set the email's subject and preview line, and how the post looks in search and when shared;
 - **test two subject lines**: add a second subject, the share of the list to test on (10 to
   50%, half each) and when to pick the winner (1 to 72 hours). The subject whose readers click
@@ -240,8 +241,11 @@ server renderer never keeps a member's HTML for a visitor. Admins and viewers se
 preview, kept by no one and never indexed.
 
 **Who it emails.** `recipients.ts` takes the Audience's confirmed subscribers (PRD 27: double
-opt-in only), leaves out suppressed addresses and anyone outside the segment's topics, and
-splits the rest by copy. A subscriber whose verified account's plan passes the post's lock gets
+opt-in only), leaves out suppressed addresses and anyone outside the segment's topics, then,
+when `segment.segmentId` names a segment of people, anyone its rules don't match (read when
+the post sends, a chunk at a time, through `segment-match.ts`; a segment that's gone matches
+nobody, a save naming one that doesn't exist is refused, and a segment can't be deleted
+while a post or its queued send names it; see [Automations](automations)), and splits the rest by copy. A subscriber whose verified account's plan passes the post's lock gets
 the full copy; everyone else gets the free copy, which stops at the break with the paywall's
 button. Paid and free segments use the same split.
 

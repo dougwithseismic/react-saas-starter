@@ -60,6 +60,8 @@ import {
   createAutomationFlows,
 } from "../modules/automations/flows.js";
 import { automationRoutes } from "../modules/automations/routes.js";
+import { peopleSegmentRoutes } from "../modules/automations/segment-routes.js";
+import { createPeopleSegments } from "../modules/automations/segments.js";
 import {
   type Automations,
   createAutomations,
@@ -683,6 +685,10 @@ export function apiRoutes(
       block: () => newsletter.sending.block(),
       logger: createLogger(env),
     });
+  // Saved segments of people (part B), which sends and automations check.
+  const peopleSegments = createPeopleSegments(db, {
+    options: () => automationFlows.options(),
+  });
   // Comment emails go the same way (PRD 101, part B).
   memberComments.connect({ mailReady });
   // Every published address, read fresh for each agent draft (PRD 59).
@@ -903,6 +909,7 @@ export function apiRoutes(
       forms,
       automations,
       automationFlows,
+      peopleSegments,
       siteAddresses,
       siteStatus,
       origin: env.APP_ORIGIN,
@@ -976,6 +983,7 @@ export function apiRoutes(
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", statusRoutes(auth, status))
     .route("/api", automationFlowRoutes(auth, automationFlows))
+    .route("/api", peopleSegmentRoutes(auth, peopleSegments))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
     .route("/api", hookRoutes(auth, appEvents))

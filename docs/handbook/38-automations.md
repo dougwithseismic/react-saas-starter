@@ -1,16 +1,18 @@
 ---
 title: Automations
-summary: Admin → Automations takes people through steps (emails, waits, tags, plan access, notes to the admins) from what the product records, run once across servers and restarts; and sends a weekly report, a note on every publish and a weekly site audit by email, Slack or webhook, logged run by run.
+summary: Admin → Automations takes people through steps (emails, waits, tags, plan access, notes to the admins, and if/otherwise branches) from what the product records, run once across servers and restarts; keeps segments of people that newsletter sends and automations share; and sends a weekly report, a note on every publish and a weekly site audit by email, Slack or webhook, logged run by run.
 area: Product
 order: 38
 ---
 
 ## What it does
 
-Admin → Automations has two tabs: **For people** (`/admin/automations/people`, PRD 123), where
-each automation takes people through steps one by one, and **Reports and notices**
-(`/admin/automations`, PRD 82), recipes that tell the team how the site is doing. Automations
-for people have their own section below.
+Admin → Automations has three tabs: **For people** (`/admin/automations/people`, PRD 123), where
+each automation takes people through steps one by one; **Segments**
+(`/admin/automations/segments`, PRD 123 part B), saved rules about people that a newsletter
+send or an automation can use; and **Reports and notices** (`/admin/automations`, PRD 82),
+recipes that tell the team how the site is doing. Automations for people and segments have
+their own section below.
 
 The recipes are ready-made: an admin turns one on, points it at channels and tests it. Part A of
 PRD 82 ships the first two; part B the third:
@@ -228,23 +230,24 @@ model.
 
 ## Automations for people
 
-PRD 123, part A. An automation is a trigger, up to 5 conditions and up to 20 steps
-(`flowInputSchema` in `packages/contracts/src/automation-flows.ts`), saved as a draft by an
-admin or an agent and turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Four
-starters (`flowStarters`: welcome to Pro, welcome to Team, win-back, unfinished course) make
+PRD 123, parts A and B. An automation is a trigger, up to 5 conditions and up to 20 steps, a
+branch's paths included in a limit of 40 in all (`flowInputSchema` in
+`packages/contracts/src/automation-flows.ts`), saved as a draft by an admin or an agent and
+turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Five starters (`flowStarters`:
+welcome to Pro, welcome to Team, win-back, unfinished course, recover a failed payment) make
 drafts.
 
 - **Triggers** come from what the product already records, each read through a cursor in
   `job_runs` (`flowJobs`): the app event outbox (`user.signed_up`, `user.email_verified`,
-  `subscription.started`, `.changed`, `.cancelled`, `order.paid`, `course.enrolled`,
-  `.completed`), newsletter confirmations (`subscribers.confirmed_at`) and community events
+  `subscription.started`, `.changed`, `.cancelled`, `payment.failed`, `order.paid`,
+  `course.enrolled`, `.completed`), newsletter confirmations (`subscribers.confirmed_at`) and community events
   that ended (their `going` RSVPs). A window is read up to 5 s behind the clock and 500 rows at
   a time (ties at its end included), everyone it starts is inserted, then the cursor moves by
   compare-and-set. Each tick also reads the 10 minutes behind the cursor again (`overlapMs`),
   for rows stamped before the cursor that committed after it; runs' unique keys make the
   re-read start nobody twice. A cursor's first tick starts at now. "Goes quiet" is looked for once an hour (claimed in
   `job_runs`): members whose last sign-in, visit or sign-up passed the days within the last two
-  days. A tag step that adds a new tag starts the `tag_added` automations at once, carrying a
+  days, in one query for every automation listening (each its own band of days). A tag step that adds a new tag starts the `tag_added` automations at once, carrying a
   hop count in the run's `context`: past 3 hops (`tagHops`) the tag goes on but starts nothing,
   and the step's detail says so. Anything that happened before `enabled_at` starts nobody.
 - **Only confirmed addresses start**, since anyone can sign up with anyone's address: people
@@ -253,7 +256,13 @@ drafts.
   and otherwise on `user.email_verified`, keyed `signed-up:<user id>`, once per account
   (whatever its address now) and never for an account made before `enabled_at`. Plan triggers start the organisation's
   owners, with the organisation in the run's `context`; a move between paid plans
-  (`subscription.changed`) starts only automations for that plan.
+  (`subscription.changed`) starts only automations for that plan. Every subscription event
+  (started, changed, cancelled) is also a "Changes plan" signal (`signalsOf`) from its
+  payload's `from.plan` to its `to.plan`, matched against the trigger's `from` and `to` (null is
+  any plan) and keyed on the event; a `subscription.changed` that keeps the plan (seats only)
+  sets off nothing. "A payment fails" reads `payment.failed`, keyed on the event: each
+  Stripe retry that fails is a new signal, and the one-active-run index keeps someone already
+  in it from starting again. Billing's webhook writes both events; automations only read them.
 - **Runs** (`automation_flow_runs`): one per person and entry, unique on automation, address and
   entry key (`once`, or the trigger's own key when the automation repeats), and one active run
   per person per automation (a partial unique index). Inserts are `on conflict do nothing`, so a
@@ -272,10 +281,33 @@ drafts.
   A wait is due at the step's start plus its length.
 - **Conditions** are checked at the start and before each step; someone who stops matching
   leaves with "They stopped matching: …". `plan` reads the best of `plansOf` (subscriptions and
-  plan grants, at the engine's clock).
+  plan grants, at the engine's clock). `bought` and `not_bought` take a product (or anything)
+  and optional days. `in_segment` reads the segment's rules at that moment through
+  `segment-match.ts` (a deleted one matches nobody). `payment_overdue` asks billing's own rule,
+  `isPaymentFailing` (a failed payment Stripe is still retrying, or `past_due`/`unpaid`, and the
+  subscription not ended), of the trigger's organisation, or else of the ones they own (a member
+  who isn't an owner can't change the card), read only. Every condition goes through `holds`; person rules share `matchPeople` with segments.
+- **Branches** (`type: "branch"`): a condition, then a `yes` and a `no` list of ordinary steps
+  (at most 10 each; no branch inside a branch). `flowPlaces` walks the tree in order (a branch,
+  its yes path, its no path) and gives each step its name ("Step 2's yes path, step 1"), its
+  order and the step after it: a path's last step goes on to the step after the branch.
+  `decide()` checks the condition once and records the path on the branch's step row (`path`,
+  set only `where path is null`), so a run picked up again takes the same path; the row's detail
+  says why ("Yes: They have the tag vip."). Ids are unique across the whole tree, so runs,
+  people filters and numbers work on path steps unchanged. A branch with nothing on either path
+  stops it being turned on (`flowProblem`).
+- **Opens**: an automation email carries a 1×1 pixel (`lifecycle.pixel`),
+  `GET /api/automations/open/{token}.gif`, where the token signs the step row's id
+  (`flowOpenToken`, purpose `automation-open`). The first load stamps `opened_at` on the row;
+  a bad token still gets the gif and changes nothing. A scanner's load doesn't count: its user
+  agent, or within 10 seconds of sending (`byMachine` in `lib/tracking-pixel.ts`, which the
+  newsletter's pixel and links use too). A branch's `opened` condition names an email step
+  before it and reads that row. Mail apps that fetch every image for privacy count as opens, so
+  the editor calls it a hint.
 - **Emails** go through the newsletter's provider (`newsletter.provider.transport`) from its
   sender, gated by `newsletter.sending.block()`, rendered by `renderNewsletterEmail` with the
-  `lifecycle` frame (no headline or open pixel; a footer saying why and an unsubscribe link),
+  `lifecycle` frame (no headline; a footer saying why and an unsubscribe link; the automation's
+  own open pixel, not the newsletter's),
   with `List-Unsubscribe` one-click headers and the `newsletter` stream. While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
   held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter
@@ -303,43 +335,95 @@ drafts.
   an agent read and that an agent's target isn't on and has no active run (people finishing
   after it was turned off would get the new steps); each refusal is a 409. **Turning on**
   locks the row too and refuses an `updatedAt` older than the row's (someone saved since the
-  admin opened it), so what's checked is what goes on. Saving one that's on moves anyone on a
-  removed step to the next step that stayed (or finishes them) and makes every active run due
-  now, in the save's transaction, so a changed wait takes effect at once. **Turning off** stops new entries; people finish their steps, or
+  admin opened it), so what's checked is what goes on. Saving one that's on runs the same
+  checks as turning on (`flowProblem`; 400 if it couldn't be turned on) and moves only the runs
+  the change touches, in the save's transaction (`rehome`): anyone on a removed step, or on one
+  whose id stayed but changed between a branch and a plain step, goes to the next step that
+  stayed as it was, due now (or finishes); anyone on a step that moved into a branch, between
+  its paths or out of one goes back to the branch that now decides (the new one, or the one it
+  came out of if that's still before it), due now, where they walk their path again (a recorded
+  path stands, steps they've done are passed over, and a wait they finished doesn't hold them
+  again; one they were part way through starts again); anyone on a step whose kind or wait
+  length changed is due now, and the engine parks a wait again until its start
+  (`step_started_at`) plus its new length. Everyone else keeps their due time,
+  so a save doesn't send a burst. **Turning off** stops new entries; people finish their steps, or
   leave now with "The automation was turned off." One that's on can't be deleted.
 - **What an email earned**: store orders by address and paid invoices through the organisation's
   members, paid within 7 days after a sent automation email, each payment credited once to the
   latest such email before it (`distinct on`); buyers are distinct addresses.
-- **Agents**: `list_automations`, `get_automation` (reads), `draft_automation` and
-  `update_automation` (writes, off until an admin turns them on). A create is always a draft;
-  an agent can't change one that's on or has people in it (409), and `updatedAt` guards
-  against an older copy.
+- **Agents**: `list_automations`, `get_automation`, `list_segments` (reads), `draft_automation`
+  and `update_automation` (writes, off until an admin turns them on). A create is always a
+  draft; an agent can't change one that's on or has people in it (409), and `updatedAt` guards
+  against an older copy. Agents write branches like any step; segments are made by admins.
+
+## Segments
+
+PRD 123, part B. A segment (`people_segments`) is a name, a description and rules: `all` or
+`any` of up to 10 conditions about a person by address (`personConditionSchema` in
+`packages/contracts/src/segments.ts`): their plan, has or lacks a tag, bought or hasn't bought
+(a product or anything, ever or in the last N days, paid and not refunded), subscribes to the
+newsletter.
+
+- **Matching** (`segment-match.ts`) takes many addresses at once and reads each kind of fact
+  once per call, only when a rule needs it: tags, store orders, confirmed subscriptions. The
+  caller supplies plans: the newsletter reads each address's best plan across its
+  organisations; automations read the run's account at the engine's clock. A subscriber
+  without an account matches tag, purchase and subscription rules.
+- **Newsletter**: a post's `segment.segmentId` narrows its recipients after the audience and
+  topics (`recipientsOf` in `newsletter/recipients.ts`), a chunk at a time; the send dialog's
+  count goes through the same function, so it matches what sends. A segment that's gone sends
+  to nobody rather than everyone, and a post's save naming one that doesn't exist is refused
+  (400).
+- **Automations**: the `in_segment` condition, in conditions or a branch. A save naming a
+  segment that doesn't exist is refused (400).
+- **Saving** checks `baseUpdatedAt` (409 for an older copy). A segment named by an automation
+  (any step or condition, including inside branches), a post not sent yet, or a post whose send
+  hasn't started (queued, or paused before it started: it reads the rules when it starts) can't
+  be deleted (409, saying what uses it). The
+  delete locks the segment's row and saves that name it hold it (`segmentsFound`), so neither
+  lands between the other's check and write. `GET …/count?rules=` counts confirmed subscribers and accounts with
+  a confirmed address that the rules match, for the editor's live count. It reads them all, and
+  read-only accounts can ask, so it's limited to 30 a minute per address (429 after).
 
 ## Where it lives
 
 Automations for people:
 
-- `packages/contracts/src/automation-flows.ts`: triggers, conditions, steps, limits, labels,
-  `flowProblem` (what stops turning on), the starters and every DTO;
-  `newsletter-email.ts`: the `lifecycle` frame.
+- `packages/contracts/src/automation-flows.ts`: triggers, conditions, steps and branches,
+  `flowPlaces` and `flowAllSteps`, limits, labels, `flowProblem` (what stops turning on), the
+  starters and every DTO; `segments.ts`: a segment's rules, `personConditionText` and its DTOs;
+  `newsletter-email.ts`: the `lifecycle` frame and its `pixel`.
 - `packages/db/src/schema/automations.ts`: `automation_flows`, `automation_flow_runs`,
-  `automation_flow_steps`, `automation_tags`, `automation_unsubscribes`; `audience.ts`: the
-  `subscribers_confirmed_idx` (migration `0132_automation-flows`).
-- `apps/server/src/modules/automations/flow-engine.ts`: triggers, conditions, steps and the
-  scheduler; `flow-mail.ts`: the email and its unsubscribe token; `flows.ts`: the service
-  (list, detail and numbers, drafts, saves, turning on and off, tests, people, activity,
-  unsubscribes); `flow-routes.ts`: `GET`/`POST /api/admin/automations/flows`,
+  `automation_flow_steps` (with `path` and `opened_at`), `automation_tags`,
+  `automation_unsubscribes`, `people_segments`; `audience.ts`: the `subscribers_confirmed_idx`
+  (migration `0132_automation-flows`); `auth.ts`: `user_email_lower_idx` (migration
+  `0134_automations-branch`, with the segments table and the step row's columns).
+- `apps/server/src/modules/automations/flow-engine.ts`: triggers, conditions, branches, steps
+  and the scheduler; `flow-mail.ts`: the email, its unsubscribe token and its open pixel;
+  `flows.ts`: the service (list, detail and numbers, drafts, saves and `rehome`, turning on and
+  off, tests, people, activity, unsubscribes, opens); `flow-routes.ts`:
+  `GET`/`POST /api/admin/automations/flows`,
   `GET`/`PUT`/`DELETE /api/admin/automations/flows/{flowId}`, `POST …/turn`, `POST …/test`,
   `GET …/people`, `GET …/activity` (behind `requireAdmin`, people masked for read-only
-  accounts) and the public `POST /api/automations/unsubscribe` and `…/one-click`.
+  accounts) and the public `POST /api/automations/unsubscribe`, `…/one-click` and
+  `GET /api/automations/open/{token}.gif`.
+- `apps/server/src/modules/automations/segments.ts`: the segments service (list with what uses
+  each, save, delete, count); `segment-match.ts`: who rules match; `segment-routes.ts`:
+  `GET`/`POST /api/admin/automations/segments`, `GET …/count`,
+  `GET`/`PUT`/`DELETE …/{segmentId}`, behind `requireAdmin`.
+- `apps/server/src/modules/newsletter/recipients.ts`: a post's recipients, narrowed by its
+  segment.
 - `apps/server/src/modules/audit/actions.ts`: `automation.flow_created`, `flow_updated`,
-  `flow_turned`, `flow_deleted`, `flow_test_sent`.
-- `apps/server/src/modules/agent-tools/automation-tools.ts`: the four tools.
+  `flow_turned`, `flow_deleted`, `flow_test_sent`, `segment_created`, `segment_updated`,
+  `segment_deleted`.
+- `apps/server/src/modules/agent-tools/automation-tools.ts`: the five tools.
 - `apps/server/src/index.ts`: the one-minute tick; `app.ts`, `routes/index.ts`: wiring.
 - `apps/web/src/features/admin/automations-tabs.tsx`: the tabs;
   `apps/web/src/features/automations/`: the list and starters (`list.tsx`), the editor
-  (`editor.tsx`, `fields.tsx`), people and activity (`people.tsx`), queries and search, and the
-  public unsubscribe page (`email-link.tsx`).
+  (`editor.tsx`, `fields.tsx` with branches and their paths), a condition's fields wherever one
+  is checked (`conditions.tsx`), people and activity (`people.tsx`), segments (`segments.tsx`,
+  `segment.tsx`), queries and search, and the public unsubscribe page (`email-link.tsx`).
+- `apps/web/src/features/newsletter/admin/fields.tsx`: a post's "Only people in a segment".
 
 The recipes:
 
@@ -408,6 +492,19 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
    what it did, and return `done`, `retry` or `failed`. An effect outside the database takes the
    row id as its idempotency key.
 3. Edit it in `fields.tsx`, count it in `statsOf` if it has numbers of its own, and test it.
+   A step that can go on a branch's path belongs in `flowLeafStepSchema`; a branch holds only
+   those.
+
+### Add a condition, or a rule to segments
+
+1. A rule about a person by address goes in `personConditionSchema` and
+   `personConditionLabels` (`segments.ts`), which automations' conditions include; one that
+   needs a run (its organisation, an earlier step) goes only in `flowConditionOptions`
+   (`automation-flows.ts`).
+2. Match a person rule in `segment-match.ts`, reading its facts once for every address in the
+   call; match a run condition in the engine's `holds`.
+3. Give it fields in `conditions.tsx` and words in `conditionText` and `personConditionText`,
+   and test it in `automation-flow-branches.test.ts`.
 
 ### Add a site audit check
 
@@ -433,6 +530,12 @@ Automations for people:
 - Only confirmed addresses start; an email row cut off mid-send is resent only on an
   idempotent transport; no more than 5 automation emails per address a day.
 - Tests use the fake transport and their own clock; nothing reaches a provider.
+- A branch decides once and records it; a run picked up again never decides again.
+- Opens are a hint: never stop or charge anyone on an open alone.
+- Payment and plan triggers and "payment is overdue" read what billing records (the outbox,
+  `subscriptions.status`); automations never write billing state.
+- A segment in use can't be deleted, and a segment that's gone matches nobody: never fall back
+  to everyone.
 
 The recipes:
 
@@ -456,7 +559,7 @@ The recipes:
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automation-flows.test.ts tests/integration/automation-flow-routes.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automation-flows.test.ts tests/integration/automation-flow-branches.test.ts tests/integration/automation-flow-routes.test.ts tests/unit/automation-flows.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automations.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/automations.spec.ts
 ```
@@ -480,17 +583,40 @@ pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/au
   the sixth email in a day waiting a day; unsubscribing after the automation is deleted;
   `forgetFlowAccount`; and an event committed 3 minutes behind the cursor starting someone
   while one 15 minutes behind doesn't.
+- `apps/server/tests/integration/automation-flow-branches.test.ts`: a tag branch taking people
+  down each path and on to the step after, with the path and its reason on the row, a run
+  picked up again keeping its path, and the yes and no numbers; an opened branch through the
+  email's pixel (the first open kept, a bad token changing nothing); "Changes plan" from Pro to
+  Team and from any plan; "A payment fails" with a Stripe retry starting them once, the overdue
+  branch, someone who paid taking the other path, and with no organisation on the trigger only
+  the ones they own counting; segments (bought in the last 30 days
+  without a tag) narrowing an automation and a newsletter send, the count, delete refused while
+  used (a send queued or paused before it started included), an older copy refused, and a
+  deleted segment matching nobody; and a save of one that's on leaving others' due times,
+  counting a shorter wait from the step's start, moving people off a removed step, refusing
+  one that couldn't be turned on, sending people back to the branch when their step moves into
+  it or between its paths (someone on the other path never getting its steps), and moving
+  people past a step that became a branch. It deletes only its own rows.
+- `apps/server/tests/unit/automation-flows.test.ts`: `flowPlaces` and `flowAllSteps`, what
+  stops a branching automation being turned on, ids unique across the tree, no branch in a
+  branch, the 40-step limit, every starter complete, and the open pixel only where it's asked
+  for.
 - `apps/server/tests/integration/automation-flow-routes.test.ts`: 401/403, viewers read with
   people masked and can't write, starters and drafts, invalid saves, turning on refused with
   what's missing, delete refused while on, the test email, people and activity, the public
-  unsubscribe (opened by the demo's viewer too) and one-click, and the agent tools (off until turned on, drafts only, an older
-  copy and one that's on refused).
+  unsubscribe (opened by the demo's viewer too) and one-click, the agent tools (off until turned on, drafts only, an older
+  copy and one that's on refused), the open pixel, and segments (401/403, viewers read, saves,
+  the count, an older copy, what uses one, delete refused while used, `list_segments`, each
+  write in the audit log), and a save of one that's on refused when it couldn't be turned on.
+  It deletes only its own rows.
 - `apps/web/tests/e2e/automation-flows.spec.ts`, with the API stubbed: an admin using a
   starter, changing its trigger and steps and saving; Turn on waiting for a complete, saved
   automation and Turn off asking about the people in it; each step's numbers leading to its
   people with the filter in the URL; a viewer reading without changing anything; the list and
-  editor at 375px and the notice when emails can't go; and the email link asking before it
-  stops the emails, and a bad link saying so.
+  editor at 375px and the notice when emails can't go; a "Changes plan" trigger with a branch
+  on an email being opened and both paths filled, saved; a segment made with its live count,
+  checked by an automation, and one in use that can't be deleted; a viewer reading segments
+  at 375px; and the email link asking before it stops the emails, and a bad link saying so.
 
 The recipes:
 
