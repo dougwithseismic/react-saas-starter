@@ -475,7 +475,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A (live) → 118 B → 118 C.
 - **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A (live) → 120 A.
 - **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C (done) → 123 A.
-- **Commerce** (side session): 122 A (live) → 121 A (live) → store-starters flake (#231, merging) → the four PRD 94C UX follow-ups.
+- **Commerce** (side session): 122 A (live) → 121 A (live) → store-starters flake (live 734851a5, #231) → the four PRD 94C UX follow-ups.
 - Parked by the user on 2026-12-04 ("more to upkeep"): PRD 119 (Circle and Skool imports) and
   PRD 100 part D (imports finished). Both are in the parking lot.
 - Shared files: the community module (118, 124 and 102 E), the newsletter module (120, 122),
