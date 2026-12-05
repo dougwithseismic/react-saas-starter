@@ -5,7 +5,8 @@
  * (sold out, fewer left, no longer sold) with the one button that fixes it.
  * A bundle's line (part D1) lists its items, with a picker for each one
  * whose variant the buyer chooses; part D2 adds its plan, and its fair
- * upgrade price when the buyer owns some of it.
+ * upgrade price when the buyer owns some of it. Checkout's order bump
+ * (PRD 126, part A1) is one tick box under the order.
  */
 import {
   type Cart,
@@ -205,6 +206,7 @@ function Line({
             , less what you paid for {line.upgrade.owned.join(", ")}.
           </p>
         )}
+        {line.bump && <p className="ct-fine">Added at checkout</p>}
         {said && !issue && (
           <p className="ct-issue" role="status">
             {said}
@@ -368,6 +370,76 @@ export function CartNote({ cart }: { cart: Cart }) {
           if (text.trim() !== cart.note) note.mutate(text);
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Checkout's order bump (PRD 126, part A1): one more product, offered with
+ * one tick box, paid in the same payment. Ticking it puts its line in the
+ * cart; `onChange` starts a fresh payment form for the new total.
+ */
+export function CheckoutBump({
+  cart,
+  busy = false,
+  onChange,
+}: {
+  cart: Cart;
+  /** A payment form starting: wait for it. */
+  busy?: boolean;
+  onChange?: () => void;
+}) {
+  const id = useId();
+  const { bump } = useCartActions();
+  const [error, setError] = useState<string | null>(null);
+  const offer = cart.bump;
+  if (!offer) return null;
+  const lower = offer.price < offer.regularPrice;
+  return (
+    <div className="ck-bump" data-added={offer.added || undefined}>
+      <input
+        id={id}
+        type="checkbox"
+        className="ck-bump-box"
+        checked={offer.added}
+        disabled={busy || bump.isPending}
+        aria-describedby={`${id}-price${error ? ` ${id}-error` : ""}`}
+        onChange={(event) => {
+          setError(null);
+          bump.mutate(event.target.checked, {
+            onSuccess: () => onChange?.(),
+            onError: (caught) =>
+              setError(
+                caught instanceof ApiError
+                  ? caught.message
+                  : "That didn't change. Try again.",
+              ),
+          });
+        }}
+      />
+      {offer.image && (
+        <img className="ck-bump-image" src={offer.image} alt="" />
+      )}
+      <div className="ck-bump-body">
+        <label htmlFor={id} className="ck-bump-text">
+          {offer.text}
+        </label>
+        <p id={`${id}-price`} className="ck-bump-price">
+          {formatPrice(offer.price, cart.currency)}
+          {lower && (
+            <span className="ct-was">
+              {" "}
+              (was <s>{formatPrice(offer.regularPrice, cart.currency)}</s>)
+            </span>
+          )}
+          <span className="ct-fine"> · in the same payment</span>
+        </p>
+        {error && (
+          <p id={`${id}-error`} className="ct-issue" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

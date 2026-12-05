@@ -15,6 +15,10 @@
  * A bundle with a plan (part D2) is bought one at a time, and one with its
  * fair upgrade price on costs a signed-in buyer less what they paid for the
  * items they have, at a quantity of one.
+ *
+ * An order bump (PRD 126, part A1) is a line marked `bump`, added with
+ * checkout's tick box: one, at the bump price while a line of the product
+ * offering it is in the cart, and at its own price, like any line, after.
  */
 import {
   type BundleChoices,
@@ -48,6 +52,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { BillingTransaction } from "../billing/hooks.js";
+import { bumpOffer, bumpPriceIn } from "./bumps.js";
 import {
   bundleUnits,
   type Component,
@@ -231,6 +236,28 @@ export function priceOnce(
 }
 
 /**
+ * An order bump's line (PRD 126, part A1): at the bump price, and one,
+ * which is all the tick box adds.
+ */
+function priceBump(
+  priced: ReturnType<typeof priceLine>,
+  price: number,
+  quantity: number,
+  seenPrice: number | null,
+): ReturnType<typeof priceLine> {
+  if (priced.issue === "unavailable" || priced.issue === "sold_out")
+    return { ...priced, price, wasPrice: null };
+  return {
+    ...priced,
+    price,
+    available: Math.min(priced.available ?? 1, 1),
+    issue: quantity > 1 ? "short" : priced.issue,
+    wasPrice: seenPrice !== null && seenPrice !== price ? seenPrice : null,
+    buyable: 1,
+  };
+}
+
+/**
  * What open orders hold of these variants: a pending order until its
  * session expires (except one cart's own), and one whose payment is still
  * settling.
@@ -289,6 +316,8 @@ export type PricedRow = {
   bundle: { items: LoadedItem[]; components: Component[] } | null;
   /** A bundle at its fair upgrade price (part D2): its own price, and what took it down. */
   upgrade?: { price: number; owned: string[] };
+  /** An order bump at its bump price (PRD 126, part A1). */
+  bump?: true;
 };
 
 /** A bundle with a plan is bought one at a time (part D2). */
@@ -358,18 +387,29 @@ export async function priceRows(
   const lines = rows.map((row): PricedRow => {
     const { item, variant, product } = row;
     if (product?.kind !== "bundle") {
-      const line = priceLine(
+      const own = priceLine(
         product,
         variant,
         item.quantity,
         taken(item.variantId),
         item.seenPrice,
       );
+      // An order bump (PRD 126, part A1), while what offers it is here.
+      const bump = item.bump ? bumpPriceIn(rows, product) : undefined;
+      const line =
+        bump === undefined
+          ? own
+          : priceBump(own, bump ?? own.price, item.quantity, item.seenPrice);
       const live = liveOf(product);
       const priced =
         live === null ? line : priceOnce(line, item.quantity, live);
       take(item.variantId, priced.buyable);
-      return { row, priced, bundle: null };
+      return {
+        row,
+        priced,
+        bundle: null,
+        ...(bump === undefined ? {} : { bump: true as const }),
+      };
     }
     const loaded = bundles.get(product.id) ?? [];
     const components = resolveBundle(loaded, item.choices);
@@ -707,17 +747,17 @@ export function createCart(db: Database, deps: CartDeps) {
         note: "",
         shipping: false,
         discount: null,
+        bump: null,
       };
-    const { lines: pricedRows, held } = await priceRows(
-      db,
-      await rowsOf(db, cart.id),
-      cart.id,
-      { userId: cart.userId, currency: saved.currency },
-    );
+    const rows = await rowsOf(db, cart.id);
+    const { lines: pricedRows, held } = await priceRows(db, rows, cart.id, {
+      userId: cart.userId,
+      currency: saved.currency,
+    });
     const lines: CartLine[] = [];
     let subtotal = 0;
     let shipping = false;
-    for (const { row, priced, bundle, upgrade } of pricedRows) {
+    for (const { row, priced, bundle, upgrade, bump } of pricedRows) {
       const { item, variant, product } = row;
       subtotal += priced.price * priced.buyable;
       if (priced.issue !== "unavailable")
@@ -758,6 +798,7 @@ export function createCart(db: Database, deps: CartDeps) {
             }
           : {}),
         ...(upgrade ? { upgrade } : {}),
+        ...(bump ? { bump } : {}),
       });
     }
     return {
@@ -768,6 +809,19 @@ export function createCart(db: Database, deps: CartDeps) {
       note: cart.note,
       shipping,
       discount: (await discountOf(cart, subtotal, saved))?.shown ?? null,
+      bump: await bumpOffer(
+        db,
+        rows,
+        pricedRows,
+        { userId: cart.userId },
+        async (product, variant) => {
+          const held = await heldStock(db, [variant.id], cart.id);
+          return (
+            priceLine(product, variant, 1, held.get(variant.id) ?? 0, null)
+              .issue === null
+          );
+        },
+      ),
     };
   }
 
@@ -841,7 +895,11 @@ export function createCart(db: Database, deps: CartDeps) {
 
   async function lineIn(cartId: string, variantId: string) {
     const [row] = await db
-      .select({ quantity: items.quantity, choices: items.choices })
+      .select({
+        quantity: items.quantity,
+        choices: items.choices,
+        bump: items.bump,
+      })
       .from(items)
       .where(and(eq(items.cartId, cartId), eq(items.variantId, variantId)));
     return row ?? null;
@@ -947,6 +1005,9 @@ export function createCart(db: Database, deps: CartDeps) {
         wanted = available;
       } else if (had + quantity > cartLimits.quantity)
         notice = `You can buy ${cartLimits.quantity} at most`;
+      // An order bump's line stays one at its bump price; adding more makes
+      // it a line like any other (PRD 126, part A1).
+      const keepBump = !!line?.bump && wanted <= had;
       await db
         .insert(items)
         .values({
@@ -958,11 +1019,14 @@ export function createCart(db: Database, deps: CartDeps) {
         })
         .onConflictDoUpdate({
           target: [items.cartId, items.variantId],
-          set: {
-            quantity: wanted,
-            seenPrice: price,
-            ...(kept ? { choices: kept } : {}),
-          },
+          set: keepBump
+            ? { quantity: wanted }
+            : {
+                quantity: wanted,
+                seenPrice: price,
+                bump: false,
+                ...(kept ? { choices: kept } : {}),
+              },
         });
       await touch(cartId);
       const cart = await byId(cartId);
@@ -1019,12 +1083,17 @@ export function createCart(db: Database, deps: CartDeps) {
                 ? `Only ${available} left`
                 : "That's sold out: take it out of your cart";
         }
+        // An order bump's line is one at its bump price; more than one
+        // makes it a line like any other (PRD 126, part A1).
+        const keepBump = line.bump && wanted <= 1;
         if (wanted > 0)
           await db
             .update(items)
             .set({
               quantity: wanted,
-              ...(price !== null ? { seenPrice: price } : {}),
+              ...(price !== null && !keepBump
+                ? { seenPrice: price, bump: false }
+                : {}),
               ...(choices && kept ? { choices: kept } : {}),
             })
             .where(
@@ -1037,6 +1106,50 @@ export function createCart(db: Database, deps: CartDeps) {
         notice,
       };
       return { ...found, change };
+    },
+
+    /**
+     * Ticks or unticks checkout's order bump (PRD 126, part A1): its line
+     * goes in, one at the bump price, or comes out. Ticking it when the
+     * cart offers none is refused.
+     */
+    async bump(owner: CartOwner, added: boolean) {
+      const found = await find(owner);
+      if (!found.cart)
+        throw new HTTPException(404, { message: "Your cart is empty" });
+      const cartId = found.cart.id;
+      if (added) {
+        const offer = (await read(found.cart)).bump;
+        if (!offer)
+          throw new HTTPException(409, {
+            message: "There's nothing to add to this order now",
+          });
+        if (!offer.added) {
+          const [{ lines } = { lines: 0 }] = await db
+            .select({ lines: sql<number>`count(*)::int` })
+            .from(items)
+            .where(eq(items.cartId, cartId));
+          if (lines >= cartLimits.lines)
+            throw new HTTPException(409, {
+              message: `A cart holds ${cartLimits.lines} different items at most`,
+            });
+          await db
+            .insert(items)
+            .values({
+              cartId,
+              variantId: offer.variantId,
+              quantity: 1,
+              seenPrice: offer.price,
+              bump: true,
+            })
+            .onConflictDoNothing();
+        }
+      } else
+        await db
+          .delete(items)
+          .where(and(eq(items.cartId, cartId), eq(items.bump, true)));
+      await touch(cartId);
+      return { ...found, value: await read(await byId(cartId)) };
     },
 
     async note(owner: CartOwner, note: string) {

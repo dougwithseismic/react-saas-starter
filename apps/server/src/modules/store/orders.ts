@@ -295,6 +295,8 @@ export function publicOrder(
               })),
             }
           : {}),
+        // Added at checkout as an order bump (PRD 126, part A1).
+        ...(item.bump ? { bump: true } : {}),
         // A course sold alone (PRD 99, part C1) or a page sold once (PRD 94,
         // part C): its page while it stands.
         ...(isAccountKind(item.kind)

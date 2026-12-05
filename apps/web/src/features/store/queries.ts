@@ -9,6 +9,7 @@ import {
   adminCourseSaleSchema,
   adminProductListSchema,
   adminProductSchema,
+  bumpCandidatesSchema,
   bundleCandidatesSchema,
   bundleOwnedSchema,
   type CourseSaleInput,
@@ -387,6 +388,19 @@ export const bundleCandidatesOptions = (q: string, exclude?: string) =>
     placeholderData: (previous) => previous,
   });
 
+/** The order bump picker's search: downloads and courses (PRD 126, part A1). */
+export const bumpCandidatesOptions = (q: string, exclude?: string) =>
+  queryOptions({
+    queryKey: ["admin-store-bump-items", q, exclude ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/bump-items${queryString({ q, exclude })}`,
+        bumpCandidatesSchema,
+        signal,
+      ),
+    placeholderData: (previous) => previous,
+  });
+
 /** A course's sale in the store, for its page in Admin → Courses. */
 export const adminCourseSaleOptions = (courseId: string) =>
   queryOptions({
@@ -422,6 +436,7 @@ export function refreshStore() {
     "admin-store-product",
     "admin-store-categories",
     "admin-store-bundle-items",
+    "admin-store-bump-items",
     "admin-store-course-sale",
     "store-course-sale",
     "store-lock-offers",

@@ -144,6 +144,10 @@ function productShape(
     row.sellWhenOut,
     row.download,
     row.upgradeFloor,
+    // An order bump an admin gave it (PRD 126, part A1) makes it theirs.
+    row.bumpProductId,
+    row.bumpPrice,
+    row.bumpText,
     rows.map((variant) => [
       variant.id,
       variant.options,
@@ -182,6 +186,9 @@ export function sampleProductRow(sample: SampleProduct) {
       courseId: sample.courseId ?? null,
       pageId: null,
       upgradeFloor: input.upgradeFloor ?? null,
+      bumpProductId: input.bump?.productId ?? null,
+      bumpPrice: input.bump?.price ?? null,
+      bumpText: input.bump?.text ?? "",
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,

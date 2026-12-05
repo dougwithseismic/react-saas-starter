@@ -251,6 +251,8 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                     : [item.variantTitle, `Qty ${item.quantity}`]
                         .filter(Boolean)
                         .join(" · ")}
+                {/* An order bump (PRD 126, part A1). */}
+                {item.bump ? " · Added at checkout" : ""}
               </span>
               {item.includes?.length ? (
                 <ul

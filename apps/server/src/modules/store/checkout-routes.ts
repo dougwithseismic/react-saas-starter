@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   cartAddSchema,
+  cartBumpToggleSchema,
   cartChangeSchema,
   cartCodeSchema,
   cartLimits,
@@ -244,6 +245,35 @@ export function checkoutRoutes(
           );
           await remember(c, saved);
           return c.json(saved.value, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/store/cart/bump",
+          tags,
+          request: {
+            body: { required: true, content: json(cartBumpToggleSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Checkout's order bump ticked (its line goes in, one at the bump price) or unticked (it comes out)",
+              content: json(cartSchema),
+            },
+            404: errorResponse("There's no cart"),
+            409: errorResponse(
+              "The cart offers no bump now, or holds as many items as it can",
+            ),
+          },
+        }),
+        async (c) => {
+          const changed = await cart.bump(
+            await ownerOf(c),
+            c.req.valid("json").added,
+          );
+          await remember(c, changed);
+          return c.json(changed.value, 200);
         },
       )
       .openapi(

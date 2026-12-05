@@ -50,6 +50,8 @@ export const storeLimits = {
   bundleQuantity: 99,
   /** The longest prepaid plan term a bundle gives (part D2). */
   planMonths: 36,
+  /** Characters of an order bump's line (PRD 126, part A1). */
+  bumpText: 120,
 } as const;
 
 export const productStatuses = ["draft", "active", "archived"] as const;
@@ -545,6 +547,31 @@ export const bundleItemInputSchema = z
   });
 export type BundleItemInput = z.input<typeof bundleItemInputSchema>;
 
+/**
+ * What an order bump can be (PRD 126, part A1): something that doesn't
+ * ship, so ticking it never changes where or how the order goes. It has
+ * one variant, so one tick adds one.
+ */
+export const bumpKinds = ["digital", "course"] as const;
+export const isBumpKind = (kind: string) =>
+  (bumpKinds as readonly string[]).includes(kind);
+/** The tick box's words when the owner wrote none. */
+export const bumpDefaultText = (title: string) => `Add ${title} to your order`;
+
+/**
+ * An order bump (PRD 126, part A1): one more product, offered at checkout
+ * with one tick box while the product offering it is in the cart, at its
+ * own price or a lower one, in the same payment.
+ */
+export const bumpInputSchema = z.object({
+  productId: z.string().trim().min(1, "Choose a product").max(100),
+  /** Null: the product's own price. */
+  price: moneySchema.nullable().default(null),
+  /** The tick box's line; "" for "Add … to your order". */
+  text: z.string().trim().max(storeLimits.bumpText).default(""),
+});
+export type BumpInput = z.input<typeof bumpInputSchema>;
+
 export const productInputSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
@@ -603,6 +630,11 @@ export const productInputSchema = z
      * this floor. Null turns it off; left out, it's kept.
      */
     upgradeFloor: moneySchema.nullable().optional(),
+    /**
+     * The order bump checkout offers while this product is in the cart
+     * (PRD 126, part A1). Null takes it off; left out, it's kept.
+     */
+    bump: bumpInputSchema.nullable().optional(),
     baseUpdatedAt,
   })
   .refine(
@@ -667,6 +699,11 @@ export const adminProductSchema = z.object({
   bundle: z.lazy(() => adminBundleSchema).optional(),
   /** A bundle's fair upgrade price floor, or null when it's off (part D2). */
   upgradeFloor: z.number().int().nullable().optional(),
+  /** The order bump it offers at checkout, or null (PRD 126, part A1). */
+  bump: z
+    .lazy(() => adminBumpSchema)
+    .nullable()
+    .optional(),
   /** A course product's course (PRD 99, part C1). */
   course: productCourseSchema.optional(),
   /** A page product's page (PRD 94, part C). */
@@ -1517,6 +1554,47 @@ export const adminBundleSchema = z.object({
   separately: z.number().int(),
 });
 export type AdminBundle = z.infer<typeof adminBundleSchema>;
+
+/**
+ * A product's order bump as its editor shows it (PRD 126, part A1): the
+ * product offered, what it sells for on its own, the bump's price and line,
+ * and why checkout won't offer it now (a draft, say), or null.
+ */
+export const adminBumpSchema = z.object({
+  productId: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  kind: z.enum(productKinds),
+  image: z.string().nullable(),
+  /** Its own price. */
+  regularPrice: z.number().int().nullable(),
+  /** The bump's price; null for its own. */
+  price: z.number().int().nullable(),
+  text: z.string(),
+  issue: z.string().nullable(),
+});
+export type AdminBump = z.infer<typeof adminBumpSchema>;
+
+/** What the order bump picker finds: downloads and courses on one variant. */
+export const bumpCandidatesSchema = z.object({
+  products: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      kind: z.enum(productKinds),
+      status: z.enum(productStatuses),
+      image: z.string().nullable(),
+      price: z.number().int().nullable(),
+    }),
+  ),
+});
+export type BumpCandidates = z.infer<typeof bumpCandidatesSchema>;
+export const bumpCandidatesQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  /** The product being edited: never its own bump. */
+  exclude: z.string().max(200).optional(),
+});
 
 /** What the bundle editor's search finds to add: products and courses. */
 export const bundleCandidatesSchema = z.object({

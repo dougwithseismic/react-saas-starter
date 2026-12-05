@@ -148,6 +148,9 @@ export default function CompletePage() {
                 {item.title}
                 {item.variantTitle ? `, ${item.variantTitle}` : ""} ×{" "}
                 {item.quantity}
+                {item.bump && (
+                  <span className="ct-includes">Added at checkout</span>
+                )}
                 {item.href && (
                   <span className="ct-includes">
                     <a href={item.href}>

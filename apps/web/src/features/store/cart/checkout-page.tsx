@@ -23,7 +23,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
 import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
-import { CartDiscount, CartProblems, ChargedIn, DiscountRows } from "./lines";
+import {
+  CartDiscount,
+  CartProblems,
+  ChargedIn,
+  CheckoutBump,
+  DiscountRows,
+} from "./lines";
 import { CartLink } from "./link";
 import { paywallSale } from "./paywall-return";
 import { ConnectStripe, PreviewForm, PreviewNotice } from "./preview";
@@ -166,8 +172,9 @@ export default function CheckoutPage() {
     }
   };
 
-  // A code applied or removed after the form opened: the open session has
-  // the old discount, so start a fresh one (the newest session wins).
+  // A code applied or removed, or the order bump ticked (PRD 126, part
+  // A1), after the form opened: the open session charges the old total,
+  // so start a fresh one (the newest session wins).
   const restart = () => {
     if (!session) return;
     const shipTo = session.country;
@@ -362,6 +369,9 @@ export default function CheckoutPage() {
                 <DiscountRows cart={shown} />
                 <ChargedIn currency={shown.currency} />
               </details>
+              {data && (
+                <CheckoutBump cart={data} busy={starting} onChange={restart} />
+              )}
               {data && !starting && (
                 <CartDiscount cart={data} onChange={restart} />
               )}

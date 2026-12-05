@@ -144,8 +144,31 @@ export const cartLineSchema = z.object({
   upgrade: z
     .object({ price: z.number().int(), owned: z.array(z.string()) })
     .optional(),
+  /** Added with checkout's tick box (PRD 126, part A1). */
+  bump: z.boolean().optional(),
 });
 export type CartLine = z.infer<typeof cartLineSchema>;
+
+/**
+ * The order bump checkout offers (PRD 126, part A1): one product, one tick
+ * box, in the same payment. `added` once it's ticked: its line is in the
+ * cart at `price`.
+ */
+export const cartBumpSchema = z.object({
+  variantId: z.string(),
+  productId: z.string(),
+  title: z.string(),
+  image: z.string().nullable(),
+  kind: z.enum(productKinds),
+  price: z.number().int(),
+  /** Its own price, shown as "was" when the bump's is lower. */
+  regularPrice: z.number().int(),
+  /** The tick box's line. */
+  text: z.string(),
+  added: z.boolean(),
+});
+export type CartBump = z.infer<typeof cartBumpSchema>;
+export const cartBumpToggleSchema = z.object({ added: z.boolean() });
 
 /** The discount code in a cart, checked against the cart as it is now. */
 export const cartDiscountSchema = z.object({
@@ -181,6 +204,8 @@ export const cartSchema = z.object({
   /** Whether the shop takes discount codes (Settings → Discount codes). */
   codes: z.boolean(),
   discount: cartDiscountSchema.nullable(),
+  /** The order bump on offer, ticked or not; null when there's none. */
+  bump: cartBumpSchema.nullish(),
 });
 export type Cart = z.infer<typeof cartSchema>;
 
@@ -384,6 +409,8 @@ export const orderItemSchema = z.object({
   href: z.string().nullable().optional(),
   /** A course's line taken back by a refund or cancel. */
   revoked: z.boolean().optional(),
+  /** Added at checkout as an order bump (PRD 126, part A1). */
+  bump: z.boolean().optional(),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
 

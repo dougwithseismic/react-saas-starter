@@ -1,8 +1,10 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import type {
+  AdminBump,
   AdminCategory,
   AdminProduct,
   AdminProductRow,
+  BumpCandidates,
   Discount,
   StoreOverview,
 } from "@repo/contracts";
@@ -14,6 +16,8 @@ import { stubShell } from "./shell";
 // options that make the variants table, bulk set, the rule that an active
 // product needs a price and a cover, unsaved-changes protection), the
 // categories and the settings, for an admin and read-only for a viewer.
+// A product's order bump (PRD 126, part A1) is found by search and saved
+// with the product.
 // The API is stubbed; who may call it, the audit log and what's stored are
 // tested against a database in apps/server.
 const now = new Date().toISOString();
@@ -1200,6 +1204,105 @@ test("dismissing an agent's description keeps the product's own", async ({
   await expect(page.getByRole("button", { name: "Choose a PDF" })).toHaveCount(
     0,
   );
+});
+
+test("the order bump: a download found by search, a lower price and its tick box line, saved with the product", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "admin");
+  await stubStore(page);
+  const searches: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/admin/store/bump-items",
+    (route) => {
+      const url = new URL(route.request().url());
+      searches.push(url.search);
+      const q = url.searchParams.get("q")?.toLowerCase() ?? "";
+      return route.fulfill({
+        json: {
+          products: "field guide".includes(q)
+            ? [
+                {
+                  id: "prod_guide",
+                  title: "Field guide",
+                  slug: "field-guide",
+                  kind: "digital",
+                  status: "draft",
+                  image: null,
+                  price: 1900,
+                },
+              ]
+            : [],
+        } satisfies BumpCandidates,
+      });
+    },
+  );
+  // Saves answer as the server does: the bump with what the editor shows,
+  // and why checkout won't offer it while it's a draft.
+  const saves: Record<string, unknown>[] = [];
+  let saved = product();
+  await page.route("**/api/admin/store/products/prod_tote", (route) => {
+    const request = route.request();
+    if (request.method() !== "PUT") return route.fallback();
+    const body = request.postDataJSON() as AdminProduct & {
+      bump: { productId: string; price: number | null; text: string } | null;
+    };
+    saves.push(body);
+    const bump: AdminBump | null = body.bump && {
+      ...body.bump,
+      title: "Field guide",
+      slug: "field-guide",
+      kind: "digital",
+      image: null,
+      regularPrice: 1900,
+      issue: "Field guide isn't on sale, so checkout doesn't offer it",
+    };
+    saved = {
+      ...saved,
+      ...body,
+      bump,
+      updatedAt: new Date().toISOString(),
+    };
+    return route.fulfill({ json: saved });
+  });
+
+  await page.goto("/admin/store/products/prod_tote");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Everyday tote" }),
+  ).toBeVisible();
+  await page.getByLabel("Offer a product").fill("guide");
+  await page
+    .getByRole("list", { name: "Products to offer" })
+    .getByRole("button", { name: "Offer Field guide" })
+    .click();
+  // Never the product itself.
+  expect(searches.at(-1)).toContain("exclude=prod_tote");
+  await expect(page.getByText("Download · £19.00 on its own")).toBeVisible();
+  await expect(page.getByLabel("Tick box line")).toHaveAttribute(
+    "placeholder",
+    "Add Field guide to your order",
+  );
+  await page.getByLabel("Bump price").fill("9");
+  await page.getByLabel("Tick box line").fill("Add the field guide for £9");
+  expect(await noSideScroll(page)).toBe(true);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(saves[0]?.bump).toEqual({
+    productId: "prod_guide",
+    price: 900,
+    text: "Add the field guide for £9",
+  });
+  // The server says checkout won't offer a draft.
+  await expect(page.getByText("Checkout doesn't offer it now")).toBeVisible();
+
+  // Removing it saves no bump at all.
+  await page.getByRole("button", { name: "Stop offering Field guide" }).click();
+  await expect(page.getByLabel("Offer a product")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1]?.bump).toBeNull();
 });
 
 test("a viewer sees the store read-only", async ({ page, isMobile }) => {

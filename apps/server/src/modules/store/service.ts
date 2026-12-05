@@ -7,6 +7,7 @@
  * public list routes the blocks use. Nothing here talks to Stripe.
  */
 import {
+  type AdminBump,
   type AdminCategory,
   type AdminProduct,
   type AdminProductList,
@@ -78,6 +79,7 @@ import {
   locksNaming,
   productInLockMessage,
 } from "../paywalls/product-locks.js";
+import { adminBumpOf, bumpCandidates, bumpColumns } from "./bumps.js";
 import {
   adminBundle,
   bundleCandidates,
@@ -279,6 +281,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     items?: LoadedItem[],
     course?: ProductCourse,
     page?: ProductPage,
+    bump?: AdminBump | null,
   ): AdminProduct {
     return {
       id: row.id,
@@ -321,6 +324,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       ...(items ? { bundle: adminBundle(items) } : {}),
       ...(course ? { course } : {}),
       ...(page ? { page } : {}),
+      ...(bump === undefined ? {} : { bump }),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -330,7 +334,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function findProduct(id: string) {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound("product");
-    const [rows, linked, bundles, course, page] = await Promise.all([
+    const [rows, linked, bundles, course, page, bump] = await Promise.all([
       variantsOf([id]).then((map) => map.get(id) ?? []),
       db
         .select({ categoryId: links.categoryId })
@@ -339,6 +343,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       row.kind === "bundle" ? loadBundles(db, [id]) : null,
       productCourse(db, row.courseId),
       productPage(db, row.pageId),
+      adminBumpOf(db, row),
     ]);
     return adminProduct(
       row,
@@ -347,6 +352,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       bundles ? (bundles.get(id) ?? []) : undefined,
       course,
       page,
+      bump,
     );
   }
 
@@ -1132,6 +1138,13 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           const once = isAccountKind(input.kind);
           if (once && input.price !== null && input.price <= 0)
             throw input.kind === "page" ? freePage() : freeCourse();
+          // Its order bump (PRD 126, part A1), checked as it's saved. A
+          // page is bought from its own paywall, so it offers none.
+          const bump = await bumpColumns(
+            tx,
+            id,
+            input.kind === "page" ? null : input.bump,
+          );
           if (bundle || once) {
             input.options = [];
             input.trackStock = false;
@@ -1221,6 +1234,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 : {
                     upgradeFloor: bundle ? (input.upgradeFloor ?? null) : null,
                   }),
+              ...bump,
               // Using an agent's suggested description settles it.
               ...(existing.suggestedDescription !== null &&
               input.description === existing.suggestedDescription
@@ -1353,6 +1367,9 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     /** What the bundle editor's search finds to add (part D1). */
     bundleCandidates: (q: string | undefined, exclude?: string) =>
       bundleCandidates(db, q, exclude),
+    /** What the order bump picker finds (PRD 126, part A1). */
+    bumpCandidates: (q: string | undefined, exclude?: string) =>
+      bumpCandidates(db, q, exclude),
 
     /**
      * What a signed-in buyer already has of an active bundle's items (part

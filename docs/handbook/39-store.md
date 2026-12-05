@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment.
 area: Product
 order: 39
 ---
@@ -45,6 +45,9 @@ Admins can, in Admin → Store (`/admin/store`):
 - give a digital product a file to download, a PDF from the media library (best set to private);
 - make a product a bundle: pick what it includes (products, a fixed variant of one, downloads,
   courses) with a quantity each, and see what they'd cost bought separately;
+- give a product an order bump (PRD 126, part A1): one download or course that checkout offers
+  with a tick box while the product is in the cart, at its own price or a lower one, with the
+  tick box's words (see Order bumps);
 - run the orders in Store → Orders: search and filter them, open one to see its items,
   customer, address, payment and timeline, add notes, mark it fulfilled with tracking, cancel
   it, or refund all or part of it after a confirmation that states the amount.
@@ -75,7 +78,9 @@ Visitors get:
   takes it out, and a price that changed since it was added says so;
 - `/checkout`: where to ship first when the store has shipping zones (the visitor's own
   country picked when the site knows it), then Stripe's form beside the order, with the code
-  field under the order (changing the code opens a fresh form). Stripe takes the address, the
+  field under the order (changing the code opens a fresh form). Under the order, a product's
+  order bump is one tick box with its price ("was" its own when lower); ticking it puts it in
+  the order and opens a fresh form for the new total. Stripe takes the address, the
   shipping rate and the payment;
 - `/checkout/complete`: waits for Stripe's webhook, then thanks the buyer with the order's
   number, items, totals and address. A confirmation email goes out with the same, and with a
@@ -1063,6 +1068,42 @@ lines of `paid` or `partially_refunded` orders, not cancelled and not taken back
 guest's at an address they've verified. A full refund or a cancel takes the line back; a partial
 refund keeps it unless the admin ticks it in the refund dialog.
 
+## Order bumps
+
+Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same
+payment, the way Stripe's checkout can't on its own.
+
+**The setting.** The product editor's **Order bump** card (every kind but a page, which is bought
+from its paywall) searches downloads and courses (`GET /api/admin/store/bump-items`, admins and
+viewers) and keeps one, with a bump price (empty: its own) and the tick box's line (empty: "Add …
+to your order", up to 120 characters). Saving checks it in the save's transaction
+(`bumpColumns` in `bumps.ts`): it exists, isn't the product itself, is a download or a course
+(`bumpKinds`, so ticking it never changes where or how the order goes), has one variant (so one
+tick adds one) and isn't free; each answers 400 with why. Left out of a save, it's kept; null takes
+it off. The card says when checkout won't offer it now (`adminBumpOf`): a draft or archived
+product, no price, an unpublished course. Deleting the bump product takes the offer away.
+
+**The offer.** `Cart.bump` comes from the first line whose product offers a bump that's on sale (a
+published course, in stock) and isn't in the cart on its own; a course only to a signed-in buyer
+who hasn't got it (`courseGrants`). `PUT /api/store/cart/bump { added }` ticks it in, as one line
+marked `bump` at the bump price, or takes it out; ticking when nothing's offered answers 409.
+
+**Pricing.** `priceRows` prices a `bump` line at the bump price, one only, while a line of the
+product offering it is in the cart (`bumpPriceIn`). After that it's a line like any other: more
+than one (added, or a quantity set) clears `bump` and it's at its own price; taking out what
+offered it leaves it at its own price, and the cart says the price changed. Checkout charges what
+`priceRows` says, in the same session, keeps the bump price as the line's seen price and copies
+`bump` to the order line.
+
+**The order.** The line is sold, paid, granted (a course opens on the paid webhook), refunded and
+earns like any other. `/checkout/complete`, Account → Orders and Admin → Store → Orders say "Added
+at checkout".
+
+**Storage** (migration `0133_order-bump.sql`): `store_products.bump_product_id` (set null when that
+product's deleted), `bump_price` and `bump_text`; `store_cart_items.bump` and
+`store_order_items.bump`. The sample fingerprint counts the bump columns, so a sample an admin
+gives a bump becomes theirs.
+
 ## Overlays for the store
 
 Part C of PRD 95. The overlay gallery's **Sell in the store** goal has four starters
@@ -1206,6 +1247,13 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   (`grantLinks`), `order-admin.ts` and `bundles.ts`; `modules/paywalls/service.ts`
   (`setPageUnlock`, `pageUnlock`); `features/site/paywall/offers.tsx` and
   `features/store/cart/paywall-return.ts`.
+- Order bumps (PRD 126, part A1): `packages/contracts/src/store.ts` (`bumpKinds`, `isBumpKind`,
+  `bumpDefaultText`, `bumpInputSchema`, `adminBumpSchema`, `bumpCandidatesSchema`) and
+  `store-checkout.ts` (`cartBumpSchema`, `cartBumpToggleSchema`, the lines' `bump`); migration
+  `0133_order-bump.sql`; `apps/server/src/modules/store/bumps.ts` (`bumpColumns`, `adminBumpOf`,
+  `bumpCandidates`, `bumpOffer`, `bumpPriceIn`), with the hook-in points in `cart.ts`
+  (`priceBump`, `bump`), `checkout.ts`, `service.ts`, `routes.ts`, `checkout-routes.ts` and
+  `orders.ts`; `features/store/admin/bump.tsx` and `CheckoutBump` in `cart/lines.tsx`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);
   `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`
@@ -1364,6 +1412,9 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   on every save, not only the editor.
 - A bundle never touches billing's plans, entitlements or subscriptions (part D2 adds plan
   items).
+- An order bump is a download or a course with one variant, never free, never the product
+  itself; the server checks on every save. It's priced by `priceRows` like every line, so the
+  browser never sends its price, and it's paid in the same session as the order.
 
 ## Check it
 
@@ -1373,6 +1424,7 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/site-patch.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-store.test.tsx
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-checkout.test.ts tests/integration/store-checkout-preview.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-order-bumps.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/store-admin.spec.ts tests/e2e/store-blocks.spec.ts tests/e2e/store-checkout.spec.ts tests/e2e/hydration.spec.ts tests/e2e/page-folders.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/media.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/store-samples.test.ts
