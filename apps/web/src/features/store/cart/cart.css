@@ -328,6 +328,53 @@
   .ct-scroll > .ct-discount {
     margin-top: 16px;
   }
+  /* Paying in full or in instalments (PRD 126): two radios. */
+  .ct-plan {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ct-scroll > .ct-plan {
+    margin-top: 16px;
+  }
+  .ct-plan legend {
+    margin-bottom: 6px;
+    padding: 0;
+  }
+  .ct-plan-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .ct-plan-option:has(input:checked) {
+    border-color: var(--ink);
+  }
+  .ct-plan-option:has(input:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .ct-plan-option input {
+    margin-top: 3px;
+    accent-color: var(--ink);
+  }
+  .ct-plan-total {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ct-plan:disabled .ct-plan-option {
+    cursor: progress;
+    opacity: 0.7;
+  }
   .ct-code-row {
     display: flex;
     gap: 8px;

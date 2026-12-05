@@ -27,6 +27,7 @@ import {
   schema,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { planOnSale } from "./instalments.js";
 
 const { storeProducts: products, storeVariants: variants, courses } = schema;
 type Reader = Pick<Database, "select">;
@@ -270,6 +271,7 @@ export function createCourseSales(
         compareAtPrice: row.product.compareAtPrice,
         currency,
         ...buying,
+        instalments: planOnSale(row.product, row.product.price),
       };
     },
   };
@@ -341,6 +343,69 @@ export async function courseSaleOf(
       Math.round(Math.max(0, order.tax - shippingTax) * share),
     ),
     refunded: coursesBack - disputed,
+    disputed,
+  };
+}
+
+/**
+ * One payment of a payment plan's course (PRD 126), for the commission on
+ * it: what that payment paid, its tax, and what's come back of it (its own
+ * refunds and lost chargebacks, chargebacks first; all of it once the
+ * course is taken back). A plan buys one course alone, so all of each
+ * payment is the course's. Null when the order bought no course, or the
+ * payment isn't one of its paid ones.
+ */
+export async function planSaleOf(
+  reader: Reader,
+  orderId: string,
+  paymentIntentId: string,
+) {
+  const items = schema.storeOrderItems;
+  const payments = schema.storeOrderInstalments;
+  const refunds = schema.storePaymentRefunds;
+  const [line] = await reader
+    .select({ revokedAt: items.revokedAt })
+    .from(items)
+    .where(
+      and(
+        eq(items.orderId, orderId),
+        eq(items.kind, "course"),
+        isNull(items.bundleLineId),
+      ),
+    )
+    .limit(1);
+  const [payment] = await reader
+    .select({
+      amount: payments.amount,
+      tax: payments.tax,
+      refunded: refunds.refunded,
+      fullyRefunded: refunds.fullyRefunded,
+      disputed: refunds.disputed,
+    })
+    .from(payments)
+    .leftJoin(refunds, eq(refunds.paymentIntentId, payments.paymentIntentId))
+    .where(
+      and(
+        eq(payments.orderId, orderId),
+        eq(payments.paymentIntentId, paymentIntentId),
+        eq(payments.status, "paid"),
+      ),
+    )
+    .limit(1);
+  if (!line || !payment || payment.amount <= 0) return null;
+  const amountPaid = payment.amount;
+  const back = line.revokedAt
+    ? amountPaid
+    : Math.min(
+        amountPaid,
+        (payment.fullyRefunded ? amountPaid : (payment.refunded ?? 0)) +
+          (payment.disputed ?? 0),
+      );
+  const disputed = Math.min(back, payment.disputed ?? 0);
+  return {
+    amountPaid,
+    tax: Math.min(amountPaid, payment.tax),
+    refunded: back - disputed,
     disputed,
   };
 }

@@ -28,9 +28,10 @@ import type {
   InvoicePaid,
   InvoiceRefunded,
   StoreChargeRefunded,
+  StorePlanInvoice,
   StoreSessionEvent,
 } from "../billing/hooks.js";
-import { courseSaleOf } from "../store/course-sales.js";
+import { courseSaleOf, planSaleOf } from "../store/course-sales.js";
 
 const day = 86_400_000;
 
@@ -516,6 +517,8 @@ export function commissionHooks({
  * The order's payment intent stands in for the invoice: one commission per
  * order. Only its course lines earn, by their share of what was paid
  * (courseSaleOf); what comes back of them is taken back in the same way.
+ * A payment plan (PRD 126) earns on each payment, as it's paid, keyed by
+ * that payment's intent (planSaleOf), the first with the checkout.
  */
 export function courseSaleHooks({
   terms,
@@ -627,7 +630,9 @@ export function courseSaleHooks({
       candidates.push({
         ...linked,
         tag: order.referral?.tag ?? null,
-        since: paidAt,
+        // The link's window opens with the order's first payment, so a
+        // payment plan's later payments (PRD 126) earn only inside it.
+        since: order.paidAt ?? paidAt,
       });
     for (const candidate of candidates) {
       if (candidate.status !== "approved") continue;
@@ -666,16 +671,63 @@ export function courseSaleHooks({
     const invoiceId = order?.stripePaymentIntentId;
     if (!order?.userId || !invoiceId || !orderPaid(order.status as OrderStatus))
       return;
-    const buyerId = order.userId;
     // Shipping's tax is in the order's tax, as shipping is in its total.
-    const sale = await courseSaleOf(
-      tx,
+    const sale = order.instalments
+      ? await planSaleOf(tx, order.id, invoiceId)
+      : await courseSaleOf(
+          tx,
+          order,
+          event.session.shipping_cost?.amount_tax ?? 0,
+        );
+    await earn(tx, context, {
       order,
-      event.session.shipping_cost?.amount_tax ?? 0,
-    );
-    if (!sale || sale.amountPaid <= 0) return;
+      invoiceId,
+      sale,
+      eventId: event.eventId,
+      paidAt: order.paidAt ?? event.at,
+    });
+  }
+
+  // One of a payment plan's later payments (PRD 126): its own commission.
+  // The first is the checkout's (paid, above); its invoice comes here too,
+  // and the commission's key makes it one.
+  async function planPaid(
+    event: StorePlanInvoice,
+    tx: BillingTransaction,
+    context: BillingHookContext,
+  ) {
+    const invoiceId = event.paymentIntentId;
+    if (event.kind !== "paid" || !invoiceId) return;
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, event.orderId))
+      .limit(1);
+    if (!order?.userId || !orderPaid(order.status as OrderStatus)) return;
+    await earn(tx, context, {
+      order,
+      invoiceId,
+      sale: await planSaleOf(tx, order.id, invoiceId),
+      eventId: event.eventId,
+      paidAt: event.at,
+    });
+  }
+
+  async function earn(
+    tx: BillingTransaction,
+    context: BillingHookContext,
+    input: {
+      order: typeof orders.$inferSelect;
+      invoiceId: string;
+      sale: Awaited<ReturnType<typeof courseSaleOf>>;
+      eventId: string;
+      paidAt: Date;
+    },
+  ) {
+    const { order, invoiceId, sale, paidAt } = input;
+    const buyerId = order.userId;
+    if (!buyerId || !sale || sale.amountPaid <= 0) return;
     await lockInvoice(tx, invoiceId);
-    const paidAt = order.paidAt ?? event.at;
     const referral = await attribution(tx, order, buyerId, paidAt);
     if (!referral) return;
     const currency = order.currency.toLowerCase();
@@ -713,7 +765,7 @@ export function courseSaleHooks({
         organizationId: null,
         invoiceId,
         storeOrderId: order.id,
-        stripeEventId: event.eventId,
+        stripeEventId: input.eventId,
         tag: referral.tag,
         currency,
         amountPaid: sale.amountPaid,
@@ -769,7 +821,11 @@ export function courseSaleHooks({
       .from(orders)
       .where(eq(orders.id, commission.storeOrderId))
       .limit(1);
-    const sale = order ? await courseSaleOf(tx, order) : null;
+    const sale = !order
+      ? null
+      : order.instalments
+        ? await planSaleOf(tx, order.id, event.paymentIntentId)
+        : await courseSaleOf(tx, order);
     if (!sale) return;
     // What has come back only grows, though a chargeback can move some of
     // it from refunded to disputed.
@@ -785,6 +841,9 @@ export function courseSaleHooks({
   return {
     storeSession: [
       isolated("store_session", paid, (event) => event.session.id),
+    ],
+    storePlanInvoice: [
+      isolated("store_plan_invoice", planPaid, (event) => event.invoiceId),
     ],
     storeRefunded: [
       isolated("store_refunded", refunded, (event) => event.paymentIntentId),

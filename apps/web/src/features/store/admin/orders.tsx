@@ -2,15 +2,18 @@
  * Admin → Store → Orders (PRD 93, part C): every order that reached
  * checkout's payment, newest first, searched by number, email or name and
  * filtered by what's left to do, all in the URL. Abandoned checkouts
- * aren't orders and don't show.
+ * aren't orders and don't show. An order paid in instalments (PRD 126)
+ * says where its plan is.
  */
 import {
   formatPrice,
   type OrderFilter,
+  type OrderPlanState,
   type OrderStage,
   type OrderStatus,
   orderFilterLabels,
   orderFilters,
+  orderPlanStateLabels,
   orderStageLabels,
   orderStatusLabels,
 } from "@repo/contracts";
@@ -58,6 +61,26 @@ export function PaymentBadge({ status }: { status: OrderStatus }) {
   return (
     <Badge variant={status === "refunded" ? "destructive" : "neutral"}>
       {orderStatusLabels[status]}
+    </Badge>
+  );
+}
+
+/** A payment plan's state (PRD 126); a paused one needs a look. */
+export function PlanBadge({ state }: { state: OrderPlanState | null }) {
+  if (!state) return null;
+  return (
+    <Badge
+      variant={
+        state === "paused"
+          ? "warning"
+          : state === "complete"
+            ? "success"
+            : state === "stopped"
+              ? "outline"
+              : "tint"
+      }
+    >
+      {orderPlanStateLabels[state]}
     </Badge>
   );
 }
@@ -222,6 +245,7 @@ export default function AdminStoreOrdersPage() {
                         <span className="flex flex-wrap items-center gap-1">
                           <StageBadge stage={row.stage} />
                           <PaymentBadge status={row.status} />
+                          <PlanBadge state={row.plan ?? null} />
                           {row.oversold && (
                             <Badge
                               variant="destructive"

@@ -26,6 +26,8 @@ import type {
   BillingTransaction,
   InvoiceRefunded,
   StoreChargeRefunded,
+  StorePlanInvoice,
+  StorePlanSubscription,
   StoreSessionEvent,
 } from "./hooks.js";
 import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
@@ -129,9 +131,11 @@ export async function applyStripeEvent(
       case "checkout.session.completed":
         // A store bundle that starts a subscription (PRD 93, part D2) is
         // both: its order is paid, and the workspace has subscribed.
+        // A store payment plan (PRD 126) is the store's alone.
         if (
           (await storeSession(context, "completed", event.data.object)) !==
-          "payment"
+            "payment" &&
+          !planOrderOf(event.data.object.metadata)
         )
           await checkoutCompleted(context, event.data.object);
         break;
@@ -149,6 +153,8 @@ export async function applyStripeEvent(
         await storeSession(context, "expired", event.data.object);
         break;
       case "customer.subscription.created": {
+        if (await storePlanSubscription(context, "created", event.data.object))
+          break;
         const synced = await syncSubscription(context, event.data.object);
         // Started from a paywall's checkout (PRD 94): counted once, when
         // it starts (active or trialing), here or as an incomplete one
@@ -159,6 +165,8 @@ export async function applyStripeEvent(
         break;
       }
       case "customer.subscription.updated": {
+        if (await storePlanSubscription(context, "updated", event.data.object))
+          break;
         const synced = await syncSubscription(context, event.data.object);
         const converted =
           synced &&
@@ -168,6 +176,8 @@ export async function applyStripeEvent(
         break;
       }
       case "customer.subscription.deleted": {
+        if (await storePlanSubscription(context, "deleted", event.data.object))
+          break;
         const synced = await syncSubscription(context, event.data.object);
         if (synced)
           context.captures.push({
@@ -181,10 +191,12 @@ export async function applyStripeEvent(
         break;
       }
       case "invoice.paid":
-        await invoicePaid(context, event.data.object);
+        if (!(await storePlanInvoice(context, "paid", event.data.object)))
+          await invoicePaid(context, event.data.object);
         break;
       case "invoice.payment_failed":
-        await paymentFailed(context, event.data.object);
+        if (!(await storePlanInvoice(context, "failed", event.data.object)))
+          await paymentFailed(context, event.data.object);
         break;
       case "charge.refunded":
         await chargeRefunded(context, event.data.object);
@@ -290,6 +302,80 @@ async function giftSession(
   if (paid === false) return false;
   const told = context.giftPaid;
   if (paid && told) context.afterCommit.push(() => told(paid));
+  return true;
+}
+
+// A store payment plan's order (PRD 126), from its subscription's metadata:
+// its events go to the store's listeners, never billing's organisation
+// paths (its customer is the buyer's own, no workspace's).
+export const planOrderOf = (metadata: Stripe.Metadata | null | undefined) =>
+  metadata?.storeInstalments && metadata.storeOrderId
+    ? metadata.storeOrderId
+    : null;
+
+// A plan's subscription changed or ended. True when it was a plan's.
+async function storePlanSubscription(
+  context: Context,
+  kind: StorePlanSubscription["kind"],
+  subscription: Stripe.Subscription,
+) {
+  const orderId = planOrderOf(subscription.metadata);
+  if (!orderId) return false;
+  for (const listener of context.hooks.storePlanSubscription ?? [])
+    await listener(
+      {
+        eventId: context.event.id,
+        kind,
+        subscriptionId: subscription.id,
+        orderId,
+        status: subscription.status,
+        at: context.at,
+      },
+      context.tx,
+      context.hookContext,
+    );
+  return true;
+}
+
+// One of a plan's invoices was paid or failed. True when it was a plan's.
+async function storePlanInvoice(
+  context: Context,
+  kind: StorePlanInvoice["kind"],
+  invoice: Stripe.Invoice,
+) {
+  const orderId = planOrderOf(invoice.parent?.subscription_details?.metadata);
+  if (!orderId) return false;
+  if (!invoice.id) return true;
+  // Before API version 2025-03-31 the invoice named its payment.
+  const legacy = invoice as unknown as {
+    payment_intent?: string | { id: string } | null;
+  };
+  const paid = kind === "paid";
+  for (const listener of context.hooks.storePlanInvoice ?? [])
+    await listener(
+      {
+        eventId: context.event.id,
+        kind,
+        invoiceId: invoice.id,
+        orderId,
+        subscriptionId: invoiceSubscriptionId(invoice),
+        paymentIntentId: paid
+          ? (context.storePaymentIntentId ?? idOf(legacy.payment_intent))
+          : null,
+        amount: paid ? invoice.amount_paid : invoice.amount_due,
+        subtotal: invoice.subtotal,
+        tax: paid ? invoiceTax(invoice) : 0,
+        currency: invoice.currency,
+        billingReason: invoice.billing_reason ?? null,
+        nextAttemptAt: date(invoice.next_payment_attempt),
+        hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+        at: paid
+          ? (date(invoice.status_transitions?.paid_at) ?? context.at)
+          : context.at,
+      },
+      context.tx,
+      context.hookContext,
+    );
   return true;
 }
 

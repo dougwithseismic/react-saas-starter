@@ -471,6 +471,15 @@
   .st-meta {
     color: var(--muted);
   }
+  /* "or 3 monthly payments of £8" (PRD 126). */
+  .st-plan {
+    margin: 0;
+    color: var(--muted);
+  }
+  .st-plan strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
   .st-preview {
     border-radius: var(--radius);
     padding: 10px 14px;

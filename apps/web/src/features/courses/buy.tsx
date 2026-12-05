@@ -11,6 +11,7 @@ import {
   checkoutPath,
   coursePath,
   formatPrice,
+  instalmentTotal,
   type PublicCourseSale,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -56,12 +57,22 @@ export function CourseBuy({
   const preview = purchaseModeOf(sale) === "preview";
   const price = formatPrice(sale.price, sale.currency);
   const label = `Buy for ${price}`;
+  // Its payment plan (PRD 126), chosen in the cart.
+  const plan = sale.instalments ? (
+    <p className="co-offer-plan">
+      or {sale.instalments.payments} monthly payments of{" "}
+      {formatPrice(sale.instalments.price, sale.currency)} (
+      {formatPrice(instalmentTotal(sale.instalments), sale.currency)} in all),
+      at checkout
+    </p>
+  ) : null;
   if (!signedIn)
     return (
       <div className="co-offer-actions">
         <a href={signUpHref(back)} className="site-btn co-offer-start">
           {label}
         </a>
+        {plan}
         <p className="co-offer-signin">
           It goes on your account: create one first, or{" "}
           <a href={signInHref(back)}>sign in</a>.
@@ -96,6 +107,7 @@ export function CourseBuy({
       >
         {busy ? "One moment…" : label}
       </button>
+      {plan}
       {problem && (
         <p role="alert" className="co-offer-problem">
           {problem}

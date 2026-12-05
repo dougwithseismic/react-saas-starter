@@ -25,6 +25,7 @@ import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import {
   CartDiscount,
+  CartInstalments,
   CartProblems,
   ChargedIn,
   CheckoutBump,
@@ -172,9 +173,10 @@ export default function CheckoutPage() {
     }
   };
 
-  // A code applied or removed, or the order bump ticked (PRD 126, part
-  // A1), after the form opened: the open session charges the old total,
-  // so start a fresh one (the newest session wins).
+  // A code applied or removed, the order bump ticked (PRD 126, part A1),
+  // or instalments chosen or not, after the form opened: the open
+  // session has the old terms, so start a fresh one (the newest session
+  // wins).
   const restart = () => {
     if (!session) return;
     const shipTo = session.country;
@@ -348,7 +350,10 @@ export default function CheckoutPage() {
             <aside className="ck-aside ck-card" aria-label="Your order">
               <details className="ck-summary" open>
                 <summary className="ck-summary-toggle">
-                  Your order · {formatPrice(shown.subtotal, shown.currency)}
+                  Your order ·{" "}
+                  {shown.instalments?.chosen
+                    ? `${formatPrice(shown.instalments.price, shown.currency)} today`
+                    : formatPrice(shown.subtotal, shown.currency)}
                 </summary>
                 <ul className="ct-lines">
                   {shown.lines.map((line) => (
@@ -373,7 +378,10 @@ export default function CheckoutPage() {
                 <CheckoutBump cart={data} busy={starting} onChange={restart} />
               )}
               {data && !starting && (
-                <CartDiscount cart={data} onChange={restart} />
+                <>
+                  <CartInstalments cart={data} onChange={restart} />
+                  <CartDiscount cart={data} onChange={restart} />
+                </>
               )}
               <CartLink href={cartPath} className="ct-link">
                 Edit cart

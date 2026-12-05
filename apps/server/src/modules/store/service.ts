@@ -20,6 +20,7 @@ import {
   type categoryInputSchema,
   categoryPath,
   fairUpgradePrice,
+  instalmentProblem,
   isAccountKind,
   isListedKind,
   type LockOffer,
@@ -104,6 +105,7 @@ import {
   productCourse,
   unpublishedCourse,
 } from "./course-sales.js";
+import { planOnSale, productPlan } from "./instalments.js";
 import { freePage, listedProduct, productPage } from "./page-sales.js";
 import { createStoreSamples } from "./samples.js";
 
@@ -314,6 +316,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       categoryIds,
       download: row.download,
       upgradeFloor: row.upgradeFloor,
+      instalments: productPlan(row),
       suggestion:
         row.suggestedDescription !== null && row.suggestedAt
           ? {
@@ -451,6 +454,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         ? { ...variant, available: false }
         : variant,
     );
+    // Its payment plan (PRD 126), at the price it sells for now.
+    const [only] = shown;
+    const plan =
+      shown.length === 1 && only
+        ? planOnSale(row, only.price ?? row.price)
+        : null;
     return {
       id: row.id,
       slug: row.slug,
@@ -471,6 +480,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       categories: inCategories,
       ...(items ? { bundle: publicBundle(items) } : {}),
       ...(course ? { course } : {}),
+      ...(plan ? { instalments: plan } : {}),
       ...(holding.length ? { inBundles: holding } : {}),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -1207,6 +1217,19 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             )
               throw unpublishedCourse();
           }
+          // Its payment plan (PRD 126): the one sent, else the one it has,
+          // checked against what it is now.
+          const plan =
+            input.instalments === undefined
+              ? productPlan(existing)
+              : input.instalments;
+          const planIssue = instalmentProblem(plan, {
+            kind: input.kind,
+            variants: next.length,
+            price:
+              next.length === 1 ? (next[0]?.price ?? input.price) : input.price,
+          });
+          if (planIssue) throw new HTTPException(400, { message: planIssue });
           await tx
             .update(products)
             .set({
@@ -1235,6 +1258,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                     upgradeFloor: bundle ? (input.upgradeFloor ?? null) : null,
                   }),
               ...bump,
+              instalments: plan?.payments ?? null,
+              instalmentPrice: plan?.price ?? null,
               // Using an agent's suggested description settles it.
               ...(existing.suggestedDescription !== null &&
               input.description === existing.suggestedDescription

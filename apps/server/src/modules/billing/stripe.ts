@@ -56,6 +56,15 @@ export interface BillingGateway {
   // and its refunds are matched by that payment. Optional so a fake
   // without it leaves such an order without one.
   findPaymentForInvoice?(invoiceId: string): Promise<string | null>;
+  // Ends a store payment plan's subscription after this many monthly
+  // payments (PRD 126): a schedule made from it, with one phase lasting
+  // that many months from its start, then cancelled. Running it again
+  // changes nothing; one already ended is left alone. Optional so a fake
+  // can leave it out.
+  endSubscriptionAfter?(input: {
+    subscriptionId: string;
+    payments: number;
+  }): Promise<void>;
   // The promotion codes behind an invoice's discounts (PRD 45). Webhook
   // payloads carry only the discounts' ids.
   invoicePromotionCodes(invoiceId: string): Promise<string[]>;
@@ -402,6 +411,68 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         ? paymentIntent
         : paymentIntent.id;
     },
+    async endSubscriptionAfter({ subscriptionId, payments }) {
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      if (
+        subscription.status === "canceled" ||
+        subscription.status === "incomplete_expired"
+      )
+        return;
+      const scheduleId =
+        (typeof subscription.schedule === "string"
+          ? subscription.schedule
+          : subscription.schedule?.id) ??
+        (
+          await stripe.subscriptionSchedules.create(
+            { from_subscription: subscriptionId },
+            { idempotencyKey: `store-plan-schedule-${subscriptionId}` },
+          )
+        ).id;
+      const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId, {
+        expand: ["phases.items.price"],
+      });
+      const [phase] = schedule.phases;
+      if (!phase) throw new Error("A payment plan's schedule has no phase");
+      // The phase's items again, each as a fresh monthly price at the same
+      // amount: a price Checkout made inline can't be named twice.
+      const items = phase.items.map((item) => {
+        const price = item.price;
+        if (typeof price === "string" || price.deleted || !price.recurring)
+          throw new Error("A payment plan's price couldn't be read");
+        return {
+          quantity: item.quantity ?? 1,
+          price_data: {
+            currency: price.currency,
+            product:
+              typeof price.product === "string"
+                ? price.product
+                : price.product.id,
+            unit_amount: price.unit_amount ?? 0,
+            recurring: {
+              interval: price.recurring.interval,
+              interval_count: price.recurring.interval_count,
+            },
+            ...(price.tax_behavior ? { tax_behavior: price.tax_behavior } : {}),
+          },
+        };
+      });
+      await stripe.subscriptionSchedules.update(scheduleId, {
+        end_behavior: "cancel",
+        proration_behavior: "none",
+        phases: [
+          {
+            start_date: phase.start_date,
+            duration: { interval: "month", interval_count: payments },
+            items,
+            proration_behavior: "none",
+            ...(phase.automatic_tax?.enabled
+              ? { automatic_tax: { enabled: true } }
+              : {}),
+            ...(phase.metadata ? { metadata: phase.metadata } : {}),
+          },
+        ],
+      });
+    },
     async findInvoiceForPayment(paymentIntentId) {
       const payments = await stripe.invoicePayments.list({
         payment: { type: "payment_intent", payment_intent: paymentIntentId },
@@ -643,6 +714,13 @@ export type StoreSessionInput = {
     /** On the session and the subscription: the order, workspace and plan. */
     metadata: Record<string, string>;
   };
+  /**
+   * A payment plan (PRD 126): the session runs in subscription mode for a
+   * new Stripe customer (never a workspace's), each line a monthly price,
+   * the first month paid now. The webhook ends the subscription after
+   * `payments` (a schedule). It posts nothing and takes no coupon.
+   */
+  instalments?: { payments: number };
   /** The site's name and look, so the form matches the page around it. */
   branding: {
     displayName: string;
@@ -722,17 +800,21 @@ export function createStripeStoreCheckout(
     async createSession(input) {
       const taxBehavior = input.pricesIncludeTax ? "inclusive" : "exclusive";
       const currency = input.currency.toLowerCase();
+      const plan = input.instalments;
       const metadata = {
         storeOrderId: input.orderId,
         storeOrderNumber: String(input.orderNumber),
+        // A payment plan's (PRD 126): billing routes its events by this.
+        ...(plan ? { storeInstalments: String(plan.payments) } : {}),
       };
       // The bundle's lines, one-time prices: in subscription mode they go
-      // on the first invoice only.
+      // on the first invoice only. A payment plan's are monthly.
       const lines = input.lines.map((line) => ({
         quantity: line.quantity,
         price_data: {
           currency,
           unit_amount: line.unitAmount,
+          ...(plan ? { recurring: { interval: "month" as const } } : {}),
           ...(input.automaticTax ? { tax_behavior: taxBehavior } : {}),
           product_data: {
             name: line.name,
@@ -772,18 +854,30 @@ export function createStripeStoreCheckout(
                   ...lines,
                 ],
               }
-            : {
-                mode: "payment" as const,
-                metadata,
-                payment_intent_data: {
-                  metadata: { storeOrderId: input.orderId },
-                  description: `Order #${input.orderNumber}`,
-                },
-                line_items: lines,
-                ...(input.email ? { customer_email: input.email } : {}),
-                customer_creation: "if_required" as const,
-              }),
-          ...(input.shipping && !subscription
+            : plan
+              ? {
+                  // Checkout makes the buyer a customer of their own.
+                  mode: "subscription" as const,
+                  metadata,
+                  subscription_data: {
+                    metadata,
+                    description: `Order #${input.orderNumber}`,
+                  },
+                  line_items: lines,
+                  ...(input.email ? { customer_email: input.email } : {}),
+                }
+              : {
+                  mode: "payment" as const,
+                  metadata,
+                  payment_intent_data: {
+                    metadata: { storeOrderId: input.orderId },
+                    description: `Order #${input.orderNumber}`,
+                  },
+                  line_items: lines,
+                  ...(input.email ? { customer_email: input.email } : {}),
+                  customer_creation: "if_required" as const,
+                }),
+          ...(input.shipping && !subscription && !plan
             ? {
                 shipping_address_collection: {
                   allowed_countries: input.shipping
@@ -808,7 +902,7 @@ export function createStripeStoreCheckout(
           ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
           // Only the code the server checked, as its coupon: no field in
           // Stripe's form, so affiliate and plan codes never work here.
-          ...(input.coupon && !subscription
+          ...(input.coupon && !subscription && !plan
             ? { discounts: [{ coupon: input.coupon }] }
             : {}),
           ...(input.phone

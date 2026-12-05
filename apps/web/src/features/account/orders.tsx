@@ -3,14 +3,18 @@
  * newest first, and one order's items, where it is (with tracking) and
  * fresh download links for what it bought to download. The server answers
  * with the signed-in person's orders only; an order placed signed out
- * isn't here (its emails have its links).
+ * isn't here (its emails have its links). An order paid in instalments
+ * (PRD 126) shows its payments, and a missed one's link to pay it.
  */
 import {
   type AccountOrder,
   type AccountOrderRow,
   firstPeriodTitle,
   formatPrice,
+  type OrderPlan,
   type OrderStage,
+  orderPlanProgress,
+  orderPlanStateLabels,
   orderStageLabels,
   orderStatusLabels,
 } from "@repo/contracts";
@@ -76,6 +80,66 @@ function StageBadge({
   );
 }
 
+/** A payment plan's state, beside the order's own (PRD 126). */
+function PlanBadge({ plan }: { plan: OrderPlan | undefined }) {
+  if (!plan) return null;
+  return (
+    <Badge
+      variant={
+        plan.state === "paused"
+          ? "warning"
+          : plan.state === "stopped"
+            ? "neutral"
+            : plan.state === "complete"
+              ? "success"
+              : "tint"
+      }
+    >
+      {orderPlanStateLabels[plan.state]}
+    </Badge>
+  );
+}
+
+/**
+ * A payment plan's payments: how many are made, what each is, and while
+ * one is missed, that what it bought is paused until it's paid.
+ */
+function PlanDetails({
+  plan,
+  currency,
+}: {
+  plan: OrderPlan;
+  currency: string;
+}) {
+  const left = plan.payments - plan.paid;
+  return (
+    <div className="grid gap-2 rounded-lg bg-(--fr-input) px-3 py-2.5">
+      <span className="text-foreground">
+        {orderPlanProgress(plan)}, {formatPrice(plan.amount, currency)} each
+        {plan.state === "paying" &&
+          `: ${left} more to come, taken from the same card each month`}
+        {plan.state === "stopped" && ": no more will be taken"}
+      </span>
+      {plan.state === "paused" && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-foreground">
+            A payment didn't go through, so what this order bought is paused
+            until it's paid.
+          </span>
+          {plan.payUrl && (
+            <Button asChild size="sm">
+              <a href={plan.payUrl} target="_blank" rel="noreferrer">
+                Pay it now
+                <ExternalLink />
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Thumb({ src }: { src: string | null }) {
   return (
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-(--fr-card-border) bg-muted">
@@ -133,6 +197,7 @@ function OrderList() {
                   trailing={
                     <>
                       <StageBadge order={order} />
+                      <PlanBadge plan={order.plan} />
                       <span className="tabular-nums text-foreground">
                         {formatPrice(order.total, order.currency)}
                       </span>
@@ -165,6 +230,7 @@ function OrderDetails({ order }: { order: AccountOrder }) {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <StageBadge order={order} physical={physical} />
+        <PlanBadge plan={order.plan} />
         {order.fulfilledAt && physical && (
           <span className="text-muted-foreground">
             Sent {day(order.fulfilledAt)}
@@ -176,6 +242,9 @@ function OrderDetails({ order }: { order: AccountOrder }) {
           </span>
         )}
       </div>
+      {order.plan && (
+        <PlanDetails plan={order.plan} currency={order.currency} />
+      )}
       {(order.trackingNumber || order.trackingUrl) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--fr-input) px-3 py-2.5">
           <span className="text-foreground">
@@ -313,7 +382,10 @@ function OrderDetails({ order }: { order: AccountOrder }) {
             value={money(order.tax)}
           />
         )}
-        <Row label="Total" value={money(order.total)} />
+        <Row
+          label={order.plan ? "Paid so far" : "Total"}
+          value={money(order.total)}
+        />
         {order.amountRefunded > 0 && (
           <Row label="Refunded" value={`−${money(order.amountRefunded)}`} />
         )}

@@ -279,7 +279,7 @@ export async function courseGrants(
     ? grantingSources
     : grantingSources.filter((source) => !verifiedSources.includes(source));
   const enrolled = sql`(exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})
-    or exists (select 1 from ${storeOrderItems} join ${storeOrders} on ${storeOrders.id} = ${storeOrderItems.orderId} where ${storeOrderItems.courseId} = ${courses.id} and ${storeOrderItems.revokedAt} is null and ${storeOrders.userId} = ${user.id} and ${storeOrders.status} in ('paid', 'partially_refunded') and ${storeOrders.cancelledAt} is null))`;
+    or exists (select 1 from ${storeOrderItems} join ${storeOrders} on ${storeOrders.id} = ${storeOrderItems.orderId} where ${storeOrderItems.courseId} = ${courses.id} and ${storeOrderItems.revokedAt} is null and ${storeOrders.userId} = ${user.id} and ${storeOrders.status} in ('paid', 'partially_refunded') and ${storeOrders.cancelledAt} is null and ${storeOrders.suspendedAt} is null))`;
   const rows = await db
     .select({ id: courses.id })
     .from(courses)

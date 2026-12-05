@@ -52,6 +52,8 @@ export async function ownedProducts(
         isNull(items.revokedAt),
         inArray(orders.status, [...owningStatuses]),
         isNull(orders.cancelledAt),
+        // A payment plan paused for a missed payment (PRD 126).
+        isNull(orders.suspendedAt),
       ),
     );
   return rows.flatMap((row) => (row.productId ? [row.productId] : []));
