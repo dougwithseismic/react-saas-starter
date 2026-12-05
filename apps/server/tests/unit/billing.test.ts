@@ -32,11 +32,13 @@ import {
   planPrices,
   priceRole,
 } from "../../src/modules/billing/config.js";
+import type { SubscriptionRow } from "../../src/modules/billing/queries.js";
 import { createSeats } from "../../src/modules/billing/seats.js";
 import {
   type BillingGateway,
   createStripeGateway,
 } from "../../src/modules/billing/stripe.js";
+import { switchable } from "../../src/modules/billing/yearly.js";
 
 const base = {
   DATABASE_URL: "postgres://localhost/test",
@@ -95,6 +97,40 @@ test("plans are flat or per seat, and a full plan points at a roomier one", () =
   assert.equal(
     seatCheckoutMessage("team", 150),
     "Team bills up to 100 seats, and this organisation has 150 members. Remove members until there are 100 or fewer, then choose Team again.",
+  );
+});
+
+test("Switch to yearly leaves a per-seat plan's older flat price alone", () => {
+  const prices = {
+    pro: { month: ["price_pro", "price_pro_old"], year: ["price_pro_year"] },
+    team: {
+      month: ["price_seat", "price_flat_old"],
+      year: ["price_seat_year"],
+    },
+  };
+  const row = (plan: string, stripePriceId: string) =>
+    ({
+      plan,
+      stripePriceId,
+      status: "active",
+      priceInterval: "month",
+      priceIntervalCount: 1,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      paymentFailedAt: null,
+    }) as unknown as SubscriptionRow;
+  assert.deepEqual(switchable(prices, row("team", "price_seat")), {
+    plan: "team",
+    monthlyPriceId: "price_seat",
+    yearlyPriceId: "price_seat_year",
+  });
+  // The flat Team price counts no seats: the per-seat year would bill every
+  // member, so it isn't offered.
+  assert.equal(switchable(prices, row("team", "price_flat_old")), null);
+  // A flat plan's older price is flat either way.
+  assert.equal(
+    switchable(prices, row("pro", "price_pro_old"))?.yearlyPriceId,
+    "price_pro_year",
   );
 });
 

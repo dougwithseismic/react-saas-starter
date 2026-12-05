@@ -9,6 +9,7 @@ import {
   type BillingSummary,
   formatPrice,
   isPaymentFailing,
+  isPerSeat,
   paidPlanIdSchema,
   paidPlanIds,
   periodCost,
@@ -27,6 +28,7 @@ import {
   inArray,
   isNull,
   lte,
+  notInArray,
   notLike,
   or,
   schema,
@@ -35,7 +37,12 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { SendEmail } from "../auth/email.js";
-import { billedInterval, checkoutPrice, type PlanPrices } from "./config.js";
+import {
+  billedInterval,
+  checkoutPrice,
+  type PlanPrices,
+  priceRole,
+} from "./config.js";
 import { organizationOwners, type SubscriptionRow } from "./queries.js";
 import { type BillingGateway, billsEvery, type PlanPrice } from "./stripe.js";
 
@@ -66,6 +73,9 @@ const date = (value: Date) =>
 /**
  * A subscription that can move to its plan's yearly price: monthly, active
  * or trialing, not set to end, no payment failing, on a plan sold yearly.
+ * On a per-seat plan it has to pay the per-seat price: an older flat price
+ * kept for its subscribers (a flat Team price, say) counts no seats, and
+ * moving it to the per-seat yearly price would bill every member at once.
  * Its plan and both price ids, or null.
  */
 export function switchable(prices: PlanPrices, row: SubscriptionRow | null) {
@@ -73,6 +83,8 @@ export function switchable(prices: PlanPrices, row: SubscriptionRow | null) {
   const plan = paidPlanIdSchema.safeParse(row.plan).data;
   const yearlyPriceId = plan ? checkoutPrice(prices, plan, "year") : null;
   if (!plan || !yearlyPriceId || !row.stripePriceId) return null;
+  if (isPerSeat(plan) && priceRole(prices, row.stripePriceId) !== "seat")
+    return null;
   if (billedInterval(prices, row) !== "month") return null;
   if (row.cancelAtPeriodEnd || row.cancelAt || isPaymentFailing(row))
     return null;
@@ -193,6 +205,8 @@ export function createYearly(db: Database, options: Options) {
         checkoutPrice(prices, plan, "year"),
       );
       if (yearlyPlans.length === 0) return 0;
+      const perSeat = yearlyPlans.filter(isPerSeat);
+      const seatPrices = perSeat.flatMap((plan) => prices[plan].month[0] ?? []);
       const at = now();
       const subs = schema.subscriptions;
       const rows = await db
@@ -210,10 +224,16 @@ export function createYearly(db: Database, options: Options) {
             eq(subs.cancelAtPeriodEnd, false),
             isNull(subs.cancelAt),
             // What switchable refuses, so skipped rows don't fill the batch
-            // every hour: yearly prices, failing payments and the demo's
-            // sample subscriptions, which aren't Stripe's.
+            // every hour: yearly prices, failing payments, a per-seat plan's
+            // older flat prices and the demo's sample subscriptions, which
+            // aren't Stripe's.
             or(isNull(subs.priceInterval), eq(subs.priceInterval, "month")),
             isNull(subs.paymentFailedAt),
+            // A per-seat plan's older flat prices.
+            or(
+              notInArray(subs.plan, perSeat),
+              inArray(subs.stripePriceId, seatPrices),
+            ),
             or(
               isNull(subs.stripeCustomerId),
               notLike(subs.stripeCustomerId, `${sampleDataPrefix}%`),

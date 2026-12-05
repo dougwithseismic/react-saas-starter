@@ -233,8 +233,9 @@ list is billed per seat (see Seats).
   `usage-prices-<subscription>-<prices>`), and again on its next event until they're there.
 - **Switch to yearly.** `POST .../billing/yearly` (`switchToYearly`), for owners and admins.
   Only a subscription `switchable` allows: active or trialing, not set to end, no payment
-  failing, monthly, on a plan with a yearly price; anything else is a 409 that says why, and the
-  demo's sample customer is refused. `BillingGateway.switchPrice` reads the subscription from
+  failing, monthly, on a plan with a yearly price, and on a per-seat plan paying its per-seat
+  price (an older flat Team price counts no seats, and the per-seat year would bill every
+  member); anything else is a 409 that says why, and the demo's sample customer is refused. `BillingGateway.switchPrice` reads the subscription from
   Stripe and does nothing when it's already on the yearly price. A trial moves to the yearly
   price with no proration and keeps its trial. A paying month starts the year now
   (`billing_cycle_anchor: now`, `always_invoice`, `error_if_incomplete`): Stripe takes the
@@ -250,7 +251,8 @@ list is billed per seat (see Seats).
   currency, or Stripe can't say right now.
 - **The yearly offer.** `billing.yearly.sweep()` runs hourly from `index.ts`. It takes active
   monthly subscriptions renewing within `yearlyOfferDays` (7), on a plan sold yearly, not set
-  to end, no payment failing, not the demo's samples, with no offer made in the last
+  to end, no payment failing, not a per-seat plan's older flat price, not the demo's samples,
+  with no offer made in the last
   `yearlyOfferGapDays` (365), soonest renewal first, 100 an hour, and inserts a
   `billing_yearly_offers` row per renewal (unique, so once across instances). Each owner gets a
   `notice` email once, when email is set up ("Pay yearly for Pro and save 16%", key
