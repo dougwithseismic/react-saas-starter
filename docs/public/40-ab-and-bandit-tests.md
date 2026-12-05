@@ -88,6 +88,8 @@ Admin → Experiments opens on a dashboard: tests running, visitors and conversi
 | No clear winner | Running 28 days or more without a suggested winner. |
 | Idle draft | A draft unchanged for 14 days. |
 
+Below it, **All tests** lists every test with what it needs in words. Filter it by **All**, **Running**, **Drafts**, **Paused** or **Completed**, each with its count; the filter is kept in the address, so a reload or a shared link opens the same list. On a phone the filter takes its own line and fits the screen.
+
 ## Finish a test
 
 Pausing keeps showing returning visitors their variant and assigns nobody new. Completing records a winner, or none to keep the control. **Apply winner to page** copies the winning variant into the page's draft (for a section test, it replaces the Split test block with the winning version). Publish the page to make it live.
