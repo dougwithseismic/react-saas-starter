@@ -57,6 +57,7 @@ describe("UI preferences storage", () => {
       adminFolded: [],
       shortcutsSeen: false,
       markdownKinds: [],
+      lessonSpeed: 1,
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);
@@ -80,6 +81,13 @@ describe("UI preferences storage", () => {
     const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
     expect(saved.state.markdownKinds).toEqual(["article"]);
     useUiStore.setState({ markdownKinds: [] });
+  });
+
+  it("keeps the speed lessons play at, for the next lesson (PRD 128)", () => {
+    useUiStore.getState().setLessonSpeed(1.5);
+    const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
+    expect(saved.state.lessonSpeed).toBe(1.5);
+    useUiStore.getState().setLessonSpeed(1);
   });
 
   it("remembers the newest changelog day seen, never going back", () => {

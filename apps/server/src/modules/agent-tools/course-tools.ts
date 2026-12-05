@@ -11,6 +11,8 @@
  * Part C2 adds the course page's translations (get_course_text, then
  * save_course_translation, which writes a draft a person publishes) and
  * check_course_import, the import's dry run, which writes nothing.
+ * PRD 128 adds set_lesson_chapters: a lesson's video chapters, live at once
+ * like the lesson's other settings.
  */
 import {
   courseAccessSentence,
@@ -22,6 +24,7 @@ import {
   courseTextInputSchema,
   courseTranslationInstructions,
   courseTranslationToolSchema,
+  lessonChaptersSchema,
   lessonCreateSchema,
   pagePath,
   releaseRuleSchema,
@@ -44,6 +47,60 @@ const drafts = {
   destructiveHint: false,
   idempotentHint: false,
 } as const;
+
+// A lesson's settings: live at once, and the same call twice changes
+// nothing more.
+const settings = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+} as const;
+
+const chaptersInputSchema = z
+  .object({
+    course: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("The course's id or address (its slug)"),
+    lessonId: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("The lesson's id, from get_course"),
+    chapters: z
+      .array(
+        z
+          .object({
+            at: z
+              .union([
+                z.number().int().min(0).max(courseLimits.chapterAt),
+                z.string().regex(/^\d{1,2}(:[0-5]\d){1,2}$/),
+              ])
+              .describe(
+                'Where it starts: seconds from the start (135), or a time ("2:15", "1:02:03")',
+              ),
+            title: z
+              .string()
+              .trim()
+              .min(1)
+              .max(courseLimits.chapterTitle)
+              .describe("What happens in it, in a few words"),
+          })
+          .strict(),
+      )
+      .max(courseLimits.chapters)
+      .describe(
+        "Every chapter (in any order; no two at the same second). Replaces the lesson's chapters; an empty list removes them.",
+      ),
+  })
+  .strict();
+
+/** "1:02:03" or 3723 as seconds. */
+const secondsOf = (at: number | string) =>
+  typeof at === "number"
+    ? at
+    : at.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
 
 const getInputSchema = z
   .object({
@@ -199,7 +256,7 @@ export function courseTools({
       name: "get_course",
       title: "Get a course",
       description:
-        "Without a course: lists every course (id, title, address, status, who it's open to, its counts of lessons, enrolments and completion). With one (id or slug): its details and outline, every module and lesson in order with each lesson's page id (write it with the page tools), address, free preview, length, whether it's published, when it opens (`release`, and `opens` in words) and how it's completed (`completeWhen`, with its quiz form), and the course's cohorts with their start dates.",
+        "Without a course: lists every course (id, title, address, status, who it's open to, its counts of lessons, enrolments and completion). With one (id or slug): its details and outline, every module and lesson in order with each lesson's page id (write it with the page tools), address, free preview, length, whether it's published, when it opens (`release`, and `opens` in words) and how it's completed (`completeWhen`, with its quiz form), its video's chapters (`chapters`, each `at` seconds and a title), and the course's cohorts with their start dates.",
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
@@ -383,6 +440,57 @@ export function courseTools({
               title: added.course.title,
               lessons: added.course.modules.flatMap((one) => one.lessons)
                 .length,
+            },
+          };
+        });
+      },
+    }),
+    defineTool({
+      name: "set_lesson_chapters",
+      title: "Set a lesson's chapters",
+      description:
+        "Sets the chapters of a lesson's video, as times and titles: the player lists them under the lesson's first video (a Media upload, YouTube or Vimeo) to jump to, the lock screen skips between them, and the lesson's structured data carries them as the video's parts, each linking to the lesson at its second (`?t=135`). Replaces the chapters it had; an empty list removes them. Live at once, like the lesson's other settings (no publish). Read lesson ids with get_course; a transcript's or description's timestamps are the usual source.",
+      audience: "admin",
+      input: chaptersInputSchema,
+      annotations: settings,
+      async handler(input, { session, auditAlso }) {
+        return asTool(async () => {
+          const course = await courseFor(input.course);
+          const parsed = lessonChaptersSchema.safeParse(
+            input.chapters.map((chapter) => ({
+              at: secondsOf(chapter.at),
+              title: chapter.title,
+            })),
+          );
+          if (!parsed.success)
+            throw new AgentToolFailure(
+              "INVALID_INPUT",
+              parsed.error.issues[0]?.message ?? "Check the chapters",
+              400,
+            );
+          const after = await service().updateLesson(
+            session.user.id,
+            course.id,
+            input.lessonId,
+            { chapters: parsed.data },
+          );
+          const lesson = after.modules
+            .flatMap((module) => module.lessons)
+            .find((one) => one.id === input.lessonId);
+          auditAlso({
+            action: "course.lesson_updated",
+            targetType: "lesson",
+            targetId: input.lessonId,
+            targetLabel: lesson?.title ?? input.lessonId,
+            details: { courseId: course.id, chapters: parsed.data.length },
+          });
+          return {
+            lesson: {
+              id: input.lessonId,
+              title: lesson?.title ?? "",
+              path: lesson ? pagePath(lesson.slug) : null,
+              published: lesson?.status === "published",
+              chapters: lesson?.chapters ?? parsed.data,
             },
           };
         });

@@ -15,6 +15,10 @@
  * instead. In the editor it's the poster alone, so clicks select the
  * layer. The server and hydration render the poster, so nothing moves
  * when the page hydrates.
+ *
+ * In a lesson (PRD 128) it hands the lesson player its <video> and how to
+ * start it (`onPlayer`), for the controls under it; played from there or
+ * the lock screen, it shows its own controls as if pressed.
  */
 import { isSafeUrl, type MediaManifestEntry, mediaIdOf } from "@repo/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -79,6 +83,13 @@ export type LibraryVideoProps = {
   paused?: boolean;
   /** How wide it shows, for picking the poster's size. */
   sizes?: string;
+  /**
+   * A lesson's video (PRD 128): its <video> and how to start it, for the
+   * lesson player's controls; null when it goes.
+   */
+  onPlayer?: (
+    player: { element: HTMLVideoElement; start: () => void } | null,
+  ) => void;
 };
 
 /**
@@ -93,6 +104,7 @@ export function LibraryVideo({
   editing = false,
   paused = false,
   sizes = "(max-width: 810px) 100vw, 60vw",
+  onPlayer,
 }: LibraryVideoProps) {
   const { entry } = useLibraryVideo(id);
   const player = entry?.video;
@@ -182,6 +194,16 @@ export function LibraryVideo({
     if (clip) element.muted = true;
     element.play().catch(() => {});
   };
+  const startRef = useRef(start);
+  startRef.current = start;
+  // A lesson's player gets the <video> once it's there.
+  const rendered = !!player && !editing;
+  useEffect(() => {
+    const element = video.current;
+    if (!onPlayer || !element || !rendered) return;
+    onPlayer({ element, start: () => startRef.current() });
+    return () => onPlayer(null);
+  }, [onPlayer, rendered]);
   const toggle = () => {
     const element = video.current;
     if (!element) return;
@@ -255,7 +277,11 @@ export function LibraryVideo({
           setShown(true);
           setPlaying(true);
         }}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          // Played from a lesson's controls or the lock screen.
+          if (!clip) setStarted(true);
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
       >

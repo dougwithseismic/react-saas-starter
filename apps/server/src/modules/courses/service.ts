@@ -618,6 +618,7 @@ export function createCourses(
       completeWhen: lesson.completeWhen === "quiz" ? "quiz" : "marked",
       quizFormId: lesson.quizFormId,
       quizProblem: problem,
+      chapters: lesson.chapters,
     };
   }
 
@@ -2147,7 +2148,15 @@ export function createCourses(
         course: {
           kind: "lesson",
           course: course as PublicCourse,
-          lesson: { id: found.lesson.id, moduleId: found.lesson.moduleId },
+          lesson: {
+            id: found.lesson.id,
+            moduleId: found.lesson.moduleId,
+            // Its video's chapters (PRD 128), for the player and the
+            // lesson's structured data.
+            ...(found.lesson.chapters.length
+              ? { chapters: found.lesson.chapters }
+              : {}),
+          },
           ...(draft ? { preview: true } : {}),
         },
         private: draft,

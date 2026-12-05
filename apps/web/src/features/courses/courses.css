@@ -684,6 +684,162 @@
     color: var(--muted);
     font-size: 14px;
   }
+  /* A lesson's controls and chapters (PRD 128), under its video: 44px
+     targets, one row on a laptop, two at 360px. */
+  .co-deck {
+    align-self: stretch;
+    width: 100%;
+    margin: 12px 0 24px;
+    text-align: left;
+  }
+  .co-deck-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  /* Two groups that wrap whole: on a phone the speed and Listen take the
+     second row, whatever the time's width. */
+  .co-deck-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .co-deck-transport {
+    flex: 1 1 auto;
+  }
+  .co-deck-btn {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    background: #fff;
+    color: var(--ink);
+    transition: background-color 0.25s var(--ease-out-quad);
+  }
+  .co-deck-btn:hover {
+    background: var(--field);
+  }
+  .co-deck-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  .co-deck-skip {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-top: 1px;
+    font-size: 8px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .co-deck-play {
+    min-width: 52px;
+    border-color: var(--neutral);
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  .co-deck-play:hover {
+    background: var(--ink);
+  }
+  .co-deck-time {
+    margin: 0 auto 0 4px;
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .co-deck-speed {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .co-deck-speed svg {
+    position: absolute;
+    right: 10px;
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .co-deck-speed select {
+    height: 44px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    padding: 0 32px 0 12px;
+    appearance: none;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .co-deck-listen {
+    display: inline-flex;
+    gap: 8px;
+    padding: 0 14px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .co-deck-listen[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: #fff;
+  }
+  .co-deck-note {
+    margin-top: 8px;
+  }
+  .co-chapters {
+    margin-top: 16px;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 12px;
+  }
+  .co-chapters-title {
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .co-chapters ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .co-chapter {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-height: 44px;
+    border-radius: var(--radius);
+    padding: 11px 12px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color 0.25s var(--ease-out-quad);
+  }
+  .co-chapter:hover {
+    background: var(--field);
+  }
+  .co-chapter[aria-current] {
+    background: var(--field);
+    font-weight: 600;
+  }
+  .co-chapter-at {
+    flex: none;
+    min-width: 3.5em;
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .co-chapter[aria-current] .co-chapter-at {
+    color: var(--primary);
+  }
   .co-lesson {
     padding-top: 24px;
   }

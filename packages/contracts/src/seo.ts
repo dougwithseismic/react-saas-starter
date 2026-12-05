@@ -7,7 +7,13 @@ import { z } from "zod";
 import { planCurrency, plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
 import { demoClipId } from "./demo-clip.js";
-import { isLibraryVideo } from "./embeds.js";
+import {
+  isLibraryVideo,
+  parseVideoUrl,
+  type VideoSource,
+  videoPlayerOrigins,
+  videoPoster,
+} from "./embeds.js";
 import { plainTextOf } from "./inline-markdown.js";
 import { type MediaManifest, mediaIdOf } from "./media.js";
 import { timeZoneSchema } from "./overlay-rules.js";
@@ -480,7 +486,17 @@ type SitePageInput = {
    * it's marked as Google asks for paywalled content, not cloaking.
    */
   paywalled?: boolean;
+  /** Where the page is, when it isn't its slug's (a translation). */
+  path?: string;
+  /**
+   * A lesson (PRD 128): its video is described with its chapters as the
+   * video's parts, each a link to the lesson at that second.
+   */
+  lesson?: { chapters: readonly VideoChapter[] };
 };
+
+/** A chapter of a lesson's video (PRD 128): where it starts, and its title. */
+export type VideoChapter = { at: number; title: string };
 
 /**
  * The CSS class every lock's place on a page carries, which the paywalled
@@ -506,6 +522,8 @@ export function videoStructuredData(
   videos: VideoMention[],
   media: MediaManifest | undefined,
   fallback: { title: string; description: string },
+  // A lesson's video and its chapters (PRD 128).
+  parts?: { id: string; hasPart: Record<string, unknown>[] },
 ) {
   const data: Record<string, unknown>[] = [];
   const seen = new Set<string>();
@@ -529,9 +547,103 @@ export function videoStructuredData(
       thumbnailUrl: fileAddress(origin, poster.src),
       uploadDate: player.uploadedAt,
       ...(file ? { contentUrl: fileAddress(origin, file.src) } : {}),
+      ...(parts?.id === video.id && parts.hasPart.length
+        ? { hasPart: parts.hasPart }
+        : {}),
     });
   }
   return data;
+}
+
+/**
+ * The video a lesson is about (PRD 128): its first Video block that plays
+ * a library video (its own, or a demo clip's), or a YouTube or Vimeo one,
+ * and isn't a muted clip. The player puts its controls and chapters under
+ * the same one.
+ */
+export function lessonVideo(
+  content: Content,
+):
+  | { kind: "library"; id: string }
+  | { kind: "embed"; video: VideoSource; title: string; poster: string }
+  | null {
+  for (const node of walkStored(content)) {
+    if (node.type.resolvedName !== "VideoEmbed") continue;
+    const props = node.props ?? {};
+    if (props.clip) continue;
+    if (typeof props.demo === "string" && props.demo)
+      return { kind: "library", id: demoClipId(props.demo) };
+    if (isLibraryVideo(props.src)) {
+      const id = mediaIdOf(props.src);
+      if (id) return { kind: "library", id };
+    }
+    const video =
+      typeof props.url === "string" && props.url
+        ? parseVideoUrl(props.url)
+        : null;
+    if (video && video.provider !== "loom") {
+      const poster = (props.poster ?? {}) as { src?: unknown };
+      return {
+        kind: "embed",
+        video,
+        title: typeof props.title === "string" ? props.title.trim() : "",
+        poster: typeof poster.src === "string" ? poster.src : "",
+      };
+    }
+  }
+  return null;
+}
+
+/** A lesson's chapters as its video's parts, each linking to its second. */
+function chapterClips(
+  origin: string,
+  path: string,
+  chapters: readonly VideoChapter[],
+) {
+  return chapters.map((chapter, index) => {
+    const next = chapters[index + 1];
+    return {
+      "@type": "Clip",
+      name: chapter.title,
+      startOffset: chapter.at,
+      ...(next ? { endOffset: next.at } : {}),
+      url: `${absoluteUrl(origin, path)}?t=${chapter.at}`,
+    };
+  });
+}
+
+/**
+ * A lesson's YouTube or Vimeo video (PRD 128), with its chapters: search
+ * engines need a thumbnail and a date, so it's left out without the
+ * block's own poster (or YouTube's frame) or the page's publish date.
+ */
+function embedVideoStructuredData(
+  origin: string,
+  found: { video: VideoSource; title: string; poster: string },
+  page: { title: string; description: string; publishedAt?: string },
+  hasPart: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const thumbnail = /^(\/|https:\/\/)/.test(found.poster)
+    ? fileAddress(origin, found.poster)
+    : (videoPoster(found.video)?.src ?? "");
+  if (!thumbnail || !page.publishedAt) return [];
+  const { video } = found;
+  const name = found.title || page.title;
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      name: name.slice(0, 200),
+      description: page.description || name,
+      thumbnailUrl: thumbnail,
+      uploadDate: page.publishedAt,
+      embedUrl:
+        video.provider === "youtube"
+          ? `${videoPlayerOrigins.youtube}/embed/${video.id}`
+          : `${videoPlayerOrigins.vimeo}/video/${video.id}${video.provider === "vimeo" && video.hash ? `?h=${video.hash}` : ""}`,
+      ...(hasPart.length ? { hasPart } : {}),
+    },
+  ];
 }
 
 // The blocks whose demo clip is what the page is about (PRD 104): a
@@ -663,16 +775,34 @@ export function sitePageStructuredData(input: SitePageInput) {
         cssSelector: `.${lockedPartClass}`,
       },
     });
+  const path = input.path ?? pagePath(input.slug);
+  const fallback = { title: input.title, description: input.description };
+  // A lesson's video carries its chapters (PRD 128).
+  const lesson = input.lesson ? lessonVideo(input.content) : null;
+  const hasPart = lesson
+    ? chapterClips(origin, path, input.lesson?.chapters ?? [])
+    : [];
   data.push(
     ...solutionStructuredData(
       input.content,
       origin,
       absoluteUrl(origin, pagePath(input.slug)),
     ),
-    ...videoStructuredData(origin, pageVideos(input.content), input.media, {
-      title: input.title,
-      description: input.description,
-    }),
+    ...videoStructuredData(
+      origin,
+      pageVideos(input.content),
+      input.media,
+      fallback,
+      lesson?.kind === "library" ? { id: lesson.id, hasPart } : undefined,
+    ),
+    ...(lesson?.kind === "embed"
+      ? embedVideoStructuredData(
+          origin,
+          lesson,
+          { ...fallback, publishedAt: input.publishedAt },
+          hasPart,
+        )
+      : []),
   );
   return data;
 }

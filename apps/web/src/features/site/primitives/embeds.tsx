@@ -21,6 +21,11 @@
  * clip by its key (PRD 91, `demo`), the library video `pnpm demos:publish`
  * gives that key: visitors see nothing until it's published, the editor a
  * hint naming the command that records it.
+ *
+ * In a lesson (PRD 128) the first Video block that plays a library video,
+ * YouTube or Vimeo, and isn't a clip, has the lesson player's controls and
+ * chapters under it (kit/lesson-media.ts). Its YouTube or Vimeo player
+ * loads with their message API on and starts where the lesson player says.
  */
 import type { UserComponent } from "@craftjs/core";
 import {
@@ -49,6 +54,7 @@ import { CodeXml, MapPin, SquarePlay } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -59,6 +65,7 @@ import { useConsent } from "../../../lib/consent";
 import { cookieSettingsHref } from "../consent/banner";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import { ClipHint } from "../kit/feature-clip";
+import { EmbedMedia, useLessonVideo } from "../kit/lesson-media";
 import { useMediaImage } from "../kit/media";
 import { mergeRefs } from "../kit/refs";
 import { LibraryVideo, useLibraryVideo, videoShape } from "../kit/video";
@@ -198,6 +205,47 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const playing = played !== null && played === source;
   const frame = useFocusOnLoad({ clicked: playing });
   const { allowed } = useConsent();
+  // A lesson's video (PRD 128): the player's controls go under it.
+  const lesson = useLessonVideo(
+    !enabled &&
+      !clip &&
+      (libraryId
+        ? !!library.entry?.video
+        : !!video && video.provider !== "loom"),
+  );
+  const [startAt, setStartAt] = useState<number>();
+  const embed = useMemo(
+    () =>
+      lesson && !libraryId && video && video.provider !== "loom"
+        ? new EmbedMedia(
+            video.provider,
+            (at) => {
+              setStartAt(at);
+              setPlayed(source);
+            },
+            video.provider === "youtube" ? (video.start ?? 0) : 0,
+          )
+        : null,
+    [lesson, libraryId, video, source],
+  );
+  // The block's element, where the lesson player hears the player's events.
+  const nodeRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (embed) embed.node = element;
+    },
+    [embed],
+  );
+  const frameRef = useCallback(
+    (element: HTMLIFrameElement | null) => {
+      frame.current = element;
+      embed?.attach(element);
+    },
+    [frame, embed],
+  );
+  const [file, setFile] = useState<{
+    element: HTMLVideoElement;
+    start: () => void;
+  } | null>(null);
   if (libraryId) {
     if (!library.entry?.video && !enabled) {
       // Until its clip is published, a demo's own poster stands in for it
@@ -241,7 +289,8 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
       );
     const shape =
       ratio === videoOwnRatio ? videoShape(library.poster) : ratioOf(ratio);
-    return (
+    const player = library.entry?.video;
+    const box = (
       <div
         ref={mergeRefs(connect, move.ref)}
         className={cx("lp-embed", "lp-video", className, move.className)}
@@ -255,15 +304,31 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
           clip={clip}
           poster={poster?.src}
           editing={enabled}
+          onPlayer={lesson ? setFile : undefined}
         />
       </div>
+    );
+    if (!lesson || !player) return box;
+    const still =
+      typeof poster?.src === "string" && isSafeUrl(poster.src)
+        ? poster.src
+        : player.poster;
+    return (
+      <>
+        {box}
+        <lesson.Deck
+          media={file?.element ?? null}
+          start={file?.start}
+          file={{ sources: player.sources, poster: still }}
+        />
+      </>
     );
   }
   if (!video && !enabled) return null;
   const name = textOf(title) || "Video";
-  return (
+  const box = (
     <div
-      ref={mergeRefs(connect, move.ref)}
+      ref={mergeRefs(connect, move.ref, nodeRef)}
       className={cx("lp-embed", "lp-video", className, move.className)}
       data-provider={video?.provider}
       style={
@@ -283,9 +348,16 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
         </div>
       ) : playing && !enabled ? (
         <iframe
-          ref={frame}
+          ref={frameRef}
           className="lp-embed-frame"
-          src={source}
+          src={
+            embed && video
+              ? videoEmbedSrc(video, {
+                  api: window.location.origin,
+                  start: startAt,
+                })
+              : source
+          }
           title={name}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
@@ -297,10 +369,22 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
           name={name}
           poster={poster}
           allowed={allowed}
-          onPlay={enabled ? undefined : () => setPlayed(source)}
+          onPlay={
+            enabled
+              ? undefined
+              : () => (embed ? void embed.play() : setPlayed(source))
+          }
         />
       )}
     </div>
+  );
+  return lesson ? (
+    <>
+      {box}
+      <lesson.Deck media={embed} />
+    </>
+  ) : (
+    box
   );
 };
 VideoEmbed.craft = {

@@ -955,6 +955,128 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       "course.lesson_added",
     );
 
+    // A lesson's chapters (PRD 128): set by an admin, sorted, on the page
+    // for everyone; set again by an agent with times as it writes them.
+    const lessonUrl = `/api/admin/courses/${created.id}/lessons/${intro.id}`;
+    const chaptered = await ok(
+      await call("PUT", lessonUrl, admin.cookie, {
+        chapters: [
+          { at: 135, title: "Pricing" },
+          { at: 0, title: " Welcome " },
+        ],
+      }),
+    );
+    const chaptersOf = (course: {
+      modules: { lessons: { id: string; chapters?: unknown }[] }[];
+    }) =>
+      course.modules
+        .flatMap((module) => module.lessons)
+        .find((one) => one.id === intro.id)?.chapters;
+    const sorted = [
+      { at: 0, title: "Welcome" },
+      { at: 135, title: "Pricing" },
+    ];
+    assert.deepEqual(chaptersOf(chaptered), sorted);
+    assert.deepEqual(
+      (await shown(`/courses/${newSlug}/welcome`)).body.course.lesson.chapters,
+      sorted,
+    );
+    // A lesson without chapters sends none.
+    assert.equal(
+      "chapters" in
+        (await shown(`/courses/${newSlug}/pick-a-customer`, admin.cookie)).body
+          .course.lesson,
+      false,
+    );
+    for (const chapters of [
+      [
+        { at: 10, title: "One" },
+        { at: 10, title: "Two" },
+      ],
+      [{ at: 5, title: "" }],
+      [{ at: -1, title: "Before" }],
+    ])
+      assert.equal(
+        (await call("PUT", lessonUrl, admin.cookie, { chapters })).status,
+        400,
+      );
+    assert.equal(
+      (await call("PUT", lessonUrl, reader.cookie, { chapters: [] })).status,
+      403,
+    );
+    const setChapters = {
+      course: newSlug,
+      lessonId: intro.id,
+      chapters: [
+        { at: "1:02:03", title: "The long tail" },
+        { at: 0, title: "Welcome" },
+        { at: "2:15", title: "Pricing on value" },
+      ],
+    };
+    assert.equal(
+      (await tool("set_lesson_chapters", admin.cookie, setChapters)).status,
+      404,
+    );
+    await ok(
+      await call(
+        "PATCH",
+        "/api/admin/agent-tools/set_lesson_chapters",
+        admin.cookie,
+        { enabled: true },
+      ),
+    );
+    assert.equal(
+      (await tool("set_lesson_chapters", reader.cookie, setChapters)).status,
+      403,
+    );
+    const agentChapters = await ok(
+      await tool("set_lesson_chapters", admin.cookie, setChapters),
+    );
+    assert.deepEqual(agentChapters.result.lesson.chapters, [
+      { at: 0, title: "Welcome" },
+      { at: 135, title: "Pricing on value" },
+      { at: 3723, title: "The long tail" },
+    ]);
+    assert.equal(
+      agentChapters.result.lesson.path,
+      `/courses/${newSlug}/welcome`,
+    );
+    // The admin's save is in the audit log as sent; the agent's says how many.
+    const chapterAudit = (await audits(intro.id)).find(
+      (row) =>
+        row.action === "course.lesson_updated" &&
+        typeof (row.details as { chapters?: unknown } | null)?.chapters ===
+          "number",
+    );
+    assert.equal(
+      (chapterAudit?.details as { courseId?: string } | null)?.courseId,
+      created.id,
+    );
+    assert.equal(
+      (chapterAudit?.details as { chapters?: number } | null)?.chapters,
+      3,
+    );
+    const twice = await tool("set_lesson_chapters", admin.cookie, {
+      ...setChapters,
+      chapters: [
+        { at: "2:15", title: "One" },
+        { at: 135, title: "Two" },
+      ],
+    });
+    assert.equal(twice.status, 400);
+    // An empty list takes them away.
+    await ok(
+      await tool("set_lesson_chapters", admin.cookie, {
+        ...setChapters,
+        chapters: [],
+      }),
+    );
+    assert.equal(
+      "chapters" in
+        (await shown(`/courses/${newSlug}/welcome`)).body.course.lesson,
+      false,
+    );
+
     // A module with lessons can't be deleted out from under them.
     const [here, further] = agentCreated.result.modules as {
       id: string;
@@ -1045,7 +1167,11 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     await db
       .delete(schema.agentToolSettings)
       .where(
-        inArray(schema.agentToolSettings.name, ["create_course", "add_lesson"]),
+        inArray(schema.agentToolSettings.name, [
+          "create_course",
+          "add_lesson",
+          "set_lesson_chapters",
+        ]),
       );
     if (courseIds.length) {
       const lessonPages = await db

@@ -40,6 +40,8 @@ type UiState = {
   shortcutsSeen: boolean;
   /** Kinds of text field this browser writes as Markdown (PRD 97). */
   markdownKinds: string[];
+  /** The speed this browser plays lessons at (PRD 128), for the next one too. */
+  lessonSpeed: number;
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -55,6 +57,7 @@ type UiState = {
   setEditorScheme: (scheme: "light" | "dark") => void;
   seeShortcuts: () => void;
   setMarkdownKind: (kind: string, markdown: boolean) => void;
+  setLessonSpeed: (speed: number) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -73,6 +76,11 @@ export const useUiStore = create<UiState>()(
       editorScheme: "light",
       shortcutsSeen: false,
       markdownKinds: [],
+      lessonSpeed: 1,
+      setLessonSpeed: (speed) =>
+        set((state) =>
+          state.lessonSpeed === speed ? state : { lessonSpeed: speed },
+        ),
       setMarkdownKind: (kind, markdown) =>
         set((state) =>
           state.markdownKinds.includes(kind) === markdown
@@ -134,6 +142,7 @@ export const useUiStore = create<UiState>()(
         adminFolded: state.adminFolded,
         shortcutsSeen: state.shortcutsSeen,
         markdownKinds: state.markdownKinds,
+        lessonSpeed: state.lessonSpeed,
       }),
     },
   ),

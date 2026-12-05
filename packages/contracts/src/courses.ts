@@ -30,6 +30,7 @@ import {
   featureLabels,
   unlockLevelSchema,
 } from "./paywalls.js";
+import { playerTime } from "./podcast.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
 
 export const courseLimits = {
@@ -52,6 +53,11 @@ export const courseLimits = {
   seoDescription: 300,
   followLabel: 60,
   followText: 300,
+  // A lesson's chapters (PRD 128): how many, a title's length, and the
+  // latest a chapter can start (a second short of a day).
+  chapters: 50,
+  chapterTitle: 80,
+  chapterAt: 86_399,
 } as const;
 
 /* Addresses ------------------------------------------------------------ */
@@ -374,6 +380,99 @@ export const lessonCompletions = ["marked", "quiz"] as const;
 export const lessonCompletionSchema = z.enum(lessonCompletions);
 export type LessonCompletion = z.infer<typeof lessonCompletionSchema>;
 
+/* Chapters (PRD 128) ---------------------------------------------------- */
+
+/**
+ * A chapter of a lesson's video: where it starts, in seconds, and its
+ * title. An admin sets them in the lesson's settings, or an agent with
+ * `set_lesson_chapters`; the player lists them under the video and the
+ * lesson's structured data carries them as the video's parts.
+ */
+export const lessonChapterSchema = z.object({
+  at: z.number().int().min(0).max(courseLimits.chapterAt),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Name the chapter")
+    .max(
+      courseLimits.chapterTitle,
+      `Keep a chapter's title to ${courseLimits.chapterTitle} characters`,
+    ),
+});
+export type LessonChapter = z.infer<typeof lessonChapterSchema>;
+
+/** A lesson's chapters, put in order; no two start at the same second. */
+export const lessonChaptersSchema = z
+  .array(lessonChapterSchema)
+  .max(courseLimits.chapters, `Up to ${courseLimits.chapters} chapters`)
+  .overwrite((list) => [...list].sort((a, b) => a.at - b.at))
+  .refine(
+    (list) => list.every((one, index) => one.at !== list[index - 1]?.at),
+    "Two chapters start at the same time",
+  );
+
+// "2:15 Pricing", "1:02:03 - Wrap up": a time, then the title, as video
+// descriptions write them.
+const chapterLine =
+  /^\s*(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\s*(?:[-–—:|.)]\s*)?(.*?)\s*$/;
+
+/**
+ * Chapters from text, one a line ("2:15 Pricing"), as the lesson's
+ * settings take them. Blank lines are skipped.
+ */
+export function parseChapterLines(
+  text: string,
+): { chapters: LessonChapter[] } | { error: string } {
+  const chapters: LessonChapter[] = [];
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    if (!line.trim()) continue;
+    const match = chapterLine.exec(line);
+    const where = `Line ${index + 1}`;
+    if (!match)
+      return { error: `${where}: start with a time, like 2:15 Pricing` };
+    const [, hours, minutes = "0", seconds = "0", title = ""] = match;
+    if (Number(seconds) > 59 || (hours !== undefined && Number(minutes) > 59))
+      return { error: `${where}: that time doesn't exist` };
+    if (!title) return { error: `${where}: name the chapter after its time` };
+    chapters.push({
+      at: Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds),
+      title,
+    });
+  }
+  const parsed = lessonChaptersSchema.safeParse(chapters);
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Check the chapters" };
+  return { chapters: parsed.data };
+}
+
+/** Chapters as the lesson's settings show them, one a line. */
+export function chapterLines(chapters: readonly LessonChapter[]) {
+  return chapters
+    .map((chapter) => `${playerTime(chapter.at)} ${chapter.title}`)
+    .join("\n");
+}
+
+/** The chapter playing at a time: the last that started; -1 before the first. */
+export function chapterAt(chapters: readonly LessonChapter[], seconds: number) {
+  let at = -1;
+  for (const [index, chapter] of chapters.entries())
+    if (chapter.at <= seconds) at = index;
+  return at;
+}
+
+/** The speeds a lesson plays at (PRD 128). */
+export const lessonSpeeds = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+/** The start a lesson's link asks for (`?t=135`, `?t=2m15s`), in seconds. */
+export function linkStart(search: string): number | null {
+  const value = new URLSearchParams(search).get("t")?.trim() ?? "";
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value);
+  if (!value || !match) return null;
+  const [, hours = "0", minutes = "0", seconds = "0"] = match;
+  const at = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+  return at <= courseLimits.chapterAt ? at : null;
+}
+
 export const adminLessonSchema = z.object({
   id: z.string(),
   moduleId: z.string(),
@@ -398,6 +497,9 @@ export const adminLessonSchema = z.object({
   // quiz mode or has no question with an answer set), while the lesson is
   // ticked as usual; null when it's fine.
   quizProblem: z.string().nullable().optional(),
+  // Its video's chapters (PRD 128), in order. Optional so older answers
+  // still read.
+  chapters: z.array(lessonChapterSchema).optional(),
 });
 export type AdminLesson = z.infer<typeof adminLessonSchema>;
 export const adminModuleSchema = z.object({
@@ -498,8 +600,8 @@ export const lessonCreateSchema = z.object({
 });
 export type LessonCreate = z.input<typeof lessonCreateSchema>;
 /**
- * Renames a lesson, sets it as a free preview, times it or sets how it's
- * completed, inline or in its page's settings.
+ * Renames a lesson, sets it as a free preview, times it, sets how it's
+ * completed or its video's chapters, inline or in its page's settings.
  */
 export const lessonUpdateSchema = z
   .object({
@@ -513,6 +615,8 @@ export const lessonUpdateSchema = z
     release: releaseRuleSchema.nullable(),
     completeWhen: lessonCompletionSchema,
     quizFormId: z.string().min(1).max(200).nullable(),
+    // Its video's chapters (PRD 128): the whole list, replacing the last.
+    chapters: lessonChaptersSchema,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change");
@@ -633,7 +737,14 @@ export type CourseCard = z.infer<typeof courseCardSchema>;
 export const siteCourseSchema = z.object({
   kind: z.enum(["course", "lesson", "list"]),
   course: publicCourseSchema.optional(),
-  lesson: z.object({ id: z.string(), moduleId: z.string() }).optional(),
+  lesson: z
+    .object({
+      id: z.string(),
+      moduleId: z.string(),
+      // Its video's chapters (PRD 128), when it has some.
+      chapters: z.array(lessonChapterSchema).optional(),
+    })
+    .optional(),
   courses: z.array(courseCardSchema).optional(),
   preview: z.boolean().optional(),
   // In one of the site's other languages (part C2): the player's and

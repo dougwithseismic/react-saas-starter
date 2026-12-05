@@ -255,6 +255,17 @@ export const courseWordDefaults = {
     "A certificate of completion when you finish, with a link anyone can check",
   includedPlace:
     "Your place is saved, so you pick up where you left off on any device",
+  // The lesson's controls under its video (PRD 128).
+  lessonControls: "Lesson controls",
+  back15: "Back 15 seconds",
+  forward15: "Forward 15 seconds",
+  play: "Play",
+  pause: "Pause",
+  speed: "Speed",
+  listen: "Listen",
+  listening:
+    "Playing as audio: it keeps going with the screen off, and the lock screen has its controls.",
+  chapters: "Chapters",
 } as const;
 export type CourseWordKey = keyof typeof courseWordDefaults;
 export type CourseWords = Record<CourseWordKey, string>;
@@ -320,6 +331,15 @@ export const courseWordLabels: Record<CourseWordKey, string> = {
   includedPreviewMany: "What's included: several free previews",
   includedCertificate: "What's included: the certificate",
   includedPlace: "What's included: progress kept",
+  lessonControls: "The controls under a lesson's video, for screen readers",
+  back15: "The controls: back 15 seconds",
+  forward15: "The controls: forward 15 seconds",
+  play: "The controls: play",
+  pause: "The controls: pause",
+  speed: "The controls: playback speed",
+  listen: "The controls: play the video as audio",
+  listening: "Said while the video plays as audio",
+  chapters: "The video's chapters, under it",
 };
 
 /** The site's words in a language: its translation, English where it has none. */

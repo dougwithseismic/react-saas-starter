@@ -4,9 +4,9 @@ summary: Build courses of modules and lessons, where every lesson is a page you 
 section: Billing
 covers-features: courses
 covers-screens: /admin/courses, /admin/courses/$courseId, /admin/courses/import
-covers-tools: get_course, create_course, add_lesson, get_course_text, save_course_translation, check_course_import
+covers-tools: get_course, create_course, add_lesson, get_course_text, save_course_translation, check_course_import, set_lesson_chapters
 covers-api: Courses
-sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, apps/web/src/features/courses/**
+sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, apps/web/src/features/courses/**, apps/web/src/features/site/kit/lesson-media.ts
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.
@@ -23,7 +23,7 @@ Your site starts with a sample course, "Zero to One Growth for Challenger Brands
 
 1. Go to **Admin → Courses** and choose **New course**. Give it a title and an address. It starts as a draft with one module.
 2. On **Outline**, add modules and lessons with **Add module** and **Add lesson**, rename them in place, and drag lessons into order (or use **Move up** and **Move down**). Mark a lesson as a free preview and set its length in minutes.
-3. Adding a lesson creates its page as a draft and opens it in the editor. Write it like any page. Its page settings have a **Lesson** section with its course and module, the free preview switch and its length.
+3. Adding a lesson creates its page as a draft and opens it in the editor. Write it like any page. Its page settings have a **Lesson** section with its course and module, the free preview switch, its length and its **Chapters**: one a line, a time and a title, like `2:15 Pricing`, the way YouTube descriptions write them, so you can paste them from there. They show under the lesson's video, and search engines can show them as the video's key moments.
 4. On **Details**, write the summary and the introduction, and add a cover, who it's taught by, what learners come away with, an FAQ, what the last screen offers next and how the course looks in search results.
 5. On **Access**, choose who can take it.
 6. Choose **Preview** to see it as a visitor, then **Publish**.
@@ -71,7 +71,11 @@ Nobody imported hears from you unless you tick **Invite them by email**. Each th
 
 On a computer, the syllabus sits beside the lesson with a tick for each lesson done, and the frame has previous, next and **Mark complete**. The ← and → keys move between lessons, M marks one complete and S opens the syllabus. On a phone, a bar at the bottom holds previous, **Mark complete** or next, and the syllabus. It hides as they scroll down and comes back as they scroll up.
 
-The player saves the place in a video every ten seconds and when they leave, and watching 90% of it completes the lesson. Finishing the last lesson shows the completion screen with what you offer next.
+Under the lesson's video are its controls, sized for a thumb: back and forward 15 seconds, play and pause, the speed from 0.75× to 2× (kept for every lesson), and the lesson's chapters, where a press jumps there. On a computer, K plays and pauses, J and L skip 15 seconds, and < and > change the speed. A link to a lesson with `?t=2m15s` or `?t=135` on the end starts it there.
+
+**Listen** plays a video you uploaded to Media as audio, from the same second. It keeps going with the screen off, and the lock screen shows the lesson with play, pause, skips, and the chapters as its tracks. The player wraps the video you added, from Media, YouTube or Vimeo, so there's nothing else to host. YouTube and Vimeo videos get the speed, skips and chapters, but not Listen or the lock screen.
+
+The player saves the place in a video every ten seconds and when they leave, and watching 90% of it completes the lesson. The place follows them: stop on a phone, open the lesson on a laptop, and it starts where they stopped. Finishing the last lesson shows the completion screen with what you offer next.
 
 A course reminder's link to turn them off works without signing in: the nudge after a quiet week and the emails saying a lesson has opened stop for that course, and the same page, in the card every `/email/` link shows, turns them back on. The welcome and completion emails aren't reminders.
 
@@ -88,6 +92,7 @@ An [agent connected to your site](/docs/agents-and-the-api) can work on your cou
 - list your courses, or read one's outline: each lesson's page, when it opens and how it's completed (`get_course`);
 - start a draft course with its modules (`create_course`). It stays closed to everyone until you choose who can take it and publish it;
 - add a lesson at the end of a module (`add_lesson`). The lesson is a draft page that the agent writes like any page, and you publish it;
+- set a lesson's chapters, each a start and a title (`set_lesson_chapters`), from a transcript or the video's description. It's off until you turn it on in **Admin → Agents**;
 - translate a course page's words, from its title and FAQ to each module's and lesson's title, into your site's other languages (`get_course_text`, `save_course_translation`). The translation waits in the course's **Translations** tab for you to publish. Lessons are pages, so they're translated as pages;
 - check a Kajabi or Teachable export before you import it (`check_course_import`): what importing would create, and each row it can't use and why. It writes nothing. Importing is yours to do, with **Import** in **Admin → Courses** (see [Import from Kajabi or Teachable](#import-from-kajabi-or-teachable)).
 
