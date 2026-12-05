@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "20a8c301ce",
-    "date": "2026-12-05T06:14:19.000Z"
+    "commit": "bd6aa34eb0",
+    "date": "2026-12-05T07:30:37.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "531a91f86c2cf5a596d1d17ea244473908678b15",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "99a5ec7200434c611354ba01ac30cefcff985f8e",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -57,8 +57,8 @@
     },
     "docs/public/22-members-only-content.md": {
       "hash": "aa5bc97b9038ffd25e964cc16a927e8868371050",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/23-gift-memberships.md": {
       "hash": "2f7de0a96125529583df92fe5ddb3f105bc385ff",
@@ -67,12 +67,12 @@
     },
     "docs/public/24-courses.md": {
       "hash": "96cb6bb0486d346b1ff792a5d4f18574b01c08eb",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/25-the-community.md": {
-      "hash": "1984b093966a91bc49cf8a57103be8050b548b18",
-      "date": "2026-12-05T06:15:01.000Z",
+      "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
+      "date": "2026-12-05T07:56:40.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -87,8 +87,8 @@
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "dcaa752b2f7484096723a9934ae89a033308d60e",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
@@ -142,8 +142,8 @@
     },
     "docs/public/43-overlays.md": {
       "hash": "b59443591eaa5f829fdd0986edee02cdca46874b",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -182,13 +182,13 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "c3916de9272ba763bf510a4aeb77ab80cddf3a02",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/52-automations.md": {
       "hash": "b52bc9216e866ef6625e7cfc3a61b24dfce39cc5",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -207,8 +207,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "3803cfde66124c37dd7e10ce09b12abfbed62337",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -222,8 +222,8 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "cd4b2ae2cae604bb010aaac5a01dbb8a7c957931",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -241,9 +241,9 @@
       "commit": "28a9fd57a1"
     },
     "docs/public/63-events.md": {
-      "hash": "16c60ff5252afcb95f6f474179a78d0f7a74f433",
-      "date": "2026-12-05T05:33:52.000Z",
-      "commit": "c555307e78"
+      "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
+      "date": "2026-12-05T07:56:40.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -268,79 +268,93 @@
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-05T06:15:01.000Z",
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-05T07:56:40.000Z",
       "commit": null,
+      "line": "Fix newsletter polls, the episode player and message boxes",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-05T07:56:40.000Z",
+      "commit": null,
+      "line": "Fix newsletter polls, the episode player and message boxes",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/22-members-only-content.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/32-search-engines-and-assistants.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/43-overlays.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
     {
       "file": "docs/public/59-the-store.md",
-      "date": "2026-12-05T06:15:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f",
       "line": "Automations take people through emails and steps",
       "added": false
     },
@@ -1997,5 +2011,15 @@
       "added": true
     }
   ],
-  "stale": {}
+  "stale": {
+    "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "f49eca4d62",
+        "date": "2026-12-05T06:35:26.000Z",
+        "line": "Fix the tools and content-report mobile e2e flakes",
+        "files": ["apps/web/src/features/admin/analytics.tsx"],
+        "more": 0
+      }
+    ]
+  }
 }

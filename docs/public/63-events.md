@@ -41,7 +41,7 @@ An online event's page becomes its live room from 15 minutes before the start un
 
 - **The stream.** A YouTube or Vimeo link plays right on the page when a member presses **Play the stream**. Nothing loads from YouTube or Vimeo before that, not even YouTube's preview picture until the visitor accepts other sites' content. Any other link, such as a Zoom webinar's, opens in a new tab with **Open the stream**.
 - **Who's in the room.** Members' photos and how many are here now, from everyone with the page open.
-- **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send.
+- **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send; what you type while one is sending stays in the box.
 - **Q&A.** Members ask questions and upvote the ones they want answered, so the most wanted rise to the top. They can't upvote their own.
 - **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own.
 
