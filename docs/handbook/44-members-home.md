@@ -39,8 +39,11 @@ Members see, each section only when it has something in it:
 - **Profile**: their photo, display name, handle, bio, location, links and who sees them, with
   **View your page** (see [Profiles](#profiles)).
 
-A member with nothing yet sees "Nothing here yet" and **Start here**: up to three courses that
-are free or free with an email, the newsletter and up to three products. A signed-out visitor sees "Your members' home" and a
+A member with nothing yet sees **Start here** straight under the welcome ("Welcome, <name>"):
+"Nothing here yet", then up to three courses that are free or free with an email, the newsletter
+and up to three products. With nothing to offer either, the welcome says "Nothing here yet"
+itself. An unverified member is told where the verification link is, or, with email off
+(`emailVerification` false in `/api/auth-methods`), that it comes once the site sends email. A signed-out visitor sees "Your members' home" and a
 Sign in button that comes back to it.
 
 The welcome has **Open the app** for members who use the product too (the block's switch hides

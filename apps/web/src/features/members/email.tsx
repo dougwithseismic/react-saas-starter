@@ -23,6 +23,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { useHydrated } from "../../lib/ssr";
+import { authMethodsOptions } from "../auth/queries";
 import { commentEmailOptions, saveCommentEmails } from "../comments/queries";
 import { preferencesOptions, savePreferences } from "../community/queries";
 import { newsletterConsent } from "../newsletter/blocks/shared";
@@ -368,8 +369,11 @@ function CommentEmailsCard() {
 
 function MembersEmailView(_: { heading?: string }) {
   const { home, editing } = useMembersHome();
+  // Whether the verification email can go; until the answer is in, say it did.
+  const methods = useQuery(authMethodsOptions);
   if (!home) return null;
   const { email } = home;
+  const canVerify = methods.data?.emailVerification ?? true;
   return (
     <MembersSection label="heading">
       <div className="mh-card">
@@ -394,8 +398,9 @@ function MembersEmailView(_: { heading?: string }) {
         </div>
         {!email.verified ? (
           <p className="t-body">
-            Verify your email address to manage the newsletter here. The link is
-            in the email we sent when you signed up.
+            {canVerify
+              ? "Verify your email address to manage the newsletter here. The link is in the email we sent when you signed up."
+              : "Verify your email address to manage the newsletter here. This site isn't sending email yet, so the link will come once it is."}
           </p>
         ) : email.status === "confirmed" ? (
           <Topics email={email} sample={editing} />

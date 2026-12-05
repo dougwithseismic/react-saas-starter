@@ -1,6 +1,6 @@
 {
-  "commits": 214,
-  "point": 70,
+  "commits": 213,
+  "point": 71,
   "earlier": [
     "about",
     "account/member-profile",
@@ -266,7 +266,11 @@
       "fe62297412e695a5"
     ],
     "account/member-profile": ["6cc841e8e6837038"],
-    "account/members-home": ["12f38affd7c45cf4", "a6560c0809f115b6"],
+    "account/members-home": [
+      "12f38affd7c45cf4",
+      "a6560c0809f115b6",
+      "c898e1a1fe802a52"
+    ],
     "alternatives": [
       "22ba60df97657c53",
       "8aaea6c3799628f6",
@@ -1174,7 +1178,8 @@
     },
     "account/members-home": {
       "12f38affd7c45cf4": 39,
-      "a6560c0809f115b6": 46
+      "a6560c0809f115b6": 46,
+      "c898e1a1fe802a52": 71
     },
     "alternatives": {
       "22ba60df97657c53": 55,

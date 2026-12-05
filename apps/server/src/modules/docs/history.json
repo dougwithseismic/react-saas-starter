@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "4ac5870fec",
-    "date": "2026-12-05T09:17:03.000Z"
+    "commit": "21afc902df",
+    "date": "2026-12-05T09:22:57.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "99fd47b7a39d9ef548abacec780ec1bb1ea82780",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "716a4e946f4b2fa1040c0d9ed1aa17d33a7f018d",
@@ -87,8 +87,8 @@
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "c30ac6ee8d9972c1373cc1ed33ac4c43eada34bb",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269"
     },
     "docs/public/33-forms.md": {
       "hash": "a724fa2b16c4263a937595b25b07fad1e0a1476b",
@@ -122,8 +122,8 @@
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
       "hash": "922cd97f6deba34cf81c4402ee60f3d1b6a8bd9b",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "68274ed05dd6e580ae540eb1771f7211678091db",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c10b863b0ab7a71781b86670c29d643f83bc3b6c",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "ab2bc58c719dd12f43ebe4146a107a7729a91e52",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269"
     },
     "docs/public/52-automations.md": {
       "hash": "b52bc9216e866ef6625e7cfc3a61b24dfce39cc5",
@@ -236,9 +236,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
-      "hash": "7651b94b5d918a3d843986d2094685c03d58703a",
-      "date": "2026-12-05T08:24:03.000Z",
-      "commit": "9d7ef90cc4"
+      "hash": "ab22ce928f313004ccdc2f6154408e041975ea2b",
+      "date": "2026-12-05T09:39:37.871Z",
+      "commit": null
     },
     "docs/public/63-events.md": {
       "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
@@ -268,37 +268,44 @@
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-05T09:20:01.000Z",
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-05T09:39:37.871Z",
       "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269",
       "line": "Bring five public docs up to date with the lesson player and the analytics page",
       "added": false
     },
     {
       "file": "docs/public/32-search-engines-and-assistants.md",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269",
       "line": "Bring five public docs up to date with the lesson player and the analytics page",
       "added": false
     },
     {
       "file": "docs/public/39-embeds-tabs-and-slideshows.md",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269",
       "line": "Bring five public docs up to date with the lesson player and the analytics page",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269",
       "line": "Bring five public docs up to date with the lesson player and the analytics page",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-05T09:20:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T09:21:34.000Z",
+      "commit": "bfb185d269",
       "line": "Bring five public docs up to date with the lesson player and the analytics page",
       "added": false
     },

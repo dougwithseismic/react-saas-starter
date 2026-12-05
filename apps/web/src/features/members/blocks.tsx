@@ -10,6 +10,7 @@ import {
   coursePath,
   formatPrice,
   type MemberCourse,
+  type MembersHome,
   membersHomeEmpty,
   newsletterPath,
 } from "@repo/contracts";
@@ -109,7 +110,7 @@ function MembersWelcomeView({ appLink = true }: WelcomeProps) {
       <div className="mh-welcome-row">
         <div className="mh-welcome-text">
           <h1 className="t-h3 mh-hello">
-            <EText path="greeting" placeholder="Welcome back" />
+            <EText path="greeting" placeholder="Welcome" />
             {name && <span>, {name}</span>}
           </h1>
           <p className="t-sm co-muted mh-email">{home.member.email}</p>
@@ -129,9 +130,10 @@ function MembersWelcomeView({ appLink = true }: WelcomeProps) {
           <SignedOut path={home.path} />
         </div>
       )}
-      {!shown.editing && membersHomeEmpty(home) && (
+      {/* With something to offer, the Start here section says it instead. */}
+      {!shown.editing && membersHomeEmpty(home) && !hasOffers(home) && (
         <p className="t-body co-muted mh-empty-line">
-          Nothing here yet. Start with something below, and it shows up here.
+          Nothing here yet. What you buy, join or sign up for shows up here.
         </p>
       )}
     </MembersSection>
@@ -361,13 +363,19 @@ function OfferCourse({ card }: { card: CourseCard }) {
   );
 }
 
+/** Free courses, products or the newsletter for the Start here section. */
+function hasOffers(home: MembersHome) {
+  const { courses, products, newsletter } = home.offers;
+  return courses.length > 0 || products.length > 0 || Boolean(newsletter);
+}
+
 function MembersOffersView(_: { heading?: string; intro?: string }) {
   const { home, editing } = useMembersHome();
   if (!home) return null;
   const { courses, products, newsletter } = home.offers;
   // Only for a member with nothing yet; the editor always shows it.
   if (!editing && !membersHomeEmpty(home)) return null;
-  if (!courses.length && !products.length && !newsletter) return null;
+  if (!hasOffers(home)) return null;
   return (
     <MembersSection className="mh-offers">
       {editing && (

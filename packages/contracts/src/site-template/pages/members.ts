@@ -19,11 +19,22 @@ export const membersHomePage: TemplatePage = {
       block: "MembersWelcome",
       name: "Welcome",
       props: {
-        greeting: "Welcome back",
+        greeting: "Welcome",
         signedOutHeading: "Your members' home",
         signedOutText:
           "Sign in to pick up your courses, downloads, orders and membership.",
         appLink: true,
+      },
+    },
+    // Shown only to a member with nothing yet, so it leads the page for them
+    // and is gone once they have something.
+    {
+      block: "MembersOffers",
+      name: "Get started",
+      props: {
+        heading: "Start here",
+        intro:
+          "Nothing here yet. Here's what you can do with your account today.",
       },
     },
     {
@@ -63,15 +74,6 @@ export const membersHomePage: TemplatePage = {
       block: "MembersProfile",
       name: "Profile",
       props: { heading: "Profile" },
-    },
-    {
-      block: "MembersOffers",
-      name: "Get started",
-      props: {
-        heading: "Start here",
-        intro:
-          "Nothing here yet. Here's what you can do with your account today.",
-      },
     },
   ],
 };

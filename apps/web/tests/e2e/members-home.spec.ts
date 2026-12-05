@@ -294,9 +294,11 @@ async function site(
     landing = "home",
     ready = true,
     role = "user",
+    emailOff = false,
   }: {
     home: MembersHome;
     signedIn: boolean;
+    emailOff?: boolean;
     landing?: MembersHomeSettings["landing"];
     ready?: boolean;
     role?: string;
@@ -316,7 +318,7 @@ async function site(
     passkey: false,
     twoFactor: false,
     social: [],
-    emailVerification: true,
+    emailVerification: !emailOff,
     passwordReset: true,
   };
   await page.route("**/api/auth-methods", (route) =>
@@ -443,7 +445,7 @@ test("a member who signs in from the site lands on their home, Continue first", 
   await signInFromFooter(page);
   await expect(page).toHaveURL(/\/home$/);
   await expect(
-    page.getByRole("heading", { name: "Welcome back, Ada", level: 1 }),
+    page.getByRole("heading", { name: "Welcome, Ada", level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the app" })).toBeVisible();
   // The community, at the address it was moved to.
@@ -559,7 +561,7 @@ test("a social, magic-link or SSO sign-in from the site lands once it's known wh
   await page.goto("/sign-in/done?from=%2Fabout-us");
   await expect(page).toHaveURL(/\/home$/);
   await expect(
-    page.getByRole("heading", { name: "Welcome back, Ada", level: 1 }),
+    page.getByRole("heading", { name: "Welcome, Ada", level: 1 }),
   ).toBeVisible();
 });
 
@@ -610,12 +612,20 @@ test("a new member sees what the site offers, and nothing spills on a phone", as
   await site(page, { home: emptyHome, signedIn: true });
   await page.goto("/home");
   await expect(
-    page.getByRole("heading", { name: "Welcome back, Bo", level: 1 }),
+    page.getByRole("heading", { name: "Welcome, Bo", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByText(/Nothing here yet/).first()).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Start here", level: 2 }),
-  ).toBeVisible();
+  // Said once, by Start here, which comes straight after the welcome.
+  await expect(page.getByText(/Nothing here yet/)).toHaveCount(1);
+  const start = page.getByRole("heading", { name: "Start here", level: 2 });
+  await expect(start).toBeVisible();
+  const startTop = (await start.boundingBox())?.y ?? 0;
+  const profileTop =
+    (
+      await page
+        .getByRole("heading", { name: "Profile", level: 2 })
+        .boundingBox()
+    )?.y ?? 0;
+  expect(startTop).toBeLessThan(profileTop);
   await expect(page.getByRole("link", { name: /First steps/ })).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Read the newsletter/ }),
@@ -629,6 +639,23 @@ test("a new member sees what the site offers, and nothing spills on a phone", as
   // The newsletter: one button to subscribe.
   await expect(page.getByRole("button", { name: "Subscribe" })).toBeVisible();
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("with email off, an unverified member isn't sent to look for an email", async ({
+  page,
+}) => {
+  await site(page, {
+    home: { ...emptyHome, email: { ...emptyHome.email, verified: false } },
+    signedIn: true,
+    emailOff: true,
+  });
+  await page.goto("/home");
+  await expect(
+    page.getByText(/This site isn't sending email yet/),
+  ).toBeVisible();
+  await expect(page.getByText(/The link is in the email we sent/)).toHaveCount(
+    0,
+  );
 });
 
 test("a signed-out visitor is asked to sign in and comes back to members' home", async ({
