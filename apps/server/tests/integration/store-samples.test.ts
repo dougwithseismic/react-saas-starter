@@ -265,8 +265,41 @@ test("the sample store: added with the template to an empty store, once, and rem
       .orderBy(schema.storeProductCategories.position);
     assert.equal(guides[0]?.productId, "sample_product_fit_for_business");
 
+    // The sample community, its events and poll, and the first newsletter
+    // issue with its poll come with the template too, so /community and the
+    // newsletter aren't empty; the community as the admin who installed it.
+    const sampleActions = [
+      "community.samples_added",
+      "community.event_samples_added",
+      "community.poll_sample_added",
+      "newsletter.samples_added",
+      "newsletter.poll_sample_added",
+    ];
+    const samplesAdded = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          sampleActions.map(
+            async (action) => [action, (await audited(action)).length] as const,
+          ),
+        ),
+      );
+    assert.deepEqual(
+      await samplesAdded(),
+      Object.fromEntries(sampleActions.map((action) => [action, 1])),
+    );
+    const [spacesAdded] = await audited("community.samples_added");
+    assert.equal(spacesAdded?.actorId, admin.id);
+    const [{ value: spaceCount = 0 } = {}] = await db
+      .select({ value: count() })
+      .from(schema.communitySpaces);
+    assert.ok(spaceCount > 0);
+
     // Once: installing again, or the site patch, adds nothing more.
     await ok(await call("POST", "/api/admin/pages/template", admin.cookie));
+    assert.deepEqual(
+      await samplesAdded(),
+      Object.fromEntries(sampleActions.map((action) => [action, 1])),
+    );
     const patched = await runSitePatch(db, { apply: true, store: patchStore });
     assert.equal(
       patched.store,

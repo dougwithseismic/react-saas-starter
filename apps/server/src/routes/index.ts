@@ -256,6 +256,7 @@ import {
 } from "../modules/pages/schedules.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
 import { pageTemplateRoutes } from "../modules/pages/template-routes.js";
+import { installTemplateCommunity } from "../modules/pages/template-samples.js";
 import { createPageTemplates } from "../modules/pages/templates.js";
 import { translationRoutes } from "../modules/pages/translation-routes.js";
 import { createPageTranslations } from "../modules/pages/translations.js";
@@ -1020,6 +1021,17 @@ export function apiRoutes(
               "Adding the sample products failed",
             );
           });
+          // The sample community, events and polls and the first newsletter
+          // issue, extras like the products, so /community and the
+          // newsletter aren't empty on a fresh install.
+          await installTemplateCommunity(db, actorId).catch(
+            (error: unknown) => {
+              createLogger(env).warn(
+                { err: error },
+                "Adding the sample community and newsletter failed",
+              );
+            },
+          );
         },
         heldTemplatePages: () => showcasePagesHeld(db),
         media: (site) => media.siteManifest(site),

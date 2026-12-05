@@ -2150,7 +2150,12 @@ and turns the result into a node tree, so converted sections are stored as primi
 so links point at real pages. Two ways to load it:
 
 - `POST /api/admin/pages/template` (the Install site template button) creates published pages
-  for missing slugs only and never overwrites;
+  for missing slugs only and never overwrites. With them come the answers library, glossary,
+  sample course and showcase forms (one transaction), then, as extras whose failure is logged
+  and doesn't undo the install, the sample products and `installTemplateCommunity`
+  (`modules/pages/template-samples.ts`): the community's sample spaces, posts and events, by the
+  installing admin, the sample community poll, then the newsletter's first issue and its poll,
+  each only where that part is still empty, as the site patch adds them below;
 - `pnpm --filter @repo/server site:reset` (`apps/server/scripts/site-reset.ts`) deletes and
   reinstalls every template slug in the `DATABASE_URL` database. Edits to template pages are
   lost; other pages are kept. For development only.

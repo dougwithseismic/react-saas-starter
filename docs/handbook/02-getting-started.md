@@ -114,7 +114,9 @@ other people admins (or read-only viewers) in Admin → Users.
 ## 7. Install the marketing site (2 minutes)
 
 Open Admin → Pages and click **Install site template**. It adds the home page, pricing, features,
-blog, guides, changelog and legal pages, and publishes them.
+blog, guides, changelog and legal pages, and publishes them. It also fills what's still empty with
+samples to look round: products in the store, a course, community spaces with posts, events and a
+poll, and the newsletter's first issue with its poll.
 
 Open http://localhost:4300. Signed in as an admin, you'll see a toolbar at the bottom of every
 page. Click **Edit page**, click any heading, type, and publish. Pages live in the database, so

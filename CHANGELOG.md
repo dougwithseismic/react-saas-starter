@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### A fresh install comes with a community and a newsletter to look round · Improved
+- **Install site template** now also adds the sample community spaces with their posts, events
+  and a poll, and the newsletter's first issue with its poll, so a new site's community and
+  newsletter aren't empty. Each is added only where that part has nothing in it yet.
+- Try it: on a new site, **Admin → Pages → Install site template**, then open **/community**.
+
 ### Polls, the podcast player and message boxes fixed · Fixed
 - A newsletter post's poll draws its answers as rows to tick again, and its podcast player shows
   the scrubber's track. The site's own form styles had flattened both.
