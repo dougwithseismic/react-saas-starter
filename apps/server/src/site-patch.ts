@@ -4,7 +4,9 @@
 // pages that were edited. On a site the template was never installed on
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
-// the sample course (PRD 99), a community with no spaces the sample spaces
+// the sample course (PRD 99), one that has had it since before its first
+// lesson's video and chapters where that lesson is still as it was added
+// (PRD 128), a community with no spaces the sample spaces
 // and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
 // office hours and a past live lesson (PRD 102, part E), a newsletter with no posts the
 // template's first issue, on the web only (PRD 106, part B), the sample
@@ -49,6 +51,10 @@ import {
   sitePatchComponents,
   skippedSampleComponents,
 } from "./modules/components/samples.js";
+import {
+  describeSampleLessonVideo,
+  installSampleLessonVideo,
+} from "./modules/courses/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import {
   installShowcaseForms,
@@ -197,6 +203,13 @@ try {
     // The sample course (PRD 99), on a site that has no courses.
     courses: (tx, { apply, at }) =>
       installSampleCourse(tx, { actorId: null, at, apply }),
+    // Its first lesson's video and chapters (PRD 128), on a site that has
+    // had it since before, where the lesson is still as it was added.
+    lessons: async (tx, { apply, at }) =>
+      describeSampleLessonVideo(
+        await installSampleLessonVideo(tx, { apply, at }),
+        apply,
+      ),
     // The sample spaces and posts (PRD 102, part A1 follow-up), on a
     // community with no spaces, by the first admin; then the sample events
     // (part E) in those spaces, on a calendar with no events, and the
@@ -288,6 +301,7 @@ try {
         ? "Store: sample products left out, as --skip store-samples asks."
         : patch.store,
       courses: patch.courses,
+      lessons: patch.lessons,
       community:
         skipCommunity && skipEvents && skipPolls
           ? "Community: sample spaces, events and poll left out, as --skip community-samples, --skip event-samples and --skip poll-samples ask."

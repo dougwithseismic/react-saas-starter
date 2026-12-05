@@ -4,11 +4,15 @@ import {
   chapterAt,
   chapterLines,
   courseLimits,
+  demoClipId,
   lessonChaptersSchema,
   linkStart,
   type MediaManifest,
+  pagePath,
   parseChapterLines,
   parseVideoUrl,
+  sampleCourse,
+  sampleVideoLesson,
   sitePageStructuredData,
   videoEmbedSrc,
 } from "@repo/contracts";
@@ -294,4 +298,67 @@ test("a lesson's library video carries its chapters, and only that video", () =>
   assert.deepEqual(main?.hasPart, clips);
   assert.equal(aside?.name, "Aside");
   assert.equal(aside?.hasPart, undefined);
+});
+
+test("the sample course's video lesson plays the courses clip, its chapters as the clip's parts", () => {
+  const lesson = sampleCourse.modules[0]?.lessons[0];
+  assert.equal(lesson?.id, sampleVideoLesson.id);
+  if (!lesson) return;
+  const video = demoClipId(sampleVideoLesson.demo);
+  const poster = demoClipId(sampleVideoLesson.demo, "poster");
+  const media: MediaManifest = {
+    [video]: {
+      width: null,
+      height: null,
+      alt: "",
+      focus: null,
+      placeholder: null,
+      color: null,
+      src: `/media/${video}/original.mp4`,
+      srcset: "",
+      video: {
+        sources: [{ src: `/media/${video}/original.mp4`, type: "video/mp4" }],
+        poster: `/media/${poster}/original.jpg`,
+        captions: null,
+        uploadedAt: "2026-12-02T12:04:21.699Z",
+      },
+    },
+    [poster]: {
+      width: 1280,
+      height: 720,
+      alt: "",
+      focus: null,
+      placeholder: null,
+      color: null,
+      src: `/media/${poster}/960.webp`,
+      srcset: "",
+    },
+  };
+  const path = pagePath(lesson.slug);
+  const [found] = videosOf(
+    sitePageStructuredData({
+      origin,
+      slug: lesson.slug,
+      path,
+      title: lesson.title,
+      description: lesson.description,
+      content: lesson.content,
+      media,
+      lesson: { chapters: lesson.chapters },
+    }),
+  );
+  assert.equal(found?.name, sampleVideoLesson.title);
+  assert.deepEqual(
+    found?.hasPart,
+    sampleVideoLesson.chapters.map((chapter, index) => {
+      const next = sampleVideoLesson.chapters[index + 1];
+      return {
+        "@type": "Clip",
+        name: chapter.title,
+        startOffset: chapter.at,
+        ...(next ? { endOffset: next.at } : {}),
+        url: `${origin}${path}?t=${chapter.at}`,
+      };
+    }),
+  );
 });

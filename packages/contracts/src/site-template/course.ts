@@ -6,6 +6,7 @@
 import {
   type CourseAccess,
   type CourseFollowUp,
+  type LessonChapter,
   lessonSlug,
   sampleCourseId,
 } from "../courses.js";
@@ -25,6 +26,8 @@ export type SampleCourseLesson = {
   preview: boolean;
   /** What its clip says, one caption a line (part B2). */
   narration: string[];
+  /** Its video's chapters (PRD 128); only the video lesson has any. */
+  chapters: LessonChapter[];
   content: PageContent;
 };
 export type SampleCourseModule = {
@@ -39,6 +42,30 @@ export type SampleCourseModule = {
  * there once it's published. Until then the lesson's poster shows.
  */
 export const sampleLessonClip = (name: string) => `course-${name}`;
+
+/**
+ * The free lesson that shows the lesson player (PRD 128): the first one,
+ * playing the courses feature's clip from the media library instead of a
+ * clip of its own, with a chapter at each of the clip's scenes (its
+ * captions' times, demos/published.json). A visitor gets the controls,
+ * Listen, the chapters and `?t=` links on it, and its VideoObject lists
+ * the chapters. Until the clip is in the site's library the lesson's
+ * poster stands in, as for the other lessons. The site patch gives it to a
+ * running site whose lesson is still as it was added
+ * (`installSampleLessonVideo`).
+ */
+export const sampleVideoLesson = {
+  id: `${sampleCourseId}_m1_l1`,
+  demo: "courses",
+  title: "A quick tour of the course",
+  chapters: [
+    { at: 0, title: "The course page" },
+    { at: 4, title: "The syllabus and its free lessons" },
+    { at: 8, title: "A lesson in the player" },
+    { at: 10, title: "The lessons beside it" },
+    { at: 13, title: "On to the next lesson" },
+  ] satisfies LessonChapter[],
+} as const;
 
 const slug = "zero-to-one-growth";
 const cover = img(
@@ -74,8 +101,10 @@ const modules: SampleCourseModule[] = sampleCourseCopy.modules.map(
     title: module.title,
     lessons: module.lessons.map((lesson, l) => {
       const poster = posters[m] ?? cover;
+      const id = `${sampleCourseId}_m${m + 1}_l${l + 1}`;
+      const video = id === sampleVideoLesson.id ? sampleVideoLesson : null;
       return {
-        id: `${sampleCourseId}_m${m + 1}_l${l + 1}`,
+        id,
         name: lesson.slug,
         slug: lessonSlug(slug, lesson.slug),
         title: lesson.title,
@@ -84,16 +113,18 @@ const modules: SampleCourseModule[] = sampleCourseCopy.modules.map(
         // The first module is free to anyone.
         preview: m === 0,
         narration: lesson.narration,
+        chapters: video ? [...video.chapters] : [],
         content: buildContent([
-          // The lesson's clip (part B2), its poster until it's recorded.
+          // The lesson's clip (part B2), its poster until it's recorded;
+          // the video lesson's is the courses feature's clip.
           section({ name: "Clip", style: sx({ paddingBottom: 24 }) }, [
             {
               block: "VideoEmbed",
-              name: "Lesson clip",
+              name: video ? "Lesson video" : "Lesson clip",
               props: {
-                demo: sampleLessonClip(lesson.slug),
+                demo: video?.demo ?? sampleLessonClip(lesson.slug),
                 ratio: "16 / 9",
-                title: lesson.title,
+                title: video?.title ?? lesson.title,
                 poster: { src: poster.src, alt: poster.alt },
                 style: sx({ width: "100%", borderRadius: "var(--radius-m)" }),
               },

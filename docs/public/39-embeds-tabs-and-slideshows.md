@@ -34,6 +34,8 @@ A Video block can also play an MP4 or WebM from your media library (Admin → Me
    - **As a clip** plays muted and on a loop while it's on screen, and pauses when it scrolls away, like a moving picture. A small button pauses it. Visitors who've asked their device for less motion see the poster and a play button instead.
 6. Pick a **Shape**. **Video's own** takes the shape of the poster, so a screen recording shows without black bars.
 
+A Video block the template added to show a feature's demo clip uses its **Poster** only until that clip is published; after that it shows the clip's own still.
+
 The page loads only the poster until the video is about to scroll into view, and the video file itself only when it plays. Search engines are told about the video with its title, description and poster. The block's **Title** names it, and the video's description in the library is used when it has none.
 
 In a course lesson, the first Video block that plays a library, YouTube or Vimeo video (not a clip) gets the lesson player's controls underneath: skips, speed, chapters and, for a library video, Listen. YouTube and Vimeo are driven through their own players' messages, with nothing else of theirs loaded. See [Courses](/docs/courses).

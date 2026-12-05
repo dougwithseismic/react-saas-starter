@@ -3027,6 +3027,7 @@ export async function installSampleCourse(
         position,
         preview: lesson.preview,
         minutes: lesson.minutes,
+        chapters: lesson.chapters,
       })),
     ),
   );

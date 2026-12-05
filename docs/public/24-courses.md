@@ -6,7 +6,7 @@ covers-features: courses
 covers-screens: /admin/courses, /admin/courses/$courseId, /admin/courses/import
 covers-tools: get_course, create_course, add_lesson, get_course_text, save_course_translation, check_course_import, set_lesson_chapters
 covers-api: Courses
-sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, apps/web/src/features/courses/**, apps/web/src/features/site/kit/lesson-media.ts
+sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, packages/contracts/src/site-template/course.ts, apps/web/src/features/courses/**, apps/web/src/features/site/kit/lesson-media.ts
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.
@@ -17,7 +17,7 @@ Your server decides who sees each lesson. If a visitor can't open one, its conte
 
 ## Start from the sample course
 
-Your site starts with a sample course, "Zero to One Growth for Challenger Brands", in three modules. The first is a free preview and the rest are included with Pro. Open it in **Admin → Courses** to see how a course is put together, then change it or delete it. Once deleted, it doesn't come back.
+Your site starts with a sample course, "Zero to One Growth for Challenger Brands", in three modules. The first is a free preview and the rest are included with Pro. Its first lesson plays a short tour of courses with five chapters, so you and your visitors can try the lesson player: speed, 15-second skips, Listen, and chapters you can link to. Open it in **Admin → Courses** to see how a course is put together, then change it or delete it. Once deleted, it doesn't come back.
 
 ## Make a course
 

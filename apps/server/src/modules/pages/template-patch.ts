@@ -44,7 +44,9 @@
  *   named with --skip): left alone and listed.
  *
  * A site without courses also gets the sample course (PRD 99), its lessons
- * published, unless an admin deleted it before. A community with no spaces
+ * published, unless an admin deleted it before; a site that has had it
+ * since before gets its first lesson's video and chapters (PRD 128), once,
+ * where that lesson is still as it was added. A community with no spaces
  * gets the sample spaces and posts (PRD 102, part A1 follow-up), once, a
  * newsletter with no posts the template's first issue, on the web only
  * (PRD 106, part B), once, and MCP analytics the sample agent activity
@@ -972,7 +974,7 @@ export function publishedTemplateRow(page: TemplatePageRow, at: Date) {
 }
 
 /** Why each page mustn't change now, by page id. */
-async function busyPages(db: Database | Transaction, ids: string[]) {
+export async function busyPages(db: Database | Transaction, ids: string[]) {
   const busy = new Map<string, string[]>();
   const add = (id: string, reason: string) =>
     busy.set(id, [...new Set([...(busy.get(id) ?? []), reason])]);
@@ -1329,6 +1331,8 @@ export type SitePatch = {
   store?: string;
   /** The sample course it adds (PRD 99), by address: only to a site without courses. */
   courses?: string[];
+  /** Its line about the sample course's video lesson (PRD 128), if it looked. */
+  lessons?: string;
   /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
   community?: string;
   /** Its line about the newsletter's first issue (PRD 106, part B), if it looked. */
@@ -1362,6 +1366,7 @@ export async function runSitePatch(
     glossary,
     store,
     courses,
+    lessons,
     community,
     newsletter,
     components,
@@ -1416,6 +1421,16 @@ export async function runSitePatch(
       tx: Transaction,
       options: { apply: boolean; at: Date },
     ) => Promise<string[]>;
+    /**
+     * Gives a site that has had the sample course a while its video lesson
+     * (PRD 128), once, where the lesson is still as it was added; with
+     * `apply` false, says whether it would. Returns the report's line. Not
+     * run when `courses` adds the course, which comes with it.
+     */
+    lessons?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date },
+    ) => Promise<string>;
     /**
      * Adds the sample community spaces and posts (PRD 102, part A1
      * follow-up) to a community with no spaces, once; with `apply` false,
@@ -1681,6 +1696,13 @@ export async function runSitePatch(
       actor: sitePatchActor,
       details: run,
     };
+    // The sample course, or (on a site that has it) its video lesson.
+    const withCourse = async () => {
+      const added = (await courses?.(tx, { apply, at })) ?? [];
+      const line =
+        lessons && !added.length ? await lessons(tx, { apply, at }) : undefined;
+      return { courses: added, ...(line ? { lessons: line } : {}) };
+    };
     if (!apply)
       return {
         actions,
@@ -1690,7 +1712,7 @@ export async function runSitePatch(
         hidden,
         ...(withGlossary ? { glossary: await withGlossary(tx, false) } : {}),
         ...(withStore ? { store: await withStore(tx, false) } : {}),
-        courses: (await courses?.(tx, { apply, at })) ?? [],
+        ...(await withCourse()),
         ...(withCommunity
           ? { community: await withCommunity(tx, { apply, at }) }
           : {}),
@@ -1821,7 +1843,8 @@ export async function runSitePatch(
     const added = !installed && answers && adds.length ? await answers(tx) : [];
     const terms = withGlossary ? await withGlossary(tx, true) : undefined;
     // The sample course before the store, whose sample bundle holds it.
-    const course = (await courses?.(tx, { apply, at })) ?? [];
+    const sample = await withCourse();
+    const course = sample.courses;
     const shop = withStore ? await withStore(tx, true) : undefined;
     const talk = withCommunity
       ? await withCommunity(tx, { apply, at })
@@ -1853,7 +1876,7 @@ export async function runSitePatch(
       hidden,
       ...(terms ? { glossary: terms } : {}),
       ...(shop ? { store: shop } : {}),
-      courses: course,
+      ...sample,
       ...(talk ? { community: talk } : {}),
       ...(issue ? { newsletter: issue } : {}),
       ...(samples?.line ? { components: samples.line } : {}),
@@ -1875,6 +1898,7 @@ export function describeSitePatch(
     hidden = [],
     store,
     courses = [],
+    lessons,
     community,
     newsletter,
     components,
@@ -1889,6 +1913,7 @@ export function describeSitePatch(
     hidden?: string[];
     store?: string;
     courses?: string[];
+    lessons?: string;
     community?: string;
     newsletter?: string;
     components?: string;
@@ -1926,6 +1951,8 @@ export function describeSitePatch(
         ? `The site had no courses, so the sample course was added at ${path}, published, with its lessons.`
         : `The site has no courses, so the sample course would be added at ${path}, with its lessons.`,
     );
+  // The sample course's video lesson (PRD 128), in one line.
+  if (lessons) lines.push(lessons);
   const order: PatchAction["kind"][] = ["add", "replace", "draft", "leave"];
   for (const kind of order)
     for (const action of actions.filter((each) => each.kind === kind)) {
