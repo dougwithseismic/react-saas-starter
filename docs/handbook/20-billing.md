@@ -107,7 +107,8 @@ charges for each member, and its `seats` is a cap (`null` for none).
   subscription is on the per-seat price (or on a flat price with more than one seat, which goes
   back to one) and the gateway has `updateSeats`, it asks Stripe for that quantity on the plan's
   subscription item only, prorated (`proration_behavior: "create_prorations"`, idempotency key
-  `seats-<change id>`). No lock or connection waits on Stripe. One organisation's changes run
+  `seats-<change id>`). A seat added to a yearly price is invoiced at once (`invoiceNow`,
+  `always_invoice`, PRD 125), not at a renewal up to a year away. No lock or connection waits on Stripe. One organisation's changes run
   in turn within a process; a change that a newer row replaced (from another instance) isn't
   sent. The row's `state` is `requested`, `failed` (Stripe refused or was unreachable; logged)
   or `recorded` (nothing sent: keys unset, no subscription to change, replaced, or a fake
@@ -265,8 +266,10 @@ list is billed per seat (see Seats).
   and a plan sold only yearly can't be given.
 - **Affiliates** earn on what's paid within the commission months from the first payment, so a
   switch-to-yearly invoice inside them earns its share and a yearly renewal after them doesn't.
-- **Known limits.** Seat changes on a yearly per-seat subscription are prorated by Stripe onto
-  the next invoice, which can be the renewal. A Stripe account still on classic billing mode may
+- **Seats on a yearly price.** A seat added is invoiced at once, prorated for the rest of the
+  year (`always_invoice`), so it's paid even if they cancel before the renewal; a seat taken
+  off is credited on the next invoice.
+- **Known limits.** A Stripe account still on classic billing mode may
   refuse a monthly metered price on a yearly subscription; the webhook's request then fails and
   is logged (asked again under a new key the next hour), and Switch to yearly on a subscription
   with a monthly metered item fails the same way, as a Stripe error. The pricing page's Monthly

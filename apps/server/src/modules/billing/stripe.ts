@@ -69,6 +69,9 @@ export interface BillingGateway {
     // The plan's price. No other item on the subscription is changed.
     priceId: string;
     quantity: number;
+    // Invoice the proration at once (seats added to a yearly price, PRD
+    // 125); otherwise it goes on the next invoice.
+    invoiceNow: boolean;
     idempotencyKey: string;
   }): Promise<void>;
   // Reports usage to a Stripe meter (PRD 70): `value` units for the
@@ -419,6 +422,7 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
       itemId,
       priceId,
       quantity,
+      invoiceNow,
       idempotencyKey,
     }) {
       let item = itemId;
@@ -434,7 +438,9 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         subscriptionId,
         {
           items: [{ id: item, quantity }],
-          proration_behavior: "create_prorations",
+          proration_behavior: invoiceNow
+            ? "always_invoice"
+            : "create_prorations",
         },
         { idempotencyKey },
       );

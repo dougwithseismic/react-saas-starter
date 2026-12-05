@@ -24,7 +24,12 @@ import {
   sql,
 } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
-import { type PlanPrices, priceIdsOf, priceRole } from "./config.js";
+import {
+  billedInterval,
+  type PlanPrices,
+  priceIdsOf,
+  priceRole,
+} from "./config.js";
 import type { BillingTransaction } from "./hooks.js";
 import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
 import type { BillingGateway } from "./stripe.js";
@@ -260,6 +265,11 @@ export function createSeats(
         itemId: target.row.stripeItemId,
         priceId: target.row.stripePriceId ?? "",
         quantity: seats,
+        // A seat added to a yearly price is billed now (PRD 125), not at a
+        // renewal up to a year away, or never if they cancel first.
+        invoiceNow:
+          seats > (target.row.quantity ?? 1) &&
+          billedInterval(prices, target.row) === "year",
         idempotencyKey: `seats-${id}`,
       });
       return { seats, state: "requested" };

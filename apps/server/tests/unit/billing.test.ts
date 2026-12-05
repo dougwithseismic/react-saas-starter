@@ -177,7 +177,17 @@ test("only a per-seat plan's first prices follow members, on their own item", as
     itemId: null,
     priceId: "price_seat",
     quantity: 4,
+    invoiceNow: false,
     idempotencyKey: "seats-1",
+  });
+  // Seats added to a yearly price are invoiced at once (PRD 125).
+  await createStripeGateway(stripe).updateSeats?.({
+    subscriptionId: "sub_1",
+    itemId: "si_seat",
+    priceId: "price_seat_year",
+    quantity: 5,
+    invoiceNow: true,
+    idempotencyKey: "seats-2",
   });
   assert.deepEqual(updates, [
     [
@@ -188,6 +198,14 @@ test("only a per-seat plan's first prices follow members, on their own item", as
       },
       { idempotencyKey: "seats-1" },
     ],
+    [
+      "sub_1",
+      {
+        items: [{ id: "si_seat", quantity: 5 }],
+        proration_behavior: "always_invoice",
+      },
+      { idempotencyKey: "seats-2" },
+    ],
   ]);
   await assert.rejects(
     createStripeGateway(stripe).updateSeats?.({
@@ -195,7 +213,8 @@ test("only a per-seat plan's first prices follow members, on their own item", as
       itemId: null,
       priceId: "price_missing",
       quantity: 4,
-      idempotencyKey: "seats-2",
+      invoiceNow: false,
+      idempotencyKey: "seats-3",
     }) ?? Promise.resolve(),
   );
 });
