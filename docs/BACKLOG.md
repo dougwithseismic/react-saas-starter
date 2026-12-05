@@ -560,6 +560,10 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 
 ## Parking lot
 
+- Affiliate commission cap: an option on the program to earn only on the part of a long invoice
+  (a yearly one) that falls inside the commission window (user, 2026-12-05: "or it should be an
+  option idk"). Today commission is earned on what's paid.
+
 - PRD 119 (switch from Circle and Skool) and PRD 100 part D (imports finished): parked by the user on 2026-12-04, "i dont really care so much about importing from other platforms right now because its more to upkeep".
 
 - PRD 76 — CMS collections: parked 2026-11-29 by the user ("cms collections i dont know if i
