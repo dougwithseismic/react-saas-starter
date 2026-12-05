@@ -68,9 +68,10 @@ Decisions:
 - Entitlements stay the plan's: a price only says how often it's paid. A price id is read from
   the plan's monthly or yearly list, so existing subscribers on either keep their plan.
 - The switch only asks Stripe. Billing says "Switching to yearly" and polls until the webhook
-  writes the yearly price, as the PRD asks. The idempotency key is per minute, and the gateway
-  checks Stripe's live subscription first, so a double click is one switch and a retry after a
-  declined card isn't Stripe replaying its saved decline.
+  writes the yearly price, as the PRD asks. The idempotency key is per ten seconds, and the
+  gateway checks Stripe's live subscription first, so a double click is one switch and a retry
+  after updating a declined card isn't Stripe replaying its saved decline (a minute's key
+  would replay it).
 - A yearly checkout of a plan with no yearly price is a 400, never a monthly checkout in its
   place. Admin → Setup flags a plan whose `yearlyPrice` label shows without a yearly price.
 - The offer is a row per renewal with a unique index, so it's made once across instances, and
