@@ -25,7 +25,7 @@ Members open `/home` (you can change the address in **Admin â†’ Site settings â†
 - **Email**: their newsletter subscription, every issue or only some topics, and **Unsubscribe from everything**. Someone not on the list gets **Subscribe**;
 - **Profile**: their photo, name, handle, bio, links, your [profile fields](/docs/the-community#joining) and who sees them, with a page of their own at `/members/<handle>`, where other members of your community can **Message** them (see [The community](/docs/the-community#direct-messages)).
 
-A new member with nothing yet sees **Start here**: up to three courses that are free or free with an email, the newsletter and up to three products. Once they can read a space in the [community](/docs/the-community), the welcome links to it. A signed-out visitor sees a Sign in button that comes back to the page.
+A new member with nothing yet sees **Start here** right under the welcome: up to three courses that are free or free with an email, the newsletter and up to three products. Once they can read a space in the [community](/docs/the-community), the welcome links to it. A signed-out visitor sees a Sign in button that comes back to the page.
 
 ## Design it
 

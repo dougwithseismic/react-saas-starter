@@ -440,7 +440,7 @@ test("three months of Pro in a bundle: its page, the cart, the paid order, then 
   // Members' home: Pro, prepaid until its date, and nothing renews.
   await page.goto("/home");
   await expect(
-    page.getByRole("heading", { name: "Welcome back, Ada", level: 1 }),
+    page.getByRole("heading", { name: "Welcome, Ada", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("Pro plan")).toBeVisible();
   await expect(

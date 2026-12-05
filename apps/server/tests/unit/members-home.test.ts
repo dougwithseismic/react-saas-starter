@@ -135,6 +135,7 @@ test("members' home is a system page in the template, with no address of its own
     page.sections.map((section) => section.block),
     [
       "MembersWelcome",
+      "MembersOffers",
       "MembersContinue",
       "MembersCourses",
       "MembersDownloads",
@@ -142,7 +143,6 @@ test("members' home is a system page in the template, with no address of its own
       "MembersOrders",
       "MembersEmail",
       "MembersProfile",
-      "MembersOffers",
     ],
   );
   // The site patch adds it as any other template page.

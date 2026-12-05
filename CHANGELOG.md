@@ -2,6 +2,14 @@
 
 ## 2026-12-05
 
+### A new member's home starts in the right place · Improved
+- A member with nothing yet sees **Start here** straight under the welcome, not below the
+  profile form, and "Nothing here yet" once instead of twice.
+- The welcome says "Welcome", which reads right on a first visit too.
+- When the site isn't sending email yet, an unverified member isn't told to look for a link in
+  an email that never came.
+- Try it: sign up, then open your members' home at /home on a phone.
+
 ### The lesson player on phones (PRD 128) · New
 - **Controls under every lesson's video**, sized for a thumb: back and forward 15 seconds, play
   and pause, and the speed from 0.75× to 2×, kept for every lesson. On a computer K plays and
