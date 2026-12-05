@@ -85,10 +85,13 @@ export class EmbedMedia extends EventTarget {
   constructor(
     provider: Exclude<VideoSource["provider"], "loom">,
     open: (start: number) => void,
+    /** Where the link itself starts it (YouTube's `?t=30`). */
+    from = 0,
   ) {
     super();
     this.provider = provider;
     this.open = open;
+    this.time = from;
   }
 
   get started() {

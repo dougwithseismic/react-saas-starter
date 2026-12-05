@@ -112,9 +112,14 @@ function lessonVideo(): LessonMedia {
   };
 }
 
-/** A media element, or a YouTube or Vimeo player's event on its block. */
+/**
+ * A media element, or a YouTube or Vimeo player's event on its block. A
+ * muted clip loops on its own: it's no learner's place, and doesn't take a
+ * `?t=` start or complete the lesson.
+ */
 function mediaOf(event: Event): LessonMediaLike | null {
-  if (event.target instanceof HTMLMediaElement) return event.target;
+  if (event.target instanceof HTMLMediaElement)
+    return event.target.loop ? null : event.target;
   return event instanceof CustomEvent && event.detail instanceof EmbedMedia
     ? event.detail
     : null;

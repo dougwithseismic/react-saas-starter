@@ -80,6 +80,12 @@ merge), touching `features` and `features/courses`.
   `apps/server/tests/integration/courses.test.ts` (chapters by an admin and by the tool) and
   `apps/web/tests/e2e/lesson-player.spec.ts` (desktop and mobile; the browser's media and
   Media Session are faked, YouTube is a stand-in page answering its message API).
+- **Fixed from review**: a muted clip on a lesson (it loops) took a `?t=` start meant for the
+  lesson's video, and, since PRD 99, had its place saved and could complete the lesson at 90%;
+  looping media are now left out of the player's tracking. A lesson's YouTube link with its own
+  start (`?t=30`) opens there again unless the learner's place, a chapter or a `?t=` link says
+  otherwise. The lock screen briefly drove the stopped video after Listen was pressed (what
+  plays is now read in the same render as the press).
 - Open, from the build:
   - YouTube and Vimeo get no Listen and no lock screen: their sound can't be played apart from
     their frame. A lesson's own audio file (no video) isn't a block yet;
@@ -87,4 +93,9 @@ merge), touching `features` and `features/courses`.
     Loom videos get no controls;
   - chapter titles aren't in a course's translations;
   - the admin lesson save's audit row keeps the request body as it came, so a chapters save
-    carries the chapters typed.
+    carries the chapters typed;
+  - chapter titles are in the public lesson's data for visitors who can't open the lesson, like
+    the syllabus's lesson titles;
+  - the structured data takes the page's first library video even before it's published,
+    where the player skips to the next video; a lesson with two videos and an unpublished
+    first one gets its chapters on neither.

@@ -217,12 +217,23 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const embed = useMemo(
     () =>
       lesson && !libraryId && video && video.provider !== "loom"
-        ? new EmbedMedia(video.provider, (at) => {
-            setStartAt(at);
-            setPlayed(source);
-          })
+        ? new EmbedMedia(
+            video.provider,
+            (at) => {
+              setStartAt(at);
+              setPlayed(source);
+            },
+            video.provider === "youtube" ? (video.start ?? 0) : 0,
+          )
         : null,
     [lesson, libraryId, video, source],
+  );
+  // The block's element, where the lesson player hears the player's events.
+  const nodeRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (embed) embed.node = element;
+    },
+    [embed],
   );
   const frameRef = useCallback(
     (element: HTMLIFrameElement | null) => {
@@ -317,9 +328,7 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const name = textOf(title) || "Video";
   const box = (
     <div
-      ref={mergeRefs(connect, move.ref, (element: HTMLDivElement | null) => {
-        if (embed) embed.node = element;
-      })}
+      ref={mergeRefs(connect, move.ref, nodeRef)}
       className={cx("lp-embed", "lp-video", className, move.className)}
       data-provider={video?.provider}
       style={

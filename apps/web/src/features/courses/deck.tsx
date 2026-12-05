@@ -162,8 +162,9 @@ export function LessonDeck({ media, start, file }: LessonDeckProps) {
   };
 
   // The lock screen and the headset's buttons, for what plays here.
-  const latest = useRef({ play, seekTo, chapters, current });
-  latest.current = { play, seekTo, chapters, current };
+  // What the lock screen and the keys run: this render's.
+  const latest = useRef({ play, seekTo, chapters, current, toggle, by, step });
+  latest.current = { play, seekTo, chapters, current, toggle, by, step };
   const poster = file?.poster;
   useEffect(() => {
     if (!(active instanceof HTMLMediaElement) || !lesson) return;
@@ -273,13 +274,11 @@ export function LessonDeck({ media, start, file }: LessonDeckProps) {
   }, [active, lesson, poster]);
 
   // Keys, anywhere on the lesson but a field.
-  const keys = useRef({ toggle, by, step });
-  keys.current = { toggle, by, step };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.defaultPrevented || typing(event.target)) return;
-      const { toggle, by, step } = keys.current;
+      const { toggle, by, step } = latest.current;
       const key = event.key;
       if (key === "k" || key === "K") toggle();
       else if (key === "j" || key === "J") by(-skip);
