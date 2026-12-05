@@ -496,7 +496,18 @@ export type OrderWriterDeps = {
    * the webhook's transaction. Unset, it's noted for someone to end.
    */
   cancelSubscription?: CancelSubscription | null;
+  /**
+   * Voids a payment plan's open invoice once Stripe has stopped the plan
+   * short (PRD 126), so its pay link can't take money: Stripe's call, after
+   * the webhook's transaction. Unset, it's logged.
+   */
+  voidInvoice?: VoidInvoice | null;
 };
+
+export type VoidInvoice = (input: {
+  invoiceId: string;
+  idempotencyKey: string;
+}) => Promise<void>;
 
 /**
  * The lines of an order whose product has a file to download, with the
@@ -929,9 +940,17 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         })
         .onConflictDoUpdate({
           target: instalments.invoiceId,
+          // A card declined inside Checkout recorded this invoice as failed
+          // (no tax, no paid time) before another card paid it; its paid
+          // event then finds it paid and is skipped, so the paid figures go
+          // in here. One its invoice.paid recorded first keeps Stripe's.
           set: {
             status: "paid",
             paymentIntentId: sql`coalesce(${instalments.paymentIntentId}, excluded.payment_intent_id)`,
+            amount: sql`case when ${instalments.status} = 'paid' then ${instalments.amount} else excluded.amount end`,
+            subtotal: sql`case when ${instalments.status} = 'paid' then ${instalments.subtotal} else excluded.subtotal end`,
+            tax: sql`case when ${instalments.status} = 'paid' then ${instalments.tax} else excluded.tax end`,
+            paidAt: sql`coalesce(${instalments.paidAt}, excluded.paid_at)`,
           },
         });
     // The stock it took, never below zero. A product deleted since has no
@@ -1187,6 +1206,30 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             cancel,
           ),
       );
+  }
+
+  /**
+   * Voids a stopped plan's open invoices at Stripe. One it can't void is
+   * logged: a payment on it later is kept and flagged to refund.
+   */
+  async function voidInvoices(orderId: string, invoiceIds: string[]) {
+    for (const invoiceId of invoiceIds)
+      try {
+        if (!deps.voidInvoice) throw new Error("Stripe isn't set up");
+        await deps.voidInvoice({
+          invoiceId,
+          idempotencyKey: `store-plan-void-${invoiceId}`,
+        });
+      } catch (error) {
+        logger?.warn(
+          {
+            orderId,
+            invoiceId,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "A stopped payment plan's open invoice wasn't voided: void it in Stripe",
+        );
+      }
   }
 
   /** Tells the buyer a plan's payment failed for good, so it's paused. */
@@ -1596,6 +1639,35 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           (prior && !paid && prior.stripeEventAt > event.at)
         )
           return;
+        // A failure on a plan already paid in full: Stripe shouldn't be
+        // charging it at all (its schedule and cancel both failed), so
+        // nothing pauses and no one's emailed. It's cancelled again.
+        if (
+          !paid &&
+          orderPaid(order.status as OrderStatus) &&
+          order.instalmentsPaid >= order.instalments
+        ) {
+          logger?.warn(
+            {
+              eventId: event.eventId,
+              invoiceId: event.invoiceId,
+              orderId: order.id,
+            },
+            "Stripe tried to charge a payment plan that's paid in full; it was ignored and the subscription cancelled again",
+          );
+          const subscription = order.stripeSubscriptionId;
+          if (subscription && !order.planEndedAt)
+            context.afterCommit(
+              () =>
+                void endSubscription(
+                  { cancel: deps.cancelSubscription, db: deps.db, logger },
+                  order.id,
+                  subscription,
+                  event.invoiceId,
+                ),
+            );
+          return;
+        }
         const row = {
           paymentIntentId: event.paymentIntentId ?? prior?.paymentIntentId,
           status: event.kind,
@@ -1628,12 +1700,27 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             return;
           }
           if (takenBack(order)) return;
+          // Stopped already (Stripe cancelled the subscription first):
+          // paying can't bring the plan back, so no link to pay is sent.
+          if (order.planEndedAt) {
+            await recordOrderEvent(tx, {
+              orderId: order.id,
+              kind: "plan",
+              message: `${what} and Stripe has stopped retrying. The plan had stopped, so no link to pay it was sent`,
+              at: event.at,
+            });
+            return;
+          }
           await suspendPlan(
             tx,
             order,
             order.suspendedAt ?? event.at,
             `${what} and Stripe has stopped retrying: what it bought is paused until it's paid`,
           );
+          // While Stripe still holds the subscription (past due or unpaid),
+          // paying the invoice resumes it. Should Stripe cancel it after
+          // all, its open invoices are voided, so this link can't take
+          // money for nothing.
           context.afterCommit(
             () =>
               void planPaused(order, {
@@ -1646,9 +1733,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         }
         let now = await syncPlanTotals(tx, order);
         // Open again once nothing's owed: no failed payment left, and the
-        // plan not stopped short. A plan Stripe stopped after a payment's
-        // retries ran out opens again when that payment is paid after all
-        // (from the link the buyer was sent), though no more are taken.
+        // plan not stopped short. A plan Stripe stopped short stays closed:
+        // a payment that lands after the stop (an old invoice's link) is
+        // kept, flagged to refund, and opens nothing, unless it's the one
+        // that pays the plan in full.
+        const late = !!now.planEndedAt && now.instalmentsPaid < payments;
         const [failed] = await tx
           .select({ id: instalments.invoiceId })
           .from(instalments)
@@ -1659,12 +1748,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             ),
           )
           .limit(1);
-        const missed = prior?.status === "failed";
-        const reopen =
-          !!now.suspendedAt &&
-          !failed &&
-          !takenBack(now) &&
-          (missed || !(now.planEndedAt && now.instalmentsPaid < payments));
+        const reopen = !!now.suspendedAt && !failed && !takenBack(now) && !late;
         if (reopen) {
           const [open] = await tx
             .update(orders)
@@ -1676,22 +1760,28 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         // Past the plan's last payment: the schedule should have ended it,
         // so this one is flagged for a refund.
         const over = now.instalmentsPaid > payments;
-        if (over)
+        if (over || late)
           logger?.warn(
             { orderId: order.id, invoiceId: event.invoiceId },
-            "A payment plan took a payment past its last; refund it",
+            over
+              ? "A payment plan took a payment past its last; refund it"
+              : "A payment plan took a payment after it stopped; refund it",
           );
         await recordOrderEvent(tx, {
           orderId: order.id,
           kind: "plan",
           message: over
             ? `Payment ${now.instalmentsPaid} of ${payments} was taken after the plan's last: ${money(event.amount)}. Refund it`
-            : `Payment ${now.instalmentsPaid} of ${payments} paid: ${money(event.amount)}${now.instalmentsPaid >= payments ? ". Paid in full" : ""}${reopen ? `. What it bought is open again${now.planEndedAt ? ", and no more payments are taken" : ""}` : ""}`,
+            : late
+              ? `Paid after the plan stopped: ${now.instalmentsPaid} of ${payments} paid, ${money(event.amount)} this time. Refund it`
+              : `Payment ${now.instalmentsPaid} of ${payments} paid: ${money(event.amount)}${now.instalmentsPaid >= payments ? ". Paid in full" : ""}${reopen ? ". What it bought is open again" : ""}`,
           at: event.at,
         });
         // Paid in full: no more are taken. The schedule ends the
         // subscription after the last payment; cancelling it now makes sure
-        // of it, should the schedule not have been set.
+        // of it, should the schedule not have been set. Each payment asks
+        // under its own key, so one past the last tries again rather than
+        // getting Stripe's first answer back.
         const subscription = now.stripeSubscriptionId;
         if (
           now.instalmentsPaid >= payments &&
@@ -1705,6 +1795,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
                 { cancel: deps.cancelSubscription, db: deps.db, logger },
                 now.id,
                 subscription,
+                event.invoiceId,
               ),
           );
         // A refund Stripe sent before this payment's event.
@@ -1720,7 +1811,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     // payment, the plan stops and what it bought closes; marked unpaid, it
     // pauses until the missed payment is paid.
     storePlanSubscription: [
-      async (event: StorePlanSubscription, tx) => {
+      async (event: StorePlanSubscription, tx, context) => {
         const [order] = await tx
           .select()
           .from(orders)
@@ -1730,8 +1821,30 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         if (!order?.instalments || !orderPaid(order.status as OrderStatus))
           return;
         const short = order.instalmentsPaid < order.instalments;
+        // The payments that failed and are still owed: Stripe's open
+        // invoices for the plan.
+        const owed = await tx
+          .select({ id: instalments.invoiceId })
+          .from(instalments)
+          .where(
+            and(
+              eq(instalments.orderId, order.id),
+              eq(instalments.status, "failed"),
+            ),
+          );
         if (event.kind === "deleted") {
           if (order.planEndedAt) return;
+          // Ended short, its open invoices are voided after the commit, so
+          // a pay link already sent can't take money for a plan that won't
+          // come back.
+          if (short && owed.length)
+            context.afterCommit(
+              () =>
+                void voidInvoices(
+                  order.id,
+                  owed.map((each) => each.id),
+                ),
+            );
           const stop = short && !takenBack(order);
           await tx
             .update(orders)
@@ -1752,11 +1865,15 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             });
           return;
         }
+        // Stopped already, or taken back: a late update changes nothing.
+        if (order.planEndedAt || takenBack(order)) return;
+        // Marked unpaid, it pauses, but only while a payment is still owed:
+        // a late or resent event after the buyer paid changes nothing.
         if (
           event.status === "unpaid" &&
           short &&
-          !order.suspendedAt &&
-          !takenBack(order)
+          owed.length &&
+          !order.suspendedAt
         )
           await suspendPlan(
             tx,
@@ -1764,6 +1881,21 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
             event.at,
             "Stripe marked the plan unpaid: what it bought is paused until the missed payment is paid",
           );
+        // Active again with nothing owed: open again, should the paid
+        // invoice's own event not have done it.
+        if (event.status === "active" && !owed.length && order.suspendedAt) {
+          await tx
+            .update(orders)
+            .set({ suspendedAt: null, updatedAt: new Date() })
+            .where(eq(orders.id, order.id));
+          await recordOrderEvent(tx, {
+            orderId: order.id,
+            kind: "plan",
+            message:
+              "Stripe has the plan running again with nothing owed: what it bought is open again",
+            at: event.at,
+          });
+        }
       },
     ],
   };

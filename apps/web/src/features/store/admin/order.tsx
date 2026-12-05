@@ -392,10 +392,10 @@ function RefundDialog({
                 {taking.length > 0
                   ? ` It takes back ${taking.length === 1 ? "1 thing" : `${taking.length} things`} the order granted.`
                   : ""}
-                {/* A payment plan (PRD 126) ends only with a refund of
-                    all it has paid. */}
+                {/* A payment plan (PRD 126) ends with a refund of all it
+                    has paid, or one that takes back what it bought. */}
                 {paymentsToCome(order) > 0
-                  ? whole
+                  ? whole || taking.length > 0
                     ? ` It also cancels ${toCome(paymentsToCome(order))}, so no more is taken; it comes off the newest payments first.`
                     : ` It comes off the newest payments first. The plan carries on, and ${toCome(paymentsToCome(order))} ${paymentsToCome(order) === 1 ? "is" : "are"} taken as planned.`
                   : ""}
@@ -1152,6 +1152,17 @@ export default function AdminStoreOrderPage() {
                   Stripe took {order.plan.paid} payments on a plan of{" "}
                   {order.plan.payments}, after it should have ended. Refund the
                   extra, and check the subscription is cancelled in Stripe.
+                </Alert>
+              )}
+              {order.plan && order.plan.paidAfterStop > 0 && (
+                <Alert tone="danger" title="Paid after the plan stopped">
+                  {order.plan.paid} of {order.plan.payments} paid, but Stripe
+                  had already stopped the plan, so what the order bought stays
+                  closed. Refund{" "}
+                  {order.plan.paidAfterStop === 1
+                    ? "the payment"
+                    : `the ${order.plan.paidAfterStop} payments`}{" "}
+                  taken after the stop.
                 </Alert>
               )}
               {order.status === "processing" && (

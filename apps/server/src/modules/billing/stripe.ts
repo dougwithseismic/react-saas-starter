@@ -787,6 +787,16 @@ export interface StoreCheckoutGateway {
     subscriptionId: string;
     idempotencyKey: string;
   }): Promise<void>;
+  /**
+   * Voids an open invoice of a payment plan Stripe stopped short (PRD 126),
+   * so its pay link can't take money. One that isn't open any more (paid,
+   * voided, uncollectible) counts as done. Optional so a fake can leave it
+   * out.
+   */
+  voidInvoice?(input: {
+    invoiceId: string;
+    idempotencyKey: string;
+  }): Promise<void>;
   /** A plan price's currency (part D2), to check it's the store's. */
   priceCurrency?(priceId: string): Promise<string>;
 }
@@ -987,6 +997,17 @@ export function createStripeStoreCheckout(
         const subscription =
           await stripe.subscriptions.retrieve(subscriptionId);
         if (subscription.status !== "canceled") throw error;
+      }
+    },
+    async voidInvoice({ invoiceId, idempotencyKey }) {
+      try {
+        await stripe.invoices.voidInvoice(invoiceId, {}, { idempotencyKey });
+      } catch (error) {
+        // Only an open invoice can be voided: see what it is now.
+        if (!(error instanceof Stripe.errors.StripeInvalidRequestError))
+          throw error;
+        const invoice = await stripe.invoices.retrieve(invoiceId);
+        if (invoice.status === "open") throw error;
       }
     },
     priceCurrency(priceId) {

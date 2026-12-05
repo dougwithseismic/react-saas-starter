@@ -412,12 +412,46 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       ? order.stripeSubscriptionId
       : null;
 
+  /**
+   * Where a payment plan's refund request (PRD 126) records what Stripe
+   * made before the rest failed, each time it's sent: after `made` already.
+   */
+  const partOf = (key: string, made: number) =>
+    `${key}:part${made ? made : ""}`;
+
+  /**
+   * What a plan's refund request made before the rest failed, each time it
+   * was sent: sent again, it asks only for what's left.
+   */
+  async function madeEarlier(orderId: string, key: string) {
+    let made = 0;
+    for (;;) {
+      const [part] = await db
+        .select({ amount: events.amount })
+        .from(events)
+        .where(
+          and(
+            eq(events.orderId, orderId),
+            eq(events.stripeRefundId, partOf(key, made)),
+          ),
+        )
+        .limit(1);
+      if (!part?.amount) return made;
+      made += part.amount;
+    }
+  }
+
   async function stripeRefund(
     order: OrderRow,
     amount: number,
     reason: OrderRefund["reason"] & string,
     key: string,
-    pending = 0,
+    pending: number,
+    // A plan's refund request that fails partway records what Stripe made
+    // (by whom), as on its way back. Unset (a cancel, which asks for all
+    // that's left, so sent again it's the same request until Stripe
+    // confirms what it made), nothing's recorded.
+    partial: { actorId: string; earlier: number } | null = null,
   ) {
     const gateway = deps.gateway;
     if (!gateway || !order.stripePaymentIntentId)
@@ -433,14 +467,41 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         key,
       });
     const made: { id: string; amount: number }[] = [];
-    for (const part of await planRefundParts(order, amount, pending))
-      made.push(
-        await refundPayment(gateway, order, {
-          ...part,
-          reason,
-          key: `${key}-${part.paymentIntentId}`,
-        }),
-      );
+    const earlier = partial?.earlier ?? 0;
+    const asking = amount - earlier;
+    try {
+      // Each payment's part keeps the request's key: sent again, the part
+      // that failed is asked again under its own key, so one Stripe made
+      // without answering is answered, not made twice.
+      for (const part of await planRefundParts(order, asking, pending))
+        made.push(
+          await refundPayment(gateway, order, {
+            ...part,
+            reason,
+            key: `${key}-${part.paymentIntentId}`,
+          }),
+        );
+    } catch (error) {
+      // Failed partway: what Stripe made already is on its way back, so
+      // it's recorded as pending before the error goes back. The next
+      // refund leaves it out, and this one sent again asks only the rest.
+      const sum = made.reduce((total, each) => total + each.amount, 0);
+      if (!sum || !partial) throw error;
+      const money = (value: number) => formatPrice(value, order.currency);
+      await recordRefundRequest(db, {
+        orderId: order.id,
+        refundId: partOf(key, earlier),
+        amount: sum,
+        refundedAfter: confirmedRefunds(order) + pending + sum,
+        message: `Asked Stripe to refund ${money(asking)}: it refunded ${money(sum)}, then the rest failed`,
+        actorId: partial.actorId,
+      });
+      if (!(error instanceof HTTPException)) throw error;
+      throw new HTTPException(error.status, {
+        message: `Stripe refunded ${money(sum)} of the ${money(asking)}, which is on its way back. For the other ${money(asking - sum)}: ${error.message}`,
+        cause: error.cause,
+      });
+    }
     return {
       id: made.map((each) => each.id).join(", "),
       amount: made.reduce((sum, each) => sum + each.amount, 0),
@@ -634,6 +695,14 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         ? {
             plan: {
               ...plan,
+              paidAfterStop: payments.filter(
+                (each) =>
+                  plan.state === "stopped" &&
+                  each.status === "paid" &&
+                  !!each.paidAt &&
+                  !!order.planEndedAt &&
+                  each.paidAt > order.planEndedAt,
+              ).length,
               instalments: payments.map((each) => ({
                 invoiceId: each.invoiceId,
                 status: each.status,
@@ -1045,7 +1114,28 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         throw refused(orderActionRules.refund);
       const money = (amount: number) => formatPrice(amount, order.currency);
       const left = orderRefundable({ ...order, refundPending: pending });
-      if (input.amount > left)
+      // The dialog's own id makes a resent request the same request to
+      // Stripe (with its amount and reason, so changing either after a
+      // refusal is a new request, not a clash). Without one, a later
+      // refund (once this one is on the timeline) is a new one. What a
+      // plan's request made before Stripe refused the rest isn't counted,
+      // so that request sent again stays the same one.
+      const [asked] = await db
+        .select({ value: count() })
+        .from(events)
+        .where(
+          and(
+            eq(events.orderId, id),
+            eq(events.kind, "refund_requested"),
+            sql`coalesce(${events.stripeRefundId}, '') not like '%:part%'`,
+          ),
+        );
+      const key = `store-refund-${order.id}-${input.key ?? Number(asked?.value ?? 0)}-${input.amount}-${input.reason}`;
+      // A plan's request sent again after Stripe refused part of it asks
+      // only for what it didn't make (PRD 126).
+      const earlier = order.instalments ? await madeEarlier(id, key) : 0;
+      const asking = input.amount - earlier;
+      if (asking > left)
         throw new HTTPException(400, {
           message: pending
             ? `You can refund at most ${money(left)}: ${money(pending)} is already on its way back, waiting for Stripe to confirm`
@@ -1071,23 +1161,13 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
               "Only what this order granted can be taken back. Reload the order and try again.",
           });
       }
-      // The dialog's own id makes a resent request the same request to
-      // Stripe (with its amount and reason, so changing either after a
-      // refusal is a new request, not a clash). Without one, a later
-      // refund (once this one is on the timeline) is a new one.
-      const [asked] = await db
-        .select({ value: count() })
-        .from(events)
-        .where(
-          and(eq(events.orderId, id), eq(events.kind, "refund_requested")),
-        );
-      const key = `store-refund-${order.id}-${input.key ?? Number(asked?.value ?? 0)}-${input.amount}-${input.reason}`;
       const made = await stripeRefund(
         order,
         input.amount,
         input.reason,
         key,
         pending,
+        { actorId, earlier },
       );
       // Taken back once Stripe has the refund: never for one it refused.
       // Stock stays, as for a plain line (a cancel puts it back).
@@ -1102,14 +1182,15 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           )
         : { revoked: [], cancel: null };
       // A subscription the bundle started (part D2) ends now at Stripe. So
-      // do a payment plan's payments still to come (PRD 126), but only with
-      // a refund of all it has paid: after a partial one the plan carries
-      // on, and what it bought stays open.
-      const whole = input.amount >= left;
-      const ending = cancel ?? (whole ? runningPlan(order) : null);
+      // do a payment plan's payments still to come (PRD 126), with a refund
+      // of all it has paid, or one that takes back what it bought: after
+      // any other partial one the plan carries on, and what it bought
+      // stays open.
+      const ends = asking >= left || revoked.length > 0;
+      const ending = cancel ?? (ends ? runningPlan(order) : null);
       if (ending) await endPlan(id, ending);
       const plan =
-        whole && runningPlan(order) && order.instalments
+        ends && runningPlan(order) && order.instalments
           ? ` The ${order.instalments - order.instalmentsPaid === 1 ? "payment" : `${order.instalments - order.instalmentsPaid} payments`} still to come ${order.instalments - order.instalmentsPaid === 1 ? "is" : "are"} cancelled.`
           : "";
       const added = await recordRefundRequest(db, {

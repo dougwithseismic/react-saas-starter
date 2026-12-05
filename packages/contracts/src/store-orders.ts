@@ -252,7 +252,14 @@ export const adminOrderSchema = z.object({
   firstPeriod: publicOrderSchema.shape.firstPeriod,
   /** Paid in instalments (PRD 126): the plan and each payment so far. */
   plan: orderPlanSchema
-    .extend({ instalments: z.array(adminInstalmentSchema) })
+    .extend({
+      instalments: z.array(adminInstalmentSchema),
+      /**
+       * Payments taken after Stripe stopped the plan short: kept, opening
+       * nothing, for the admin to refund.
+       */
+      paidAfterStop: z.number().int(),
+    })
     .optional(),
   amountRefunded: z.number().int(),
   amountDisputed: z.number().int(),

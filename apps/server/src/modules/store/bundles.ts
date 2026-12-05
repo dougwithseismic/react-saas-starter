@@ -969,12 +969,15 @@ export async function endSubscription(
   },
   orderId: string,
   subscriptionId: string,
+  // What asks this time (a payment plan's invoice, PRD 126), so a later
+  // ask is a new try: Stripe replays a key's first answer, failure too.
+  ask?: string,
 ) {
   try {
     if (!deps.cancel) throw new Error("Stripe isn't set up");
     await deps.cancel({
       subscriptionId,
-      idempotencyKey: `store-subscription-cancel-${subscriptionId}`,
+      idempotencyKey: `store-subscription-cancel-${subscriptionId}${ask ? `-${ask}` : ""}`,
     });
   } catch (error) {
     deps.logger?.warn(

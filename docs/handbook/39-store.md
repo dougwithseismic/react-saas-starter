@@ -1171,7 +1171,10 @@ That call is made after the event's transaction commits, so a Stripe error never
 order from being paid: it's logged, sending the event again from Stripe's dashboard tries again,
 and the order writer cancels the subscription once the last payment is in anyway. Billing never treats the plan's subscription or its
 invoices as a workspace's: `planOrderOf` sends them to the order writer's `storePlanInvoice`
-and `storePlanSubscription` listeners instead.
+and `storePlanSubscription` listeners instead. A card declined inside Checkout records payment
+1 as failed (no tax, no paid time) before another card pays it; the checkout's own record then
+sets its amount, subtotal, tax and paid time, so the order's tax and its commissions read the
+paid payment, and refunds reach it in the order it was paid.
 
 **Each payment.** `invoice.paid` for a plan's invoice upserts its row and sets the order's
 totals and `instalments_paid` from the paid rows (`syncPlanTotals`, `planTotals`), with a
@@ -1180,7 +1183,11 @@ failure arriving after the payment, changes nothing. Once the last payment is in
 writer cancels the subscription after the commit (`endSubscription`), should the schedule not
 have ended it. A payment past the last is still recorded, as what was paid, with "Payment 4 of
 3 was taken after the plan's last: £8.00. Refund it" on the timeline and a "Paid more than the
-plan" alert on the order, and it cancels the subscription again. Each paid payment is an
+plan" alert on the order, and it cancels the subscription again. A failed payment on a plan
+already paid in full (its schedule and its cancel both failed at Stripe) pauses nothing and
+emails no one: it's logged and the subscription is cancelled again. Each cancel asks under that
+invoice's own idempotency key (`store-subscription-cancel-<subscription>-<invoice>`), so Stripe
+doesn't replay its answer to the first. Each paid payment is an
 invoice like any other for affiliates: a course on a plan earns a commission on every payment
 inside the commission window, keyed by its payment intent (`planSaleOf` in `course-sales.ts`,
 `planPaid` in `affiliates/commissions.ts`). A link referral's window opens with the order's
@@ -1188,10 +1195,14 @@ first payment, not each payment's own date. An experiment counts the first payme
 
 **A missed payment.** `invoice.payment_failed` while Stripe will retry notes "Payment 3 of 3
 (£8.00) failed; Stripe tries again on 2027-01-05" and changes nothing else. On the last try
-(no next attempt), or once Stripe marks the subscription `unpaid`, the order is paused
-(`suspended_at`): `courseGrants`, `ownedProducts`, `memberDownloads` and the download links all
-skip a paused order, so the course, page and downloads close. A download link answers 410 with
-"A payment for this order is due, so its downloads are paused…". The buyer is emailed
+(no next attempt), or once Stripe marks the subscription `unpaid` while a failed payment is
+still owed, the order is paused (`suspended_at`): `courseGrants`, `ownedProducts`,
+`memberDownloads` and the download links all skip a paused order, so the course, page and
+downloads close. An `unpaid` event that comes late or again after the payment is paid changes
+nothing, and the subscription `active` again with nothing owed opens a paused order ("Stripe
+has the plan running again with nothing owed"). A download link answers 410 with
+"A payment for this order is due, so its downloads are paused…". While Stripe still holds the
+subscription (past due or unpaid, where paying resumes it), the buyer is emailed
 Stripe's page to pay it (once email is set up), Account → Orders says "Paused: a payment is
 due" and the members' home "Payment due", both with **Pay it now** on the order, and Admin →
 Store → Orders shows a Paused badge, an alert on the order and the failed payment in its
@@ -1204,23 +1215,41 @@ the plan's total (`paidForOwned`, `ownedOf` in `bundles.ts`).
 `customer.subscription.deleted` sets `plan_ended_at` and nothing else. A subscription that ends
 before the last payment (Stripe gave up, or someone cancelled it in Stripe) stops the plan and
 closes what it bought, "The payment plan stopped after 2 of 3 payments", unless the order was
-refunded or cancelled already. When Stripe gave up on a payment and the buyer pays it after all,
-from the link they were emailed, what it bought opens again, though no more payments are taken:
-"What it bought is open again, and no more payments are taken". The plan shows as stopped.
+refunded or cancelled already. A plan stopped short stays closed for good. Its failed invoices
+are voided at Stripe after the commit (`voidInvoices` in `orders.ts`, `voidInvoice` in
+`billing/stripe.ts`, idempotency key `store-plan-void-<invoice>`; one that can't be voided is
+logged), so a link already sent can't take money for nothing, and a last failure that arrives
+after the stop notes "…The plan had stopped, so no link to pay it was sent" and emails no one.
+The plan shows as stopped, with no link to pay. A payment that lands after the stop anyway (an
+invoice that couldn't be voided) is recorded, as what was paid, and opens nothing: "Paid after
+the plan stopped: 2 of 12 paid, £8.00 this time. Refund it" on the timeline and a "Paid after
+the plan stopped" alert on the order (`plan.paidAfterStop`). Only one that pays the plan in full
+opens it, as nothing more is owed.
 
-**Refunds.** A refund of everything a plan has paid cancels the payments still to come; a
+**Refunds.** A refund of everything a plan has paid cancels the payments still to come, and so
+does a partial one that takes back what the order bought (a course, a bundle's items); any other
 partial one leaves the plan running and what it bought open. Admin → Store → Orders refunds up
 to what's been paid, spread over the payments newest first, one Stripe refund each (idempotency
-key `<key>-<payment intent>`). A refund of all that's left then cancels the subscription, and
-the dialog says so ("It also cancels the payment still to come"), as does Cancel; a partial
-one's dialog says the plan carries on. `charge.refunded` arrives once per payment: the order's refunded amount is the sum of
+key `<key>-<payment intent>`). A refund of all that's left, or one taking something back, then
+cancels the subscription, and the dialog says so ("It also cancels the payment still to come"),
+as does Cancel; any other partial one's dialog says the plan carries on. A refund that fails
+partway (Stripe made the first payments' parts, then refused or didn't answer) records what
+Stripe made as on its way back, "Asked Stripe to refund £10.00: it refunded £8.00, then the rest
+failed", before the error goes back saying so ("Stripe refunded £8.00 of the £10.00, which is on
+its way back. For the other £2.00: …"). The same refund sent again (the dialog keeps its key)
+asks only for what's left, each payment's part under its original key, so a part Stripe made
+without answering is answered, not made twice. A Cancel that fails partway records nothing: it
+asks for all that's left, so sent again it's the same request until Stripe confirms the parts it
+made. `charge.refunded` arrives once per payment: the order's refunded amount is the sum of
 its payments' refunds, each capped at what that payment took (`planLedger`). A full refund
 takes the lines back and cancels the payments still to come, as for any order. A partial
 refund made in Stripe's dashboard counts the same way but leaves the plan running.
 
 **Limits.** Untested against a live Stripe account: the schedule call is written to the SDK's
-types and covered by the faked gateway only. A multi-part refund that Stripe refuses partway
-leaves the parts already made, which their webhooks confirm. The admin's spread over payments
+types and covered by the faked gateway only, as is voiding a stopped plan's invoices. A refund
+that failed partway and is sent again asks its failed part under the same key, so where Stripe
+saved that refusal it answers the same again: refund the rest in Stripe's dashboard, or close
+the dialog and refund it as a new request. The admin's spread over payments
 counts a refund still pending against the newest payments first, which is close but not exact.
 
 ## Overlays for the store

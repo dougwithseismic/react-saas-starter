@@ -385,127 +385,131 @@ test("Account → Orders shows a paused plan with Pay it now", async ({
   expect(await noSideScroll(page)).toBe(true);
 });
 
+/** A guide's paused plan in Admin → Store → Orders: 2 of 3 paid, the third failed. */
+const planOrder: AdminOrder = {
+  id: "order_plan",
+  number: 1078,
+  status: "paid",
+  stage: "unfulfilled",
+  currency: "GBP",
+  items: [
+    {
+      id: "item_1",
+      title: "Field guide",
+      variantTitle: "",
+      image: null,
+      slug: "field-guide",
+      kind: "digital",
+      unitPrice: 2400,
+      quantity: 1,
+      total: 2400,
+      sku: "",
+      productId: "p_guide",
+      variantId: "v_guide",
+      download: true,
+    },
+  ],
+  subtotal: 1600,
+  shipping: 0,
+  discount: 0,
+  tax: 0,
+  total: 1600,
+  amountRefunded: 0,
+  amountDisputed: 0,
+  refundable: 1600,
+  refundPending: 0,
+  pricesIncludeTax: true,
+  customer: {
+    userId: "user_ada",
+    name: "Ada Lovelace",
+    email,
+    phone: null,
+    country: "GB",
+    orders: 1,
+  },
+  shippingAddress: null,
+  shippingRate: null,
+  promotionCodes: [],
+  note: "",
+  payment: {
+    paymentIntent: "pi_plan_2",
+    stripeUrl: "https://dashboard.stripe.com/test/payments/pi_plan_2",
+  },
+  plan: {
+    ...paused,
+    paidAfterStop: 0,
+    instalments: [
+      {
+        invoiceId: "in_plan_1",
+        status: "paid",
+        amount: 800,
+        paidAt: now,
+        failedAt: null,
+        stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_1",
+      },
+      {
+        invoiceId: "in_plan_2",
+        status: "paid",
+        amount: 800,
+        paidAt: now,
+        failedAt: null,
+        stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_2",
+      },
+      {
+        invoiceId: "in_plan_3",
+        status: "failed",
+        amount: 800,
+        paidAt: null,
+        failedAt: now,
+        stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_3",
+      },
+    ],
+  },
+  oversold: false,
+  fulfilledAt: null,
+  trackingNumber: "",
+  trackingUrl: "",
+  cancelledAt: null,
+  paidAt: now,
+  refundedAt: null,
+  createdAt: now,
+  timeline: [
+    {
+      id: "ev_1",
+      kind: "paid",
+      message: "Paid £8.00",
+      actor: null,
+      createdAt: now,
+    },
+    {
+      id: "ev_2",
+      kind: "plan",
+      message: "Payment 2 of 3 paid: £8.00",
+      actor: null,
+      createdAt: now,
+    },
+    {
+      id: "ev_3",
+      kind: "plan",
+      message:
+        "Payment 3 of 3 (£8.00) failed and Stripe has stopped retrying: what it bought is paused until it's paid",
+      actor: null,
+      createdAt: now,
+    },
+  ],
+  actions: {
+    fulfil: false,
+    cancel: true,
+    refund: true,
+    resendDownloads: false,
+  },
+};
+
 test("Admin → Store → Orders shows a paused plan, each payment, and a refund that cancels what's to come", async ({
   page,
 }) => {
   await signedIn(page, "admin");
-  const order: AdminOrder = {
-    id: "order_plan",
-    number: 1078,
-    status: "paid",
-    stage: "unfulfilled",
-    currency: "GBP",
-    items: [
-      {
-        id: "item_1",
-        title: "Field guide",
-        variantTitle: "",
-        image: null,
-        slug: "field-guide",
-        kind: "digital",
-        unitPrice: 2400,
-        quantity: 1,
-        total: 2400,
-        sku: "",
-        productId: "p_guide",
-        variantId: "v_guide",
-        download: true,
-      },
-    ],
-    subtotal: 1600,
-    shipping: 0,
-    discount: 0,
-    tax: 0,
-    total: 1600,
-    amountRefunded: 0,
-    amountDisputed: 0,
-    refundable: 1600,
-    refundPending: 0,
-    pricesIncludeTax: true,
-    customer: {
-      userId: "user_ada",
-      name: "Ada Lovelace",
-      email,
-      phone: null,
-      country: "GB",
-      orders: 1,
-    },
-    shippingAddress: null,
-    shippingRate: null,
-    promotionCodes: [],
-    note: "",
-    payment: {
-      paymentIntent: "pi_plan_2",
-      stripeUrl: "https://dashboard.stripe.com/test/payments/pi_plan_2",
-    },
-    plan: {
-      ...paused,
-      instalments: [
-        {
-          invoiceId: "in_plan_1",
-          status: "paid",
-          amount: 800,
-          paidAt: now,
-          failedAt: null,
-          stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_1",
-        },
-        {
-          invoiceId: "in_plan_2",
-          status: "paid",
-          amount: 800,
-          paidAt: now,
-          failedAt: null,
-          stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_2",
-        },
-        {
-          invoiceId: "in_plan_3",
-          status: "failed",
-          amount: 800,
-          paidAt: null,
-          failedAt: now,
-          stripeUrl: "https://dashboard.stripe.com/test/invoices/in_plan_3",
-        },
-      ],
-    },
-    oversold: false,
-    fulfilledAt: null,
-    trackingNumber: "",
-    trackingUrl: "",
-    cancelledAt: null,
-    paidAt: now,
-    refundedAt: null,
-    createdAt: now,
-    timeline: [
-      {
-        id: "ev_1",
-        kind: "paid",
-        message: "Paid £8.00",
-        actor: null,
-        createdAt: now,
-      },
-      {
-        id: "ev_2",
-        kind: "plan",
-        message: "Payment 2 of 3 paid: £8.00",
-        actor: null,
-        createdAt: now,
-      },
-      {
-        id: "ev_3",
-        kind: "plan",
-        message:
-          "Payment 3 of 3 (£8.00) failed and Stripe has stopped retrying: what it bought is paused until it's paid",
-        actor: null,
-        createdAt: now,
-      },
-    ],
-    actions: {
-      fulfil: false,
-      cancel: true,
-      refund: true,
-      resendDownloads: false,
-    },
-  };
+  const order = planOrder;
   await page.route(
     (url) => url.pathname === "/api/admin/store/orders",
     (route) =>
@@ -571,6 +575,98 @@ test("Admin → Store → Orders shows a paused plan, each payment, and a refund
   await expect(
     refund.getByText(
       /It also cancels the payment still to come, so no more is taken; it comes off the newest payments first\./,
+    ),
+  ).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("Admin → Store → Orders: a partial refund taking the course back ends the plan; a payment after a stop is flagged", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const [item] = planOrder.items;
+  const plan = planOrder.plan;
+  if (!item || !plan)
+    throw new Error("The plan order fixture has an item and a plan");
+  // A course on a plan, paying: 2 of 3 paid, the course granted.
+  let order: AdminOrder = {
+    ...planOrder,
+    items: [
+      {
+        ...item,
+        title: "Field course",
+        kind: "course",
+        download: false,
+        grants: [
+          {
+            id: "item_1",
+            kind: "course",
+            title: "Field course",
+            variantTitle: "",
+            sku: "",
+            quantity: 1,
+            productId: null,
+            variantId: null,
+            courseId: "course_field",
+            download: false,
+            stockTaken: null,
+            revokedAt: null,
+          },
+        ],
+      },
+    ],
+    plan: {
+      ...plan,
+      state: "paying",
+      payUrl: null,
+      instalments: plan.instalments.slice(0, 2),
+    },
+    timeline: planOrder.timeline.slice(0, 2),
+  };
+  await page.route("**/api/admin/store/orders/*", (route) =>
+    route.fulfill({ json: order }),
+  );
+  await page.goto(`/admin/store/orders/${order.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Order #1078" }),
+  ).toBeVisible();
+
+  // Part of it back, the course kept: the plan carries on.
+  await page.getByRole("button", { name: "Refund" }).click();
+  const refund = page.getByRole("dialog");
+  await refund.getByLabel("Amount").fill("5.00");
+  await refund.getByRole("button", { name: "Review refund" }).click();
+  await expect(
+    refund.getByText(
+      /The plan carries on, and the payment still to come is taken as planned\./,
+    ),
+  ).toBeVisible();
+  // The course ticked to take back: the plan ends with it.
+  await refund.getByRole("button", { name: "Back" }).click();
+  await refund.getByRole("checkbox", { name: /Field course/ }).check();
+  await refund.getByRole("button", { name: "Review refund" }).click();
+  await expect(
+    refund.getByText(
+      /It takes back 1 thing the order granted\. It also cancels the payment still to come, so no more is taken; it comes off the newest payments first\./,
+    ),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Stripe stopped it short, then a payment landed anyway: flagged to refund.
+  order = {
+    ...order,
+    plan: {
+      ...order.plan,
+      ...plan,
+      state: "stopped",
+      payUrl: null,
+      paidAfterStop: 1,
+    },
+  };
+  await page.reload();
+  await expect(
+    page.getByText(
+      "2 of 3 paid, but Stripe had already stopped the plan, so what the order bought stays closed. Refund the payment taken after the stop.",
     ),
   ).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);

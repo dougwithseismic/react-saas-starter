@@ -84,9 +84,14 @@ function stripeEvent(
 // cancelled once the last payment is in, and a payment past it flagged; a
 // partial refund leaving the plan running, a full one spread over what was
 // paid, newest first, with the payments still to come cancelled; a plan
-// stopped short closing what it bought, until the payment Stripe gave up
-// on is paid; an order bump keeping the cart off the plan; and a link
-// referral's commission window counted from the first payment.
+// stopped short closing what it bought for good, its open invoice voided,
+// no link to pay sent, and a payment after the stop flagged to refund; a
+// late unpaid event pausing nothing once it's paid; a card declined in
+// Checkout keeping the paid payment's tax; a refund taking the course back
+// ending the plan; a failure on a plan paid in full ignored; a refund
+// Stripe refuses partway asking only for the rest when sent again; an
+// order bump keeping the cart off the plan; and a link referral's
+// commission window counted from the first payment.
 test("store payment plans: checkout, payments, pauses and refunds", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -114,8 +119,13 @@ test("store payment plans: checkout, payments, pauses and refunds", {
   const refunds: { paymentIntentId: string; amount: number; key: string }[] =
     [];
   const cancels: { subscriptionId: string; idempotencyKey: string }[] = [];
+  const voids: { invoiceId: string; idempotencyKey: string }[] = [];
   const schedules: { subscriptionId: string; payments: number }[] = [];
   const paymentOfInvoice = new Map<string, string>();
+  // A payment whose refunds Stripe refuses, while set.
+  let refusing: string | null = null;
+  // What the store's webhook listeners logged.
+  const logged: string[] = [];
   const storeGateway: StoreCheckoutGateway = {
     async createSession(input) {
       sessions.push(input);
@@ -135,6 +145,10 @@ test("store payment plans: checkout, payments, pauses and refunds", {
         amount: input.amount,
         key: input.idempotencyKey,
       });
+      if (input.paymentIntentId === refusing)
+        throw Object.assign(new Error("This payment can't be refunded"), {
+          type: "StripeInvalidRequestError",
+        });
       return {
         id: `re_instal_${refunds.length}_${suffix}`,
         status: "pending",
@@ -143,6 +157,9 @@ test("store payment plans: checkout, payments, pauses and refunds", {
     },
     async cancelSubscription(input) {
       cancels.push(input);
+    },
+    async voidInvoice(input) {
+      voids.push(input);
     },
     async priceCurrency() {
       return "gbp";
@@ -185,11 +202,20 @@ test("store payment plans: checkout, payments, pauses and refunds", {
         events: { async enqueue() {} },
         emailReady: false,
         db,
-        logger: { info() {}, warn() {} },
+        logger: {
+          info(_: unknown, message?: string) {
+            logged.push(String(message));
+          },
+          warn(_: unknown, message?: string) {
+            logged.push(String(message));
+          },
+        },
         downloadSecret: env.BETTER_AUTH_SECRET,
         enrolCourses: courseOrderGrants({ events: { async enqueue() {} } }),
         cancelSubscription: (input) =>
           storeGateway.cancelSubscription?.(input) ?? Promise.resolve(),
+        voidInvoice: (input) =>
+          storeGateway.voidInvoice?.(input) ?? Promise.resolve(),
       }),
       affiliates.orderHooks,
     ),
@@ -316,8 +342,13 @@ test("store payment plans: checkout, payments, pauses and refunds", {
     storeOrderNumber: String(number),
     storeInstalments: "3",
   });
-  /** A plan's checkout paid by its first invoice. */
-  async function completePlan(orderId: string, tag: string, amount: number) {
+  /** A plan's checkout paid by its first invoice, tax included. */
+  async function completePlan(
+    orderId: string,
+    tag: string,
+    amount: number,
+    tax = 0,
+  ) {
     const order = await orderRow(orderId);
     paymentOfInvoice.set(`in_${tag}1_${suffix}`, `pi_${tag}1_${suffix}`);
     return deliver(
@@ -336,7 +367,7 @@ test("store payment plans: checkout, payments, pauses and refunds", {
           total_details: {
             amount_discount: 0,
             amount_shipping: 0,
-            amount_tax: 0,
+            amount_tax: tax,
           },
           shipping_cost: null,
           collected_information: null,
@@ -418,6 +449,35 @@ test("store payment plans: checkout, payments, pauses and refunds", {
       },
       { suffix, organizationId: "", userId: "" },
     );
+  const subscriptionUpdated = (
+    order: { id: string; number: number },
+    tag: string,
+    status: string,
+    event: string,
+  ) =>
+    stripeEvent(
+      "customer.subscription.updated.past_due",
+      `evt_${tag}_${event}_${suffix}`,
+      {
+        id: `sub_${tag}_${suffix}`,
+        customer: `cus_${tag}_${suffix}`,
+        status,
+        metadata: planMetadata(order.id, order.number),
+      },
+      { suffix, organizationId: "", userId: "" },
+    );
+  /** A plan checked out for the guide (3 × £8) by this buyer. */
+  async function guidePlan(cookie: string, guideVariant: string) {
+    await emptyCart(cookie);
+    await ok(await add(cookie, guideVariant));
+    await ok<Cart>(await choose(cookie, true));
+    return orderRow(
+      (await ok<CheckoutSession>(await checkout(cookie))).orderId,
+    );
+  }
+  const emailsSkipped = () =>
+    logged.filter((line) => line.startsWith("Payment plan email skipped"))
+      .length;
 
   try {
     await db.delete(schema.storeSettings);
@@ -431,6 +491,11 @@ test("store payment plans: checkout, payments, pauses and refunds", {
     const second = await signup("instal-second");
     const third = await signup("instal-third");
     const linked = await signup("instal-linked");
+    const fourth = await signup("instal-fourth");
+    const fifth = await signup("instal-fifth");
+    const sixth = await signup("instal-sixth");
+    const seventh = await signup("instal-seventh");
+    const eighth = await signup("instal-eighth");
 
     // --- The admin's plan -----------------------------------------------------
     const guideId = `instal-guide-${suffix}`;
@@ -1034,25 +1099,32 @@ test("store payment plans: checkout, payments, pauses and refunds", {
     await deliver(subscriptionEnded(plan, "g"));
     assert.ok((await orderRow(plan.id)).planEndedAt);
 
-    // --- Stopped short by Stripe, then the missed payment paid ---------------
-    await emptyCart(third.cookie);
-    await ok(await add(third.cookie, guideVariant));
-    await ok<Cart>(await choose(third.cookie, true));
-    const stopped = await ok<CheckoutSession>(await checkout(third.cookie));
-    let short = await orderRow(stopped.orderId);
+    // --- Stopped short by Stripe: it stays closed, paid after or not --------
+    let short = await guidePlan(third.cookie, guideVariant);
     await completePlan(short.id, "s", 800);
     const thirdDownloads = downloadsOf(third.id);
     assert.equal((await thirdDownloads()).length, 1);
+    const skipped = emailsSkipped();
     await deliver(
       planInvoice("failed", short, "s", 2, 800, { next_payment_attempt: null }),
     );
-    // Stripe gives up and cancels the subscription: the plan stops, and
-    // what it bought stays closed.
+    // Paused while Stripe still holds the subscription: the buyer would be
+    // emailed the link to pay (email isn't set up here).
+    assert.equal(emailsSkipped(), skipped + 1);
+    // Stripe gives up and cancels the subscription: the plan stops, what it
+    // bought stays closed, and the invoice still owed is voided, so the
+    // link the buyer was sent can't take money.
     await deliver(subscriptionEnded(short, "s"));
     short = await orderRow(short.id);
     assert.ok(short.planEndedAt);
     assert.ok(short.suspendedAt);
     assert.equal((await thirdDownloads()).length, 0);
+    assert.deepEqual(voids, [
+      {
+        invoiceId: `in_s2_${suffix}`,
+        idempotencyKey: `store-plan-void-in_s2_${suffix}`,
+      },
+    ]);
     const shortView = async () =>
       (
         await ok<AccountOrder>(
@@ -1060,22 +1132,265 @@ test("store payment plans: checkout, payments, pauses and refunds", {
         )
       ).plan;
     assert.equal((await shortView())?.state, "stopped");
-    // Paid from the link the buyer was sent: open again, and nothing more
-    // is taken.
+    assert.equal((await shortView())?.payUrl, null, "no link to pay");
+    // Paid anyway (Stripe couldn't void it): kept, flagged to refund, and
+    // nothing opens.
     await deliver(planInvoice("paid", short, "s", 2, 800));
     short = await orderRow(short.id);
-    assert.equal(short.suspendedAt, null);
+    assert.ok(short.suspendedAt, "it stays closed");
     assert.equal(short.instalmentsPaid, 2);
-    assert.equal((await thirdDownloads()).length, 1);
+    assert.equal(short.total, 1600, "the payment is counted, to refund");
+    assert.equal((await thirdDownloads()).length, 0);
     assert.equal((await shortView())?.state, "stopped");
+    const shortAdmin = await ok<AdminOrder>(
+      await call("GET", `/api/admin/store/orders/${short.id}`, admin.cookie),
+    );
+    assert.equal(shortAdmin.plan?.state, "stopped");
+    assert.equal(shortAdmin.plan?.paidAfterStop, 1);
     assert.deepEqual(
       (await timeline(short.id)).map((event) => event.message),
       [
         "Payment 2 of 3 (£8.00) failed and Stripe has stopped retrying: what it bought is paused until it's paid",
         "The payment plan stopped after 1 of 3 payments: what it bought is closed",
-        "Payment 2 of 3 paid: £8.00. What it bought is open again, and no more payments are taken",
+        "Paid after the plan stopped: 2 of 3 paid, £8.00 this time. Refund it",
       ],
     );
+
+    // --- Stopped before the last failure's event: no link to pay is sent ----
+    let ended = await guidePlan(fourth.cookie, guideVariant);
+    await completePlan(ended.id, "e", 800);
+    const retry = Math.floor(Date.now() / 1000) + 86_400;
+    await deliver(
+      planInvoice("failed", ended, "e", 2, 800, {
+        next_payment_attempt: retry,
+      }),
+    );
+    await deliver(subscriptionEnded(ended, "e"));
+    assert.deepEqual(voids.at(-1), {
+      invoiceId: `in_e2_${suffix}`,
+      idempotencyKey: `store-plan-void-in_e2_${suffix}`,
+    });
+    const before = emailsSkipped();
+    await deliver(
+      planInvoice(
+        "failed",
+        ended,
+        "e",
+        2,
+        800,
+        { next_payment_attempt: null },
+        `evt_e_failed_last_${suffix}`,
+      ),
+    );
+    ended = await orderRow(ended.id);
+    assert.ok(ended.suspendedAt);
+    assert.equal(emailsSkipped(), before, "no email with a link to pay");
+    assert.deepEqual(
+      (await timeline(ended.id)).map((event) => event.message),
+      [
+        `Payment 2 of 3 (£8.00) failed; Stripe tries again on ${new Date(retry * 1000).toISOString().slice(0, 10)}`,
+        "The payment plan stopped after 1 of 3 payments: what it bought is closed",
+        "Payment 2 of 3 (£8.00) failed and Stripe has stopped retrying. The plan had stopped, so no link to pay it was sent",
+      ],
+    );
+
+    // --- Marked unpaid late, after the buyer paid: nothing pauses ------------
+    let late = await guidePlan(fifth.cookie, guideVariant);
+    await completePlan(late.id, "u", 800);
+    const fifthDownloads = downloadsOf(fifth.id);
+    await deliver(
+      planInvoice("failed", late, "u", 2, 800, { next_payment_attempt: null }),
+    );
+    assert.ok((await orderRow(late.id)).suspendedAt);
+    await deliver(planInvoice("paid", late, "u", 2, 800));
+    late = await orderRow(late.id);
+    assert.equal(late.suspendedAt, null, "paid: open again");
+    // Stripe's unpaid event, resent or late: payment 2 is paid, so it
+    // changes nothing; nor does it being active again.
+    await deliver(subscriptionUpdated(late, "u", "unpaid", "unpaid"));
+    await deliver(subscriptionUpdated(late, "u", "active", "active"));
+    late = await orderRow(late.id);
+    assert.equal(late.suspendedAt, null, "still open");
+    assert.equal((await fifthDownloads()).length, 1);
+    // Paused with nothing owed (as one such event once left it), Stripe
+    // saying it's active opens it again.
+    await db
+      .update(schema.storeOrders)
+      .set({ suspendedAt: new Date() })
+      .where(eq(schema.storeOrders.id, late.id));
+    assert.equal((await fifthDownloads()).length, 0);
+    await deliver(subscriptionUpdated(late, "u", "active", "active_again"));
+    assert.equal((await orderRow(late.id)).suspendedAt, null);
+    assert.equal((await fifthDownloads()).length, 1);
+    assert.deepEqual(
+      (await timeline(late.id)).map((event) => event.message.split(":")[0]),
+      [
+        "Payment 2 of 3 (£8.00) failed and Stripe has stopped retrying",
+        "Payment 2 of 3 paid",
+        "Stripe has the plan running again with nothing owed",
+      ],
+    );
+
+    // --- A card declined in Checkout, then another one paid it ---------------
+    const declined = await guidePlan(sixth.cookie, guideVariant);
+    await deliver(
+      planInvoice("failed", declined, "d", 1, 800, {
+        next_payment_attempt: null,
+      }),
+    );
+    await completePlan(declined.id, "d", 800, 133);
+    await deliver(planInvoice("paid", declined, "d", 1, 800));
+    const [first] = await db
+      .select()
+      .from(schema.storeOrderInstalments)
+      .where(eq(schema.storeOrderInstalments.invoiceId, `in_d1_${suffix}`));
+    assert.equal(first?.status, "paid");
+    assert.equal(first?.tax, 133, "the paid payment's tax");
+    assert.ok(first?.paidAt, "and when it was paid");
+    const paidDeclined = await orderRow(declined.id);
+    assert.equal(paidDeclined.instalmentsPaid, 1);
+    assert.equal(paidDeclined.tax, 133);
+    assert.equal(paidDeclined.suspendedAt, null);
+
+    // --- A partial refund taking the course back ends the plan ---------------
+    await emptyCart(seventh.cookie);
+    await ok(await add(seventh.cookie, courseVariant));
+    await ok<Cart>(await choose(seventh.cookie, true));
+    const taken = await orderRow(
+      (await ok<CheckoutSession>(await checkout(seventh.cookie))).orderId,
+    );
+    await completePlan(taken.id, "t", 1100);
+    const [takenLine] = await db
+      .select({ id: schema.storeOrderItems.id })
+      .from(schema.storeOrderItems)
+      .where(eq(schema.storeOrderItems.orderId, taken.id));
+    assert.ok(takenLine);
+    const seventhOpens = () =>
+      courseGrants(db, {
+        id: seventh.id,
+        email: seventh.email,
+        emailVerified: false,
+      });
+    assert.ok((await seventhOpens()).includes(courseId));
+    const ends = cancels.length;
+    const takeBack = await ok<{ message: string }>(
+      await call(
+        "POST",
+        `/api/admin/store/orders/${taken.id}/refund`,
+        admin.cookie,
+        {
+          amount: 500,
+          reason: "requested_by_customer",
+          revoke: [takenLine.id],
+        },
+      ),
+    );
+    assert.match(takeBack.message, /2 payments still to come are cancelled/);
+    assert.deepEqual(
+      cancels.slice(ends).map((each) => each.subscriptionId),
+      [`sub_t_${suffix}`],
+    );
+    assert.ok(!(await seventhOpens()).includes(courseId));
+
+    // --- Paid in full, then Stripe tries again: nothing pauses ---------------
+    let full = await guidePlan(eighth.cookie, guideVariant);
+    await completePlan(full.id, "p", 800);
+    await deliver(planInvoice("paid", full, "p", 2, 800));
+    await deliver(planInvoice("paid", full, "p", 3, 800));
+    assert.deepEqual(cancels.at(-1), {
+      subscriptionId: `sub_p_${suffix}`,
+      idempotencyKey: `store-subscription-cancel-sub_p_${suffix}-in_p3_${suffix}`,
+    });
+    const fullEvents = (await timeline(full.id)).length;
+    const unsent = emailsSkipped();
+    await deliver(
+      planInvoice("failed", full, "p", 4, 800, { next_payment_attempt: null }),
+    );
+    full = await orderRow(full.id);
+    assert.equal(full.suspendedAt, null);
+    assert.equal(full.instalmentsPaid, 3);
+    assert.equal((await downloadsOf(eighth.id)()).length, 1);
+    assert.equal((await timeline(full.id)).length, fullEvents);
+    assert.equal(emailsSkipped(), unsent, "no one's emailed");
+    // Cancelled again, under that invoice's own key: Stripe's answer to the
+    // first cancel isn't replayed.
+    assert.deepEqual(cancels.at(-1), {
+      subscriptionId: `sub_p_${suffix}`,
+      idempotencyKey: `store-subscription-cancel-sub_p_${suffix}-in_p4_${suffix}`,
+    });
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.storeOrderInstalments)
+          .where(eq(schema.storeOrderInstalments.invoiceId, `in_p4_${suffix}`))
+      ).length,
+      0,
+    );
+
+    // --- A refund Stripe refuses partway, sent again -------------------------
+    // £10 off three £8 payments: £8 off the third, then £2 off the second,
+    // which Stripe refuses.
+    const partly = {
+      amount: 1000,
+      reason: "requested_by_customer",
+      key: `partly-${suffix}`,
+    };
+    const sent = refunds.length;
+    refusing = `pi_p2_${suffix}`;
+    const failed = await refused(
+      await call(
+        "POST",
+        `/api/admin/store/orders/${full.id}/refund`,
+        admin.cookie,
+        partly,
+      ),
+      400,
+    );
+    refusing = null;
+    assert.match(
+      failed.message,
+      /^Stripe refunded £8\.00 of the £10\.00, which is on its way back\. For the other £2\.00: Stripe refused the refund/,
+    );
+    const key = `store-refund-${full.id}-${partly.key}-1000-requested_by_customer`;
+    assert.deepEqual(
+      refunds.slice(sent).map((each) => [each.paymentIntentId, each.amount]),
+      [
+        [`pi_p3_${suffix}`, 800],
+        [`pi_p2_${suffix}`, 200],
+      ],
+    );
+    // What it made is on its way back: the refundable amount leaves it out.
+    let fullAdmin = await ok<AdminOrder>(
+      await call("GET", `/api/admin/store/orders/${full.id}`, admin.cookie),
+    );
+    assert.equal(fullAdmin.refundPending, 800);
+    assert.equal(fullAdmin.refundable, 1600);
+    // Stripe confirms the £8, then the same refund is sent again: it asks
+    // for the £2 left, from the second payment under the same key, not £10
+    // spread over the others.
+    await deliver(refundEvent("p3_all", `pi_p3_${suffix}`, 800, true));
+    const again = await ok<{ message: string }>(
+      await call(
+        "POST",
+        `/api/admin/store/orders/${full.id}/refund`,
+        admin.cookie,
+        partly,
+      ),
+    );
+    assert.match(again.message, /^Stripe is refunding £2\.00/);
+    assert.deepEqual(
+      refunds
+        .slice(sent + 2)
+        .map((each) => [each.paymentIntentId, each.amount, each.key]),
+      [[`pi_p2_${suffix}`, 200, `${key}-pi_p2_${suffix}`]],
+    );
+    await deliver(refundEvent("p2_part", `pi_p2_${suffix}`, 200, false));
+    fullAdmin = await ok<AdminOrder>(
+      await call("GET", `/api/admin/store/orders/${full.id}`, admin.cookie),
+    );
+    assert.equal(fullAdmin.amountRefunded, 1000, "£10 in all");
+    assert.equal(fullAdmin.refundPending, 0);
 
     // --- A link's commission window opens with the first payment -------------
     await ok(await add(linked.cookie, courseVariant));
