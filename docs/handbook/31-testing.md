@@ -66,6 +66,18 @@ from `tests/e2e/shell.ts` first, which answers the organisation, device-session,
 linked-account lists the shell reads. The specs record page errors and console errors in
 `beforeEach` and fail in `afterEach` if any occurred.
 
+A test that opens a page only to have something to go back to waits for that page to render
+before it moves on. Leaving a page while its loader still waits on a request cancels the
+request, and WebKit reports the cancelled fetch as a page error ("… due to access control
+checks"), so the `mobile` project fails now and then while `desktop` passes.
+
+In the `mobile` project's WebKit, once a row that scrolls sideways inside the admin column has
+been scrolled even a pixel, a press on one of its items lands on the row instead, and the item
+never sees a click (Chromium, and the same row on a plain page, are fine). Playwright scrolls a
+row sideways when it retries a press with forced alignment, for example after a page transition
+took the first try. So in-page controls (views, sorts, filters) navigate with
+`viewTransition: false`, as Admin → Analytics and the overlay filters do.
+
 ### Visual checks (PRD 108, part C2)
 
 `pnpm test:visual` screenshots every workshop state (UI kit, site blocks, feature components) at
