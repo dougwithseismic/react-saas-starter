@@ -496,7 +496,7 @@ cohorts and events), public events (waiting on the user's call).
 - [ ] PRD 127 — Analytics → Revenue: MRR, ARR, new, expansion, contraction and churn by month and
   plan, store, course, gift and newsletter revenue net of refunds, cancellation reasons (after
   125 A)
-- [ ] PRD 128 — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
+- [~] PRD 128 (building since 2026-12-05, creator lane: branch autopilot/128-player-on-phones, ports 8570/8571, test DB starter_gate_128, migration and template point numbered at merge) — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
   another device
 - [ ] PRD 123 part B — Automations branch: an if/else step, plan-change and failed-payment
   triggers, segments by tag, plan or purchase for sends and automations (after 123 A)
