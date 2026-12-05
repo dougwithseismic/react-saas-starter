@@ -9,12 +9,14 @@
 import {
   type AdminPost,
   adminPostSchema,
+  blankPoll,
   defaultPostAccess,
   newsletterLimits,
   okSchema,
   type PostDelivery,
   type PostInput,
   paywallBreakLine,
+  pollSettingsOf,
   postDeliveries,
   postDeliveryLabels,
   postInputSchema,
@@ -61,6 +63,7 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  BarChart3,
   CalendarClock,
   ExternalLink,
   LockKeyhole,
@@ -79,6 +82,7 @@ import {
   adminTopicsOptions,
 } from "../../answers/admin/queries";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
+import { pollProblem } from "../../polls/draft";
 import {
   adminPostOptions,
   postApi,
@@ -94,6 +98,7 @@ import {
   SegmentFields,
   SubjectTestFields,
 } from "./fields";
+import { PollFields } from "./poll-fields";
 import { EmailPreview, WebPreview } from "./preview";
 import { PostResults } from "./results";
 import {
@@ -140,6 +145,7 @@ function fromPost(saved: AdminPost): PostInput {
     segment: saved.segment,
     comments: saved.comments,
     episode: saved.episode,
+    poll: saved.poll && pollSettingsOf(saved.poll),
   };
 }
 
@@ -431,8 +437,10 @@ function PostEditor({ initial }: { initial: AdminPost }) {
       replace: true,
     });
   const setPanel = (panel: PostPanel) => setSearch({ panel });
+  // Results: what a send did, and a poll's votes, sent or not.
+  const hasResults = Boolean(saved.send || saved.poll);
   const panel: PostPanel =
-    search.panel === "results" && !saved.send
+    search.panel === "results" && !hasResults
       ? "settings"
       : (search.panel ?? (saved.send ? "results" : "settings"));
   const emails = sendsEmail(draft.delivery);
@@ -823,6 +831,40 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                   </div>
                 )
               )}
+
+              {draft.poll ? (
+                <PollFields
+                  value={draft.poll}
+                  saved={saved.poll}
+                  error={attempted ? pollProblem(draft.poll) : null}
+                  onChange={(poll) => set("poll", poll)}
+                  onRemove={() => set("poll", null)}
+                />
+              ) : (
+                !readOnly && (
+                  <div className="grid justify-items-start gap-1.5 rounded-md border border-(--fr-card-border) border-dashed px-3 py-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => set("poll", blankPoll())}
+                    >
+                      <BarChart3 />
+                      Add a poll
+                    </Button>
+                    <span className="text-muted-foreground leading-[1.5]">
+                      One question at the end of what each reader gets. They
+                      vote on the page, or with one click in the email.
+                    </span>
+                    {saved.poll && (
+                      <span role="status" className="text-destructive">
+                        Saving deletes the poll “{saved.poll.question}” and
+                        every vote in it.
+                      </span>
+                    )}
+                  </div>
+                )
+              )}
             </fieldset>
           </form>
 
@@ -836,7 +878,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 <TabsTrigger value="settings">Settings</TabsTrigger>
                 <TabsTrigger value="preview">Preview</TabsTrigger>
                 <TabsTrigger value="translations">Translations</TabsTrigger>
-                {saved.send && (
+                {hasResults && (
                   <TabsTrigger value="results">Results</TabsTrigger>
                 )}
               </TabsList>
@@ -1109,7 +1151,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 />
               </TabsContent>
 
-              {saved.send && (
+              {hasResults && (
                 <TabsContent value="results">
                   <PostResults
                     postId={saved.id}

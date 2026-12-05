@@ -856,6 +856,49 @@
     margin-top: 3px;
     accent-color: var(--neutral);
   }
+  /* A new post's poll (PRD 120). */
+  .cm-poll-fields {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    padding: 12px 14px 14px;
+    min-inline-size: 0;
+  }
+  .site .cm-poll-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+    color: var(--neutral);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .site .cm-poll-label {
+    color: var(--neutral);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .cm-poll-answers {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cm-poll-answers .cm-input {
+    flex: 1;
+    min-width: 0;
+  }
+  .cm-poll-add {
+    justify-self: start;
+  }
+  .cm-poll-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
   .site .cm-quoting {
     display: flex;
     align-items: center;

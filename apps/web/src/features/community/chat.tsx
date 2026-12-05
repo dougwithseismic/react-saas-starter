@@ -359,7 +359,13 @@ function ChatComposer({
   const [held, setHeld] = useState(false);
   const send = useMutation({
     mutationFn: (body: string) =>
-      createPost(space.slug, { title: "", body, link: null, question: false }),
+      createPost(space.slug, {
+        title: "",
+        body,
+        link: null,
+        question: false,
+        poll: null,
+      }),
     onSuccess: (made) => {
       setText("");
       setPicked([]);

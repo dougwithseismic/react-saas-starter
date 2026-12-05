@@ -18,7 +18,7 @@ import {
   Title,
   usePostOnce,
   Working,
-} from "../audience/landing";
+} from "../audience/landing-kit";
 import { unsubscribeCommunity } from "./queries";
 
 export default function CommunityEmailPage() {

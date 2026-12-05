@@ -43,6 +43,7 @@ const post: PublicPost = {
   updatedAt: now,
   seoTitle: "",
   seoDescription: "",
+  poll: null,
 };
 
 function postPage(): SitePage {

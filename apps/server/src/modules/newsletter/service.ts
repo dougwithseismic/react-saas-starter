@@ -29,6 +29,7 @@ import {
   newsletterPageSlugs,
   newsletterSettingsSchema,
   type PodcastAudioMime,
+  type Poll,
   type PostAccess,
   type PostCard,
   type PostCover,
@@ -43,9 +44,11 @@ import {
   postCoverSchema,
   type postCreateSchema,
   postIssues,
+  postOnSite,
   postPath,
   postStatuses,
   readingMinutes,
+  readPoll,
   type Segment,
   type SendSummary,
   type SiteNewsletter,
@@ -54,6 +57,7 @@ import {
   scheduleLeadMs,
   segmentSchema,
   sendsEmail,
+  settlePoll,
   showsOnWeb,
   slugFrom,
   subjectTestSchema,
@@ -76,6 +80,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { createPolls, type Polls } from "../polls/service.js";
 import { recipientsOf } from "./recipients.js";
 
 const {
@@ -136,6 +141,8 @@ export type SendContent = {
   subjectB?: string;
   /** Its podcast episode (PRD 122): the email links to the player. */
   episode?: { duration: number; paid: boolean } | null;
+  /** Its poll as it went out (PRD 120): each answer's link votes for it. */
+  poll?: Poll | null;
 };
 
 /**
@@ -163,6 +170,8 @@ export type NewsletterServiceDeps = {
   now?: () => Date;
   /** Why sending is refused now, or null: the provider, settings and DNS. */
   sendBlock?: () => Promise<string | null>;
+  /** Votes and counts for a post's poll (PRD 120). */
+  polls?: Polls;
 };
 
 /** A read of the parts shared by the admin and public sides. */
@@ -353,8 +362,10 @@ export function createNewsletterPosts(
   {
     now = () => new Date(),
     sendBlock = async () => null,
+    polls: givenPolls,
   }: NewsletterServiceDeps,
 ) {
+  const polls = givenPolls ?? createPolls(db, { now });
   async function row(id: string, tx: Db = db) {
     const [found] = await tx.select().from(posts).where(eq(posts.id, id));
     if (!found) throw notFound();
@@ -397,6 +408,7 @@ export function createNewsletterPosts(
       updatedAt: found.updatedAt.toISOString(),
       comments: found.comments,
       episode: episodeOf(found),
+      poll: readPoll(found.poll),
       agentDrafted: !!found.agentDraftedAt,
       scheduleRequest: found.scheduleRequestedAt
         ? { at: found.scheduleRequestedAt.toISOString() }
@@ -473,6 +485,7 @@ export function createNewsletterPosts(
       ...(found.subjectTest && found.subjectB.trim()
         ? { subjectB: found.subjectB.trim() }
         : {}),
+      poll: readPoll(found.poll),
     };
   }
 
@@ -706,7 +719,13 @@ export function createNewsletterPosts(
           throw refused(
             "A published post keeps its address, so links to it keep working.",
           );
-        const { baseUpdatedAt: _base, authorIds, topicIds, ...fields } = input;
+        const {
+          baseUpdatedAt: _base,
+          authorIds,
+          topicIds,
+          poll: pollInput,
+          ...fields
+        } = input;
         // An episode's audio is a library audio file (PRD 122).
         if (
           fields.episode &&
@@ -715,12 +734,22 @@ export function createNewsletterPosts(
           throw refused(
             "That audio file isn't in the library any more. Choose another.",
           );
+        // The poll keeps its ids through an edit, and loses the votes for
+        // what the edit takes away. Left out, it stays as it is.
+        let pollChange = {};
+        if (pollInput !== undefined) {
+          const before = readPoll(found.poll);
+          const poll = pollInput && settlePoll(pollInput, before);
+          await polls.settleEdit(tx, before, poll);
+          pollChange = { poll };
+        }
         const at = now();
         try {
           await tx
             .update(posts)
             .set({
               ...fields,
+              ...pollChange,
               updatedAt: at,
               updatedBy: actorId,
               // A person's edit makes it theirs; an agent's keeps the flag.
@@ -752,7 +781,10 @@ export function createNewsletterPosts(
         throw refused(
           "This post was emailed, so it stays for its results. Archive it to take it off the site.",
         );
-      await db.delete(posts).where(eq(posts.id, id));
+      await db.transaction(async (tx) => {
+        await polls.forget(tx, readPoll(found.poll));
+        await tx.delete(posts).where(eq(posts.id, id));
+      });
       return { id: found.id, title: found.title };
     },
 
@@ -1006,9 +1038,7 @@ export function createNewsletterPosts(
       paywalls?: SitePaywall[];
     }> {
       const [found] = await db.select().from(posts).where(eq(posts.slug, slug));
-      const visible =
-        found?.status === "published" &&
-        showsOnWeb(found.delivery as PostDelivery);
+      const visible = !!found && postOnSite(found);
       if (!found || (!visible && !admin)) throw notFound();
       const [card] = await cards([found]);
       const access = hasPaidPart(found) ? accessOf(found) : null;
@@ -1055,6 +1085,7 @@ export function createNewsletterPosts(
         updatedAt: found.updatedAt.toISOString(),
         seoTitle: found.seoTitle,
         seoDescription: found.seoDescription,
+        poll: readPoll(found.poll),
       };
       return {
         slug: newsletterPageSlugs.post,
@@ -1072,13 +1103,7 @@ export function createNewsletterPosts(
         .select({ status: posts.status, delivery: posts.delivery })
         .from(posts)
         .where(eq(posts.slug, slug));
-      return (
-        !!found &&
-        !(
-          found.status === "published" &&
-          showsOnWeb(found.delivery as PostDelivery)
-        )
-      );
+      return !!found && !postOnSite(found);
     },
 
     /** Whether the post at this slug has a part only some readers get. */

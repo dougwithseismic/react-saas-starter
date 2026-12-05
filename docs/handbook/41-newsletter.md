@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first, and paying subscribers keep their Stripe subscriptions at their price. A post with audio is a podcast episode: a player on its page, a public feed for Apple Podcasts and Spotify, and a private feed for each paying member.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post. Admin → Newsletter → Import brings posts and subscribers over from Substack, beehiiv, Ghost and Kit, as a dry run first, and paying subscribers keep their Stripe subscriptions at their price. A post with audio is a podcast episode: a player on its page, a public feed for Apple Podcasts and Spotify, and a private feed for each paying member. A post can carry a poll that readers answer on its page or with one click in the email, and its results show the votes per answer (PRD 120).
 area: Product
 order: 41
 ---
@@ -15,6 +15,7 @@ Part C2 adds posts translated into the site's other languages and recommendation
 newsletters. Part C3 moves imported paid subscribers' Stripe subscriptions to them here. PRD 122 part A makes
 a post with audio a podcast episode, with a public feed and a private feed for each paying
 member.
+PRD 120 adds a poll to a post.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -31,6 +32,15 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 - give a post **audio** from the media library to make it a podcast episode (PRD 122), with
   its number, season, type, explicit flag and **Members only**, and describe the show in
   Admin → Newsletter → Podcast;
+- add a **poll** (PRD 120): **Add a poll** at the end of the editor gives a question, two to
+  ten answers, **Readers can choose more than one** (in the email, each answer they click is
+  added to the others), an optional closing time, and **Results show** after they vote or only
+  to the team. The poll comes at the end of what each reader gets, on the page and in the
+  email: after the free part, before a sealed paywall, for a reader the lock keeps out, and
+  after the paid part for one it lets in. Once saved, an edit that takes an answer away says
+  "Saving deletes the votes for “Pro”.", one that makes a poll of several answers one answer
+  each says every vote so far is cleared, and removing the poll says saving deletes it and
+  every vote in it;
 - choose where it goes: web and email, web only, or email only; and who it emails: everyone,
   free subscribers, paid ones (whose plan passes the lock) and topics they chose. The exact
   count shows before it goes;
@@ -54,7 +64,9 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
   ones that look automatic counted apart. Judge posts by clicks. A post with a subject test
   shows each subject's sends and clickers and the winner, and **What it brought** shows the
   visits, sign-ups, first paid plans, orders and revenue its readers brought, first and last
-  touch.
+  touch. A post with a poll shows **Poll**: how many people voted, on the site and from the
+  email, and each answer's votes and share. A web-only post with a poll gets the Results tab
+  for it.
 
 Admin → Newsletter → **Grow** (`/admin/newsletter/grow`) holds:
 
@@ -261,6 +273,43 @@ gets `utm_source=newsletter`, `utm_medium=email`, `utm_campaign=<slug>` and
 as written. A 1×1 image at `/l/o/<token>.gif` counts
 opens. Clicks and opens within 10 seconds of sending, or from a scanner's user agent, are
 counted as machine; opens from Apple's privacy proxy too. Results leave machine clicks out.
+
+**Polls (PRD 120).** A post's poll is kept on its row (`newsletter_posts.poll`, jsonb) as
+`Poll`, with ids `settlePoll` gives on the server: an edit keeps an answer's id, and so its
+votes, when the answer comes back with it. Votes are rows in `poll_votes`, shared with the
+community's polls (`modules/polls/service.ts`), and counts are counted from them.
+
+- **On the page.** The post's server render carries the poll's words, so the block draws it at
+  once; the browser then asks `GET /api/newsletter/posts/{id}/poll` for it as this reader sees
+  it, and a signed-in member votes with `PUT` and `{ choices }` (none takes the vote back; 30
+  a visitor in 10 minutes).
+  Someone signed out reads "Sign in to vote, or vote from the email." with a sign-in link (a
+  vote is a 401). The read-only demo can't vote (403). A post that isn't on the site answers
+  404, except to the team, who see "Votes open once the post is published." (a vote is a 403).
+  A closed poll's vote is a 409.
+- **In the email.** Each answer is a link, `%%VOTE_<n>%%` in the rendered email, filled per
+  delivery with `/email/poll?token=<delivery>.<answer>.<signature>` (signed over
+  `vote:<delivery>:<answer>` like the other one-click links). Vote links don't go through
+  `/l/`, so they're not counted as clicks. A test send's links open `/email/poll?test=1`,
+  which counts nothing. A closing time in the email is written in UTC and says so; a post sent
+  after its poll closed says "This poll has closed." instead of asking for a vote.
+- **The vote page.** `/email/poll` sends the token once on arrival with
+  `POST /api/newsletter/poll-votes` (a visitor write: the token says whose vote), so a scanner
+  that only fetches the link never votes. A click from a scanner's user agent or within 10
+  seconds of sending isn't counted; the page shows the poll to answer instead. In a poll of
+  several answers, each click adds its answer. The page then shows the counts (as the poll
+  allows), with **Change my vote** sending `{ token, choices }`, until the poll closes. A link
+  to an answer since taken out says "That answer was taken out of the poll. Choose another."
+  It allows 30 a visitor in 10 minutes.
+- **Who's voting.** A subscriber whose address belongs to a verified account votes as that
+  member, so their vote from the email and on the page is one; otherwise they vote as the
+  subscriber. One vote each either way.
+- **Who sees what.** The team (admins and the read-only demo) sees the counts whatever the
+  poll says. Results add the tally (`polls.tally`, with the split between the site and email).
+  No one is shown who voted for what in a newsletter's poll.
+- **Edits.** Taking an answer away deletes its votes; making several answers one each, taking
+  the poll away or replacing it deletes every vote (`pollEditLosses`). Deleting the post
+  deletes its votes.
 
 **Bounces and complaints.** The provider's webhook (Resend's signed with Svix, or SES's
 through SNS with its signing certificate checked) reports deliveries, bounces and complaints.
@@ -497,6 +546,9 @@ of members with a private feed (a count, never who).
 | `apps/server/src/modules/agent-tools/newsletter-tools.ts` | `draft_post`, `update_post`, `schedule_post`, `post_results`, `newsletter_health`. |
 | `apps/web/src/features/newsletter/admin/` | Admin → Newsletter: posts, the editor (with the subject test), results, Sending, Grow (`grow.tsx`) and Import (`import.tsx`). |
 | `apps/web/src/features/newsletter/referrals.tsx` | `/email/referrals`, the subscriber's referral page. |
+| `packages/contracts/src/polls.ts`, `apps/server/src/modules/polls/service.ts` | PRD 120: the poll, its limits, edits and closing time; votes, counts and tallies, shared with the community. |
+| `apps/server/src/modules/newsletter/polls.ts` | Who may vote on the page, and votes from the email's links (`voteUrl`, `readVote` and `voteFrom` in `sending.ts` sign and read them). |
+| `apps/web/src/features/newsletter/poll.tsx`, `poll-email.tsx`, `admin/poll-fields.tsx` | The post's poll on its page, `/email/poll`, and the editor's poll; the card is `features/polls/poll-card.tsx`. |
 | `apps/web/src/features/admin/newsletter-report.tsx` | Admin → Analytics → Newsletter. |
 | `packages/contracts/src/overlay-starters/list.ts` | The "Sent by a friend" starter (`sent-by-a-friend`). |
 | `apps/web/src/features/newsletter/blocks/` | The post and archive blocks the system pages use, and the signup block any page can hold (`signup.tsx`). |
@@ -596,6 +648,8 @@ warning is the writer's call.
   on every request; don't cache it.
 - A private feed is its member's alone. Admin shows how many there are, never whose or their
   addresses, and the demo login gets none.
+- A poll's vote links are signed per delivery and answer, and only a `POST` from the vote page
+  counts one. Never count a vote on a `GET`, and keep vote links out of click tracking.
 - Recommendations go out through `/go` and count clicks only. Don't add the reader's address,
   a cookie or a referral code to the click or the newsletter's address.
 
@@ -612,7 +666,13 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 The integration test publishes a paid post to subscribers through the fake transport and
 checks the block, the single send, the free copy, one-click unsubscribe, signed webhooks, a
 soft bounce sent again, the complaint pause, tracking, results, what visitors and members see,
-the feed, the sitemap and the agent tools.
+the feed, the sitemap and the agent tools. For PRD 120 it adds a poll, keeps it through an
+edit, keeps a draft's poll from readers, then votes from the email's links (a scanner and a
+forged token not counted, a second link moving the vote), shares a member's email vote with the
+page, reads the results' split, and checks that taking an answer away deletes its votes.
+`tests/unit/polls.test.ts` covers the email's vote links in both copies and where the poll
+sits. `playwright test polls` drives `/email/poll`: a vote counted once, the counts, a changed
+answer, a test send's link and a broken one.
 
 ```bash
 pnpm --filter @repo/web exec vitest run tests/ssr-newsletter.test.tsx

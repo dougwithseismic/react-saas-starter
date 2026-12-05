@@ -9,6 +9,7 @@
 import {
   newsletterLimits,
   opensLabel,
+  pollInputSchema,
   postAccessSchema,
   postDeliveries,
   postPath,
@@ -87,6 +88,12 @@ const fields = {
     .describe(
       "Who it emails: audience all, free or paid, and topics (empty: every subscriber)",
     ),
+  poll: pollInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'A poll at the end of what each reader gets, e.g. {"question":"Which next?","answers":[{"label":"Annual plans"},{"label":"Team seats"}]}: 2 to 10 answers, multiple for several each, closesAt (ISO 8601) to stop voting, results "voters" (after they vote) or "admins". Readers vote on the page or with one click in the email. To edit, send each kept answer with its id from the last result, or its votes go. Null removes it.',
+    ),
   sources: z
     .array(z.object({ url: z.url().max(2000) }).strict())
     .max(30)
@@ -147,7 +154,7 @@ export function newsletterTools({
       name: "draft_post",
       title: "Draft a newsletter post",
       description:
-        "Writes a new newsletter post as a draft: title, Markdown body, and optionally a paid part below a paywall break with its lock, topics, the email's subject (and a second one to test) and preview line, SEO fields and the segment it emails. Never publishes or sends: a person does that in Admin → Newsletter. Links must point to published pages on this site or to a URL in sources; others are refused.",
+        "Writes a new newsletter post as a draft: title, Markdown body, and optionally a paid part below a paywall break with its lock, a poll, topics, the email's subject (and a second one to test) and preview line, SEO fields and the segment it emails. Never publishes or sends: a person does that in Admin → Newsletter. Links must point to published pages on this site or to a URL in sources; others are refused.",
       audience: "admin",
       input: draftInputSchema,
       annotations: writes,
@@ -171,6 +178,7 @@ export function newsletterTools({
             path: postPath(post.slug),
             status: post.status,
             updatedAt: post.updatedAt,
+            poll: post.poll,
           },
           editor: editor(post.id),
           message: `Drafted "${post.title}". Nothing is published or sent until a person does it in Admin → Newsletter.`,
@@ -200,6 +208,7 @@ export function newsletterTools({
             path: postPath(post.slug),
             status: post.status,
             updatedAt: post.updatedAt,
+            poll: post.poll,
           },
           editor: editor(post.id),
         };
@@ -238,7 +247,7 @@ export function newsletterTools({
     defineTool({
       name: "post_results",
       title: "Read a newsletter post's results",
-      description: `What a post's send did: delivered, bounces, complaints and their rate, unsubscribes, ${opensLabel.toLowerCase()} with machine opens counted apart, clicks per link with scanners left out, subscribers it brought, a subject test's two subjects and winner, and the revenue its readers brought (visits, sign-ups, plans and orders, first and last touch). Opens are inflated by Apple Mail's privacy proxy: judge a post by its clicks.`,
+      description: `What a post's send did: delivered, bounces, complaints and their rate, unsubscribes, ${opensLabel.toLowerCase()} with machine opens counted apart, clicks per link with scanners left out, subscribers it brought, a subject test's two subjects and winner, the revenue its readers brought (visits, sign-ups, plans and orders, first and last touch), and its poll's votes per answer, on the site and from the email. Opens are inflated by Apple Mail's privacy proxy: judge a post by its clicks.`,
       audience: "admin",
       input: resultsInputSchema,
       annotations: readOnly,

@@ -14,6 +14,7 @@ events that repeat and sample events. Part C adds points, levels, the member dir
 leaderboard. Part D makes the site an app members put on their home screen. PRD 124 part A
 asks people questions before they join, and adds the owner's own profile fields. PRD 118 adds
 direct messages (part A) and chat spaces (part B).
+PRD 120 adds polls to posts.
 
 Members get, at `/community`:
 
@@ -58,6 +59,7 @@ Members get, at `/community`:
 - **Report** on someone else's post or reply (part A2), with a reason (spam or a scam,
   harassment or hate, off topic, something else) and an optional note. A second report of the
   same post by the same member is taken as already done. Moderators don't get the button.
+- **Polls** (PRD 120) under a post. See [Polls](#polls).
 - **Events** (part B) at `/community/events`, linked under All posts. See [Events](#events).
 - **Members** and the **Leaderboard** (part C) at `/community/members` and
   `/community/leaderboard`, linked under Events. See [Levels and members](#levels-and-members).
@@ -433,6 +435,31 @@ as they do on posts:
   following a chat space with "new posts" doesn't announce each message. Mentions and replies
   in a thread still notify as on posts. Agents can't draft into a chat;
 - **the demo account** reads the chat without its text and can't write or react there.
+
+### Polls
+
+PRD 120 puts a poll under a post (never a reply):
+
+- **writing one**: **Add a poll** in the composer gives a question, two to ten answers (each on
+  one line, no two the same), **Members can choose more than one answer**, **Anonymous**
+  (moderators see the counts, not who voted for what), an optional closing time, and **Results
+  show** after they vote or only to moderators. The composer checks it before anything is sent
+  ("Answer 2: …"), and a closing time already past is refused. A poll can't be changed once
+  it's posted. Agents' drafts can carry one, and Admin → Community → Drafts shows it;
+- **voting**: a member who can reply in the space chooses and taps **Vote**. They see the counts
+  then (or straight away once it has closed), with their own answer marked, and can **Change my
+  vote** or **Take my vote back** until it closes. Until they vote it says "Vote to see the
+  results."; a moderators-only poll says "Only the team sees the results." and shows a member
+  only their own answer. A muted member, a removed post and a post waiting for a moderator
+  can't be voted in, and say why. The feed marks a post with a poll **Poll**;
+- **closing**: its author or a moderator taps **Close the poll**, which sets its closing time to
+  now. A closed poll shows the counts to whoever the poll shows them to, and takes no votes;
+- **who voted**: the space's moderators (and admins) see the counts beside the answers without
+  voting, and **See who voted** lists each answer's votes and the members who chose it, unless
+  the poll is anonymous. The read-only demo account sees the counts only: no names, no vote.
+  Admin → Community's drafts show an agent's poll with its closing time; one past it can't be
+  published, only discarded and asked for again;
+- **not in chat**: a chat message can't have a poll.
 
 ## How it works
 
@@ -931,6 +958,35 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   reads `chat` through `communityView(...).chat` (`privacy.ts`), which hides a message's text
   as it does a reply's.
 
+**Polls (PRD 120).** A post's poll is kept on its row (`community_posts.poll`, jsonb, and
+`community_drafts.poll` for agents' drafts) as `Poll`: its id, question, answers with ids, one
+or several, closing time, who sees the results and anonymous. `settlePoll` gives the ids on the
+server. Votes are rows in `poll_votes` (one per answer chosen, keyed by poll, voter and answer;
+the voter is `u:<user id>`), shared with the newsletter's polls; counts are always counted from
+them, never stored, and only for answers the poll still has (a vote that read the poll before
+an edit can land after it). `modules/polls/service.ts` does the counting, voting and tallies;
+`community/service.ts` decides who may do what (`pollReaderOf`): a voter is a signed-in member
+not on the read-only demo, and a muted member, a removed post or a held one is refused. The
+team (who sees the counts whatever the poll says) is the space's moderators and the read-only
+demo; who chose what is for moderators, never the demo, never in an anonymous poll.
+
+- A thread's response carries `poll` (`PollView`: the answers with counts or nulls, voters, the
+  reader's own answers, `canVote`, `canClose`, a note and `canSeeVoters`); a feed card carries
+  `poll: true`. The server decides `canClose` (the author or a moderator, not the demo) as it
+  decides the rest, and doesn't count the votes for a reader who may not see them yet.
+- `PUT /api/community/posts/{id}/poll` with `{ choices }` replaces the member's vote (none takes
+  it back): 403 with `pollReaderOf`'s reason for someone who can't vote (the demo, muted, a
+  removed or held post), 409 once it's closed, 400 for an answer that isn't the poll's or two in
+  a one-answer poll. A vote is written in a transaction behind an advisory lock for that voter, so two at
+  once never leave two answers.
+- `POST .../poll/close` (the author or a moderator) sets `closesAt` to now.
+  `GET .../poll/results` (moderators, and the demo with no names) is the tally: votes per
+  answer and the people who chose each. Both 404 for a post the member can't read, as every
+  community read does.
+- Publishing an agent's draft carries its poll. Nothing edits a draft's poll, so one past its
+  closing time is a 409 (`takeDraft`) and the draft stays for discarding.
+- A member's votes go with their account (`user_id` cascades).
+
 ## Where it lives
 
 - `packages/contracts/src/community.ts`: limits, space types and access (`spaceOpens`,
@@ -1007,6 +1063,14 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   the web app `join.tsx` (the questions and the request's state), the queue's **Asking to join**
   in `moderation.tsx`, `admin/join.tsx` (Joining and the questions editor), `admin/move.tsx` (the
   arrows), `admin/profile-fields.tsx`, and the fields in `belong.tsx`.
+- Polls (PRD 120): `packages/contracts/src/polls.ts` (the poll, its input and limits,
+  `settlePoll`, `pollEditLosses`, the view and tally, `pollClosingText`);
+  `packages/db/src/schema/polls.ts` and `packages/db/drizzle/0130_polls.sql`;
+  `apps/server/src/modules/polls/service.ts`; the poll parts of `community/service.ts` and
+  `routes.ts`; `community_poll_results` in `agent-tools/community-tools.ts`. In the web app
+  `features/polls/` (`poll-card.tsx`, the card every poll shows in; `draft.ts`, the editors'
+  answer list and closing-time helpers; `polls.css`) and `community/poll.tsx` (the composer's
+  fields and the thread's poll).
 
 - Direct messages (PRD 118 part A): `packages/contracts/src/messages.ts` (limits, who can
   message me, every request and response) and `realtime.ts` (the stream's topics and events);
@@ -1107,6 +1171,8 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   stream or an agent tool.
 - A `chat.changed` event carries ids only. Never put a message's words on a `space:` topic:
   everyone listening reads them again through the API, which leaves out what they can't see.
+- A poll's counts are counted from `poll_votes`, never stored, and shown only as `pollReaderOf`
+  allows. Who chose what is never sent for an anonymous poll or to the demo account.
 
 ## Check it
 
@@ -1207,6 +1273,16 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   endpoint moving to its last subscriber, someone else's endpoint left alone, 10 browsers each,
   and the tick: one push or a count, once, nothing older than an hour, nothing from a closed
   space, nothing to the demo account, and a gone endpoint removed. No push service is called.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/polls.test.ts` (PRD 120): the poll's
+  rules, ids kept by an edit and what an edit costs, closing, and the newsletter email's vote
+  links. `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-polls.test.ts`: a poll refused (one answer, two the same, a past
+  closing time), counts hidden until a vote, changing and taking back, refusals (signed out, the
+  demo, two answers, an unknown one), moderators' who voted, the demo's counts with no names,
+  closing by its author only, an anonymous poll, a moderators-only one, the agent tools (a
+  draft with a poll, published, and its results), a vote for a removed answer counting for no
+  one, and a draft past its closing time refused. `playwright test community` writes a poll,
+  votes and changes it, shows a moderator the counts and who voted, and closes it.
 - `pnpm --filter @repo/web exec playwright test install`: the tab bar opened from the home screen
   (each tab, the unread count, where it leads), the install prompt waiting for the third visit
   (Chrome's Install, Safari's steps, Not now), and the offline page with the last lesson

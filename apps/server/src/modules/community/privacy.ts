@@ -25,6 +25,7 @@ import {
   type CommunitySearch,
   type CommunityThread,
   isSampleData,
+  type PollTally,
   templateCommunity,
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
@@ -56,6 +57,7 @@ export const isSamplePost = (id: string) =>
   isSampleData(id) || templatePosts.has(id);
 
 type Person = { id: string; name: string };
+type PollWords = { question: string; answers: { label: string }[] };
 
 export function communityView(privacy: Privacy) {
   const person = <P extends Person>(row: P): P => ({
@@ -96,6 +98,22 @@ export function communityView(privacy: Privacy) {
       ...("link" in row && !words ? { link: null } : {}),
     };
   };
+  // A poll's question and answers are its post author's words too.
+  const pollWords = <P extends PollWords>(
+    poll: P,
+    postId: string,
+    authorId: string | null,
+  ): P =>
+    shows(postId, authorId)
+      ? poll
+      : {
+          ...poll,
+          question: privacy.text(poll.question),
+          answers: poll.answers.map((answer) => ({
+            ...answer,
+            label: privacy.text(answer.label),
+          })),
+        };
   const reply = (row: CommunityReply): CommunityReply => {
     const words = isSampleData(row.id) || privacy.shows(row.author.id);
     return {
@@ -131,9 +149,28 @@ export function communityView(privacy: Privacy) {
       posts: feed.posts.map(post),
       pinned: feed.pinned.map(post),
     }),
+    /** A poll's results, its words masked with its post's. */
+    pollTally: (
+      tally: PollTally,
+      post: { id: string; authorId: string | null },
+    ): PollTally => {
+      const words = shows(post.id, post.authorId);
+      return {
+        ...tally,
+        poll: pollWords(tally.poll, post.id, post.authorId),
+        answers: tally.answers.map((answer) => ({
+          ...answer,
+          label: words ? answer.label : privacy.text(answer.label),
+          people: answer.people?.map(person) ?? null,
+        })),
+      };
+    },
     thread: (thread: CommunityThread): CommunityThread => ({
       ...thread,
       post: post(thread.post),
+      poll:
+        thread.poll &&
+        pollWords(thread.poll, thread.post.id, thread.post.author.id),
       replies: thread.replies.map(reply),
       names: names(thread.names),
     }),

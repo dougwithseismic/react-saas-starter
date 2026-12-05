@@ -4,7 +4,9 @@
  * unsubscribes, opens (labelled for what they are), clicks by link and the
  * subscribers it brought in. Reads again every few seconds while it sends.
  * Part B adds a subject test's two subjects and winner, and the visits,
- * sign-ups, payments and revenue its readers brought.
+ * sign-ups, payments and revenue its readers brought. A post's poll (PRD
+ * 120) shows its counts per answer, on the site and from the email, sent
+ * or not.
  */
 import {
   type AdminPost,
@@ -12,7 +14,11 @@ import {
   complaintRates,
   newsletterAttributionDays,
   opensLabel,
+  type PollTally,
   type PostRevenue,
+  pollClosingText,
+  pollResultsLabels,
+  pollShare,
   type SendSummary,
   type SubjectTestResults,
   sendStatusLabels,
@@ -271,6 +277,61 @@ function RevenueSection({ revenue }: { revenue: PostRevenue }) {
   );
 }
 
+/** The poll's counts per answer, and where the votes came from. */
+function PollSection({ tally }: { tally: PollTally }) {
+  const closing = pollClosingText(tally.poll);
+  return (
+    <section className="grid gap-2" aria-labelledby="post-poll">
+      <h3 id="post-poll" className="font-[550] text-foreground">
+        Poll: {tally.poll.question}
+      </h3>
+      <p className="text-muted-foreground tabular-nums">
+        {count(tally.voters)} {tally.voters === 1 ? "person" : "people"} voted
+        {tally.via
+          ? ` (${count(tally.via.web)} on the site, ${count(tally.via.email)} from the email)`
+          : ""}
+        . {tally.poll.multiple ? "Several answers each." : "One answer each."}{" "}
+        {closing ? `${closing}. ` : ""}
+        Results show {pollResultsLabels[tally.poll.results].toLowerCase()}.
+      </p>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Answer</TableHead>
+            <TableHead className="text-right">Votes</TableHead>
+            <TableHead className="text-right">Share</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {tally.answers.map((answer) => (
+            <TableRow key={answer.id}>
+              <TableCell className="max-w-0">
+                <span
+                  className="block truncate text-foreground"
+                  title={answer.label}
+                >
+                  {answer.label}
+                </span>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {count(answer.votes)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {pollShare(answer.votes, tally.voters)}%
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="text-muted-foreground leading-[1.5]">
+        Share is of the people who voted, so with several answers each it adds
+        up to more than 100%. Each subscriber's vote counts once, however many
+        times they click.
+      </p>
+    </section>
+  );
+}
+
 /** A post's send and what it did. */
 export function PostResults({
   postId,
@@ -291,7 +352,14 @@ export function PostResults({
   const data = results.data;
   if (!data) return <p className="text-muted-foreground">Loading results…</p>;
   if (!data.send)
-    return (
+    return data.poll ? (
+      <div className="grid gap-6">
+        <p className="text-muted-foreground">
+          It hasn't been emailed. Its poll's votes from the site are below.
+        </p>
+        <PollSection tally={data.poll} />
+      </div>
+    ) : (
       <p className="text-muted-foreground">
         It hasn't been emailed, so there's nothing to show yet.
       </p>
@@ -351,6 +419,7 @@ export function PostResults({
           hint="Signed up from a click in this post."
         />
       </div>
+      {data.poll && <PollSection tally={data.poll} />}
       {data.subjectTest && <SubjectTestSection test={data.subjectTest} />}
       <RevenueSection revenue={data.revenue} />
       <section className="grid gap-2" aria-labelledby="post-links">

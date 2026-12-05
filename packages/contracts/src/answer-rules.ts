@@ -1,7 +1,7 @@
 /*
  * Rules a one-line answer and a list of answers to choose from share:
- * profiles (member-profiles.ts) and the questions before joining
- * (community-join.ts). Imports only zod, so both can.
+ * profiles (member-profiles.ts), the questions before joining
+ * (community-join.ts) and polls (polls.ts). Imports only zod, so all can.
  */
 import { z } from "zod";
 

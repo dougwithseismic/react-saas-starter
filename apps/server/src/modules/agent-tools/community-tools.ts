@@ -69,6 +69,16 @@ const moderateInputSchema = z
   })
   .strict();
 
+const pollResultsInputSchema = z
+  .object({
+    post: z
+      .string()
+      .min(1)
+      .max(100)
+      .describe("The post's id, from its address (/community/<space>/<id>)"),
+  })
+  .strict();
+
 /** Turns the community's refusals into the tool's; the tool service maps the rest. */
 async function asTool<T>(run: () => Promise<T>) {
   try {
@@ -101,6 +111,7 @@ export function communityTools({
     | "decline"
     | "dismissReports"
     | "settings"
+    | "pollTally"
   >;
 }): AgentTool[] {
   const service = () => {
@@ -155,7 +166,7 @@ export function communityTools({
       name: "draft_community_post",
       title: "Draft a community post",
       description:
-        "Drafts a post in a space (by its address, e.g. general) for an admin to publish as their own from Admin → Community. Nothing goes up until they do, and agents never post as members. Markdown body; a title is needed outside discussion spaces. At most 50 drafts wait at once.",
+        'Drafts a post in a space (by its address, e.g. general) for an admin to publish as their own from Admin → Community. Nothing goes up until they do, and agents never post as members. Markdown body; a title is needed outside discussion spaces. A poll is optional: a question with 2 to 10 answers, multiple for several each, closesAt (ISO 8601, in the future), results "voters" or "admins", and anonymous to keep who voted from moderators; it can\'t be edited once posted. At most 50 drafts wait at once.',
       audience: "admin",
       input: communityDraftInputSchema,
       annotations: drafts,
@@ -168,6 +179,22 @@ export function communityTools({
           status: "draft",
           review: "/admin/community#drafts",
         };
+      },
+    }),
+    defineTool({
+      name: "community_poll_results",
+      title: "Read a community poll's results",
+      description:
+        "A community post's poll (PRD 120): its votes per answer, how many people voted, whether it has closed and, unless the poll is anonymous, who chose each answer. For the post's space's moderators and admins.",
+      audience: "admin",
+      input: pollResultsInputSchema,
+      annotations: readOnly,
+      async handler(input, { session }) {
+        const scope = await scopeOf(session.user);
+        const { tally, post } = await asTool(() =>
+          service().pollTally(scope, input.post),
+        );
+        return communityView(privacyFor(session.user)).pollTally(tally, post);
       },
     }),
     defineTool({

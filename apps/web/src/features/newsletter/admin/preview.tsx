@@ -42,6 +42,7 @@ export type PreviewDraft = Pick<
   | "slug"
   | "delivery"
   | "episode"
+  | "poll"
 >;
 
 const blankPixel = /<img src="" [^>]*>/g;
@@ -70,6 +71,7 @@ function emailHtml(
         duration: draft.episode.duration,
         paid: paidEpisode(draft),
       },
+      poll: draft.poll,
     },
     paid ? copy : "full",
     {
@@ -82,6 +84,7 @@ function emailHtml(
   );
   const filled = fillEmail(rendered, {
     link: (index) => rendered.links[index] ?? origin,
+    vote: () => `${origin}/email/poll?test=1`,
     unsubscribe: `${origin}/email/unsubscribe`,
     preferences: `${origin}/email/preferences`,
     pixel: "",

@@ -86,7 +86,7 @@ Autocapture, session recording and automatic page views stay off in PostHog.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each enquiry is stored and emailed to `CONTACT_EMAIL`, or to every admin when that's unset, with the visitor's address as the reply-to.
 - **Gated downloads.** The **Gated download** block emails a link to a file. An optional opt-in box also signs the address up, and opening the link confirms it. The template's guides page offers a launch checklist; add the download itself from the Downloads tab.
 
-The forms never reload the page and keep what was typed if sending fails. The links in the emails open pages under `/email/` that are never indexed. They post the token rather than acting on the click, so mail scanners that open links don't confirm or unsubscribe anyone.
+The forms never reload the page and keep what was typed if sending fails. The links in the emails open pages under `/email/` that are never indexed. They post the token rather than acting on the click, so mail scanners that open links don't confirm or unsubscribe anyone. Each shows the same card, which Admin → Design draws live with its pieces.
 
 Spam protection is built in: a hidden honeypot field, a minimum time to fill the form, and a shared limit of 20 posts per address every 10 minutes.
 

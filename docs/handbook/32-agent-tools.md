@@ -528,16 +528,20 @@ The newsletter tools (PRD 100, `newsletter-tools.ts`, admins only) let an agent 
 never send one. `draft_post` writes a new draft (title, Markdown body, an optional `paidBody`
 below the paywall break with its `access` lock, topics, delivery, subject, preview line, SEO and
 segment, and from part B a second subject `subjectB` with a `subjectTest` of
-`{ sample, waitHours }`); `update_post` edits a draft with the `updatedAt` it last saw (a stale one is a 409
+`{ sample, waitHours }`, and from PRD 120 a `poll`: a question, 2 to 10 answers, `multiple`,
+`closesAt` and `results` "voters" or "admins"); `update_post` edits a draft with the `updatedAt` it last saw (a stale one is a 409
 `CONFLICT`, and a scheduled, published or archived post is refused). Both run the same link
-guard as answers: a link must be a published page on this site or a URL in `sources`. A post an
+guard as answers: a link must be a published page on this site or a URL in `sources`. Both
+answer with the post's `poll` and its answers' ids: an edit that sends a kept answer without its
+id deletes that answer's votes, and `poll: null` removes the poll. A post an
 agent drafted is marked "Drafted by an agent" in Admin → Newsletter until a person edits it.
 `schedule_post` (`{ postId, at }`) only puts a time forward: the post stays a draft with a
 schedule request, audited as `newsletter.schedule_requested`, and an admin confirms it in the
 editor after the pre-send check and a test. `post_results` reads a send's results (opens counted
 with Apple Mail privacy opens and machine opens apart; its note says to compare posts by clicks;
 from part B also a subject test's two subjects and winner, and the revenue the post's readers
-brought, first and last touch), and `newsletter_health` reads the sender: provider, the domain's records and what to add, why
+brought, first and last touch; from PRD 120 its poll's votes per answer, on the site and from
+the email), and `newsletter_health` reads the sender: provider, the domain's records and what to add, why
 sending is blocked, the warm-up's cap, the 30-day complaint rate and suppressions by reason.
 
 Part C2 adds two, in `post-translation-tools.ts`. `get_post_text` (`{ postId, language }`, read
@@ -558,8 +562,12 @@ it; agents never post as anyone. `community_digest` (admins, reads) is the last 
 across every space: posts, replies, active members, new voices, the five most active posts with
 their addresses, and how many reports and held posts wait. `draft_community_post` (admins,
 writes, off until turned on) keeps a draft in a space by its address (`space`, `title`, Markdown
-`body`, `question`; a title is needed outside discussion spaces, and at most 50 drafts wait), and
-answers with `review: "/admin/community#drafts"`, where an admin publishes it as their own post.
+`body`, `question`, and from PRD 120 an optional `poll` with `anonymous` too; a title is needed
+outside discussion spaces, and at most 50 drafts wait), and answers with
+`review: "/admin/community#drafts"`, where an admin publishes it as their own post, poll and all.
+`community_poll_results` (PRD 120; admins, reads) takes a post's id and returns its poll's
+votes per answer, how many voted, whether it has closed and, unless it's anonymous, who chose
+each answer; the read-only demo account gets the counts with no names.
 `community_moderation_queue` (any signed-in user, reads) is the queue for the spaces the caller
 moderates: reports grouped per post with reasons and notes, never who reported, whether each was
 sent to admins, held posts and mutes; someone who moderates nowhere is refused.

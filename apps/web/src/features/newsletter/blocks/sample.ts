@@ -79,6 +79,7 @@ export const samplePost: PublicPost = {
   updatedAt: "2026-11-24T09:00:00.000Z",
   seoTitle: "",
   seoDescription: "",
+  poll: null,
 };
 
 const card = (

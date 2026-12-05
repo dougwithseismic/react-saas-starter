@@ -69,6 +69,7 @@ const episodePost = (paid: boolean): PublicPost => ({
           mime: "audio/mpeg",
         },
   },
+  poll: null,
 });
 
 function postPage(post: PublicPost): SitePage {
@@ -369,6 +370,7 @@ const adminPost: AdminPost = {
     explicit: false,
     paid: false,
   },
+  poll: null,
   status: "draft",
   scheduledAt: null,
   publishedAt: null,

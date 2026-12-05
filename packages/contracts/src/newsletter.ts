@@ -4,6 +4,7 @@ import { subscriberStatusSchema } from "./audience.js";
 import { postCoverSchema } from "./newsletter-site.js";
 import { type AccessRule, accessRuleSchema } from "./paywalls.js";
 import { episodeSchema, isPaidEpisode } from "./podcast.js";
+import { pollInputSchema, pollSchema, pollTallySchema } from "./polls.js";
 
 /*
  * The newsletter (PRD 100). A post is written in the rich text editor and
@@ -71,6 +72,9 @@ export const postDeliveryLabels: Record<PostDelivery, string> = {
 };
 export const sendsEmail = (delivery: PostDelivery) => delivery !== "web";
 export const showsOnWeb = (delivery: PostDelivery) => delivery !== "email";
+/** A post anyone can read on the site: published, and not email only. */
+export const postOnSite = (post: { status: string; delivery: string }) =>
+  post.status === "published" && showsOnWeb(post.delivery as PostDelivery);
 
 export const postSlugSchema = answerSlugSchema;
 
@@ -186,6 +190,8 @@ export const postInputSchema = z.strictObject({
   comments: z.boolean().default(true),
   /** Its audio, which makes it a podcast episode (PRD 122, part A). */
   episode: episodeSchema.nullable().default(null),
+  /** A poll after the free part (PRD 120); null for none. */
+  poll: pollInputSchema.nullable().default(null),
 });
 export type PostInput = z.infer<typeof postInputSchema>;
 
@@ -322,6 +328,8 @@ export type SendSummary = z.infer<typeof sendSummarySchema>;
 
 export const adminPostSchema = postInputSchema.extend({
   id: z.string(),
+  /** As kept: the poll and each answer have their ids. */
+  poll: pollSchema.nullable(),
   status: z.enum(postStatuses),
   scheduledAt: z.string().nullable(),
   publishedAt: z.string().nullable(),
@@ -510,6 +518,8 @@ export const postResultsSchema = z.object({
   newSubscribers: z.number().int(),
   subjectTest: subjectTestResultsSchema.nullable(),
   revenue: postRevenueSchema,
+  /** The post's poll, counted (PRD 120); null for none. */
+  poll: pollTallySchema.nullable(),
 });
 export type PostResults = z.infer<typeof postResultsSchema>;
 

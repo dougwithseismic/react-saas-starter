@@ -3,7 +3,8 @@
  * from the same Markdown the web page shows, rendered once per copy (the
  * whole post, or the free copy that stops at the paywall break) with
  * placeholders for what differs by recipient: each link's tracked address,
- * the unsubscribe and preferences links, and the open pixel. The admin's
+ * the unsubscribe and preferences links, a poll's answers (PRD 120) and
+ * the open pixel. The admin's
  * preview, the pre-send check and the queue all render through here, so
  * what's checked is what's sent.
  */
@@ -20,6 +21,7 @@ import {
 } from "./newsletter.js";
 import type { PostCover } from "./newsletter-site.js";
 import { episodeLength } from "./podcast.js";
+import { type PollSettings, pollClosed, pollClosingText } from "./polls.js";
 import { escapeHtml } from "./seo.js";
 
 /** What a copy is: the whole post, or the free part with the break's call to action. */
@@ -40,6 +42,11 @@ export type EmailPost = {
    * the post's page, whose player (or paywall) the reader gets.
    */
   episode?: { duration: number; paid: boolean } | null;
+  /** A poll (PRD 120), at the end of what each copy reads. */
+  poll?: Pick<
+    PollSettings,
+    "question" | "answers" | "multiple" | "closesAt" | "results"
+  > | null;
 };
 
 export type EmailFrame = {
@@ -61,6 +68,8 @@ export const emailSlots = {
   referrals: "%%REFERRALS%%",
   pixel: "%%PIXEL%%",
   link: (index: number) => `%%LINK_${index}%%`,
+  /** The poll's nth answer: a one-click vote, signed for the reader. */
+  vote: (index: number) => `%%VOTE_${index}%%`,
 } as const;
 
 export type RenderedEmail = {
@@ -288,6 +297,18 @@ export function renderNewsletterEmail(
   const breakBox = sealed
     ? `<div style="margin:24px 0 8px;padding:20px;border:1px solid #e4e4e0;border-radius:8px;text-align:center"><p style="margin:0 0 12px;font-size:14px;color:#55554f">${escapeHtml(paywallBreakLine)}</p><a href="${upgrade}" style="display:inline-block;padding:10px 18px;background:#1a1a17;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">${escapeHtml(action)}</a></div>`
     : "";
+  const poll = post.poll ?? null;
+  const pollNote = poll ? emailPollNote(poll) : "";
+  const pollBox = poll
+    ? `<div style="margin:24px 0 8px;padding:20px;border:1px solid #e4e4e0;border-radius:8px"><p style="margin:0 0 4px;font-size:13px;color:#6b6b64">Poll</p><p style="margin:0 0 12px;font-size:18px;font-weight:600;line-height:1.35">${escapeHtml(poll.question)}</p>${poll.answers
+        .map(
+          (answer, index) =>
+            `<a href="${emailSlots.vote(index)}" style="display:block;margin:0 0 8px;padding:10px 14px;border:1px solid #c9c9c3;border-radius:6px;color:#1a1a17;text-decoration:none;font-weight:600">${escapeHtml(answer.label)}</a>`,
+        )
+        .join(
+          "",
+        )}<p style="margin:4px 0 0;font-size:13px;color:#6b6b64">${escapeHtml(pollNote)}</p></div>`
+    : "";
   const footerLinks = `${frame.referrals ? `<a href="${emailSlots.referrals}" style="color:#6b6b64">Refer a friend</a> · ` : ""}<a href="${emailSlots.preferences}" style="color:#6b6b64">Manage what you get</a> · <a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`;
   const htmlOut = [
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(post.title)}</title></head>`,
@@ -312,6 +333,7 @@ export function renderNewsletterEmail(
       ? `<p style="margin:0 0 24px"><a href="${webLink}" style="display:inline-block;padding:10px 18px;background:#1a1a17;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">&#9654; ${escapeHtml(listen)}</a></p>`
       : "",
     bodyHtml,
+    pollBox,
     breakBox,
     `</td></tr></table>`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px"><tr><td style="padding:20px 32px;${font};font-size:12px;line-height:1.5;color:#6b6b64;text-align:center">`,
@@ -338,6 +360,11 @@ export function renderNewsletterEmail(
       .map((tree) => text(tree, ctx, ""))
       .join("")
       .trim(),
+    poll
+      ? `\n---- Poll ----\n\n${poll.question}\n\n${poll.answers
+          .map((answer, index) => `${answer.label}: ${emailSlots.vote(index)}`)
+          .join("\n")}\n\n${pollNote}`
+      : "",
     sealed ? `\n---- ${paywallBreakLine} ----\n\n${action}: ${upgrade}` : "",
     "",
     "----",
@@ -367,6 +394,20 @@ export function renderNewsletterEmail(
   };
 }
 
+/** What the email says under a poll's question. */
+function emailPollNote(poll: NonNullable<EmailPost["poll"]>) {
+  if (pollClosed(poll))
+    return poll.results === "voters"
+      ? "This poll has closed. Click an answer to see the results."
+      : "This poll has closed.";
+  const how = poll.multiple
+    ? "Choose any that fit: each one you click is added."
+    : "Click an answer to vote. You can change it later.";
+  // The reader's zone isn't known here.
+  const closing = pollClosingText(poll, { timeZone: "UTC" });
+  return closing ? `${how} ${closing}` : how;
+}
+
 /** A rendered email for one recipient: its slots filled in. */
 export function fillEmail(
   rendered: Pick<RenderedEmail, "html" | "text">,
@@ -376,23 +417,27 @@ export function fillEmail(
     preferences: string;
     /** The reader's referral page; the preferences page without one. */
     referrals?: string;
+    /** The poll's nth answer's vote link. */
+    vote: (index: number) => string;
     pixel: string;
   },
 ) {
+  const named: Record<string, string> = {
+    UNSUBSCRIBE: values.unsubscribe,
+    PREFERENCES: values.preferences,
+    REFERRALS: values.referrals ?? values.preferences,
+    PIXEL: values.pixel,
+  };
   const fill = (source: string, html: boolean) =>
     source.replace(
-      /%%(LINK_(\d+)|UNSUBSCRIBE|PREFERENCES|REFERRALS|PIXEL)%%/g,
-      (_, key: string, n?: string) => {
+      /%%(LINK_(\d+)|VOTE_(\d+)|UNSUBSCRIBE|PREFERENCES|REFERRALS|PIXEL)%%/g,
+      (_, key: string, link?: string, vote?: string) => {
         const value =
-          n !== undefined
-            ? values.link(Number(n))
-            : key === "UNSUBSCRIBE"
-              ? values.unsubscribe
-              : key === "PREFERENCES"
-                ? values.preferences
-                : key === "REFERRALS"
-                  ? (values.referrals ?? values.preferences)
-                  : values.pixel;
+          link !== undefined
+            ? values.link(Number(link))
+            : vote !== undefined
+              ? values.vote(Number(vote))
+              : (named[key] ?? "");
         return html ? escapeHtml(value) : value;
       },
     );

@@ -54,6 +54,7 @@ const post: PublicPost = {
   updatedAt: now,
   seoTitle: "",
   seoDescription: "",
+  poll: null,
 };
 
 const postPage = (newsletter: SiteNewsletter) => ({

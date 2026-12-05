@@ -33,6 +33,7 @@ import { useLiveChat } from "./chat";
 import { EditComposer, ReplyComposer } from "./composer";
 import { PostFlags } from "./feed";
 import { ApprovalButtons, MuteButton, ReportButton } from "./moderation";
+import { ThreadPoll } from "./poll";
 import {
   communityKey,
   historyOptions,
@@ -620,6 +621,9 @@ export function Thread({
             <CommunityMarkdown body={post.body} names={thread.data.names} />
             {post.link && <LinkCard link={post.link} />}
           </>
+        )}
+        {thread.data.poll && (
+          <ThreadPoll postId={post.id} poll={thread.data.poll} />
         )}
         {answer && (
           <p className="cm-answer-note">

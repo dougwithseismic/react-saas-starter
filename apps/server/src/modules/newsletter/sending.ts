@@ -26,6 +26,7 @@ import {
   type PresendCheck,
   presendIssues,
   type RenderedEmail,
+  readPoll,
   renderNewsletterEmail,
   type SendingOverview,
   type SubjectTestResults,
@@ -56,6 +57,7 @@ import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import type { OutgoingEmail, Transport } from "../email/transport.js";
 import { TransportError } from "../email/transport.js";
+import { createPolls, type Polls } from "../polls/service.js";
 import { checkDomain, type DnsResolver, systemResolver } from "./dns.js";
 import { recipientsOf } from "./recipients.js";
 import { campaignRevenue } from "./revenue.js";
@@ -106,6 +108,10 @@ const machineWindowMs = 10_000;
 const welcomeComplaintMinimum = 200;
 const machineAgent =
   /bot|crawl|spider|preview|scan|proofpoint|mimecast|barracuda|safelinks|python|curl|wget|go-http|headless|java\//i;
+/** A link followed by a scanner: its user agent, or too soon after sending. */
+const byMachine = (agent: string | undefined, sentAt: Date | null, at: Date) =>
+  machineAgent.test(agent ?? "") ||
+  (!!sentAt && at.getTime() - sentAt.getTime() < machineWindowMs);
 /** The subject a subject line test's arm sends: B's, or the post's own. */
 const armSubject = (
   content: SendContent,
@@ -140,6 +146,8 @@ export type SendingDeps = {
   accountDomain?: string;
   /** The site's own addresses, for the pre-send check's broken links. */
   sitePaths?: () => Promise<Set<string>>;
+  /** Counts a post's poll for its results (PRD 120). */
+  polls?: Polls;
   now?: () => Date;
 };
 
@@ -156,6 +164,7 @@ export function createSending(db: Database, deps: SendingDeps) {
   const origin = deps.origin.replace(/\/$/, "");
   const siteHost = new URL(origin).host;
   const resolver = deps.resolver ?? systemResolver();
+  const polls = deps.polls ?? createPolls(db, { now });
 
   /* Tokens ------------------------------------------------------------ */
 
@@ -176,6 +185,21 @@ export function createSending(db: Database, deps: SendingDeps) {
       return null;
     return same(signature, sign(`click:${deliveryId}:${position}`))
       ? { deliveryId, position: Number(position) }
+      : null;
+  };
+  /*
+   * A poll answer's link (PRD 120): the delivery and the answer, signed, so
+   * a click votes for that subscriber and no one else. It opens a page that
+   * casts the vote, since a scanner fetching the link mustn't.
+   */
+  const voteUrl = (deliveryId: string, answerId: string) =>
+    `${origin}/email/poll?token=${deliveryId}.${answerId}.${sign(`vote:${deliveryId}:${answerId}`)}`;
+  const readVote = (token: string) => {
+    const [deliveryId, answerId, signature, extra] = token.split(".");
+    if (!deliveryId || !answerId || !signature || extra !== undefined)
+      return null;
+    return same(signature, sign(`vote:${deliveryId}:${answerId}`))
+      ? { deliveryId, answerId }
       : null;
   };
   const readOpen = (token: string) => {
@@ -608,7 +632,12 @@ export function createSending(db: Database, deps: SendingDeps) {
       }
       const token = audience.unsubscribeToken(row.subscriberId as string);
       const positions = entry.positions;
+      const answers = entry.content.poll?.answers ?? [];
       const filled = fillEmail(email, {
+        vote: (index) => {
+          const answer = answers[index];
+          return answer ? voteUrl(row.id, answer.id) : origin;
+        },
         link: (index) => {
           const url = email.links[index] ?? origin;
           const position = positions.get(url);
@@ -1012,7 +1041,8 @@ export function createSending(db: Database, deps: SendingDeps) {
     const summary = send
       ? ((await summariesOf(db, [send])).get(send.id) ?? null)
       : null;
-    const [[newSubscribers], revenue] = await Promise.all([
+    const kept = readPoll(post.poll);
+    const [[newSubscribers], revenue, poll] = await Promise.all([
       db
         .select({ value: count() })
         .from(subscribers)
@@ -1023,6 +1053,7 @@ export function createSending(db: Database, deps: SendingDeps) {
           ),
         ),
       campaignRevenue(db, post.slug),
+      kept ? polls.tally(kept, { people: false, via: true }) : null,
     ]);
     if (!send)
       return {
@@ -1037,6 +1068,7 @@ export function createSending(db: Database, deps: SendingDeps) {
         newSubscribers: newSubscribers?.value ?? 0,
         subjectTest: null,
         revenue,
+        poll,
       };
     const [totals] = await db
       .select({
@@ -1089,6 +1121,7 @@ export function createSending(db: Database, deps: SendingDeps) {
       newSubscribers: newSubscribers?.value ?? 0,
       subjectTest: await testResults(send),
       revenue,
+      poll,
     };
   }
 
@@ -1120,6 +1153,7 @@ export function createSending(db: Database, deps: SendingDeps) {
     for (const copy of copies) {
       const email = render(content, copy, settings, referrals);
       const filled = fillEmail(email, {
+        vote: () => `${origin}/email/poll?test=1`,
         link: (index) => email.links[index] ?? origin,
         unsubscribe: `${origin}/email/unsubscribe`,
         preferences: `${origin}/email/preferences`,
@@ -1532,10 +1566,7 @@ export function createSending(db: Database, deps: SendingDeps) {
         .where(eq(deliveries.id, parsed.deliveryId));
       if (!found) return null;
       const at = now();
-      const machine =
-        machineAgent.test(visitor.agent ?? "") ||
-        (!!found.sentAt &&
-          at.getTime() - found.sentAt.getTime() < machineWindowMs);
+      const machine = byMachine(visitor.agent, found.sentAt, at);
       await db.insert(clicks).values({
         id: crypto.randomUUID(),
         linkId: found.linkId,
@@ -1549,6 +1580,33 @@ export function createSending(db: Database, deps: SendingDeps) {
           .set({ clickedAt: at })
           .where(eq(deliveries.id, parsed.deliveryId));
       return tagged(found.url, found.slug ?? "", parsed.position);
+    },
+
+    /**
+     * Whose vote an email's poll link casts: the post, the subscriber and
+     * the answer, with `machine` when a scanner seems to have followed it
+     * (its user agent, or seconds after sending). Null for a bad token.
+     */
+    async voteFrom(token: string, visitor: { agent?: string }) {
+      const parsed = readVote(token);
+      if (!parsed) return null;
+      const [found] = await db
+        .select({
+          subscriberId: deliveries.subscriberId,
+          sentAt: deliveries.sentAt,
+          postId: sends.postId,
+        })
+        .from(deliveries)
+        .innerJoin(sends, eq(sends.id, deliveries.sendId))
+        .where(eq(deliveries.id, parsed.deliveryId));
+      if (!found?.subscriberId || !found.postId) return null;
+      const machine = byMachine(visitor.agent, found.sentAt, now());
+      return {
+        postId: found.postId,
+        subscriberId: found.subscriberId,
+        answerId: parsed.answerId,
+        machine,
+      };
     },
 
     /** Counts an open; machine opens (Apple's proxy, scanners) are flagged. */
@@ -1566,10 +1624,7 @@ export function createSending(db: Database, deps: SendingDeps) {
       if (!found) return;
       const at = now();
       const machine =
-        appleProxy(visitor.ip) ||
-        machineAgent.test(visitor.agent ?? "") ||
-        (!!found.sentAt &&
-          at.getTime() - found.sentAt.getTime() < machineWindowMs);
+        appleProxy(visitor.ip) || byMachine(visitor.agent, found.sentAt, at);
       await db
         .update(deliveries)
         .set({

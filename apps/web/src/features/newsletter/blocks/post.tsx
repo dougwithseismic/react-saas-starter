@@ -12,9 +12,11 @@
  * when the reader doesn't pass a paid episode's lock.
  *
  * Glossary terms link in the body (PRD 96) from the terms the page sent;
- * the paid part skips the ones the body already linked. An admin looking at
- * a draft or scheduled post sees it marked as a preview. In the editor,
- * with no post at the address, it draws a sample issue with a break.
+ * the paid part skips the ones the body already linked. A post's poll
+ * (PRD 120) comes after what the reader can read, before a sealed
+ * paywall, as it does in the email. An admin looking at a draft or scheduled post sees it marked as a
+ * preview. In the editor, with no post at the address, it draws a sample
+ * issue with a break.
  */
 import { useEditor } from "@craftjs/core";
 import {
@@ -39,6 +41,7 @@ import { useMediaImage } from "../../site/kit/media";
 import { defineBlock } from "../../site/kit/ui";
 import { useEditorViewing, usePagePaywalls } from "../../site/paywall/context";
 import { FallbackPaywall, PaywallView } from "../../site/paywall/view";
+import { NewsletterPostPoll } from "../poll";
 import { newsletterBreakNode } from "./data";
 import { EpisodeCard } from "./episode";
 import { samplePaidBody, samplePost } from "./sample";
@@ -252,14 +255,22 @@ function NewsletterPostView({
           <div className="nl-body">
             <AnswerMarkdown body={body} termLinks={bodyLinks} />
           </div>
-          {paidBody !== null ? (
+          {paidBody !== null && (
             <>
               <BreakLine />
               <div className="nl-body nl-paid">
                 <AnswerMarkdown body={paidBody} termLinks={paidLinks} />
               </div>
             </>
-          ) : sealed ? (
+          )}
+          {post.poll && (
+            <NewsletterPostPoll
+              postId={post.id}
+              poll={post.poll}
+              live={!editing && !shown.sample}
+            />
+          )}
+          {paidBody === null && sealed ? (
             <>
               <BreakLine rule={sealed.rule} />
               {editing ? (

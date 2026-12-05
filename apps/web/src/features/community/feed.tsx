@@ -10,7 +10,13 @@ import {
   communityHref,
 } from "@repo/contracts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Lock, MessageSquare, Pin } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle2,
+  Lock,
+  MessageSquare,
+  Pin,
+} from "lucide-react";
 import { SiteLink } from "../site/kit/editable";
 import { AuthorBadge, AuthorName, Avatar, Reactions, When } from "./body";
 import {
@@ -43,6 +49,12 @@ export function PostFlags({
         >
           {post.answered && <CheckCircle2 size={12} aria-hidden="true" />}
           {post.answered ? "Answered" : "Question"}
+        </span>
+      )}
+      {post.poll && (
+        <span className="cm-flag">
+          <BarChart3 size={12} aria-hidden="true" />
+          Poll
         </span>
       )}
       {post.closed && (

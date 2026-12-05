@@ -9,6 +9,8 @@ import {
   communityExcerpt,
   communityHref,
   escalateHoursSchema,
+  pollClosed,
+  pollClosingText,
 } from "@repo/contracts";
 import {
   Badge,
@@ -202,6 +204,7 @@ export function DraftsCard({
                     {draft.space.name}
                   </Badge>
                   {draft.question && <Badge variant="tint">Question</Badge>}
+                  {draft.poll && <Badge variant="tint">Poll</Badge>}
                   <span className="text-(--fr-text-muted)">
                     {draft.author ? `${draft.author}'s agent, ` : ""}
                     {day(draft.createdAt)}
@@ -215,6 +218,27 @@ export function DraftsCard({
                 <span className="line-clamp-3 text-muted-foreground">
                   {communityExcerpt(draft.body, 320)}
                 </span>
+                {draft.poll && (
+                  <span className="grid gap-0.5 text-muted-foreground">
+                    <span className="text-foreground">
+                      Poll: {draft.poll.question}
+                    </span>
+                    <span>
+                      {draft.poll.answers
+                        .map((answer) => answer.label)
+                        .join(" · ")}
+                    </span>
+                    {draft.poll.closesAt &&
+                      (pollClosed(draft.poll) ? (
+                        <span className="text-destructive">
+                          Its closing time has passed, so it can't be published.
+                          Discard it and ask for it again.
+                        </span>
+                      ) : (
+                        <span>{pollClosingText(draft.poll)}</span>
+                      ))}
+                  </span>
+                )}
                 {!readOnly && (
                   <span className="flex gap-2">
                     <Button

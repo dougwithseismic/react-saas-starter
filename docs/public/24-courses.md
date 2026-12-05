@@ -73,6 +73,8 @@ On a computer, the syllabus sits beside the lesson with a tick for each lesson d
 
 The player saves the place in a video every ten seconds and when they leave, and watching 90% of it completes the lesson. Finishing the last lesson shows the completion screen with what you offer next.
 
+A course reminder's link to turn them off works without signing in: the nudge after a quiet week and the emails saying a lesson has opened stop for that course, and the same page, in the card every `/email/` link shows, turns them back on. The welcome and completion emails aren't reminders.
+
 You design the course page and the course list once in the editor, and every course uses them. Course pages are in your sitemap and site search, and enrolments and completions are sent to your [analytics](/docs/analytics-and-the-audience).
 
 ## Comments under lessons

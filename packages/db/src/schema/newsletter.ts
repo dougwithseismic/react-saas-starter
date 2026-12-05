@@ -35,6 +35,9 @@ export const newsletterPosts = pgTable(
     // Below the paywall break: only readers who pass `access` get it, on
     // the web and by email. Empty for a post without a break.
     paidBody: text("paid_body").default("").notNull(),
+    // A poll (PRD 120) at the end of what each reader gets; votes are
+    // poll_votes.
+    poll: jsonb("poll"),
     // The break's lock: { rule, paywall } (PRD 94's rules). Null: no break.
     access: jsonb("access"),
     // draft, scheduled, published or archived.

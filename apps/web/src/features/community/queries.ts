@@ -58,6 +58,8 @@ import {
   type PointAdjustmentInput,
   type ProfileFieldInput,
   pointFlagsSchema,
+  pollTallySchema,
+  pollViewSchema,
   profileFieldListSchema,
   profileFieldSchema,
   type ReactionKey,
@@ -231,7 +233,10 @@ export const markChatRead = (space: string) =>
 
 export const createPost = (
   space: string,
-  input: Required<Omit<CommunityPostInput, "link">> & { link: string | null },
+  input: Required<Omit<CommunityPostInput, "link" | "poll">> & {
+    link: string | null;
+    poll: CommunityPostInput["poll"];
+  },
 ) =>
   post(
     `${base}/spaces/${encodeURIComponent(space)}/posts`,
@@ -295,6 +300,25 @@ export function moderate(postId: string, action: ModerationAction) {
 export const movePost = (postId: string, spaceId: string) =>
   post(`${postApi(postId)}/move`, z.object({ space: z.string() }), {
     spaceId,
+  });
+
+/* PRD 120: polls ----------------------------------------------------------- */
+
+/** A vote in a post's poll, in place of the member's last; none takes it back. */
+export const votePoll = (postId: string, choices: string[]) =>
+  post(`${postApi(postId)}/poll`, pollViewSchema, { choices }, "PUT");
+
+/** Closes a post's poll now: its author or a moderator. */
+export const closePoll = (postId: string) =>
+  post(`${postApi(postId)}/poll/close`, pollViewSchema);
+
+/** Who voted for what, for the space's moderators. */
+export const pollResultsOptions = (postId: string) =>
+  queryOptions({
+    queryKey: [...communityKey, "poll-results", postId],
+    queryFn: ({ signal }) =>
+      api(`${postApi(postId)}/poll/results`, pollTallySchema, signal),
+    staleTime: 0,
   });
 
 export const setAnswer = (postId: string, replyId: string | null) => {

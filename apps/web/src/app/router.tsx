@@ -1764,6 +1764,15 @@ const emailPreferences = createRoute({
     () => import("../features/newsletter/preferences"),
   ),
 });
+// A newsletter poll's answer links (PRD 120): the token is the vote.
+const emailPoll = createRoute({
+  getParentRoute: () => root,
+  path: "/email/poll",
+  head: emailHead("Your vote", "Your vote in the newsletter's poll."),
+  component: lazyRouteComponent(
+    () => import("../features/newsletter/poll-email"),
+  ),
+});
 // The "Refer a friend" link in every newsletter email (PRD 100, part B).
 const emailReferrals = createRoute({
   getParentRoute: () => root,
@@ -2019,6 +2028,7 @@ const routeTree = root.addChildren([
   giftRedeemRoute,
   checkoutCompleteRoute,
   emailPreferences,
+  emailPoll,
   emailCourseReminders,
   emailCommunity,
   emailReferrals,

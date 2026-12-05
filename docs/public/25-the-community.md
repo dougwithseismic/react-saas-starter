@@ -1,14 +1,14 @@
 ---
 title: The community
-summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, live chat spaces, and reports, slow mode, holds, mutes and bans to keep it calm.
+summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions, reactions and polls, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, live chat spaces, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
 covers-features: community
 covers-screens: /admin/community, /admin/site/community
 covers-settings: community, community-email, direct, join
 covers-env: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
-covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, my_messages, read_my_conversation
+covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, community_poll_results, my_messages, read_my_conversation
 covers-api: Community, Messages
-sources: apps/server/src/modules/community/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, apps/web/src/features/community/**/*.tsx, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
+sources: apps/server/src/modules/community/**, apps/server/src/modules/polls/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, packages/contracts/src/polls.ts, apps/web/src/features/community/**/*.tsx, apps/web/src/features/polls/**/*.tsx, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
 ---
 
 The community is where your members talk to each other and to you, on your own domain, with the accounts, plans and courses they already have. Nobody signs up anywhere else, and nothing about your members leaves your site.
@@ -21,7 +21,7 @@ Members open `/community` (you can change the address in **Admin → Site settin
 
 - **the feed**: recent posts from every space they can read, with what's new since their last visit;
 - **the spaces** beside it. A space they can't read still shows, locked, with what opens it ("For Pro members…");
-- **threads**: a post with replies one level deep, quotes, reactions and @mentions. A post marked as a question can have one reply marked as its answer;
+- **threads**: a post with replies one level deep, quotes, reactions and @mentions. A post marked as a question can have one reply marked as its answer, and a post can ask a [poll](#polls);
 - **search** over the posts and replies they can read;
 - **the bell** in the site's header: replies to them, mentions, reactions to their posts and, when they report a post, what a moderator did about it.
 
@@ -50,6 +50,17 @@ A new site starts with three spaces, Announcements, Introductions and Questions,
 ## Events
 
 Run calls, workshops and meetups for your members at `/community/events` (the **Events** link under All posts), once or as a weekly, fortnightly or monthly series. Each event sits in a space, so whoever reads the space sees it. Members answer **Going**, **Maybe** or **Can't go**, with a waitlist when places are limited, get reminders in the bell and by email, and add events to their calendar. Once an event ends, its recording can become a course lesson. Set them up in **Admin → Community → Events**, and see [Events](/docs/events) for the whole of it.
+
+## Polls
+
+Ask your members a quick question. In a new post, choose **Add a poll**, write the question and two to ten answers, and choose:
+
+- **Members can choose more than one answer**, or one each;
+- **Anonymous**, so moderators see the counts but not who voted for what;
+- **Closes**: a time voting stops, or leave it empty to keep it open;
+- **Results show**: after they vote, or only to moderators.
+
+Members who can reply in the space vote with a tap, see the results once they have, and can change or take back their vote until the poll closes. The post's author or a moderator can **Close the poll** early. The space's moderators and admins see the counts without voting, and **See who voted** lists who chose each answer, unless the poll is anonymous. A poll can't be edited once it's posted, so check the answers first. Every vote is counted on your server.
 
 ## Notifications and emails
 
@@ -121,7 +132,7 @@ Every moderation action is in the audit log.
 
 ## Agent drafts
 
-Your connected agent can draft a post in a space with `draft_community_post`. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`) and the moderation queue, and admins' agents can act on it (`community_moderate`). A member's own agent can read their direct messages (`my_messages` lists their conversations, `read_my_conversation` opens one), never anyone else's, and reading doesn't mark them read. Turn them on in **Admin → Agents** first.
+Your connected agent can draft a post in a space with `draft_community_post`, a poll included. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`), a poll's results (`community_poll_results`) and the moderation queue, and admins' agents can act on it (`community_moderate`). A member's own agent can read their direct messages (`my_messages` lists their conversations, `read_my_conversation` opens one), never anyone else's, and reading doesn't mark them read. Turn them on in **Admin → Agents** first.
 
 ## Analytics
 

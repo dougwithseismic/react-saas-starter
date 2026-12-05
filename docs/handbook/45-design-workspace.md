@@ -737,10 +737,14 @@ for something fixed to the screen, such as the admin inspector, held in a box of
 Which components get one: an exported component under `features/` that five or more of the app's
 files import (`featureWorkshopThreshold`), outside `site/` (blocks are drawn from the catalogue),
 `editor/` and `design-system/` (they need the editor's or the design system's whole context) and
-`design/` (the workspace itself). Twenty-seven are covered, the latest the translation status
-every Languages panel shows (PRD 96, part B) and the CSV export button. Four are left out with a reason in
-`featureWorkshopsLeftOut`: page chrome that reads the published site, two providers, and the
-markdown editor, whose link search, checks and uploads read the server. The coverage test in
+`design/` (the workspace itself). Thirty-two are covered, the latest the email links' page
+card and its pieces (`audience/landing-kit`, which the newsletter poll's vote page took over the
+threshold, PRD 120). They live apart from the `/email/` route module, `audience/landing.tsx`,
+because a workshop is in the entry chunk's static graph: a route module it imports loses its own
+chunk, and the site style guard needs that chunk in the manifest. Five are left out with a reason in `featureWorkshopsLeftOut`: page chrome
+that reads the published site, two providers, the markdown editor, whose link search, checks
+and uploads read the server, and the members' home section, whose heading needs the page
+editor's node. The coverage test in
 `tests/feature-workshops.test.tsx` counts the imports itself and fails when a component crosses
 the threshold with no workshop and no reason.
 

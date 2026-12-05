@@ -291,6 +291,7 @@ test("“Refer a friend” is in the footer only while referrals are on", () => 
   assert.ok(on.html.includes("Refer a friend"));
   const filled = fillEmail(on, {
     link: () => "https://example.com/",
+    vote: () => "https://example.com/email/poll?test=1",
     unsubscribe: "https://example.com/email/unsubscribe?token=t",
     preferences: "https://example.com/email/preferences?token=t",
     referrals: "https://example.com/email/referrals?token=t",

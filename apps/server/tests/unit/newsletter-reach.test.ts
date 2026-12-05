@@ -38,6 +38,7 @@ const post: PublicPost = {
   updatedAt: "2026-12-01T09:00:00.000Z",
   seoTitle: "",
   seoDescription: "",
+  poll: null,
 };
 
 const french = {
