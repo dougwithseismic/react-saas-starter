@@ -58,3 +58,16 @@ From the review of part A (PR 235), left for later:
   and the workspace may have a gap. A "take" also doesn't undo a subscription whose first
   payment was deferred to that grant's end (`billing/service.ts`, `deferredBillingStart`): the
   subscription starts billing later than it would have.
+
+## Part A in production (2026-12-05)
+
+- Merged as 46eacc93 (#235); server and web deployed 06:20Z. Production has 133 migrations, the
+  `automation_flows`, `automation_flow_runs`, `automation_flow_steps`, `automation_tags` and
+  `automation_unsubscribes` tables (all empty), `subscribers_confirmed_idx` and
+  `automation_flow_steps_sent_idx`.
+- `/api/admin/automations/flows` and a flow's people answer 401 signed out; `/admin/automations`
+  and the unsubscribe page `/email/automations` load.
+- At merge the branch was squashed and rebased after the live room (#234), so its migration was
+  regenerated as `0132_automation-flows` (identical SQL), and again after the sample polls (#236).
+- Nothing sends in production until the email settings are in (Needs you), as for the
+  newsletter. The open items above stand; part B is planned in the next wave.
