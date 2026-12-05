@@ -12,6 +12,7 @@ import {
   type CalendarEvent,
   type CommunityChat,
   type CommunityChatMessage,
+  type CommunityDigestPost,
   type CommunityEvent,
   type CommunityEventAttendees,
   type CommunityEvents,
@@ -29,11 +30,16 @@ import {
   isSampleData,
   type PollTally,
   templateCommunity,
+  templatePolls,
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
 import type { CommunitySearchFound } from "./service.js";
 
-const templatePosts = new Set(templateCommunity.posts.map((post) => post.id));
+// The sample poll's post (PRD 120, part B) is one of them.
+const templatePosts = new Set([
+  ...templateCommunity.posts.map((post) => post.id),
+  templatePolls.community.id,
+]);
 
 const { series: sampleSeries, past: samplePast } = templateCommunity.events;
 /**
@@ -176,6 +182,20 @@ export function communityView(privacy: Privacy) {
       replies: thread.replies.map(reply),
       names: names(thread.names),
     }),
+    /**
+     * A post in the agents' week (`community_digest`). Its author's name is
+     * always masked, a sample post's too: its words are the template's, but
+     * its author is a real admin.
+     */
+    weekPost: (row: CommunityDigestPost): CommunityDigestPost => {
+      const words = isSamplePost(row.id);
+      return {
+        ...row,
+        author: privacy.name(row.author),
+        title: words ? row.title : privacy.text(row.title),
+        excerpt: words ? row.excerpt : privacy.text(row.excerpt),
+      };
+    },
     search: (found: CommunitySearchFound): CommunitySearch => {
       const strip = ({ authorId: _, ...hit }: (typeof found.hits)[number]) =>
         hit;

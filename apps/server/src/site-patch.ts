@@ -7,7 +7,8 @@
 // the sample course (PRD 99), a community with no spaces the sample spaces
 // and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
 // office hours and a past live lesson (PRD 102, part E), a newsletter with no posts the
-// template's first issue, on the web only (PRD 106, part B), the site the
+// template's first issue, on the web only (PRD 106, part B), the sample
+// spaces and the first issue a poll each (PRD 120, part B), the site the
 // sample components the about page's cards are made of (PRD 78, part A2),
 // unless an admin deleted them, the showcases' pages come with the forms they use
 // (PRD 106), and MCP analytics gets the sample agent activity once
@@ -22,6 +23,7 @@
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
 //   node apps/server/dist/site-patch.mjs --skip event-samples  # no sample events
 //   node apps/server/dist/site-patch.mjs --skip newsletter-samples  # no first issue
+//   node apps/server/dist/site-patch.mjs --skip poll-samples  # no sample polls
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
@@ -69,6 +71,12 @@ import {
 import templateVersions from "./modules/pages/template-versions.json" with {
   type: "json",
 };
+import {
+  describeCommunityPollSample,
+  describeNewsletterPollSample,
+  installCommunityPollSample,
+  installNewsletterPollSample,
+} from "./modules/polls/samples.js";
 import { createStoreSamples } from "./modules/store/samples.js";
 
 const usage =
@@ -96,6 +104,7 @@ for (let index = 0; index < args.length; index++) {
 // `--skip community-samples` the community's sample spaces (PRD 102),
 // `--skip event-samples` its sample events (PRD 102, part E),
 // `--skip newsletter-samples` the newsletter's first issue (PRD 106, part B),
+// `--skip poll-samples` the sample polls (PRD 120, part B),
 // `--skip sample-components` the sample components (PRD 78, part A2) and
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2).
 const skipGlossary = lists.skip.includes("glossary");
@@ -103,6 +112,7 @@ const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
 const skipEvents = lists.skip.includes("event-samples");
 const skipNewsletter = lists.skip.includes("newsletter-samples");
+const skipPolls = lists.skip.includes("poll-samples");
 const skipComponents = lists.skip.includes("sample-components");
 const skipAgents = lists.skip.includes("agent-samples");
 const skip = lists.skip.filter(
@@ -112,6 +122,7 @@ const skip = lists.skip.filter(
     slug !== "community-samples" &&
     slug !== "event-samples" &&
     slug !== "newsletter-samples" &&
+    slug !== "poll-samples" &&
     slug !== "sample-components" &&
     slug !== "agent-samples",
 );
@@ -188,14 +199,17 @@ try {
       installSampleCourse(tx, { actorId: null, at, apply }),
     // The sample spaces and posts (PRD 102, part A1 follow-up), on a
     // community with no spaces, by the first admin; then the sample events
-    // (part E) in those spaces, on a calendar with no events.
+    // (part E) in those spaces, on a calendar with no events, and the
+    // sample poll (PRD 120, part B), on a community with no polls.
     community:
-      skipCommunity && skipEvents
+      skipCommunity && skipEvents && skipPolls
         ? undefined
         : async (tx, { apply, at }) => {
             const spaces = skipCommunity
               ? null
               : await installCommunitySamples(tx, { apply, at });
+            // A dry run hasn't added the spaces the samples go in yet.
+            const withSampleSpaces = !apply && !!spaces?.added;
             return [
               spaces
                 ? describeCommunitySamples(spaces, apply)
@@ -206,22 +220,49 @@ try {
                     await installEventSamples(tx, {
                       apply,
                       at,
-                      // A dry run hasn't added the spaces they go in yet.
-                      withSampleSpaces: !apply && !!spaces?.added,
+                      withSampleSpaces,
+                    }),
+                    apply,
+                  ),
+              skipPolls
+                ? "Polls: the sample community poll left out, as --skip poll-samples asks."
+                : describeCommunityPollSample(
+                    await installCommunityPollSample(tx, {
+                      apply,
+                      at,
+                      withSampleSpaces,
                     }),
                     apply,
                   ),
             ].join("\n");
           },
     // The template's first newsletter issue (PRD 106, part B), to a
-    // newsletter with no posts, on the web only.
-    newsletter: skipNewsletter
-      ? undefined
-      : async (tx, { apply, at }) =>
-          describeNewsletterSamples(
-            await installNewsletterSamples(tx, { apply, at }),
-            apply,
-          ),
+    // newsletter with no posts, on the web only; then its poll (PRD 120,
+    // part B), while the issue is as the template added it.
+    newsletter:
+      skipNewsletter && skipPolls
+        ? undefined
+        : async (tx, { apply, at }) => {
+            const issue = skipNewsletter
+              ? null
+              : await installNewsletterSamples(tx, { apply, at });
+            return [
+              issue
+                ? describeNewsletterSamples(issue, apply)
+                : "Newsletter: first issue left out, as --skip newsletter-samples asks.",
+              skipPolls
+                ? "Polls: the first issue's poll left out, as --skip poll-samples asks."
+                : describeNewsletterPollSample(
+                    await installNewsletterPollSample(tx, {
+                      apply,
+                      at,
+                      // A dry run hasn't added the issue it goes on yet.
+                      withIssue: !apply && !!issue?.added,
+                    }),
+                    apply,
+                  ),
+            ].join("\n");
+          },
     // The sample components (PRD 78, part A2), before the pages that hold
     // their instances; left out, the pages draw their cards as plain layers.
     components: skipComponents ? skippedSampleComponents : sitePatchComponents,
@@ -248,12 +289,13 @@ try {
         : patch.store,
       courses: patch.courses,
       community:
-        skipCommunity && skipEvents
-          ? "Community: sample spaces and events left out, as --skip community-samples and --skip event-samples ask."
+        skipCommunity && skipEvents && skipPolls
+          ? "Community: sample spaces, events and poll left out, as --skip community-samples, --skip event-samples and --skip poll-samples ask."
           : patch.community,
-      newsletter: skipNewsletter
-        ? "Newsletter: first issue left out, as --skip newsletter-samples asks."
-        : patch.newsletter,
+      newsletter:
+        skipNewsletter && skipPolls
+          ? "Newsletter: first issue and its poll left out, as --skip newsletter-samples and --skip poll-samples ask."
+          : patch.newsletter,
       components: patch.components,
       forms: patch.forms,
       agents: skipAgents

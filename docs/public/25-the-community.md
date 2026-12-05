@@ -62,6 +62,8 @@ Ask your members a quick question. In a new post, choose **Add a poll**, write t
 
 Members who can reply in the space vote with a tap, see the results once they have, and can change or take back their vote until the poll closes. The post's author or a moderator can **Close the poll** early. The space's moderators and admins see the counts without voting, and **See who voted** lists who chose each answer, unless the poll is anonymous. A poll can't be edited once it's posted, so check the answers first. Every vote is counted on your server.
 
+A new site comes with one, so you can see a poll working: **Vote on the next live lesson** in Announcements, posted by your first admin, asking which lesson of the sample course the next live lesson should cover. Nobody has voted in it yet. It's only added to a community with no polls, once, and you can remove it like any post.
+
 ## Notifications and emails
 
 Each member chooses what they hear at **Notifications** (the link under the bell, or `/community/settings`):

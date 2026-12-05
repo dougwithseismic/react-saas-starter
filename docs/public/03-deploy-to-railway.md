@@ -114,6 +114,7 @@ It also adds samples, so each feature has something to show. It adds each one on
 | Sample spaces and posts | A community with no spaces | `--skip community-samples` |
 | Sample events: weekly office hours and a past live lesson, with no meeting link until you add one | A calendar with no events | `--skip event-samples` |
 | The newsletter's first issue, on the web only | A newsletter with no posts | `--skip newsletter-samples` |
+| Sample polls with no votes: a post asking what the next live lesson should cover, and a poll at the end of the newsletter's first issue | A community with no polls, and a first issue you haven't edited | `--skip poll-samples` |
 | The sample components the about page's cards are made of | Unless you deleted them | `--skip sample-components` |
 | Sample agent activity in MCP analytics | Once | `--skip agent-samples` |
 | The forms the showcase pages use | With their pages | |

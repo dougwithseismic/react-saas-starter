@@ -7,8 +7,9 @@
  * site with no courses, the sample spaces and posts (by the first admin) to
  * a community with no spaces, the sample events (weekly office hours and a
  * past live lesson, PRD 102 part E) to a calendar with none, the first
- * newsletter issue (on the web only) to a newsletter with no posts, and the
- * forms the showcases use (PRD 106).
+ * newsletter issue (on the web only) to a newsletter with no posts, the
+ * sample polls (PRD 120 part B) to a community with none and the first
+ * issue, and the forms the showcases use (PRD 106).
  * The sample components the about page's cards are made of (PRD 78, part
  * A2) come first, as the site patch adds them
  * (modules/pages/template-reset.ts): one an admin deleted or changed is
@@ -41,6 +42,12 @@ import {
 } from "../src/modules/newsletter/samples.js";
 import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
+import {
+  describeCommunityPollSample,
+  describeNewsletterPollSample,
+  installCommunityPollSample,
+  installNewsletterPollSample,
+} from "../src/modules/polls/samples.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 
 const url = process.env.DATABASE_URL;
@@ -50,7 +57,7 @@ const at = new Date();
 const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
-const { slugs, components, community, events, newsletter } =
+const { slugs, components, community, events, newsletter, polls } =
   await db.transaction(async (tx) => {
     // A showcase whose form can't be added is left out (PRD 106).
     const held = await showcasePagesHeld(tx);
@@ -72,6 +79,10 @@ const { slugs, components, community, events, newsletter } =
       community: await installCommunitySamples(tx),
       events: await installEventSamples(tx),
       newsletter: await installNewsletterSamples(tx),
+      polls: {
+        community: await installCommunityPollSample(tx),
+        newsletter: await installNewsletterPollSample(tx),
+      },
     };
   });
 const samples = createStoreSamples(db);
@@ -81,4 +92,6 @@ console.log(samples.describe(await samples.install(sitePatchActor), true));
 console.log(describeCommunitySamples(community, true));
 console.log(describeEventSamples(events, true));
 console.log(describeNewsletterSamples(newsletter, true));
+console.log(describeCommunityPollSample(polls.community, true));
+console.log(describeNewsletterPollSample(polls.newsletter, true));
 await pool.end();

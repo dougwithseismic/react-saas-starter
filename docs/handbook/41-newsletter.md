@@ -205,6 +205,18 @@ never comes to a newsletter that has posts or where an admin has written or dele
 first issue, …" or why not; `--skip newsletter-samples` leaves it out. Admin → Newsletter edits
 or deletes it like any post.
 
+**The first issue's poll** (PRD 120, part B). The site patch and `site:reset` then put a poll at
+the end of the first issue, "Which part of the starter should the next issue take apart?"
+(`templatePolls.newsletter` in `site-template/polls.ts`), and the patch adds it to a site that
+has had the issue for a while. `installNewsletterPollSample` (`modules/polls/samples.ts`) adds
+it once, with a `newsletter.poll_sample_added` audit entry, and only while the issue is there,
+published, without a poll and never edited (its `updated_at` still its `created_at`), so an
+owner's edits stay. Adding it sets `updated_at` to the patch's time, so an editor left open on
+the issue is told someone else saved it instead of saving over the poll. Nobody is made up to
+vote. The patch says
+"Polls: added a poll to the end of the newsletter's first issue, …" or why not;
+`--skip poll-samples` leaves it out, and the community's sample poll too.
+
 **Agents** draft and edit posts, ask for a time to send, and read results and sending health
 (see [Agent tools](agent-tools)). They never send: `schedule_post` only puts a time forward,
 and an admin confirms it in the editor.

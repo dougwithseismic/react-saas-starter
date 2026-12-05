@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import type { CommunityEventsService } from "../community/events.js";
-import { communityView, isSamplePost } from "../community/privacy.js";
+import { communityView } from "../community/privacy.js";
 import {
   type Community,
   type CommunityModerationAction,
@@ -146,20 +146,8 @@ export function communityTools({
       annotations: readOnly,
       async handler(_input, { session }) {
         const week = await service().week();
-        const privacy = privacyFor(session.user);
-        return {
-          ...week,
-          top: week.top.map((post) =>
-            isSamplePost(post.id)
-              ? post
-              : {
-                  ...post,
-                  author: privacy.name(post.author),
-                  title: privacy.text(post.title),
-                  excerpt: privacy.text(post.excerpt),
-                },
-          ),
-        };
+        const view = communityView(privacyFor(session.user));
+        return { ...week, top: week.top.map(view.weekPost) };
       },
     }),
     defineTool({

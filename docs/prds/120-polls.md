@@ -100,3 +100,32 @@ Decisions:
   composer.
 - Open: no sample poll on the starter yet. Vote bodies are checked before sign-in, so a malformed
   vote signed out is a 400 rather than a 401.
+
+### Part B (2026-12-05)
+
+- **The feature pages** (template point 68, numbered at merge): `feature-catalogue.ts` names
+  polls on `/features/community` (the replies point and the "Let members talk" step) and on
+  `/features/newsletter` (a point of its own, "A poll at the end of a post, answered with one
+  click from the email or on its page", and the "Write a post" step). Each keeps four points,
+  so the newsletter's unsubscribe and sending points are one. The site patch replaces the three
+  pages where a site hasn't edited them (`features` shows the points too).
+- **The sample polls** (`packages/contracts/src/site-template/polls.ts`, `templatePolls`): a
+  post in the sample Announcements space, "Vote on the next live lesson" (a fixed UUID, after
+  the past live lesson the sample events have), and a poll at the end of the newsletter's first
+  issue, "Which part of the starter should the next issue take apart?". Four answers each, one
+  each, results after a vote, never closing, and nobody made up to vote.
+- **Adding them** (`apps/server/src/modules/polls/samples.ts`): two independent adds, each once
+  under its own advisory lock and audit action (`community.poll_sample_added`,
+  `newsletter.poll_sample_added`), so a site with no admin still gets the issue's poll and gets
+  the post once it has one. The post goes only to a community with no polls, with the sample
+  Announcements space, by the oldest admin who isn't banned; the issue's poll only to a first
+  issue that's there, published, without a poll and never edited (`updated_at` still
+  `created_at`); adding it sets `updated_at` to the patch's time, so an editor left open on the
+  issue gets a conflict rather than saving over the poll. The site patch runs them in its community
+  step (after the events) and newsletter step (after the issue); a dry run counts the spaces or
+  issue it's adding in the same run. `--skip poll-samples` leaves both out. `site:reset` adds
+  them too. The issue's body is unchanged, so existing sites match the template's.
+- **The demo**: the post is in `templatePosts` (`community/privacy.ts`), so the read-only demo
+  reads its words and answers in full, with its author masked.
+- Not added to `demos-stage.ts`, so the community clip's recordings stay as they are.
+- Tests: `apps/server/tests/integration/poll-samples.test.ts`.

@@ -185,10 +185,10 @@ the patch (or Admin → Store's "Add it") adds them, `/products/…` and `/shop/
 the store is left out of the sitemap. The same release updates the home and
 `customers/this-site` pages where a site hasn't edited them, since they count the site's blocks.
 Sample content comes the same way, each only once and only where there's none: the sample
-course, the store's sample products, the community's sample spaces, the newsletter's first issue (on the web only, never
-emailed), the sample components and MCP analytics' sample calls. Each has a line in the report,
-and all but the course have their own `--skip` (`community-samples`, `newsletter-samples`, `sample-components`,
-`agent-samples`, `store-samples`).
+course, the store's sample products, the community's sample spaces and events, the newsletter's first issue (on the web only, never
+emailed), the sample polls, the sample components and MCP analytics' sample calls. Each has a line in the report,
+and all but the course have their own `--skip` (`community-samples`, `event-samples`, `newsletter-samples`, `poll-samples`,
+`sample-components`, `agent-samples`, `store-samples`).
 
 ### Change browser analytics settings
 

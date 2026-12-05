@@ -56,6 +56,7 @@ export {
   articleSections,
   articleStarter,
 } from "./pages/articles.js";
+export { templatePolls } from "./polls.js";
 export { presets } from "./presets/index.js";
 export {
   freeLessonPath,
