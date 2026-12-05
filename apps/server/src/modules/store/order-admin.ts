@@ -689,18 +689,23 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         if (!order || abandoned.includes(order.status as OrderStatus))
           throw notFound();
         if (!actionsOf(order).fulfil) throw refused(orderActionRules.fulfil);
-        const at = new Date();
+        // Stamped by the database's clock, as the shipped email's event
+        // after it is: Node's clock can run a few ms ahead of it, which
+        // would sort the email first.
         const [updated] = await tx
           .update(orders)
           .set({
-            fulfilledAt: at,
+            fulfilledAt: sql`now()`,
             trackingNumber: input.trackingNumber,
             trackingUrl: input.trackingUrl,
-            updatedAt: at,
+            updatedAt: sql`now()`,
           })
           .where(eq(orders.id, id))
           .returning();
-        const now = updated ?? order;
+        // The row is locked, so it's there.
+        if (!updated?.fulfilledAt) throw notFound();
+        const now = updated;
+        const at = updated.fulfilledAt;
         await recordOrderEvent(tx, {
           orderId: id,
           kind: "fulfilled",
