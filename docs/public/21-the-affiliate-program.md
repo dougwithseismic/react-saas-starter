@@ -57,7 +57,7 @@ Approved affiliates see a dashboard at `/affiliates` with 30-day trends, convers
 
 ## From payment to payout
 
-1. A referred organisation pays an invoice. Billing's webhook writes a `pending` commission for that invoice. Zero-value invoices earn nothing.
+1. A referred organisation pays an invoice. Billing's webhook writes a `pending` commission for that invoice. Zero-value invoices earn nothing. A course sold on a payment plan earns on each payment, as long as it's inside the commission window, which opens with the first payment.
 2. A refund shrinks the commission in proportion; a full refund or a lost chargeback reverses it. A refund after payout is recorded but nothing is clawed back.
 3. When the refund window ends, the commission becomes `approved`.
 4. Each month, an admin opens the statement in Admin → Affiliates. It lists what each affiliate is owed per currency and whether they've reached the minimum. The minimum is advice; you can pay a smaller balance.

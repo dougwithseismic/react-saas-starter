@@ -4,6 +4,7 @@ import {
   cartBumpToggleSchema,
   cartChangeSchema,
   cartCodeSchema,
+  cartInstalmentsInputSchema,
   cartLimits,
   cartNoteSchema,
   cartQuantitySchema,
@@ -274,6 +275,37 @@ export function checkoutRoutes(
           );
           await remember(c, changed);
           return c.json(changed.value, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/store/cart/instalments",
+          tags,
+          request: {
+            body: {
+              required: true,
+              content: json(cartInstalmentsInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Pays for the cart in instalments, or not (PRD 126): checkout uses its product's payment plan",
+              content: json(cartSchema),
+            },
+            409: errorResponse(
+              "The cart isn't one product with a payment plan, once",
+            ),
+          },
+        }),
+        async (c) => {
+          const saved = await cart.instalments(
+            await ownerOf(c),
+            c.req.valid("json").chosen,
+          );
+          await remember(c, saved);
+          return c.json(saved.value, 200);
         },
       )
       .openapi(

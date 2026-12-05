@@ -13,6 +13,8 @@ import {
   orderAddressSchema,
   orderGrantKinds,
   orderItemSchema,
+  orderPlanSchema,
+  orderPlanStates,
   orderStatuses,
   publicOrderSchema,
 } from "./store-checkout.js";
@@ -140,6 +142,8 @@ export const adminOrderRowSchema = z.object({
   /** Units bought, across its lines. */
   items: z.number().int(),
   oversold: z.boolean(),
+  /** Paid in instalments (PRD 126): where its plan is. */
+  plan: z.enum(orderPlanStates).nullable().optional(),
   paidAt: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -171,6 +175,8 @@ export const orderEventKinds = [
   "email",
   // A bundle's grants taken back by a refund or cancel (part D1).
   "revoked",
+  // A payment plan's payments, pauses and end (PRD 126).
+  "plan",
 ] as const;
 export type OrderEventKind = (typeof orderEventKinds)[number];
 
@@ -217,6 +223,19 @@ export const adminOrderItemSchema = orderItemSchema.extend({
 });
 export type AdminOrderItem = z.infer<typeof adminOrderItemSchema>;
 
+/** One of a payment plan's payments, as its admin sees it (PRD 126). */
+export const adminInstalmentSchema = z.object({
+  invoiceId: z.string(),
+  status: z.enum(["paid", "failed"]),
+  /** What it charged, any tax included. */
+  amount: z.number().int(),
+  paidAt: z.string().nullable(),
+  failedAt: z.string().nullable(),
+  /** Stripe's page for the invoice, test or live. */
+  stripeUrl: z.string().nullable(),
+});
+export type AdminInstalment = z.infer<typeof adminInstalmentSchema>;
+
 export const adminOrderSchema = z.object({
   id: z.string(),
   number: z.number().int(),
@@ -231,6 +250,17 @@ export const adminOrderSchema = z.object({
   total: z.number().int(),
   /** The plan's first period a bundle's subscription charged with it (part D2). */
   firstPeriod: publicOrderSchema.shape.firstPeriod,
+  /** Paid in instalments (PRD 126): the plan and each payment so far. */
+  plan: orderPlanSchema
+    .extend({
+      instalments: z.array(adminInstalmentSchema),
+      /**
+       * Payments taken after Stripe stopped the plan short: kept, opening
+       * nothing, for the admin to refund.
+       */
+      paidAfterStop: z.number().int(),
+    })
+    .optional(),
   amountRefunded: z.number().int(),
   amountDisputed: z.number().int(),
   /**
@@ -370,6 +400,8 @@ export const accountOrderRowSchema = z.object({
   /** The first item's title and image, for the list. */
   title: z.string(),
   image: z.string().nullable(),
+  /** Paid in instalments (PRD 126). */
+  plan: orderPlanSchema.optional(),
   paidAt: z.string().nullable(),
   createdAt: z.string(),
 });

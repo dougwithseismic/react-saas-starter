@@ -68,6 +68,7 @@ import {
   resolveBundle,
   startsSubscription,
 } from "./bundles.js";
+import { cartPlan, planOnSale } from "./instalments.js";
 
 const {
   storeCarts: carts,
@@ -320,6 +321,24 @@ export type PricedRow = {
   /** An order bump at its bump price (PRD 126, part A1). */
   bump?: true;
 };
+
+/**
+ * The payment plan a cart can be paid on (PRD 126): it's one product on a
+ * plan, not a bundle, once and buyable, at the price it sells for now.
+ * Null otherwise.
+ */
+export function planIn(lines: PricedRow[]) {
+  const [only] = lines;
+  if (
+    lines.length !== 1 ||
+    !only?.row.product ||
+    only.bundle ||
+    only.priced.issue ||
+    only.row.item.quantity !== 1
+  )
+    return null;
+  return planOnSale(only.row.product, only.priced.price);
+}
 
 /** A bundle with a plan is bought one at a time (part D2). */
 const oneAtATime = (items: LoadedItem[], units: number | null) =>
@@ -629,6 +648,7 @@ export function createCart(db: Database, deps: CartDeps) {
         .set({
           note: own.note || visitorCart.note,
           discountId: own.discountId ?? visitorCart.discountId,
+          instalments: own.instalments || visitorCart.instalments,
           updatedAt: new Date(),
           expiresAt: expiry(),
         })
@@ -832,6 +852,7 @@ export function createCart(db: Database, deps: CartDeps) {
         ...(bump ? { bump } : {}),
       });
     }
+    const plan = planIn(pricedRows);
     return {
       ...base,
       lines,
@@ -853,6 +874,7 @@ export function createCart(db: Database, deps: CartDeps) {
           );
         },
       ),
+      instalments: plan ? cartPlan(plan, cart.instalments) : null,
     };
   }
 
@@ -1192,6 +1214,31 @@ export function createCart(db: Database, deps: CartDeps) {
       }
       await touch(cartId);
       return { ...found, value: await read(await byId(cartId)) };
+    },
+
+    /**
+     * Pays for the cart in instalments, or not (PRD 126). Only a cart that
+     * is one product on a plan, once, can choose it; the choice is kept,
+     * and used whenever the cart is that again.
+     */
+    async instalments(owner: CartOwner, chosen: boolean) {
+      const found = chosen ? await ensure(owner) : await find(owner);
+      if (!found.cart) return { ...found, value: await read(null) };
+      if (chosen && !(await read(found.cart)).instalments)
+        throw new HTTPException(409, {
+          message:
+            "Only one product with a payment plan, on its own and once, can be paid for in instalments.",
+          cause: { code: "CONFLICT" },
+        });
+      await db
+        .update(carts)
+        .set({
+          instalments: chosen,
+          updatedAt: new Date(),
+          expiresAt: expiry(),
+        })
+        .where(eq(carts.id, found.cart.id));
+      return { ...found, value: await read(await byId(found.cart.id)) };
     },
 
     async note(owner: CartOwner, note: string) {

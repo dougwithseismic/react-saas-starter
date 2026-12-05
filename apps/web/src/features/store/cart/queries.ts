@@ -125,6 +125,12 @@ export function useCartActions() {
       post("/api/store/cart/bump", cartSchema, { added }, "PUT"),
     onSuccess: settle,
   });
+  // Paying in instalments (PRD 126), or in full.
+  const instalments = useMutation({
+    mutationFn: (chosen: boolean) =>
+      post("/api/store/cart/instalments", cartSchema, { chosen }, "PUT"),
+    onSuccess: settle,
+  });
   return {
     add,
     setQuantity,
@@ -133,6 +139,7 @@ export function useCartActions() {
     applyCode,
     removeCode,
     bump,
+    instalments,
     settle,
   };
 }

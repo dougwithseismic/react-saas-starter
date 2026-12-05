@@ -7,6 +7,7 @@ import {
   type AccountOrder,
   type AccountOrderRow,
   formatPrice,
+  orderPlanProgress,
   orderStatusLabels,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -20,7 +21,9 @@ import { accountOrderOptions } from "../store/order-queries";
 import { MembersSection, useMembersHome } from "./shared";
 
 /** Where an order stands, in the buyer's words. */
-function standing(order: Pick<AccountOrderRow, "stage" | "status">) {
+function standing(order: Pick<AccountOrderRow, "stage" | "status" | "plan">) {
+  // A payment plan's missed payment (PRD 126) says so first.
+  if (order.plan?.state === "paused") return "Payment due";
   if (order.status === "refunded" || order.status === "partially_refunded")
     return orderStatusLabels[order.status];
   if (order.stage === "awaiting") return orderStatusLabels[order.status];
@@ -71,7 +74,7 @@ function Receipt({ order }: { order: AccountOrder }) {
           </div>
         )}
         <div className="mh-receipt-total">
-          <dt>Total</dt>
+          <dt>{order.plan ? "Paid so far" : "Total"}</dt>
           <dd className="mh-num">{money(order.total)}</dd>
         </div>
         {order.amountRefunded > 0 && (
@@ -81,6 +84,20 @@ function Receipt({ order }: { order: AccountOrder }) {
           </div>
         )}
       </dl>
+      {order.plan && (
+        <p className="mh-tracking t-sm">
+          <span>
+            {orderPlanProgress(order.plan)}, {money(order.plan.amount)} each
+            {order.plan.state === "paused" &&
+              ". A payment didn't go through, so this order is paused until it's paid."}
+          </span>
+          {order.plan.state === "paused" && order.plan.payUrl && (
+            <a href={order.plan.payUrl} target="_blank" rel="noreferrer">
+              Pay it now <ExternalLink size={14} aria-hidden="true" />
+            </a>
+          )}
+        </p>
+      )}
       {(order.trackingNumber || order.trackingUrl) && (
         <p className="mh-tracking t-sm">
           <span>

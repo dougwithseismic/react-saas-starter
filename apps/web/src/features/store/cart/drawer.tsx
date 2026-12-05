@@ -14,6 +14,7 @@ import { wrapTab } from "../../site/kit/focus";
 import { useScrollLock } from "../../site/scroll-lock";
 import {
   CartDiscount,
+  CartInstalments,
   CartLines,
   CartNote,
   CartProblems,
@@ -143,6 +144,7 @@ export default function CartDrawer() {
               <CartProblems cart={data} />
               <CartLines cart={data} added={added} onNavigate={leaveCart} />
               <CartNote cart={data} />
+              <CartInstalments cart={data} />
               <CartDiscount cart={data} />
             </div>
             <footer className="ct-foot">

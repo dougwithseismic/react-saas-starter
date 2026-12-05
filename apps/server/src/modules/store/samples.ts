@@ -148,6 +148,9 @@ function productShape(
     row.bumpProductId,
     row.bumpPrice,
     row.bumpText,
+    // A payment plan (PRD 126) an admin gave it makes it theirs.
+    row.instalments,
+    row.instalmentPrice,
     rows.map((variant) => [
       variant.id,
       variant.options,
@@ -189,6 +192,8 @@ export function sampleProductRow(sample: SampleProduct) {
       bumpProductId: input.bump?.productId ?? null,
       bumpPrice: input.bump?.price ?? null,
       bumpText: input.bump?.text ?? "",
+      instalments: input.instalments?.payments ?? null,
+      instalmentPrice: input.instalments?.price ?? null,
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,

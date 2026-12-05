@@ -99,6 +99,10 @@ export const storeProducts = pgTable(
     ),
     bumpPrice: integer("bump_price"),
     bumpText: text("bump_text").notNull().default(""),
+    // A payment plan (PRD 126): a buyer may pay in this many monthly
+    // payments of `instalment_price` each (minor units). Null: no plan.
+    instalments: integer("instalments"),
+    instalmentPrice: integer("instalment_price"),
   },
   (t) => [
     index("store_products_status_idx").on(t.status, t.updatedAt),
@@ -254,6 +258,9 @@ export const storeCarts = pgTable(
     discountId: text("discount_id").references(() => storeDiscounts.id, {
       onDelete: "set null",
     }),
+    // The buyer chose to pay in instalments (PRD 126): checkout uses the
+    // product's payment plan while the cart is that product alone.
+    instalments: boolean("instalments").notNull().default(false),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
     expiresAt: at("expires_at").notNull(),
@@ -393,6 +400,16 @@ export const storeOrders = pgTable(
     organizationId: text("organization_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     stripeInvoiceId: text("stripe_invoice_id"),
+    // A payment plan (PRD 126): paid in `instalments` monthly payments of
+    // `instalment_amount` (before tax), by the Stripe subscription above,
+    // which a schedule ends after the last. Its totals are what the paid
+    // payments add up to. Access is suspended while a payment's retries
+    // have all failed; the plan ended when its subscription did.
+    instalments: integer("instalments"),
+    instalmentAmount: integer("instalment_amount"),
+    instalmentsPaid: integer("instalments_paid").notNull().default(0),
+    suspendedAt: at("suspended_at"),
+    planEndedAt: at("plan_ended_at"),
     // Running the order (PRD 93, part C), which never touches its payment:
     // sent (with tracking), or cancelled before it was.
     fulfilledAt: at("fulfilled_at"),
@@ -532,6 +549,37 @@ export const storePaymentRefunds = pgTable("store_payment_refunds", {
   refundedAt: at("refunded_at").notNull(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
+
+// A payment plan's payments (PRD 126), one per Stripe invoice of its
+// subscription: paid, or failed (with the page Stripe hosts to pay it).
+// The first is the checkout's. Refunds are kept by payment intent in
+// store_payment_refunds, like any store payment.
+export const storeOrderInstalments = pgTable(
+  "store_order_instalments",
+  {
+    invoiceId: text("invoice_id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    paymentIntentId: text("payment_intent_id"),
+    status: text("status").$type<"paid" | "failed">().notNull(),
+    // What the invoice charged (any tax in it), its subtotal and its tax,
+    // in minor units, as the order's own totals are kept.
+    amount: integer("amount").notNull().default(0),
+    subtotal: integer("subtotal").notNull().default(0),
+    tax: integer("tax").notNull().default(0),
+    hostedInvoiceUrl: text("hosted_invoice_url"),
+    paidAt: at("paid_at"),
+    failedAt: at("failed_at"),
+    // Creation time of the last Stripe event applied.
+    stripeEventAt: at("stripe_event_at").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("store_order_instalments_order_idx").on(t.orderId, t.createdAt),
+    index("store_order_instalments_payment_idx").on(t.paymentIntentId),
+  ],
+);
 
 // Discount codes, made in Admin → Store → Discounts: each a bare Stripe
 // coupon, with no promotion code, so no Stripe form takes it (plan checkout

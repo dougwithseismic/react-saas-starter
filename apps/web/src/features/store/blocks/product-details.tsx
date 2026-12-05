@@ -15,6 +15,7 @@
 import {
   bundleReady,
   formatPrice,
+  instalmentTotal,
   type PublicProduct,
   type PublicVariant,
   priceRange,
@@ -618,6 +619,17 @@ function Details({
               currency={currency}
               className="t-lg"
             />
+            {/* Its payment plan (PRD 126), chosen in the cart. */}
+            {product.instalments && (
+              <p className="t-sm st-plan">
+                or {product.instalments.payments} monthly payments of{" "}
+                <strong>
+                  {formatPrice(product.instalments.price, currency)}
+                </strong>{" "}
+                ({formatPrice(instalmentTotal(product.instalments), currency)}{" "}
+                in all)
+              </p>
+            )}
             {store && (
               <p className="t-sm st-meta">
                 {store.pricesIncludeTax

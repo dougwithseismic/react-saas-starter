@@ -61,7 +61,7 @@ import {
   type StoreCheckoutGateway,
 } from "./stripe.js";
 import { createUsage } from "./usage.js";
-import { applyStripeEvent } from "./webhook.js";
+import { applyStripeEvent, planOrderOf } from "./webhook.js";
 import { createYearly, switchable } from "./yearly.js";
 
 export type BillingOptions = {
@@ -292,10 +292,28 @@ export function createBilling(
   // A store order that started a subscription (PRD 93, part D2) is paid by
   // the subscription's first invoice: the payment that paid it, so the
   // order's refunds can be matched to it.
+  // A store payment plan's later payments (PRD 126) are invoices too, each
+  // paid by its own payment, which its refund is matched to.
   async function storeInvoicePayment(
     stripeGateway: BillingGateway,
     event: Stripe.Event,
   ) {
+    if (event.type === "invoice.paid") {
+      const invoice = event.data.object;
+      const legacy = invoice as unknown as {
+        payment_intent?: string | { id: string } | null;
+      };
+      const find = stripeGateway.findPaymentForInvoice?.bind(stripeGateway);
+      const id = invoice.id;
+      if (
+        !planOrderOf(invoice.parent?.subscription_details?.metadata) ||
+        legacy.payment_intent ||
+        !id ||
+        !find
+      )
+        return null;
+      return stripeCall(() => find(id));
+    }
     if (
       event.type !== "checkout.session.completed" &&
       event.type !== "checkout.session.async_payment_succeeded"
@@ -315,6 +333,52 @@ export function createBilling(
     const find = stripeGateway.findPaymentForInvoice?.bind(stripeGateway);
     if (!invoice || !find) return null;
     return stripeCall(() => find(invoice));
+  }
+  // A store payment plan (PRD 126) is a subscription that ends after its
+  // payments: once its checkout is paid, a schedule cancels it after the
+  // Nth. It runs after the event's transaction, so a Stripe error never
+  // keeps the order from being paid: it's logged, and the store's order
+  // writer cancels the subscription once the Nth payment is in anyway.
+  // Redelivery finds the schedule and sets the same end.
+  async function endStorePlan(
+    stripeGateway: BillingGateway,
+    event: Stripe.Event,
+  ) {
+    if (
+      event.type !== "checkout.session.completed" &&
+      event.type !== "checkout.session.async_payment_succeeded"
+    )
+      return;
+    const session = event.data.object;
+    const payments = Number(session.metadata?.storeInstalments);
+    const subscriptionId =
+      typeof session.subscription === "string"
+        ? session.subscription
+        : (session.subscription?.id ?? null);
+    const end = stripeGateway.endSubscriptionAfter?.bind(stripeGateway);
+    if (
+      session.mode !== "subscription" ||
+      session.payment_status !== "paid" ||
+      !session.metadata?.storeOrderId ||
+      !Number.isInteger(payments) ||
+      payments < 2 ||
+      !subscriptionId ||
+      !end
+    )
+      return;
+    try {
+      await end({ subscriptionId, payments });
+    } catch (error) {
+      logger.warn(
+        {
+          eventId: event.id,
+          orderId: session.metadata.storeOrderId,
+          subscriptionId,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "Stripe didn't set a payment plan to end after its last payment; the order writer cancels it once the last is paid",
+      );
+    }
   }
   // The demo seed's organisation (PRD 85) has a sample customer that Stripe
   // has never heard of, so nothing sends it there.
@@ -779,6 +843,8 @@ export function createBilling(
             );
           }
         }
+        // Sent again from Stripe's dashboard, it tries again.
+        await endStorePlan(gateway, event);
         return { duplicate: !result.applied };
       } catch (error) {
         logger.error(

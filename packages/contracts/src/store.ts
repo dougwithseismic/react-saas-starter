@@ -52,6 +52,8 @@ export const storeLimits = {
   planMonths: 36,
   /** Characters of an order bump's line (PRD 126, part A1). */
   bumpText: 120,
+  /** The most monthly payments a payment plan splits a price into (PRD 126). */
+  instalments: 12,
 } as const;
 
 export const productStatuses = ["draft", "active", "archived"] as const;
@@ -231,6 +233,59 @@ export const moneySchema = z
   .int("Use a whole number of the smallest unit")
   .min(0, "A price can't be negative")
   .max(storeLimits.price, "That price is too high");
+
+// --- Payment plans (PRD 126) ----------------------------------------------
+
+/**
+ * A payment plan: the product paid for in this many monthly payments of
+ * `price` each, the first at checkout. Stripe charges the rest and stops
+ * after the last.
+ */
+export const instalmentPlanSchema = z.object({
+  payments: z
+    .number()
+    .int()
+    .min(2, "A plan has 2 payments at least")
+    .max(
+      storeLimits.instalments,
+      `A plan has ${storeLimits.instalments} payments at most`,
+    ),
+  price: moneySchema.min(1, "Give each payment a price"),
+});
+export type InstalmentPlan = z.infer<typeof instalmentPlanSchema>;
+
+/** The kinds a plan can be sold for: nothing to post, nothing to pick. */
+export const instalmentKinds = ["digital", "course"] as const;
+
+/** What a plan costs in all. */
+export const instalmentTotal = (plan: InstalmentPlan) =>
+  plan.payments * plan.price;
+
+/**
+ * Why a product can't be sold on this plan, or null when it can: a digital
+ * product or a course with one variant, each payment less than its price,
+ * and the payments adding up to at least the price (less a minor unit a
+ * payment, for a price that doesn't divide evenly). The same check at the
+ * price it sells for takes a plan off sale once that price rises past it.
+ */
+export function instalmentProblem(
+  plan: InstalmentPlan | null,
+  product: { kind: string; variants: number; price: number | null },
+) {
+  if (!plan) return null;
+  if (!(instalmentKinds as readonly string[]).includes(product.kind))
+    return "Only a digital product or a course can be paid for in instalments";
+  if (product.variants > 1)
+    return "A product with options can't be paid for in instalments";
+  if (product.price !== null && plan.price >= product.price)
+    return "Each payment costs less than the price: lower it, or sell it at its price";
+  if (
+    product.price !== null &&
+    instalmentTotal(plan) < product.price - plan.payments
+  )
+    return "The payments add up to less than the price: raise each payment, or lower the price";
+  return null;
+}
 
 /**
  * The locale every price is written in, on the server and in the browser
@@ -650,6 +705,11 @@ export const productInputSchema = z
      * (PRD 126, part A1). Null takes it off; left out, it's kept.
      */
     bump: bumpInputSchema.nullable().optional(),
+    /**
+     * Its payment plan (PRD 126), or null for none. Left out, the plan it
+     * has is kept.
+     */
+    instalments: instalmentPlanSchema.nullable().optional(),
     baseUpdatedAt,
   })
   .refine(
@@ -719,6 +779,8 @@ export const adminProductSchema = z.object({
     .lazy(() => adminBumpSchema)
     .nullable()
     .optional(),
+  /** Its payment plan, or null for none (PRD 126). */
+  instalments: instalmentPlanSchema.nullable().optional(),
   /** A course product's course (PRD 99, part C1). */
   course: productCourseSchema.optional(),
   /** A page product's page (PRD 94, part C). */
@@ -815,6 +877,8 @@ export const publicCourseSaleSchema = z.object({
   /** How buying works, as a product's page has it (PRD 104). */
   checkout: z.boolean(),
   checkoutPreview: z.boolean(),
+  /** Its payment plan (PRD 126), chosen in the cart. */
+  instalments: instalmentPlanSchema.nullable().optional(),
 });
 export type PublicCourseSale = z.infer<typeof publicCourseSaleSchema>;
 export const publicCourseSaleResponseSchema = z.object({
@@ -1314,6 +1378,11 @@ export const publicProductSchema = z.object({
    * account, so checkout needs them signed in.
    */
   course: productCourseSchema.optional(),
+  /**
+   * Its payment plan (PRD 126), only while each payment costs less than
+   * the price: "or 3 monthly payments of £40". Chosen in the cart.
+   */
+  instalments: instalmentPlanSchema.nullable().optional(),
   /** The bundles on sale that hold it, for "Get it in a bundle". */
   inBundles: z
     .array(

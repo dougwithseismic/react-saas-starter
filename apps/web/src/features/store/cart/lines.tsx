@@ -6,7 +6,9 @@
  * A bundle's line (part D1) lists its items, with a picker for each one
  * whose variant the buyer chooses; part D2 adds its plan, and its fair
  * upgrade price when the buyer owns some of it. Checkout's order bump
- * (PRD 126, part A1) is one tick box under the order.
+ * (PRD 126, part A1) is one tick box under the order. A cart that is one
+ * product with a payment plan (PRD 126) offers paying for it in
+ * instalments.
  */
 import {
   type Cart,
@@ -461,7 +463,9 @@ export function CartDiscount({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const applied = cart.discount;
-  if (!cart.codes && !applied) return null;
+  // A payment plan takes no code: it would come off the first payment only.
+  const instalments = Boolean(cart.instalments?.chosen);
+  if ((!cart.codes || instalments) && !applied) return null;
   if (applied)
     return (
       <div className="ct-discount">
@@ -480,9 +484,10 @@ export function CartDiscount({
             Remove<span className="st-sr"> code {applied.code}</span>
           </button>
         </p>
-        {applied.issue && (
+        {(applied.issue || instalments) && (
           <p className="ct-issue" role="status">
-            {applied.issue}
+            {applied.issue ??
+              "Codes don't apply when you pay in instalments: pay in full to use it."}
           </p>
         )}
       </div>
@@ -545,9 +550,104 @@ export function CartDiscount({
   );
 }
 
+/**
+ * Paying in full or in instalments (PRD 126), while the cart is one
+ * product with a payment plan. `onChange` runs after the choice is saved.
+ */
+export function CartInstalments({
+  cart,
+  onChange,
+}: {
+  cart: Cart;
+  onChange?: () => void;
+}) {
+  const id = useId();
+  const { instalments } = useCartActions();
+  const [error, setError] = useState<string | null>(null);
+  // The choice being saved, set in the click itself so the radio doesn't
+  // flick back before the mutation's pending state arrives; once saved the
+  // cart has it, and an error puts the saved one back.
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const plan = cart.instalments;
+  if (!plan) return null;
+  const chosen = picked ?? plan.chosen;
+  const choose = (next: boolean) => {
+    if (next === chosen) return;
+    setError(null);
+    setPicked(next);
+    instalments.mutate(next, {
+      onSuccess: () => onChange?.(),
+      onError: (caught) =>
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "That didn't save. Try again.",
+        ),
+      onSettled: () => setPicked(null),
+    });
+  };
+  const money = (amount: number) => formatPrice(amount, cart.currency);
+  return (
+    <fieldset className="ct-plan" disabled={instalments.isPending}>
+      <legend className="st-label">How to pay</legend>
+      <label className="ct-plan-option">
+        <input
+          type="radio"
+          name={`${id}-plan`}
+          checked={!chosen}
+          onChange={() => choose(false)}
+        />
+        <span>
+          Pay in full <strong>{money(cart.subtotal)}</strong>
+        </span>
+      </label>
+      <label className="ct-plan-option">
+        <input
+          type="radio"
+          name={`${id}-plan`}
+          checked={chosen}
+          onChange={() => choose(true)}
+        />
+        <span>
+          {plan.payments} monthly payments of{" "}
+          <strong>{money(plan.price)}</strong>
+          <span className="ct-plan-total">{money(plan.total)} in all</span>
+        </span>
+      </label>
+      {error && (
+        <p className="ct-issue" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** What's due today on a payment plan, and the payments after it. */
+export function InstalmentRows({ cart }: { cart: Cart }) {
+  const plan = cart.instalments;
+  if (!plan?.chosen) return null;
+  const later = plan.payments - 1;
+  const money = (amount: number) => formatPrice(amount, cart.currency);
+  return (
+    <>
+      <p className="ct-row" data-strong="">
+        <span>Due today</span>
+        <span>{money(plan.price)}</span>
+      </p>
+      <p className="ct-fine">
+        Then {later} monthly payment{later === 1 ? "" : "s"} of{" "}
+        {money(plan.price)}, {money(plan.total)} in all. It goes on your
+        account, where each payment shows.
+      </p>
+    </>
+  );
+}
+
 /** The discount a code takes off, and what's left, when one applies. */
 export function DiscountRows({ cart }: { cart: Cart }) {
   const discount = cart.discount;
+  if (cart.instalments?.chosen) return <InstalmentRows cart={cart} />;
   if (!discount || discount.issue || discount.amount <= 0) return null;
   return (
     <>

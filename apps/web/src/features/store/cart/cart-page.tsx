@@ -10,6 +10,7 @@ import { useId } from "react";
 import { StoreFrame } from "./frame";
 import {
   CartDiscount,
+  CartInstalments,
   CartLines,
   CartNote,
   CartProblems,
@@ -62,6 +63,7 @@ export default function CartPage() {
               <CartNote cart={data} />
             </div>
             <aside className="ck-aside ck-card" aria-label="Summary">
+              <CartInstalments cart={data} />
               <CartDiscount cart={data} />
               <CartTotals cart={data} />
               {data.checkoutPreview && <PreviewLabel id={previewId} />}

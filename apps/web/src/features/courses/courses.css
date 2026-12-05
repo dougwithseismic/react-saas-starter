@@ -196,6 +196,7 @@
   }
   .co-offer-resume,
   .co-offer-signin,
+  .co-offer-plan,
   .co-offer-or,
   .co-offer-note {
     color: var(--muted);

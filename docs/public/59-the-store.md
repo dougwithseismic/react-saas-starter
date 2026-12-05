@@ -88,6 +88,18 @@ An order bump is one more thing checkout offers with a tick box, like a workbook
 - If the total changes in another tab while the buyer pays, checkout asks them to look again rather than charge a different total.
 - The order line is granted, refunded and earns commission like any other, and is marked **Added at checkout** on the confirmation page, in **Account → Orders** and in **Store → Orders**.
 
+## Payment plans
+
+A digital product or a course can be paid for in monthly payments, like a £24 course in three payments of £8. In its editor, the **Payment plan** card sets the number of payments (2 to 12) and what each costs, and shows what they add up to. Each payment has to cost less than the price, and together they have to come to at least the price, give or take a penny each when it doesn't divide evenly. A product with options can't have a plan.
+
+- The product's page, and a course's offer, say "or 3 monthly payments of £8.00 (£24.00 in all)" under the price. If the price rises past what the payments add up to, the plan comes off sale until it fits again.
+- When the cart holds that product alone, it offers **How to pay**: Pay in full, or the monthly payments, with what's due today and what follows. Anything else in the cart, an order bump included, means it's paid in full. Discount codes don't apply to a plan.
+- A plan goes on an account, so the buyer signs in before checkout. What they bought opens with the first payment, and Stripe takes the rest each month and stops after the last.
+- If a payment fails and Stripe's retries all fail too, what they bought is paused. While Stripe still holds the plan, the buyer is emailed a link to pay it, **Account → Orders** says a payment is due, with **Pay it now**, and paying it opens everything again. If Stripe stops the plan instead, what they bought stays closed for good, its unpaid payments are cancelled and no link is sent. Only a payment that completes the plan opens it again.
+- In **Store → Orders**, a plan's order shows each payment, paid or failed, a **Paused** badge while one is due, and an alert if a payment was taken after the last or after the plan stopped, so you can refund it.
+- **Refund** spreads the amount over the payments, newest first. Refunding everything that's been paid, or taking back what the order bought, cancels the payments still to come; any other partial refund leaves the plan running. If Stripe refunds part of the amount and then fails, the order says how much went back, and trying again asks only for the rest. **Cancel** stops the plan too.
+- An affiliate earns on every payment made inside the commission window, which starts with the first payment.
+
 ## Checkout
 
 Checkout takes payments once the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Use Stripe's test keys until you're ready.
@@ -115,7 +127,7 @@ Only admins can change an order, and each change is in the audit log. Viewers ca
 
 ## For buyers
 
-A buyer who was signed in when they paid finds their orders in **Account → Orders**: where each one is, its tracking, its items and totals, and fresh download links. Links work for 7 days, and the account always has new ones. Downloads stop once an order is cancelled or refunded in full. Someone who checked out without signing in has the links in their emails, which tell them to reply for fresh ones; you send those from the order with **Send download links**.
+A buyer who was signed in when they paid finds their orders in **Account → Orders**: where each one is, its tracking, its items and totals, and fresh download links. Links work for 7 days, and the account always has new ones. Downloads stop once an order is cancelled or refunded in full. On a payment plan they're paused while a payment is due, and come back once it's paid. Someone who checked out without signing in has the links in their emails, which tell them to reply for fresh ones; you send those from the order with **Send download links**.
 
 ## Emails
 

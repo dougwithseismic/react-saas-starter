@@ -931,6 +931,8 @@ export async function ownedOf(
           eq(orders.userId, userId),
           inArray(orders.status, ["paid", "partially_refunded"]),
           isNull(orders.cancelledAt),
+          // A payment plan paused or stopped short opens nothing (PRD 126).
+          isNull(orders.suspendedAt),
           isNull(orderItems.revokedAt),
           inArray(
             orderItems.productId,
@@ -967,12 +969,15 @@ export async function endSubscription(
   },
   orderId: string,
   subscriptionId: string,
+  // What asks this time (a payment plan's invoice, PRD 126), so a later
+  // ask is a new try: Stripe replays a key's first answer, failure too.
+  ask?: string,
 ) {
   try {
     if (!deps.cancel) throw new Error("Stripe isn't set up");
     await deps.cancel({
       subscriptionId,
-      idempotencyKey: `store-subscription-cancel-${subscriptionId}`,
+      idempotencyKey: `store-subscription-cancel-${subscriptionId}${ask ? `-${ask}` : ""}`,
     });
   } catch (error) {
     deps.logger?.warn(
@@ -998,8 +1003,10 @@ export async function endSubscription(
  * in an order of theirs that stands, in this currency, the most one unit
  * really cost them: its price less its share of the order's discount and of
  * what's come back since. One they got free, in a plan or in another
- * bundle, paid nothing. Returns the sum, the titles of the items it
- * counted, and each item's part (for crediting it once per cart).
+ * bundle, paid nothing. One on a payment plan (PRD 126) counts what its
+ * payments have paid so far, and nothing while it's paused or stopped
+ * short. Returns the sum, the titles of the items it counted, and each
+ * item's part (for crediting it once per cart).
  */
 export async function paidForOwned(
   executor: Executor,
@@ -1024,9 +1031,12 @@ export async function paidForOwned(
       kind: orderItems.kind,
       // What one unit really cost: its price less its share of the order's
       // discount code, and less its share of what's been refunded or lost
-      // in a chargeback since.
+      // in a chargeback since. A payment plan's one line is priced at what
+      // all its payments add up to, and its order's subtotal is what the
+      // paid ones have: the lesser is what's been paid for it.
       paid: sql<number>`coalesce(max(round(
-        ${orderItems.unitPrice}::numeric
+        (case when ${orders.instalments} is null then ${orderItems.unitPrice}
+          else least(${orderItems.unitPrice}, ${orders.subtotal}) end)::numeric
         * greatest(${orders.subtotal} - ${orders.discount}, 0)
         / nullif(${orders.subtotal}, 0)
         * greatest(${orders.total} - ${orders.amountRefunded} - ${orders.amountDisputed}, 0)
@@ -1040,6 +1050,8 @@ export async function paidForOwned(
         eq(orders.userId, userId),
         inArray(orders.status, ["paid", "partially_refunded"]),
         isNull(orders.cancelledAt),
+        // A payment plan paused or stopped short opens nothing (PRD 126).
+        isNull(orders.suspendedAt),
         sql`lower(${orders.currency}) = ${currency.toLowerCase()}`,
         isNull(orderItems.bundleLineId),
         isNull(orderItems.revokedAt),

@@ -183,6 +183,21 @@ export const cartDiscountSchema = z.object({
 });
 export type CartDiscount = z.infer<typeof cartDiscountSchema>;
 
+/**
+ * A payment plan the cart can be paid on (PRD 126): offered while the cart
+ * is one product on a plan, once. `price` is each monthly payment, the
+ * first at checkout; `total` what they add up to. `chosen`: checkout uses
+ * it.
+ */
+export const cartInstalmentsSchema = z.object({
+  payments: z.number().int(),
+  price: z.number().int(),
+  total: z.number().int(),
+  chosen: z.boolean(),
+});
+export type CartInstalments = z.infer<typeof cartInstalmentsSchema>;
+export const cartInstalmentsInputSchema = z.object({ chosen: z.boolean() });
+
 export const cartSchema = z.object({
   lines: z.array(cartLineSchema),
   /** Items in all, for the header's count. */
@@ -206,6 +221,8 @@ export const cartSchema = z.object({
   discount: cartDiscountSchema.nullable(),
   /** The order bump on offer, ticked or not; null when there's none. */
   bump: cartBumpSchema.nullish(),
+  /** The payment plan it can be paid on (PRD 126), or null. */
+  instalments: cartInstalmentsSchema.nullable().optional(),
 });
 export type Cart = z.infer<typeof cartSchema>;
 
@@ -433,6 +450,8 @@ export const publicOrderSchema = z.object({
   firstPeriod: z
     .object({ amount: z.number().int(), plan: z.string() })
     .optional(),
+  /** Paid in instalments (PRD 126): its totals are what's been paid. */
+  plan: z.lazy(() => orderPlanSchema).optional(),
   pricesIncludeTax: z.boolean(),
   email: z.string().nullable(),
   shippingAddress: orderAddressSchema.nullable(),
@@ -442,6 +461,54 @@ export const publicOrderSchema = z.object({
   createdAt: z.string(),
 });
 export type PublicOrder = z.infer<typeof publicOrderSchema>;
+
+/**
+ * Where a payment plan is (PRD 126): paying, paused (a payment's retries
+ * all failed: what it bought is closed until it's paid), paid in full, or
+ * stopped before the last payment (refunded, cancelled, or Stripe gave up).
+ */
+export const orderPlanStates = [
+  "paying",
+  "paused",
+  "complete",
+  "stopped",
+] as const;
+export type OrderPlanState = (typeof orderPlanStates)[number];
+export const orderPlanStateLabels: Record<OrderPlanState, string> = {
+  paying: "Paying in instalments",
+  paused: "Paused: a payment is due",
+  complete: "Paid in full",
+  stopped: "Plan stopped",
+};
+
+export const orderPlanSchema = z.object({
+  /** Payments in all, and how many have been made. */
+  payments: z.number().int(),
+  paid: z.number().int(),
+  /** Each payment, before any tax added to it. */
+  amount: z.number().int(),
+  state: z.enum(orderPlanStates),
+  /** Stripe's page to pay the payment that failed, while it's paused. */
+  payUrl: z.string().nullable(),
+});
+export type OrderPlan = z.infer<typeof orderPlanSchema>;
+
+/** A plan's state from its order's columns. */
+export function orderPlanState(order: {
+  instalments: number;
+  instalmentsPaid: number;
+  suspendedAt: unknown;
+  planEndedAt: unknown;
+}): OrderPlanState {
+  if (order.instalmentsPaid >= order.instalments) return "complete";
+  if (order.planEndedAt) return "stopped";
+  if (order.suspendedAt) return "paused";
+  return "paying";
+}
+
+/** "2 of 3 payments made". */
+export const orderPlanProgress = (plan: Pick<OrderPlan, "paid" | "payments">) =>
+  `${plan.paid} of ${plan.payments} payments made`;
 
 /** One line of an address, "1 High St, Leeds, LS1 1AA, United Kingdom". */
 export function addressLines(address: OrderAddress): string[] {

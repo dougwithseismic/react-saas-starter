@@ -13,6 +13,9 @@ import {
   activationMessage,
   adminProductSchema,
   bumpPriceProblem,
+  formatPrice,
+  instalmentKinds,
+  instalmentProblem,
   isAccountKind,
   normaliseVariants,
   type ProductInput,
@@ -126,7 +129,16 @@ type Draft = {
   upgradeFloor: number | null;
   /** The order bump it offers at checkout (PRD 126, part A1). */
   bump: AdminBump | null;
+  /**
+   * Its payment plan (PRD 126); null is none. The price is null while the
+   * field is empty.
+   */
+  instalments: { payments: number; price: number | null } | null;
 };
+
+/** Whether a kind can be sold on a payment plan (PRD 126). */
+const planKind = (kind: Draft["kind"]) =>
+  (instalmentKinds as readonly string[]).includes(kind);
 
 /** Options with values make combinations; one still being typed doesn't yet. */
 const keyed = (options: OptionDraft[]) =>
@@ -162,6 +174,7 @@ function fromProduct(product: AdminProduct): Draft {
     bundleItems: product.bundle?.items ?? [],
     upgradeFloor: product.upgradeFloor ?? null,
     bump: product.bump ?? null,
+    instalments: product.instalments ?? null,
   };
 }
 
@@ -200,6 +213,15 @@ function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
               text: draft.bump.text.trim(),
             }
           : null,
+    // Only a digital product or a course has one; an empty price is caught
+    // as one missing.
+    instalments:
+      draft.instalments && planKind(draft.kind)
+        ? {
+            payments: draft.instalments.payments,
+            price: draft.instalments.price ?? 0,
+          }
+        : null,
     categoryIds: categories
       ? draft.categoryIds.filter((id) =>
           categories.some((category) => category.id === id),
@@ -284,6 +306,132 @@ function DownloadField({
  * A description an agent drafted (part C), shown beside the product's own
  * until a person uses it (it saves with the product) or dismisses it.
  */
+/**
+ * A payment plan (PRD 126): a digital product or a course paid for in a few
+ * monthly payments, the first at checkout. The buyer chooses it in the
+ * cart; paying in full stays.
+ */
+function PlanCard({
+  ids,
+  draft,
+  currency,
+  readOnly,
+  onChange,
+  error,
+  onValidity,
+}: {
+  ids: { plan: string; planPayments: string; planPrice: string };
+  draft: Draft;
+  currency: string;
+  readOnly: boolean;
+  onChange: (plan: Draft["instalments"]) => void;
+  error: string | null;
+  onValidity: (problem: string | null) => void;
+}) {
+  const plan = draft.instalments;
+  const problem =
+    plan && plan.price !== null
+      ? instalmentProblem(
+          { payments: plan.payments, price: plan.price },
+          {
+            kind: draft.kind,
+            variants: draft.variants.length,
+            price: draft.price,
+          },
+        )
+      : null;
+  const money = (amount: number) => formatPrice(amount, currency);
+  return (
+    <SettingsCard
+      title="Payment plan"
+      description="Let buyers pay in monthly instalments, the first at checkout. Stripe takes the rest from the same card and stops after the last. Paying in full stays an option."
+    >
+      <div className="flex items-start justify-between gap-3">
+        <label htmlFor={ids.plan} className="grid gap-0.5">
+          <span className="text-foreground">Offer a payment plan</span>
+          <span className="text-muted-foreground">
+            It goes on the buyer's account, so they sign in to check out. What
+            it buys opens with the first payment, and pauses if a later one
+            fails until it's paid.
+          </span>
+        </label>
+        <Switch
+          id={ids.plan}
+          checked={plan !== null}
+          disabled={readOnly}
+          onCheckedChange={(on) =>
+            onChange(
+              on
+                ? {
+                    payments: 3,
+                    price:
+                      draft.price !== null && draft.price > 0
+                        ? Math.ceil(draft.price / 3)
+                        : null,
+                  }
+                : null,
+            )
+          }
+        />
+      </div>
+      {plan && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Payments" htmlFor={ids.planPayments}>
+              <Input
+                id={ids.planPayments}
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={storeLimits.instalments}
+                step={1}
+                value={plan.payments}
+                disabled={readOnly}
+                onChange={(event) => {
+                  const payments = Math.round(Number(event.target.value));
+                  if (Number.isFinite(payments))
+                    onChange({
+                      ...plan,
+                      payments: Math.min(
+                        Math.max(payments, 2),
+                        storeLimits.instalments,
+                      ),
+                    });
+                }}
+              />
+            </Field>
+            <Field
+              label="Each payment"
+              htmlFor={ids.planPrice}
+              error={error ?? problem}
+            >
+              <MoneyInput
+                id={ids.planPrice}
+                currency={currency}
+                value={plan.price}
+                disabled={readOnly}
+                onChange={(price) => onChange({ ...plan, price })}
+                onValidity={onValidity}
+              />
+            </Field>
+          </div>
+          {plan.price !== null && plan.price > 0 && !problem && (
+            <p className="text-muted-foreground">
+              Buyers pay {plan.payments} × {money(plan.price)} ={" "}
+              {money(plan.payments * plan.price)}
+              {draft.price !== null &&
+                plan.payments * plan.price > draft.price &&
+                `, ${money(plan.payments * plan.price - draft.price)} more than paying in full`}
+              . The product page says “or {plan.payments} monthly payments of{" "}
+              {money(plan.price)}”.
+            </p>
+          )}
+        </>
+      )}
+    </SettingsCard>
+  );
+}
+
 function SuggestedDescription({
   product,
   readOnly,
@@ -388,6 +536,9 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
     seoDescription: useId(),
     upgrade: useId(),
     floor: useId(),
+    plan: useId(),
+    planPayments: useId(),
+    planPrice: useId(),
   };
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => fromProduct(initial));
@@ -863,6 +1014,22 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 />
               )}
             </SettingsCard>
+
+            {planKind(draft.kind) && (
+              <PlanCard
+                ids={ids}
+                draft={draft}
+                currency={currency}
+                readOnly={readOnly}
+                onChange={(plan) => set("instalments", plan)}
+                error={
+                  moneyError("planPrice") ??
+                  issue("instalments", "price") ??
+                  issue("instalments", "payments")
+                }
+                onValidity={validity("planPrice")}
+              />
+            )}
 
             {bundle && (
               <SettingsCard

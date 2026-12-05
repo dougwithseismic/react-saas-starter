@@ -3,7 +3,8 @@
  * to mark the order paid (a second or two, polled), then thanks the buyer
  * with the order's number, items, totals and address. A course or a page
  * bought on its own links to itself (PRD 94, part C), and a purchase made
- * from a paywall offers the way back to the page it was on.
+ * from a paywall offers the way back to the page it was on. A payment plan
+ * (PRD 126) says what was paid today and the payments still to come.
  */
 import {
   addressLines,
@@ -209,9 +210,17 @@ export default function CompletePage() {
             </p>
           )}
           <p className="ct-row">
-            <strong>Total</strong>
+            <strong>{data.plan ? "Paid today" : "Total"}</strong>
             <strong>{formatPrice(data.total, data.currency)}</strong>
           </p>
+          {data.plan && data.plan.paid < data.plan.payments && (
+            <p className="ct-fine">
+              Then {data.plan.payments - data.plan.paid} monthly payment
+              {data.plan.payments - data.plan.paid === 1 ? "" : "s"} of{" "}
+              {formatPrice(data.plan.amount, data.currency)}, taken from the
+              same card. Each one shows in your account, under Orders.
+            </p>
+          )}
         </div>
         {data.shippingAddress && (
           <address className="ck-address" aria-label="Sent to">

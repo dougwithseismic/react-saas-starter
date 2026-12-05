@@ -40,6 +40,8 @@ export async function memberDownloads(
         eq(orders.userId, userId),
         inArray(orders.status, ["paid", "partially_refunded"]),
         isNull(orders.cancelledAt),
+        // A payment plan paused for a missed payment (PRD 126).
+        isNull(orders.suspendedAt),
         eq(orderItems.kind, "digital"),
       ),
     )

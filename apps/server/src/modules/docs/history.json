@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "64319c035e",
-    "date": "2026-12-05T13:26:16.000Z"
+    "commit": "0fff743e96",
+    "date": "2026-12-05T13:29:33.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -26,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "2ad1db128b25cd7486a78c0104d89e3e7c9f05c4",
-      "date": "2026-12-05T12:49:20.000Z",
-      "commit": "fb11ae2962"
+      "hash": "a694137b8f0f154a35dd99d1adc08dd8c2e0496f",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -46,14 +46,14 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "d609619e69274832993d82c3fa75c49126e4e624",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "a413ccd679dc95e074d14580cf2a24c42045ded8",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
-      "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
-      "date": "2026-12-04T23:22:55.000Z",
-      "commit": "e91714faf0"
+      "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "98db6d0ca1b8e06337c9373e7bf68657a42b6dc3",
-      "date": "2026-12-05T12:50:13.000Z",
-      "commit": "e11c9fe4e6"
+      "hash": "f569387c9f2dfaceec7de64d69917ac1f890252d",
+      "date": "2026-12-05T14:27:18.287Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
@@ -221,8 +221,8 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "fa8d7e7598662a8717b7cd61144fdfad0bdc2bf7",
-      "date": "2026-12-05T13:29:12.901Z",
+      "hash": "2154edec47ab0e220473177149c0e5d6ad3ebd62",
+      "date": "2026-12-05T14:27:18.287Z",
       "commit": null
     },
     "docs/public/60-reusable-components.md": {
@@ -236,9 +236,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
-      "hash": "ab22ce928f313004ccdc2f6154408e041975ea2b",
-      "date": "2026-12-05T10:26:03.000Z",
-      "commit": "8167ee108a"
+      "hash": "e03d4c74e0d28ce3c762c97119e5af4cbc83cd53",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null
     },
     "docs/public/63-events.md": {
       "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
@@ -268,10 +268,52 @@
   },
   "changes": [
     {
-      "file": "docs/public/59-the-store.md",
-      "date": "2026-12-05T13:29:12.901Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T14:27:18.287Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T14:27:18.287Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null,
+      "line": "Changelog and public docs for payment plans",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null,
+      "line": "Changelog and public docs for payment plans",
+      "added": false
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null,
+      "line": "Changelog and public docs for payment plans",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-05T13:53:46.000Z",
+      "commit": null,
+      "line": "Changelog and public docs for payment plans",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T13:29:33.000Z",
+      "commit": "0fff743e96",
+      "line": "Record PRD 125 live; say a fulfilled order's time matches its timeline",
       "added": false
     },
     {

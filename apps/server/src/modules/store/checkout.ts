@@ -61,6 +61,7 @@ import { loadBundles, planOf } from "./bundles.js";
 import {
   type CartOwner,
   type CartService,
+  planIn,
   priceNotices,
   priceRows,
   variantTitle,
@@ -149,6 +150,12 @@ const superseded = () =>
 const signInFirst = (what: "a course" | "a plan" | "a page" = "a course") =>
   new HTTPException(401, {
     message: `Your cart has ${what} in it, which goes on your account: sign in to check out.`,
+  });
+// A payment plan (PRD 126) goes on an account, where its payments show.
+const signInForInstalments = () =>
+  new HTTPException(401, {
+    message:
+      "Paying in instalments goes on your account, where each payment shows: sign in to check out.",
   });
 const codeLeftOut = (code: string, issue: string) =>
   `${issue}, so the code ${code} isn't applied`;
@@ -388,6 +395,9 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         );
       const settings = await deps.settings();
       const plan = await cartPlan(cart, visitor, settings.currency);
+      // Paid in instalments (PRD 126): checked again on what's charged.
+      const instalments = cart.instalments?.chosen ? cart.instalments : null;
+      if (instalments && !visitor.userId) throw signInForInstalments();
       // Where it ships, and the rates offered there.
       let country: string | null = null;
       let shipping: {
@@ -445,19 +455,27 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         notices.push(
           codeLeftOut(code.row.code, "Your plan's subscription starts here"),
         );
+      // Nor does a payment plan: the coupon would come off the first
+      // payment only.
+      else if (code && instalments)
+        notices.push(
+          codeLeftOut(code.row.code, "You're paying in instalments"),
+        );
       const coupon =
-        code && !code.shown.issue && !plan?.subscription
+        code && !code.shown.issue && !plan?.subscription && !instalments
           ? code.row.stripeCouponId
           : null;
       // Hold the stock: the cart and its variants locked, so two checkouts
       // can't both take the last one.
       const placed = await db
         .transaction(async (tx) => {
-          await tx
-            .select({ id: carts.id })
+          const [locked] = await tx
+            .select({ instalments: carts.instalments })
             .from(carts)
             .where(eq(carts.id, row.id))
             .for("update");
+          // Paying in instalments was turned off since the read.
+          if (instalments && !locked?.instalments) throw new CartChanged();
           // The database's clock, as the check after Stripe uses.
           const earlier = await tx
             .update(orders)
@@ -521,6 +539,15 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             userId: visitor.userId,
             currency: settings.currency,
           });
+          // The plan as it is now: the same payments, or the cart changed.
+          if (instalments) {
+            const now = planIn(priced);
+            if (
+              now?.payments !== instalments.payments ||
+              now.price !== instalments.price
+            )
+              throw new CartChanged();
+          }
           let subtotal = 0;
           let position = 0;
           const sold: (typeof orderItems.$inferInsert)[] = [];
@@ -540,7 +567,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               sku: variant.sku,
               image: variant.image ?? product.media[0]?.src ?? null,
               kind: product.kind,
-              unitPrice: price.price,
+              // On a payment plan (PRD 126), what its payments add up to.
+              unitPrice: instalments ? instalments.total : price.price,
               quantity: item.quantity,
               tracked: product.trackStock,
               holds: product.trackStock && !product.sellWhenOut,
@@ -667,8 +695,12 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               userId: visitor.userId,
               visitorId: visitor.visitorId,
               currency: settings.currency,
-              subtotal,
-              total: subtotal,
+              // A payment plan's totals are what's been paid: the first
+              // payment, until Stripe says more.
+              subtotal: instalments ? instalments.price : subtotal,
+              total: instalments ? instalments.price : subtotal,
+              instalments: instalments?.payments ?? null,
+              instalmentAmount: instalments?.price ?? null,
               email: visitor.email,
               // The workspace its plan goes to (part D2).
               organizationId: plan?.workspace.id ?? null,
@@ -728,14 +760,19 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             orderNumber: placed.number,
             currency: settings.currency,
             // What's charged: a bundle is one line, its items named in its
-            // description.
+            // description. On a payment plan (PRD 126), each month's payment.
             lines: charged.map((line) => ({
               name: line.title,
-              description: bundleDescription(line, placed.sold),
+              description: instalments
+                ? `${instalments.payments} monthly payments`
+                : bundleDescription(line, placed.sold),
               image: stripeImage(deps.appOrigin, line.image ?? null),
-              unitAmount: line.unitPrice,
+              unitAmount: instalments ? instalments.price : line.unitPrice,
               quantity: line.quantity,
             })),
+            ...(instalments
+              ? { instalments: { payments: instalments.payments } }
+              : {}),
             email: visitor.email,
             returnUrl: `${deps.appOrigin}${checkoutCompletePath}?session={CHECKOUT_SESSION_ID}`,
             expiresAt: reservedUntil,

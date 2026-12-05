@@ -17,6 +17,7 @@ import {
   type OrderEventKind,
   orderChangeSchema,
   orderLimits,
+  orderPlanProgress,
   orderRefundReasonLabels,
   orderRefundReasons,
 } from "@repo/contracts";
@@ -58,7 +59,7 @@ import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { formatDay } from "../../answers/format";
 import { adminOrderOptions, refreshOrders } from "../order-queries";
-import { orderTime, PaymentBadge, StageBadge } from "./orders";
+import { orderTime, PaymentBadge, PlanBadge, StageBadge } from "./orders";
 import { Cover } from "./products";
 import { MoneyInput, useReadOnly } from "./shared";
 
@@ -275,6 +276,9 @@ function CancelDialog({
             <DialogDescription>
               It stays in the list as cancelled, and the buyer sees it in their
               account. This can't be undone.
+              {paymentsToCome(order) > 0
+                ? ` It also cancels ${toCome(paymentsToCome(order))} on its payment plan.`
+                : ""}
             </DialogDescription>
           </div>
           <Field label="Why" htmlFor={reasonId} optional>
@@ -387,6 +391,13 @@ function RefundDialog({
                   : ""}
                 {taking.length > 0
                   ? ` It takes back ${taking.length === 1 ? "1 thing" : `${taking.length} things`} the order granted.`
+                  : ""}
+                {/* A payment plan (PRD 126) ends with a refund of all it
+                    has paid, or one that takes back what it bought. */}
+                {paymentsToCome(order) > 0
+                  ? whole || taking.length > 0
+                    ? ` It also cancels ${toCome(paymentsToCome(order))}, so no more is taken; it comes off the newest payments first.`
+                    : ` It comes off the newest payments first. The plan carries on, and ${toCome(paymentsToCome(order))} ${paymentsToCome(order) === 1 ? "is" : "are"} taken as planned.`
                   : ""}
               </DialogDescription>
             </div>
@@ -705,7 +716,13 @@ function Items({ order }: { order: AdminOrder }) {
             {money(order, order.tax)}
           </Row>
         )}
-        <Row label={<span className="text-foreground">Total</span>}>
+        <Row
+          label={
+            <span className="text-foreground">
+              {order.plan ? "Paid so far" : "Total"}
+            </span>
+          }
+        >
           <span className="font-[550]">{money(order, order.total)}</span>
         </Row>
         {order.amountRefunded > 0 && (
@@ -734,7 +751,18 @@ const eventDot: Record<OrderEventKind, string> = {
   note: "bg-tint",
   email: "bg-muted-foreground",
   revoked: "bg-(--fr-warning)",
+  plan: "bg-tint",
 };
+
+/** The payments a running plan has still to take (PRD 126), or 0. */
+const paymentsToCome = (order: AdminOrder) =>
+  order.plan && (order.plan.state === "paying" || order.plan.state === "paused")
+    ? order.plan.payments - order.plan.paid
+    : 0;
+const toCome = (count: number) =>
+  count === 1
+    ? "the payment still to come"
+    : `the ${count} payments still to come`;
 
 function Timeline({
   order,
@@ -911,6 +939,63 @@ function Customer({
   );
 }
 
+/**
+ * A payment plan (PRD 126): where it is, and each payment so far, paid or
+ * failed, with Stripe's page for it.
+ */
+function Plan({ order }: { order: AdminOrder }) {
+  const plan = order.plan;
+  if (!plan) return null;
+  return (
+    <SettingsCard title="Payment plan">
+      <div className="grid gap-1.5">
+        <Row label="State">
+          <PlanBadge state={plan.state} />
+        </Row>
+        <Row label="Payments">
+          {orderPlanProgress(plan)}, {money(order, plan.amount)} each
+        </Row>
+        {plan.instalments.length > 0 && (
+          <ol className="mt-1 grid gap-1 border-(--fr-card-border) border-t pt-2">
+            {plan.instalments.map((payment, index) => (
+              <li
+                key={payment.invoiceId}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="text-muted-foreground">
+                  {index + 1}.{" "}
+                  {payment.status === "paid"
+                    ? `Paid ${orderTime(payment.paidAt ?? "")}`
+                    : `Failed ${orderTime(payment.failedAt ?? "")}`}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {payment.status === "failed" && (
+                    <Badge variant="warning">Failed</Badge>
+                  )}
+                  <span className="tabular-nums">
+                    {money(order, payment.amount)}
+                  </span>
+                  {payment.stripeUrl && (
+                    <a
+                      href={payment.stripeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-tint"
+                      aria-label={`Payment ${index + 1} in Stripe`}
+                    >
+                      <ExternalLink className="size-3" aria-hidden />
+                    </a>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
 function Payment({ order }: { order: AdminOrder }) {
   return (
     <SettingsCard title="Payment">
@@ -991,6 +1076,7 @@ export default function AdminStoreOrderPage() {
           <span className="flex items-center gap-1 max-sm:hidden">
             <StageBadge stage={order.stage} />
             <PaymentBadge status={order.status} />
+            <PlanBadge state={order.plan?.state ?? null} />
           </span>
         )}
         <span className="flex-1" />
@@ -1053,6 +1139,32 @@ export default function AdminStoreOrderPage() {
                   again.
                 </Alert>
               )}
+              {order.plan?.state === "paused" && (
+                <Alert tone="warning" title="Paused: a payment is due">
+                  Payment {order.plan.paid + 1} of {order.plan.payments} failed
+                  and Stripe has stopped retrying, so what the order bought is
+                  closed. It opens again once the buyer pays it from the order
+                  in their account.
+                </Alert>
+              )}
+              {order.plan && order.plan.paid > order.plan.payments && (
+                <Alert tone="danger" title="Paid more than the plan">
+                  Stripe took {order.plan.paid} payments on a plan of{" "}
+                  {order.plan.payments}, after it should have ended. Refund the
+                  extra, and check the subscription is cancelled in Stripe.
+                </Alert>
+              )}
+              {order.plan && order.plan.paidAfterStop > 0 && (
+                <Alert tone="danger" title="Paid after the plan stopped">
+                  {order.plan.paid} of {order.plan.payments} paid, but Stripe
+                  had already stopped the plan, so what the order bought stays
+                  closed. Refund{" "}
+                  {order.plan.paidAfterStop === 1
+                    ? "the payment"
+                    : `the ${order.plan.paidAfterStop} payments`}{" "}
+                  taken after the stop.
+                </Alert>
+              )}
               {order.status === "processing" && (
                 <Alert tone="warning" title="The payment is still processing">
                   Stripe hasn't confirmed the money yet (a bank debit can take
@@ -1067,6 +1179,7 @@ export default function AdminStoreOrderPage() {
                 <div className="grid min-w-0 gap-5">
                   <Customer order={order} readOnly={readOnly} />
                   <Fulfilment order={order} />
+                  <Plan order={order} />
                   <Payment order={order} />
                 </div>
               </div>

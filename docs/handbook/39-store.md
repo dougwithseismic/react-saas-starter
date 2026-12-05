@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment; a digital product or a course can be paid for in monthly instalments, a Stripe subscription a schedule ends after the last payment, open from the first payment, paused when a payment's retries all fail until it's paid, and refunded newest payment first with the payments still to come cancelled.
 area: Product
 order: 39
 ---
@@ -48,6 +48,8 @@ Admins can, in Admin → Store (`/admin/store`):
 - give a product an order bump (PRD 126, part A1): one download or course that checkout offers
   with a tick box while the product is in the cart, at its own price or a lower one, with the
   tick box's words (see Order bumps);
+- give a digital product or a course a payment plan: a number of monthly payments and what
+  each costs (see Payment plans below);
 - run the orders in Store → Orders: search and filter them, open one to see its items,
   customer, address, payment and timeline, add notes, mark it fulfilled with tracking, cancel
   it, or refund all or part of it after a confirmation that states the amount.
@@ -1108,10 +1110,147 @@ answers "your cart changed" rather than keeping either.
 earns like any other. `/checkout/complete`, Account → Orders and Admin → Store → Orders say "Added
 at checkout".
 
-**Storage** (migration `0133_order-bump.sql`): `store_products.bump_product_id` (set null when that
+**Storage** (migration `0134_order-bump.sql`): `store_products.bump_product_id` (set null when that
 product's deleted, indexed for it), `bump_price` and `bump_text`; `store_cart_items.bump` and
 `store_order_items.bump`. The sample fingerprint counts the bump columns, so a sample an admin
 gives a bump becomes theirs.
+
+## Payment plans
+
+PRD 126 lets a buyer pay for a digital product or a course in a few monthly payments. A plan is
+a Stripe subscription that a subscription schedule ends after the last payment, never a timer
+of ours, and Stripe's webhook stays the only writer of every payment.
+
+**Storage** (migration `0137_payment-plans.sql`): `store_products.instalments` and
+`instalment_price` (both null for none), `store_carts.instalments` (the buyer chose it), on
+`store_orders` the plan's `instalments`, `instalment_amount` and `instalments_paid`, with
+`suspended_at` (paused for a missed payment) and `plan_ended_at` (its subscription ended), and
+`store_order_instalments`: one row per invoice (`invoice_id`), paid or failed, with its payment
+intent, amount, tax, Stripe's page to pay it and when Stripe sent it.
+
+**The plan.** Admin → Store's product editor has a **Payment plan** card for a digital product
+or a course: a switch, the number of payments (2 to 12) and what each costs, with what they add
+up to. `instalmentProblem` (contracts) refuses, in the editor and the server alike (400), a
+plan on any other kind ("Only a digital product or a course can be paid for in instalments"), on
+a product with options, a payment that isn't less than the price ("Each payment costs less
+than the price: lower it, or sell it at its price"), and payments that add up to less than the
+price, give or take a minor unit each for a price that doesn't divide evenly ("The payments add
+up to less than the price: raise each payment, or lower the price"). Left out of a save, the
+plan is kept and checked against the new price, so raising the price past it is refused too;
+null removes it. While the plan passes those checks at what the product sells for now, its page
+says "or 3 monthly payments of £8.00 (£24.00 in all)" under the price, and so does a course's
+offer (`PublicCourseSale.instalments`). A price that rises past the plan by another way (a
+course's price in its sale settings) takes the plan off sale until it fits again.
+
+**The cart.** A cart that is that product alone, once, not a bundle, offers **How to pay**:
+Pay in full, or the monthly payments (`cart.instalments`: `payments`, `price`, `total`,
+`chosen`). `PUT /api/store/cart/instalments` (`{ chosen }`) saves the choice on the cart and
+answers with it; choosing it for any other cart answers 409. Another product in the cart takes
+the offer away, and the choice comes back when the cart is that product alone again. So does
+ticking checkout's order bump (part A1): its line makes the cart two lines, so it's paid in
+full, the bump once, never per payment. Chosen,
+the totals read "Due today £8.00" and "Then 2 monthly payments of £8.00, £24.00 in all", and
+the discount code field goes (a code would come off the first payment only; one already on
+says it doesn't apply). Checkout shows the same choice under the order, and changing it opens a
+fresh form.
+
+**Checkout.** A plan goes on an account, so checkout answers 401 to a signed-out buyer ("Paying
+in instalments goes on your account…"). It checks the plan again on what's charged (a price or
+plan changed since answers `CART_CHANGED`), takes no coupon, and opens a subscription-mode
+session for a new Stripe customer, never the workspace's: one line at each payment's price,
+"3 monthly payments", with `storeOrderId` and `storeInstalments` in the session's and the
+subscription's metadata. The order's line is the plan's total, and the order's subtotal and
+total are what's been paid: the first payment, until Stripe says more.
+
+**Paid.** `checkout.session.completed` for a plan pays the order as any other (`pay()`), records
+payment 1 from the session's invoice, and opens what it bought: access comes with the first
+paid payment. Billing then asks Stripe to end the subscription after the last payment
+(`endStorePlan` in `billing/service.ts`, `endSubscriptionAfter` in `billing/stripe.ts`): a
+schedule made from the subscription, with one phase of N months and `end_behavior: cancel`.
+That call is made after the event's transaction commits, so a Stripe error never keeps the
+order from being paid: it's logged, sending the event again from Stripe's dashboard tries again,
+and the order writer cancels the subscription once the last payment is in anyway. Billing never treats the plan's subscription or its
+invoices as a workspace's: `planOrderOf` sends them to the order writer's `storePlanInvoice`
+and `storePlanSubscription` listeners instead. A card declined inside Checkout records payment
+1 as failed (no tax, no paid time) before another card pays it; the checkout's own record then
+sets its amount, subtotal, tax and paid time, so the order's tax and its commissions read the
+paid payment, and refunds reach it in the order it was paid.
+
+**Each payment.** `invoice.paid` for a plan's invoice upserts its row and sets the order's
+totals and `instalments_paid` from the paid rows (`syncPlanTotals`, `planTotals`), with a
+"Payment 2 of 3 paid: £8.00" event on the timeline, "Paid in full" at the last. A replay, or a
+failure arriving after the payment, changes nothing. Once the last payment is in, the order
+writer cancels the subscription after the commit (`endSubscription`), should the schedule not
+have ended it. A payment past the last is still recorded, as what was paid, with "Payment 4 of
+3 was taken after the plan's last: £8.00. Refund it" on the timeline and a "Paid more than the
+plan" alert on the order, and it cancels the subscription again. A failed payment on a plan
+already paid in full (its schedule and its cancel both failed at Stripe) pauses nothing and
+emails no one: it's logged and the subscription is cancelled again. Each cancel asks under that
+invoice's own idempotency key (`store-subscription-cancel-<subscription>-<invoice>`), so Stripe
+doesn't replay its answer to the first. Each paid payment is an
+invoice like any other for affiliates: a course on a plan earns a commission on every payment
+inside the commission window, keyed by its payment intent (`planSaleOf` in `course-sales.ts`,
+`planPaid` in `affiliates/commissions.ts`). A link referral's window opens with the order's
+first payment, not each payment's own date. An experiment counts the first payment only.
+
+**A missed payment.** `invoice.payment_failed` while Stripe will retry notes "Payment 3 of 3
+(£8.00) failed; Stripe tries again on 2027-01-05" and changes nothing else. On the last try
+(no next attempt), or once Stripe marks the subscription `unpaid` while a failed payment is
+still owed, the order is paused (`suspended_at`): `courseGrants`, `ownedProducts`,
+`memberDownloads` and the download links all skip a paused order, so the course, page and
+downloads close. An `unpaid` event that comes late or again after the payment is paid changes
+nothing, and the subscription `active` again with nothing owed opens a paused order ("Stripe
+has the plan running again with nothing owed"). A download link answers 410 with
+"A payment for this order is due, so its downloads are paused…". While Stripe still holds the
+subscription (past due or unpaid, where paying resumes it), the buyer is emailed
+Stripe's page to pay it (once email is set up), Account → Orders says "Paused: a payment is
+due" and the members' home "Payment due", both with **Pay it now** on the order, and Admin →
+Store → Orders shows a Paused badge, an alert on the order and the failed payment in its
+**Payment plan** card. Paying it (`invoice.paid`) opens everything
+again: "What it bought is open again". A paused or stopped plan also counts for nothing in a
+bundle's fair upgrade price, and a running one counts what its payments have paid so far, not
+the plan's total (`paidForOwned`, `ownedOf` in `bundles.ts`).
+
+**Ending.** The schedule cancels the subscription after the last payment; its
+`customer.subscription.deleted` sets `plan_ended_at` and nothing else. A subscription that ends
+before the last payment (Stripe gave up, or someone cancelled it in Stripe) stops the plan and
+closes what it bought, "The payment plan stopped after 2 of 3 payments", unless the order was
+refunded or cancelled already. A plan stopped short stays closed for good. Its failed invoices
+are voided at Stripe after the commit (`voidInvoices` in `orders.ts`, `voidInvoice` in
+`billing/stripe.ts`, idempotency key `store-plan-void-<invoice>`; one that can't be voided is
+logged), so a link already sent can't take money for nothing, and a last failure that arrives
+after the stop notes "…The plan had stopped, so no link to pay it was sent" and emails no one.
+The plan shows as stopped, with no link to pay. A payment that lands after the stop anyway (an
+invoice that couldn't be voided) is recorded, as what was paid, and opens nothing: "Paid after
+the plan stopped: 2 of 12 paid, £8.00 this time. Refund it" on the timeline and a "Paid after
+the plan stopped" alert on the order (`plan.paidAfterStop`). Only one that pays the plan in full
+opens it, as nothing more is owed.
+
+**Refunds.** A refund of everything a plan has paid cancels the payments still to come, and so
+does a partial one that takes back what the order bought (a course, a bundle's items); any other
+partial one leaves the plan running and what it bought open. Admin → Store → Orders refunds up
+to what's been paid, spread over the payments newest first, one Stripe refund each (idempotency
+key `<key>-<payment intent>`). A refund of all that's left, or one taking something back, then
+cancels the subscription, and the dialog says so ("It also cancels the payment still to come"),
+as does Cancel; any other partial one's dialog says the plan carries on. A refund that fails
+partway (Stripe made the first payments' parts, then refused or didn't answer) records what
+Stripe made as on its way back, "Asked Stripe to refund £10.00: it refunded £8.00, then the rest
+failed", before the error goes back saying so ("Stripe refunded £8.00 of the £10.00, which is on
+its way back. For the other £2.00: …"). The same refund sent again (the dialog keeps its key)
+asks only for what's left, each payment's part under its original key, so a part Stripe made
+without answering is answered, not made twice. A Cancel that fails partway records nothing: it
+asks for all that's left, so sent again it's the same request until Stripe confirms the parts it
+made. `charge.refunded` arrives once per payment: the order's refunded amount is the sum of
+its payments' refunds, each capped at what that payment took (`planLedger`). A full refund
+takes the lines back and cancels the payments still to come, as for any order. A partial
+refund made in Stripe's dashboard counts the same way but leaves the plan running.
+
+**Limits.** Untested against a live Stripe account: the schedule call is written to the SDK's
+types and covered by the faked gateway only, as is voiding a stopped plan's invoices. A refund
+that failed partway and is sent again asks its failed part under the same key, so where Stripe
+saved that refusal it answers the same again: refund the rest in Stripe's dashboard, or close
+the dialog and refund it as a new request. The admin's spread over payments
+counts a refund still pending against the newest payments first, which is close but not exact.
 
 ## Overlays for the store
 
@@ -1247,6 +1386,18 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   `modules/affiliates/commissions.ts` (`courseSaleHooks`), wired after the order writer in
   `app.ts` and `index.ts`; `features/courses/admin/sale.tsx`, `features/courses/buy.tsx` and
   the product page's `blocks/product-details.tsx`.
+- Payment plans (PRD 126): `packages/contracts/src/store.ts` (`instalmentPlanSchema`,
+  `instalmentKinds`, `instalmentTotal`, `instalmentProblem`), `store-checkout.ts`
+  (`cartInstalmentsSchema`, `orderPlanSchema`, `orderPlanState`, `orderPlanProgress`) and
+  `store-orders.ts` (`adminInstalmentSchema`, the `plan` event); migration
+  `0137_payment-plans.sql`; `apps/server/src/modules/store/instalments.ts` (`productPlan`,
+  `planOnSale`, `cartPlan`), `plan-orders.ts` (totals, `planLedger`, the paused email) and the
+  listeners in `orders.ts`, with the hook-in points in `cart.ts` (`planIn`), `checkout.ts`,
+  `order-admin.ts` and `course-sales.ts` (`planSaleOf`); `billing/webhook.ts` (`planOrderOf`),
+  `billing/service.ts` (`endStorePlan`) and `billing/stripe.ts` (`endSubscriptionAfter`);
+  `features/store/cart/lines.tsx` (`CartInstalments`, `InstalmentRows`), the product page,
+  `features/courses/buy.tsx`, `features/account/orders.tsx`, `features/members/orders.tsx`
+  and the admin's `product.tsx`, `orders.tsx` and `order.tsx`.
 - Pages sold once and "Bought a product" locks (PRD 94, part C): `packages/contracts/src/store.ts`
   (the `page` kind, `accountKinds`, `productPageSchema`) and `paywalls.ts` (the products rule,
   `pageUnlockInputSchema`, `lockOfferSchema`); migration `0103_store-page-unlock.sql`;
@@ -1259,7 +1410,7 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
 - Order bumps (PRD 126, part A1): `packages/contracts/src/store.ts` (`bumpKinds`, `isBumpKind`,
   `bumpDefaultText`, `bumpPriceProblem`, `bumpInputSchema`, `adminBumpSchema`,
   `bumpCandidatesSchema`) and `store-checkout.ts` (`cartBumpSchema`, `cartBumpToggleSchema`, the
-  lines' `bump`); migration `0133_order-bump.sql`; `apps/server/src/modules/store/bumps.ts` (`bumpColumns`, `adminBumpOf`,
+  lines' `bump`); migration `0134_order-bump.sql`; `apps/server/src/modules/store/bumps.ts` (`bumpColumns`, `adminBumpOf`,
   `bumpCandidates`, `bumpOffer`, `bumpLineIn`), with the hook-in points in `cart.ts`
   (`priceBump`, `settleBumps`, `bump`), `checkout.ts`, `service.ts`, `routes.ts`, `checkout-routes.ts` and
   `orders.ts`; `features/store/admin/bump.tsx` and `CheckoutBump` in `cart/lines.tsx`.
@@ -1424,6 +1575,10 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
 - An order bump is a download or a course with one variant, never free, never the product
   itself; the server checks on every save. It's priced by `priceRows` like every line, so the
   browser never sends its price, and it's paid in the same session as the order.
+- A payment plan is Stripe's subscription and schedule, never a timer of ours: only the
+  webhook records a payment, pauses or opens an order, and ends a plan. A plan's subscription
+  and invoices never reach a workspace's billing.
+- A paused order opens nothing: every read of what an order grants checks `suspended_at`.
 
 ## Check it
 
@@ -1444,6 +1599,8 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-bundles.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-payment-plans.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-payment-plans.spec.ts
 ```
 
 - `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices

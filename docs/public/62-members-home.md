@@ -21,7 +21,7 @@ Members open `/home` (you can change the address in **Admin â†’ Site settings â†
 - **Your courses**: the courses they've started, with lessons done, and under **Included in your plan** the ones their plan opens that they haven't started;
 - **Downloads**: the files from their orders, each with a fresh link that works for seven days;
 - **Membership**: their plan, what it includes and when it renews or ends. Owners and admins of the workspace get **Manage billing** and **Cancel membership**, which asks first. With no plan, the plans they can buy;
-- **Orders**: their last ten orders, opened in place for the items, totals and tracking;
+- **Orders**: their last ten orders, opened in place for the items, totals and tracking; an order on a payment plan with a payment due says **Payment due**, with **Pay it now**;
 - **Email**: their newsletter subscription, every issue or only some topics, and **Unsubscribe from everything**. Someone not on the list gets **Subscribe**;
 - **Profile**: their photo, name, handle, bio, links, your [profile fields](/docs/the-community#joining) and who sees them, with a page of their own at `/members/<handle>`, where other members of your community can **Message** them (see [The community](/docs/the-community#direct-messages)).
 
