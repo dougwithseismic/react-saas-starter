@@ -498,7 +498,7 @@ cohorts and events), public events (waiting on the user's call).
   125 A)
 - [~] PRD 128 (building since 2026-12-05, creator lane: branch autopilot/128-player-on-phones, ports 8570/8571, test DB starter_gate_128, migration and template point numbered at merge) — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
   another device
-- [ ] PRD 123 part B — Automations branch: an if/else step, plan-change and failed-payment
+- [~] PRD 123 part B (building since 2026-12-05, docs lane: branch `autopilot/123b-automations-branch`, ports 8750/8751, test DB starter_gate_123b, migration numbered at merge) — Automations branch: an if/else step, plan-change and failed-payment
   triggers, segments by tag, plan or purchase for sends and automations (after 123 A)
 - [ ] PRD 129 — Verified reviews: asked once of buyers, students and members, shown with a
   Verified reason and the real count, a Reviews block, hide but never edit (after 126)
