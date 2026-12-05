@@ -498,6 +498,8 @@ cohorts and events), public events (waiting on the user's call).
   125 A)
 - [x] PRD 128 (LIVE 2026-12-05 3c69e9c2 (#240, migration 0133_lesson_chapters, template point 70: /features and /features/courses patched): controls under a lesson's video (15-second skips, speed 0.75–2× kept per browser, keys), YouTube and Vimeo driven by postMessage, Listen with the lock screen, resume across devices, chapters in the editor and the `set_lesson_chapters` tool, `?t=` links, VideoObject with hasPart clips; open: the sample course has no video lesson, so production shows no player yet (demo row below); 4 public docs fell behind (01, 32, 39, 51), refreshing in the lead) — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
   another device
+- [~] PRD 128 demo (building since 2026-12-05, creator lane: branch `autopilot/128-demo-lesson`, ports 8570/8571, test DB starter_gate_128, template point numbered at merge if one is needed) — A free-preview sample lesson
+  in Zero to One Growth that plays a media-library video with chapters, so production shows the player
 - [~] PRD 123 part B (building since 2026-12-05, docs lane: branch `autopilot/123b-automations-branch`, ports 8750/8751, test DB starter_gate_123b, migration numbered at merge) — Automations branch: an if/else step, plan-change and failed-payment
   triggers, segments by tag, plan or purchase for sends and automations (after 123 A)
 - [ ] PRD 129 — Verified reviews: asked once of buyers, students and members, shown with a
@@ -506,7 +508,7 @@ cohorts and events), public events (waiting on the user's call).
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
 - **Money** (design lane, ports 8590/8591, `_l3`): 125 → 127.
 - **Commerce** (commerce lane, ports 8680/8681): flakes-3 (live 1eb4a690, #238) → 126 → 129.
-- **Teach** (creator lane, ports 8570/8571, `_l1`): 128.
+- **Teach** (creator lane, ports 8570/8571, `_l1`): 128 → 128 demo → the community UX rows.
 - **Docs** (docs lane, ports 8750/8751, `_l5`): 123 B once 123 A is live.
 - Shared files: billing (125, 126, 127 read it; only 125 and 126 change the webhook, in separate
   cases), checkout (125, 126), and the add-only lists.
