@@ -129,3 +129,17 @@ Decisions:
   reads its words and answers in full, with its author masked.
 - Not added to `demos-stage.ts`, so the community clip's recordings stay as they are.
 - Tests: `apps/server/tests/integration/poll-samples.test.ts`.
+
+### Part B in production (2026-12-05)
+
+- Merged as 94aeb4fb (#236); server and web deployed 05:58Z. No migration.
+- Template point 69 replaced `/features`, `/features/newsletter` and `/features/community`; a
+  second dry run found 115 pages up to date (`/store/product` left alone for its unpublished
+  changes). The community page now says members vote in polls, the newsletter page lists a poll
+  at the end of a post.
+- The patch posted the sample poll in Announcements as post `94c56e56-…`, by the site's first
+  admin, with 4 answers and 0 votes; `community.poll_sample_added` is in the audit log once, and
+  a second dry run says it was added before.
+- The newsletter's poll wasn't added: production's newsletter had posts before the template's
+  first issue existed, so that issue isn't there. New sites get both.
+- With parts A and B live, the PRD is done.
