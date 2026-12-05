@@ -977,7 +977,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     points: [
       "Modules of lessons, each a page made in the editor with every block.",
       "Free previews, and access for anyone signed in, your email list or the plans you pick.",
-      "A player that keeps each learner's progress and place in a video, with the syllabus beside it.",
+      "A player made for phones: speed, 15-second skips, chapters, and Listen, which keeps playing with the screen off.",
       "A sample course to start from: Zero to One Growth for Challenger Brands.",
     ],
     steps: [
@@ -991,7 +991,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       },
       {
         title: "Teach",
-        text: "Learners get a course page with the syllabus, and a player that keeps their progress and their place in each video.",
+        text: "Learners get a course page with the syllabus, and a player that keeps their progress and their place in each video, on whichever device they pick up.",
       },
     ],
     tryIt: {

@@ -2,6 +2,24 @@
 
 ## 2026-12-05
 
+### The lesson player on phones (PRD 128) · New
+- **Controls under every lesson's video**, sized for a thumb: back and forward 15 seconds, play
+  and pause, and the speed from 0.75× to 2×, kept for every lesson. On a computer K plays and
+  pauses, J and L skip, and < and > change the speed.
+- **Chapters.** Add a lesson's chapters in the editor's **Lesson** section as lines like
+  `2:15 Pricing`, pasted straight from a YouTube description, or have an agent set them with
+  `set_lesson_chapters`. They list under the video, jump there when pressed, and go into the
+  lesson's structured data so search can show them as key moments. A link ending `?t=2m15s`
+  starts the lesson there.
+- **Listen** plays a video you uploaded as audio from the same second. It keeps going with the
+  screen off, with the lesson, play, pause, skips and chapters on the lock screen.
+- **Pick up on another device.** Stop on a phone, come back on a laptop, and the video is where
+  you left it.
+- It wraps the video already there: Media uploads, YouTube and Vimeo (YouTube and Vimeo get the
+  controls and chapters, not Listen).
+- Try it: give a lesson with an uploaded video some chapters in the editor's **Lesson**
+  section, then open it on a phone, change the speed, press **Listen** and lock the screen.
+
 ### Joining the community goes straight in · Improved
 - Signing up from **Join with a free account** now lands you in the community. The workspace,
   invite and tips steps are for the app, and wait until you open it.

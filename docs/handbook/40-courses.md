@@ -189,7 +189,7 @@ language once its page is published there, and to the default's otherwise.
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
   was completed and when it first was.
 
-PRD 128 (migration `0132_lesson_chapters.sql`) adds `chapters` (JSON, `[]` by default) on
+PRD 128 (migration `0133_lesson_chapters.sql`) adds `chapters` (JSON, `[]` by default) on
 `course_lessons`: `{ at, title }` in seconds, sorted, no two at the same second
 (`lessonChaptersSchema` in `packages/contracts/src/courses.ts`, with `parseChapterLines`,
 `chapterLines`, `chapterAt` and `linkStart`).

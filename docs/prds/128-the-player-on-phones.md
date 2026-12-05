@@ -33,3 +33,58 @@ skips, chapters and audio with lock-screen controls, and Mighty added lock-scree
 
 - Read `apps/web/src/features/courses/player.tsx`, `site/kit/video.tsx`, handbook 46-courses and
   PRD 99's notes on progress.
+
+## Built
+
+### Part A (the player, chapters and resume)
+
+Built 2026-12-05 on `autopilot/128-player-on-phones`. Migration `0133_lesson_chapters`
+(numbered at merge): `course_lessons.chapters`, JSON, `[]` by default. The courses feature's
+points and its Teach step mention the player, so the template moves a point: 70 (numbered at
+merge), touching `features` and `features/courses`.
+
+- **The controls** (`apps/web/src/features/courses/deck.tsx`) sit under the lesson's video:
+  back 15 seconds, play or pause, forward 15, the time, the speed (0.75× to 2×, in
+  `lessonSpeeds`; this browser keeps it for every lesson as the UI store's `lessonSpeed`) and
+  Listen, then the chapters, each a link to `?t=<seconds>` with the playing one marked. Targets
+  are 44px; on a phone the speed and Listen take a second row. Keys anywhere on the lesson but a
+  field or dialog: K, J and L, < and >. A `?t=135` or `?t=2m15s` link (`linkStart`) starts the
+  lesson there, for visitors too.
+- **Which video**: the player provides `LessonMediaContext`
+  (`apps/web/src/features/site/kit/lesson-media.ts`); the page's first Video block playing a
+  library video, YouTube or Vimeo (not a muted clip) claims it by `useId`, so the server and
+  the browser agree and the chapters are in the first HTML. The blocks know nothing of courses.
+- **YouTube and Vimeo** are driven by `postMessage` (`EmbedMedia`: YouTube's
+  `enablejsapi=1` and `origin`, Vimeo's player API), with no script of theirs on the page. It
+  reads like a media element and dispatches the same events on the block's element, so the
+  player's capture listeners keep the place for all three alike, and 90% completes the lesson.
+- **Listen** plays a library video's own files in an `<audio>`, from the same second at the
+  same speed, started inside the press as phones require. The Media Session API gives the lock
+  screen the lesson, course and poster, play, pause, 15-second skips, seeking and the chapters
+  as tracks, with its position. A library video playing as video gets the same while it plays.
+- **Resume on another device**: the place was already saved every ten seconds and on leaving
+  (PRD 99). Coming back to the tab reads progress again; if this device is paused and the
+  saved place moved by five seconds or more since it last saved, the video goes there and says
+  "Picked up where you left off, at 6:40."
+- **Chapters**: an admin types them in the editor's Lesson section (Chapters, a dialog of
+  "2:15 Pricing" lines, as YouTube descriptions write them; `parseChapterLines` says which line
+  is wrong and why), or an agent sets them with `set_lesson_chapters` (admin, off until turned
+  on, starts as seconds or "m:ss"/"h:mm:ss", audited as `course.lesson_updated` with the
+  count). Up to 50, titles up to 80 characters, sorted, no two at the same second, none past a
+  day. The public lesson gets them as `course.lesson.chapters` (left out when there are none).
+- **JSON-LD**: a lesson's first video is a `VideoObject` with its chapters as `hasPart` clips
+  (start, end, a `?t=` address). YouTube and Vimeo videos now get a `VideoObject` on a lesson
+  (thumbnail, the lesson's publish date, the player's address); a library video already had
+  one.
+- **Tests**: `apps/server/tests/unit/lesson-player.test.ts`,
+  `apps/server/tests/integration/courses.test.ts` (chapters by an admin and by the tool) and
+  `apps/web/tests/e2e/lesson-player.spec.ts` (desktop and mobile; the browser's media and
+  Media Session are faked, YouTube is a stand-in page answering its message API).
+- Open, from the build:
+  - YouTube and Vimeo get no Listen and no lock screen: their sound can't be played apart from
+    their frame. A lesson's own audio file (no video) isn't a block yet;
+  - a Vimeo video whose owner turned speed off stays at 1× (the speed menu goes back to 1×);
+    Loom videos get no controls;
+  - chapter titles aren't in a course's translations;
+  - the admin lesson save's audit row keeps the request body as it came, so a chapters save
+    carries the chapters typed.
