@@ -69,6 +69,17 @@ plans only to the person paying.
   `order_item_id` nullable, and a check that each `plan_grants` row has an order line or a
   gift). No new settings.
 
+### Part A in production (2026-12-05)
+
+- Merged as 5992cc58 (#227); server and web deployed 01:12Z. Production has 129 migrations, the
+  `gifts` table (empty), `plan_grants.gift_id` and the `plan_grants_has_source` check.
+- `/api/gifts/offers` answers `enabled: false` (no Stripe keys in production), `/gift` says gifts
+  aren't on sale yet, `/api/gifts/mine` and `/api/admin/gifts` answer 401 signed out, and an
+  unknown redeem link answers 404 with "This gift link doesn't work".
+- Site patch point 66 replaced `/features` and `/features/billing`; the billing page lists plans
+  to give as gifts. `/docs/gift-memberships` loads.
+- Gate: 1,372 server tests, all e2e but one mobile analytics flake (10/10 on rerun).
+
 ## Open
 
 - A plan checkout opened before a redemption and completed after it still subscribes the

@@ -466,7 +466,7 @@ starter), video hosted by us (a paid provider; the live room embeds a stream ins
   our own server, no third-party chat
 - [x] PRD 124 (part A LIVE 2026-12-04 b7cb86b3 (#224, migration 0125_join-questions-and-profile-fields, no site patch): questions before joining the community or a space with approval in the moderation queue, existing members let in when it comes on, and up to 12 profile fields owners choose (shown or private, list fields filter the directory); open: level-locked courses ignore community approval, members-only profiles open to any signed-in account) — Questions before joining with approval, and profile fields owners choose
 - [~] PRD 120 (part A building since 2026-12-04, side session design lane: branch `autopilot/120a-polls`, ports 8590/8591, test DB starter_gate_120a, migration and template point numbered at merge) — Polls in community posts and newsletter posts, one-click voting from emails
-- [~] PRD 121 (part A building since 2026-12-04, side session commerce lane: branch `autopilot/121a-gifts`, ports 8670/8671, test DBs starter_gate_121a and starter_dev_121a, migration numbered at merge) — Gift a membership: a prepaid term bought once, sent on a date, redeemed by link
+- [x] PRD 121 (part A LIVE 2026-12-05 5992cc58 (#227, migration 0128_gifts, template point 66: /features and /features/billing patched): buy a term of a plan or paid newsletter at `/gift`, send it on a date, redeem it by link into a chosen workspace, refunds and ends handled from Stripe's webhook, Admin → Gifts; gifts go on sale once the Stripe keys are set (needs you: Stripe test keys); open: a Checkout opened before a redemption and finished after it still subscribes, see the PRD) — Gift a membership: a prepaid term bought once, sent on a date, redeemed by link
 - [x] PRD 122 (part A LIVE 2026-12-04 8253650e (#223, migration 0126_podcasts, no site patch): a newsletter post can be an episode with audio from Media, a player on the post, the public feed at `/newsletter/podcast.xml` for Apple Podcasts and Spotify, and a private feed per member for paid episodes; open: importing from Substack is parked with the other imports, no sample episode yet) — Podcasts: episodes as posts with audio, public and private per-member feeds
 - [~] PRD 123 (part A building since 2026-12-05, side session docs lane: branch `autopilot/123a-automations`, ports 8750/8751, test DBs starter_gate_123a and starter_dev_123a, migration and template point numbered at merge) — Automations: triggers, waits, emails, tags and access, starter automations for
   welcome per plan, win-back and unfinished courses
@@ -475,7 +475,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Creator** (side session, ports 8570/8571, `_l1`): 100 C3 → 118 A (live) → 118 B → 118 C.
 - **Design** (side session, ports 8590/8591, `_l3`): 102 E → 124 A (live) → 120 A.
 - **Docs** (side session, ports 8750/8751, `_l5`): 117 A → 117 B → 117 C (done) → 123 A.
-- **Commerce** (side session): 122 A (live) → 121 A (review fixes) → store-starters flake → the four PRD 94C UX follow-ups.
+- **Commerce** (side session): 122 A (live) → 121 A (live) → store-starters flake (#231, merging) → the four PRD 94C UX follow-ups.
 - Parked by the user on 2026-12-04 ("more to upkeep"): PRD 119 (Circle and Skool imports) and
   PRD 100 part D (imports finished). Both are in the parking lot.
 - Shared files: the community module (118, 124 and 102 E), the newsletter module (120, 122),
