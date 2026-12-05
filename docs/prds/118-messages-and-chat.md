@@ -191,3 +191,26 @@ and the community feature page say there are chat spaces, so the template moves 
   desktop; an approved held message keeps its place in time, so it can land above messages
   sent since; the week's and analytics' post counts include chat messages; the chat budget is
   per instance.
+
+### Part B in production (2026-12-05)
+
+- Merged as 02d78c68 (#232); server and web deployed 02:01Z. Production has 130 migrations and
+  the `community_chat_reads` table (empty). The three sample spaces stay discussions and
+  announcements; no chat space exists until an admin makes one.
+- `/api/community/spaces/<slug>/chat` answers 404 for a slug with no space, and
+  `/api/realtime?topics=space:…` answers 401 signed out. `/features/community` now mentions chat.
+- Template point 67 replaced `/features`, `/features/community`, `/compare/starter-vs-substack`
+  and `/compare/starter-vs-circle`; a second dry run found 115 pages up to date (`/store/product`
+  left alone for its unpublished changes).
+- Review fix before merge: who hears a chat topic is now worked out once per person for two
+  seconds and only for chat spaces, instead of building the whole community scope on every
+  published event for every listener.
+- Open, from the review:
+  - a held message's id is still published on the space's topic (listeners refetch and see nothing);
+  - switching a space's kind isn't locked against a post or draft in flight;
+  - the week summary and analytics count chat messages as posts;
+  - mention names on older loaded pages use the newest page's names;
+  - every listening tab refetches on each reaction toggle;
+  - a heartbeat error keeps the previous topics;
+  - no tests yet for a private chat's topic being refused, a ban ending a listener's topic, or
+    the chat message budget.
