@@ -40,7 +40,7 @@ In **Admin → Site settings → Members' home**:
 1. Change its address if you like: `/home` by default, one to three parts like a page's. An address a page already uses is refused.
 2. Choose where a sign-in from your site lands: **Members' home** (the default), **The app** or **The page they came from**.
 
-A sign-in that was sent somewhere, from a locked lesson, a paywall or the basket, always goes back there. Admins and the read-only demo always open the app.
+A sign-in that was sent somewhere, from a locked lesson, a paywall or the basket, always goes back there. Admins and the read-only demo always open the app. A new account made from the community's join button goes straight into the community, and sets up the app only if they open it.
 
 ## Privacy
 

@@ -104,7 +104,9 @@ comes back to it, and any other comes back to `/dashboard`.
 
 The landing choice and `ready` are read from `GET /api/site/members-home` (public, cached for a
 minute). The sign-in form fetches them when it opens, so they're ready before the sign-in
-finishes. New accounts still go through onboarding: sign-up is unchanged.
+finishes. New accounts still go through onboarding, except one signing up to join the community,
+which goes straight to the community page it came with (see
+[Auth and organisations](auth-and-organisations)).
 
 **Ready.** `membersHomeReady` (in the members service) is true when the page
 `account/members-home` exists and is published. The public and admin settings answers carry it

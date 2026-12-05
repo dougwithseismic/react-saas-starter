@@ -281,7 +281,9 @@ space to admins.
 account** (sign-up, then back to `/community`), How it works (`/features/community`) and "Built
 with Community" (`communityShowcase` in `site-template/showcases.ts`; see [Site
 editor](site-editor)). Sample spaces are open to anyone signed in and sign-up asks for no email
-confirmation first, so the button leads straight in. It's template content: an owner edits or
+confirmation first, and a sign-up whose `redirect` is under `/community` skips the app's
+onboarding (workspace, team, tips) until they open the app, so the button leads straight in.
+It's template content: an owner edits or
 removes it like any section.
 
 The community's page is a system page designed in the editor, like the newsletter's: the

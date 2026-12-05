@@ -199,6 +199,57 @@ const overflowsSideways = (page: Page) =>
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
 
+test("signing up from the community's join button goes straight into the community", async ({
+  page,
+}) => {
+  let signedIn = false;
+  await stubSite(page, bo, (path) =>
+    path === "" ? overview(null) : undefined,
+  );
+  // A new account: signed out, then signed in but never onboarded.
+  const fresh = session(bo);
+  await page.route("**/api/auth/get-session*", (route) =>
+    signedIn
+      ? route.fulfill({
+          json: { ...fresh, user: { ...fresh.user, onboardedAt: null } },
+        })
+      : route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route("**/api/auth-methods", (route) =>
+    route.fulfill({
+      json: {
+        magicLink: false,
+        passkey: false,
+        twoFactor: false,
+        social: [],
+        emailVerification: false,
+        passwordReset: true,
+      },
+    }),
+  );
+  await page.route("**/api/auth/sign-up/email", (route) => {
+    signedIn = true;
+    return route.fulfill({
+      json: { token: null, user: { ...fresh.user, onboardedAt: null } },
+    });
+  });
+
+  await page.goto(`/sign-up?redirect=${encodeURIComponent(base)}`);
+  await page.getByLabel("Name").fill("Bo Lind");
+  await page.getByLabel(/email/i).fill("u_bo@example.com");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("a long passphrase of words");
+  await page.getByRole("button", { name: "Create account" }).click();
+  // No workspace or team steps: those wait until they open the app.
+  await expect(page).toHaveURL((url) => url.pathname === base);
+  // Signed in and in: the community's own heading and composer.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Community" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "New post" })).toBeVisible();
+});
+
 test("a new member answers the community's questions and waits for approval", async ({
   page,
 }) => {
