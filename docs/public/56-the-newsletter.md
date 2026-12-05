@@ -91,6 +91,8 @@ The poll comes at the end of what each reader gets: after the free part for read
 
 The post's **Results** tab shows how many people voted, on the site and from the email, and each answer's votes. Nobody, you included, sees who chose what in a newsletter poll. If you edit the poll after it goes out, taking an answer away deletes its votes, and the editor says so before you save.
 
+On a new site, the newsletter's first issue ends with a poll, so you can see one working, with nobody's votes yet. It's only added to a first issue you haven't edited, once; change it or take it out in the editor like any poll.
+
 ## Bring your newsletter over
 
 If you're leaving Substack, beehiiv, Ghost or Kit, bring your archive and your list with you in **Admin → Newsletter → Import**.

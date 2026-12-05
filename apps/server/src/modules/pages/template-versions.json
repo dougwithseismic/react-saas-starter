@@ -1,6 +1,6 @@
 {
   "commits": 211,
-  "point": 68,
+  "point": 69,
   "earlier": [
     "about",
     "account/member-profile",
@@ -477,6 +477,7 @@
       "0e94c4e3f2508d1c",
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
+      "4598969fc7a1ea8f",
       "47d46feca5dad292",
       "4964271ebd8d3c76",
       "4c30cf2e7bebf6ea",
@@ -495,6 +496,7 @@
       "a16998675489e044",
       "a53d9ed1698eacea",
       "a952e205b7f420a2",
+      "bb44a22beea0d4e7",
       "bbe4b6dae445cc28",
       "bdb886d19ae2067a",
       "c760ac116be05763",
@@ -605,8 +607,10 @@
       "874fb30a537c19fc",
       "8b3c2218f10fc799",
       "90f56ee91e8c899c",
+      "9ceb60a5db65c5fa",
       "a9a60d22e7a1d2c6",
       "d95d570c69452729",
+      "ea459c9e5768b2eb",
       "fc89eb377aad03c8"
     ],
     "features/comparisons": [
@@ -718,8 +722,10 @@
     ],
     "features/members-home": ["7168ebcff2515342", "8d8a50c864b169cb"],
     "features/newsletter": [
+      "2a1dea240f2d6fd1",
       "2b6dc9be80bf4a10",
       "4c3fb697f9161a2b",
+      "ad43ee2dd18aa729",
       "b0f2e227441540ae",
       "b237ab040987fc6e"
     ],
@@ -1386,6 +1392,7 @@
       "0e94c4e3f2508d1c": 57,
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
+      "4598969fc7a1ea8f": 69,
       "47d46feca5dad292": 60,
       "4964271ebd8d3c76": 68,
       "4c30cf2e7bebf6ea": 19,
@@ -1404,6 +1411,7 @@
       "a16998675489e044": 33,
       "a53d9ed1698eacea": 67,
       "a952e205b7f420a2": 44,
+      "bb44a22beea0d4e7": 69,
       "bbe4b6dae445cc28": 16,
       "bdb886d19ae2067a": 64,
       "c760ac116be05763": 32,
@@ -1514,8 +1522,10 @@
       "874fb30a537c19fc": 64,
       "8b3c2218f10fc799": 67,
       "90f56ee91e8c899c": 67,
+      "9ceb60a5db65c5fa": 69,
       "a9a60d22e7a1d2c6": 57,
       "d95d570c69452729": 55,
+      "ea459c9e5768b2eb": 69,
       "fc89eb377aad03c8": 49
     },
     "features/comparisons": {
@@ -1630,8 +1640,10 @@
       "8d8a50c864b169cb": 60
     },
     "features/newsletter": {
+      "2a1dea240f2d6fd1": 69,
       "2b6dc9be80bf4a10": 38,
       "4c3fb697f9161a2b": 55,
+      "ad43ee2dd18aa729": 69,
       "b0f2e227441540ae": 31,
       "b237ab040987fc6e": 55
     },

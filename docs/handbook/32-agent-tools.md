@@ -560,7 +560,9 @@ admin turns it on. See [Newsletter](newsletter).
 The community tools (PRD 102, part A2, `community-tools.ts`) read the community and draft for
 it; agents never post as anyone. `community_digest` (admins, reads) is the last seven days
 across every space: posts, replies, active members, new voices, the five most active posts with
-their addresses, and how many reports and held posts wait. `draft_community_post` (admins,
+their addresses, and how many reports and held posts wait. The read-only demo gets a member's
+post with its author, title and excerpt masked, and a sample post with its words but its
+author (a real admin) masked. `draft_community_post` (admins,
 writes, off until turned on) keeps a draft in a space by its address (`space`, `title`, Markdown
 `body`, `question`, and from PRD 120 an optional `poll` with `anonymous` too; a title is needed
 outside discussion spaces, and at most 50 drafts wait), and answers with

@@ -802,6 +802,19 @@ event is there, with no admin, or without the sample spaces. The site patch prin
 ("Events: added weekly office hours and a past live lesson with its notes, hosted by …", or
 "Events: no sample events added, because …"). `--skip event-samples` leaves them out.
 
+**Sample poll** (PRD 120, part B). `templatePolls.community` in `site-template/polls.ts` is a
+post in Announcements, "Vote on the next live lesson" (a fixed UUID), asking which lesson of the
+sample course the next live lesson should cover: four answers, one each, results after a vote,
+never closing. The site patch and `site:reset` post it after the sample events with
+`installCommunityPollSample` (`modules/polls/samples.ts`), once, in one transaction under an
+advisory lock, by the oldest admin who isn't banned, with a `community.poll_sample_added` audit
+entry. Nobody is made up to vote. It adds nothing when that entry is there, when any post has a
+poll, without the Announcements space, or with no admin (it comes once there is one). The demo
+account reads its words in full (it's in `templatePosts` in `privacy.ts`), with its author
+masked. The patch prints "Polls: posted a sample poll in Announcements, …" or why not;
+`--skip poll-samples` leaves it out, and the newsletter's sample poll too (see
+[Newsletter](newsletter)).
+
 **Levels** (part C, `points.ts`, `belong.ts` and `belong-routes.ts`, migration
 `0116_community-levels`). `community_settings.levels` holds the owner's levels as JSON
 (`communityLevelsSchema`: nine names, climbing thresholds from 0, points per kind, the daily
@@ -1150,7 +1163,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   `routes.ts`; `community_poll_results` in `agent-tools/community-tools.ts`. In the web app
   `features/polls/` (`poll-card.tsx`, the card every poll shows in; `draft.ts`, the editors'
   answer list and closing-time helpers; `polls.css`) and `community/poll.tsx` (the composer's
-  fields and the thread's poll).
+  fields and the thread's poll). The sample polls (part B): `site-template/polls.ts` and
+  `apps/server/src/modules/polls/samples.ts`, which `site-patch.ts` and `scripts/site-reset.ts`
+  call; `/features/community` and `/features/newsletter` name polls (`feature-catalogue.ts`).
 
 - Direct messages (PRD 118 part A): `packages/contracts/src/messages.ts` (limits, who can
   message me, every request and response) and `realtime.ts` (the stream's topics and events);
@@ -1370,6 +1385,11 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   draft with a poll, published, and its results), a vote for a removed answer counting for no
   one, and a draft past its closing time refused. `playwright test community` writes a poll,
   votes and changes it, shows a moderator the counts and who voted, and closes it.
+  `tests/integration/poll-samples.test.ts` (part B): the sample polls, on a database of their
+  own: kept out by no Announcements space, no admin or polls already there, and off a first
+  issue that's missing, unpublished, has a poll or was edited; the site patch's dry run and
+  lines, the add, a member's votes in both, the demo's view (words kept, author masked) and a
+  second run.
 - `pnpm --filter @repo/web exec playwright test install`: the tab bar opened from the home screen
   (each tab, the unread count, where it leads), the install prompt waiting for the third visit
   (Chrome's Install, Safari's steps, Not now), and the offline page with the last lesson

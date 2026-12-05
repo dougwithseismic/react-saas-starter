@@ -1012,8 +1012,8 @@ const featureCopy: Record<string, FeatureCopy> = {
     points: [
       "An archive, post pages and an RSS feed that search engines can read.",
       "Paid posts: free readers see the start, members read the rest.",
-      "One-click unsubscribe, and sending held until your domain's DNS checks pass.",
-      "Opens and clicks counted honestly, with machine opens shown apart.",
+      "A poll at the end of a post, answered with one click from the email or on its page.",
+      "One-click unsubscribe, sending held until your DNS checks pass, and opens and clicks counted with machine opens shown apart.",
     ],
     steps: [
       {
@@ -1022,7 +1022,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       },
       {
         title: "Write a post",
-        text: "Write it in the same editor as the rest of the site, with a paywall break if part of it is for paying readers.",
+        text: "Write it in the same editor as the rest of the site, with a paywall break if part of it is for paying readers and a poll at the end if you want one.",
       },
       {
         title: "Publish and send",
@@ -1041,7 +1041,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     pages: [],
     points: [
       "Spaces for announcements, discussion, questions and live chat, each open to everyone signed in or the plans you pick.",
-      "Replies, reactions, mentions and answers on questions, with a bell, emails and a daily or weekly digest for what's new.",
+      "Replies, reactions, mentions, polls and answers on questions, with a bell, emails and a daily or weekly digest for what's new.",
       "Reports, slow mode, first posts held for approval, mutes and bans, all in the audit log.",
       "Events with going, maybe and a waitlist, reminders, calendar files, and the recording made a course lesson.",
     ],
@@ -1056,7 +1056,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       },
       {
         title: "Let members talk",
-        text: "Members post, reply and react at /community, see what's new in the bell and choose what they get by email.",
+        text: "Members post, reply, react and vote in polls at /community, see what's new in the bell and choose what they get by email.",
       },
     ],
     tryIt: {
