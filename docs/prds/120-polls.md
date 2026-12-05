@@ -32,6 +32,10 @@ Skool, Circle, beehiiv and Substack let creators ask their audience a quick ques
 ## Parts
 
 - **Part A**: polls in community posts and newsletter posts, one-click email voting, results.
+- **Part B: polls on show** (2026-12-05, as events got in PRD 102 part E after the user's "If events
+  are live, then we need a page and demo usage on the starter"): polls on `/features/community` and
+  `/features/newsletter` through a template point, a sample poll in the sample community and on the
+  newsletter's first issue, added to existing installs by the site patch, and the docs.
 
 ## Tasks
 
