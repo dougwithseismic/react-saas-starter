@@ -103,6 +103,34 @@ async function site(
   return errors;
 }
 
+/**
+ * Keeps the page's view transitions, and returns a wait for them to end.
+ * The dev server draws site pages in the browser, so the first load cross-
+ * fades in (production renders them on the server and skips it: see
+ * main.tsx). While a transition plays, its overlay takes every press, so a
+ * hand-made hit test waits for it; Playwright's clicks wait on their own.
+ */
+async function watchTransitions(page: BrowserPage) {
+  await page.addInitScript(() => {
+    const start = document.startViewTransition?.bind(document);
+    if (!start) return;
+    const playing: Promise<unknown>[] = [];
+    Object.assign(window, { __transitions: playing });
+    document.startViewTransition = ((update) => {
+      const transition = start(update);
+      playing.push(transition.finished.catch(() => undefined));
+      return transition;
+    }) as typeof document.startViewTransition;
+  });
+  return () =>
+    page.evaluate(async () => {
+      await Promise.all(
+        (window as unknown as { __transitions?: Promise<unknown>[] })
+          .__transitions ?? [],
+      );
+    });
+}
+
 // The footer's sign-up card is the Audience feature.
 const audience = liveSummary("audience");
 const bar = (page: BrowserPage) =>
@@ -287,10 +315,14 @@ test("while the cookie banner asks, the bar rises above its card, so both stay i
 }) => {
   // A laptop's width, where the corner card would meet the centred bar.
   if (!isMobile) await page.setViewportSize({ width: 1024, height: 800 });
+  const transitionsEnded = await watchTransitions(page);
   const errors = await site(page, "/pricing?spot=1", { asking: true });
   const cookies = page.getByRole("region", { name: "Cookies" });
   await expect(cookies).toBeVisible();
   await expect(bar(page).getByRole("status")).toContainText(/\d+ features?/);
+  // Both show while the first load still cross-fades in, when nothing on
+  // the page takes a press.
+  await transitionsEnded();
   const clear = await page.evaluate(() => {
     const card = document.querySelector(".site-consent");
     const row = document.querySelector(".spot-bar-row");
