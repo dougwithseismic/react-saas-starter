@@ -187,8 +187,8 @@ export async function adminBumpOf(
     bumpProblem(product, list.length, row.id) ??
     (product.status !== "active"
       ? `${product.title} isn't on sale, so checkout doesn't offer it`
-      : regularPrice === null && row.bumpPrice === null
-        ? `${product.title} has no price`
+      : regularPrice === null
+        ? `${product.title} has no price, so checkout doesn't offer it`
         : product.kind === "course" &&
             !(await coursePublished(executor, product.courseId))
           ? `Its course isn't published, so checkout doesn't offer it`

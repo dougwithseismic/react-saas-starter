@@ -2,6 +2,15 @@
 
 ## 2026-12-05
 
+### Offer one more thing at checkout with an order bump (PRD 126) · New
+- Pick a download or a course for any product to offer at checkout, with a tick box, its own
+  line and an optional lower price.
+- Buyers add it with one tick and pay for it in the same payment; it's granted and refunded
+  like the rest of the order and marked "Added at checkout".
+- It's only offered to buyers who aren't already getting it, and the price can't drift if the
+  cart changes.
+- Try it: Admin → Store → a product → Order bump, then check out with that product in the cart.
+
 ### A new member's home starts in the right place · Improved
 - A member with nothing yet sees **Start here** straight under the welcome, not below the
   profile form, and "Nothing here yet" once instead of twice.

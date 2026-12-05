@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "21afc902df",
-    "date": "2026-12-05T09:22:57.000Z"
+    "commit": "c8681d8bd8",
+    "date": "2026-12-05T10:40:54.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -26,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "4c6caa2fb3e477fa3d68bdc8a9a519d6c24eb415",
-      "date": "2026-12-05T08:24:03.000Z",
-      "commit": "9d7ef90cc4"
+      "hash": "2ad1db128b25cd7486a78c0104d89e3e7c9f05c4",
+      "date": "2026-12-05T11:24:56.359Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "cd4b2ae2cae604bb010aaac5a01dbb8a7c957931",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "7fdd849de5db3cc31d02b19c583aebd4a5b7b595",
+      "date": "2026-12-05T11:24:56.359Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -237,8 +237,8 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "ab22ce928f313004ccdc2f6154408e041975ea2b",
-      "date": "2026-12-05T09:39:37.871Z",
-      "commit": null
+      "date": "2026-12-05T10:26:03.000Z",
+      "commit": "8167ee108a"
     },
     "docs/public/63-events.md": {
       "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
@@ -268,10 +268,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/62-members-home.md",
-      "date": "2026-12-05T09:39:37.871Z",
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-05T11:24:56.359Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T11:24:56.359Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-05T10:26:03.000Z",
+      "commit": "8167ee108a",
+      "line": "Members' home: Start here under the welcome, and no promise of an email when email is off",
       "added": false
     },
     {

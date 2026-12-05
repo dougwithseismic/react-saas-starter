@@ -43,7 +43,7 @@ Two-factor applies to email and password sign-in only. Emailed links, passkeys a
 Account (`/account`) has these tabs:
 
 - **Profile**: name, email (verify or change it) and account deletion.
-- **Orders**: the store orders the user has placed, with tracking and downloads.
+- **Orders**: the store orders the user has placed, with tracking and downloads. A line ticked at checkout as an order bump is marked **Added at checkout**.
 - **Security**: password, or "email me a link to set one" for accounts without one; two-factor; passkeys (add, rename, remove); connected Google and GitHub accounts.
 - **Sessions**: the accounts signed in on this browser (switch, sign out, add another, up to five) and the devices signed in to this account (revoke one or all others).
 - **Tokens**: personal access tokens for connecting agents (see [Agents and the API](/docs/agents-and-the-api)).

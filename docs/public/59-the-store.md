@@ -78,6 +78,16 @@ A bundle sells several things as one, at its own price: whole products (the buye
 
 A bundle can't hold another bundle, and a product or course that's in a bundle can't be deleted until you take it out. An item that's a draft, or a course that isn't published, shows on the bundle's page as no longer sold, without its picture or price. The sample store includes a bundle of two PDFs and the sample course. Product feeds leave bundles out for now.
 
+## Order bumps
+
+An order bump is one more thing checkout offers with a tick box, like a workbook beside a course. In a product's editor, the **Order bump** card picks it: a download or a course with one variant, not the product itself. Give it a lower bump price if you like (above zero and below its own price) and the line the tick box says. The card tells you when checkout won't offer it right now: it's a draft, has no price, or its course isn't published.
+
+- Checkout offers the bump of the first item in the cart that has one, while it's on sale and in stock, and only when the buyer isn't already getting it: not in the cart already, in a bundle there, or (for a course) owned by a signed-in buyer.
+- Ticking adds it as one line at the bump price, or its own price if that's lower, as during a sale. Its price shows as "was" its own price when lower. It's paid in the same payment as the rest, and unticking takes out only that line.
+- The bump price holds only while the item that offered it is in the cart and the bump is still a single download or course. Otherwise it's an ordinary line at its own price, and the cart says the price changed.
+- If the total changes in another tab while the buyer pays, checkout asks them to look again rather than charge a different total.
+- The order line is granted, refunded and earns commission like any other, and is marked **Added at checkout** on the confirmation page, in **Account → Orders** and in **Store → Orders**.
+
 ## Checkout
 
 Checkout takes payments once the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Use Stripe's test keys until you're ready.
