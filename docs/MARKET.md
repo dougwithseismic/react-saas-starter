@@ -604,6 +604,27 @@ provider, so the product no longer uses Loops.) Check
 Resend's terms on sending marketing through `/emails` rather than Broadcasts before committing
 **(unconfirmed)**.
 
+## Next gaps (planned as PRDs 125–129 and 123 part B, 2026-12-05)
+
+Read on 2026-12-05 from each platform's own release notes, except where marked:
+
+- **Yearly prices and upgrade offers**: Substack's annual-upgrade discounts (2026-10-30,
+  [on.substack.com](https://on.substack.com/p/new-on-substack-chat-channels-lists)); Circle's upsells
+  ([October release](https://circle.so/product-updates/october-2026-release)). We had one price a
+  plan → PRD 125.
+- **Order bumps and payment plans**: Circle's order bumps
+  ([November release](https://circle.so/product-updates/november-2026-release)); instalments are table
+  stakes above (Kajabi, Teachable, Podia) → PRD 126.
+- **Revenue per tier, MRR and churn**: beehiiv (2026-11-13, through
+  [Releasebot](https://releasebot.io/updates/beehiiv), an aggregator) → PRD 127.
+- **Lock-screen course audio**: Mighty (2026-11-02, [changelog](https://www.onmighty.com/changelog));
+  the mobile bar above → PRD 128.
+- **Branching and lifecycle automations**: Circle (November release), Ghost (2026-11-04,
+  [changelog](https://ghost.org/changelog/)), Mighty (2026-11-16) → PRD 123 part B.
+- **Review prompts**: Circle (October release) → PRD 129.
+- Not planned: AI that answers members (Circle's Avatars, Mighty's Cohost) needs a model key on
+  our server, which DECISIONS rules out. Kajabi posted no updates after July 2026.
+
 ## Design workspaces (researched 2026-12-02, planned as PRDs 107–112)
 
 The user pointed at Hexby on 2026-12-02. Read from hexby.ai, its pricing page and its docs

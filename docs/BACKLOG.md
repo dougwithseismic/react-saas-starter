@@ -481,6 +481,36 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - Shared files: the community module (118, 124 and 102 E), the newsletter module (120, 122),
   billing (121 reads prepaid terms), and the add-only lists.
 
+### Wave: sell more to the same buyers (planned 2026-12-05, from a gap scan of competitors' October–December releases)
+
+The newsletter and community wave is done apart from PRD 123 part A, in the merge queue. What a
+buyer would still pick a competitor for, from `docs/MARKET.md` ("Next gaps, planned as PRDs
+125–129") and the open PRD notes. Not planned, and why: AI that answers members (needs a model key
+on our server, against DECISIONS), a tip jar and chat search (low value), challenges (later, from
+cohorts and events), public events (waiting on the user's call).
+
+- [ ] PRD 125 — Monthly or yearly on every paid plan: both prices on pricing, paywalls and
+  checkout, **Switch to yearly** through Stripe, one renewal offer a term
+- [ ] PRD 126 — Payment plans and an order bump: a product or course in N payments that stop
+  after the last, access suspended when retries fail, one tick-box bump at checkout
+- [ ] PRD 127 — Analytics → Revenue: MRR, ARR, new, expansion, contraction and churn by month and
+  plan, store, course, gift and newsletter revenue net of refunds, cancellation reasons (after
+  125 A)
+- [ ] PRD 128 — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
+  another device
+- [ ] PRD 123 part B — Automations branch: an if/else step, plan-change and failed-payment
+  triggers, segments by tag, plan or purchase for sends and automations (after 123 A)
+- [ ] PRD 129 — Verified reviews: asked once of buyers, students and members, shown with a
+  Verified reason and the real count, a Reviews block, hide but never edit (after 126)
+
+Lanes (migrations and template points numbered at merge; e2e under the shared lock):
+- **Money** (design lane, ports 8590/8591, `_l3`): 125 → 127.
+- **Commerce** (commerce lane, ports 8680/8681): flakes-3 → 126 → 129.
+- **Teach** (creator lane, ports 8570/8571, `_l1`): 128.
+- **Docs** (docs lane, ports 8750/8751, `_l5`): 123 B once 123 A is live.
+- Shared files: billing (125, 126, 127 read it; only 125 and 126 change the webhook, in separate
+  cases), checkout (125, 126), and the add-only lists.
+
 ## UX
 
 - [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); parent routes' links also claimed `aria-current` (TanStack marks every active parent): fixed in 8ce18f9 (PR #75, verified 2026-11-30: one current link on `/admin/site/redirects`)
@@ -501,6 +531,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - [~] Flaky e2e (found 2026-12-05; building with the tools.spec.ts:82 flake as one PR, side session commerce lane: branch `autopilot/mobile-flakes-2`, ports 8680/8681, test DB starter_gate_flakes2): `[mobile] content-report.spec.ts:132` "the content view shows the funnel, credits pages and narrows to one landing page" failed once in #227's gate at line 181: after clicking the Traffic radio the URL stayed `/admin/analytics?view=content&sort=stale` for 5 s; passed 10/10 on rerun
 - [~] Flaky e2e (building since 2026-12-05, commerce lane: branch `autopilot/flakes-3`, ports 8680/8681, test DB starter_gate_flakes3, as one PR with the other; found 2026-12-05 in #234's gate): `[desktop] feature-spotting.spec.ts:284` "while the cookie banner asks, the bar rises above its card, so both stay in reach" fails about 1 run in 5 to 10 (1 of 10 on main 90a14e02, 2 of 5 on #234's branch): the bar sits above the card, but the hit test at the buttons' centres finds something else on top of both, so either something still animates or covers them when it checks
 - [~] Flaky e2e (building since 2026-12-05, commerce lane: branch `autopilot/flakes-3`, ports 8680/8681, test DB starter_gate_flakes3, as one PR with the other; found 2026-12-05 by the commerce lane while fixing the tools flake): `[mobile] experiments.spec.ts:974` fails 4 of 30, the same kind as tools.spec.ts:82: an unstubbed `/api/admin/agent-tools` fetch from agent-handoff.tsx is cancelled as the test moves on, and WebKit logs it as a page error. Also unchecked: other sideways-scrolling admin rows (form submissions, the experiments Segmented) may mis-hit on a real iPhone the way the analytics View row did
+- [ ] Members-only profiles (PRD 101/124) open to every signed-in account, as their setting says ("Only signed-in members see your page."), including accounts not yet let into a community that asks join questions; consider limiting them to people let in when the community needs approval (found 2026-12-05 in the gap scan)
 
 - [x] Fixed: site addresses with a trailing slash 301 to the address without it (live 2026-11-29,
   f841e24, PR #36)
