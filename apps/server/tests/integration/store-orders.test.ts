@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   type AccountOrder,
@@ -708,14 +708,22 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       "a tracking link is a web address",
     );
     const trackingUrl = `https://track.example/RM482913506GB`;
-    const fulfilled = await ok<OrderChange>(
-      await call(
-        "POST",
-        `/api/admin/store/orders/${shirts}/fulfil`,
-        admin.cookie,
-        { trackingNumber: "RM482913506GB", trackingUrl },
-      ),
-    );
+    // With Node's clock a minute ahead of the database's, the fulfil still
+    // sorts before the email it sends: both are stamped by the database.
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + 60_000 });
+    let fulfilled: OrderChange;
+    try {
+      fulfilled = await ok<OrderChange>(
+        await call(
+          "POST",
+          `/api/admin/store/orders/${shirts}/fulfil`,
+          admin.cookie,
+          { trackingNumber: "RM482913506GB", trackingUrl },
+        ),
+      );
+    } finally {
+      mock.timers.reset();
+    }
     assert.equal(fulfilled.order.stage, "fulfilled");
     assert.equal(fulfilled.order.trackingNumber, "RM482913506GB");
     assert.equal(
