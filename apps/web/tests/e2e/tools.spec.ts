@@ -81,7 +81,13 @@ test("the index shows each tool with an answer and opens it", async ({
 
 test("typing updates the result and replaces the URL", async ({ page }) => {
   const errors = await site(page);
+  // A page to go back to. Leave it only once it has rendered: going on while
+  // its loader still waits for the contact page cancels that request, which
+  // WebKit reports as a page error ("… due to access control checks").
   await page.goto("/tools");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Do the maths/ }),
+  ).toBeVisible();
   await page.goto("/tools/ab-test-sample-size");
   await expect(headline(page)).toHaveText("4 weeks");
   // Defaults stay out of the address until something changes.

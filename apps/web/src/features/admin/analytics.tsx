@@ -289,7 +289,12 @@ function Events({ data }: { data: AnalyticsOverview }) {
 
 export default function AdminAnalyticsPage() {
   const search = useSearch({ from: "/admin/analytics" });
-  const navigate = useNavigate({ from: "/admin/analytics" });
+  const go = useNavigate({ from: "/admin/analytics" });
+  // Views, windows, sorts and filters change this page, not the page shown:
+  // no page transition, which would also swallow a press on the next control
+  // while it plays.
+  const navigate: typeof go = (options) =>
+    go({ ...options, viewTransition: false });
   const days: AnalyticsWindow = search.days ?? 30;
   const view = search.view ?? "traffic";
   const range: SpeedWindow = search.range ?? 28;

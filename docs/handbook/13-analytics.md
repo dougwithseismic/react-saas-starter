@@ -421,7 +421,9 @@ before refunds. Nothing reads Stripe.
   `apps/server/src/modules/agent-tools/ad-tools.ts` and `apps/web/src/features/admin/ads-report.tsx`:
   ad spend and return on ad spend (PRD 103, part B).
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
-  `features/analytics/queries.ts`.
+  `features/analytics/queries.ts`. The page keeps its view, window, sort and filters in the URL,
+  and changing one skips the app's page transition: while a transition plays the page takes no
+  presses, so a quick second tap (a sort, then a view) would be lost.
 
 ## Change it
 
