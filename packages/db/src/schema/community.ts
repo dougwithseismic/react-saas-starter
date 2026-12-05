@@ -254,6 +254,23 @@ export const communityVisits = pgTable("community_visits", {
   previousAt: at("previous_at"),
 });
 
+// How far someone has read a chat space (PRD 118, part B): its messages
+// after this are unread. One row per person and chat space, written as
+// they read it; none yet means "since their first visit".
+export const communityChatReads = pgTable(
+  "community_chat_reads",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    readAt: at("read_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.spaceId] })],
+);
+
 // What the bell shows: a reply, a mention, or reactions to a post grouped
 // while unread (`group_key`). Part A2 sends the same rows by email and in
 // the digest, marking `emailed_at`. Visibility is checked again when read,

@@ -10,6 +10,8 @@ import {
   type AdminCommunityEvent,
   type AdminCommunityEvents,
   type CalendarEvent,
+  type CommunityChat,
+  type CommunityChatMessage,
   type CommunityEvent,
   type CommunityEventAttendees,
   type CommunityEvents,
@@ -107,7 +109,23 @@ export function communityView(privacy: Privacy) {
       },
     };
   };
+  // A chat message reads as a reply does: its words go with its author.
+  const message = (row: CommunityChatMessage): CommunityChatMessage => ({
+    ...row,
+    author: author(row.author),
+    body: shows(row.id, row.author.id) ? row.body : privacy.text(row.body),
+  });
+  const names = (found: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(found).map(([id, name]) => [id, privacy.name(name, id)]),
+    );
   return {
+    chat: (chat: CommunityChat): CommunityChat => ({
+      ...chat,
+      messages: chat.messages.map(message),
+      pinned: chat.pinned.map(message),
+      names: names(chat.names),
+    }),
     feed: (feed: CommunityFeed): CommunityFeed => ({
       ...feed,
       posts: feed.posts.map(post),
@@ -117,12 +135,7 @@ export function communityView(privacy: Privacy) {
       ...thread,
       post: post(thread.post),
       replies: thread.replies.map(reply),
-      names: Object.fromEntries(
-        Object.entries(thread.names).map(([id, name]) => [
-          id,
-          privacy.name(name, id),
-        ]),
-      ),
+      names: names(thread.names),
     }),
     search: (found: CommunitySearchFound): CommunitySearch => {
       const strip = ({ authorId: _, ...hit }: (typeof found.hits)[number]) =>

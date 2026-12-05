@@ -14,6 +14,8 @@ import {
   type AdminCommunity,
   type AdminSpace,
   type CommunityAuthor,
+  type CommunityChat,
+  type CommunityChatMessage,
   type CommunityEmailSettings,
   type CommunityEmailTopic,
   type CommunityEventNotice,
@@ -80,6 +82,7 @@ import {
   readCourseAccess,
   readJoinSettings,
   readSpaceAccess,
+  realtimeTopic,
   type SpaceAccess,
   type SpaceCourse,
   type SpaceInput,
@@ -115,6 +118,7 @@ import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
 import { openMessageReports, unreadMessages } from "../messages/counts.js";
+import type { Realtime } from "../realtime/hub.js";
 import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
 import { standingsOf } from "./points.js";
@@ -129,6 +133,7 @@ const {
   communityMentions: mentionsTable,
   communityModerators,
   communityReads,
+  communityChatReads,
   communityVisits,
   communityNotifications,
   communityMemberSettings,
@@ -413,6 +418,9 @@ export function createCommunity(
 ) {
   // The newsletter is made after the community: it says later (`connect`).
   let mailReady = givenMailReady ?? (async () => false);
+  // The real-time channel (PRD 118), made after it too: chat spaces' live
+  // events go out on it once it's connected.
+  let liveChannel: Pick<Realtime, "publish"> | null = null;
 
   /* Settings ------------------------------------------------------------ */
 
@@ -686,6 +694,92 @@ export function createCommunity(
     if (!space) throw fail(404, "There's no space at that address");
     if (!space.open) throw fail(scope.person ? 403 : 401, lockOf(scope, space));
     return space;
+  }
+
+  /* Chat spaces (PRD 118, part B) ------------------------------------- */
+
+  const isChat = (space: Pick<SpaceState, "row"> | undefined) =>
+    space?.row.type === "chat";
+  /** Announcements and course spaces' posts need a title; chat has none. */
+  const needsTitle = (space: SpaceState) =>
+    space.row.type !== "discussion" && !isChat(space);
+  /**
+   * The open spaces whose posts the home feed, the digests and "new since
+   * your last visit" go through: not chat, whose messages stay in it.
+   */
+  const postSpaceIds = (scope: CommunityScope) =>
+    scope.openIds.filter((id) => !isChat(scope.byId.get(id)));
+
+  function assertChatBody(space: SpaceState, body: string) {
+    if (isChat(space) && body.length > communityLimits.chatMessage)
+      throw fail(
+        400,
+        `A chat message can be up to ${communityLimits.chatMessage.toLocaleString("en")} characters`,
+      );
+  }
+
+  /**
+   * Tells everyone with a chat space open that something in it changed:
+   * its id and the thread's, nothing else. Each listener refetches what
+   * it may see. The write has happened by now, so a failure here only
+   * delays the change for them (they refetch when the stream reopens).
+   */
+  async function chatChanged(space: SpaceState | undefined, threadId: string) {
+    if (!liveChannel || !space || !isChat(space)) return;
+    try {
+      await liveChannel.publish(
+        [realtimeTopic.space(space.row.id)],
+        "chat.changed",
+        { spaceId: space.row.id, threadId },
+      );
+    } catch {
+      // Kept: listeners catch up on their stream's next `ready`.
+    }
+  }
+
+  /**
+   * A person's scope for hearing chats, kept for two seconds so the topics
+   * one stream asks about at once share one build of it.
+   */
+  const hearingScopes = new Map<
+    string,
+    { at: number; scope: Promise<CommunityScope | null> }
+  >();
+  function hearingScope(personId: string) {
+    const at = Date.now();
+    for (const [id, held] of hearingScopes)
+      if (at - held.at > 2_000) hearingScopes.delete(id);
+    const held = hearingScopes.get(personId);
+    if (held) return held.scope;
+    const scope = (async () => {
+      const [row] = await db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+        })
+        .from(users)
+        .where(eq(users.id, personId));
+      return row ? scopeFor({ ...row, role: row.role ?? "user" }) : null;
+    })();
+    scope.catch(() => hearingScopes.delete(personId));
+    hearingScopes.set(personId, { at, scope });
+    return scope;
+  }
+
+  /** Whether someone may hear a chat space's events: they can read it now. */
+  async function hearsChat(person: { id: string }, spaceId: string) {
+    // One cheap look first, so an id that's no chat costs no scope.
+    const [chat] = await db
+      .select({ id: communitySpaces.id })
+      .from(communitySpaces)
+      .where(
+        and(eq(communitySpaces.id, spaceId), eq(communitySpaces.type, "chat")),
+      );
+    if (!chat) return false;
+    const space = (await hearingScope(person.id))?.byId.get(spaceId);
+    return !!space?.open && isChat(space);
   }
 
   async function findPost(id: string) {
@@ -1003,6 +1097,79 @@ export function createCommunity(
       lt(communityPosts.activityAt, when),
       and(eq(communityPosts.activityAt, when), lt(communityPosts.id, id)),
     );
+  }
+
+  /** A chat page's cursor: messages written before this one. */
+  function chatBefore(cursor: string | undefined): SQL | undefined {
+    if (!cursor) return undefined;
+    const [at, id] = cursor.split("|");
+    const when = at ? new Date(at) : null;
+    if (!when || Number.isNaN(when.getTime()) || !id)
+      throw fail(400, "Those messages can't be found. Reload the page.");
+    return or(
+      lt(communityPosts.createdAt, when),
+      and(eq(communityPosts.createdAt, when), lt(communityPosts.id, id)),
+    );
+  }
+
+  /** Chat messages as a chat space shows them, with their threads' counts. */
+  async function chatMessagesOf(
+    scope: CommunityScope,
+    space: SpaceState,
+    rows: PostRow[],
+  ): Promise<CommunityChatMessage[]> {
+    if (!rows.length) return [];
+    const ids = rows.map((row) => row.id);
+    const [people, threads, reactions] = await Promise.all([
+      peopleById(
+        rows.map((row) => row.authorId),
+        scope,
+      ),
+      db
+        .select({
+          parentId: communityPosts.parentId,
+          count: count(),
+          last: sql<string>`max(${communityPosts.createdAt})`,
+        })
+        .from(communityPosts)
+        .where(and(inArray(communityPosts.parentId, ids), visibleSql))
+        .groupBy(communityPosts.parentId),
+      reactionsOf(scope, ids),
+    ]);
+    const me = scope.person;
+    const writable = !!me && !scope.readOnly;
+    return rows.map((row) => {
+      const mine = !!me && row.authorId === me.id;
+      const thread = threads.find((each) => each.parentId === row.id);
+      return {
+        id: row.id,
+        author: authorOf(
+          scope,
+          row.authorId ? people.get(row.authorId) : undefined,
+          space.row.id,
+        ),
+        body: row.body,
+        createdAt: row.createdAt.toISOString(),
+        editedAt: iso(row.editedAt),
+        reactions: reactions.get(row.id) ?? [],
+        replies: Number(thread?.count ?? 0),
+        lastReplyAt: thread?.last ? new Date(thread.last).toISOString() : null,
+        pinned: !!row.pinnedAt,
+        closed: !!row.closedAt,
+        removed: removedFor(scope, row, space.moderator),
+        can: {
+          edit: writable && mine && !removedNow(row),
+          delete: writable && (mine || space.moderator) && !row.deletedAt,
+          moderate: writable && space.moderator,
+          reply:
+            writable &&
+            !space.muted &&
+            !row.heldAt &&
+            !removedNow(row) &&
+            (!row.closedAt || space.moderator),
+        },
+      };
+    });
   }
 
   /**
@@ -1405,6 +1572,9 @@ export function createCommunity(
       await notify(space.row.id, replies);
       return;
     }
+    // A chat message tells those it mentions, not the space's followers:
+    // a busy chat would ring every bell all day.
+    if (isChat(space)) return;
     const at = now();
     const ss = communitySpaceSettings;
     await db.execute(sql`
@@ -1828,9 +1998,20 @@ export function createCommunity(
     settings,
     scopeFor,
 
-    /** Whether the site can send email, once the newsletter is made. */
-    connect(more: { mailReady: () => Promise<boolean> }) {
-      mailReady = more.mailReady;
+    /**
+     * Whether the site can send email, once the newsletter is made; the
+     * real-time channel, once it's made, for chat spaces' live events and
+     * who may hear them.
+     */
+    connect(more: {
+      mailReady?: () => Promise<boolean>;
+      realtime?: Pick<Realtime, "publish" | "authorise">;
+    }) {
+      if (more.mailReady) mailReady = more.mailReady;
+      if (more.realtime) {
+        liveChannel = more.realtime;
+        more.realtime.authorise("space", hearsChat);
+      }
     },
 
     /** What a community address shows, for the site's pages API. */
@@ -1865,45 +2046,76 @@ export function createCommunity(
       ]);
       const unread = new Map<string, number>();
       let freshCount = 0;
+      const postIds = postSpaceIds(scope);
+      const chatIds = scope.openIds.filter((id) => !postIds.includes(id));
       if (me && visit && scope.openIds.length) {
-        const rows = await db
-          .select({ spaceId: communityPosts.spaceId, count: count() })
-          .from(communityPosts)
-          .leftJoin(
-            communityReads,
-            and(
-              eq(communityReads.postId, communityPosts.id),
-              eq(communityReads.userId, me),
-            ),
-          )
-          .where(
-            and(
-              isNull(communityPosts.parentId),
-              inArray(communityPosts.spaceId, scope.openIds),
-              visibleSql,
-              sql`${communityPosts.activityAt} > coalesce(${communityReads.readAt}, ${visit.firstAt})`,
-            ),
-          )
-          .groupBy(communityPosts.spaceId);
-        for (const row of rows) unread.set(row.spaceId, Number(row.count));
-        if (visit.previousAt) {
-          const [fresh] = await db
-            .select({ count: count() })
-            .from(communityPosts)
-            .where(
-              and(
-                isNull(communityPosts.parentId),
-                inArray(communityPosts.spaceId, scope.openIds),
-                visibleSql,
-                gt(communityPosts.createdAt, visit.previousAt),
-                or(
-                  isNull(communityPosts.authorId),
-                  ne(communityPosts.authorId, me),
-                ),
-              ),
-            );
-          freshCount = Number(fresh?.count ?? 0);
-        }
+        const byOthers = or(
+          isNull(communityPosts.authorId),
+          ne(communityPosts.authorId, me),
+        );
+        const [rows, chatRows, [fresh]] = await Promise.all([
+          postIds.length
+            ? db
+                .select({ spaceId: communityPosts.spaceId, count: count() })
+                .from(communityPosts)
+                .leftJoin(
+                  communityReads,
+                  and(
+                    eq(communityReads.postId, communityPosts.id),
+                    eq(communityReads.userId, me),
+                  ),
+                )
+                .where(
+                  and(
+                    isNull(communityPosts.parentId),
+                    inArray(communityPosts.spaceId, postIds),
+                    visibleSql,
+                    sql`${communityPosts.activityAt} > coalesce(${communityReads.readAt}, ${visit.firstAt})`,
+                  ),
+                )
+                .groupBy(communityPosts.spaceId)
+            : [],
+          // A chat space's: others' messages since they last read it.
+          chatIds.length
+            ? db
+                .select({ spaceId: communityPosts.spaceId, count: count() })
+                .from(communityPosts)
+                .leftJoin(
+                  communityChatReads,
+                  and(
+                    eq(communityChatReads.spaceId, communityPosts.spaceId),
+                    eq(communityChatReads.userId, me),
+                  ),
+                )
+                .where(
+                  and(
+                    isNull(communityPosts.parentId),
+                    inArray(communityPosts.spaceId, chatIds),
+                    visibleSql,
+                    byOthers,
+                    sql`${communityPosts.createdAt} > coalesce(${communityChatReads.readAt}, ${visit.firstAt})`,
+                  ),
+                )
+                .groupBy(communityPosts.spaceId)
+            : [],
+          visit.previousAt && postIds.length
+            ? db
+                .select({ count: count() })
+                .from(communityPosts)
+                .where(
+                  and(
+                    isNull(communityPosts.parentId),
+                    inArray(communityPosts.spaceId, postIds),
+                    visibleSql,
+                    gt(communityPosts.createdAt, visit.previousAt),
+                    byOthers,
+                  ),
+                )
+            : [],
+        ]);
+        for (const row of [...rows, ...chatRows])
+          unread.set(row.spaceId, Number(row.count));
+        freshCount = Number(fresh?.count ?? 0);
       }
       return {
         path,
@@ -1939,7 +2151,7 @@ export function createCommunity(
       query: { space?: string; cursor?: string },
     ): Promise<CommunityFeed> {
       const space = query.space ? openSpace(scope, query.space) : null;
-      const ids = space ? [space.row.id] : scope.openIds;
+      const ids = space ? [space.row.id] : postSpaceIds(scope);
       if (!ids.length) return { posts: [], pinned: [], next: null };
       const at = now();
       const shows = space?.moderator
@@ -2278,6 +2490,104 @@ export function createCommunity(
       return { people };
     },
 
+    /**
+     * A chat space's messages (PRD 118, part B): the newest page, oldest
+     * first, or the page before `before`. Held, hidden and deleted ones
+     * show as the feed's do: to the space's moderators, and a held one to
+     * its author.
+     */
+    async chat(
+      scope: CommunityScope,
+      slug: string,
+      query: { before?: string },
+    ): Promise<CommunityChat> {
+      const space = openSpace(scope, slug);
+      if (!isChat(space)) throw fail(404, "This space isn't a chat");
+      const me = scope.person;
+      const at = now();
+      const base = and(
+        isNull(communityPosts.parentId),
+        eq(communityPosts.spaceId, space.row.id),
+        space.moderator
+          ? moderatorSees(at)
+          : or(visibleSql, ownHeldSql(me?.id)),
+      );
+      const [rows, pinnedRows, [read], visit] = await Promise.all([
+        db
+          .select()
+          .from(communityPosts)
+          .where(and(base, chatBefore(query.before)))
+          .orderBy(desc(communityPosts.createdAt), desc(communityPosts.id))
+          .limit(communityLimits.chatPage + 1),
+        // What's pinned is what members see, for moderators too.
+        query.before
+          ? []
+          : db
+              .select()
+              .from(communityPosts)
+              .where(
+                and(
+                  isNull(communityPosts.parentId),
+                  eq(communityPosts.spaceId, space.row.id),
+                  visibleSql,
+                  isNotNull(communityPosts.pinnedAt),
+                ),
+              )
+              .orderBy(desc(communityPosts.pinnedAt)),
+        me
+          ? db
+              .select({ readAt: communityChatReads.readAt })
+              .from(communityChatReads)
+              .where(
+                and(
+                  eq(communityChatReads.userId, me.id),
+                  eq(communityChatReads.spaceId, space.row.id),
+                ),
+              )
+          : [],
+        visitOf(me?.id),
+      ]);
+      const page = rows.slice(0, communityLimits.chatPage).reverse();
+      const oldest = page[0];
+      const [messages, pinned, names] = await Promise.all([
+        chatMessagesOf(scope, space, page),
+        chatMessagesOf(scope, space, pinnedRows),
+        namesIn([...page, ...pinnedRows].map((row) => row.id)),
+      ]);
+      return {
+        messages,
+        pinned,
+        older:
+          rows.length > communityLimits.chatPage && oldest
+            ? `${oldest.createdAt.toISOString()}|${oldest.id}`
+            : null,
+        names,
+        readAt: iso(read?.readAt ?? visit?.firstAt),
+        note: space.canPost
+          ? null
+          : !me
+            ? "Sign in to write here."
+            : scope.readOnly
+              ? "This account can read the community but not post in it."
+              : (space.muted ?? "You can't write in this space."),
+      };
+    },
+
+    /** Marks a chat space read up to now. */
+    async readChat(scope: CommunityScope, slug: string) {
+      const me = signedIn(scope);
+      const space = openSpace(scope, slug);
+      if (!isChat(space)) throw fail(404, "This space isn't a chat");
+      const at = now();
+      await db
+        .insert(communityChatReads)
+        .values({ userId: me.id, spaceId: space.row.id, readAt: at })
+        .onConflictDoUpdate({
+          target: [communityChatReads.userId, communityChatReads.spaceId],
+          set: { readAt: at },
+        });
+    },
+
     /* Writing ------------------------------------------------------------ */
 
     async createPost(
@@ -2297,7 +2607,14 @@ export function createCommunity(
             ? "Only moderators and admins post in announcements. You can reply to them."
             : "You can't post in this space.",
         );
-      if (space.row.type !== "discussion" && !input.title)
+      if (isChat(space)) {
+        if (input.title || input.link)
+          throw fail(
+            400,
+            "A chat message has no title or link preview: put it all in the message",
+          );
+        assertChatBody(space, input.body);
+      } else if (needsTitle(space) && !input.title)
         throw fail(400, "Give the post a title");
       await assertNotSlowed(me, space);
       const held = await holds(me, space);
@@ -2315,7 +2632,10 @@ export function createCommunity(
           title: input.title,
           body: input.body,
           link,
-          question: space.row.type !== "announcements" && input.question,
+          question:
+            space.row.type !== "announcements" &&
+            !isChat(space) &&
+            input.question,
           heldAt: held ? at : null,
           activityAt: at,
           createdAt: at,
@@ -2326,6 +2646,8 @@ export function createCommunity(
       await markRead(me.id, post.id);
       // A held post tells no one until a moderator approves it.
       if (!held) await announce(scope, space, post, post, readers);
+      // Held, it still shows to its author and the moderators.
+      await chatChanged(space, post.id);
       return { id: post.id, space: space.row.slug, held };
     },
 
@@ -2341,11 +2663,14 @@ export function createCommunity(
       if (removedNow(post) || removedNow(thread))
         throw fail(409, "A moderator removed this, so it can't be edited");
       const top = !post.parentId;
-      if (
-        top &&
-        space.row.type !== "discussion" &&
-        !(input.title ?? post.title)
-      )
+      if (isChat(space)) {
+        if (input.title || typeof input.link === "string")
+          throw fail(
+            400,
+            "A chat message has no title or link preview: put it all in the message",
+          );
+        assertChatBody(space, input.body);
+      } else if (top && needsTitle(space) && !(input.title ?? post.title))
         throw fail(400, "Give the post a title");
       const readers = await mentionPlan(scope, space, input.body, {
         postId: post.id,
@@ -2406,6 +2731,7 @@ export function createCommunity(
       // A held post's mentions are told when a moderator approves it.
       if (!updated.heldAt && !thread.heldAt)
         await recordMentions(me.id, updated, thread.id, readers);
+      await chatChanged(space, thread.id);
       return { id: post.id, editedAt: iso(updated.editedAt) };
     },
 
@@ -2423,6 +2749,7 @@ export function createCommunity(
       if (!scope.readOnly) assertUnmuted(space);
       if (post.closedAt && !space.moderator)
         throw fail(409, "This post is closed to new replies");
+      assertChatBody(space, input.body);
       await assertNotSlowed(me, space);
       const held = await holds(me, space);
       let quoted: PostRow | null = null;
@@ -2480,6 +2807,7 @@ export function createCommunity(
         readers = await mentionPlan(scope, into, input.body, { budget: false });
       await markRead(me.id, post.id);
       if (!held) await announce(scope, into, reply, post, readers);
+      await chatChanged(into, post.id);
       return { id: reply.id, postId: post.id, held };
     },
 
@@ -2496,8 +2824,9 @@ export function createCommunity(
       if (post.heldAt || thread.heldAt)
         throw fail(409, "This is waiting for a moderator to approve it");
       assertUnmuted(space);
+      let changed = false;
       if (!on) {
-        await db
+        const removed = await db
           .delete(communityReactions)
           .where(
             and(
@@ -2505,7 +2834,9 @@ export function createCommunity(
               eq(communityReactions.userId, me.id),
               eq(communityReactions.reaction, key),
             ),
-          );
+          )
+          .returning({ postId: communityReactions.postId });
+        changed = removed.length > 0;
       } else {
         const added = await db
           .insert(communityReactions)
@@ -2517,6 +2848,7 @@ export function createCommunity(
           })
           .onConflictDoNothing()
           .returning({ postId: communityReactions.postId });
+        changed = added.length > 0;
         // Reactions to one post group into one unread notification.
         if (
           added.length &&
@@ -2553,6 +2885,7 @@ export function createCommunity(
             });
         }
       }
+      if (changed) await chatChanged(space, thread.id);
       return (await reactionsOf(scope, [post.id])).get(post.id) ?? [];
     },
 
@@ -2692,6 +3025,7 @@ export function createCommunity(
         await settleReports(post, thread, outcome, me.id);
         await tellOutcome(post.authorId, post, thread, outcome, me.id);
       }
+      await chatChanged(space, thread.id);
       return { asModerator };
     },
 
@@ -2722,6 +3056,15 @@ export function createCommunity(
             details,
           );
         if (to.row.id === from.row.id) return { space: to.row.slug };
+        // A chat message is a line in a conversation, not a post to file
+        // elsewhere, and a post isn't one.
+        if (isChat(from) || isChat(to))
+          throw fail(
+            400,
+            isChat(from)
+              ? "A chat message stays in its chat space"
+              : "A post can't move into a chat space",
+          );
         // A statement after the lock: it sees every reply committed before.
         await tx
           .update(communityPosts)
@@ -2785,12 +3128,13 @@ export function createCommunity(
         readers,
       );
       await tellOutcome(live.authorId, live, thread, "approved", me.id);
+      await chatChanged(space, thread.id);
       return { asModerator: true };
     },
 
     /** Declines a held post or reply: deleted (restorable for 30 days), its author told. */
     async decline(scope: CommunityScope, postId: string) {
-      const { me, post, thread } = await moderatedPost(
+      const { me, post, thread, space } = await moderatedPost(
         scope,
         postId,
         "decline",
@@ -2804,6 +3148,7 @@ export function createCommunity(
         .where(eq(communityPosts.id, post.id));
       await settleReports(post, thread, "deleted", me.id);
       await tellOutcome(post.authorId, post, thread, "declined", me.id);
+      await chatChanged(space, thread.id);
       return { asModerator: true };
     },
 
@@ -3470,6 +3815,11 @@ export function createCommunity(
         .from(communitySpaces)
         .where(eq(communitySpaces.slug, input.space));
       if (!space) throw fail(404, "There's no space at that address");
+      if (space.type === "chat")
+        throw fail(
+          400,
+          "A chat space has no drafts: its messages are written as they're sent",
+        );
       if (space.type !== "discussion" && !input.title)
         throw fail(400, "Give the post a title: this space's posts need one");
       const [{ count: drafts = 0 } = {}] = await db
@@ -3576,7 +3926,10 @@ export function createCommunity(
             group by ${p.authorId} having min(${p.createdAt}) > ${from}
           ) as voices`)
           .then((result) => result.rows),
-        topPosts(ids, from),
+        topPosts(
+          spaces.filter((space) => space.type !== "chat").map((s) => s.id),
+          from,
+        ),
         waiting(ids),
       ]);
       return {
@@ -3602,7 +3955,7 @@ export function createCommunity(
      * they can read, not their own. Empty when there's nothing to show.
      */
     async digestFor(scope: CommunityScope, since: Date) {
-      const rows = await topPosts(scope.openIds, since, {
+      const rows = await topPosts(postSpaceIds(scope), since, {
         exclude: scope.person?.id,
       });
       return digestList(rows, (id) => {
@@ -4028,10 +4381,26 @@ export function createCommunity(
       try {
         if (id) {
           const [before] = await db
-            .select({ join: communitySpaces.join })
+            .select({ join: communitySpaces.join, type: communitySpaces.type })
             .from(communitySpaces)
             .where(eq(communitySpaces.id, id));
           if (!before) throw fail(404, "That space doesn't exist");
+          // Posts don't read as chat messages, nor messages as posts.
+          if (
+            (before.type === "chat") !== (input.type === "chat") &&
+            (await db
+              .select({ id: communityPosts.id })
+              .from(communityPosts)
+              .where(eq(communityPosts.spaceId, id))
+              .limit(1)
+              .then((found) => found.length > 0))
+          )
+            throw fail(
+              409,
+              before.type === "chat"
+                ? "This chat has messages, so it stays a chat. Make a new space instead."
+                : "This space has posts, so it can't become a chat. Make a new chat space instead.",
+            );
           const was = readJoinSettings(before.join).on;
           if (input.join?.on && !was) await letInExisting(id);
           const [row] = await db

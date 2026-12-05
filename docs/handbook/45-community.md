@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators.
 area: Product
 order: 45
 ---
@@ -12,7 +12,8 @@ with the site's members, plans and courses. Part A1 of PRD 102 is the talking; p
 emails, the digest, reports, muting, slow mode, holds and bans. Part B adds events, and part E
 events that repeat and sample events. Part C adds points, levels, the member directory and the
 leaderboard. Part D makes the site an app members put on their home screen. PRD 124 part A
-asks people questions before they join, and adds the owner's own profile fields.
+asks people questions before they join, and adds the owner's own profile fields. PRD 118 adds
+direct messages (part A) and chat spaces (part B).
 
 Members get, at `/community`:
 
@@ -398,6 +399,40 @@ PRD 118 part A lets members write to each other one to one:
   the Notifications page turns that email off;
 - **the demo account** sees its inbox's counts and names, never a message's text, and can't
   send, start or report.
+
+### Chat spaces
+
+PRD 118 part B adds a fourth kind of space, **Chat**, beside discussion, announcements and
+course. An admin picks it in Admin → Community. A chat space is read and opened by the same
+access rule as any space, and its moderators, mutes, bans, slow mode and held first posts work
+as they do on posts:
+
+- **the chat** at `/community/<space>` shows the newest 50 messages, oldest at the top, with
+  **Load older messages** above, a day line ("Today", "Yesterday", a date) between days, and a
+  **New** line before the first message from someone else since the member last read it.
+  Messages from one person within 5 minutes share one name and photo. It stays at the bottom as
+  messages arrive, unless the member has scrolled up to read, when a **New messages** button
+  takes them down. Pinned messages show in a strip above it;
+- **writing**: a box at the bottom, up to 4,000 characters, with no title or link preview.
+  Enter sends (Shift+Enter is a new line), and **Mention** adds `@Name`, which becomes a
+  mention when sent. Slow mode says how long to wait, and a member's first message, when
+  first posts are held, says it waits for a moderator: only they and the moderators see it;
+- **live**: another member's message, an edit, a reaction, a reply count or a moderator's
+  change shows without a reload, over the real-time channel. A chat open while the stream can't
+  connect is read again every minute;
+- **threads**: **Reply in thread** on a message (or its "N replies · last …") opens it at
+  `/community/<space>/<message id>`, the post page, where replies arrive live too. A chat
+  message can't be moved to another space, nor a post moved into a chat;
+- **reactions, edits and moderation** are the post's: the reactions bar, **Edit** (the 15-minute
+  rule and earlier versions), **Delete**, and for moderators **Pin**, **Hide**, **Approve**,
+  **Restore**, **Mute** and **Ban**. On a phone they always show; elsewhere on hover or focus;
+- **unread**: the space's count in the spaces list is others' messages since the member last
+  read the chat, which opening it (while it's on screen) marks;
+- **left out on purpose**: chat messages don't appear in the home feed, the "new since your
+  last visit" count, the digest, the week's top posts or a member's posts in the directory, and
+  following a chat space with "new posts" doesn't announce each message. Mentions and replies
+  in a thread still notify as on posts. Agents can't draft into a chat;
+- **the demo account** reads the chat without its text and can't write or react there.
 
 ## How it works
 
@@ -870,6 +905,31 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   moves a space that sat at `messages` to `messages-space`, or `messages-space-` and the start
   of its id when that's taken. Old links to that space's posts land on a conversation that
   isn't there.
+- **Chat spaces** (part B) are `type: "chat"` in `community_spaces`. A message is a top-level
+  `community_posts` row with no title and no link, and its thread is its replies, so reactions,
+  mentions, edits and their history, reports, holds, slow mode, mutes, the 15-minute edit rule
+  and moderation are the posts' own. `createPost`, `edit` and `reply` refuse a title or a link
+  in a chat and anything past 4,000 characters (`assertChatBody`); `move` and `createDraft`
+  refuse chat; `saveSpace` won't change a space with posts into or out of a chat (409). Posts
+  in a chat spend a `chat` budget of 120 in 10 minutes per member per instance, not the posts'.
+  `GET /api/community/spaces/{slug}/chat` (`?before=` the oldest's `createdAt|id`) reads 50
+  messages, newest last, with their visible reply count and latest reply, reactions, what the
+  viewer may do, the pinned ones (first page only; what members see, for moderators too), names
+  for mentions, the viewer's `readAt` and a `note` when they can't write. `POST
+  …/chat/read` upserts `community_chat_reads` (`user_id`, `space_id`, `read_at`), and the
+  overview's count for a chat is others' visible messages after `read_at`, or after the
+  member's first visit. `postSpaceIds` keeps chat spaces out of the feed, the fresh count and
+  the digest, `announce` skips followers' "post" notices in a chat, and the week's top posts and
+  the directory's recent posts leave chat out. `connect` registers `hearsChat` with
+  `realtime.authorise("space", …)`, so a stream gets `space:<id>` only for a chat the member
+  can open, checked again at each heartbeat; every change that alters what a chat shows
+  (`createPost`, `edit`, `reply`, `react`, `moderate`, `approve`, `decline`) publishes
+  `chat.changed` with the space's id and the thread's id only. The browser (`useLiveChat` in
+  `chat.tsx`) reads the chat or the thread again through the API, which decides what this
+  member may see, so held, hidden and demo-masked text never travels on the stream. Bursts are
+  read once per 300 ms; `ready` and `reset` read everything on screen again. The demo account
+  reads `chat` through `communityView(...).chat` (`privacy.ts`), which hides a message's text
+  as it does a reply's.
 
 ## Where it lives
 
@@ -959,14 +1019,24 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `live.tsx`, the Messages section and link in `settings.tsx`, the bell's Messages row,
   `MessageReportCard` in `moderation.tsx`; the Message button in `belong.tsx` and
   `members/member-profile.tsx`; `deploy/Caddyfile` leaves the stream uncompressed.
+- Chat spaces (PRD 118 part B): `communityChatSchema`, `communityChatMessageSchema` and
+  `communityLimits.chatMessage`/`chatPage` in `packages/contracts/src/community.ts`,
+  `chat.changed` in `realtime.ts`; `community_chat_reads` in `packages/db/src/schema/community.ts`
+  and `packages/db/drizzle/0129_chat_spaces.sql`; in `community/service.ts` `isChat`,
+  `chatChanged`, `hearsChat`, `chatMessagesOf`, `chat` and `readChat`, the routes in
+  `routes.ts`; in the web app `features/community/chat.tsx` (the chat, its composer and
+  `useLiveChat`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room` styles in
+  `community.css`.
 
 ## Change it
 
 ### Add a space type
 
 1. Add it to `spaceTypes` and `spaceTypeLabels` in `community.ts`.
-2. Decide who posts in `service.ts` (look for `announcements`), and what the composer asks for
-   (`titleNeeded` in `composer.tsx`).
+2. Decide who posts in `service.ts` (look for `announcements`), whether its posts need a title
+   (`needsTitle`), whether they belong in the feed and digest (`postSpaceIds`), and what the
+   composer asks for (`titleNeeded` in `composer.tsx`). A kind that isn't posts, as chat isn't,
+   gets its own view in `SpaceView` (`block.tsx`).
 3. Add it to Admin → Community's type picker in `admin/page.tsx`, and a case to the integration
    test.
 
@@ -1035,6 +1105,8 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   writes what they say, and check who may hear a new topic in `allowed` and at each heartbeat.
 - The read-only account never sees message text: not in the inbox, a conversation, the
   stream or an agent tool.
+- A `chat.changed` event carries ids only. Never put a message's words on a `space:` topic:
+  everyone listening reads them again through the API, which leaves out what they can't see.
 
 ## Check it
 
@@ -1150,6 +1222,17 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `Last-Event-ID`, `reset`, the demo's masked events) and the agent tools.
   `demo-privacy.test.ts` checks the demo login sees no message text; `member-profiles.test.ts`
   that a profile gives its account's id only to a signed-in member who can write.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
+  tests/integration/community-chat.test.ts` (PRD 118 part B): a chat space, a title, a link or
+  a long message refused, the stream's `space:` topic for a chat only and `chat.changed` with
+  ids only, a mention notifying and following not announcing, unread and reading, the feed and
+  directory leaving chat out, a thread reply notifying, a reaction, moving and drafts refused,
+  the kind kept once there are posts, pinned and hidden, slow mode (not for moderators), a held
+  first message approved, the demo's hidden text and refused read, and paging back.
+- `pnpm --filter @repo/web exec playwright test chat-spaces`: a member reads a chat, mentions
+  someone, sees a reply arrive live, reacts, and replies in the thread where the next reply
+  arrives live; a held first message, slow mode, and a moderator approving, pinning and hiding;
+  the demo account paging back and told it can't write.
 - `pnpm --filter @repo/web exec vitest run tests/realtime.test.tsx`: one stream per tab,
   topics reopening it from the last event, the backoff, a hidden tab closing and reopening,
   and new or removed messages in the cache.
@@ -1162,4 +1245,5 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   moderator, then open `/community` as that member in another browser. For push, set the VAPID
   keys (see the deployment page), add the site to a phone's home screen, turn notifications on
   and reply to that member from another account. For messages, open `/community/members` as
-  two members in two browsers and message one from the other.
+  two members in two browsers and message one from the other. For a chat space, make one in
+  Admin → Community (kind **Chat**) and open it as two members side by side.

@@ -2,6 +2,20 @@
 
 ## 2026-12-05
 
+### Chat spaces: members talk live, with a thread on any message (PRD 118, part B) · New
+- **A chat kind of space.** In Admin → Community pick **Chat** for a space and members talk
+  there live: messages appear as they're sent, newest at the bottom, with a line where the new
+  ones start and **Load older messages** to read back.
+- **Threads, reactions and mentions.** **Reply in thread** opens a conversation under a
+  message, where replies arrive live too. Members react to messages and bring others in with
+  **Mention**.
+- **The space's rules apply.** Who can read and write is the space's access rule, and its
+  moderators, slow mode, held first posts, mutes and bans work on each message. Moderators pin
+  messages to a strip at the top, hide and delete them.
+- Chat messages stay out of the home feed and the digest; mentions and thread replies still
+  notify. The demo login sees there are messages, never what they say.
+- Try it: make a **Chat** space in Admin → Community, then open it as two members side by side.
+
 ### Give a membership as a gift (PRD 121, part A) · New
 - **Give a plan as a gift** at `/gift`: one, three, six or twelve months of Pro (or a paid
   newsletter's plan), paid once in Stripe Checkout, priced from the plan's own monthly price.

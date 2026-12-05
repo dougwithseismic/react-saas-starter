@@ -397,6 +397,7 @@ export function createCommunityBelonging(
                   join community_spaces sp on sp.id = p.space_id
                   where p.author_id = any(${sql.param(ids)}::text[])
                     and p.space_id = any(${sql.param(scope.openIds)}::text[])
+                    and sp.type <> 'chat'
                     and p.parent_id is null
                     and p.hidden_at is null and p.deleted_at is null and p.held_at is null
                 ) x where x.n <= ${directoryRecentPosts}

@@ -4,6 +4,8 @@ import {
   type CommunityView,
   communityAnalyticsSchema,
   communityBanInputSchema,
+  communityChatQuerySchema,
+  communityChatSchema,
   communityFeedQuerySchema,
   communityFeedSchema,
   communityGroupInputSchema,
@@ -201,6 +203,8 @@ export function communityRoutes(
   // conversation, not for a script.
   const budgets = {
     post: fixedWindow({ limit: 20, windowMs: 10 * 60_000 }),
+    // A chat space's messages (PRD 118, part B): short and quick.
+    chat: fixedWindow({ limit: 120, windowMs: 10 * 60_000 }),
     reply: fixedWindow({ limit: 60, windowMs: 10 * 60_000 }),
     react: fixedWindow({ limit: 300, windowMs: 10 * 60_000 }),
     image: fixedWindow({ limit: 30, windowMs: 10 * 60_000 }),
@@ -387,6 +391,60 @@ export function communityRoutes(
             ),
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/spaces/{slug}/chat",
+          tags,
+          request: { params: slugParams, query: communityChatQuerySchema },
+          responses: {
+            200: {
+              description:
+                "A chat space's messages, oldest first: the newest page, or the page before `before`, with its pinned messages on the first. Send one with POST /community/spaces/{slug}/posts (no title or link). `space:<id>` on the real-time stream says when to fetch again.",
+              content: json(communityChatSchema),
+            },
+            ...memberErrors,
+            400: errorResponse("A page of messages that can't be found"),
+            404: errorResponse("No such space, or it isn't a chat"),
+          },
+        }),
+        async (c) => {
+          const scope = await scopeOf(c);
+          return c.json(
+            communityView(privacyOf(c)).chat(
+              await community.chat(
+                scope,
+                c.req.valid("param").slug,
+                c.req.valid("query"),
+              ),
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/spaces/{slug}/chat/read",
+          tags,
+          security: signedIn,
+          request: { params: slugParams },
+          responses: {
+            200: {
+              description:
+                "Marks a chat space read up to now: its unread count starts again from here.",
+              content: json(ok),
+            },
+            ...memberErrors,
+            404: errorResponse("No such space, or it isn't a chat"),
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          await community.readChat(scope, c.req.valid("param").slug);
+          return c.json({ ok: true as const }, 200);
         },
       )
       .openapi(
@@ -582,7 +640,12 @@ export function communityRoutes(
         }),
         async (c) => {
           const { scope, person } = await member(c);
-          spend(c, "post", person.id);
+          const { slug } = c.req.valid("param");
+          spend(
+            c,
+            scope.bySlug.get(slug)?.row.type === "chat" ? "chat" : "post",
+            person.id,
+          );
           const made = await community.createPost(
             scope,
             c.req.valid("param").slug,
