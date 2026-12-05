@@ -2,11 +2,14 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   type CourseProgress,
   courseTotals,
+  demoClipId,
   type LessonChapter,
   type MediaManifest,
   type PageContent,
   type PublicCourse,
   type PublicModule,
+  sampleCourse,
+  sampleVideoLesson,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -18,7 +21,9 @@ import { stubShell } from "./shell";
 // another device. A visitor's YouTube lesson: a `?t=` link starts it there,
 // and the controls drive YouTube's player by message. Both fit a phone.
 // Media is faked: play, pause, time and speed on the page's elements, and
-// YouTube's player is a page that answers its messages.
+// YouTube's player is a page that answers its messages. The sample
+// course's first lesson, as the template has it, plays the courses clip
+// with its chapters.
 const now = "2026-12-01T10:00:00.000Z";
 const videoId = "c".repeat(32);
 const posterId = "d".repeat(32);
@@ -265,10 +270,17 @@ async function site(
     signedIn,
     lesson,
     video,
+    sample,
   }: {
     signedIn: boolean;
     lesson: "lesson_1" | "lesson_2";
-    video: Record<string, unknown>;
+    video?: Record<string, unknown>;
+    /** A lesson's own content, chapters and media, in place of the stub's. */
+    sample?: {
+      content: PageContent;
+      chapters: LessonChapter[];
+      media: MediaManifest;
+    };
   },
 ) {
   const errors: string[] = [];
@@ -325,7 +337,7 @@ async function site(
             slug: found.path.slice(1),
             title: found.title,
             description: "",
-            content: lessonPage(video),
+            content: sample?.content ?? lessonPage(video ?? {}),
             publishedAt: now,
           },
           header: null,
@@ -334,11 +346,15 @@ async function site(
           personalised: false,
           paywalled: false,
           signedIn,
-          media,
+          media: sample?.media ?? media,
           course: {
             kind: "lesson",
             course,
-            lesson: { id: lesson, moduleId: "mod_1", chapters },
+            lesson: {
+              id: lesson,
+              moduleId: "mod_1",
+              chapters: sample?.chapters ?? chapters,
+            },
           },
         },
       }),
@@ -642,5 +658,80 @@ test("a visitor's YouTube lesson starts at a ?t= link and its controls drive You
   await expect(controls.getByRole("button", { name: "Play" })).toBeVisible();
   await expect(deck.locator(".co-deck-time")).toHaveText("5:00 / 10:00");
   await shot(page, "lesson-deck-youtube");
+  expect(errors).toEqual([]);
+});
+
+test("the sample course's free lesson plays the courses clip, with its chapters", async ({
+  page,
+}) => {
+  const sample = sampleCourse.modules[0]?.lessons[0];
+  if (!sample) throw new Error("No sample lesson");
+  const clip = demoClipId(sampleVideoLesson.demo);
+  const clipPoster = demoClipId(sampleVideoLesson.demo, "poster");
+  const clipMedia: MediaManifest = {
+    [clip]: {
+      width: null,
+      height: null,
+      alt: "",
+      focus: null,
+      placeholder: null,
+      color: null,
+      src: `/media/${clip}/original.mp4`,
+      srcset: "",
+      video: {
+        sources: [{ src: `/media/${clip}/original.mp4`, type: "video/mp4" }],
+        poster: `/media/${clipPoster}/original.jpg`,
+        captions: null,
+        uploadedAt: now,
+      },
+    },
+    [clipPoster]: {
+      width: 1280,
+      height: 720,
+      alt: "",
+      focus: null,
+      placeholder: null,
+      color: null,
+      src: `/media/${clipPoster}/960.webp`,
+      srcset: `/media/${clipPoster}/960.webp 960w`,
+    },
+  };
+  const { errors } = await site(page, {
+    signedIn: false,
+    lesson: "lesson_1",
+    sample: {
+      content: sample.content,
+      chapters: sample.chapters,
+      media: clipMedia,
+    },
+  });
+  await page.goto("/courses/growth/pick");
+  await expect(
+    page.getByRole("heading", { level: 1, name: sample.title }),
+  ).toBeVisible();
+  // The clip's own poster, not the lesson's picture that stood in for it.
+  const video = page.locator(".co-lesson .lp-video");
+  await expect(video.locator(`img[src*="${clipPoster}"]`)).toBeVisible();
+  const deck = page.locator(".co-deck");
+  const controls = deck.getByRole("group", { name: "Lesson controls" });
+  await expect(controls).toBeVisible();
+  await expect(controls.getByRole("button", { name: "Listen" })).toBeVisible();
+  // Each chapter, a link to its second.
+  const links = deck.getByRole("link");
+  await expect(links).toHaveText(
+    sampleVideoLesson.chapters.map((chapter) => new RegExp(chapter.title)),
+  );
+  for (const [index, chapter] of sampleVideoLesson.chapters.entries())
+    await expect(links.nth(index)).toHaveAttribute(
+      "href",
+      new RegExp(`[?&]t=${chapter.at}$`),
+    );
+  expect(await overflowsSideways(page)).toBe(false);
+  await targets(deck);
+  // A chapter plays the clip from there.
+  await deck.getByRole("link", { name: /A lesson in the player/ }).click();
+  await expect.poll(async () => (await element(page, "video"))?.time).toBe(8);
+  await expect(controls.getByRole("button", { name: "Pause" })).toBeVisible();
+  await shot(page, "lesson-deck-sample");
   expect(errors).toEqual([]);
 });

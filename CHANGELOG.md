@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### Try the lesson player on the sample course · Improved
+- The sample course's free first lesson, "Pick the customer you can win first", now plays a
+  short tour of courses from your media library, with five chapters. You and your visitors can
+  try the speed, the 15-second skips, **Listen**, and the chapters and their `?t=` links there.
+- A site that already had the sample course gets it on its next update, as long as you never
+  edited that lesson. An edited lesson stays as you left it.
+- Try it: on the home page, **Start the free lesson**, then press a chapter under the video.
 ### Experiments' status filter fits a phone · Fixed
 - On a phone, All, Running, Drafts, Paused and Completed fit the screen, so the row no longer
   slides sideways and every tap picks the status you touched.

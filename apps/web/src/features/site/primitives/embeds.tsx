@@ -171,7 +171,10 @@ export type VideoEmbedProps = {
   ratio?: string;
   /** What the video is, for the play button and the player's title. */
   title?: string;
-  /** An image of the site's own to show before play. */
+  /**
+   * An image of the site's own to show before play; a demo's only until
+   * its clip is published, which has its own.
+   */
   poster?: { src?: string; alt?: string };
   style?: Styles;
   motion?: Motion;
@@ -290,6 +293,8 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
     const shape =
       ratio === videoOwnRatio ? videoShape(library.poster) : ratioOf(ratio);
     const player = library.entry?.video;
+    // A demo's poster stood in for its clip; the published clip has its own.
+    const cover = demo ? undefined : poster?.src;
     const box = (
       <div
         ref={mergeRefs(connect, move.ref)}
@@ -302,7 +307,7 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
           id={libraryId}
           title={textOf(title)}
           clip={clip}
-          poster={poster?.src}
+          poster={cover}
           editing={enabled}
           onPlayer={lesson ? setFile : undefined}
         />
@@ -310,9 +315,7 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
     );
     if (!lesson || !player) return box;
     const still =
-      typeof poster?.src === "string" && isSafeUrl(poster.src)
-        ? poster.src
-        : player.poster;
+      typeof cover === "string" && isSafeUrl(cover) ? cover : player.poster;
     return (
       <>
         {box}

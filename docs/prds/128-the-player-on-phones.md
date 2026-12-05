@@ -107,3 +107,19 @@ merge), touching `features` and `features/courses`.
 - Site patch point 70 replaced /features and /features/courses ("made for phones" copy live). A second dry run found nothing to do; /store/product was left alone (unpublished changes).
 - The sample course's lessons have no video, so no lesson on production shows the player yet. A demo lesson with a library video and chapters is a follow-up.
 
+### Demo (2026-12-05)
+
+- The sample course's first lesson, "Pick the customer you can win first" (a free preview),
+  plays the courses feature's clip from the media library, as "A quick tour of the course",
+  with five chapters at the clip's scenes (0:00 the course page, 0:04 the syllabus, 0:08 a
+  lesson in the player, 0:10 the lessons beside it, 0:13 the next lesson): `sampleVideoLesson`
+  in `packages/contracts/src/site-template/course.ts`. A fresh install gets it with the sample
+  course; no migration and no template point.
+- Production gets it from the site patch (`installSampleLessonVideo`, the `lessons` hook),
+  once, only where the lesson is as it was added (same slug, free, no chapters, published,
+  never saved, nothing waiting on it). It replaces the page's copy with the template's (the
+  old one kept as a version) and sets the chapters. Otherwise its line says why it left it.
+- A published demo clip shows its own poster, not the block's stand-in picture.
+- Tests: the patch in `courses.test.ts`, the clip and chapters in `lesson-clips.test.ts`, the
+  `VideoObject` and its five clips in `lesson-player.test.ts`, and the lesson's poster,
+  controls, Listen and chapter links in `lesson-player.spec.ts` (desktop and mobile).

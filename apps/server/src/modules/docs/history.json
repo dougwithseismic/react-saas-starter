@@ -16,9 +16,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "cc89965c9cfb525ec0e9f313cbbb1fa0b02e3ae1",
-      "date": "2026-12-05T05:56:29.000Z",
-      "commit": "94aeb4fbea"
+      "hash": "966c3c40880f42063255d3ab3fcca5577476a45a",
+      "date": "2026-12-05T12:08:19.417Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -66,9 +66,9 @@
       "commit": "5992cc58b4"
     },
     "docs/public/24-courses.md": {
-      "hash": "24eb98390c5d6d37334c2de97ba5f58160b0e8d8",
-      "date": "2026-12-05T09:11:46.000Z",
-      "commit": "3c69e9c287"
+      "hash": "98db6d0ca1b8e06337c9373e7bf68657a42b6dc3",
+      "date": "2026-12-05T11:56:14.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
@@ -121,13 +121,13 @@
       "commit": "fe7b11332a"
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
-      "hash": "922cd97f6deba34cf81c4402ee60f3d1b6a8bd9b",
-      "date": "2026-12-05T09:21:34.000Z",
-      "commit": "bfb185d269"
+      "hash": "8f8755947bc8b7e85f5c0a43daf3a08a2c2acd1d",
+      "date": "2026-12-05T12:08:19.417Z",
+      "commit": null
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
-      "date": "2026-12-05T11:54:52.000Z",
+      "date": "2026-12-05T11:55:12.000Z",
       "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
@@ -268,8 +268,29 @@
   },
   "changes": [
     {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-05T12:08:19.417Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-12-05T12:08:19.417Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T11:56:14.000Z",
+      "commit": null,
+      "line": "A free sample lesson that plays a library video with chapters",
+      "added": false
+    },
+    {
       "file": "docs/public/40-ab-and-bandit-tests.md",
-      "date": "2026-12-05T11:54:52.000Z",
+      "date": "2026-12-05T11:55:12.000Z",
       "commit": null,
       "line": "Experiments: the status filter fits a phone instead of scrolling sideways",
       "added": false
