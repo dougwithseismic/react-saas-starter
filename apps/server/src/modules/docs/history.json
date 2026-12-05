@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "9d7ef90cc4",
-    "date": "2026-12-05T08:24:03.000Z"
+    "commit": "06a66c218d",
+    "date": "2026-12-05T08:35:02.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -66,9 +66,9 @@
       "commit": "5992cc58b4"
     },
     "docs/public/24-courses.md": {
-      "hash": "96cb6bb0486d346b1ff792a5d4f18574b01c08eb",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "24eb98390c5d6d37334c2de97ba5f58160b0e8d8",
+      "date": "2026-12-05T09:08:59.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
@@ -267,6 +267,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T09:08:59.000Z",
+      "commit": null,
+      "line": "The lesson player on phones: speed, skips, chapters, Listen and resume",
+      "added": false
+    },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
       "date": "2026-12-05T08:24:03.000Z",
