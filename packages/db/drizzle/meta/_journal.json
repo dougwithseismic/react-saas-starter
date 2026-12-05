@@ -904,6 +904,13 @@
       "when": 1796428972542,
       "tag": "0128_gifts",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796433095372,
+      "tag": "0129_chat_spaces",
+      "breakpoints": true
     }
   ]
 }

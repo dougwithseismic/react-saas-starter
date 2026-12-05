@@ -95,7 +95,7 @@ export const substack: Competitor = {
       feature: "Notes, chat and live video",
       us: "partly",
       usText:
-        "A members' community with direct messages; no group chat or live video",
+        "A members' community with direct messages and chat spaces; no live video",
       them: "yes",
     },
     {

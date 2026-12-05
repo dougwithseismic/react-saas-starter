@@ -29,6 +29,7 @@ import {
   Reactions,
   When,
 } from "./body";
+import { useLiveChat } from "./chat";
 import { EditComposer, ReplyComposer } from "./composer";
 import { PostFlags } from "./feed";
 import { ApprovalButtons, MuteButton, ReportButton } from "./moderation";
@@ -45,7 +46,7 @@ import {
   threadOptions,
 } from "./queries";
 
-const actionLabels: Record<ModerationAction, string> = {
+export const actionLabels: Record<ModerationAction, string> = {
   hide: "Hide",
   unhide: "Show again",
   delete: "Delete",
@@ -110,7 +111,7 @@ function LinkCard({ link }: { link: CommunityLink }) {
   );
 }
 
-function Removed({
+export function Removed({
   removed,
 }: {
   removed: NonNullable<CommunityReply["removed"]>;
@@ -128,7 +129,7 @@ function Removed({
   );
 }
 
-function useModerate(
+export function useModerate(
   postId: string,
   onDone?: (action: ModerationAction) => void,
 ) {
@@ -142,7 +143,7 @@ function useModerate(
   });
 }
 
-function Edited({ at }: { at: string | null }) {
+export function Edited({ at }: { at: string | null }) {
   if (!at) return null;
   return (
     <>
@@ -168,7 +169,7 @@ function moderatedSpaces(overview: CommunityOverview) {
 }
 
 /** Report (a member, not their own) and mute (a moderator, a member's). */
-function MemberActions({
+export function MemberActions({
   postId,
   author,
   removed,
@@ -392,8 +393,12 @@ function MoveButton({
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  // A chat message stays in its chat; a post doesn't go into one.
   const targets = overview.spaces.filter(
-    (space) => space.moderator && space.id !== thread.post.space.id,
+    (space) =>
+      space.moderator &&
+      space.type !== "chat" &&
+      space.id !== thread.post.space.id,
   );
   const move = useMutation({
     mutationFn: (spaceId: string) => movePost(thread.post.id, spaceId),
@@ -473,6 +478,19 @@ export function Thread({
       go(communityHref.space(base, thread.data?.post.space.slug ?? space));
   });
 
+  // A chat message's thread (PRD 118, part B) is live too.
+  const inSpace = thread.data?.post.space.id;
+  const chatId =
+    inSpace &&
+    overview.spaces.find((each) => each.id === inSpace)?.type === "chat"
+      ? inSpace
+      : null;
+  const threadKey = threadOptions(postId).queryKey;
+  useLiveChat(chatId, (threadId) => {
+    if (!threadId || threadId === postId)
+      void client.invalidateQueries({ queryKey: threadKey });
+  });
+
   // Opening the thread marks it read, once.
   const marked = useRef<string | null>(null);
   const loaded = thread.isSuccess;
@@ -539,6 +557,7 @@ export function Thread({
 
   const { post, replies } = thread.data;
   const spaceCard = overview.spaces.find((each) => each.id === post.space.id);
+  const chat = spaceCard?.type === "chat";
   const answer = post.answerId
     ? replies.find((reply) => reply.id === post.answerId)
     : undefined;
@@ -582,17 +601,20 @@ export function Thread({
           <EditComposer
             postId={post.id}
             space={post.space.slug}
-            title={post.title}
+            title={chat ? undefined : post.title}
             body={post.body}
-            link={post.link?.url ?? null}
+            link={chat ? undefined : (post.link?.url ?? null)}
             titleNeeded={spaceCard?.type !== "discussion"}
+            label={chat ? "Message" : undefined}
             onDone={() => setEditingPost(false)}
           />
         ) : (
           <>
             <h1 id="community-post-title" className="cm-post-title">
               {post.title || (
-                <span className="cm-sr">Post by {post.author.name}</span>
+                <span className="cm-sr">
+                  {chat ? "Message" : "Post"} by {post.author.name}
+                </span>
               )}
             </h1>
             <CommunityMarkdown body={post.body} names={thread.data.names} />
@@ -660,19 +682,25 @@ export function Thread({
                     {post.removed ? actionLabels.unhide : actionLabels.hide}
                   </button>
                 )}
-                <MoveButton
-                  thread={thread.data}
-                  overview={overview}
-                  onMoved={(slug) =>
-                    go(communityHref.post(base, slug, post.id), true)
-                  }
-                />
+                {!chat && (
+                  <MoveButton
+                    thread={thread.data}
+                    overview={overview}
+                    onMoved={(slug) =>
+                      go(communityHref.post(base, slug, post.id), true)
+                    }
+                  />
+                )}
               </>
             )}
             {post.can.delete && (
               <ConfirmButton
                 label="Delete"
-                question="Delete this post? Members won't see it or its replies."
+                question={
+                  chat
+                    ? "Delete this message? Members won't see it or its thread."
+                    : "Delete this post? Members won't see it or its replies."
+                }
                 disabled={act.isPending}
                 onConfirm={() => act.mutate("delete")}
               />

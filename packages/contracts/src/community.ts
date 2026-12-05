@@ -65,6 +65,10 @@ export const communityLimits = {
   marks: 1000,
   /** How many people a "who reacted" list names. */
   reactors: 50,
+  /** A chat space's message, or a reply in its thread (PRD 118, part B). */
+  chatMessage: 4_000,
+  /** Chat messages a chat space loads at a time. */
+  chatPage: 50,
 } as const;
 
 /** The window `communityLimits.mentionNotices` counts in. */
@@ -87,16 +91,23 @@ export const communityVisitGapMs = 30 * 60_000;
 
 /**
  * Discussion (posts and threads), announcements (only admins and
- * moderators post; members reply) and course (for a PRD 99 course's
- * students). Events arrive with part B.
+ * moderators post; members reply), course (for a PRD 99 course's
+ * students) and chat (PRD 118, part B: short messages, live, newest at
+ * the bottom, each with its own thread). Events arrive with part B.
  */
-export const spaceTypes = ["discussion", "announcements", "course"] as const;
+export const spaceTypes = [
+  "discussion",
+  "announcements",
+  "course",
+  "chat",
+] as const;
 export const spaceTypeSchema = z.enum(spaceTypes);
 export type SpaceType = z.infer<typeof spaceTypeSchema>;
 export const spaceTypeLabels: Record<SpaceType, string> = {
   discussion: "Discussion",
   announcements: "Announcements",
   course: "Course",
+  chat: "Chat",
 };
 
 /**
@@ -894,6 +905,50 @@ export const communityFeedSchema = z.object({
   next: z.string().nullable(),
 });
 export type CommunityFeed = z.infer<typeof communityFeedSchema>;
+
+/* Chat spaces (PRD 118, part B) ----------------------------------------- */
+
+export const communityChatQuerySchema = z.object({
+  /** Load the messages before this cursor (from `older`). */
+  before: z.string().max(200).optional(),
+});
+
+/**
+ * A message in a chat space: a top-level post with no title or link. Its
+ * thread is the post's replies, opened at the post's own address.
+ */
+export const communityChatMessageSchema = z.object({
+  id: z.string(),
+  author: communityAuthorSchema,
+  body: z.string(),
+  createdAt: z.string(),
+  editedAt: z.string().nullable(),
+  reactions: z.array(reactionCountSchema),
+  /** Replies in its thread that the viewer can see. */
+  replies: z.number().int(),
+  /** When its thread last had a reply. */
+  lastReplyAt: z.string().nullable(),
+  pinned: z.boolean(),
+  closed: z.boolean(),
+  removed: removedSchema,
+  can: canSchema.extend({ reply: z.boolean() }),
+});
+export type CommunityChatMessage = z.infer<typeof communityChatMessageSchema>;
+
+export const communityChatSchema = z.object({
+  /** Oldest first: the newest is at the bottom. */
+  messages: z.array(communityChatMessageSchema),
+  /** Pinned messages, on the first page only. */
+  pinned: z.array(communityChatMessageSchema),
+  /** The cursor for the messages before these, or null at the start. */
+  older: z.string().nullable(),
+  names: namesSchema,
+  /** When the viewer last read the chat, for the "New" line. */
+  readAt: z.string().nullable(),
+  /** Why the viewer can't write here, when they can't. */
+  note: z.string().nullable(),
+});
+export type CommunityChat = z.infer<typeof communityChatSchema>;
 
 export const communitySearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(communityLimits.search),

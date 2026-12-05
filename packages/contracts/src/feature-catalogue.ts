@@ -1040,7 +1040,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       "A community on your own site, with spaces by plan, threads, a digest by email and calm moderation.",
     pages: [],
     points: [
-      "Spaces for announcements, discussion and questions, each open to everyone signed in or the plans you pick.",
+      "Spaces for announcements, discussion, questions and live chat, each open to everyone signed in or the plans you pick.",
       "Replies, reactions, mentions and answers on questions, with a bell, emails and a daily or weekly digest for what's new.",
       "Reports, slow mode, first posts held for approval, mutes and bans, all in the audit log.",
       "Events with going, maybe and a waitlist, reminders, calendar files, and the recording made a course lesson.",

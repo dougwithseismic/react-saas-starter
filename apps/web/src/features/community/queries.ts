@@ -27,6 +27,7 @@ import {
   type CommunitySettingsInput,
   communityAnalyticsSchema,
   communityCalendarFeedSchema,
+  communityChatSchema,
   communityDirectorySchema,
   communityEventAttendeesSchema,
   communityEventSchema,
@@ -101,6 +102,23 @@ export const feedOptions = (space: string | null) =>
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 15_000,
+    retry: retryServerErrors,
+  });
+
+/** A chat space's messages (PRD 118, part B): pages back from the newest. */
+export const chatKey = (space: string) =>
+  [...communityKey, "chat", space] as const;
+export const chatOptions = (space: string) =>
+  infiniteQueryOptions({
+    queryKey: chatKey(space),
+    queryFn: ({ signal, pageParam }) =>
+      api(
+        `${base}/spaces/${encodeURIComponent(space)}/chat${queryString({ before: pageParam })}`,
+        communityChatSchema,
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.older ?? undefined,
     retry: retryServerErrors,
   });
 
@@ -208,6 +226,8 @@ export function refreshCommunity(client: QueryClient) {
 export const visitCommunity = () => post(`${base}/visit`, ok);
 export const markThreadRead = (postId: string) =>
   post(`${postApi(postId)}/read`, ok);
+export const markChatRead = (space: string) =>
+  post(`${base}/spaces/${encodeURIComponent(space)}/chat/read`, ok);
 
 export const createPost = (
   space: string,

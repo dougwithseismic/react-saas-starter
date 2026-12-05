@@ -555,8 +555,8 @@ function SpacesCard({
       {data.spaces.length === 0 && data.groups.length === 0 ? (
         <div className="grid justify-items-start gap-2 py-2">
           <p className="text-muted-foreground leading-[1.6]">
-            No spaces yet. Add one for general discussion, one for your
-            announcements, or one for a course's students.
+            No spaces yet. Add one for general discussion, a chat to talk live,
+            one for your announcements, or one for a course's students.
           </p>
         </div>
       ) : (

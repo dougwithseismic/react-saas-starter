@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f41381bd82",
-    "date": "2026-12-04T23:57:59.000Z"
+    "commit": "d4ebff1e33",
+    "date": "2026-12-05T01:17:43.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "23274382f96a51d1780cc4575306b9d1868ef0fe",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -47,8 +47,8 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "63e3138f51012fe70fe3869e89d5f9369cd9c26d",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "773d778560c5bede0f667c56fd8b2fc3ae3acb27",
@@ -62,8 +62,8 @@
     },
     "docs/public/23-gift-memberships.md": {
       "hash": "2f7de0a96125529583df92fe5ddb3f105bc385ff",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4"
     },
     "docs/public/24-courses.md": {
       "hash": "c85c7e7ae10fbebde0e522fdd775df0cee7fbe57",
@@ -71,9 +71,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/25-the-community.md": {
-      "hash": "6ed526e77239970f9f8a68922b5d7fe9e03aca1b",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "66f7cef7442777d800c6828156d626138996b58a",
+      "date": "2026-12-05T01:18:27.000Z",
+      "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
@@ -177,8 +177,8 @@
     },
     "docs/public/50-the-admin-panel.md": {
       "hash": "6034358c661890185a63c886cb81d96f3be80818",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "fbf1842d0683fc963159df96164b579c41902a8f",
@@ -268,30 +268,37 @@
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-05T00:03:01.000Z",
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-05T01:18:27.000Z",
       "commit": null,
+      "line": "Chat spaces: members talk live, with a thread on any message",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4",
       "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4",
       "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
       "added": false
     },
     {
       "file": "docs/public/23-gift-memberships.md",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4",
       "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
       "added": true
     },
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-05T00:03:01.000Z",
-      "commit": null,
+      "date": "2026-12-05T01:10:51.000Z",
+      "commit": "5992cc58b4",
       "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
       "added": false
     },
@@ -1836,5 +1843,42 @@
       "added": true
     }
   ],
-  "stale": {}
+  "stale": {
+    "docs/public/01-whats-in-the-starter.md": [
+      {
+        "commit": "5992cc58b4",
+        "date": "2026-12-05T01:10:51.000Z",
+        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "5992cc58b4",
+        "date": "2026-12-05T01:10:51.000Z",
+        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/43-overlays.md": [
+      {
+        "commit": "734851a5cb",
+        "date": "2026-12-05T01:16:12.000Z",
+        "line": "Hide the overlay gallery filter row's scrollbar on phones, and list the docs pages that sell no feature",
+        "files": ["apps/web/src/features/admin/overlay-new.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "5992cc58b4",
+        "date": "2026-12-05T01:10:51.000Z",
+        "line": "Gift memberships: buy, send, redeem and end gifts of a plan",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      }
+    ]
+  }
 }

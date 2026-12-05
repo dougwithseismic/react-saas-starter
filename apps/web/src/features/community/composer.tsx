@@ -56,7 +56,7 @@ function useProviders(space: string | null): RichTextProviders {
 }
 
 /** Finds someone who can read the space and adds an @mention of them. */
-function MentionButton({
+export function MentionButton({
   space,
   onPick,
 }: {
@@ -367,7 +367,7 @@ export function PostComposer({
 }
 
 /** "Slow mode: one post or reply every 30 seconds here." */
-function SlowModeNote({ seconds }: { seconds: number }) {
+export function SlowModeNote({ seconds }: { seconds: number }) {
   if (seconds <= 0) return null;
   return (
     <p className="cm-muted cm-small">
@@ -476,15 +476,18 @@ export function EditComposer({
   body: initialBody,
   link: initialLink,
   titleNeeded,
+  label,
   onDone,
 }: {
   postId: string;
   space: string;
-  /** Undefined for a reply, which has no title. */
+  /** Undefined for a reply or a chat message, which have no title. */
   title?: string;
   body: string;
   link?: string | null;
   titleNeeded?: boolean;
+  /** What the body field is called: "Reply" or "Post" when left out. */
+  label?: string;
   onDone: () => void;
 }) {
   const client = useQueryClient();
@@ -540,7 +543,7 @@ export function EditComposer({
         space={space}
         placeholder="Write something"
         minHeight={100}
-        label={reply ? "Reply" : "Post"}
+        label={label ?? (reply ? "Reply" : "Post")}
       />
       {!reply && (
         <div className="cm-field">

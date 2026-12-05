@@ -144,3 +144,50 @@ other (Circle's Chat row moves to `partly`: no chat spaces yet), so the template
   also brought the message tests' fixtures up to PRD 124's `join`, `joins` and profile `fields`,
   combined the moderation queue's empty text, and dropped `community/body#AuthorName` from the
   workshops left out, since this part adds its workshop.
+
+### Part B (chat spaces)
+
+Built 2026-12-05 on `autopilot/118b-chat`. Migration `0129_chat_spaces` (numbered at merge):
+`community_chat_reads` (`user_id`, `space_id`, `read_at`). Space types gain `chat`. The Circle
+comparison's Chat row moves to `yes`, and the Circle and Substack comparisons, the features page
+and the community feature page say there are chat spaces, so the template moves a point: 67
+(numbered at merge), touching `compare/starter-vs-circle`, `compare/starter-vs-substack`,
+`features` and `features/community`.
+
+- **A message is a post** (`modules/community/service.ts`): a top-level `community_posts` row
+  with no title and no link in a `chat` space, and its thread is its replies. So reactions,
+  mentions, edits with their history and the 15-minute rule, reports, held first posts, slow
+  mode, mutes, bans, pins, hides, deletes and restores are the posts' own code, not a second
+  copy. `createPost`, `edit` and `reply` refuse a title or a link in a chat and anything past
+  4,000 characters; `move` and `createDraft` refuse chat both ways; `saveSpace` won't change a
+  space with posts into or out of chat (409). Messages spend a `chat` budget (120 in 10 minutes
+  per member per instance), not the posts' one.
+- **Reading** (`GET /api/community/spaces/{slug}/chat`): 50 messages a page, newest last, with
+  `?before=` the oldest's `createdAt|id` for older ones; each with its visible reply count and
+  latest reply, reactions and what the viewer may do; the first page adds the pinned messages
+  (what members see, for moderators too), names for mentions, the viewer's `readAt` and a
+  `note` when they can't write. `POST …/chat/read` marks it read; a chat's count in the
+  overview is others' visible messages since then, or since the member's first visit.
+- **Live**: `connect` registers `hearsChat` for the `space:` topic, so a stream hears a chat
+  only while the member can open it (checked at each heartbeat). Every change that alters what
+  a chat shows publishes `chat.changed` with the space's and thread's ids only; the browser
+  (`useLiveChat`) reads the chat or the thread again through the API, which decides what each
+  member sees, so held, hidden and demo-masked text never travels on the stream. A chat open
+  while the stream can't connect is read again every minute.
+- **Kept out**: chat messages don't go in the feed, the fresh count, the digest, the week's top
+  posts or the directory's recent posts, and following a chat with "new posts" doesn't announce
+  each message. Mentions and replies in a thread still notify.
+- **The web app** (`features/community/chat.tsx`): the chat in `SpaceView`, with Load older
+  messages, day lines, a New line at the first unread message from someone else, messages
+  from one person within 5 minutes grouped, a pinned strip, a New messages button when
+  scrolled up, and a composer (Enter sends, Mention, slow mode and held notes). The thread is
+  the post page, live, with Move hidden and "Message" for "Post". Message actions show on hover
+  or focus, always on a phone.
+- **Tests**: `apps/server/tests/integration/community-chat.test.ts` and
+  `apps/web/tests/e2e/chat-spaces.spec.ts` (desktop and mobile).
+- Open, from the build: every change makes an open chat read all its loaded pages again
+  (coalesced to 300 ms), which is fine at a page or two; a chat's unread count elsewhere moves
+  on the next overview read, not live; a thread opens as its own page, with no side pane on
+  desktop; an approved held message keeps its place in time, so it can land above messages
+  sent since; the week's and analytics' post counts include chat messages; the chat budget is
+  per instance.

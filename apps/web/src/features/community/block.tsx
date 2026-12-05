@@ -47,6 +47,7 @@ import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { LeaderboardView, MembersView } from "./belong";
+import { ChatSpace } from "./chat";
 import { PostComposer } from "./composer";
 import { EventPage, EventsView } from "./events";
 import { Feed, SearchResults } from "./feed";
@@ -358,7 +359,10 @@ function Home({
   q: string;
 }) {
   const writable = overview.signedIn && !overview.readOnly;
-  const postable = overview.spaces.filter((space) => space.canPost);
+  // A chat's messages are written in the chat, not from the home feed.
+  const postable = overview.spaces.filter(
+    (space) => space.canPost && space.type !== "chat",
+  );
   if (!overview.signedIn)
     return (
       <SignInCard
@@ -469,6 +473,8 @@ function SpaceView({
             text={space.lock ?? "Sign in to read this space."}
           />
         )
+      ) : space.type === "chat" ? (
+        <ChatSpace space={space} base={base} overview={overview} />
       ) : (
         <>
           {writable && space.postNote && (

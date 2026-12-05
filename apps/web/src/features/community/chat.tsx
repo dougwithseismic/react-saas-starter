@@ -1,0 +1,676 @@
+/*
+ * A chat space (PRD 118, part B): short messages, newest at the bottom,
+ * live on the real-time channel. Each message has its own thread (its
+ * replies, on the post's page), reactions and mentions; the space's slow
+ * mode, held first messages, mutes and moderators work as they do on posts.
+ * The stream only says that something changed (`chat.changed`): the chat
+ * is read again through the API, which decides what this member may see.
+ */
+import {
+  type CommunityChat,
+  type CommunityChatMessage,
+  type CommunityOverview,
+  communityHref,
+  communityLimits,
+  mentionMarkdown,
+  realtimeTopic,
+  type SpaceCard,
+} from "@repo/contracts";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { MessageSquare, Pin } from "lucide-react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useRealtimeEvent, useRealtimeTopic } from "../../lib/realtime";
+import { sessionOptions } from "../auth/queries";
+import { SiteLink } from "../site/kit/editable";
+import {
+  AuthorBadge,
+  AuthorName,
+  Avatar,
+  CommunityMarkdown,
+  ConfirmButton,
+  Reactions,
+  When,
+} from "./body";
+import { EditComposer, MentionButton, SlowModeNote } from "./composer";
+import { ApprovalButtons } from "./moderation";
+import {
+  chatKey,
+  chatOptions,
+  createPost,
+  markChatRead,
+  overviewOptions,
+  problemOf,
+} from "./queries";
+import {
+  actionLabels,
+  Edited,
+  MemberActions,
+  Removed,
+  useModerate,
+} from "./thread";
+
+/** Messages from one person this close together share one heading. */
+const groupGapMs = 5 * 60_000;
+/** Up to how long a tab waits to refetch after `reset`. */
+const resetSpreadMs = 5_000;
+
+/** Runs `run` once, shortly after the last of a burst of calls. */
+function useSoon(run: () => void, ms = 300) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(run);
+  useLayoutEffect(() => {
+    latest.current = run;
+  });
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return useCallback(() => {
+    if (timer.current) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      latest.current();
+    }, ms);
+  }, [ms]);
+}
+
+/**
+ * Listens on a chat space's topic while mounted (null for none), calling
+ * `refresh` with the thread that changed, or null when everything on
+ * screen should be read again (the stream (re)opened, or missed too much).
+ */
+export function useLiveChat(
+  spaceId: string | null,
+  refresh: (threadId: string | null) => void,
+) {
+  useRealtimeTopic(spaceId ? realtimeTopic.space(spaceId) : null);
+  useRealtimeEvent("chat.changed", ({ data }) => {
+    if (spaceId && data.spaceId === spaceId) refresh(data.threadId);
+  });
+  useRealtimeEvent("ready", () => {
+    if (spaceId) refresh(null);
+  });
+  useRealtimeEvent("reset", () => {
+    if (spaceId) setTimeout(() => refresh(null), Math.random() * resetSpreadMs);
+  });
+}
+
+/** Each "@Name" picked with Mention becomes a mention the server knows. */
+function withMentions(body: string, picked: { id: string; name: string }[]) {
+  if (!picked.length) return body;
+  const byName = new Map(picked.map((person) => [`@${person.name}`, person]));
+  // Longest first, in one pass, so "@Ann Lee" isn't read as "@Ann".
+  const pattern = new RegExp(
+    [...byName.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|"),
+    "g",
+  );
+  return body.replace(pattern, (name) => {
+    const person = byName.get(name);
+    return person ? mentionMarkdown(person) : name;
+  });
+}
+
+const dayKey = (iso: string) => new Date(iso).toDateString();
+
+/** "Today", "Yesterday", or the date. */
+function dayLabel(iso: string) {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+function Clock({ at }: { at: string }) {
+  return (
+    <time
+      dateTime={at}
+      title={new Date(at).toLocaleString()}
+      suppressHydrationWarning
+    >
+      {new Date(at).toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}
+    </time>
+  );
+}
+
+function ChatMessage({
+  message,
+  space,
+  base,
+  overview,
+  names,
+  grouped,
+  canReact,
+}: {
+  message: CommunityChatMessage;
+  space: SpaceCard;
+  base: string;
+  overview: CommunityOverview;
+  names: CommunityChat["names"];
+  grouped: boolean;
+  canReact: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const act = useModerate(message.id);
+  const { can, removed } = message;
+  const thread = communityHref.post(base, space.slug, message.id);
+  return (
+    <article
+      id={`message-${message.id}`}
+      className="cm-room-msg"
+      data-grouped={grouped || undefined}
+      data-removed={removed?.kind}
+    >
+      {grouped ? (
+        <span className="cm-room-gutter">
+          <Clock at={message.createdAt} />
+        </span>
+      ) : (
+        <Avatar author={message.author} size={32} />
+      )}
+      <div className="cm-room-main">
+        {grouped ? (
+          <span className="cm-sr">{message.author.name}, </span>
+        ) : (
+          <p className="cm-room-meta">
+            <AuthorName author={message.author} />
+            <AuthorBadge
+              role={message.author.role}
+              level={message.author.level}
+            />
+            <span aria-hidden="true"> · </span>
+            <span className="cm-sr">, </span>
+            <Clock at={message.createdAt} />
+            <Edited at={message.editedAt} />
+            {message.pinned && (
+              <span className="cm-flag">
+                <Pin size={12} aria-hidden="true" />
+                Pinned
+              </span>
+            )}
+          </p>
+        )}
+        {removed && <Removed removed={removed} />}
+        {editing ? (
+          <EditComposer
+            postId={message.id}
+            space={space.slug}
+            body={message.body}
+            label="Message"
+            onDone={() => setEditing(false)}
+          />
+        ) : (
+          <div className="cm-room-body">
+            <CommunityMarkdown body={message.body} names={names} />
+            {grouped && message.editedAt && (
+              <span className="cm-muted cm-small">
+                <Edited at={message.editedAt} />
+              </span>
+            )}
+          </div>
+        )}
+        <div className="cm-room-foot">
+          <Reactions
+            postId={message.id}
+            reactions={message.reactions}
+            canReact={canReact && !removed}
+          />
+          {message.replies > 0 ? (
+            <SiteLink href={thread} className="cm-room-thread">
+              <MessageSquare size={14} aria-hidden="true" />
+              {message.replies === 1 ? "1 reply" : `${message.replies} replies`}
+              {message.lastReplyAt && (
+                <span className="cm-muted">
+                  {" "}
+                  · last <When at={message.lastReplyAt} />
+                </span>
+              )}
+            </SiteLink>
+          ) : (
+            can.reply && (
+              <SiteLink href={thread} className="cm-action cm-room-reply">
+                <MessageSquare size={14} aria-hidden="true" />
+                Reply in thread
+              </SiteLink>
+            )
+          )}
+          <div className="cm-actions-row cm-room-actions">
+            {can.edit && !editing && (
+              <button
+                type="button"
+                className="cm-action"
+                onClick={() => setEditing(true)}
+              >
+                Edit
+              </button>
+            )}
+            {can.moderate && removed?.kind === "held" && (
+              <ApprovalButtons postId={message.id} />
+            )}
+            {can.moderate && !removed && (
+              <>
+                <button
+                  type="button"
+                  className="cm-action"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate(message.pinned ? "unpin" : "pin")}
+                >
+                  {message.pinned ? actionLabels.unpin : actionLabels.pin}
+                </button>
+                <button
+                  type="button"
+                  className="cm-action"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate("hide")}
+                >
+                  {actionLabels.hide}
+                </button>
+              </>
+            )}
+            {can.moderate && removed?.kind === "hidden" && (
+              <button
+                type="button"
+                className="cm-action"
+                disabled={act.isPending}
+                onClick={() => act.mutate("unhide")}
+              >
+                {actionLabels.unhide}
+              </button>
+            )}
+            {can.moderate && removed?.kind === "deleted" && (
+              <button
+                type="button"
+                className="cm-action"
+                disabled={act.isPending}
+                onClick={() => act.mutate("restore")}
+              >
+                {actionLabels.restore}
+              </button>
+            )}
+            {can.delete && (
+              <ConfirmButton
+                label="Delete"
+                question="Delete this message? Members won't see it or its thread."
+                disabled={act.isPending}
+                onConfirm={() => act.mutate("delete")}
+              />
+            )}
+            <MemberActions
+              postId={message.id}
+              author={message.author}
+              removed={!!removed}
+              overview={overview}
+              spaceId={space.id}
+              moderator={can.moderate}
+            />
+          </div>
+        </div>
+        {act.isError && (
+          <p role="alert" className="cm-problem">
+            {problemOf(act.error)}
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function ChatComposer({
+  space,
+  onSent,
+}: {
+  space: SpaceCard;
+  onSent: () => void;
+}) {
+  const id = useId();
+  const client = useQueryClient();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const [held, setHeld] = useState(false);
+  const send = useMutation({
+    mutationFn: (body: string) =>
+      createPost(space.slug, { title: "", body, link: null, question: false }),
+    onSuccess: (made) => {
+      setText("");
+      setPicked([]);
+      setHeld(made.held);
+      void client.invalidateQueries({ queryKey: chatKey(space.slug) });
+      onSent();
+    },
+  });
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const body = withMentions(text.trim(), picked);
+    if (body && !send.isPending) send.mutate(body);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter sends; Shift+Enter starts a new line.
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    event.preventDefault();
+    submit();
+  };
+  return (
+    <form
+      className="cm-room-box"
+      onSubmit={submit}
+      aria-label={`Send a message to ${space.name}`}
+    >
+      <div className="cm-message-box">
+        <label htmlFor={id} className="cm-sr">
+          Message {space.name}
+        </label>
+        <textarea
+          ref={box}
+          id={id}
+          className="cm-input cm-textarea"
+          rows={2}
+          value={text}
+          maxLength={communityLimits.chatMessage}
+          placeholder={`Message ${space.name}`}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button
+          type="submit"
+          className="site-btn"
+          data-variant="dark"
+          disabled={send.isPending || !text.trim()}
+        >
+          {send.isPending ? "Sending…" : "Send"}
+        </button>
+      </div>
+      <div className="cm-room-tools">
+        <MentionButton
+          space={space.slug}
+          onPick={(person) => {
+            setPicked((now) => [
+              ...now.filter((each) => each.id !== person.id),
+              person,
+            ]);
+            setText((now) => {
+              const gap = !now || /\s$/.test(now) ? "" : " ";
+              return `${now}${gap}@${person.name} `;
+            });
+            requestAnimationFrame(() => box.current?.focus());
+          }}
+        />
+        <SlowModeNote seconds={space.moderator ? 0 : space.slowModeSeconds} />
+      </div>
+      {held && (
+        <p className="cm-note" role="status">
+          Your message is waiting for a moderator's approval. Until then only
+          you and the moderators see it.
+        </p>
+      )}
+      {send.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(send.error)}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/**
+ * Marks the chat read when someone else's latest message is one it hasn't
+ * marked yet, while the tab is in view.
+ */
+function useMarkChatRead(slug: string | null, latest: string | null) {
+  const client = useQueryClient();
+  const marked = useRef<string | null>(null);
+  const { mutate } = useMutation({
+    mutationFn: (space: string) => markChatRead(space),
+    onSuccess: () =>
+      void client.invalidateQueries({ queryKey: overviewOptions.queryKey }),
+  });
+  useEffect(() => {
+    if (!slug || !latest) return;
+    const check = () => {
+      if (document.visibilityState !== "visible" || marked.current === latest)
+        return;
+      marked.current = latest;
+      mutate(slug);
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [slug, latest, mutate]);
+}
+
+export function ChatSpace({
+  space,
+  base,
+  overview,
+}: {
+  space: SpaceCard;
+  base: string;
+  overview: CommunityOverview;
+}) {
+  const client = useQueryClient();
+  const writable = overview.signedIn && !overview.readOnly;
+  const me = useQuery(sessionOptions).data?.user?.id ?? null;
+  // Live first; read again each minute in case the stream can't open.
+  const chat = useInfiniteQuery({
+    ...chatOptions(space.slug),
+    refetchInterval: 60_000,
+  });
+  const refresh = useSoon(
+    () => void client.invalidateQueries({ queryKey: chatKey(space.slug) }),
+  );
+  useLiveChat(space.id, refresh);
+  const list = useRef<HTMLOListElement>(null);
+  // Kept at the newest message unless the member has scrolled up to read.
+  const stick = useRef(true);
+  const [below, setBelow] = useState(false);
+  // Where the list was before older messages loaded above it.
+  const anchor = useRef<{ height: number; top: number } | null>(null);
+  const first = chat.data?.pages[0];
+  // The "New" line stays where it was when the chat opened.
+  const since = useRef<string | null | undefined>(undefined);
+  if (first && since.current === undefined) since.current = first.readAt;
+  const messages = chat.data
+    ? [...chat.data.pages].reverse().flatMap((page) => page.messages)
+    : [];
+  const fromOthers = messages.filter(
+    (message) => message.author.id !== me && !message.removed,
+  );
+  useMarkChatRead(writable ? space.slug : null, fromOthers.at(-1)?.id ?? null);
+  const newest = messages.at(-1)?.id;
+  const loaded = chat.data?.pages.length ?? 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message or page
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    if (anchor.current) {
+      element.scrollTop =
+        element.scrollHeight - anchor.current.height + anchor.current.top;
+      anchor.current = null;
+    } else if (stick.current) element.scrollTop = element.scrollHeight;
+    else setBelow(true);
+  }, [newest, loaded]);
+  const toBottom = () => {
+    const element = list.current;
+    stick.current = true;
+    setBelow(false);
+    if (element) element.scrollTop = element.scrollHeight;
+  };
+
+  if (chat.isPending)
+    return (
+      <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+        <span className="cm-sr">Loading the chat</span>
+      </div>
+    );
+  if (chat.isError || !first)
+    return (
+      <div className="cm-empty" role="alert">
+        <p>{problemOf(chat.error)}</p>
+        <button
+          type="button"
+          className="site-btn"
+          data-variant="outline-dark"
+          onClick={() => void chat.refetch()}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  const readAt = since.current;
+  const firstNew = readAt
+    ? messages.findIndex(
+        (message) => message.createdAt > readAt && message.author.id !== me,
+      )
+    : -1;
+  return (
+    <div className="cm-room">
+      {first.pinned.length > 0 && (
+        <section className="cm-room-pinned" aria-label="Pinned messages">
+          <h2 className="cm-section-title">
+            <Pin size={14} aria-hidden="true" /> Pinned
+          </h2>
+          <ul>
+            {first.pinned.map((message) => (
+              <li key={message.id}>
+                <span className="cm-strong">{message.author.name}: </span>
+                <CommunityMarkdown body={message.body} names={first.names} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="cm-chat" aria-label={`Messages in ${space.name}`}>
+        {chat.hasNextPage && (
+          <button
+            type="button"
+            className="cm-action cm-chat-older"
+            disabled={chat.isFetchingNextPage}
+            onClick={() => {
+              const element = list.current;
+              if (element)
+                anchor.current = {
+                  height: element.scrollHeight,
+                  top: element.scrollTop,
+                };
+              void chat.fetchNextPage();
+            }}
+          >
+            {chat.isFetchingNextPage ? "Loading…" : "Load older messages"}
+          </button>
+        )}
+        {messages.length === 0 ? (
+          <p className="cm-muted cm-small cm-chat-empty">
+            {space.canPost && writable
+              ? "No messages yet. Say hello."
+              : "No messages yet."}
+          </p>
+        ) : (
+          <ol
+            ref={list}
+            className="cm-chat-list cm-room-list"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus for the keyboard
+            tabIndex={0}
+            aria-label="Messages, oldest first"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              stick.current =
+                element.scrollHeight -
+                  element.scrollTop -
+                  element.clientHeight <
+                80;
+              if (stick.current) setBelow(false);
+            }}
+          >
+            {messages.map((message, index) => {
+              const previous = messages[index - 1];
+              const newDay =
+                !previous ||
+                dayKey(previous.createdAt) !== dayKey(message.createdAt);
+              const grouped =
+                !!previous &&
+                !newDay &&
+                index !== firstNew &&
+                !!message.author.id &&
+                previous.author.id === message.author.id &&
+                !previous.removed &&
+                Date.parse(message.createdAt) - Date.parse(previous.createdAt) <
+                  groupGapMs;
+              return (
+                <li key={message.id}>
+                  {newDay && (
+                    <p className="cm-room-day">
+                      <span>{dayLabel(message.createdAt)}</span>
+                    </p>
+                  )}
+                  {index === firstNew && (
+                    <p className="cm-room-new">
+                      <span>New</span>
+                    </p>
+                  )}
+                  <ChatMessage
+                    message={message}
+                    space={space}
+                    base={base}
+                    overview={overview}
+                    names={first.names}
+                    grouped={grouped}
+                    canReact={writable}
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {below && (
+          <button
+            type="button"
+            className="cm-room-jump site-btn"
+            data-variant="dark"
+            onClick={toBottom}
+          >
+            New messages
+          </button>
+        )}
+      </section>
+      {writable && space.canPost ? (
+        <ChatComposer space={space} onSent={toBottom} />
+      ) : (
+        first.note && <p className="cm-note">{first.note}</p>
+      )}
+    </div>
+  );
+}

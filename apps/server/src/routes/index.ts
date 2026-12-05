@@ -655,7 +655,8 @@ export function apiRoutes(
   // Community email (PRD 102, part A2) goes by the newsletter's sending.
   const mailReady = async () =>
     !!newsletter.provider.transport && !(await newsletter.sending.block());
-  community.connect({ mailReady });
+  // Chat spaces (PRD 118, part B) go live on the real-time channel.
+  community.connect({ mailReady, realtime });
   // Comment emails go the same way (PRD 101, part B).
   memberComments.connect({ mailReady });
   // Every published address, read fresh for each agent draft (PRD 59).

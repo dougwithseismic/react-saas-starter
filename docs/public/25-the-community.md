@@ -1,6 +1,6 @@
 ---
 title: The community
-summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, and reports, slow mode, holds, mutes and bans to keep it calm.
+summary: Give your members a community at /community on your own site, with spaces by plan, threads, mentions and reactions, a bell and emails for what's new, a daily or weekly digest, events with RSVPs, reminders and replays, an app members add to their phone's home screen, questions before people join, direct messages between members, live chat spaces, and reports, slow mode, holds, mutes and bans to keep it calm.
 section: Growth
 covers-features: community
 covers-screens: /admin/community, /admin/site/community
@@ -39,7 +39,7 @@ Every space and thread moves with it: each space is at the address plus its own,
 ## Set up spaces
 
 1. Go to **Admin → Community** and choose **New space**.
-2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply) or **course** (for a course's students).
+2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply), **chat** (members talk live, a message at a time) or **course** (for a course's students). Once a space has posts it can't become a chat, nor a chat stop being one.
 3. Choose who reads it: everyone signed in, any paid plan, some plans, or a feature.
 4. Set **slow mode** if you want members to wait between posts and replies there: from 10 seconds to an hour. Moderators and admins aren't slowed.
 
@@ -95,6 +95,15 @@ Members write to each other one to one. **Message** on a member's card under **M
 - **Privacy.** You and your team can't read members' messages. A member who reports a message sends it, with the few around it, to **Reported messages** in the moderation queue, which admins and moderators of every space see. From there they leave it up, remove it, mute the sender in every space, or (admins) ban them. The demo login sees how many messages there are, never what they say.
 
 The messages arrive over a live connection to your own server, so there's no chat service to sign up for.
+
+## Chat spaces
+
+A **chat** space is a room where members talk live. Messages appear as they're sent, newest at the bottom, with a line where the new ones start since a member last looked, and **Load older messages** to read back. Members write in a box at the bottom (Enter sends), with **Mention** to bring someone in.
+
+- **Threads and reactions.** **Reply in thread** on a message opens a conversation under it, where replies also arrive live; the message shows how many replies it has. Members react to messages as they do to posts.
+- **The same rules as any space.** Who can read and write is the space's access rule, and its moderators, slow mode, held first posts, mutes and bans apply to each message. A held first message waits for a moderator, and only its author and the moderators see it until then. Moderators pin messages to a strip at the top, hide, delete and restore them.
+- **Kept out of the feed.** Chat messages don't go in the home feed, the digest or members' recent posts, and following a chat space doesn't send a notice for every message. Mentions and replies in a thread still notify. The space's unread count shows in the spaces list.
+- **Privacy.** Only what a member may see travels to them. The demo login sees that there are messages, never what they say, and can't write.
 
 ## Moderation
 
