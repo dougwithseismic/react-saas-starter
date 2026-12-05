@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "49824ff82a",
-    "date": "2026-12-05T02:05:29.000Z"
+    "commit": "d03d4b94f9",
+    "date": "2026-12-05T02:44:55.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -67,13 +67,13 @@
     },
     "docs/public/24-courses.md": {
       "hash": "92541816d659c3550f1322357ad2389727a8ccdc",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/25-the-community.md": {
       "hash": "bd90f799d1aeae4ea767b7b5332e165369c6fb91",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "1203fe180fbcc534d614d97c8e3b89cdd505e078",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "d6df04b22d3ea0c4d9f53839bb7ed1ae100b9a1c",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/52-automations.md": {
       "hash": "7ff1f8ec01cb3b2f24c3440a2877e83586fb5f8e",
@@ -207,8 +207,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "e0198f80e05b2c3d391e32851b1db455f1dd4cdf",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/57-hooks.md": {
       "hash": "847629fe273e44812c6dd474b45051a4e437028c",
@@ -252,8 +252,8 @@
     },
     "docs/public/65-the-design-workspace.md": {
       "hash": "5e313aab5fc76e0740061774ee7e8b49a753bf6f",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57"
     },
     "docs/public/66-the-status-page.md": {
       "hash": "798ce4ebedfdbac2a0734c507e582354bc0b0054",
@@ -269,43 +269,43 @@
   "changes": [
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },
     {
       "file": "docs/public/65-the-design-workspace.md",
-      "date": "2026-12-05T02:39:06.000Z",
-      "commit": null,
+      "date": "2026-12-05T02:40:23.000Z",
+      "commit": "67f7536d57",
       "line": "Polls in community and newsletter posts, with one-click email votes and results",
       "added": false
     },

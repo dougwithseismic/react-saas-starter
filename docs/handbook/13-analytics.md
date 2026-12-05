@@ -77,10 +77,12 @@ page. "Free with your email" also sends `subscribed` with `source` paywall. Serv
 its meaning), and `paywall_converted` (`paywall`, `plan`, `path`, `device`, `source`,
 `currency`, `amount`: the subscription's monthly amount in the smallest unit), which Stripe's
 webhook sends once when a subscription a paywall's checkout started is created (see
-[Billing](billing)). A paywall's results page (Admin → Overlays, a paywall's Results,
+[Billing](billing)), or once a store order a "Bought a product" paywall's Buy started is paid
+(plan `product`, `order`, and `sale` in place of `amount`: what the paywall's products sold for,
+see [Site editor](site-editor)). A paywall's results page (Admin → Overlays, a paywall's Results,
 `modules/paywalls/results.ts`) counts the three the same way as an overlay's: from the start of
-the window's first UTC day, so its shows, clicks, subscriptions and new monthly revenue match
-Admin → Analytics for the same window.
+the window's first UTC day, so its shows, clicks, conversions (subscriptions and store sales),
+new monthly revenue and store sales match Admin → Analytics for the same window.
 
 ### Storage
 

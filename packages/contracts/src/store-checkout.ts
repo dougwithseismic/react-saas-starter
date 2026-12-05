@@ -232,6 +232,30 @@ export type CheckoutInfo = z.infer<typeof checkoutInfoSchema>;
 /** What every view of the checkout preview says (PRD 104). */
 export const checkoutPreviewLabel = "Preview: payments aren't connected yet";
 
+/** What a paywall's store sale counts as in its results: its plan. */
+export const paywallSalePlan = "product";
+
+/**
+ * The paywall a store purchase started from (PRD 94, part C follow-up):
+ * Buy on a "Bought a product" paywall remembers it, checkout keeps it with
+ * the order, and once the order is paid the products it offered count as
+ * that paywall's conversion (plan "product"), with what they sold for.
+ */
+export const paywallSaleSchema = z.strictObject({
+  // The paywall's id; null for the plain message, counted as "default".
+  paywall: z.string().min(1).max(200).nullish(),
+  // The page it was on.
+  path: z
+    .string()
+    .max(300)
+    .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site"),
+  device: z.enum(["desktop", "tablet", "phone"]).optional(),
+  source: z.string().max(40).optional(),
+  // The products it sold: only their lines count, not the rest of the cart.
+  products: z.array(z.string().min(1).max(100)).min(1).max(50),
+});
+export type PaywallSale = z.infer<typeof paywallSaleSchema>;
+
 export const checkoutStartSchema = z.object({
   /** Where to ship, when the store has shipping zones and the cart posts. */
   country: z
@@ -240,6 +264,8 @@ export const checkoutStartSchema = z.object({
     .optional(),
   /** The page checkout was started from, kept with the order. */
   pageUrl: z.string().max(2000).optional(),
+  /** The paywall whose Buy sent them here, if one did. */
+  paywall: paywallSaleSchema.optional(),
 });
 export type CheckoutStart = z.infer<typeof checkoutStartSchema>;
 

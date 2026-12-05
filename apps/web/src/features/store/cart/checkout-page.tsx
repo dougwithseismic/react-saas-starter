@@ -25,6 +25,7 @@ import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartDiscount, CartProblems, ChargedIn, DiscountRows } from "./lines";
 import { CartLink } from "./link";
+import { paywallSale } from "./paywall-return";
 import { ConnectStripe, PreviewForm, PreviewNotice } from "./preview";
 import {
   cartKey,
@@ -130,9 +131,13 @@ export default function CheckoutPage() {
     setStarting(true);
     setError(null);
     try {
+      // A paywall's Buy sent them (PRD 94, part C): paid, it's that
+      // paywall's conversion.
+      const fromPaywall = paywallSale();
       const next = await startCheckout({
         ...(shipTo ? { country: shipTo } : {}),
         pageUrl: window.location.href,
+        ...(fromPaywall ? { paywall: fromPaywall } : {}),
       });
       settle(next.cart);
       setSession(next);

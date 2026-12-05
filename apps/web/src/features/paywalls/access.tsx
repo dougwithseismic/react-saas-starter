@@ -457,8 +457,10 @@ export function AccessDialog({
       : []),
   ];
   const locks = choice !== "everyone" && choice !== "folder";
+  // A page sold once has no free reads: one would open what's sold.
+  const freeReads = choice !== "unlock";
   const lockExtras = {
-    ...(leadIns.meter ? { meter: true } : {}),
+    ...(freeReads && leadIns.meter ? { meter: true } : {}),
     ...(leadIns.opensAt ? { opensAt: leadIns.opensAt } : {}),
   };
   const next = (): PageAccessSetting | null | "invalid" => {
@@ -631,6 +633,7 @@ export function AccessDialog({
                   setLeadIns(value);
                 }}
                 what={isPage ? "page" : "folder's pages"}
+                freeReads={freeReads}
               />
             </>
           )}

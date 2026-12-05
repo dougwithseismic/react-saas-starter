@@ -123,6 +123,7 @@ import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import type { Profiles } from "../members/profiles.js";
 import { openMessageReports, unreadMessages } from "../messages/counts.js";
+import { assertRuleProducts } from "../paywalls/product-locks.js";
 import {
   createPolls,
   memberVoter,
@@ -4515,6 +4516,8 @@ export function createCommunity(
           .where(eq(courses.id, input.access.course));
         if (!course) throw fail(400, "That course doesn't exist");
       }
+      // "Bought a product" (PRD 94, part C) names products the store has.
+      await assertRuleProducts(db, input.access);
       if (input.groupId) {
         const [group] = await db
           .select({ id: communityGroups.id })

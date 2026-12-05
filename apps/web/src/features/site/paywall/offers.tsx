@@ -5,8 +5,9 @@
  * options the buyer picks opens its own page instead. A page or a course
  * goes on an account, so someone signed out creates one first and comes
  * back. Checkout's page remembers the page the paywall was on, so after
- * paying there's a way back to it. Nothing here opens the lock: the
- * server does, from the paid order.
+ * paying there's a way back to it, and the paywall, so the paid order
+ * counts as its conversion. Nothing here opens the lock: the server does,
+ * from the paid order.
  */
 import {
   checkoutPath,
@@ -23,11 +24,20 @@ import { rememberPaywallReturn } from "../../store/cart/paywall-return";
 import { PreviewLabel } from "../../store/cart/preview-label";
 import { useCartActions } from "../../store/cart/queries";
 import { lockOffersOptions } from "../../store/queries";
-import { signInHref, signUpHref, trackClicked, useSignedIn } from "./actions";
+import {
+  paywallSaleOf,
+  signInHref,
+  signUpHref,
+  trackClicked,
+  useSignedIn,
+} from "./actions";
 import type { LockInfo } from "./context";
 
-const rememberReturn = (lock: LockInfo) =>
-  rememberPaywallReturn({ path: lock.path, title: lock.pageTitle });
+const rememberReturn = (lock: LockInfo, offer: LockOffer) =>
+  rememberPaywallReturn(
+    { path: lock.path, title: lock.pageTitle },
+    paywallSaleOf(lock, [offer.productId]),
+  );
 
 function OfferButton({
   offer,
@@ -88,7 +98,7 @@ function OfferButton({
         className="site-btn"
         data-variant={variant}
         onClick={(event) => {
-          rememberReturn(lock);
+          rememberReturn(lock, offer);
           trackClicked(lock, "plan", {
             plan: "product",
             from: event.currentTarget,
@@ -106,7 +116,7 @@ function OfferButton({
     trackClicked(lock, "plan", { plan: "product", from });
     try {
       await add.mutateAsync({ variantId, quantity: 1 });
-      rememberReturn(lock);
+      rememberReturn(lock, offer);
       // Already in the cart is fine: checkout is where it's going.
       await router.navigate({ to: checkoutPath });
     } catch (error) {

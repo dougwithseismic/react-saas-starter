@@ -10,6 +10,7 @@ import {
   isPopupKind,
   isUnlockRule,
   lockContent,
+  lockedBlockProducts,
   lockedPageNode,
   lockOffersQuerySchema,
   type PageContent,
@@ -30,7 +31,9 @@ import { fixedWindow } from "../../src/middleware/rate-limit.js";
 import {
   monthlyAmount,
   paywallConversion,
+  paywallSaleConversion,
 } from "../../src/modules/paywalls/attribution.js";
+import { productInLockMessage } from "../../src/modules/paywalls/product-locks.js";
 import { withoutPaywallParams } from "../../src/modules/paywalls/service.js";
 import { sealTrees } from "../../src/modules/paywalls/site.js";
 
@@ -562,4 +565,114 @@ test("the page, header and footer are sealed together, the page's own lock on th
     [tree("body", { paid: true }), tree("top", { signedIn: true })],
   );
   assert.deepEqual([member.sealed, member.hidden], [[], []]);
+});
+
+test("a paywall's store sale: its products' lines, after the order's discount", () => {
+  const order = (attribution: { paywall?: unknown } | null, discount = 0) => ({
+    id: "ord_1",
+    currency: "GBP",
+    subtotal: 3000,
+    discount,
+    attribution,
+  });
+  const sale = {
+    paywall: "pw_1",
+    path: "/guide",
+    device: "phone",
+    source: "search",
+    products: ["prod_guide", "prod_course"],
+  };
+  const lines = [
+    {
+      productId: "prod_guide",
+      unitPrice: 1000,
+      quantity: 1,
+      bundleLineId: null,
+    },
+    // The rest of the cart isn't the paywall's.
+    { productId: "prod_mug", unitPrice: 1500, quantity: 1, bundleLineId: null },
+    {
+      productId: "prod_course",
+      unitPrice: 250,
+      quantity: 2,
+      bundleLineId: null,
+    },
+    // A bundle's item is inside its line, at 0.
+    { productId: "prod_guide", unitPrice: 0, quantity: 1, bundleLineId: "l1" },
+  ];
+  assert.deepEqual(paywallSaleConversion(order({ paywall: sale }), lines), {
+    paywall: "pw_1",
+    plan: "product",
+    path: "/guide",
+    device: "phone",
+    source: "search",
+    order: "ord_1",
+    currency: "gbp",
+    sale: 1500,
+  });
+  // A tenth off the order: a tenth off its products.
+  assert.equal(
+    paywallSaleConversion(order({ paywall: sale }, 300), lines)?.sale,
+    1350,
+  );
+  // The plain message counts as "default"; no device or source, none sent.
+  const plain = paywallSaleConversion(
+    order({ paywall: { path: "/guide", products: ["prod_guide"] } }),
+    lines,
+  );
+  assert.equal(plain?.paywall, "default");
+  assert.equal("device" in (plain ?? {}), false);
+  // No paywall, a stored shape this build can't read, or none of its
+  // products bought: no conversion.
+  assert.equal(paywallSaleConversion(order(null), lines), null);
+  assert.equal(paywallSaleConversion(order({}), lines), null);
+  assert.equal(
+    paywallSaleConversion(
+      order({ paywall: { path: "//x", products: [] } }),
+      lines,
+    ),
+    null,
+  );
+  assert.equal(
+    paywallSaleConversion(
+      order({ paywall: { ...sale, products: ["prod_other"] } }),
+      lines,
+    ),
+    null,
+  );
+});
+
+test("the products Locked blocks name, and why a named one isn't deleted", () => {
+  const tree = {
+    ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["a", "b"] },
+    a: {
+      type: { resolvedName: "Locked" },
+      props: { rule: { products: ["p1", "p2"] } },
+      nodes: [],
+    },
+    b: {
+      type: { resolvedName: "Locked" },
+      props: { rule: { plans: ["pro"] } },
+      nodes: [],
+    },
+    // Not a lock: the id in a Text's words names nothing.
+    c: { type: { resolvedName: "Text" }, props: { text: "p3" }, nodes: [] },
+  };
+  assert.deepEqual(lockedBlockProducts({ title: "x", content: tree }).sort(), [
+    "p1",
+    "p2",
+  ]);
+  assert.deepEqual(lockedBlockProducts(null), []);
+  assert.equal(
+    productInLockMessage(["the page /guide"]),
+    "The page /guide opens for its buyers, so deleting it would lock them out. Take it off that lock first, or archive it: archived, its buyers keep what they bought.",
+  );
+  assert.match(
+    productInLockMessage(["the page /a", "the folder /b/"]),
+    /^The page \/a and the folder \/b\/ open for its buyers.*those locks/,
+  );
+  assert.match(
+    productInLockMessage(["one", "two", "three", "four", "five"]),
+    /^One, two, three and 2 more open/,
+  );
 });

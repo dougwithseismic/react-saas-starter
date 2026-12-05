@@ -114,6 +114,8 @@ export async function funnelOf(
           then (properties ->> 'amount')::numeric else 0 end), 0) as amount
       from analytics_events
       where name = 'paywall_converted'
+        -- Subscriptions only: a paywall's store sale (plan "product") isn't.
+        and properties ->> 'plan' is distinct from 'product'
         and (coalesce(path, properties ->> 'path') = ${path}
           or coalesce(path, properties ->> 'path') like ${`${like(path)}/%`})
         ${since ? sql`and occurred_at >= ${since}` : sql``}

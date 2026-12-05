@@ -556,6 +556,9 @@ export function storeRoutes(
               "A page's own product (PRD 94, part C), which its buyers own the page through",
             ),
             404: errorResponse("No such product"),
+            409: errorResponse(
+              "A lock names it, so its buyers get in through it (code PRODUCT_IN_LOCK: the message names the locks), or it's an item in a bundle (CONFLICT)",
+            ),
             ...adminErrors,
           },
         }),

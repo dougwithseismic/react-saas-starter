@@ -259,7 +259,7 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 
 | Stripe event | Effect |
 | --- | --- |
-| `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid; a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
+| `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid (one a paywall's Buy started also sends `paywall_converted` with plan `product` and its `sale`); a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
 | `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | a gift's: `applyGiftSession` (paid, failed, expired); else run `storeSession` for a store order (paid, failed, expired) |
 | `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |

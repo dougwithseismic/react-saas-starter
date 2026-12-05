@@ -3,7 +3,8 @@
  * the lock, each with its price and a button; for "Free with your email",
  * part B, the email form instead; for "Bought a product", part C, the
  * products on sale with Buy), Sign in ("Already a member? Sign in",
- * back to the page) and Why it's locked (which plan opens it, in words).
+ * back to the page; "Already bought it?" on a products lock) and Why it's
+ * locked (which plan opens it, in words).
  * They read the lock from LockContext; on the paywall's own canvas there's
  * none, so they show any paid plan.
  *
@@ -343,21 +344,28 @@ PaywallPlans.craft = {
   },
 };
 
+/** The Sign in block's words until someone changes them. */
+const signInText = "Already a member?";
+
 function PaywallSignInView({
-  text = "Already a member?",
+  text = signInText,
   label = "Sign in",
 }: {
   text?: string;
   label?: string;
 }) {
   const connect = useBlockRoot<HTMLParagraphElement>();
-  const { lock, preview } = useShownLock();
+  const { lock, rule, preview } = useShownLock();
   const { signedIn } = useSignedIn(preview);
   // Someone signed in already is in: there's nothing to sign in to.
   if (!preview && signedIn) return null;
+  // A products lock sells to buyers, who aren't members: unless the
+  // paywall says something of its own, ask whether they bought it.
+  const words =
+    text === signInText && "products" in rule ? "Already bought it?" : text;
   return (
     <p ref={connect} className="site-paywall-sign-in">
-      {text}{" "}
+      {words}{" "}
       {preview || !lock ? (
         <span className="site-paywall-link">{label}</span>
       ) : (
@@ -383,7 +391,7 @@ export const PaywallSignIn = defineBlock(PaywallSignInView, {
 });
 PaywallSignIn.craft = {
   ...PaywallSignIn.craft,
-  props: { text: "Already a member?", label: "Sign in" },
+  props: { text: signInText, label: "Sign in" },
 };
 
 function PaywallWhyView({ text = "" }: { text?: string }) {

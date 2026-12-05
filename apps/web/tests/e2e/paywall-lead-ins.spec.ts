@@ -540,6 +540,7 @@ function overview(reads: number): PaywallOverview {
       conversions: 0,
       trials: 0,
       mrr: [],
+      sales: [],
       paywalls: [],
       pages: [],
     },
@@ -640,7 +641,10 @@ test("Admin → Paywalls fits a phone, long names and all", async ({ page }) => 
     ...data.earnings,
     shows: 1200,
     clicks: 300,
-    conversions: 12,
+    conversions: 13,
+    // A store sale too (PRD 94, part C): the tables gain a column and
+    // still fit.
+    sales: [{ currency: "eur", amount: 4_900 }],
     paywalls: [
       {
         id: "default",
@@ -650,6 +654,7 @@ test("Admin → Paywalls fits a phone, long names and all", async ({ page }) => 
         clicks: 300,
         conversions: 12,
         mrr: [{ currency: "usd", amount: 22_800 }],
+        sales: [],
         joined: 40,
       },
       {
@@ -660,14 +665,16 @@ test("Admin → Paywalls fits a phone, long names and all", async ({ page }) => 
         clicks: 2,
         conversions: 1,
         mrr: [],
+        sales: [{ currency: "eur", amount: 4_900 }],
         joined: 0,
       },
     ],
     pages: [
       {
         path: `/guides/${unbroken}/${unbroken}`,
-        conversions: 12,
+        conversions: 13,
         mrr: [{ currency: "usd", amount: 22_800 }],
+        sales: [{ currency: "eur", amount: 4_900 }],
       },
     ],
   };
@@ -682,6 +689,9 @@ test("Admin → Paywalls fits a phone, long names and all", async ({ page }) => 
   await expect(
     page.getByText("40 addresses given on paywalls, 31 confirmed since."),
   ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "What it earns" }),
+  ).toContainText("Store sales");
   // Every table fits its own box: nothing scrolls sideways inside it.
   const tables = page.locator('[data-slot="table-container"]');
   await expect(tables).toHaveCount(3);

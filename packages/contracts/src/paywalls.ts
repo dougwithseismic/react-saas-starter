@@ -583,6 +583,31 @@ export function lockedBlockCount(content: unknown): number {
 }
 
 /**
+ * The store products the Locked blocks anywhere in this value name (part
+ * C): a tree, a published page holding one, or a component's data with
+ * its variants. Walks every object, so it needn't know the shape.
+ */
+export function lockedBlockProducts(value: unknown): string[] {
+  const found = new Set<string>();
+  const walk = (each: unknown) => {
+    if (!each || typeof each !== "object") return;
+    if (Array.isArray(each)) {
+      for (const item of each) walk(item);
+      return;
+    }
+    const node = each as Partial<Node>;
+    if (isLockedNode(node as Node)) {
+      const rule = readAccessRule(node.props?.rule);
+      if (rule && "products" in rule)
+        for (const id of rule.products) found.add(id);
+    }
+    for (const child of Object.values(each)) walk(child);
+  };
+  walk(value);
+  return [...found];
+}
+
+/**
  * Only the nodes reachable from ROOT, through `nodes` and `linkedNodes`:
  * after locks cut a tree, nothing whose place was inside what went (an
  * orphan that named a dropped node as its parent) is left to serialise.
@@ -883,6 +908,9 @@ export const paywallResultsSchema = z.object({
     // New monthly recurring revenue from its subscriptions, in the
     // smallest unit, by currency.
     mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+    // What its store sales (plan "product") took: the products it offered,
+    // after the order's discount, without shipping or tax.
+    sales: z.array(z.object({ currency: z.string(), amount: tally })),
   }),
   daily: z.array(
     z.object({
@@ -962,8 +990,9 @@ export type PageAccessState = z.infer<typeof pageAccessStateSchema>;
  * "Unlock this page": a one-off purchase that opens one page for good. The
  * page's own store product (kind `page`, made the first time, never listed
  * in the shop) is what's sold, and the page's lock is "Bought a product"
- * naming it, with its paywall, what shows above it and its lead-ins as any
- * lock has them. Saved at once, like the rest of Access.
+ * naming it, with its paywall, what shows above it and early access as any
+ * lock has them. Not free reads: a read opens the whole page, so the
+ * server drops `meter`. Saved at once, like the rest of Access.
  */
 export const pageUnlockInputSchema = pageAccessSchema
   .omit({ rule: true })
@@ -1401,6 +1430,8 @@ export const paywallOverviewSchema = z.object({
     conversions: tally,
     trials: tally,
     mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+    // Store sales from a "Bought a product" paywall, as each paywall's.
+    sales: z.array(z.object({ currency: z.string(), amount: tally })),
     paywalls: z.array(
       z.object({
         /**
@@ -1415,6 +1446,7 @@ export const paywallOverviewSchema = z.object({
         clicks: tally,
         conversions: tally,
         mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+        sales: z.array(z.object({ currency: z.string(), amount: tally })),
         /** Addresses given on it ("Free with your email"). */
         joined: tally,
       }),
@@ -1424,6 +1456,7 @@ export const paywallOverviewSchema = z.object({
         path: z.string(),
         conversions: tally,
         mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+        sales: z.array(z.object({ currency: z.string(), amount: tally })),
       }),
     ),
   }),

@@ -388,6 +388,9 @@ export function checkoutRoutes(
               // Whether the platforms' Purchase may go (PRD 103): the
               // banner's yes, and not a bot or the site's own staff.
               tracked: tracked && !isBot(c.req.header("user-agent")) && !staff,
+              // The paywall whose Buy sent them (PRD 94, part C): first-
+              // party, like its subscriptions, whatever the banner said.
+              ...(input.paywall ? { paywall: input.paywall } : {}),
             },
             // The affiliate link it came through (PRD 99, part C1): a
             // first-party cookie the affiliate program set, kept whatever

@@ -53,7 +53,6 @@ import {
   asc,
   type Database,
   eq,
-  inArray,
   isNotNull,
   schema,
   sql,
@@ -73,6 +72,7 @@ import {
   stopSellingPage,
 } from "../store/page-sales.js";
 import type { Viewers } from "./access.js";
+import { assertRuleProducts } from "./product-locks.js";
 import type { Readers } from "./readers.js";
 import { paywallCounts, paywallEarnings, paywallWeeks } from "./results.js";
 import {
@@ -111,6 +111,7 @@ type EarnedRow = {
   clicks: number;
   conversions: number;
   mrr: { currency: string; amount: number }[];
+  sales: { currency: string; amount: number }[];
   joined: number;
 };
 
@@ -122,10 +123,15 @@ type EarnedRow = {
 export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
   const gone = rows.filter((row) => row.deleted);
   if (gone.length < 2) return rows;
-  const mrr = new Map<string, number>();
-  for (const row of gone)
-    for (const each of row.mrr)
-      mrr.set(each.currency, (mrr.get(each.currency) ?? 0) + each.amount);
+  const sum = (key: "mrr" | "sales") => {
+    const by = new Map<string, number>();
+    for (const row of gone)
+      for (const each of row[key])
+        by.set(each.currency, (by.get(each.currency) ?? 0) + each.amount);
+    return [...by]
+      .map(([currency, amount]) => ({ currency, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  };
   const total = (key: "shows" | "clicks" | "conversions" | "joined") =>
     gone.reduce((sum, row) => sum + row[key], 0);
   return [
@@ -137,9 +143,8 @@ export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
       shows: total("shows"),
       clicks: total("clicks"),
       conversions: total("conversions"),
-      mrr: [...mrr]
-        .map(([currency, amount]) => ({ currency, amount }))
-        .sort((a, b) => b.amount - a.amount),
+      mrr: sum("mrr"),
+      sales: sum("sales"),
       joined: total("joined"),
     },
   ];
@@ -294,18 +299,8 @@ export function createPaywalls(
    * A "Bought a product" rule (part C) names products the store has: one
    * deleted since would lock everyone out with nothing to buy.
    */
-  async function assertProducts(rule: AccessRule | null | undefined) {
-    if (!rule || !("products" in rule)) return;
-    const found = await db
-      .select({ id: schema.storeProducts.id })
-      .from(schema.storeProducts)
-      .where(inArray(schema.storeProducts.id, rule.products));
-    if (found.length !== new Set(rule.products).size)
-      throw new HTTPException(400, {
-        message:
-          "One of those products doesn't exist any more. Pick from Admin → Store's products.",
-      });
-  }
+  const assertProducts = (rule: AccessRule | null | undefined) =>
+    assertRuleProducts(db, rule);
 
   /**
    * Refuses a paywall id that isn't a paywall. A draft one is allowed: the
@@ -595,15 +590,18 @@ export function createPaywalls(
     /**
      * "Unlock this page" (part C): puts the page on sale at a price (its
      * own store product, made the first time) and locks it to buyers of
-     * that product, with the paywall, what shows above it and the lead-ins
-     * as any lock has them, in one go. Returns what it was, for the audit.
+     * that product, with the paywall, what shows above it and early access
+     * as any lock has them, in one go. Never free reads: a read opens the
+     * whole page, so they'd give away what's sold, and a lock switched
+     * here from one that had them drops them. Returns what it was, for the
+     * audit.
      */
     async setPageUnlock(
       actorId: string,
       pageId: string,
       input: PageUnlockData,
     ) {
-      const { price, ...rest } = input;
+      const { price, meter: _freeReads, ...rest } = input;
       await assertPaywall(rest.paywall ?? null);
       return db.transaction(async (tx) => {
         const before = await lockablePage(tx, pageId);
@@ -898,6 +896,7 @@ export function createPaywalls(
           conversions: earnings.conversions,
           trials: earnings.trials,
           mrr: earnings.mrr,
+          sales: earnings.sales,
           paywalls: oneDeletedRow(
             [
               ...earnings.paywalls,
@@ -913,6 +912,7 @@ export function createPaywalls(
                   clicks: 0,
                   conversions: 0,
                   mrr: [],
+                  sales: [],
                 })),
             ].map((each) => ({
               id: each.id,
@@ -926,6 +926,7 @@ export function createPaywalls(
               clicks: each.clicks,
               conversions: each.conversions,
               mrr: each.mrr,
+              sales: each.sales,
               joined: joinedBy.get(each.id) ?? 0,
             })),
           ).sort(byEarnings),

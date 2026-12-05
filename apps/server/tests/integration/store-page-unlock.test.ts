@@ -16,6 +16,7 @@ import {
 import { createDatabase, desc, eq, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import type { StoredEvent } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { combineHooks } from "../../src/modules/billing/hooks.js";
 import { createBilling } from "../../src/modules/billing/service.js";
@@ -67,9 +68,10 @@ type Tree = Record<
 // webhook opening the page for the buyer alone (and Account → Orders
 // linking to it), buying it twice refused, a full refund locking it again,
 // another lock taking it off sale (its product back to draft, the same one
-// sold again later), a lock naming a product that doesn't exist refused,
-// and a guest's order opening it once their account has the address
-// verified.
+// sold again later, never with free reads), a lock naming a product that
+// doesn't exist refused, the paywall whose Buy started checkout getting
+// the paid order as its conversion, and a guest's order opening it once
+// their account has the address verified.
 test("store page unlock: on sale, bought, refunded, off sale", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -86,6 +88,7 @@ test("store page unlock: on sale, bought, refunded, off sale", {
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+  const captured: StoredEvent[] = [];
 
   let sessionCount = 0;
   const storeGateway: StoreCheckoutGateway = {
@@ -135,7 +138,11 @@ test("store page unlock: on sale, bought, refunded, off sale", {
     hooks: combineHooks(
       storeOrderHooks({
         appOrigin: env.APP_ORIGIN,
-        events: { async enqueue() {} },
+        events: {
+          async enqueue(batch) {
+            captured.push(...batch);
+          },
+        },
         emailReady: false,
         db,
         logger: { info() {}, warn() {} },
@@ -228,7 +235,11 @@ test("store page unlock: on sale, bought, refunded, off sale", {
       await call("GET", `/api/store/offers?products=${ids.join(",")}`),
     );
   /** Puts the variant in the person's cart and asks for checkout. */
-  async function startCheckout(person: Person | null, variantId: string) {
+  async function startCheckout(
+    person: Person | null,
+    variantId: string,
+    body: Record<string, unknown> = {},
+  ) {
     let cookie = person?.cookie;
     const added = await call("POST", "/api/store/cart/items", cookie, {
       variantId,
@@ -241,7 +252,7 @@ test("store page unlock: on sale, bought, refunded, off sale", {
       );
       cookie = match?.[1] ? `store_cart=${match[1]}` : undefined;
     }
-    return call("POST", "/api/store/checkout", cookie, {});
+    return call("POST", "/api/store/checkout", cookie, body);
   }
   async function emptyCart(person: Person) {
     await db
@@ -416,13 +427,49 @@ test("store page unlock: on sale, bought, refunded, off sale", {
     // Signed out, checkout asks for an account.
     assert.equal((await startCheckout(null, variantId)).status, 401);
 
-    // Bought: paying opens it for the buyer, and only for them.
+    // A paywall's Buy names a page of the site.
+    const fromPaywall = {
+      paywall: `pw_guide_${suffix}`,
+      path,
+      device: "phone",
+      source: "search",
+      products: [productId, `other-${suffix}`],
+    };
+    assert.equal(
+      (
+        await startCheckout(buyer, variantId, {
+          paywall: { ...fromPaywall, path: "//elsewhere.example" },
+        })
+      ).status,
+      400,
+    );
+    await emptyCart(buyer);
+
+    // Bought through the paywall: paying opens it for the buyer, and only
+    // for them.
     const session = await ok<CheckoutSession>(
-      await startCheckout(buyer, variantId),
+      await startCheckout(buyer, variantId, { paywall: fromPaywall }),
     );
     orderIds.push(session.orderId);
     const intent = `pi_page_${suffix}`;
     await paid(session.orderId, intent, 900);
+    // The paywall gets it as its conversion: its product's line, once.
+    const conversions = captured.filter(
+      (each) => each.name === "paywall_converted",
+    );
+    assert.equal(conversions.length, 1);
+    assert.equal(conversions[0]?.userId, buyer.id);
+    assert.deepEqual(conversions[0]?.properties, {
+      paywall: `pw_guide_${suffix}`,
+      plan: "product",
+      path,
+      device: "phone",
+      source: "search",
+      order: session.orderId,
+      currency: "gbp",
+      sale: 900,
+    });
+    assert.ok(captured.some((each) => each.name === "store.purchased"));
     const after = await shown(path, buyer.cookie);
     assert.deepEqual(after.tree.ROOT?.nodes, ["words"]);
     assert.match(after.json, new RegExp(secret));
@@ -478,13 +525,27 @@ test("store page unlock: on sale, bought, refunded, off sale", {
     assert.equal(off.unlock?.selling, false);
     assert.deepEqual((await offersFor([productId])).offers, []);
 
-    // Sold again, the same product at its new price.
+    // Sold again, the same product at its new price; never with free
+    // reads, which would open what's sold.
     const resold = await ok<PageUnlockSaved>(
-      await sell(page.id, admin.cookie, { price: 1200, visible: 1 }),
+      await sell(page.id, admin.cookie, {
+        price: 1200,
+        visible: 1,
+        meter: true,
+      }),
     );
     assert.equal(resold.unlock?.productId, productId);
     assert.equal(resold.unlock?.price, 1200);
     assert.equal(resold.access?.visible, 1);
+    assert.equal(resold.access?.meter, undefined);
+    const [stored] = await db
+      .select({ access: schema.pages.access })
+      .from(schema.pages)
+      .where(eq(schema.pages.id, page.id));
+    assert.equal(
+      (stored?.access as { meter?: boolean } | null)?.meter,
+      undefined,
+    );
     assert.equal((await offersFor([productId])).offers[0]?.price, 1200);
 
     // Its buyers own the page through it, so it can't be deleted.

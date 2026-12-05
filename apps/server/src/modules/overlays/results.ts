@@ -33,6 +33,8 @@ export type EventGroup = {
   trial: boolean;
   n: unknown;
   amount: unknown;
+  /** A paywall's store sales (plan "product"): paid once, not MRR. */
+  sale: unknown;
 };
 
 const familyNames = (family: EventFamily) =>
@@ -68,7 +70,9 @@ export async function eventGroups(
       coalesce(properties ->> 'trial' = 'true', false) as trial,
       count(*) as n,
       coalesce(sum(case when jsonb_typeof(properties -> 'amount') = 'number'
-        then (properties ->> 'amount')::numeric else 0 end), 0) as amount
+        then (properties ->> 'amount')::numeric else 0 end), 0) as amount,
+      coalesce(sum(case when jsonb_typeof(properties -> 'sale') = 'number'
+        then (properties ->> 'sale')::numeric else 0 end), 0) as sale
     from analytics_events
     where name in (${familyNames(family)})
       and properties ->> ${family} = ${id}

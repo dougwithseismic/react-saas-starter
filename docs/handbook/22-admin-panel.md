@@ -57,10 +57,11 @@ place an admin can:
   whose lock allows them and hasn't lifted, counted once; months start on the 1st in the site's
   time zone, and the Readers tile says when the count resets); and What it earns, the last 30 UTC
   days of `paywall_shown`, `paywall_clicked` and `paywall_converted` counted as each paywall's
-  results and Analytics count them (shows, clicks, subscriptions, trials, new monthly revenue, by
-  paywall and by page; the plain message is one row, `default`, and a paywall since deleted is
-  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`;
-  rows sort by subscriptions, then shows, then addresses given, whatever was merged).
+  results and Analytics count them (shows, clicks, conversions, trials, new monthly revenue and,
+  once a "Bought a product" paywall has sold, a Store sales tile and column, by paywall and by
+  page; the plain message is one row, `default`, and a paywall since deleted is named so, with no
+  link, or "Paywalls since deleted" for two or more, as one row, `deleted`; rows sort by
+  conversions, then shows, then addresses given, whatever was merged).
   The Emails column is the distinct addresses given on each paywall in the same 30 days (only a
   published paywall is recorded; anything else counts to the plain message), and the line under
   the tiles says how many of them confirmed after they were given (both counts read the readers

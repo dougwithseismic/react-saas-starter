@@ -570,16 +570,26 @@ Decisions:
 - A page product needs an account at checkout, like a course: a guest's purchase could only open
   the page once they signed up with the same verified address, which the rule supports but the
   checkout doesn't invite.
-- Clicks on a product offer are `paywall_clicked` with target `plan` and plan `product`; the
-  store order isn't attributed to the paywall as a conversion yet.
+- Clicks on a product offer are `paywall_clicked` with target `plan` and plan `product`.
 
 Open:
-- Admin → Community's space access doesn't list "Bought a product" yet; the schema and viewer
-  accept it (102C's lane).
-- Store purchases from a paywall aren't counted as that paywall's conversions in Admin →
-  Paywalls.
-- Deleting a product a lock names takes the lock's access away from its buyers. Only a page's
-  own product refuses deletion (400); any other product named by a lock can still be deleted.
-- Switching an email lock that has free reads on to Pay to unlock keeps the free reads on.
-- The paywall's "Already a member? Sign in" footer shows to buyers too, where it reads oddly,
-  and the product editor's description hint doesn't fit a page product.
+- The product editor's description hint doesn't fit a page product.
+
+### Part C follow-ups (2026-12-05)
+
+- Admin → Community's space access already offered "Bought a product" (102C's shared
+  `RuleFields`); the server now refuses a space naming a product the store hasn't got (400), as
+  page, folder and answer locks do (`assertRuleProducts`).
+- A paid store order a paywall's Buy started is that paywall's conversion: Buy remembers the
+  paywall, page, device, source and product with the way back, checkout keeps it in the order's
+  attribution, and the paid webhook sends `paywall_converted` with plan `product` and `sale`
+  (the paywall's products' lines after the order's discount). Results and Admin → Paywalls
+  count it as a conversion ("Subscriptions" became "Conversions") and show its takings as Store
+  sales, never as new monthly revenue; a course's funnel leaves it out.
+- Admin → Store won't delete a product any lock names (409 `PRODUCT_IN_LOCK`, naming up to
+  three: pages, folders, answers, spaces, and Locked blocks in pages, translations, rules, test
+  variants and components). Archiving is the way to stop selling it.
+- Pay to unlock has no free reads: the dialog hides the choice and the server drops `meter`, so
+  switching a lock with free reads to it turns them off.
+- The Sign in block reads "Already bought it?" on a products lock, unless its words were
+  changed.

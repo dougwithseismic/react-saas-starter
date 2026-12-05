@@ -87,6 +87,19 @@ const sealedBlock = (): PageContent => ({
     true,
   ),
 });
+/** A "Bought a product" lock, sealed (part C). */
+const sealedProducts = (): PageContent => {
+  const tree = sealedBlock();
+  const box = tree.box;
+  if (!box) throw new Error("The lock");
+  return {
+    ...tree,
+    box: {
+      ...box,
+      props: { ...box.props, rule: { products: ["prod_guide"] } },
+    },
+  };
+};
 /** As the server sends it to a visitor who passes. */
 const openBlock = (): PageContent => ({
   ROOT: node("Page", {}, null, ["intro", "box"], true),
@@ -155,6 +168,7 @@ let open: Awaited<ReturnType<typeof render>>;
 let page: Awaited<ReturnType<typeof render>>;
 let plain: Awaited<ReturnType<typeof render>>;
 let fallback: Awaited<ReturnType<typeof render>>;
+let products: Awaited<ReturnType<typeof render>>;
 beforeAll(async () => {
   sealed = await renderPage(sealedBlock(), {
     paywalled: true,
@@ -167,6 +181,10 @@ beforeAll(async () => {
     intro: node("Text", { text: "Nothing locked" }, "ROOT"),
   });
   fallback = await renderPage(sealedBlock(), { paywalled: true });
+  products = await renderPage(sealedProducts(), {
+    paywalled: true,
+    paywalls: [inline],
+  });
   // A cold run transforms the whole app first.
 }, 30_000);
 
@@ -203,6 +221,15 @@ describe("a sealed Locked block", () => {
     expect(data).toContain('"isAccessibleForFree":false');
     expect(data).toContain('"cssSelector":".site-locked"');
     expect(ldJson(plain)).not.toContain("isAccessibleForFree");
+  });
+
+  it("asks a products lock's buyers whether they bought it, not whether they're members", () => {
+    expect(sealed.html).toContain("Already a member?");
+    expect(products.html).toContain("Already bought it?");
+    expect(products.html).not.toContain("Already a member?");
+    expect(products.html).toContain(
+      `href="/sign-in?redirect=${encodeURIComponent("/report")}"`,
+    );
   });
 
   it("still says what it's for when no paywall is published", () => {

@@ -1580,6 +1580,14 @@ test("free reads count down and seal, Free with your email opens a page, and ear
         currency: "usd",
       }),
       event("paywall_shown", { paywall: gone, lock: "page" }),
+      // A store sale through it (part C): takings, not MRR.
+      event("paywall_converted", {
+        paywall: gone,
+        plan: "product",
+        currency: "gbp",
+        order: `ord_${suffix}`,
+        sale: 900,
+      }),
     ]);
     // The overview lists every lock with its lead-ins.
     const overview = await ok(
@@ -1623,6 +1631,21 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     );
     assert.equal(earned(gone).deleted, true);
     assert.equal(earned(gone).shows, 1);
+    assert.equal(earned(gone).conversions, 1);
+    assert.deepEqual(earned(gone).mrr, []);
+    assert.deepEqual(earned(gone).sales, [{ currency: "gbp", amount: 900 }]);
+    assert.ok(
+      overview.earnings.sales.some(
+        (each: { currency: string; amount: number }) =>
+          each.currency === "gbp" && each.amount >= 900,
+      ),
+    );
+    assert.ok(
+      overview.earnings.pages.some(
+        (each: { path: string; sales: { amount: number }[] }) =>
+          each.path === `/earn-${suffix}` && each.sales[0]?.amount === 900,
+      ),
+    );
     // Addresses given on the plain message count to it.
     assert.ok(earned("default").joined >= 2);
     // Locks are counted once each, published: a folder once, however many

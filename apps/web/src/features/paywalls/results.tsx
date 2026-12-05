@@ -12,6 +12,7 @@ import {
   overlaySourceLabels,
   type PaywallResults,
   type PlanId,
+  paywallSalePlan,
   planCurrency,
   plans,
 } from "@repo/contracts";
@@ -66,7 +67,7 @@ function Section({
   );
 }
 
-/** New monthly revenue, one figure per currency. */
+/** New monthly revenue (or store sales), one figure per currency. */
 export function mrrText(mrr: PaywallResults["totals"]["mrr"]) {
   if (!mrr.length) return formatMoney(0, planCurrency);
   return mrr.map((each) => formatMoney(each.amount, each.currency)).join(" + ");
@@ -75,8 +76,12 @@ export function mrrText(mrr: PaywallResults["totals"]["mrr"]) {
 function Tiles({ data }: { data: PaywallResults }) {
   const labels = data.daily.map((day) => shortDay(day.day));
   const { totals } = data;
+  // Store sales only on a paywall that has sold something (part C).
+  const selling = totals.sales.length > 0;
   return (
-    <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1">
+    <div
+      className={`grid gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 ${selling ? "grid-cols-6" : "grid-cols-5"}`}
+    >
       <Tile
         label={<ShowsLabel />}
         value={count(totals.shows)}
@@ -100,23 +105,23 @@ function Tiles({ data }: { data: PaywallResults }) {
         />
       </Tile>
       <Tile
-        label="Subscriptions"
+        label="Conversions"
         value={count(totals.conversions)}
-        hint="Started from it"
+        hint="Subscriptions and store sales started from it"
       >
         <Sparkline
-          label="Subscriptions each day"
+          label="Conversions each day"
           values={data.daily.map((day) => day.conversions)}
           labels={labels}
         />
       </Tile>
       <Tile
-        label="Subscription rate"
+        label="Conversion rate"
         value={totals.shows ? percent(totals.rate) : "—"}
-        hint="Subscriptions per show"
+        hint="Conversions per show"
       >
         <Sparkline
-          label="Subscription rate each day"
+          label="Conversion rate each day"
           values={data.daily.map((day) =>
             overlayRate(day.shows, day.conversions),
           )}
@@ -129,6 +134,13 @@ function Tiles({ data }: { data: PaywallResults }) {
         value={mrrText(totals.mrr)}
         hint="From its subscriptions, yearly plans by the month"
       />
+      {selling && (
+        <Tile
+          label="Store sales"
+          value={mrrText(totals.sales)}
+          hint="Its products, paid for once, after discounts"
+        />
+      )}
     </div>
   );
 }
@@ -138,7 +150,7 @@ function Daily({ data }: { data: PaywallResults }) {
     [
       ["shows", showsLabel],
       ["clicks", "Clicks"],
-      ["conversions", "Subscriptions"],
+      ["conversions", "Conversions"],
     ] as const
   ).map(([id, name], index) => ({
     id,
@@ -150,7 +162,7 @@ function Daily({ data }: { data: PaywallResults }) {
     <div className="grid gap-2.5">
       <ChartLegend items={series} />
       <TrendChart
-        label={`Shows, clicks and subscriptions each day, last ${data.days} days`}
+        label={`Shows, clicks and conversions each day, last ${data.days} days`}
         series={series}
         format={count}
         height={200}
@@ -189,7 +201,7 @@ function SplitTable({
             </TableHead>
           )}
           <TableHead className="text-right">Clicks</TableHead>
-          <TableHead className="text-right">Subscriptions</TableHead>
+          <TableHead className="text-right">Conversions</TableHead>
           {shows && <TableHead className="text-right">Rate</TableHead>}
         </TableRow>
       </TableHeader>
@@ -249,7 +261,7 @@ function Report({ data }: { data: PaywallResults }) {
             Analytics
           </Link>{" "}
           counts them: shows and clicks only from visitors who accepted
-          analytics; subscriptions from Stripe, for everyone.
+          analytics; conversions from Stripe and paid orders, for everyone.
         </p>
       </div>
       {nothing ? (
@@ -260,7 +272,7 @@ function Report({ data }: { data: PaywallResults }) {
           </p>
           <p className="max-w-[440px] text-muted-foreground leading-[1.6]">
             Once a locked page or section shows it, its shows, clicks and
-            subscriptions appear here, by day, page, plan, device and source.
+            conversions appear here, by day, page, plan, device and source.
           </p>
         </div>
       ) : (
@@ -279,13 +291,20 @@ function Report({ data }: { data: PaywallResults }) {
               empty="It hasn't shown on a page in this window."
             />
           </Section>
-          <Section title="Plans" hint="The plan clicked, and subscribed to">
+          <Section
+            title="Plans"
+            hint="The plan clicked, and subscribed to or bought"
+          >
             <SplitTable
               rows={data.plans}
               heading="Plan"
               shows={false}
               label={(key) =>
-                key ? (plans[key as PlanId]?.name ?? capital(key)) : "Sign in"
+                key === paywallSalePlan
+                  ? "A product (store)"
+                  : key
+                    ? (plans[key as PlanId]?.name ?? capital(key))
+                    : "Sign in"
               }
               empty="Nobody chose a plan in this window."
             />
