@@ -495,9 +495,10 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - [x] Flaky e2e: `[mobile] experiments.spec.ts:498` "compare shows two variants side by side"
   failed once on CI (element not found) and passed on the rerun of the same commit (2026-11-29;
   the preview frames get 15 s, 1877ed0)
-- [x] Flaky e2e (closed 2026-12-03: no repeat in the full local desktop and mobile e2e runs since CI went off, e.g. 347 passed on 2026-12-03): `[mobile] tools.spec.ts:82` "typing updates the result and replaces the URL" kept
+- [~] Flaky e2e (reopened 2026-12-05: failed 1 of 3 in #232's gate, WebKit logging a cancelled `/api/pages?path=/contact&preload=1` preload as an "access control checks" error; building with the content-report flake as one PR, side session commerce lane: branch `autopilot/mobile-flakes-2`, ports 8680/8681, test DB starter_gate_flakes2; closed 2026-12-03: no repeat in the full local desktop and mobile e2e runs since CI went off, e.g. 347 passed on 2026-12-03): `[mobile] tools.spec.ts:82` "typing updates the result and replaces the URL" kept
   `daily=4000` without `variants=3` once on CI; tool address writes are now chained (PR #21), not
   reproduced locally, so watch for a repeat
+- [~] Flaky e2e (found 2026-12-05; building with the tools.spec.ts:82 flake as one PR, side session commerce lane: branch `autopilot/mobile-flakes-2`, ports 8680/8681, test DB starter_gate_flakes2): `[mobile] content-report.spec.ts:132` "the content view shows the funnel, credits pages and narrows to one landing page" failed once in #227's gate at line 181: after clicking the Traffic radio the URL stayed `/admin/analytics?view=content&sort=stale` for 5 s; passed 10/10 on rerun
 
 - [x] Fixed: site addresses with a trailing slash 301 to the address without it (live 2026-11-29,
   f841e24, PR #36)
