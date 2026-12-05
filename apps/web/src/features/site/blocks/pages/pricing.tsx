@@ -33,6 +33,7 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { billingPlansOptions } from "../../../billing/queries";
 import { giftOffersOptions } from "../../../gifts/queries";
 import { type Tone, toneField, toneOf } from "../../kit/brand";
 import { ELink, EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
@@ -111,9 +112,13 @@ function PricingPlansView({
   const enabled = useEditing();
   const [period, setPeriod] = useState<BillingInterval>("month");
   // Yearly is only chosen through the switch, which shows only when a
-  // card's plan is sold yearly.
-  const yearlyPlans = pricingYearlyPlans({ plans });
-  const bound = pricingBindings({ plans }, period);
+  // card's plan is sold yearly: by its label and by checkout.
+  const sold = useQuery(billingPlansOptions).data ?? [];
+  const yearlyPlans = pricingYearlyPlans({ plans }, sold);
+  const bound = pricingBindings(
+    { plans },
+    period === "year" ? yearlyPlans : [],
+  );
   const showCta = enabled || Boolean(ctaTitle) || Boolean(primary?.label);
   return (
     <Section className={cx("bg-white", PAD_Y)}>
@@ -131,7 +136,7 @@ function PricingPlansView({
             const dark = tone === "dark";
             const id = pricingCardPlan(plan);
             const saving =
-              period === "year" && id
+              period === "year" && id && yearlyPlans.includes(id)
                 ? planYearlySaving(billingPlans[id])
                 : null;
             return (

@@ -1,4 +1,8 @@
-import { billingSummarySchema, invoiceListSchema } from "@repo/contracts";
+import {
+  billingPlansSchema,
+  billingSummarySchema,
+  invoiceListSchema,
+} from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
@@ -25,3 +29,11 @@ export const invoicesOptions = (organisationId: string) =>
         )
       ).invoices,
   });
+// The plans checkout sells yearly (PRD 125), for the site's pricing cards
+// and paywalls: a plan with a yearly label but no yearly Stripe price isn't.
+export const billingPlansOptions = queryOptions({
+  queryKey: ["billing-plans"] as const,
+  queryFn: async ({ signal }) =>
+    (await api("/api/billing/plans", billingPlansSchema, signal)).yearly,
+  staleTime: 5 * 60_000,
+});

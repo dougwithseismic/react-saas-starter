@@ -118,7 +118,7 @@ Paid invoices also drive affiliate commissions. See [The affiliate programme](/d
 
 Through [agents and the API](/docs/agents-and-the-api):
 
-- anyone's agent, signed in or not, can read your plans (`get_pricing`): each plan's name, description, price label and yearly label, whether it's flat or per seat, its trial, and its seats, projects and features, with whether billing is on. The prices are the labels in `billing.ts`, not the amounts Stripe charges;
+- anyone's agent, signed in or not, can read your plans (`get_pricing`): each plan's name, description, price label and yearly label, whether it's flat or per seat, its trial, and its seats, projects and features, with whether billing is on and which plans can be bought yearly. The prices are the labels in `billing.ts`, not the amounts Stripe charges;
 - a signed-in member's agent can read an organisation's billing (`get_my_subscription`): its plan and entitlements, the subscription's status, whether it's paid monthly or yearly, trial end, period end and any cancellation, whether a payment failed, seats used and paid, usage this period, and the plans that can be bought. It reads the organisation they're working in, or their first, unless the agent names one, and it's refused for an organisation they aren't a member of.
 
 Both only read. Choosing or changing a plan stays in Checkout and the Customer Portal.

@@ -213,7 +213,11 @@ list is billed per seat (see Seats).
 - **What's sold.** The summary's `checkoutPrices` lists each plan and interval checkout has a
   price for (a yearly one only with a `yearlyPrice` label); Billing shows Monthly and Yearly when
   it sells both somewhere, and a card sold one way only says so. The pricing page and paywalls
-  show the `price` and `yearlyPrice` labels from `plans`, with "Save N%" from
+  ask `GET /api/billing/plans` (public, `billing.plans()`, no Stripe call) which plans checkout
+  sells yearly: `{ yearly: ["pro"] }`, empty while billing is off. The site's page loader
+  fetches it with a page that has pricing cards or a paywall, so the switch is in the server
+  render. They offer Yearly only on those plans, so a yearly label without its Stripe price
+  never shows "£150 a year". They show the `price` and `yearlyPrice` labels from `plans`, with "Save N%" from
   `planYearlySaving` (`labelAmount` reads "£1,250.50" and "€1.250,50" alike); `yearlySaving`
   rounds down, so a saving is never overstated. Checkout takes `{ plan, interval? }`: monthly when left out, or the plan's
   only interval; an interval the plan isn't sold in is a 400 naming it.
@@ -586,7 +590,8 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
    offer it; monthly subscribers can switch, and the offer goes out before their renewals.
 3. Set the plan's `yearlyPrice` label in `plans` (`"£150 a year"`, `"£80 a seat a year"`), so
    the pricing page and paywalls show it and work out the saving. A plan is sold yearly only
-   with both: `null` stops Yearly everywhere, the yearly price id unused (`checkoutPrice`).
+   with both: `null` stops Yearly everywhere, the yearly price id unused (`checkoutPrice`),
+   and a label without the price shows no Yearly on the site (`GET /api/billing/plans`).
 4. A plan with metered prices needs nothing more: the webhook adds them to yearly subscriptions.
 
 Admin → Setup's **Yearly prices** item is missing while a plan has a `yearlyPrice` label and
@@ -783,7 +788,8 @@ In test mode first:
   and `labelAmount`.
 - `tests/integration/billing-yearly.test.ts` checks monthly or yearly against a fake gateway, a
   fake email sender and the signed `customer.subscription.updated.yearly` fixture:
-  `checkoutPrices`, a yearly checkout (no metered prices) and a monthly one (with them), a plan
+  `GET /api/billing/plans` (Pro only, and none with billing off), `checkoutPrices`, a yearly
+  checkout (no metered prices) and a monthly one (with them), a plan
   not sold yearly refused, the webhook storing the interval and amount, `yearly` for owners
   only, the sweep making one offer and emailing it once, Not now (403, 404, 204), Switch to
   yearly (403, 402 with nothing changed, 202 with the gateway's arguments, no local write), the
@@ -791,7 +797,8 @@ In test mode first:
   more offers. `tests/unit/usage.test.ts` covers a yearly term's months.
   `apps/web/tests/billing.test.tsx` ("monthly or yearly"), `tests/ssr-paywalls.test.tsx`, and
   the e2e `billing.spec.ts`, `plan-prices.spec.ts` and `paywalls.spec.ts` cover the page, the
-  pricing block and the paywall.
+  pricing block and the paywall, and the last three a site that has labels but no yearly price
+  (monthly only).
 - `tests/unit/usage.test.ts`: the levels, overage cost, the message naming the plan that lifts
   a cap, `usagePeriod` (the subscription's, carried forward, the calendar month), the retry
   waits, a metered item never taken for the plan, the meter event sent to a fake Stripe client

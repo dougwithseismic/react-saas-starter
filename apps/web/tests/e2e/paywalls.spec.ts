@@ -212,6 +212,8 @@ async function reader(page: Page, lock: "block" | "page") {
     },
     // The 409 a checkout answers with, if any.
     refusal: null as { code: string; message: string } | null,
+    // The plans checkout sells yearly (GET /api/billing/plans).
+    yearly: ["pro", "team"],
   };
   // Analytics posts with its fetch fallback, whose body every browser
   // here shows (WebKit hides a beacon's).
@@ -310,6 +312,9 @@ async function reader(page: Page, lock: "block" | "page") {
   );
   await page.route("**/api/site/paywall-payer", (route) =>
     route.fulfill({ json: state.payer }),
+  );
+  await page.route("**/api/billing/plans", (route) =>
+    route.fulfill({ json: { yearly: state.yearly } }),
   );
   await page.route("**/api/site/paywall-checkout", (route) => {
     state.checkouts.push(route.request().postDataJSON());
@@ -676,6 +681,28 @@ test("the paywall sells a plan yearly, through sign-up to checkout", async ({
     interval: "year",
     path: "/report",
   });
+});
+
+test("without a yearly price in Stripe, the paywall sells monthly only", async ({
+  page,
+}) => {
+  const state = await reader(page, "block");
+  // Pro and Team have yearly labels, but checkout can't charge a year.
+  state.yearly = [];
+  await page.goto("/report");
+  const wall = page.getByRole("region", { name: "Keep reading" });
+  await expect(
+    wall
+      .locator(".site-paywall-plan")
+      .filter({ hasText: /^Pro/ })
+      .locator(".site-paywall-plan-price"),
+  ).toHaveText("£15 a month");
+  await expect(wall.getByRole("radio", { name: "Yearly" })).toHaveCount(0);
+  await expect(wall).not.toContainText("a year");
+  await expect(wall.getByRole("link", { name: "Choose Pro" })).toHaveAttribute(
+    "href",
+    `/sign-up?redirect=${encodeURIComponent("/report?paywall-plan=pro")}`,
+  );
 });
 
 test("back from sign-up, a checkout that can't start says why", async ({

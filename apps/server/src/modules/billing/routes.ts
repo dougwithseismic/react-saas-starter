@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  billingPlansSchema,
   billingPortalInputSchema,
   billingRedirectSchema,
   billingSummarySchema,
@@ -12,6 +13,7 @@ import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { emptyBodyAsJson } from "../../lib/openapi.js";
 import { authenticated } from "../../middleware/authenticated.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "./service.js";
 
@@ -52,6 +54,8 @@ export function billingRoutes(auth: Auth, billing: Billing) {
     },
   });
   routes.use("/organizations/*", authenticated(auth));
+  // Site pricing cards and paywalls ask which plans are sold yearly.
+  routes.use("/billing/plans", rateLimit({ limit: 120, windowMs: 60_000 }));
   // Stripe calls this with a signed raw body; it is not a browser endpoint.
   routes.post("/billing/webhook", async (c) => {
     const signature = c.req.header("stripe-signature");
@@ -70,6 +74,24 @@ export function billingRoutes(auth: Auth, billing: Billing) {
     return c.json({ received: true, duplicate: result.duplicate }, 200);
   });
   return routes
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/billing/plans",
+        tags: ["Billing"],
+        responses: {
+          200: {
+            description:
+              "The paid plans checkout sells yearly (PRD 125): each has a yearly Stripe price and a yearly label. Empty while billing is switched off",
+            content: json(billingPlansSchema),
+          },
+        },
+      }),
+      (c) => {
+        c.header("Cache-Control", "public, max-age=300");
+        return c.json(billing.plans(), 200);
+      },
+    )
     .openapi(
       createRoute({
         method: "get",

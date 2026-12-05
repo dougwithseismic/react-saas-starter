@@ -171,9 +171,17 @@ test("a pricing card shows its plan's yearly price on Yearly, where it has one",
     { name: "Team" },
     { plan: "none" },
   ];
-  assert.deepEqual(pricingYearlyPlans({ plans: cards }), ["pro", "team"]);
-  assert.deepEqual(pricingYearlyPlans({ plans: [{ plan: "free" }] }), []);
-  const yearly = pricingBindings({ plans: cards }, "year");
+  const sold = ["pro", "team"] as const;
+  assert.deepEqual(pricingYearlyPlans({ plans: cards }, sold), ["pro", "team"]);
+  assert.deepEqual(pricingYearlyPlans({ plans: [{ plan: "free" }] }, sold), []);
+  // A yearly label isn't enough: checkout has to sell the plan yearly.
+  assert.deepEqual(pricingYearlyPlans({ plans: cards }, []), []);
+  assert.deepEqual(pricingYearlyPlans({ plans: cards }, ["team"]), ["team"]);
+  assert.equal(
+    pricingBindings({ plans: cards }, ["team"])["plans.1.unit"],
+    "/month",
+  );
+  const yearly = pricingBindings({ plans: cards }, sold);
   assert.equal(yearly["plans.0.price"], "£0");
   assert.equal(yearly["plans.0.unit"], "/month");
   assert.equal(yearly["plans.1.price"], "£150");

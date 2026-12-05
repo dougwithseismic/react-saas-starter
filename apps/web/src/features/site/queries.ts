@@ -16,6 +16,7 @@ import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { ssrContext } from "../../lib/ssr";
+import { billingPlansOptions } from "../billing/queries";
 import { changelogOptions } from "../changelog/queries";
 import {
   assignOptions,
@@ -264,6 +265,12 @@ export async function loadSite(
       ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
       : undefined,
     prefetchStatus(content, data?.footer?.content),
+    // Pricing cards and paywalls offer Yearly only on the plans checkout
+    // sells yearly (PRD 125), so their switch is in the first render.
+    (data?.paywalls?.length ?? 0) > 0 ||
+    drawn.some((part) => hasBlock(part, "PricingPlans"))
+      ? queryClient.ensureQueryData(billingPlansOptions).catch(() => undefined)
+      : undefined,
     drawn.some((part) => hasBlock(part, "SocialProof"))
       ? queryClient.ensureQueryData(socialProofOptions).catch(() => undefined)
       : undefined,

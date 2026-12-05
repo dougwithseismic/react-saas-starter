@@ -395,7 +395,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       name: "get_pricing",
       title: "Get pricing",
       description:
-        "Returns each plan with its price, trial length and what it includes (seats, projects, features).",
+        "Returns each plan with its price, trial length and what it includes (seats, projects, features). A plan can be bought yearly only when it's in soldYearly; yearlyPrice is just its label.",
       audience: "public",
       input: noInput,
       annotations: readOnly,
@@ -404,6 +404,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         return {
           billingEnabled: billing.enabled,
           plans: planIds.map((planId) => plans[planId]),
+          soldYearly: billing.plans().yearly,
         };
       },
     }),

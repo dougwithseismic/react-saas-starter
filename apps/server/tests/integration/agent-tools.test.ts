@@ -147,6 +147,8 @@ test("agent tools list, call, authorise, log and expose MCP", {
     assert.equal(result.status, 200);
     assert.equal(result.body.ok, true);
     assert.ok(Array.isArray(result.body.result?.plans));
+    // Billing is off here, so no plan is sold yearly, labels or not.
+    assert.deepEqual(result.body.result?.soldYearly, []);
     result = await call("get_my_account", {});
     assert.equal(result.status, 401);
     assert.equal(result.body.error?.code, "UNAUTHORIZED");

@@ -1,5 +1,6 @@
 import {
   type BillingInterval,
+  type BillingPlans,
   type BillingPortalInput,
   type BillingSubscription,
   type BillingSummary,
@@ -403,6 +404,12 @@ export function createBilling(
     storeGateway,
     entitlements: (organizationId: string) =>
       organizationEntitlements(db, organizationId),
+    /** The plans checkout sells yearly; none while billing is off. */
+    plans: (): BillingPlans => ({
+      yearly: enabled
+        ? paidPlanIds.filter((id) => checkoutPrice(prices, id, "year") !== null)
+        : [],
+    }),
     async summary(
       organizationId: string,
       userId: string,

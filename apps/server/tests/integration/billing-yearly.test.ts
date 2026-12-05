@@ -177,6 +177,23 @@ test("monthly or yearly: checkout, Switch to yearly through Stripe, and the offe
     await new Promise((done) => setImmediate(done));
   }
   try {
+    // Site pricing cards and paywalls ask, signed out, which plans are sold
+    // yearly: Pro, not Team, whose yearly label has no Stripe price here.
+    const sold = await app.request("/api/billing/plans");
+    assert.equal(sold.status, 200);
+    assert.deepEqual(await sold.json(), { yearly: ["pro"] });
+    // None while billing is off, labels or not.
+    const off = readEnvironment({
+      DATABASE_URL: process.env.TEST_DATABASE_URL,
+      BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+      BETTER_AUTH_URL: "http://localhost:4300",
+      APP_ORIGIN: "http://localhost:4300",
+      NODE_ENV: "test",
+      LOG_LEVEL: "silent",
+      STRIPE_PRICE_PRO_YEARLY: "price_pro_yearly_test",
+    });
+    assert.deepEqual(createBilling(db, off).plans(), { yearly: [] });
+
     const owner = await signup("owner", 0);
     const member = await signup("member", 1);
     const created = await call("/api/auth/organization/create", owner.cookie, {

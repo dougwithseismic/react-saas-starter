@@ -628,6 +628,13 @@ export const billingRedirectSchema = z.object({ url: z.url() });
 // Switch to yearly (PRD 125): asked of Stripe, which confirms it through
 // the webhook; Billing shows the yearly plan once that's written.
 export const yearlySwitchSchema = z.object({ requested: z.literal(true) });
+// The plans checkout sells yearly, for the site's pricing cards and paywalls
+// (PRD 125). Public: a plan's yearlyPrice label alone doesn't make it
+// sellable, as its STRIPE_PRICE_*_YEARLY may not be set.
+export const billingPlansSchema = z.object({
+  yearly: z.array(paidPlanIdSchema),
+});
+export type BillingPlans = z.infer<typeof billingPlansSchema>;
 // How long before a monthly renewal the yearly offer is made, and how
 // long after one before another (PRD 125): once a term at most.
 export const yearlyOfferDays = 7;

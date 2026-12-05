@@ -34,6 +34,7 @@ import { useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
 import { useUiStore } from "../../../stores/ui-store";
 import { sessionOptions } from "../../auth/queries";
+import { billingPlansOptions } from "../../billing/queries";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import { PeriodSwitch } from "../kit/period";
 import { defineBlock } from "../kit/ui";
@@ -215,10 +216,14 @@ function PlanList({
   const [period, setPeriod] = useState<BillingInterval>("month");
   const opens = plansFor(rule);
   const paid = opens.filter((id): id is PaidPlanId => id !== "free");
-  const yearly = paid.some((id) => plans[id].yearlyPrice !== null);
+  // Sold yearly: a yearly label, and a yearly price checkout can charge.
+  const sold = useQuery(billingPlansOptions).data ?? [];
+  const yearlyOf = (plan: PaidPlanId) =>
+    plans[plan].yearlyPrice !== null && sold.includes(plan);
+  const yearly = paid.some(yearlyOf);
   // The period a plan's button buys: yearly where it's sold yearly.
   const periodOf = (plan: PaidPlanId): BillingInterval =>
-    period === "year" && plans[plan].yearlyPrice !== null ? "year" : "month";
+    period === "year" && yearlyOf(plan) ? "year" : "month";
   async function checkout(plan: PaidPlanId) {
     if (!lock) return;
     setBusy(plan);
