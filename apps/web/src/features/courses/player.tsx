@@ -23,6 +23,13 @@
  * where the site hasn't translated one.
  *
  * Under it, members' comments (PRD 101, part B), for those who can open it.
+ *
+ * PRD 128: the lesson's video (its first library, YouTube or Vimeo video)
+ * has the controls and chapters under it (deck.tsx), and every video's
+ * place is kept the same way, a YouTube or Vimeo one through its player
+ * (site/kit/lesson-media.ts). A `?t=` link or a chapter pressed first
+ * starts it there, signed in or not. Coming back to the tab reads the
+ * learner's place again, so a lesson left on a phone picks up on a laptop.
  */
 import {
   type CourseProgress,
@@ -33,6 +40,8 @@ import {
   courseWords,
   fillWord,
   formatMinutes,
+  type LessonChapter,
+  linkStart,
   type PublicCourse,
   positionEverySeconds,
   progressWord,
@@ -60,12 +69,21 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { Comments } from "../comments/section";
+import {
+  begun,
+  EmbedMedia,
+  type LessonMedia,
+  LessonMediaContext,
+  type LessonMediaLike,
+} from "../site/kit/lesson-media";
 import { siteOptions } from "../site/queries";
 import { CertificateOffer, certificateShown } from "./certificate-offer";
+import { DeckLessonContext, LessonDeck } from "./deck";
 import { LessonQuiz } from "./lesson-quiz";
 import { clock, useCourseProgress } from "./offer";
 import {
@@ -78,6 +96,29 @@ import { opensLabel } from "./release";
 import "./courses.css";
 
 type Lesson = ReturnType<typeof courseLessons>[number];
+
+const noChapters: LessonChapter[] = [];
+
+/** A lesson's video slot: the first Video block to ask has the controls. */
+function lessonVideo(): LessonMedia {
+  let first: string | null = null;
+  return {
+    claim: (id) => {
+      first ??= id;
+      return first === id;
+    },
+    start: { current: null },
+    Deck: LessonDeck,
+  };
+}
+
+/** A media element, or a YouTube or Vimeo player's event on its block. */
+function mediaOf(event: Event): LessonMediaLike | null {
+  if (event.target instanceof HTMLMediaElement) return event.target;
+  return event instanceof CustomEvent && event.detail instanceof EmbedMedia
+    ? event.detail
+    : null;
+}
 
 /** Whether a key press belongs to a field, a video or a menu, not the player. */
 function typing(target: EventTarget | null) {
@@ -123,6 +164,7 @@ export function LessonPlayer({
       lesson={lesson}
       sealed={sealed}
       words={courseWords(site.words)}
+      chapters={site.lesson?.chapters ?? noChapters}
     >
       {children}
     </Player>
@@ -136,6 +178,7 @@ function Player({
   lesson,
   sealed,
   words,
+  chapters,
   children,
 }: {
   course: PublicCourse;
@@ -144,6 +187,7 @@ function Player({
   lesson: Lesson;
   sealed: boolean;
   words: CourseWords;
+  chapters: LessonChapter[];
   children: ReactNode;
 }) {
   const client = useQueryClient();
@@ -240,28 +284,53 @@ function Player({
   const completeRef = useRef(complete);
   completeRef.current = complete;
   const [resumeAt, setResumeAt] = useState<number | null>(null);
+  // The lesson's video and its controls (PRD 128).
+  const [video, setVideo] = useState(lessonVideo);
+  const start = video.start;
   // Another lesson: its own messages, set while rendering so none flash.
   const [shown, setShown] = useState(lesson.id);
   if (shown !== lesson.id) {
     setShown(lesson.id);
     setResumeAt(null);
     setSaid("");
+    setVideo(lessonVideo());
   }
+  // A link to a moment (`?t=2m15s`) starts the video there.
+  useEffect(() => {
+    start.current = linkStart(window.location.search);
+  }, [start]);
+  const deck = useMemo(
+    () => ({
+      title: lesson.title,
+      course: course.title,
+      chapters,
+      words,
+      start,
+    }),
+    [lesson.title, course.title, chapters, words, start],
+  );
   useEffect(() => {
     const root = lessonBox.current;
-    if (!root || !tracks) return;
-    const sought = new WeakSet<HTMLMediaElement>();
-    let current: HTMLMediaElement | null = null;
+    if (!root) return;
+    const sought = new WeakSet<LessonMediaLike>();
+    let current: LessonMediaLike | null = null;
     let lastSaved = -1;
     let marked = false;
-    const media = (event: Event) =>
-      event.target instanceof HTMLMediaElement ? event.target : null;
     const savedPlace = () =>
-      client.getQueryData<CourseProgress>(courseProgressKey(course.slug))
-        ?.positions[lesson.id] ?? 0;
-    const seek = (video: HTMLMediaElement) => {
+      (tracks &&
+        client.getQueryData<CourseProgress>(courseProgressKey(course.slug))
+          ?.positions[lesson.id]) ||
+      0;
+    const seek = (video: LessonMediaLike) => {
       if (sought.has(video)) return;
       sought.add(video);
+      // A chapter, a skip or a link asked for a second: that, as it is.
+      const asked = start.current;
+      start.current = null;
+      if (asked !== null) {
+        video.currentTime = asked;
+        return;
+      }
       const place = savedPlace();
       if (place < 5) return;
       if (Number.isFinite(video.duration) && place > video.duration - 5) return;
@@ -270,23 +339,23 @@ function Player({
       setResumeAt(place);
     };
     const onMeta = (event: Event) => {
-      const video = media(event);
+      const video = mediaOf(event);
       if (video) seek(video);
     };
     const onPlay = (event: Event) => {
-      const video = media(event);
+      const video = mediaOf(event);
       if (!video) return;
       current = video;
       seek(video);
     };
-    const save = (video: HTMLMediaElement) => {
+    const save = (video: LessonMediaLike) => {
       const seconds = Math.floor(video.currentTime);
-      if (seconds === lastSaved) return;
+      if (!tracks || seconds === lastSaved) return;
       lastSaved = seconds;
       writes.save(lesson.id, { seconds }).catch(() => {});
     };
     const onTime = (event: Event) => {
-      const video = media(event);
+      const video = mediaOf(event);
       if (!video) return;
       current = video;
       const seconds = Math.floor(video.currentTime);
@@ -296,6 +365,7 @@ function Player({
       )
         save(video);
       if (
+        tracks &&
         !marked &&
         !completeRef.current &&
         !quizLesson &&
@@ -308,14 +378,32 @@ function Player({
       }
     };
     const onPause = (event: Event) => {
-      const video = media(event);
+      const video = mediaOf(event);
       if (video) save(video);
     };
     const leave = () => {
-      if (current) saveOnLeave(lesson.id, Math.floor(current.currentTime));
+      if (!tracks || !current) return;
+      lastSaved = Math.floor(current.currentTime);
+      saveOnLeave(lesson.id, lastSaved);
+    };
+    // Back on the tab: their place again, from wherever they listened last.
+    const back = async () => {
+      if (!tracks) return;
+      const fresh = await client.fetchQuery({
+        ...courseProgressOptions(course.slug),
+        staleTime: 0,
+      });
+      const place = fresh.positions[lesson.id] ?? 0;
+      const video = current;
+      if (!video?.paused || !begun(video) || place === lastSaved) return;
+      if (Math.abs(place - video.currentTime) < 5) return;
+      lastSaved = place;
+      video.currentTime = place;
+      setResumeAt(place);
     };
     const hidden = () => {
       if (document.visibilityState === "hidden") leave();
+      else back().catch(() => {});
     };
     root.addEventListener("loadedmetadata", onMeta, true);
     root.addEventListener("play", onPlay, true);
@@ -333,7 +421,16 @@ function Player({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [tracks, client, course.slug, lesson.id, writes, setComplete, quizLesson]);
+  }, [
+    tracks,
+    client,
+    course.slug,
+    lesson.id,
+    writes,
+    setComplete,
+    quizLesson,
+    start,
+  ]);
 
   // The next lesson loads while the browser has nothing else to do.
   const prefetch = useCallback(
@@ -486,7 +583,11 @@ function Player({
             </p>
           )}
           <div ref={lessonBox} className="co-lesson">
-            {children}
+            <LessonMediaContext.Provider value={video}>
+              <DeckLessonContext.Provider value={deck}>
+                {children}
+              </DeckLessonContext.Provider>
+            </LessonMediaContext.Provider>
           </div>
           {quizLesson && !sealed && (
             <LessonQuiz

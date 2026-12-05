@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, and courses and their students come over from Kajabi and Teachable.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, courses and their students come over from Kajabi and Teachable, and a lesson's video has speed, 15-second skips, chapters, audio that keeps playing with the screen off, and a place that follows the learner to another device.
 area: Product
 order: 40
 ---
@@ -18,7 +18,11 @@ goes on sale alone in the store at its own price, paying opens it, a full refund
 an affiliate earns on the sale. Part C2 brings a course's page and the player into the site's
 other languages, and brings courses and their students over from Kajabi and Teachable. Event
 replays come later (PRD 102): an imported lesson keeps where it came from in `origin`, and a
-replay can be a lesson the same way.
+replay can be a lesson the same way. PRD 128 makes the player work on a phone: speed from
+0.75× to 2×, 15-second skips, the lesson's chapters, Listen (the video's sound, which keeps
+playing with the screen off and has lock-screen controls) and a place that follows the learner
+to another device. The player wraps the video that's there (a Media upload, YouTube or Vimeo);
+nothing is hosted for it.
 
 Admins can, in Admin → Courses (`/admin/courses`):
 
@@ -102,8 +106,10 @@ The tab is in the address (`?tab=details`), and so are the Students tab's search
 shows a warning on the list with a button that adds it.
 
 In the editor, a lesson's page settings have a **Lesson** section: the course and module it's in
-(a link back to the outline), the free preview switch, the length, when it opens and how it's
-completed. The page's own password and access settings are hidden on a lesson: the course
+(a link back to the outline), the free preview switch, the length, when it opens, how it's
+completed and its **Chapters** (PRD 128): lines of a time and a title, the way YouTube
+descriptions write them ("2:15 Pricing"), up to 50, which show under the lesson's video, in its
+text and in its JSON-LD. The page's own password and access settings are hidden on a lesson: the course
 decides who opens it.
 
 Visitors get:
@@ -182,6 +188,11 @@ language once its page is published there, and to the default's otherwise.
   they first did (`first_completed_at`, which stays);
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
   was completed and when it first was.
+
+PRD 128 (migration `0132_lesson_chapters.sql`) adds `chapters` (JSON, `[]` by default) on
+`course_lessons`: `{ at, title }` in seconds, sorted, no two at the same second
+(`lessonChaptersSchema` in `packages/contracts/src/courses.ts`, with `parseChapterLines`,
+`chapterLines`, `chapterAt` and `linkStart`).
 
 Part B1 (migration `0077_courses-run-themselves.sql`) adds:
 
@@ -559,7 +570,7 @@ this one), audited as `course.student_enrolled`, `course.student_updated`,
 `course.student_removed`, `course.cohort_created`, `course.cohort_updated`,
 `course.cohort_deleted` and `course.students_moved`. Part B2 adds `GET …/funnel` (above);
 turning certificates on or off is a course save, audited as `course.updated`. The outline save carries each module's `release`, and a lesson save
-its `release`, `completeWhen` and `quizFormId`. Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
+its `release`, `completeWhen`, `quizFormId` and `chapters` (PRD 128). Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
 copy the last one left, so quick moves in a row aren't taken for someone else's change. Part C2
 adds `GET …/translations` (the site's other languages and each translation's state), `GET`,
 `PUT` and `DELETE …/translations/{language}`, `POST …/translations/{language}/publish` and
@@ -591,13 +602,45 @@ segment, for `/certificates/<id>`.
   sheet) hides while scrolling down and comes back on scrolling up;
 - a video's place is saved every ten seconds and on leaving, and 90% watched completes the
   lesson. Writes show at once and are retried. The next lesson is prefetched when idle and on
-  hover;
+  hover. Coming back to the tab reads the place again: when it moved by five seconds or more on
+  another device while this one sat paused, the video goes there and says so ("Picked up where
+  you left off, at 6:40.");
+- under the lesson's video, the controls (PRD 128, `deck.tsx`): back 15 seconds, play or pause,
+  forward 15, the time, the speed (0.75× to 2×, kept in this browser for every lesson,
+  `lessonSpeed` in the UI store) and Listen, with the chapters below them, each a link to
+  `?t=<seconds>` that jumps there. Keys: K plays or pauses, J and L skip 15 seconds, < and >
+  step the speed. A lesson opened with `?t=135` or `?t=2m15s` starts there, for visitors too;
+- Listen plays a library video's own files in an `<audio>`, from the same second at the same
+  speed, so it keeps going with the screen off. The Media Session API puts the lesson, course
+  and poster on the lock screen with play, pause, 15-second skips, seeking, and the previous and
+  next chapter as its tracks. A library video playing as video gets the same lock-screen
+  controls while it plays;
 - finishing the last lesson shows the completion screen with the course's follow-up, and the
   certificate's name field and button on a course that gives them (`certificate-offer.tsx`);
 - a lesson that hasn't opened shows a clock and "Opens on …" in the syllabus, and in its place
   (`sealed.tsx`), in the browser's time zone; while progress loads it says it's checking. A
   quiz lesson shows its quiz form under the lesson (`lesson-quiz.tsx`, the form from
   `CourseProgress.quizzes`) and no Mark complete; a pass reads progress again and ticks it.
+
+**The lesson's video** (`apps/web/src/features/site/kit/lesson-media.ts`). The player provides
+`LessonMediaContext` around a lesson's page; the page's first Video block that plays a library
+video, YouTube or Vimeo (not a muted clip) claims it through `useLessonVideo`, by `useId`, so
+the server and the browser pick the same block and the chapters are in the first HTML. The
+blocks stay the site's and know nothing of courses. A YouTube or Vimeo video is driven by
+messages to its player (`EmbedMedia`, with `enablejsapi=1` and the page's `origin` for
+YouTube), with no script of theirs on the page: it reads like a media element and sends the
+same events on the block's element, where the player's capture listeners keep the place as for
+a library video. A press before the video starts loads it at the right second (the saved place,
+a chapter or `?t=`: `start` in the context). YouTube and Vimeo have no Listen and no lock
+screen, since their sound can't be played apart from their frame; a Vimeo video whose owner
+turned speed off stays at 1×. Loom videos get no controls.
+
+**JSON-LD** (`packages/contracts/src/seo.ts`). A lesson's page carries its first video as a
+`VideoObject` (`embedVideoStructuredData` for YouTube and Vimeo, with the thumbnail, the
+lesson's publish date and the player's address; `videoStructuredData` for a library video),
+and its chapters as `hasPart` clips, each with its start, end and `?t=` address. Another video
+on the page has no clips, and a lesson with no publish date gives no YouTube or Vimeo
+`VideoObject`.
 
 **The sample course**, "Zero to One Growth for Challenger Brands"
 (`packages/contracts/src/site-template/course.ts`): three modules, the first a free preview and
@@ -634,6 +677,9 @@ fields in a language, with the translation so far, what's outdated and `baseUpda
 `save_course_translation` (writes the draft only, off until an admin turns it on; a person
 publishes), and `check_course_import`, the import's dry run (reads only, but not for the demo
 viewer: `viewers: false`). Importing itself stays a person's step in Admin → Courses → Import.
+PRD 128 adds `set_lesson_chapters` (admin, off until turned on): a lesson's chapters by course
+and lesson id, each start in seconds or as "2:15" or "1:02:03"; an empty list removes them.
+It's audited as `course.lesson_updated` with the number of chapters.
 
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
 progress, the outline, partial saves, the sample course),
@@ -687,3 +733,12 @@ second language with its words, 404 before it's published and after it's unpubli
 `apps/web/tests/e2e/course-import.spec.ts` (a dry run, import and report; a student file's
 course and Invite box; translating and publishing from the Translations tab; a lesson's player
 in French; each on a computer and at 390px wide).
+PRD 128 is covered by `apps/server/tests/unit/lesson-player.test.ts` (chapter lines read,
+written and refused, sorting, the chapter playing, `?t=` starts, the players' addresses with
+their message API, and a lesson's YouTube and library videos in JSON-LD with their clips),
+`apps/server/tests/integration/courses.test.ts` (chapters saved by an admin and shown on the
+public lesson, refused when two share a second, untitled or negative, and by
+`set_lesson_chapters`, off until turned on, with its audit) and
+`apps/web/tests/e2e/lesson-player.spec.ts` (a library lesson's speed, skips, chapters, keys,
+Listen and lock-screen buttons; a place moved on another device; a YouTube lesson at `?t=` and
+its commands; on a computer and a phone, with 44px targets).

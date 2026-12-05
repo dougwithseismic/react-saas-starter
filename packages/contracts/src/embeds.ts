@@ -192,16 +192,31 @@ export function parseVideoUrl(value: string): VideoSource | null {
   return null;
 }
 
+/** The hosts a YouTube or Vimeo player sends its messages from (PRD 128). */
+export const videoPlayerOrigins = {
+  youtube: "https://www.youtube-nocookie.com",
+  vimeo: "https://player.vimeo.com",
+} as const;
+
 /**
  * The player's address, loaded only when the visitor presses play: YouTube's
  * privacy-enhanced host, Vimeo with tracking off, Loom's embed.
+ *
+ * A lesson's player (PRD 128) drives YouTube and Vimeo by message: `api`
+ * is the page's origin, which YouTube answers to, and `start` the second
+ * to start at (the lesson's saved place, or a chapter).
  */
-export function videoEmbedSrc(video: VideoSource) {
+export function videoEmbedSrc(
+  video: VideoSource,
+  options: { api?: string; start?: number } = {},
+) {
+  const own = video.provider === "youtube" ? video.start : undefined;
+  const start = Math.max(0, Math.floor(options.start ?? own ?? 0));
   switch (video.provider) {
     case "youtube":
-      return `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1${video.start ? `&start=${video.start}` : ""}`;
+      return `${videoPlayerOrigins.youtube}/embed/${video.id}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ""}${options.api ? `&enablejsapi=1&origin=${encodeURIComponent(options.api)}` : ""}`;
     case "vimeo":
-      return `https://player.vimeo.com/video/${video.id}?dnt=1&autoplay=1${video.hash ? `&h=${video.hash}` : ""}`;
+      return `${videoPlayerOrigins.vimeo}/video/${video.id}?dnt=1&autoplay=1${video.hash ? `&h=${video.hash}` : ""}${start ? `#t=${start}s` : ""}`;
     case "loom":
       return `https://www.loom.com/embed/${video.id}?autoplay=1`;
   }

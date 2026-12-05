@@ -145,6 +145,12 @@ export const courseLessons = pgTable(
     // source the same way (`replay:<id>`), so bringing it in twice finds
     // the first.
     origin: text("origin"),
+    // Its video's chapters (PRD 128), in order: where each starts, in
+    // seconds, and its title.
+    chapters: jsonb("chapters")
+      .$type<{ at: number; title: string }[]>()
+      .notNull()
+      .default([]),
   },
   (t) => [
     index("course_lessons_module_idx").on(t.moduleId, t.position),

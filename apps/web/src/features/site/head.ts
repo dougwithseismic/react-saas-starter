@@ -99,6 +99,13 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
                 content: page.content,
                 media: data.media,
                 paywalled: data.paywalled,
+                path: data.path,
+                publishedAt: page.publishedAt,
+                // A lesson's video carries its chapters (PRD 128).
+                lesson:
+                  data.course?.kind === "lesson"
+                    ? { chapters: data.course.lesson?.chapters ?? [] }
+                    : undefined,
               }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).

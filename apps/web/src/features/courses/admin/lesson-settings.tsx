@@ -7,8 +7,15 @@
  *
  * Part B1 adds when it opens (its own rule, or its module's) and how it's
  * completed (its tick, or passing a quiz).
+ *
+ * PRD 128 adds its chapters: times and titles for its video.
  */
-import { courseLimits, type LessonUpdate, releaseWords } from "@repo/contracts";
+import {
+  courseLimits,
+  type LessonChapter,
+  type LessonUpdate,
+  releaseWords,
+} from "@repo/contracts";
 import { Button, Feedback, Input, PanelSection, Switch } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -16,7 +23,10 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { queryClient } from "../../../lib/query-client";
 import { adminCourses, lessonPageOptions } from "../queries";
+import { ChaptersDialog } from "./chapters";
 import { CompletionDialog, QuizProblem, ReleaseDialog } from "./timing";
+
+const noChapters: LessonChapter[] = [];
 
 export function LessonSettings({ pageId }: { pageId: string }) {
   const ids = { preview: useId(), minutes: useId() };
@@ -25,6 +35,8 @@ export function LessonSettings({ pageId }: { pageId: string }) {
   const [minutes, setMinutes] = useState("");
   const [timing, setTiming] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const chapters = lesson?.chapters ?? noChapters;
   useEffect(
     () => setMinutes(lesson?.minutes?.toString() ?? ""),
     [lesson?.minutes],
@@ -135,6 +147,18 @@ export function LessonSettings({ pageId }: { pageId: string }) {
             {lesson?.completeWhen === "quiz" ? "Passing a quiz" : "Its tick"}
           </Button>
         </span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-label">Chapters</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 min-w-0 truncate px-1.5"
+            disabled={save.isPending}
+            onClick={() => setMarking(true)}
+          >
+            {chapters.length ? `${chapters.length} set` : "None"}
+          </Button>
+        </span>
         <QuizProblem problem={lesson?.quizProblem} />
         <p className="text-(--fr-text-muted) leading-[1.5]">
           {lesson?.preview
@@ -165,6 +189,19 @@ export function LessonSettings({ pageId }: { pageId: string }) {
         onClose={() => setCompleting(false)}
         onSave={(input) =>
           save.mutate(input, { onSuccess: () => setCompleting(false) })
+        }
+      />
+      <ChaptersDialog
+        open={marking}
+        name={lesson?.title ?? "this lesson"}
+        chapters={chapters}
+        busy={save.isPending}
+        onClose={() => setMarking(false)}
+        onSave={(next) =>
+          save.mutate(
+            { chapters: next },
+            { onSuccess: () => setMarking(false) },
+          )
         }
       />
     </PanelSection>

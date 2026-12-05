@@ -804,7 +804,7 @@ export function courseRoutes(
           responses: {
             200: {
               description:
-                "Renames a lesson (its page's draft title), sets it as a free preview, or sets its length.",
+                "Renames a lesson (its page's draft title), sets it as a free preview, sets its length, or sets its video's chapters (PRD 128).",
               content: json(adminCourseSchema),
             },
             404: errorResponse("No lesson has that id"),
