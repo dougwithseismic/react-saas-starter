@@ -39,3 +39,12 @@ stakes for creators selling high-ticket products.
 
 - Read PRD 93 and its notes, `apps/server/src/modules/store`, billing's webhook and handbook
   47-store.
+
+## Part A1 in production (2026-12-05)
+
+- The order bump is live in fb11ae29 (#243), with migration `0134_order-bump` (regenerated after
+  the rebase, identical SQL). Production has the `bump` columns on cart and order items and
+  `bump_product_id`, `bump_price` and `bump_text` on products. No sample product has a bump yet.
+- At merge: Admin warns when the bump product has no price, as checkout won't offer it.
+- Part A2, payment plans, is next from the commerce lane, with its migration renumbered to 0137.
+

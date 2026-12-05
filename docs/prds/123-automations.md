@@ -130,3 +130,14 @@ From part B's UX pass and review, left for later:
   regenerated as `0132_automation-flows` (identical SQL), and again after the sample polls (#236).
 - Nothing sends in production until the email settings are in (Needs you), as for the
   newsletter. The open items above stand; part B is planned in the next wave.
+
+## Part B in production (2026-12-05)
+
+- Live in d6cf0ada (#246), merged in one batch with #243, #251, #248 and #249. The migration was
+  regenerated as `0135_automations-branch` (identical SQL) after the order bump took 0134.
+  Production has 136 migrations, the `people_segments` table and the steps' `opened_at` and
+  `path` columns.
+- At merge two review fixes went in: saving a flow gives its claimed runs a fresh claim id, so a
+  worker that read the old steps can't write, and the segment count is rate limited per address
+  block. Nothing sends until the email settings are in (Needs you).
+

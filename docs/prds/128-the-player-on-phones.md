@@ -123,3 +123,11 @@ merge), touching `features` and `features/courses`.
 - Tests: the patch in `courses.test.ts`, the clip and chapters in `lesson-clips.test.ts`, the
   `VideoObject` and its five clips in `lesson-player.test.ts`, and the lesson's poster,
   controls, Listen and chapter links in `lesson-player.spec.ts` (desktop and mobile).
+
+## Demo lesson in production (2026-12-05)
+
+- Live in e11c9fe4 (#248). The site patch on production gave
+  /courses/zero-to-one-growth/pick-the-customer-first the courses clip and 5 chapters
+  (`course.sample_lesson_video_added`); a second dry run leaves it, because it was added before.
+  The page shows one video, its poster, the controls, Listen and the five chapter links.
+
