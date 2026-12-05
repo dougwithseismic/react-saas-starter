@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -88,10 +89,22 @@ export const storeProducts = pgTable(
     // already owns some of its items pays its price less what they paid for
     // those, never below this floor (minor units). Null: off.
     upgradeFloor: integer("upgrade_floor"),
+    // An order bump (PRD 126, part A1): one more product checkout offers
+    // with a tick box while this one is in the cart, in the same payment.
+    // A download or a course with one variant; its price here, or its own
+    // when null, and a line saying why. Deleting it takes the offer away.
+    bumpProductId: text("bump_product_id").references(
+      (): AnyPgColumn => storeProducts.id,
+      { onDelete: "set null" },
+    ),
+    bumpPrice: integer("bump_price"),
+    bumpText: text("bump_text").notNull().default(""),
   },
   (t) => [
     index("store_products_status_idx").on(t.status, t.updatedAt),
     index("store_products_created_idx").on(t.createdAt),
+    // What offers a product as its bump, for deleting it (set null).
+    index("store_products_bump_idx").on(t.bumpProductId),
   ],
 );
 
@@ -270,6 +283,9 @@ export const storeCartItems = pgTable(
       .$type<Record<string, string>>()
       .notNull()
       .default({}),
+    // Added with checkout's tick box (PRD 126, part A1): one, at the bump
+    // price while what offers it is in the cart.
+    bump: boolean("bump").notNull().default(false),
     addedAt: at("added_at").defaultNow().notNull(),
   },
   (t) => [
@@ -449,6 +465,8 @@ export const storeOrderItems = pgTable(
     // subscription checkout started (the order's).
     plan: text("plan"),
     months: integer("months"),
+    // Added at checkout as an order bump (PRD 126, part A1).
+    bump: boolean("bump").notNull().default(false),
     // When an admin's refund or cancel took the grant back: its download
     // stops, its course closes (unless another grant opens it) and its stock
     // went back. Set once.

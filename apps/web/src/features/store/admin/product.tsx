@@ -6,11 +6,13 @@
  * at once; leaving with unsaved changes asks first, and ⌘S saves.
  */
 import {
+  type AdminBump,
   type AdminBundleItem,
   type AdminProduct,
   activationIssues,
   activationMessage,
   adminProductSchema,
+  bumpPriceProblem,
   isAccountKind,
   normaliseVariants,
   type ProductInput,
@@ -73,6 +75,7 @@ import {
   adminStockAlertsOptions,
   refreshStore,
 } from "../queries";
+import { BumpEditor } from "./bump";
 import { BundleItemsEditor } from "./bundle-items";
 import { MediaEditor } from "./media";
 import { ProductStatusBadge } from "./products";
@@ -121,6 +124,8 @@ type Draft = {
   bundleItems: AdminBundleItem[];
   /** A bundle's fair upgrade price floor (part D2); null is off. */
   upgradeFloor: number | null;
+  /** The order bump it offers at checkout (PRD 126, part A1). */
+  bump: AdminBump | null;
 };
 
 /** Options with values make combinations; one still being typed doesn't yet. */
@@ -156,6 +161,7 @@ function fromProduct(product: AdminProduct): Draft {
     download: product.download,
     bundleItems: product.bundle?.items ?? [],
     upgradeFloor: product.upgradeFloor ?? null,
+    bump: product.bump ?? null,
   };
 }
 
@@ -183,6 +189,17 @@ function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
         )
       : undefined,
     upgradeFloor: bundle ? draft.upgradeFloor : null,
+    // A page is bought from its paywall, so it offers no bump.
+    bump:
+      draft.kind === "page"
+        ? undefined
+        : draft.bump
+          ? {
+              productId: draft.bump.productId,
+              price: draft.bump.price,
+              text: draft.bump.text.trim(),
+            }
+          : null,
     categoryIds: categories
       ? draft.categoryIds.filter((id) =>
           categories.some((category) => category.id === id),
@@ -409,6 +426,10 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
     bundleItems: bundle ? draft.bundleItems : undefined,
   });
   const blockedActive = draft.status === "active" && missing.length > 0;
+  // Ticking the bump never costs more than adding it on its own.
+  const bumpPrice = draft.bump
+    ? bumpPriceProblem(draft.bump.price, draft.bump.regularPrice)
+    : null;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -537,7 +558,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
   const submit = () => {
     if (readOnly || save.isPending) return;
     setAttempted(true);
-    if (!parsed.success || invalid.size || blockedActive) {
+    if (!parsed.success || invalid.size || blockedActive || bumpPrice) {
       toast.error(
         blockedActive
           ? activationMessage(missing)
@@ -899,6 +920,26 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                     />
                   </Field>
                 )}
+              </SettingsCard>
+            )}
+
+            {draft.kind !== "page" && (
+              <SettingsCard
+                title="Order bump"
+                description="Checkout offers one more product with a tick box while this one is in the cart, paid in the same payment."
+              >
+                <BumpEditor
+                  value={draft.bump}
+                  onChange={(bump) => set("bump", bump)}
+                  exclude={saved.id}
+                  currency={currency}
+                  disabled={readOnly}
+                  priceError={
+                    moneyError("bump") ?? bumpPrice ?? issue("bump", "price")
+                  }
+                  textError={issue("bump", "text")}
+                  onValidity={validity("bump")}
+                />
               </SettingsCard>
             )}
 

@@ -524,7 +524,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           let subtotal = 0;
           let position = 0;
           const sold: (typeof orderItems.$inferInsert)[] = [];
-          for (const { row: line, priced: price, bundle } of priced) {
+          for (const { row: line, priced: price, bundle, bump } of priced) {
             const { item, variant, product } = line;
             if (price.issue || !product || !variant) throw new CartChanged();
             subtotal += price.price * item.quantity;
@@ -546,6 +546,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               holds: product.trackStock && !product.sellWhenOut,
               // A course sold alone (PRD 99, part C1): paying opens it.
               courseId: product.kind === "course" ? product.courseId : null,
+              // Added with the tick box at its bump price (PRD 126, part A1).
+              bump: !!bump,
             });
             // A bundle's items: lines of their own under it, at 0, each
             // what paying grants (a product to ship or download, or a
@@ -603,6 +605,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               });
             }
           }
+          // Free shipping and the code were worked out on the cart as it
+          // was read: one changed since (a bump ticked or taken out in
+          // another tab) is charged as it is now, or not at all.
+          if (subtotal !== cart.subtotal) throw new CartChanged();
           // Checked again on what's charged: a bundle may have gained a
           // course since the cart was read, or lost its plan.
           const pagesSold = sold.filter((line) => line.kind === "page");
@@ -676,13 +682,25 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             })
             .returning({ number: orders.number });
           await tx.insert(orderItems).values(sold);
-          // The prices shown here are the ones checkout charges: seen.
+          // The prices shown here are the ones checkout charges: seen. An
+          // order bump's is its bump price (PRD 126, part A1).
           await tx
             .update(cartItems)
             .set({
               seenPrice: sql`(select coalesce(v.price, p.price) from store_variants v join store_products p on p.id = v.product_id where v.id = ${cartItems.variantId})`,
             })
             .where(eq(cartItems.cartId, row.id));
+          for (const { row: line, priced: price, bump } of priced)
+            if (bump)
+              await tx
+                .update(cartItems)
+                .set({ seenPrice: price.price })
+                .where(
+                  and(
+                    eq(cartItems.cartId, row.id),
+                    eq(cartItems.variantId, line.item.variantId),
+                  ),
+                );
           return {
             number: order?.number ?? 0,
             sold,

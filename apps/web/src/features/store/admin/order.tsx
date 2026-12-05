@@ -609,6 +609,10 @@ function Items({ order }: { order: AdminOrder }) {
                   </span>
                 )}
                 {item.download && <Badge variant="outline">Download</Badge>}
+                {/* An order bump (PRD 126, part A1). */}
+                {item.bump && (
+                  <Badge variant="outline">Added at checkout</Badge>
+                )}
               </span>
               <span className="truncate text-(--fr-text-muted)">
                 {[item.variantTitle, item.sku && `SKU ${item.sku}`]

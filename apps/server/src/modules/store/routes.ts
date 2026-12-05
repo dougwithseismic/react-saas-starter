@@ -6,6 +6,8 @@ import {
   adminProductListQuerySchema,
   adminProductListSchema,
   adminProductSchema,
+  bumpCandidatesQuerySchema,
+  bumpCandidatesSchema,
   bundleCandidatesQuerySchema,
   bundleCandidatesSchema,
   bundleOwnedSchema,
@@ -586,6 +588,27 @@ export function storeRoutes(
         async (c) => {
           const { q, exclude } = c.req.valid("query");
           return c.json(await store.bundleCandidates(q, exclude), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/bump-items",
+          tags,
+          security: signedIn,
+          request: { query: bumpCandidatesQuerySchema },
+          responses: {
+            200: {
+              description:
+                "What a product can offer as its order bump (PRD 126, part A1): downloads and courses with one variant, by title or address",
+              content: json(bumpCandidatesSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { q, exclude } = c.req.valid("query");
+          return c.json(await store.bumpCandidates(q, exclude), 200);
         },
       )
       .openapi(

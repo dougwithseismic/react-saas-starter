@@ -1,6 +1,7 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
   type Cart,
+  type CartBump,
   type CartLine,
   type CheckoutInfo,
   type CheckoutSession,
@@ -23,6 +24,8 @@ import {
 // sideways on a 375px phone. Without Stripe's keys (PRD 104, part B) the
 // basket works the same and checkout opens as a labelled preview that
 // starts nothing, or, with the preview switched off, nothing is for sale.
+// An order bump (PRD 126, part A1) is one tick box under the order: ticking
+// it puts it in the order and opens a fresh form for the new total.
 // The API and Stripe.js are stubbed: what the server does with a cart, an
 // order and Stripe's webhook is tested against a database in apps/server.
 const now = new Date().toISOString();
@@ -164,6 +167,8 @@ async function shop(
       checkoutPreview: false,
       missing: null,
     } as CheckoutInfo,
+    // The order bump the cart offers, if any (PRD 126, part A1).
+    bump = null as CartBump | null,
   } = {},
 ) {
   // Without Stripe's keys the server says whether the cart opens the preview.
@@ -174,7 +179,13 @@ async function shop(
   // The code applied, if any: TEN takes 10% off, as the server works it out.
   let code: string | null = null;
   const remake = (next: CartLine[]): Cart => {
-    const made = cartOf(next, mode);
+    const made: Cart = {
+      ...cartOf(next, mode),
+      bump: bump && {
+        ...bump,
+        added: next.some((each) => each.variantId === bump.variantId),
+      },
+    };
     return code
       ? {
           ...made,
@@ -186,7 +197,7 @@ async function shop(
         }
       : made;
   };
-  let cart = cartOf(lines, mode);
+  let cart = remake(lines);
   const sent: { method: string; path: string; body: unknown }[] = [];
   let stripeLoads = 0;
   await page.route("**/api/auth/get-session*", (route) =>
@@ -287,6 +298,31 @@ async function shop(
                 each.issue !== "sold_out" && each.issue !== "unavailable",
             )
             .map((each) => ({ ...each, issue: null })),
+        );
+        return route.fulfill({ json: cart });
+      }
+      if (path === "/api/store/cart/bump" && bump) {
+        const rest = cart.lines.filter(
+          (each) => each.variantId !== bump.variantId,
+        );
+        cart = remake(
+          body?.added
+            ? [
+                ...rest,
+                line({
+                  variantId: bump.variantId,
+                  productId: bump.productId,
+                  slug: null,
+                  title: bump.title,
+                  variantTitle: "",
+                  image: bump.image,
+                  kind: bump.kind,
+                  unitPrice: bump.price,
+                  available: 1,
+                  bump: true,
+                }),
+              ]
+            : rest,
         );
         return route.fulfill({ json: cart });
       }
@@ -833,6 +869,97 @@ test("without Stripe, the basket works and checkout opens as a labelled preview 
 
   // Nothing started a payment: no checkout session, no Stripe.js.
   expect(sent.map((each) => each.path)).not.toContain("/api/store/checkout");
+  expect(stripeLoads()).toBe(0);
+});
+
+const guide = line({
+  variantId: "v_guide",
+  productId: "p_guide",
+  slug: "the-guide",
+  title: "The guide",
+  variantTitle: "",
+  image: null,
+  kind: "digital",
+  unitPrice: 2900,
+  available: null,
+});
+
+const workbook: CartBump = {
+  variantId: "v_workbook",
+  productId: "p_workbook",
+  title: "The workbook",
+  image: null,
+  kind: "digital",
+  price: 900,
+  regularPrice: 1900,
+  text: "Add the workbook for £9",
+  added: false,
+};
+
+test("checkout offers the order bump as one tick box, and ticking it opens a fresh form for the new total", async ({
+  page,
+}) => {
+  const { sent } = await shop(page, { lines: [guide], bump: workbook });
+  await page.goto("/checkout");
+  await expect(page.getByTestId("stripe-form")).toBeVisible();
+  const order = page.getByRole("complementary", { name: "Your order" });
+  // The order's subtotal row: the toggle above it shows on phones only.
+  const subtotal = order.locator(".ck-subtotal");
+  const box = order.getByRole("checkbox", { name: "Add the workbook for £9" });
+  await expect(box).not.toBeChecked();
+  await expect(box).toHaveAccessibleDescription(
+    "£9.00 (was £19.00) · in the same payment",
+  );
+  await expect(subtotal).toContainText("£29.00");
+  expect(await noSideScroll(page)).toBe(true);
+
+  // The box follows the server, so it's clicked, not checked: it ticks
+  // once the cart has the bump in it.
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(order.getByText("The workbook × 1")).toBeVisible();
+  await expect(subtotal).toContainText("£38.00");
+  await expect(page.getByTestId("stripe-form")).toBeVisible();
+  await expect
+    .poll(
+      () => sent.filter((each) => each.path === "/api/store/checkout").length,
+    )
+    .toBe(2);
+
+  // Unticking takes it out, and the form starts again for the old total.
+  await box.click();
+  await expect(box).not.toBeChecked();
+  await expect(order.getByText("The workbook × 1")).toHaveCount(0);
+  await expect(subtotal).toContainText("£29.00");
+  await expect
+    .poll(
+      () => sent.filter((each) => each.path === "/api/store/checkout").length,
+    )
+    .toBe(3);
+  expect(sent.filter((each) => each.path === "/api/store/cart/bump")).toEqual([
+    { method: "PUT", path: "/api/store/cart/bump", body: { added: true } },
+    { method: "PUT", path: "/api/store/cart/bump", body: { added: false } },
+  ]);
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("the checkout preview offers the order bump too, and starts no payment", async ({
+  page,
+}) => {
+  const { sent, stripeLoads } = await shop(page, {
+    lines: [guide],
+    bump: workbook,
+    info: previewInfo,
+  });
+  await page.goto("/checkout");
+  const order = page.getByRole("complementary", { name: "Your order" });
+  // The order's subtotal row: the toggle above it shows on phones only.
+  const subtotal = order.locator(".ck-subtotal");
+  const box = order.getByRole("checkbox", { name: "Add the workbook for £9" });
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(subtotal).toContainText("£38.00");
+  expect(sent.map((each) => each.path)).toEqual(["/api/store/cart/bump"]);
   expect(stripeLoads()).toBe(0);
 });
 

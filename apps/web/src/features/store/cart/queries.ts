@@ -119,7 +119,22 @@ export function useCartActions() {
     mutationFn: () => remove("/api/store/cart/discount", cartSchema),
     onSuccess: settle,
   });
-  return { add, setQuantity, note, fix, applyCode, removeCode, settle };
+  // Checkout's order bump (PRD 126, part A1): one tick box, one line.
+  const bump = useMutation({
+    mutationFn: (added: boolean) =>
+      post("/api/store/cart/bump", cartSchema, { added }, "PUT"),
+    onSuccess: settle,
+  });
+  return {
+    add,
+    setQuantity,
+    note,
+    fix,
+    applyCode,
+    removeCode,
+    bump,
+    settle,
+  };
 }
 
 // --- Checkout ----------------------------------------------------------------
