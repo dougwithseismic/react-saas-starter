@@ -1,8 +1,13 @@
 {
   "version": 1,
   "base": {
+<<<<<<< HEAD
     "commit": "bd6aa34eb0",
     "date": "2026-12-05T07:30:37.000Z"
+=======
+    "commit": "c6f4329c94",
+    "date": "2026-12-05T06:37:10.000Z"
+>>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -71,9 +76,15 @@
       "commit": "46eacc935f"
     },
     "docs/public/25-the-community.md": {
+<<<<<<< HEAD
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
       "date": "2026-12-05T07:56:40.000Z",
       "commit": null
+=======
+      "hash": "1984b093966a91bc49cf8a57103be8050b548b18",
+      "date": "2026-12-05T06:18:46.000Z",
+      "commit": "46eacc935f"
+>>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
@@ -268,6 +279,7 @@
   },
   "changes": [
     {
+<<<<<<< HEAD
       "file": "docs/public/25-the-community.md",
       "date": "2026-12-05T07:56:40.000Z",
       "commit": null,
@@ -282,6 +294,8 @@
       "added": false
     },
     {
+=======
+>>>>>>> 838083538 (Install site template adds the sample community and first newsletter issue)
       "file": "docs/public/01-whats-in-the-starter.md",
       "date": "2026-12-05T06:18:46.000Z",
       "commit": "46eacc935f",

@@ -1,0 +1,37 @@
+/**
+ * The site template's sample community and newsletter, added when an admin
+ * installs the template from Admin → Pages, as the site patch adds them to
+ * production (PRDs 102, 106 and 120): the sample spaces and posts by that
+ * admin, the sample events they host, the community poll, then the first
+ * newsletter issue and its poll. Each installer adds only to an empty
+ * community, calendar, newsletter or poll list, so a site already in use is
+ * left as it is. The community and the newsletter each go in one
+ * transaction: a failure leaves none of that part there.
+ */
+import { type Database, eq, schema } from "@repo/db";
+import { installEventSamples } from "../community/event-samples.js";
+import { installCommunitySamples } from "../community/samples.js";
+import { installNewsletterSamples } from "../newsletter/samples.js";
+import {
+  installCommunityPollSample,
+  installNewsletterPollSample,
+} from "../polls/samples.js";
+
+export async function installTemplateCommunity(db: Database, userId: string) {
+  const [person] = await db
+    .select({ email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId));
+  // In the audit log as the admin who installed the template.
+  const actor = { actorId: userId, actorEmail: person?.email ?? userId };
+  const by = person ? userId : undefined;
+  await db.transaction(async (tx) => {
+    await installCommunitySamples(tx, { actor, authorId: by });
+    await installEventSamples(tx, { actor, hostId: by });
+    await installCommunityPollSample(tx);
+  });
+  await db.transaction(async (tx) => {
+    await installNewsletterSamples(tx);
+    await installNewsletterPollSample(tx);
+  });
+}
