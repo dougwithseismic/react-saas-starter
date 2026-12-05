@@ -50,6 +50,9 @@ import {
   communityThreadSchema,
   communityUnsubscribeSchema,
   type EventChangeScope,
+  type EventRoomAction,
+  type EventRoomMessageInput,
+  eventRoomSchema,
   type JoinDecision,
   type JoinRequestInput,
   joinDecisionResultSchema,
@@ -552,6 +555,44 @@ export const rsvpEvent = (id: string, choice: RsvpChoice, forSeries = false) =>
     { choice, forSeries },
     "PUT",
   );
+
+/**
+ * An online event's live room (PRD 118, part C). Signed-in members say
+ * they're there every 30 seconds, which answers with the room; signed out,
+ * the stream isn't open to them, so the room is read again on a timer.
+ */
+export const roomOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...eventKey, id, "room"],
+    queryFn: ({ signal }) =>
+      api(`${eventApi(id)}/room`, eventRoomSchema, signal),
+    refetchInterval: (query) =>
+      query.state.data?.open && !query.state.data.can.attend ? 20_000 : false,
+    retry: retryServerErrors,
+  });
+
+const roomMessageApi = (id: string, messageId: string) =>
+  `${eventApi(id)}/room/messages/${encodeURIComponent(messageId)}`;
+export const room = {
+  send: (id: string, input: EventRoomMessageInput) =>
+    post(`${eventApi(id)}/room/messages`, eventRoomSchema, input),
+  remove: (id: string, messageId: string) =>
+    remove(roomMessageApi(id, messageId), eventRoomSchema),
+  moderate: (id: string, messageId: string, action: EventRoomAction) =>
+    post(`${roomMessageApi(id, messageId)}/moderate`, eventRoomSchema, {
+      action,
+    }),
+  vote: (id: string, messageId: string, on: boolean) =>
+    on
+      ? post(
+          `${roomMessageApi(id, messageId)}/vote`,
+          eventRoomSchema,
+          {},
+          "PUT",
+        )
+      : remove(`${roomMessageApi(id, messageId)}/vote`, eventRoomSchema),
+  here: (id: string) => post(`${eventApi(id)}/room/presence`, eventRoomSchema),
+};
 
 /** The event's calendar file, to download. */
 export const eventIcsHref = (id: string) => `${eventApi(id)}/ics`;

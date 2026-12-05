@@ -66,10 +66,10 @@ import {
 /** Messages from one person this close together share one heading. */
 const groupGapMs = 5 * 60_000;
 /** Up to how long a tab waits to refetch after `reset`. */
-const resetSpreadMs = 5_000;
+export const resetSpreadMs = 5_000;
 
 /** Runs `run` once, shortly after the last of a burst of calls. */
-function useSoon(run: () => void, ms = 300) {
+export function useSoon(run: () => void, ms = 300) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(run);
   useLayoutEffect(() => {
@@ -147,7 +147,7 @@ function dayLabel(iso: string) {
   });
 }
 
-function Clock({ at }: { at: string }) {
+export function Clock({ at }: { at: string }) {
   return (
     <time
       dateTime={at}

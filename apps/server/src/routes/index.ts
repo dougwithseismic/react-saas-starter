@@ -82,6 +82,8 @@ import {
   pushKeysFrom,
 } from "../modules/community/push.js";
 import { communityPushRoutes } from "../modules/community/push-routes.js";
+import { createEventRoom } from "../modules/community/room.js";
+import { eventRoomRoutes } from "../modules/community/room-routes.js";
 import {
   communityPages,
   communityRoutes,
@@ -657,6 +659,12 @@ export function apiRoutes(
     !!newsletter.provider.transport && !(await newsletter.sending.block());
   // Chat spaces (PRD 118, part B) go live on the real-time channel.
   community.connect({ mailReady, realtime });
+  // An event's live room (PRD 118, part C), on the same channel.
+  const eventRoom = createEventRoom(db, {
+    community,
+    events: communityEvents,
+    realtime,
+  });
   // Comment emails go the same way (PRD 101, part B).
   memberComments.connect({ mailReady });
   // Every published address, read fresh for each agent draft (PRD 59).
@@ -1108,6 +1116,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", communityEventRoutes(auth, community, communityEvents))
+    .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))
     .route("/api", messageRoutes(auth, community, messages))

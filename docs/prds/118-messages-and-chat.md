@@ -211,6 +211,60 @@ and the community feature page say there are chat spaces, so the template moves 
   - the week summary and analytics count chat messages as posts;
   - mention names on older loaded pages use the newest page's names;
   - every listening tab refetches on each reaction toggle;
-  - a heartbeat error keeps the previous topics;
+  - a heartbeat error keeps the previous topics (fixed in part C);
   - no tests yet for a private chat's topic being refused, a ban ending a listener's topic, or
     the chat message budget.
+
+### Part C (the live room)
+
+Built 2026-12-05 on `autopilot/118c-live-room`, rebased on polls (#230). Migration
+`0131_event_room` (numbered at merge): `community_event_messages`, `community_event_votes`,
+`community_event_presence`, and `community_events.room_summarised_at`. The events feature's
+pitch and a point, the Circle comparison's events row ("Your stream, with live chat and Q&A")
+and the Skool comparison's live calls answer mention the room, so the template moves a point:
+68 (numbered at merge), touching `compare/starter-vs-circle`, `compare/starter-vs-skool`,
+`features`, `features/events`, `features/community`, `features/courses`, `home` and `demos`
+(the last four show the events feature's pitch).
+
+- **The room** (`modules/community/room.ts`, `room-routes.ts`): an online event's page holds it
+  from 15 minutes before the start until the end (not cancelled). Reading goes through the
+  events service's `readable`, so the space's rule, publishing and bans decide who sees it; an
+  in-person event has none (404). Writing needs a member who isn't read-only or muted, while
+  it's open (409 before and after). Chat messages are plain text up to 500 characters,
+  questions up to 300. Questions sort by upvotes then age; a member upvotes others' questions
+  once and can take it back. The host, the space's moderators and admins pin one message at a
+  time, hide and restore, mark questions answered and delete any message; members delete their
+  own. Slow mode counts the room's messages (moderators aren't slowed). Budgets per member: 120
+  messages, 300 actions and 100 heartbeats in 10 minutes.
+- **Live**: `room.changed` (the event's id only) on `event:<id>`, a topic `authorise("event")`
+  grants only to who can read the event, checked again at each heartbeat through the
+  community's `hearingScope`. The browser reads the room again (coalesced to 400 ms), and every
+  20 seconds while it can't attend (the demo).
+- **Who's in the room**: the page posts a heartbeat every 30 seconds while visible; seen in the
+  last 75 seconds is present (first 50 shown), and anyone heard from while it was open came.
+  Admin → Events → Who answered lists who came, with `rsvp` null for someone who came without
+  answering.
+- **Afterwards**: `summariseRooms()` in the mail tick writes the room into the event's
+  `chat_summary`, once (`room_summarised_at`), for online events ended in the last 30 days,
+  never over an admin's own: who came and how many asked and said, the pinned message, the top
+  10 questions and as much of the chat as fits, with "And N more messages." Members' words are
+  escaped so they can't format, and `http://`/`www.` addresses go in as code since the
+  community won't link them. A replay made before the tick fills it first, so the lesson
+  carries it too. The criterion's "transcript" is the room's chat and questions: with no model
+  keys on the server there's no speech transcript or AI summary.
+- **The stream**: YouTube and Vimeo play in the page after **Play the stream**
+  (`videoEmbedSrc`, the privacy domains); any other link (a Zoom webinar's watch link, Loom)
+  opens in a new tab. The page's Watch the stream link steps aside while the room shows.
+- **The demo account** reads the room through `eventRoomView`, with names as initials and every
+  word hidden; the read-only middleware refuses its writes and heartbeats.
+- **Folded in from part B's review**: a heartbeat whose topic check fails now ends the stream
+  instead of keeping the topics it had (`realtime/routes.ts`); the browser reconnects and
+  catches up. The room's test covers an `event:` topic refused to who can't see it and dropped
+  after a ban.
+- **Tests**: `apps/server/tests/integration/community-room.test.ts`,
+  `tests/unit/community-room.test.ts` and `apps/web/tests/e2e/event-room.spec.ts` (desktop and
+  mobile).
+- Open, from the build: held first posts and reports aren't applied in the room (a mute, a ban,
+  hiding and deleting are); no notification says a room opened (the event's reminders already
+  go an hour before); the room's budgets are per instance; every heartbeat that brings someone
+  new makes each open tab read the room again, which is fine at hundreds, not thousands.

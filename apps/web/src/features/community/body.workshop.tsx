@@ -1,13 +1,14 @@
 /*
  * A community member's picture in the workshop (PRD 108, part C1), inside
  * the site's scope as the feed, threads, events, the directory and the
- * leaderboard draw it; their name; and
+ * leaderboard draw it; their name; their team, moderator and level
+ * badges (PRD 118, part C's live room brought these to five pages); and
  * the two-step button that removes, declines or blocks (PRD 118, part A
  * brought these to five pages each).
  */
 import { workshop } from "@repo/ui/workshop";
 import { onSiteInset } from "../design/feature-frames";
-import { AuthorName, Avatar, ConfirmButton } from "./body";
+import { AuthorBadge, AuthorName, Avatar, ConfirmButton } from "./body";
 import "./community.css";
 
 const photo = `data:image/svg+xml,${encodeURIComponent(
@@ -35,6 +36,16 @@ export default {
       long: {
         author: { name: "Maximiliana Montgomery-Okonkwo", path: null },
       },
+    },
+  }),
+  // A member with no level draws nothing, so each state has a badge.
+  AuthorBadge: workshop(AuthorBadge, {
+    frame: onSiteInset,
+    states: {
+      default: { role: "admin" },
+      moderator: { role: "moderator" },
+      level: { role: "member", level: 4 },
+      moderatorAtLevel: { role: "moderator", level: 9 },
     },
   }),
   ConfirmButton: workshop(ConfirmButton, {

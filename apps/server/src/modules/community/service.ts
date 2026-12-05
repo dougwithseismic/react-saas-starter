@@ -2062,6 +2062,21 @@ export function createCommunity(
   return {
     settings,
     scopeFor,
+    /**
+     * Someone's scope for a real-time check, built at most every two
+     * seconds per person (an event's live room, PRD 118 part C).
+     */
+    hearingScope,
+    /** People as authors in a space: badges, levels and profiles as shown. */
+    async authors(
+      scope: CommunityScope,
+      ids: readonly (string | null)[],
+      spaceId: string,
+    ) {
+      const people = await peopleById(ids, scope);
+      return (id: string | null) =>
+        authorOf(scope, id ? people.get(id) : undefined, spaceId);
+    },
 
     /**
      * Whether the site can send email, once the newsletter is made; the

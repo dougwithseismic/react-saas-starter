@@ -1,6 +1,6 @@
 {
-  "commits": 208,
-  "point": 67,
+  "commits": 209,
+  "point": 68,
   "earlier": [
     "about",
     "account/member-profile",
@@ -328,6 +328,7 @@
     ],
     "compare/starter-vs-circle": [
       "1c15401ea522b321",
+      "2aa8557e7d134bb9",
       "386861e4fe9a6220",
       "4a8e924a7692156a",
       "704bdab25eaa4ea0",
@@ -337,6 +338,7 @@
       "87e0f120dbccd3cc",
       "8d4df8fc490af655",
       "a02462d0ce18e67a",
+      "c26e2d2479e02760",
       "e08f15927f04026c",
       "e36f61763f650453",
       "e99ca5456ece89bf"
@@ -379,9 +381,11 @@
     "compare/starter-vs-skool": [
       "205af30dda4a9b8a",
       "3d0e8ed5be6fdef3",
+      "41ba41184be3cd0e",
       "478175eea1f7e2be",
       "647f4d491d1a184d",
-      "b5e15d1cbc95a142"
+      "b5e15d1cbc95a142",
+      "e049e0c79a0ce143"
     ],
     "compare/starter-vs-substack": [
       "020812722f589ba1",
@@ -461,10 +465,12 @@
       "31e48b0ca10f1ce7",
       "3460b71eaa8ab580",
       "609c71f3c46fc29d",
+      "61c0192d93e88459",
       "85912e571c32d431",
       "a70dbf8da1f88510",
       "c4fb3db59bfcb308",
       "c77263a1e0f0a281",
+      "de6842973e18571f",
       "f3d3793e13380f34"
     ],
     "features": [
@@ -472,6 +478,7 @@
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
       "47d46feca5dad292",
+      "4964271ebd8d3c76",
       "4c30cf2e7bebf6ea",
       "4cf21a980adb8f4c",
       "563cab478e7b7fd1",
@@ -491,6 +498,7 @@
       "bbe4b6dae445cc28",
       "bdb886d19ae2067a",
       "c760ac116be05763",
+      "cb18054d83e10185",
       "cfa4d1e6342f8816",
       "d27efbbe55e87086",
       "d655aa28c5d86e5d",
@@ -589,8 +597,10 @@
       "cb7553d961f2f9a0"
     ],
     "features/community": [
+      "12d36b8377a43d62",
       "1934f45e9a203106",
       "194cbf41f9a3251c",
+      "294f864d394c09e9",
       "6e13897d474e3baf",
       "874fb30a537c19fc",
       "8b3c2218f10fc799",
@@ -618,6 +628,8 @@
     ],
     "features/courses": [
       "0dc3fe9d286cd960",
+      "269a627f938d65f9",
+      "338c1aa037c5d327",
       "80f4dbe64ab4843f",
       "81549a668a3128c5",
       "bfc616250518face",
@@ -648,7 +660,12 @@
       "aa392903906a65bc",
       "fa7ab6d0425c0f36"
     ],
-    "features/events": ["69d13e02b27edb54", "82fafcb3e815dcb0"],
+    "features/events": [
+      "2ca44d3e0f7bbffa",
+      "69d13e02b27edb54",
+      "80fbb4bb8b0b0c1f",
+      "82fafcb3e815dcb0"
+    ],
     "features/forms": [
       "24a2e71adc91da0f",
       "39deebdca2835071",
@@ -892,6 +909,7 @@
       "5315c984cbd128ea",
       "5376db4454f3a1e1",
       "53caf440230e9086",
+      "630c114c6230b38f",
       "67a8c09fed34ee82",
       "6c81d4ab0737ad4f",
       "6f42372c55233309",
@@ -1215,6 +1233,7 @@
     },
     "compare/starter-vs-circle": {
       "1c15401ea522b321": 62,
+      "2aa8557e7d134bb9": 68,
       "386861e4fe9a6220": 55,
       "4a8e924a7692156a": 57,
       "704bdab25eaa4ea0": 62,
@@ -1224,6 +1243,7 @@
       "87e0f120dbccd3cc": 59,
       "8d4df8fc490af655": 67,
       "a02462d0ce18e67a": 65,
+      "c26e2d2479e02760": 68,
       "e08f15927f04026c": 55,
       "e36f61763f650453": 65,
       "e99ca5456ece89bf": 57
@@ -1266,9 +1286,11 @@
     "compare/starter-vs-skool": {
       "205af30dda4a9b8a": 55,
       "3d0e8ed5be6fdef3": 59,
+      "41ba41184be3cd0e": 68,
       "478175eea1f7e2be": 55,
       "647f4d491d1a184d": 48,
-      "b5e15d1cbc95a142": 59
+      "b5e15d1cbc95a142": 59,
+      "e049e0c79a0ce143": 68
     },
     "compare/starter-vs-substack": {
       "020812722f589ba1": 65,
@@ -1352,10 +1374,12 @@
       "31e48b0ca10f1ce7": 55,
       "3460b71eaa8ab580": 49,
       "609c71f3c46fc29d": 64,
+      "61c0192d93e88459": 68,
       "85912e571c32d431": 41,
       "a70dbf8da1f88510": 60,
       "c4fb3db59bfcb308": 53,
       "c77263a1e0f0a281": 42,
+      "de6842973e18571f": 68,
       "f3d3793e13380f34": 55
     },
     "features": {
@@ -1363,6 +1387,7 @@
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
       "47d46feca5dad292": 60,
+      "4964271ebd8d3c76": 68,
       "4c30cf2e7bebf6ea": 19,
       "4cf21a980adb8f4c": 38,
       "563cab478e7b7fd1": 66,
@@ -1382,6 +1407,7 @@
       "bbe4b6dae445cc28": 16,
       "bdb886d19ae2067a": 64,
       "c760ac116be05763": 32,
+      "cb18054d83e10185": 68,
       "cfa4d1e6342f8816": 49,
       "d27efbbe55e87086": 23,
       "d655aa28c5d86e5d": 37,
@@ -1480,8 +1506,10 @@
       "cb7553d961f2f9a0": 55
     },
     "features/community": {
+      "12d36b8377a43d62": 68,
       "1934f45e9a203106": 64,
       "194cbf41f9a3251c": 57,
+      "294f864d394c09e9": 68,
       "6e13897d474e3baf": 55,
       "874fb30a537c19fc": 64,
       "8b3c2218f10fc799": 67,
@@ -1509,6 +1537,8 @@
     },
     "features/courses": {
       "0dc3fe9d286cd960": 38,
+      "269a627f938d65f9": 68,
+      "338c1aa037c5d327": 68,
       "80f4dbe64ab4843f": 47,
       "81549a668a3128c5": 55,
       "bfc616250518face": 64,
@@ -1540,7 +1570,9 @@
       "fa7ab6d0425c0f36": 55
     },
     "features/events": {
+      "2ca44d3e0f7bbffa": 68,
       "69d13e02b27edb54": 64,
+      "80fbb4bb8b0b0c1f": 68,
       "82fafcb3e815dcb0": 64
     },
     "features/forms": {
@@ -1793,6 +1825,7 @@
       "5315c984cbd128ea": 25,
       "5376db4454f3a1e1": 4,
       "53caf440230e9086": 50,
+      "630c114c6230b38f": 68,
       "67a8c09fed34ee82": 23,
       "6c81d4ab0737ad4f": 21,
       "6f42372c55233309": 16,

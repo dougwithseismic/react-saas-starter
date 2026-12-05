@@ -2002,6 +2002,225 @@
     display: grid;
     gap: 6px;
   }
+  /* An event's live room (PRD 118, part C): the stream, then the chat and
+     questions beside who's in the room. */
+  .cm-live {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .cm-live-stage {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: var(--neutral);
+  }
+  .cm-live-stage iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .site .cm-live-link {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    aspect-ratio: auto;
+    padding: 28px 16px;
+    border: 1px solid var(--stroke);
+    background: var(--card);
+    color: var(--neutral);
+    text-align: center;
+  }
+  .site .cm-live-link-text {
+    margin: 0;
+  }
+  .site .cm-live-play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--neutral);
+    cursor: pointer;
+  }
+  .cm-live-play img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.75;
+  }
+  .site .cm-live-play-label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--neutral);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .cm-live-play:focus-visible .cm-live-play-label {
+    outline: 2px solid var(--card);
+    outline-offset: 3px;
+  }
+  .cm-live-side {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .cm-live-loading {
+    min-height: 160px;
+  }
+  .cm-live-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .site .cm-live-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--neutral);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .cm-live-state::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--grey);
+  }
+  .cm-live-state[data-live]::before {
+    background: #d92d20;
+  }
+  .cm-live-present {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--grey);
+  }
+  .cm-live-faces {
+    display: inline-flex;
+  }
+  .cm-live-faces .cm-avatar {
+    box-shadow: 0 0 0 2px var(--card);
+    border-radius: 50%;
+  }
+  .cm-live-faces .cm-avatar + .cm-avatar {
+    margin-left: -6px;
+  }
+  .cm-live-pinned {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--page);
+  }
+  .cm-live-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--stroke);
+  }
+  .site .cm-live-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: -1px;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--grey);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .site .cm-live-tab[aria-selected="true"] {
+    border-bottom-color: var(--neutral);
+    color: var(--neutral);
+  }
+  .cm-live-panel {
+    min-width: 0;
+  }
+  .site .cm-live-list {
+    display: grid;
+    gap: 2px;
+    max-height: min(420px, 55dvh);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+  }
+  .site .cm-live-empty {
+    margin: 0;
+    padding: 12px 0;
+  }
+  .cm-live-msg {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+  }
+  .cm-live-msg:hover,
+  .cm-live-msg:focus-within {
+    background: var(--page);
+  }
+  .cm-live-msg:hover .cm-room-actions,
+  .cm-live-msg:focus-within .cm-room-actions {
+    opacity: 1;
+  }
+  .cm-live-msg > .cm-room-main {
+    flex: 1;
+  }
+  .site .cm-live-body {
+    margin: 0;
+    color: var(--neutral);
+    font-size: 15px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .site .cm-live-msg[data-hidden] .cm-live-body {
+    opacity: 0.6;
+  }
+  .site .cm-live-vote {
+    display: grid;
+    justify-items: center;
+    min-width: 40px;
+    padding: 4px 6px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--neutral);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .site .cm-live-vote[aria-pressed="true"] {
+    border-color: var(--neutral);
+    background: var(--page);
+  }
+  .site .cm-live-vote:disabled {
+    cursor: default;
+  }
   .cm-room-tools {
     display: flex;
     flex-wrap: wrap;

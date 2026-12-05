@@ -817,6 +817,7 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
               email: "ana@example.com",
               rsvp: "going",
               at: past.startsAt,
+              came: past.startsAt,
             },
             {
               userId: "u_bo",
@@ -824,6 +825,16 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
               email: "bo@example.com",
               rsvp: "maybe",
               at: past.startsAt,
+              came: null,
+            },
+            // Came to the live room without answering (PRD 118, part C).
+            {
+              userId: "u_cy",
+              name: "Cy Okafor",
+              email: "cy@example.com",
+              rsvp: null,
+              at: past.startsAt,
+              came: past.startsAt,
             },
           ],
         },
@@ -856,6 +867,10 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
   const who = page.getByRole("dialog", { name: "Who answered" });
   await expect(who.getByText("ana@example.com")).toBeVisible();
   await expect(who.getByText("Maybe")).toBeVisible();
+  await expect(who.getByText("2 members came to the live room.")).toBeVisible();
+  const cy = who.getByRole("listitem").filter({ hasText: "Cy Okafor" });
+  await expect(cy.getByText("Came", { exact: true })).toBeVisible();
+  await expect(cy.getByText("No answer", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The replay goes to a chosen module.

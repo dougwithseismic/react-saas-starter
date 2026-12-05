@@ -2,6 +2,22 @@
 
 ## 2026-12-05
 
+### A live room on an online event's page (PRD 118, part C) · New
+- **The stream, the chat and the Q&A in one place.** From 15 minutes before an online event
+  starts until it ends, its page plays the YouTube or Vimeo stream (any other link, such as a
+  Zoom webinar's, opens in a new tab) beside a live chat and a **Q&A** tab, where members upvote
+  the questions they want answered.
+- **The host runs the room.** The host, the space's moderators and admins pin a message above
+  the chat, mark questions **Answered**, and hide or delete messages. Mutes, bans and slow mode
+  carry over from the space.
+- **Who's in the room** shows as photos and a count, and **Who answered** in Admin → Community →
+  Events now marks who came.
+- **Afterwards** the pinned message, the top questions and the chat become the event's
+  **From the chat** summary, unless you wrote one, and go into its replay lesson. The demo login
+  sees how busy the room is, never what anyone wrote.
+- Try it: add an online event starting in a few minutes with a YouTube link as its stream, then
+  open its page as a member and as the host.
+
 ### Chat spaces: members talk live, with a thread on any message (PRD 118, part B) · New
 - **A chat kind of space.** In Admin → Community pick **Chat** for a space and members talk
   there live: messages appear as they're sent, newest at the bottom, with a line where the new

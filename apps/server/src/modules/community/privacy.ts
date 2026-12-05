@@ -24,6 +24,8 @@ import {
   type CommunityReply,
   type CommunitySearch,
   type CommunityThread,
+  type EventRoom,
+  type EventRoomMessage,
   isSampleData,
   type PollTally,
   templateCommunity,
@@ -288,6 +290,40 @@ export function communityView(privacy: Privacy) {
  * is masked like any. The meeting's link never reaches a read-only account
  * (events.ts).
  */
+/**
+ * An event's live room (PRD 118, part C) as a read-only account reads it:
+ * counts, times and badges whole, real members by their initials, and
+ * what they wrote "Hidden in the demo".
+ */
+export function eventRoomView(privacy: Privacy) {
+  const author = (
+    row: EventRoom["present"]["people"][number],
+  ): EventRoom["present"]["people"][number] => {
+    const shown = privacy.shows(row.id);
+    return {
+      ...row,
+      name: privacy.name(row.name, row.id),
+      image: shown ? row.image : null,
+      ...(row.path && !shown ? { path: null } : {}),
+    };
+  };
+  const message = (row: EventRoomMessage): EventRoomMessage => ({
+    ...row,
+    author: author(row.author),
+    body: privacy.shows(row.author.id) ? row.body : privacy.text(row.body),
+  });
+  return (room: EventRoom): EventRoom =>
+    privacy.masks
+      ? {
+          ...room,
+          pinned: room.pinned && message(room.pinned),
+          chat: room.chat.map(message),
+          questions: room.questions.map(message),
+          present: { ...room.present, people: room.present.people.map(author) },
+        }
+      : room;
+}
+
 export function communityEventsView(privacy: Privacy) {
   /** How a read-only account reads an event's words. */
   const wordsOf = (id: string, seriesId?: string | null) =>

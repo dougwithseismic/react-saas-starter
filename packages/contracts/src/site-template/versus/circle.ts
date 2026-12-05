@@ -74,9 +74,9 @@ export const circle: Competitor = {
     },
     {
       feature: "Live events with RSVPs and replays",
-      note: "Here with a waitlist, reminders, calendar files and a feed, and the recording made a course lesson.",
+      note: "Here with a waitlist, reminders, calendar files and a feed, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.",
       us: "yes",
-      usText: "On your own meeting link",
+      usText: "Your stream, with live chat and Q&A",
       them: "yes",
       themText: "Breakout rooms, transcripts, recurring RSVPs",
     },

@@ -64,6 +64,7 @@ export * from "./community.js";
 export * from "./community-events.js";
 export * from "./community-join.js";
 export * from "./community-levels.js";
+export * from "./community-room.js";
 export * from "./compare.js";
 export * from "./components.js";
 export * from "./consent.js";

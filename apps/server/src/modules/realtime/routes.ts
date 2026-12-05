@@ -112,7 +112,9 @@ export function realtimeRoutes(
           if (!still || still.user.id !== person.id) return done();
           topics = await realtime.allowed(person, topics);
           handle.keep(topics);
-        })().catch(() => {});
+          // A check that fails ends the stream rather than keep topics it
+          // couldn't check again; the browser reconnects and catches up.
+        })().catch(() => done());
       }, heartbeatMs);
       try {
         await finished;

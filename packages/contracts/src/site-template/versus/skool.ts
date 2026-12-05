@@ -219,7 +219,7 @@ export const skool: Competitor = {
     {
       question: "Does the community have points, levels and live calls?",
       answer:
-        "Points and levels, yes: members earn points when others react to their posts, when a reply is marked as the answer, and for finished courses and events. You name the nine levels, set what each thing is worth, and open spaces and courses at a level, with a leaderboard and a member directory. Live calls aren't built in: events run on your own meeting link, and a recording becomes a course lesson.",
+        "Points and levels, yes: members earn points when others react to their posts, when a reply is marked as the answer, and for finished courses and events. You name the nine levels, set what each thing is worth, and open spaces and courses at a level, with a leaderboard and a member directory. There's no video of its own: an event uses your meeting link or stream, and its page becomes a live room with the stream, a chat and questions members upvote. A recording becomes a course lesson.",
     },
     {
       question: "Who handles sales tax?",
