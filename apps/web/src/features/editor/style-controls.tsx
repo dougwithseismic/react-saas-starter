@@ -772,7 +772,7 @@ export function SizeRow({
   );
 }
 
-export type Unit = { unit: string; name: string };
+export type Unit = { unit: string; name: string; step?: number };
 
 /**
  * A size as a number and its unit, as Framer shows type sizes. `plain` is
@@ -827,17 +827,39 @@ export function UnitRow({
   const id = useId();
   const style = useStyles();
   const { value, inherited } = style.read(property);
-  const parsed = readUnit(value, plain);
+  const read = readUnit(value, plain);
+  // A unit this row doesn't offer is left as typed, like any other value.
+  const parsed =
+    read && units.some(({ unit }) => unit === read.unit) ? read : null;
+  // A unit picked before there's a number waits here for one.
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => {
+    if (value !== undefined) setPending(null);
+  }, [value]);
+  const unit =
+    parsed && parsed.number === undefined
+      ? (pending ?? parsed.unit)
+      : (parsed?.unit ?? plain);
   const set = (next: StyleValue | undefined) => style.set(property, next);
-  const inPixels = !parsed || parsed.unit === "px";
+  const inPixels = unit === "px";
+  // The plain unit keeps the row's own limits; another counts differently
+  // (0.875rem is a size), so it has only its step.
+  const step =
+    units.find((each) => each.unit === unit)?.step ??
+    (unit === "rem" || unit === "em" ? 0.1 : (range.step ?? 1));
+  const limits: Range =
+    unit === plain
+      ? { ...range, step }
+      : { min: range.min === 0 ? 0 : undefined, step };
+  const scrubs = parsed !== null && (parsed.number !== undefined || inPixels);
   return (
     <PropertyRow
       label={
         <RowLabel
           label={label}
           property={property}
-          measured={measured}
-          range={parsed && parsed.unit === plain ? range : undefined}
+          measured={inPixels ? measured : undefined}
+          range={scrubs && unit === plain ? limits : undefined}
         />
       }
       htmlFor={id}
@@ -848,12 +870,7 @@ export function UnitRow({
           label={label}
           value={parsed ? parsed.number : value}
           names={presets}
-          // A step of a tenth for the units that count in ones.
-          range={
-            parsed && parsed.unit !== "px" && parsed.unit !== "%"
-              ? { ...range, max: undefined, step: 0.1 }
-              : range
-          }
+          range={limits}
           check={check}
           placeholder={
             inherited !== undefined
@@ -865,18 +882,19 @@ export function UnitRow({
           onCommit={(next) =>
             set(
               parsed && typeof next === "number"
-                ? writeUnit(next, parsed.unit, plain)
+                ? writeUnit(next, unit, plain)
                 : next,
             )
           }
         />
         {parsed && (
           <Select
-            value={parsed.unit}
-            onValueChange={(unit) =>
+            value={unit}
+            onValueChange={(next) => {
               // The number stays; only what it counts in changes.
-              set(writeUnit(parsed.number, unit, plain))
-            }
+              if (parsed.number === undefined) setPending(next);
+              else set(writeUnit(parsed.number, next, plain));
+            }}
           >
             <SelectTrigger
               aria-label={`${label} unit`}
@@ -885,9 +903,9 @@ export function UnitRow({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {units.map(({ unit, name }) => (
-                <SelectItem key={unit} value={unit}>
-                  {name}
+              {units.map((each) => (
+                <SelectItem key={each.unit} value={each.unit}>
+                  {each.name}
                 </SelectItem>
               ))}
             </SelectContent>

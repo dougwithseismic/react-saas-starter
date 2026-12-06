@@ -1946,8 +1946,14 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   bare number in a layer's styles is the property's plain unit (pixels for a length, a multiple
   for a line height), so nothing saved before reads differently; a token or a calc keeps a
   plain field. `BorderRows` adds Sides: one border on the sides chosen, saved as `border` when
-  it's all four and as `borderTop` … `borderLeft` otherwise (`readBorderSides`); sides that
-  differ from each other stay typed rows. `InsertImages` lists the site's own newest library
+  it's all four and as `borderTop` … `borderLeft` otherwise. `shorthand.ts` reads and writes
+  them through the breakpoints: `resolveBorderSides` gives each side as CSS draws it (the
+  buckets from desktop down, keys in order), `readBorderSides` turns that into one border and
+  the sides it's on, and `writeBorderSides` writes the bucket so it draws exactly those sides:
+  below a breakpoint that has a border it says `border: "none"` first, then its own sides.
+  Sides that differ from each other stay typed rows. A unit picked before there's a number
+  waits for one, and a unit other than the property's plain one has only its step, not the
+  pixel limits (0.875rem is a size). `InsertImages` lists the site's own newest library
   images (the media list, images only) before the template's art, and works without the
   library;
 - border, shadow, type and optional rows (PRD 130, part C; in `layout-panel.tsx` on

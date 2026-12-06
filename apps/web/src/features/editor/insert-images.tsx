@@ -77,14 +77,20 @@ export function InsertImages() {
     // Insert works without the library: it then shows the template's art.
     retry: false,
   });
-  const own = (library.data?.assets ?? []).map((asset) => ({
-    src: asset.url,
-    thumb: asset.thumb ?? asset.url,
-    name: asset.filename.replace(/\.[a-z0-9]+$/i, ""),
-  }));
+  const own = (library.data?.assets ?? [])
+    // A private file's address isn't one a page can show.
+    .filter((asset) => asset.visibility === "public")
+    .map((asset) => ({
+      src: asset.url,
+      thumb: asset.thumb,
+      name: asset.filename.replace(/\.[a-z0-9]+$/i, ""),
+    }));
   const art = siteImages.map((src) => ({ src, thumb: src, name: nameOf(src) }));
   const every = [...own, ...art];
-  const shown = all ? every : every.slice(0, first);
+  // Until the library has answered, the first tiles are held as blanks, so
+  // none moves under the pointer when the site's own arrive.
+  const waiting = library.isPending;
+  const shown = waiting ? [] : all ? every : every.slice(0, first);
   return (
     <PanelSection title="Images">
       <ContextMenu
@@ -108,6 +114,15 @@ export function InsertImages() {
               else setPressed(src);
             }}
           >
+            {waiting &&
+              Array.from({ length: first }, (_, index) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: identical blanks
+                  key={index}
+                  aria-hidden
+                  className="aspect-[4/3] rounded-md bg-input"
+                />
+              ))}
             {shown.map(({ src, thumb, name }) => (
               <li key={src} className="min-w-0">
                 <button

@@ -563,6 +563,13 @@ test("rarely used size rows wait behind the plus, and type has its own controls"
   await page.getByRole("option", { name: "rem", exact: true }).click();
   await expect(size).toHaveValue("2");
   await expect(intro).toHaveCSS("font-size", "32px");
+  // In rem a size below 1 is a size, not something to round up.
+  await size.fill("0.875");
+  await size.press("Enter");
+  await expect(size).toHaveValue("0.875");
+  await expect(intro).toHaveCSS("font-size", "14px");
+  await size.fill("2");
+  await size.press("Enter");
   const line = panel.getByRole("textbox", { name: "Line height" });
   await line.fill("1.5");
   await line.press("Enter");
@@ -758,49 +765,123 @@ test("Insert has the template's images as tiles to add, and a tile's menu", asyn
   await expect(canvas).toHaveCount(2);
 });
 
-test("Insert shows the site's own images before the template's", async ({
+test("Insert shows the site's own public images before the template's", async ({
   page,
 }) => {
-  const asset = {
-    id: "0123456789abcdef0123456789abcdef",
+  const image = (id: string, filename: string, visibility: string) => ({
+    id,
     kind: "image",
-    visibility: "public",
-    filename: "team-photo.jpg",
+    visibility,
+    filename,
     mime: "image/jpeg",
-    size: 120000,
+    bytes: 120000,
     width: 1600,
     height: 900,
     alt: "",
+    focus: null,
     folder: "",
-    url: "/media/0123456789abcdef0123456789abcdef/original.jpg",
+    renditions: [],
+    placeholder: null,
+    color: null,
+    url: `/media/${id}/original.jpg`,
+    src: "/site/desk.webp",
     thumb: "/site/desk.webp",
-  };
+    revision: "r1",
+    uploadedBy: null,
+    usedOn: [],
+    video: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const ours = image(
+    "0123456789abcdef0123456789abcdef",
+    "team-photo.jpg",
+    "public",
+  );
+  const hidden = image(
+    "fedcba9876543210fedcba9876543210",
+    "member.jpg",
+    "private",
+  );
   await page.route(
     (url) => url.pathname === "/api/admin/media",
-    async (route) => {
-      // Whatever else the list holds, the tile needs only these.
-      await route.fulfill({
+    (route) =>
+      route.fulfill({
         json: {
-          assets: [asset],
-          total: 1,
+          assets: [hidden, ours],
+          total: 2,
           page: 1,
           pageSize: 12,
           folders: [],
-          counts: { all: 1, image: 1, video: 0, audio: 0, file: 0 },
+          counts: {
+            all: 2,
+            image: 2,
+            video: 0,
+            document: 0,
+            captions: 0,
+            font: 0,
+            audio: 0,
+            other: 0,
+            missingAlt: 2,
+          },
+          limits: { image: 0, video: 0, document: 0 },
+          storage: { ready: true, kind: "disk", problem: null },
         },
-      });
-    },
+      }),
   );
   await open(page);
   await page.getByRole("tab", { name: "Insert" }).click();
   const tiles = page.locator("[data-image]");
-  // If the stub doesn't match the list's shape the tab still works, with
-  // the template's art alone: only assert the order when ours is there.
-  const mine = page.getByRole("button", {
-    name: "Add team-photo as an image",
-  });
-  if ((await mine.count()) > 0) {
-    await expect(tiles.first()).toHaveAttribute("data-image", asset.url);
-  }
   await expect(tiles).toHaveCount(6);
+  // Ours first; a private file's address is no use on a page, so it's left out.
+  await expect(tiles.first()).toHaveAttribute("data-image", ours.url);
+  await expect(
+    page.getByRole("button", { name: "Add member as an image" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Add team-photo as an image" })
+    .click();
+  await expect(page.locator('[data-block="image"]')).toHaveCount(2);
+});
+
+test("a border's sides follow the breakpoint they're set on", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="box"]').click();
+  const box = page.locator('[data-block="stack"]').first();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await page.keyboard.press("ControlOrMeta+1");
+  await panel.getByRole("button", { name: "Add a border" }).click();
+  await expect(box).toHaveCSS("border-top-width", "1px");
+
+  // On Tablet, the top goes: Desktop keeps all four.
+  await page.getByRole("button", { name: "Tablet width" }).click();
+  await page.keyboard.press("ControlOrMeta+1");
+  const top = panel.getByRole("button", { name: "Border on the top" });
+  await expect(top).toHaveAttribute("aria-pressed", "true");
+  await top.click();
+  await expect(top).toHaveAttribute("aria-pressed", "false");
+  await expect(box).toHaveCSS("border-top-width", "0px");
+  await expect(box).toHaveCSS("border-bottom-width", "1px");
+  // The control still shows the three sides, not typed rows.
+  await expect(
+    panel.getByRole("button", { name: "Border on the left" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await settled(page);
+  expect(saved().desktop?.border).toBe("1px solid var(--line)");
+  expect(saved().tablet).toMatchObject({
+    border: "none",
+    borderRight: "1px solid var(--line)",
+    borderBottom: "1px solid var(--line)",
+    borderLeft: "1px solid var(--line)",
+  });
+  // Removing it on Tablet leaves Desktop's.
+  await panel.getByRole("button", { name: "Remove the border" }).click();
+  await expect(box).toHaveCSS("border-bottom-width", "0px");
+  await settled(page);
+  expect(saved().tablet?.border).toBe("none");
+  expect(saved().tablet?.borderLeft).toBeUndefined();
+  expect(saved().desktop?.border).toBe("1px solid var(--line)");
 });

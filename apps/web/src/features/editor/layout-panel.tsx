@@ -110,9 +110,11 @@ import {
   borderStyles,
   isNone,
   readBorder,
+  readBorderSides,
   readShadow,
+  resolveBorderSides,
   type Shadow,
-  writeBorder,
+  writeBorderSides,
   writeShadow,
 } from "./shorthand";
 import {
@@ -795,63 +797,20 @@ const newBorder = "1px solid var(--line)";
 const borderSideNames = ["Top", "Right", "Bottom", "Left"] as const;
 
 /**
- * The layer's border as the panel edits it: one border (a colour, a width
- * and a line) on some of its sides. "none" with no border, and null when
- * the sides differ or one is typed some other way.
- */
-function readBorderSides(
-  read: (key: StyleKey) => StyleValue | undefined,
-): { border: Border; on: boolean[] } | "none" | null {
-  const all = read("border");
-  const each = borderSides.map(([key]) => read(key));
-  if (!isNone(all)) {
-    const border = readBorder(all);
-    // A side set beside the shorthand is somebody's own CSS: left as typed.
-    if (!border || each.some((value) => value !== undefined)) return null;
-    return { border, on: [true, true, true, true] };
-  }
-  const on = each.map((value) => !isNone(value));
-  if (!on.some(Boolean)) return "none";
-  const parsed = each.map((value) =>
-    isNone(value) ? null : readBorder(value),
-  );
-  const first = parsed.find((border) => border !== null);
-  if (
-    !first ||
-    parsed.some(
-      (border, index) =>
-        on[index] && (!border || writeBorder(border) !== writeBorder(first)),
-    )
-  )
-    return null;
-  return { border: first, on };
-}
-
-/**
  * The border as a colour, a width, a line and the sides it's on. One typed
  * some other way (a width in words, sides that differ) stays typed values.
  */
 function BorderRows() {
   const style = useStyles();
-  const inherits = useInherits("border");
-  const state = readBorderSides((key) => style.read(key).value);
-  // One border on these sides, as one undo step: the shorthand when it's
-  // all four, else a key a side.
+  // Each side as CSS draws it here, through the wider breakpoints.
+  const state = readBorderSides(
+    resolveBorderSides(style.styles, style.breakpoint),
+  );
+  const above = breakpoints[breakpoints.indexOf(style.breakpoint) - 1] ?? null;
+  const wider = resolveBorderSides(style.styles, above);
+  // One border on these sides, as one undo step.
   const write = (border: Border | null, on: boolean[]) =>
-    style.edit((map) => {
-      delete map.border;
-      for (const [key] of borderSides) delete map[key];
-      if (!border || !on.some(Boolean)) {
-        if (inherits) map.border = "none";
-        return;
-      }
-      const css = writeBorder(border);
-      if (on.every(Boolean)) map.border = css;
-      else
-        borderSides.forEach(([key], index) => {
-          if (on[index]) map[key] = css;
-        });
-    });
+    style.edit((map) => writeBorderSides(map, border, on, wider));
   if (state === "none")
     return (
       <PropertyRow label={<RowLabel label="Border" property="border" />}>
@@ -859,7 +818,7 @@ function BorderRows() {
           variant="secondary"
           aria-label="Add a border"
           className="min-w-0 flex-1 justify-start text-muted-foreground"
-          onClick={() => style.set("border", newBorder)}
+          onClick={() => write(readBorder(newBorder), [true, true, true, true])}
         >
           Add…
         </Button>
@@ -1320,13 +1279,13 @@ const sizeUnits: Unit[] = [
 ];
 // A line height with no unit is a multiple of the font size.
 const lineUnits: Unit[] = [
-  { unit: "×", name: "×" },
-  { unit: "px", name: "px" },
+  { unit: "×", name: "×", step: 0.1 },
+  { unit: "px", name: "px", step: 1 },
   { unit: "%", name: "%" },
 ];
 const letterUnits: Unit[] = [
-  { unit: "px", name: "px" },
-  { unit: "em", name: "em" },
+  { unit: "px", name: "px", step: 0.5 },
+  { unit: "em", name: "em", step: 0.01 },
 ];
 
 /** The selected layer's computed pixels for a type property. */
@@ -1389,7 +1348,7 @@ function TypeSection() {
         property="lineHeight"
         units={lineUnits}
         plain="×"
-        range={{ min: 0, step: 0.1 }}
+        range={{ min: 0 }}
         check={isSafeStyleValue}
       />
       <UnitRow
@@ -1397,7 +1356,7 @@ function TypeSection() {
         property="letterSpacing"
         units={letterUnits}
         plain="px"
-        range={{ step: 0.5 }}
+        range={{}}
         check={isSafeStyleValue}
       />
       <StyleRow label="Colour" property="color" color placeholder="Inherit" />

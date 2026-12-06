@@ -5,7 +5,13 @@
  * (two shadows, a border with no width) reads as null, and the panel then
  * shows it as typed.
  */
-import type { StyleValue } from "@repo/contracts";
+import {
+  type Breakpoint,
+  breakpoints,
+  type StyleMap,
+  type Styles,
+  type StyleValue,
+} from "@repo/contracts";
 import { parts } from "./box-sides";
 
 export const borderStyles = ["solid", "dashed", "dotted", "double"] as const;
@@ -101,3 +107,96 @@ export const writeShadow = ({ x, y, blur, spread, color, inset }: Shadow) =>
   `${inset ? "inset " : ""}${css(x)} ${css(y)} ${css(blur)}${
     spread === 0 ? "" : ` ${css(spread)}`
   } ${color}`;
+
+export const borderSideKeys = [
+  "borderTop",
+  "borderRight",
+  "borderBottom",
+  "borderLeft",
+] as const;
+type FourSides = [
+  StyleValue | undefined,
+  StyleValue | undefined,
+  StyleValue | undefined,
+  StyleValue | undefined,
+];
+
+/**
+ * Each side's border as CSS draws it at a breakpoint: the buckets from
+ * desktop down to it, their keys in the order they were written, `border`
+ * setting all four and a side's key its own.
+ */
+export function resolveBorderSides(
+  styles: Styles | undefined,
+  breakpoint: Breakpoint | null,
+): FourSides {
+  const sides: FourSides = [undefined, undefined, undefined, undefined];
+  if (!breakpoint) return sides;
+  for (const at of breakpoints.slice(0, breakpoints.indexOf(breakpoint) + 1))
+    for (const [key, value] of Object.entries(styles?.[at] ?? {})) {
+      if (value === undefined || value === "") continue;
+      if (key === "border") sides.fill(value);
+      else {
+        const index = (borderSideKeys as readonly string[]).indexOf(key);
+        if (index >= 0) sides[index] = value;
+      }
+    }
+  return sides;
+}
+
+/**
+ * The sides as the panel edits them: one border (a colour, a width and a
+ * line) on some of them. "none" with no border anywhere, and null when the
+ * sides differ or one is typed some other way.
+ */
+export function readBorderSides(
+  sides: readonly (StyleValue | undefined)[],
+): { border: Border; on: boolean[] } | "none" | null {
+  const on = sides.map((value) => !isNone(value));
+  if (!on.some(Boolean)) return "none";
+  const parsed = sides.map((value) =>
+    isNone(value) ? null : readBorder(value),
+  );
+  const first = parsed.find((border) => border !== null);
+  if (
+    !first ||
+    parsed.some(
+      (border, index) =>
+        on[index] && (!border || writeBorder(border) !== writeBorder(first)),
+    )
+  )
+    return null;
+  return { border: first, on };
+}
+
+/**
+ * Writes one border on the sides that are on into a bucket. `wider` is what
+ * the breakpoints above give each side: with a border up there, this
+ * bucket says "none" first and then its own sides, so a side turned off
+ * here is off whatever is inherited.
+ */
+export function writeBorderSides(
+  map: StyleMap,
+  border: Border | null,
+  on: readonly boolean[],
+  wider: readonly (StyleValue | undefined)[],
+) {
+  delete map.border;
+  for (const key of borderSideKeys) delete map[key];
+  const any = border !== null && on.some(Boolean);
+  const all = border !== null && on.every(Boolean);
+  const inherits = wider.some((value) => !isNone(value));
+  if (!any) {
+    if (inherits) map.border = "none";
+    return;
+  }
+  const css = writeBorder(border);
+  if (all) {
+    map.border = css;
+    return;
+  }
+  if (inherits) map.border = "none";
+  borderSideKeys.forEach((key, index) => {
+    if (on[index]) map[key] = css;
+  });
+}
