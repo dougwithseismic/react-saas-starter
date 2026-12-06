@@ -73,7 +73,7 @@ function LibraryVideoPreview({ id, title, clip }: RichTextVideo) {
         {title || "Video"}
       </div>
     );
-  return <DocVideo id={id} title={title} clip={clip} />;
+  return <DocVideo id={id} title={title} clip={clip} measured={false} />;
 }
 
 /**

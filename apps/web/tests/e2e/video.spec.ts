@@ -412,3 +412,110 @@ test("a doc's ::video line plays the library video in a captioned figure", async
   await shot(figure, "video-doc");
   expect(errors).toEqual([]);
 });
+
+test("a doc's ::video line plays with the site's controls, and an admin gets its stats", async ({
+  page,
+}) => {
+  const title = "Refer and earn";
+  const key = `media:${videoId}`;
+  const measured: DocPage = {
+    ...docPage,
+    doc: {
+      ...docPage.doc,
+      markdown: `Partners share a link.\n\n::video{src="media:${videoId}" title="${title}"}\n\nThey're paid monthly.`,
+      headings: [],
+    },
+  };
+  const { errors } = await stub(page, measured);
+  await page.goto("/docs/the-affiliate-program");
+  const figure = page.locator("figure.doc-video");
+  await figure.scrollIntoViewIfNeeded();
+
+  // Pressed: the site's own controls (PRD 132), as on a site page.
+  await figure.getByRole("button", { name: `Play video: ${title}` }).click();
+  const controls = figure.getByRole("group", {
+    name: `Video controls: ${title}`,
+  });
+  await expect(controls.getByRole("button", { name: "Pause" })).toBeFocused();
+  await expect(figure.locator("video")).not.toHaveAttribute("controls", "");
+  await expect(figure.locator(".lp-player-tick")).toHaveCount(1);
+  await shot(figure, "video-doc-measured");
+  // A visitor has no Stats switch.
+  await expect(figure.getByRole("button", { name: "Stats" })).toHaveCount(0);
+
+  // An admin has, and it opens this video's stats under the figure.
+  const asked: string[] = [];
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route(
+    `**/api/admin/videos/${encodeURIComponent(key)}?*`,
+    (route) => {
+      asked.push(new URL(route.request().url()).searchParams.get("path") ?? "");
+      const flat = new Array<number>(100).fill(0);
+      return route.fulfill({
+        json: {
+          days: 30,
+          path: "/docs/the-affiliate-program",
+          summary: {
+            video: key,
+            provider: "media",
+            title,
+            path: "/docs/the-affiliate-program",
+            duration: 60,
+            views: 12,
+            viewers: 9,
+            averageWatched: 30,
+            averageCoverage: 0.5,
+            averageDepth: 0.55,
+            completion: 0.25,
+            skipRate: 0.1,
+            lastViewedAt: now,
+          },
+          retention: flat.map((_, slice) => 1 - slice / 100),
+          replays: flat,
+          skipped: flat,
+          milestones: [25, 50, 75, 90, 95].map((percent) => ({
+            percent,
+            share: 1 - percent / 100,
+          })),
+          drops: [],
+          peak: null,
+          pages: [{ path: "/docs/the-affiliate-program", views: 12 }],
+          markers: [],
+        },
+      });
+    },
+  );
+  await page.reload();
+  await figure.scrollIntoViewIfNeeded();
+  const toggle = figure.getByRole("button", { name: "Stats" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  const panel = page.getByRole("region", { name: `Stats: ${title}` });
+  await expect(panel).toContainText("12 views");
+  await shot(page.locator("main"), "video-doc-stats");
+  expect(new Set(asked)).toEqual(new Set(["/docs/the-affiliate-program"]));
+  expect(errors).toEqual([]);
+});

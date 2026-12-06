@@ -29,7 +29,7 @@ import {
 } from "react";
 import { AnswerMarkdown, LiveMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
-import { docVideoMarkdown } from "../../docs/doc-video";
+import { docVideoMarkdown, docVideoPreview } from "../../docs/doc-video";
 import { useMarkdownTermLinks, useTermPlan } from "../../glossary/links";
 import "../../answers/answers.css";
 import {
@@ -203,7 +203,7 @@ function ArticleView({
                     <LiveMarkdown
                       body={body}
                       termLinks={termLinks}
-                      extend={docVideoMarkdown}
+                      extend={docVideoPreview}
                     />
                   ) : (
                     <AnswerMarkdown

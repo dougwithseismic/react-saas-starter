@@ -58,13 +58,11 @@ import {
   videoPoster,
   videoProviders,
 } from "@repo/contracts";
-import { ChartNoAxesColumn, CodeXml, MapPin, SquarePlay } from "lucide-react";
+import { CodeXml, MapPin, SquarePlay } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
-  Suspense,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useMemo,
@@ -73,8 +71,7 @@ import {
 } from "react";
 import { useConsent } from "../../../lib/consent";
 import { PlayerChrome } from "../../video/chrome";
-import { VideoInsightsContext } from "../../video/context";
-import { trackMedia } from "../../video/track";
+import { useMeasuredVideo } from "../../video/measured";
 import { cookieSettingsHref } from "../consent/banner";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import { ClipHint } from "../kit/feature-clip";
@@ -241,7 +238,6 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
       ? videoKeyOf(video)
       : null;
   const label = textOf(title);
-  const Insights = useContext(VideoInsightsContext);
   const [startAt, setStartAt] = useState<number>();
   const embed = useMemo(
     () =>
@@ -285,45 +281,13 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   // What the video is called: the block's title, else the file's alt text.
   const named = label || library.entry?.alt || "";
   const shown = named || "Video";
-  useEffect(() => {
-    if (!media || !key || !measured) return;
-    return trackMedia(media, { video: key, title: named || undefined });
-  }, [media, key, measured, named]);
-  // An admin's stats are off until the switch on the video turns them on.
-  const [stats, setStats] = useState(false);
-  const statsId = useId();
-  const statsButton = useRef<HTMLButtonElement | null>(null);
-  const canStat = !!Insights && !!key && measured;
-  const statsSwitch = canStat ? (
-    <button
-      ref={statsButton}
-      type="button"
-      className="lp-video-stats"
-      aria-pressed={stats}
-      aria-controls={stats ? statsId : undefined}
-      title={stats ? "Hide this video's stats" : "Show this video's stats"}
-      onClick={() => setStats((on) => !on)}
-    >
-      <ChartNoAxesColumn aria-hidden="true" size={14} strokeWidth={2.25} />
-      Stats
-    </button>
-  ) : null;
-  const insights =
-    Insights && key && canStat && stats ? (
-      <Suspense fallback={null}>
-        <Insights
-          id={statsId}
-          video={key}
-          title={shown}
-          media={media}
-          box={box}
-          onClose={() => {
-            setStats(false);
-            statsButton.current?.focus();
-          }}
-        />
-      </Suspense>
-    ) : null;
+  const { statsSwitch, insights } = useMeasuredVideo({
+    video: key,
+    title: named,
+    media,
+    box,
+    measured,
+  });
   if (libraryId) {
     if (!library.entry?.video && !enabled) {
       // Until its clip is published, a demo's own poster stands in for it

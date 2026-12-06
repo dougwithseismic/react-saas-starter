@@ -10,7 +10,7 @@
 import { type AnswerPage, answerOutline } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
 import { useContext, useMemo } from "react";
-import { docVideoMarkdown } from "../docs/doc-video";
+import { docVideoMarkdown, docVideoPreview } from "../docs/doc-video";
 import { useMarkdownTermLinks } from "../glossary/links";
 import { ShortText } from "../markdown/short-text";
 import { MediaContext } from "../site/kit/media";
@@ -137,7 +137,7 @@ export function AnswerView({
                 <MediaContext.Provider value={media}>
                   <AnswerMarkdown
                     body={answer.body}
-                    extend={docVideoMarkdown}
+                    extend={preview ? docVideoPreview : docVideoMarkdown}
                     termLinks={termLinks}
                   />
                 </MediaContext.Provider>

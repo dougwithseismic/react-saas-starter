@@ -8,7 +8,8 @@ order: 48
 ## What it does
 
 Every Video block on a live site page that plays a library video, YouTube or Vimeo (not a
-muted clip) plays through the site's own controls and is measured (PRD 132).
+muted clip) plays through the site's own controls and is measured (PRD 132), and so does every
+`::video` line (a library video, not a clip) in a public doc, an answer or an Article block.
 
 - **One player.** The controls show once the video first plays: play and pause, the time, a
   timeline with the markers as ticks, mute, captions (a library video with a track) and full
@@ -76,12 +77,22 @@ timeline. It's the same query the insights panel opens on, so the two share one 
 the insights and the report alike, and renders only when something changed.
 
 `site/primitives/embeds.tsx` (`VideoEmbed`) wires it up: a video's key is `media:<id>`,
-`youtube:<id>` or `vimeo:<id>` (`videoKeyOf`), it builds an `EmbedMedia` for every measured
-YouTube or Vimeo video (not only a lesson's), and when `VideoInsightsContext` holds a
-component it draws the Stats switch (`.lp-video-stats`) in the video's box and renders the
-insights while it's on. `site/page.tsx` provides `features/video/insights.tsx` there, loaded
-on demand, for a hydrated admin who isn't editing, so nothing is fetched until the switch is
-turned on. The panel asks for `?path=` with the page's own path unless All pages is chosen,
+`youtube:<id>` or `vimeo:<id>` (`videoKeyOf`), and it builds an `EmbedMedia` for every measured
+YouTube or Vimeo video (not only a lesson's). What a measured player shares lives in
+`features/video/measured.tsx`: `useMeasuredVideo` starts the tracker on the player once it's
+there and, when `VideoInsightsContext` holds a component, draws the Stats switch
+(`.lp-video-stats`) in the video's box and renders the insights while it's on;
+`VideoInsightsFor` provides `features/video/insights.tsx`, loaded on demand, so nothing is
+fetched until the switch is turned on. `site/page.tsx` turns it on for a hydrated admin who
+isn't editing, and `answers/site-frame.tsx` (`AnswersFrame`, around the docs, answers and
+glossary pages) for a hydrated admin.
+
+A `::video` line's `DocVideo` (`features/docs/doc-video.tsx`) is the same: the site's controls
+(`PlayerChrome`), the tracker and the Stats switch, under its key `media:<id>`. It's measured
+through `docVideoMarkdown`, which the docs, a published answer and an Article block on a live
+page render with; an editor's preview renders with `docVideoPreview` (the Article block while
+editing, an answer's preview in its editor) or `DocVideo measured={false}` (the Markdown
+editor's own video), which play with the browser's controls and measure nothing. The panel asks for `?path=` with the page's own path unless All pages is chosen,
 and keeps the last numbers, dimmed, while the next load. The timeline's most-replayed curve
 is this page's too. The insights' styles live in `player.css` with the player's: the
 server-rendered page links every stylesheet a site route can load (the style guard), so a
@@ -124,10 +135,12 @@ stylesheet of the lazy chunk's own would save visitors nothing.
   `video_views`, `video_markers`.
 - `apps/server/src/modules/videos/service.ts`, `routes.ts`.
 - `apps/web/src/features/video/`: `view-state.ts`, `track.ts`, `chrome.tsx`, `insights.tsx`,
-  `player.css`, `queries.ts`, `context.ts`, `media-state.ts`, `clock.ts`, and `curve.ts` (the
+  `measured.tsx` (what the Video block and a `::video` line share), `player.css`, `queries.ts`, `context.ts`, `media-state.ts`, `clock.ts`, and `curve.ts` (the
   paths, pointer maths, milestone names and notes both chart surfaces draw from).
 - `apps/web/src/features/site/primitives/embeds.tsx`, `site/kit/video.tsx` (`chrome` turns off
   the browser's controls), `site/kit/lesson-media.ts` (`EmbedMedia`).
+- `apps/web/src/features/docs/doc-video.tsx` (a `::video` line's player), and
+  `answers/site-frame.tsx`, which gives the docs and answers pages the insights for an admin.
 - `apps/web/src/features/admin/videos-report.tsx`: Admin → Analytics → Videos, with
   `video-preview.tsx` for the video above the curves (a library video plays from its
   manifest entry, as the site does). `features/video/media-state.ts` (`useMediaState`,
