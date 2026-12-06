@@ -1819,7 +1819,7 @@ write one prop by path, like `"cards.2.title"`:
 - `EImage`: a `{ src, alt }` image.
 
 Images from the media library render with `srcset`, width, height, a placeholder and the focal
-point through `useMediaImage` (`kit/media.tsx`); image fields have Upload and Library, and an
+point through `useMediaImage` (`kit/media.tsx`); image fields show the image itself (PRD 130, part D1: `ImageField` in `kit/fields.tsx` is a thumbnail and the image's name, which opens `MediaPicker` with the template's art (`siteImages`) as tiles above the library; its "More" menu has "Use an address…" and, where the image is optional, Remove), with Upload and Library under it, and an
 image file dropped on the canvas becomes an Image layer. Dropped on a form's screen or its Form
 canvas (PRD 87) away from any block, the image joins the screen's band or the form's last step,
 never the top. See [Media library](media).

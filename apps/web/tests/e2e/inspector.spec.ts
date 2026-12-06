@@ -43,6 +43,7 @@ function content(): PageContent {
     },
     "hero",
   );
+  add("pic", "Image", { src: "/site/hero.webp", alt: "A hero" }, "hero");
   add("one", "Text", { text: "First", tag: "p" }, "box");
   add("two", "Text", { text: "Second", tag: "p" }, "box");
   return page;
@@ -99,7 +100,8 @@ async function open(page: Page) {
   await expect(page.getByRole("status")).toHaveText("Saved");
   const saved = (id = "box") =>
     (state.draft.content[id]?.props.style ?? {}) as Styles;
-  return { saved };
+  const props = (id: string) => state.draft.content[id]?.props ?? {};
+  return { saved, props };
 }
 
 // SHOTS_DIR saves screenshots of the editor with the measurements showing.
@@ -539,4 +541,45 @@ test("rarely used size rows wait behind the plus, and type has its own controls"
     fontWeight: 700,
     textDecoration: "underline",
   });
+});
+
+test("an image is chosen by looking: its thumbnail opens the template's art and the library", async ({
+  page,
+}) => {
+  await page.route("**/api/admin/media*", (route) =>
+    route.fulfill({ json: { assets: [], total: 0, nextCursor: null } }),
+  );
+  const { props } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="pic"]').click();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  const field = panel.getByRole("button", {
+    name: "Image: hero. Choose another",
+  });
+  await expect(field.locator("img")).toHaveAttribute("src", "/site/hero.webp");
+  await field.click();
+  const picker = page.getByRole("dialog", { name: "Choose an image" });
+  const art = picker.getByRole("region", { name: "Template art" });
+  await art.getByRole("button", { name: /lounge/ }).dblclick();
+  await expect(picker).toBeHidden();
+  await expect(
+    panel.getByRole("button", { name: "Image: lounge. Choose another" }),
+  ).toBeVisible();
+  await settled(page);
+  expect(props("pic").src).toBe("/site/lounge.webp");
+
+  // An address is still there, behind the row's menu.
+  await panel.getByRole("button", { name: "More for image" }).click();
+  await page.getByRole("menuitem", { name: "Use an address…" }).click();
+  const address = panel.getByRole("textbox", { name: "Address" });
+  await address.fill("https://example.com/a.png");
+  await address.press("Enter");
+  // Already an address: the item can't empty what was typed.
+  await panel.getByRole("button", { name: "More for image" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Use an address…" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await settled(page);
+  expect(props("pic").src).toBe("https://example.com/a.png");
 });
