@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "1027da8fb5",
-    "date": "2026-12-06T20:06:06.000Z"
+    "commit": "574507fae9",
+    "date": "2026-12-06T20:25:01.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -76,8 +76,8 @@
       "commit": "785b282986"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "3a35be8d287192a94d4683f276ddd49b4a98ff4c",
-      "date": "2026-12-06T20:22:50.000Z",
+      "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
+      "date": "2026-12-06T20:25:33.000Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -146,9 +146,9 @@
       "commit": "244a315a9d"
     },
     "docs/public/44-page-history.md": {
-      "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "ad3f3a21948035eb6b01f2c1509092b2a586970a",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null
     },
     "docs/public/45-preview-links-and-scheduling.md": {
       "hash": "d94eab77bc6a833987a819274c40af963990eec2",
@@ -161,9 +161,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "45bfd655e0877a35d0ba3e426fb638fea77ea516",
-      "date": "2026-12-06T19:15:06.000Z",
-      "commit": "32148c6dc7"
+      "hash": "a37a46d5ec9e7898d71329e9041ce2c2b6814af4",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -226,9 +226,9 @@
       "commit": "826cd144bf"
     },
     "docs/public/60-reusable-components.md": {
-      "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
-      "date": "2026-12-04T02:35:50.000Z",
-      "commit": "fe7b11332a"
+      "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null
     },
     "docs/public/61-mcp-analytics.md": {
       "hash": "32f6cf82e6b4ff5845eee5540c3708bbb6ada277",
@@ -274,9 +274,37 @@
   "changes": [
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T20:22:50.000Z",
+      "date": "2026-12-06T20:25:33.000Z",
       "commit": null,
-      "line": "Editor: units on type sizes, a border on chosen sides, and the library's images in Insert",
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "added": false
+    },
+    {
+      "file": "docs/public/44-page-history.md",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null,
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "added": false
+    },
+    {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null,
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "added": false
+    },
+    {
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-06T20:25:33.000Z",
+      "commit": null,
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T20:25:01.000Z",
+      "commit": "574507fae9",
+      "line": "Editor: units on type sizes, a border on chosen sides, the library's images in Insert",
       "added": false
     },
     {
