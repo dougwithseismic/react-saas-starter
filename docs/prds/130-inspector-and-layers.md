@@ -273,3 +273,24 @@ Part A
   (other specs were running beside it) and passed on a rerun.
 - Production: deployed 13:50Z; `/changelog` shows it and the `editor` and `layers` chunks carry
   Paste style.
+
+### Part D2 (live 2026-12-06, 472633a4, #258)
+
+- Built: `InsertImages` in `features/editor/insert-images.tsx`, shown by `InsertTab`'s `images`
+  in the page editor only.
+- The full e2e found the one real break of the day: a form editor test that looks for the Image
+  block also matched the tiles, which had shown in the form editors' Insert too. They show only
+  in the page editor now; 1690 other tests passed, and the form, inspector, admin and overlay
+  specs pass on both projects.
+- Production: deployed 14:14Z; `/changelog` shows it and the `editor` chunk carries the tiles'
+  menu.
+
+### What's open after PRD 130
+
+- Units beside font size, line height and letter spacing; a border per side as controls;
+  submenus in the layer menu (the UI kit has no context submenu); the media library's own
+  images as tiles in the Insert tab; dropping a tile onto a layer to fill it.
+- Not checked signed in on production: the demo account is a viewer, whose panels are inert.
+  Each part was checked there by its changelog entry and its code in the served bundle, and
+  in a browser against the local build.
+- PRD 131 (bulk actions in the media library) came out of the same session.
