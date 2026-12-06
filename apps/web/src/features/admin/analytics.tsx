@@ -40,6 +40,7 @@ import { EmptyRow, ListToolbar, Tile } from "./list";
 import { NewsletterView } from "./newsletter-report";
 import { SpeedView } from "./speed-report";
 import { StoreView } from "./store-report";
+import { VideosView } from "./videos-report";
 
 function Section({
   title,
@@ -384,7 +385,8 @@ export default function AdminAnalyticsPage() {
                     value === "store" ||
                     value === "ads" ||
                     value === "newsletter" ||
-                    value === "community"
+                    value === "community" ||
+                    value === "videos"
                       ? value
                       : undefined,
                 }),
@@ -412,10 +414,27 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="community" className="flex-none px-2.5">
               Community
             </SegmentedItem>
+            <SegmentedItem value="videos" className="flex-none px-2.5">
+              Videos
+            </SegmentedItem>
           </Segmented>
         </div>
         {view === "community" ? (
           <CommunityView />
+        ) : view === "videos" ? (
+          <VideosView
+            days={days}
+            video={search.video}
+            page={search.videoPage}
+            onVideo={(video) =>
+              void navigate({
+                search: (prev) => ({ ...prev, video, videoPage: undefined }),
+              })
+            }
+            onPage={(videoPage) =>
+              void navigate({ search: (prev) => ({ ...prev, videoPage }) })
+            }
+          />
         ) : view === "newsletter" ? (
           <NewsletterView
             days={days}

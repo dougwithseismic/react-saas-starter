@@ -1,0 +1,782 @@
+/*
+ * The site's own player (PRD 132, chrome.tsx) and an admin's inline
+ * insights under it (insights.tsx). The controls sit over the video on a
+ * dark fade whatever the site's colours, like every video player; the
+ * played part and the thumb take the site's primary colour. The insights
+ * are an admin's tool on the live page, so they keep their own neutral
+ * look rather than the site's type.
+ */
+@layer components {
+  .site .lp-player {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+    color: #fff;
+    font: inherit;
+  }
+  .site .lp-player-shield {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .site .lp-player[data-resting] .lp-player-shield {
+    cursor: none;
+  }
+  .site .lp-player-bar {
+    position: relative;
+    padding: 34px 10px 4px;
+    background: linear-gradient(to top, #000000b8, #00000059 55%, #0000);
+    pointer-events: auto;
+    transition:
+      opacity 0.25s ease,
+      transform 0.25s ease;
+  }
+  .site .lp-player[data-resting] .lp-player-bar {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  /* Keyboard focus keeps it up; a click's leftover focus doesn't. */
+  .site .lp-player:has(:focus-visible) .lp-player-bar {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* The timeline: track, played part, markers, thumb, and an admin's
+     most-replayed curve above it. A transparent range input on top takes
+     the pointer and the keys. */
+  .site .lp-player-scrub {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 18px;
+    margin: 0 4px;
+  }
+  .site .lp-player-track {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: #ffffff47;
+    transition: height 0.15s ease;
+  }
+  .site .lp-player-scrub:hover .lp-player-track,
+  .site .lp-player-range:focus-visible ~ .lp-player-track {
+    height: 6px;
+  }
+  .site .lp-player-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+  .site .lp-player-tick {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 3px;
+    margin-left: -1.5px;
+    border-radius: 1px;
+    background: #fff;
+    box-shadow: 0 0 0 1px #0000004d;
+  }
+  /* A marker only admins see. */
+  .site .lp-player-tick[data-private] {
+    background: #facc15;
+  }
+  .site .lp-player-thumb {
+    position: absolute;
+    top: 50%;
+    width: 13px;
+    height: 13px;
+    margin: -6.5px 0 0 -6.5px;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px #fff;
+    transform: scale(0);
+    transition: transform 0.15s ease;
+  }
+  .site .lp-player-scrub:hover .lp-player-thumb,
+  .site .lp-player[data-paused] .lp-player-thumb {
+    transform: scale(1);
+  }
+  .site .lp-player-range {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .site .lp-player-heat {
+    position: absolute;
+    right: 0;
+    bottom: 11px;
+    left: 0;
+    width: 100%;
+    height: 30px;
+    fill: #ffffff5c;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .site .lp-player-scrub:hover .lp-player-heat,
+  .site .lp-player[data-paused] .lp-player-heat {
+    opacity: 1;
+  }
+  .site .lp-player-hover {
+    position: absolute;
+    bottom: 22px;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    max-width: 70%;
+    padding: 3px 8px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #000000d9;
+    font-size: 12px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .site .lp-player-hover strong {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .site .lp-player-row {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    min-height: 42px;
+  }
+  .site .lp-player-button {
+    display: grid;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .site .lp-player-button:hover {
+    background: #ffffff24;
+  }
+  .site .lp-player-button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .site .lp-player-button:focus-visible,
+  .site .lp-player-range:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+  .site .lp-player-time {
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: 0.92;
+  }
+  .site .lp-player-gap {
+    flex: 1;
+  }
+  .site .lp-player-waiting {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    pointer-events: none;
+  }
+  .site .lp-player-waiting svg {
+    width: 100%;
+    height: 100%;
+    animation: lp-player-spin 0.9s linear infinite;
+  }
+  @keyframes lp-player-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @media (max-width: 480px) {
+    .site .lp-player-bar {
+      padding: 26px 4px 2px;
+    }
+    .site .lp-player-button {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  /* Full screen: the block's box fills the screen, the video fits in it. */
+  .site .lp-video:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: #000;
+  }
+  .site .lp-video:fullscreen .lp-libvideo-media {
+    object-fit: contain;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site .lp-player-bar,
+    .site .lp-player-thumb,
+    .site .lp-player-heat,
+    .site .lp-player-track {
+      transition: none;
+    }
+    .site .lp-player-waiting svg {
+      animation-duration: 2.5s;
+    }
+  }
+
+  /* An admin's switch for the stats, in the video's corner. It fades with
+     the controls while the video plays, and full screen has no room for
+     the panel under it. */
+  .site .lp-video-stats {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 3;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    height: 26px;
+    padding: 0 9px 0 7px;
+    border: 1px solid #ffffff2e;
+    border-radius: 999px;
+    background: #000000a6;
+    color: #fff;
+    font:
+      600 11px / 1 ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition:
+      opacity 0.25s ease,
+      background-color 0.15s ease;
+  }
+  .site .lp-video-stats:hover {
+    background: #000000d9;
+  }
+  .site .lp-video-stats[aria-pressed="true"] {
+    border-color: transparent;
+    background: #facc15;
+    color: #111;
+  }
+  .site .lp-video-stats:focus-visible {
+    outline: 2px solid #facc15;
+    outline-offset: 2px;
+  }
+  .site
+    .lp-video:has(.lp-player[data-resting])
+    .lp-video-stats:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .site .lp-video:fullscreen .lp-video-stats {
+    display: none;
+  }
+
+  /* An admin's inline insights (insights.tsx) ------------------------- */
+  .site .lp-insights {
+    --ins-bg: #0f1115;
+    --ins-panel: #171a20;
+    --ins-line: #ffffff1a;
+    --ins-text: #e9ebef;
+    --ins-muted: #9aa1ad;
+    --ins-accent: #facc15;
+    --ins-good: #34d399;
+    --ins-bad: #f87171;
+    margin-top: 10px;
+    overflow: hidden;
+    border: 1px solid var(--ins-line);
+    border-radius: 12px;
+    background: var(--ins-bg);
+    color: var(--ins-text);
+    font:
+      13px / 1.45 ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .site .lp-insights button {
+    font: inherit;
+  }
+  .site .lp-insights-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+    padding: 10px 10px 10px 14px;
+  }
+  .site .lp-insights-badge {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 2px 8px;
+    border: 1px solid #facc1559;
+    border-radius: 999px;
+    color: var(--ins-accent);
+    font:
+      600 11px / 1.6 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .site .lp-insights-chip {
+    color: var(--ins-muted);
+    white-space: nowrap;
+  }
+  .site .lp-insights-chip b {
+    color: var(--ins-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .lp-insights-tools {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+  }
+  /* This page or every page it plays on. */
+  .site .lp-insights-scope {
+    display: inline-flex;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--ins-line);
+    border-radius: 7px;
+  }
+  .site .lp-insights-scope button {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ins-muted);
+    cursor: pointer;
+  }
+  .site .lp-insights-scope button:hover {
+    color: var(--ins-text);
+  }
+  .site .lp-insights-scope button[aria-pressed="true"] {
+    background: #ffffff1f;
+    color: var(--ins-text);
+  }
+  .site .lp-insights-close {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ins-muted);
+    cursor: pointer;
+  }
+  .site .lp-insights-close:hover {
+    background: #ffffff14;
+    color: var(--ins-text);
+  }
+  .site .lp-insights-scope button:focus-visible,
+  .site .lp-insights-close:focus-visible {
+    outline: 2px solid var(--ins-accent);
+    outline-offset: 1px;
+  }
+  .site .lp-insights-body {
+    display: grid;
+    gap: 14px;
+    padding: 4px 14px 14px;
+    border-top: 1px solid var(--ins-line);
+  }
+  /* Switching pages: the last numbers stay, dimmed, until the next. */
+  .site .lp-insights[aria-busy] .lp-insights-body,
+  .site .lp-insights[aria-busy] .lp-insights-chip {
+    opacity: 0.55;
+    transition: opacity 0.15s ease 0.1s;
+  }
+  .site .lp-insights-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 760px) {
+    .site .lp-insights-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .site .lp-insights-card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--ins-line);
+    border-radius: 10px;
+    background: var(--ins-panel);
+  }
+  .site .lp-insights-card h4 {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 8px;
+    color: var(--ins-muted);
+    font:
+      600 11px / 1.4 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .site .lp-insights-legend {
+    display: flex;
+    gap: 10px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .site .lp-insights-legend [data-series="retention"] {
+    color: var(--ins-good);
+  }
+  .site .lp-insights-legend [data-series="replays"] {
+    color: var(--ins-accent);
+  }
+  .site .lp-insights-legend [data-series="skipped"] {
+    color: var(--ins-bad);
+  }
+  .site .lp-insights-legend span::before {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border-radius: 2px;
+    background: currentColor;
+    content: "";
+  }
+  .site .lp-insights-chart {
+    position: relative;
+    height: 132px;
+    cursor: pointer;
+  }
+  .site .lp-insights-chart svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .site .lp-insights-replays {
+    fill: #facc1533;
+  }
+  .site .lp-insights-skipped {
+    fill: #f8717140;
+  }
+  .site .lp-insights-retention {
+    fill: none;
+    stroke: var(--ins-good);
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+  }
+  .site .lp-insights-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #fff;
+    pointer-events: none;
+  }
+  .site .lp-insights-mark {
+    position: absolute;
+    top: -2px;
+    bottom: 0;
+    width: 0;
+    border-left: 1px dashed #ffffff73;
+    pointer-events: none;
+  }
+  .site .lp-insights-mark span {
+    position: absolute;
+    top: 0;
+    left: 3px;
+    max-width: 120px;
+    overflow: hidden;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: #000000b3;
+    color: var(--ins-text);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .site .lp-insights-mark[data-private] {
+    border-color: #facc15b3;
+  }
+  .site .lp-insights-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    color: var(--ins-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .lp-insights-tip {
+    position: absolute;
+    top: 6px;
+    z-index: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #000000e0;
+    font-size: 11.5px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .site .lp-insights-notes {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ins-muted);
+  }
+  .site .lp-insights-notes b {
+    color: var(--ins-text);
+    font-weight: 600;
+  }
+  .site .lp-insights-funnel {
+    display: grid;
+    gap: 6px;
+  }
+  .site .lp-insights-step {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 42px;
+    gap: 8px;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .lp-insights-step span:first-child,
+  .site .lp-insights-step span:last-child {
+    color: var(--ins-muted);
+    font-size: 12px;
+  }
+  .site .lp-insights-step span:last-child {
+    text-align: right;
+  }
+  .site .lp-insights-bar {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #ffffff14;
+  }
+  .site .lp-insights-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ins-good);
+  }
+  .site .lp-insights-feed {
+    display: grid;
+    gap: 2px;
+    max-height: 196px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    font:
+      12px / 1.6 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+  }
+  .site .lp-insights-feed li {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    color: var(--ins-muted);
+  }
+  .site .lp-insights-feed li:first-child {
+    color: var(--ins-text);
+  }
+  .site .lp-insights-feed li::before {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 999px;
+    background: var(--ins-good);
+    content: "";
+  }
+  .site .lp-insights-feed span:first-of-type {
+    flex: 1;
+  }
+  .site .lp-insights-empty {
+    margin: 0;
+    color: var(--ins-muted);
+  }
+  .site .lp-insights-markers {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .lp-insights-markers li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .site .lp-insights-link {
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: var(--ins-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-decoration: underline dotted #ffffff59;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .site .lp-insights-link:hover {
+    text-decoration-color: currentColor;
+  }
+  .site .lp-insights-link:focus-visible {
+    outline: 2px solid var(--ins-accent);
+    outline-offset: 2px;
+  }
+  .site .lp-insights-markers .lp-insights-link {
+    flex: none;
+    min-width: 44px;
+    color: var(--ins-muted);
+    text-align: left;
+  }
+  .site .lp-insights-markers li > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .site .lp-insights-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .site .lp-insights-input {
+    flex: 1 1 140px;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--ins-line);
+    border-radius: 6px;
+    background: #0b0d10;
+    color: var(--ins-text);
+    font: inherit;
+  }
+  .site .lp-insights-input[data-time] {
+    flex: 0 0 64px;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .lp-insights-input:focus-visible,
+  .site .lp-insights-button:focus-visible,
+  .site .lp-insights-icon:focus-visible,
+  .site .lp-insights-check:focus-within {
+    outline: 2px solid var(--ins-accent);
+    outline-offset: 1px;
+  }
+  .site .lp-insights-button {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: var(--ins-accent);
+    color: #111;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .site .lp-insights-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .site .lp-insights-icon {
+    display: grid;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ins-muted);
+    cursor: pointer;
+  }
+  .site .lp-insights-icon:hover {
+    background: #ffffff1a;
+    color: var(--ins-text);
+  }
+  .site .lp-insights-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .site .lp-insights-check {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--ins-muted);
+    cursor: pointer;
+  }
+  .site .lp-insights-error {
+    margin: 6px 0 0;
+    color: var(--ins-bad);
+  }
+  .site .lp-insights-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    justify-content: space-between;
+    color: var(--ins-muted);
+    font-size: 12px;
+  }
+  .site .lp-insights-foot a {
+    color: var(--ins-text);
+  }
+}

@@ -74,6 +74,7 @@ const docsSellingNone: Record<string, string> = {
   "connect-forms": "the forms feature's second page, on where answers go",
   "gift-memberships":
     "the billing feature's second page, on giving a plan as a gift",
+  "video-analytics": "the analytics feature's second page, on videos",
   comments:
     "the courses and newsletter features' page on comments under lessons and posts",
   "the-design-workspace":

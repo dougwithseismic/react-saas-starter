@@ -72,6 +72,10 @@ export function createClientAnalytics<Event extends string = string>(
     pause(value: boolean) {
       paused = value;
     },
+    /** Whether events are sent now: allowed, and not paused. */
+    sending() {
+      return !paused && allow();
+    },
     /** Once tracking is allowed: tells the plugins who's signed in. */
     allowed() {
       if (identity) {

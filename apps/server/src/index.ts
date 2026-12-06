@@ -92,6 +92,7 @@ import { createStatus, statusChecksFor } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { createStockAlerts } from "./modules/store/promos.js";
 import { createStore } from "./modules/store/service.js";
+import { createVideos } from "./modules/videos/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -389,6 +390,7 @@ void approveCommissions();
 const approvals = setInterval(approveCommissions, 60 * 60 * 1000);
 approvals.unref();
 const speed = createSpeed(db, { logger });
+const videos = createVideos(db);
 // Analytics events and speed samples past their retention windows are
 // deleted once a day, as are free reads from before last month and
 // expired readers (PRD 94, part B).
@@ -396,6 +398,8 @@ async function pruneEvents() {
   try {
     await events.prune();
     await speed.prune();
+    // Video views past their retention window (PRD 132).
+    await videos.prune();
     // Course emails' claims past 180 days (PRD 99, part B1).
     await pruneCourseEmails(db);
     await prunePaywallReaders(db);

@@ -251,6 +251,37 @@ export const analyticsEvents = {
     goalFilter: "path",
     properties: ["slug"],
   },
+  // Video analytics (PRD 132): the site's player, whatever it wraps.
+  video_started: {
+    label: "Started a video",
+    description:
+      "A visitor pressed play on a Video block (a library video, YouTube or Vimeo). Sent once per video per page view, with the video's key.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["video"],
+  },
+  video_progress: {
+    label: "Watched part of a video",
+    description:
+      "A visitor's playing reached 25, 50, 75 or 90% of a video. Sent once per milestone per view, with the video's key and the milestone.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["video", "milestone"],
+  },
+  video_completed: {
+    label: "Finished a video",
+    description:
+      "A visitor played a video to 95% or to its end. Sent once per view, with the video's key.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["video"],
+  },
   // The audience (PRD 35), sent by the site's forms once the server accepts.
   subscribed: {
     label: "Signed up for email",

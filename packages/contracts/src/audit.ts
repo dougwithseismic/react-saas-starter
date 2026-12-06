@@ -501,6 +501,10 @@ export const auditActions = {
   "comment.member_muted": "Muted someone from commenting",
   "comment.member_unmuted": "Unmuted someone from commenting",
   "comment.settings_updated": "Changed the comment settings",
+  // Markers on a video's timeline (PRD 132).
+  "video.marker_added": "Added a marker to a video",
+  "video.marker_updated": "Changed a video's marker",
+  "video.marker_deleted": "Deleted a video's marker",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -601,6 +605,8 @@ export const auditTargetTypes = [
   "status_incident",
   // A field every profile asks for (PRD 124).
   "profile_field",
+  // A marker on a video's timeline (PRD 132).
+  "video_marker",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

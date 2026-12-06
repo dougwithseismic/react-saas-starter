@@ -76,6 +76,7 @@ export class EmbedMedia extends EventTarget {
   private time = 0;
   private length = Number.NaN;
   private rate = 1;
+  private silent = false;
   private stopped = true;
   private ready = false;
   private heard = false;
@@ -125,6 +126,20 @@ export class EmbedMedia extends EventTarget {
     this.rate = rate;
     this.sendRate();
     this.emit("ratechange");
+  }
+
+  get muted() {
+    return this.silent;
+  }
+  set muted(muted: boolean) {
+    if (muted === this.silent) return;
+    this.silent = muted;
+    this.send(
+      this.provider === "youtube"
+        ? { func: muted ? "mute" : "unMute" }
+        : { method: "setVolume", value: muted ? 0 : 1 },
+    );
+    this.emit("volumechange");
   }
 
   play() {
@@ -258,16 +273,21 @@ export class EmbedMedia extends EventTarget {
       this.rate = rate;
       this.emit("ratechange");
     }
+    if (typeof info.muted === "boolean" && info.muted !== this.silent) {
+      this.silent = info.muted;
+      this.emit("volumechange");
+    }
     const time = num(info.currentTime);
     if (time !== null) {
       this.time = time;
       this.emit("timeupdate");
     }
-    // 1 playing, 2 paused, 0 ended; buffering (3) and cued (5) change nothing.
+    // 1 playing, 2 paused, 0 ended, 3 buffering; cued (5) changes nothing.
     const playerState = num(info.playerState);
     if (playerState === 1) this.state("play");
     else if (playerState === 2) this.state("pause");
     else if (playerState === 0) this.state("ended");
+    else if (playerState === 3) this.emit("waiting");
   }
 
   private fromVimeo(message: Message) {
@@ -280,6 +300,8 @@ export class EmbedMedia extends EventTarget {
         "ended",
         "timeupdate",
         "playbackratechange",
+        "bufferstart",
+        "volumechange",
       ])
         this.send({ method: "addEventListener", value: name });
       this.send({ method: "getDuration" });
@@ -314,6 +336,17 @@ export class EmbedMedia extends EventTarget {
       case "ended":
         this.state(message.event);
         break;
+      case "bufferstart":
+        this.emit("waiting");
+        break;
+      case "volumechange": {
+        const volume = num(data?.volume);
+        if (volume !== null && (volume === 0) !== this.silent) {
+          this.silent = volume === 0;
+          this.emit("volumechange");
+        }
+        break;
+      }
       case "playbackratechange": {
         const rate = num(data?.playbackRate);
         if (rate) {

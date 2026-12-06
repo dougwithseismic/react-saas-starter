@@ -636,6 +636,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       "Traffic, sources, bounces and conversions, with no third-party account.",
       "A content report and funnel that show which pages bring in customers.",
       "Core Web Vitals from real visitors' browsers, for the site and each page.",
+      "Every video measured: how far people watch, what they skip and the parts they replay.",
     ],
     steps: [
       {

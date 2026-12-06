@@ -633,7 +633,10 @@ same events on the block's element, where the player's capture listeners keep th
 a library video. A press before the video starts loads it at the right second (the saved place,
 a chapter or `?t=`: `start` in the context). YouTube and Vimeo have no Listen and no lock
 screen, since their sound can't be played apart from their frame; a Vimeo video whose owner
-turned speed off stays at 1×. Loom videos get no controls.
+turned speed off stays at 1×. Loom videos get no controls. The same video also plays through
+the site's player and is measured like any other Video block ([Video analytics](video-analytics),
+PRD 132): its own controls sit on the video and the lesson's under it, and a key the site's
+player takes (K over the video) isn't taken again by the lesson's.
 
 **JSON-LD** (`packages/contracts/src/seo.ts`). A lesson's page carries its first video as a
 `VideoObject` (`embedVideoStructuredData` for YouTube and Vimeo, with the thumbnail, the

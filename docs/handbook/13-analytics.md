@@ -47,6 +47,10 @@ key set and that page's switch on.
 | `goalFilter` | What a goal step can narrow it by: `path` (page views), `href` (link clicks), `form` (PRD 73) or `overlay` (PRD 79, part C); a form or overlay step picks one by id (`equals` only) |
 | `properties` | The properties kept with it; anything else is dropped |
 
+Videos played on site pages send `video_started`, `video_progress` (with its `milestone`) and
+`video_completed` (PRD 132); their full event stream, views and curves are in
+[Video analytics](video-analytics), and `analytics.sending()` is the gate its tracker checks.
+
 The server's `AnalyticsEvent` type is the registry's server events (`ServerEventName`), and the
 browser's `analytics.track` accepts its client events (`ClientEventName`). A name that isn't
 registered is a type error, and the ingest endpoint drops it.

@@ -593,6 +593,19 @@ export function createAudit(
             }
           : null;
       }
+      case "video_marker": {
+        const [row] = await db
+          .select({
+            label: schema.videoMarkers.label,
+            at: schema.videoMarkers.at,
+            public: schema.videoMarkers.public,
+          })
+          .from(schema.videoMarkers)
+          .where(eq(schema.videoMarkers.id, id));
+        return row
+          ? { label: row.label, state: { at: row.at, public: row.public } }
+          : null;
+      }
       default:
         return null;
     }

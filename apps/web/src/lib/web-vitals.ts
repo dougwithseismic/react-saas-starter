@@ -8,6 +8,7 @@
 import { isSitePath, vitalsLimits } from "@repo/contracts";
 import { type Metric, onCLS, onINP, onLCP, onTTFB } from "web-vitals";
 import { analyticsPath } from "./analytics-core";
+import { postJson } from "./beacon";
 
 declare global {
   interface Window {
@@ -37,21 +38,7 @@ export function sendVitals(
   body: { path: string; experimentIds: string[]; metrics: Reported[] },
   endpoint = "/api/vitals",
 ) {
-  const json = JSON.stringify(body);
-  if (
-    navigator.sendBeacon?.(
-      endpoint,
-      new Blob([json], { type: "application/json" }),
-    )
-  )
-    return;
-  void fetch(endpoint, {
-    method: "POST",
-    body: json,
-    keepalive: true,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  }).catch(() => {});
+  postJson(endpoint, body);
 }
 
 /** Starts measuring the page load, if it landed on a site page and is sampled. */

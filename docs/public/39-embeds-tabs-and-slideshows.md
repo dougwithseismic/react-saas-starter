@@ -40,6 +40,8 @@ The page loads only the poster until the video is about to scroll into view, and
 
 In a course lesson, the first Video block that plays a library, YouTube or Vimeo video (not a clip) gets the lesson player's controls underneath: skips, speed, chapters and, for a library video, Listen. YouTube and Vimeo are driven through their own players' messages, with nothing else of theirs loaded. See [Courses](/docs/courses).
 
+Once it plays, a library, YouTube or Vimeo video gets your site's own controls, and every view is measured: how many watch, for how long, how far they get, what they skip and which parts they watch again. Admins see the numbers under each video. See [Video analytics](/docs/video-analytics).
+
 Replace the video in the library and every page that plays it gets the new one. The library won't delete a video, poster or captions file while something uses it, and **Used on** lists where.
 
 ## Videos in the docs

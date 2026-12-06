@@ -339,6 +339,8 @@ import {
   type Store,
 } from "../modules/store/service.js";
 import { storeSources } from "../modules/store/sources.js";
+import { videoRoutes } from "../modules/videos/routes.js";
+import { createVideos, type Videos } from "../modules/videos/service.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
 import { createWebhooks, type Webhooks } from "../modules/webhooks/service.js";
 export function apiRoutes(
@@ -474,6 +476,8 @@ export function apiRoutes(
       design,
     }),
     annotations = createAnnotations(db, { comments, tasks: designTasks }),
+    // Video analytics (PRD 132): views, curves and markers.
+    videos = createVideos(db),
     ship = createShip(db, {
       ...storageFromEnv(env),
       pages,
@@ -622,6 +626,8 @@ export function apiRoutes(
     designTasks?: DesignTasks;
     // Notes on components (PRD 111), sent to the agent as design tasks.
     annotations?: Annotations;
+    // Video analytics (PRD 132); tests give one with their own clock.
+    videos?: Videos;
     profiles?: Profiles;
     // Ship's change sets, review boards and Publish (PRD 112).
     ship?: Ship;
@@ -1321,6 +1327,7 @@ export function apiRoutes(
     .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
     .route("/api", designTaskRoutes(auth, designTasks))
     .route("/api", annotationRoutes(auth, annotations))
+    .route("/api", videoRoutes(auth, videos, env))
     .route("/api", shipRoutes(auth, ship))
     .route("/api", agentToolRoutes(auth, agentTools, env))
     .route("/", healthRoutes(db));

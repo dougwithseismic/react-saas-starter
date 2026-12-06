@@ -76,7 +76,10 @@ test("a visitor sees every UI kit component live, switches its state and the the
   await expect(
     states.getByRole("button", { name: "disabled", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(frame).toHaveAttribute("src", /state=disabled/);
+  // The new frame waits its turn to load (frames.ts), longer on a busy run.
+  await expect(frame).toHaveAttribute("src", /state=disabled/, {
+    timeout: 20_000,
+  });
   await expect(frame).toHaveAttribute("data-ready", "true", {
     timeout: 20_000,
   });

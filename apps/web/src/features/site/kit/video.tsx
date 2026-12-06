@@ -19,6 +19,9 @@
  * In a lesson (PRD 128) it hands the lesson player its <video> and how to
  * start it (`onPlayer`), for the controls under it; played from there or
  * the lock screen, it shows its own controls as if pressed.
+ *
+ * In a Video block (PRD 132, `chrome`) the site's own player draws the
+ * controls over it instead of the browser's, and measures what's watched.
  */
 import { isSafeUrl, type MediaManifestEntry, mediaIdOf } from "@repo/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -90,6 +93,11 @@ export type LibraryVideoProps = {
   onPlayer?: (
     player: { element: HTMLVideoElement; start: () => void } | null,
   ) => void;
+  /**
+   * The site's own controls draw over it (PRD 132, video/chrome.tsx), not
+   * the browser's; they take the focus once it plays.
+   */
+  chrome?: boolean;
 };
 
 /**
@@ -105,6 +113,7 @@ export function LibraryVideo({
   paused = false,
   sizes = "(max-width: 810px) 100vw, 60vw",
   onPlayer,
+  chrome = false,
 }: LibraryVideoProps) {
   const { entry } = useLibraryVideo(id);
   const player = entry?.video;
@@ -179,9 +188,9 @@ export function LibraryVideo({
     const element = video.current;
     if (!started || !element) return;
     if (clip) setBlocked(false);
-    else element.focus({ preventScroll: true });
+    else if (!chrome) element.focus({ preventScroll: true });
     if (element.paused) element.play().catch(() => {});
-  }, [started, clip]);
+  }, [started, clip, chrome]);
 
   // Played from the press itself where it can be, as some browsers only
   // allow play() inside the click.
@@ -270,9 +279,9 @@ export function LibraryVideo({
         playsInline
         muted={clip}
         loop={clip}
-        controls={!clip && started}
+        controls={!clip && !chrome && started}
         aria-label={name}
-        tabIndex={!clip && started ? 0 : -1}
+        tabIndex={!clip && !chrome && started ? 0 : -1}
         onPlaying={() => {
           setShown(true);
           setPlaying(true);

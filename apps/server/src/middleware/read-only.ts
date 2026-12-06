@@ -86,6 +86,8 @@ const visitorWrites = [
   /^\/api\/store\/meta\/events$/,
   /^\/api\/affiliates\/visits$/,
   /^\/api\/vitals$/,
+  // A video's view (PRD 132), kept by the visitor cookie alone.
+  /^\/api\/videos\/views$/,
 ];
 
 /** Whether a write is one anyone signed out can make on the public site. */
