@@ -181,9 +181,9 @@
       "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "2970da543e7bffd93dcbfce0a54cd1a6681ba5fa",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
+      "date": "2026-12-06T23:34:57.925Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
@@ -206,9 +206,9 @@
       "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
-      "date": "2026-12-05T12:50:34.000Z",
-      "commit": "d6cf0ada51"
+      "hash": "5a1e19bcee4615b8456c26fdd5b2edb2e2e8f0dd",
+      "date": "2026-12-06T23:34:57.925Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -272,6 +272,20 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-06T23:34:57.925Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-06T23:34:57.925Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
     {
       "file": "docs/public/20-plans-and-billing.md",
       "date": "2026-12-06T23:11:25.000Z",
@@ -2518,15 +2532,6 @@
         "more": 0
       }
     ],
-    "docs/public/51-agents-and-the-api.md": [
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/server/src/modules/agent-tools/mcp.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/54-the-glossary.md": [
       {
         "commit": "e20a72d192",
@@ -2536,15 +2541,6 @@
           "apps/web/src/features/glossary/glossary.css",
           "apps/web/src/features/glossary/links.css"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/56-the-newsletter.md": [
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/web/src/features/newsletter/blocks/newsletter.css"],
         "more": 0
       }
     ]
