@@ -290,6 +290,11 @@ Part A
 - Built what the first pass left out: units beside font size, line height and letter spacing
   (`UnitRow`), a border on chosen sides (`readBorderSides`, the Sides row), and the site's own
   library images before the template's in Insert's Images.
+- A review before merge found the Sides control wrong below desktop (it read and wrote one
+  bucket's shorthand), rem sizes under 1 rounded up to 1, private files offered as tiles, and
+  a test that proved nothing; all fixed before it merged (#266, 574507fa).
+- Production: deployed 20:26Z; `/changelog` shows it and the `panels` chunk carries the Sides
+  control. By hand on a local build with a real library: Insert lists the uploaded images first.
 - Still not built, on purpose: submenus in the layer menu (the UI kit has no context submenu;
   the flat menu has six groups), and dropping a tile onto a layer to fill it (a tile's menu
   has Replace the selected image).
