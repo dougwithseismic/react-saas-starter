@@ -35,6 +35,11 @@ import {
 } from "@repo/contracts";
 import {
   Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
   cn,
   DropdownMenu,
   DropdownMenuContent,
@@ -59,8 +64,11 @@ import {
   AlignRight,
   ArrowDown,
   ArrowRight,
+  ClipboardPaste,
+  Copy,
   Minus,
   Plus,
+  RotateCcw,
   Strikethrough,
   TextAlignJustify,
   Underline,
@@ -93,6 +101,7 @@ import {
   useLayerStyles,
 } from "./effects-panel";
 import { ItemsSection } from "./items";
+import { keepTextMenu } from "./layer-actions";
 import { Measures, useComputedText, useMeasured } from "./measure";
 import { Pick } from "./overlay-fields";
 import { ColorProp } from "./settings";
@@ -321,7 +330,7 @@ function SegmentRow({
   return (
     <PropertyRow
       label={
-        <span className="flex items-center gap-1.5">
+        <span data-style-key={property} className="flex items-center gap-1.5">
           {label}
           <Override
             on={overridden}
@@ -1842,11 +1851,105 @@ function LinkStyleRow() {
   );
 }
 
+// The value last copied from a row (in this tab), to paste into another of
+// its kind: a colour goes only where a colour goes.
+let valueClip: { value: StyleValue; colour: boolean } | undefined;
+const colourKeys = new Set<string>([
+  "background",
+  "overlay",
+  "color",
+  "borderColor",
+]);
+// A long press on a touch screen opens a context menu wherever it lands,
+// past the check for a row: there the rows' menu is off, as the canvas's is.
+const noHover =
+  typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
+
+/**
+ * A right-click on a style row (PRD 130, part E): reset it where the panel
+ * is editing, or copy its value and paste it into another row. A field
+ * being typed in keeps the browser's own menu.
+ */
+function StyleMenu({ children }: { children: ReactNode }) {
+  const style = useStyles();
+  const [key, setKey] = useState<StyleKey | null>(null);
+  const value = key ? style.read(key).value : undefined;
+  const fits =
+    key !== null &&
+    valueClip !== undefined &&
+    valueClip.colour === colourKeys.has(key);
+  return (
+    <ContextMenu
+      onOpenChange={(open) => {
+        // The next menu is for the row it opens on, never the last one.
+        if (!open) setKey(null);
+      }}
+    >
+      <ContextMenuTrigger asChild disabled={noHover}>
+        <div
+          className="contents"
+          onContextMenuCapture={(event) => {
+            keepTextMenu(event);
+            const row =
+              event.target instanceof Element
+                ? event.target.closest('[data-slot="property-row"]')
+                : null;
+            const found = row
+              ?.querySelector("[data-style-key]")
+              ?.getAttribute("data-style-key");
+            // Anywhere else in the panel, the browser's menu.
+            if (event.isPropagationStopped() || !found) {
+              event.stopPropagation();
+              return;
+            }
+            setKey(found as StyleKey);
+          }}
+        >
+          {children}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent aria-label="Style value" className="min-w-44">
+        <ContextMenuItem
+          disabled={!key || !style.own(key)}
+          onSelect={() => key && style.set(key, undefined)}
+        >
+          <RotateCcw />
+          Reset
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          disabled={value === undefined}
+          onSelect={() => {
+            if (key && value !== undefined)
+              valueClip = { value, colour: colourKeys.has(key) };
+            void navigator.clipboard
+              ?.writeText(String(value))
+              .catch(() => undefined);
+          }}
+        >
+          <Copy />
+          Copy value
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!fits}
+          onSelect={() => {
+            if (key && fits && valueClip && isSafeStyleValue(valueClip.value))
+              style.set(key, valueClip.value);
+          }}
+        >
+          <ClipboardPaste />
+          Paste value
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 export function PrimitivePanel({ name }: { name: string }) {
   // A new selection starts on Default, and a Spacer never leaves it.
   const { state } = useStyleState();
   return (
-    <>
+    <StyleMenu>
       {hasEffects(name) && <StateSwitcher />}
       <EditingPill />
       {state !== "default" ? (
@@ -1857,7 +1960,7 @@ export function PrimitivePanel({ name }: { name: string }) {
       ) : (
         <DefaultSections name={name} />
       )}
-    </>
+    </StyleMenu>
   );
 }
 

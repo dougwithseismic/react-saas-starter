@@ -752,9 +752,9 @@ test.describe("on a desktop", () => {
       .getByRole("heading", { level: 1 })
       .click({ button: "right" });
     const menu = page.getByRole("menu", { name: "Layer" });
-    await expect(menu.getByRole("menuitem", { name: /^Copy/ })).toHaveText(
-      "CopyCtrl+C",
-    );
+    await expect(
+      menu.getByRole("menuitem", { name: /^Copy(?! style)/ }),
+    ).toHaveText("CopyCtrl+C");
     await expect(
       menu.getByRole("menuitem", { name: /^Group in a stack/ }),
     ).toHaveText("Group in a stackCtrl+Alt+G");
@@ -783,7 +783,8 @@ test.describe("on a desktop", () => {
       "Delete",
     ])
       await expect(
-        menu.getByRole("menuitem", { name: new RegExp(`^${item}`) }),
+        // "Copy" and "Paste", not "Copy style" and "Paste style".
+        menu.getByRole("menuitem", { name: new RegExp(`^${item}(?! style)`) }),
       ).toBeVisible();
     // Ungroup only takes a stack.
     await expect(
@@ -794,7 +795,9 @@ test.describe("on a desktop", () => {
     for (const item of ["Copy", "Cut", "Paste", "Duplicate"]) {
       await page.keyboard.press("ArrowDown");
       await expect(
-        menu.getByRole("menuitem", { name: new RegExp(`^${item}`) }),
+        menu.getByRole("menuitem", {
+          name: new RegExp(`^${item}(?! style)`),
+        }),
       ).toBeFocused();
     }
     await page.keyboard.press("Enter");

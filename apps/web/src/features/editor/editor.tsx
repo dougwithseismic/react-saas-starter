@@ -1738,6 +1738,19 @@ function EditorChrome({
           event.preventDefault();
           tools.toggleLock();
           return;
+        case "hide":
+          event.preventDefault();
+          tools.toggleHidden(from);
+          return;
+        // On a button too: unhandled, ⌥⌘C would open the browser's inspector.
+        case "copyStyle":
+          event.preventDefault();
+          tools.copyStyle();
+          return;
+        case "pasteStyle":
+          event.preventDefault();
+          tools.pasteStyle(from);
+          return;
         case "rename":
           event.preventDefault();
           tools.rename();

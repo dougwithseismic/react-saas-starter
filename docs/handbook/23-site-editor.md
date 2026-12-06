@@ -1931,6 +1931,21 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   keeps a section's rarely used rows (max width, min height, grow, self align, position,
   inset, layer order) out of the panel until they have a value at the breakpoint on screen or
   are added from the section's "+" menu; a text layer's max width stays with its type;
+- menus (PRD 130, part E1): the layer menu (`LayerMenuItems` in `layer-menu.tsx`, on the canvas,
+  in Layers and behind the phone's Layer button) is built only from the layer tools, so a menu
+  item, its key and ⌘K do the same thing with the same checks: copy, cut, paste, duplicate;
+  Copy style and Paste style (`copyStyle`, `pasteStyle` in `layer-actions.tsx`: the layer's
+  whole `style` held in the tab, pasted as a fresh copy in one undo step onto every selected
+  layer that takes one: the layout primitives but a Spacer (`takesStyle`), never a site
+  section, a component instance or a Split test arm, whose saves a foreign style would fail;
+  the state group a layer is or plays with stays its own); Select parent and Select first layer inside; Move up and Move down; group, ungroup and
+  components; rename, lock, and Hide or Show (`toggleHidden`); delete. `tools.can()` says what
+  applies, and what doesn't is dimmed, not removed. The Style panel's rows have their own
+  (`StyleMenu` around `PrimitivePanel`): a right-click on a row's label finds its key from the
+  label's `data-style-key` and offers Reset (the value where the panel is editing,
+  `useStyles().own`), Copy value and Paste value (a colour only into a colour row, and any
+  other value only into another); a field being typed in keeps the browser's menu, as does
+  anywhere that isn't a row, and on a touch screen the rows have no menu;
 - measurements on the canvas (`features/editor/measure.tsx`): `Measurements`, drawn inside the
   selection's outline box by `NodeBox` in `overlay.tsx`, shows the layer's size (W × H) under
   it and, while a `<Measures kind>` group of rows in the Style panel is pointed at or focused
@@ -1943,7 +1958,8 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   after the selected section; loose layers go into the last section);
 - keys (the full list is the shortcuts sheet, `?`): ⌘Z / ⇧⌘Z undo and redo, ⌘S saves now
   (while typing on the canvas too, after the text is passed on),
-  ⌘C / ⌘X / ⌘V copy, cut and paste layers, ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the
+  ⌘C / ⌘X / ⌘V copy, cut and paste layers, ⌥⌘C / ⌥⌘V copy and paste a layer's style, ⇧⌘H
+  hides or shows, ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the
   selection in a Stack and ⌥⇧⌘G ungroups one, ⇧⌘L locks or unlocks, F2 renames, ↑ / ↓ select
   the previous or next sibling, Enter the first layer inside and Escape the parent, ⌥↑ / ⌥↓
   move the selection among its siblings, ⌘K opens quick actions. Windows and Linux use Ctrl

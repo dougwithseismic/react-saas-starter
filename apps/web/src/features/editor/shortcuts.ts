@@ -19,6 +19,9 @@ export type ShortcutId =
   | "ungroup"
   | "rename"
   | "lock"
+  | "hide"
+  | "copyStyle"
+  | "pasteStyle"
   | "selectPrevious"
   | "selectNext"
   | "selectChild"
@@ -64,6 +67,8 @@ export const shortcutGroups: readonly ShortcutGroup[] = [
       at("copy", "Copy", ["mod", "C"]),
       at("cut", "Cut", ["mod", "X"]),
       at("paste", "Paste", ["mod", "V"]),
+      at("copyStyle", "Copy style", ["alt", "mod", "C"]),
+      at("pasteStyle", "Paste style", ["alt", "mod", "V"]),
       at("duplicate", "Duplicate", ["mod", "D"]),
       at("delete", "Delete", ["⌫"]),
       at("save", "Save now", ["mod", "S"]),
@@ -76,6 +81,7 @@ export const shortcutGroups: readonly ShortcutGroup[] = [
       at("ungroup", "Ungroup", ["alt", "shift", "mod", "G"]),
       at("rename", "Rename", ["F2"]),
       at("lock", "Lock or unlock", ["shift", "mod", "L"]),
+      at("hide", "Hide or show", ["shift", "mod", "H"]),
       at("moveUp", "Move up", ["alt", "↑"]),
       at("moveDown", "Move down", ["alt", "↓"]),
     ],
@@ -211,9 +217,13 @@ export function shortcutFor(event: KeyboardEvent): ShortcutId | null {
     // Components (PRD 78).
     if (alt && !shift && code === "KeyK") return "createComponent";
     if (alt && !shift && code === "KeyB") return "detach";
+    // A layer's look, apart from the layer (PRD 130, part E).
+    if (alt && !shift && code === "KeyC") return "copyStyle";
+    if (alt && !shift && code === "KeyV") return "pasteStyle";
     if (alt) return null;
     if (letter(event, "z")) return shift ? "redo" : "undo";
     if (shift && letter(event, "l")) return "lock";
+    if (shift && letter(event, "h")) return "hide";
     if (shift) {
       if (key === "+" || pressed(event, "=", "Equal") || code === "NumpadAdd")
         return "zoomIn";
