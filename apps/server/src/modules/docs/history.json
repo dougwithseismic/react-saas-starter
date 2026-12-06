@@ -72,7 +72,7 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "ed70ed1ac270cabd4188c8e00f01c3ee9f4907dc",
-      "date": "2026-12-06T19:28:14.000Z",
+      "date": "2026-12-06T19:28:32.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -242,7 +242,7 @@
     },
     "docs/public/63-events.md": {
       "hash": "a43a1b4ef6823a8316167c57a896a3fa91451b06",
-      "date": "2026-12-06T19:28:14.000Z",
+      "date": "2026-12-06T19:28:32.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -274,14 +274,14 @@
   "changes": [
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-06T19:28:14.000Z",
+      "date": "2026-12-06T19:28:32.000Z",
       "commit": null,
       "line": "Events: On now leads the feed and the events page, the live page stops asking, the stream stays in view on a phone; PRD 89 part C closed with the montage",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-06T19:28:14.000Z",
+      "date": "2026-12-06T19:28:32.000Z",
       "commit": null,
       "line": "Events: On now leads the feed and the events page, the live page stops asking, the stream stays in view on a phone; PRD 89 part C closed with the montage",
       "added": false
