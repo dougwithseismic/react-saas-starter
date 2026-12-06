@@ -2,6 +2,13 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   formatBytes,
   mediaAssetSchema,
+  mediaBulkDeleteCheckSchema,
+  mediaBulkDeleteResultSchema,
+  mediaBulkDeleteSchema,
+  mediaBulkMoveResultSchema,
+  mediaBulkMoveSchema,
+  mediaBulkRestoreResultSchema,
+  mediaBulkRestoreSchema,
   mediaErrorCodes,
   mediaLimits,
   mediaListQuerySchema,
@@ -9,6 +16,8 @@ import {
   mediaManifestQuerySchema,
   mediaManifestSchema,
   mediaReplaceQuerySchema,
+  mediaSelectionQuerySchema,
+  mediaSelectionSchema,
   mediaSizeProblem,
   mediaTypes,
   mediaUpdateSchema,
@@ -238,7 +247,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
         responses: {
           200: {
             description:
-              "The library, newest first, with where each file is used, the folders and how many of each kind",
+              "The library, newest first, with where each file is used, the folders and how many of each kind. With `binned`, the bin instead: the files a bulk delete put there",
             content: json(mediaListSchema),
           },
           ...adminErrors,
@@ -300,6 +309,147 @@ export function mediaRoutes(auth: Auth, media: Media) {
       }),
       async (c) =>
         c.json(await media.manifestOf(c.req.valid("query").ids), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media/ids",
+        tags,
+        security: signedIn,
+        request: { query: mediaSelectionQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Every file the filters show, across pages, for Select all: its id and whether something uses it, newest first (up to 2,000), and how many there are",
+            content: json(mediaSelectionSchema),
+          },
+          503: errorResponse(
+            "With the Used filter: what the docs use couldn't be read (MEDIA_USAGE_UNKNOWN)",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await media.selection(c.req.valid("query"), {
+            privacy: privacyOf(c),
+          }),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media/bulk/delete",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(mediaBulkDeleteSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Moves the files among these that nothing uses to the bin and keeps the rest: each file in use with the places it's used, and each file uploaded in the last day. Nothing is removed: a binned file is still served at its addresses, and is removed 30 days later unless it's restored or found in use. Usage is checked here, at the time, and again once the files are in the bin. A file in use is never binned by this route",
+            content: json(mediaBulkDeleteResultSchema),
+          },
+          503: errorResponse(
+            "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN); nothing was changed",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { names, ...result } = await media.removeMany(
+          c.req.valid("json").ids,
+        );
+        // Nothing went to the bin: nothing to record.
+        if (!result.deleted.length) c.set("auditSkip", true);
+        c.set("auditDetails", {
+          deleted: result.deleted.map((id) => ({
+            id,
+            filename: names.get(id) ?? "",
+          })),
+          kept: result.kept.map(({ id, filename }) => ({ id, filename })),
+        });
+        return c.json(result, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media/bulk/delete/check",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(mediaBulkDeleteSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "What a bulk delete of these files would do, for the question before it: how many would go to the bin, and how many are kept because they're in use or were uploaded in the last day. Changes nothing",
+            content: json(mediaBulkDeleteCheckSchema),
+          },
+          503: errorResponse(
+            "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN)",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        // A question, not a change.
+        c.set("auditSkip", true);
+        return c.json(await media.checkMany(c.req.valid("json").ids), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media/bulk/restore",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(mediaBulkRestoreSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Takes files out of the bin, each with the companions binned with it (a video's poster, captions and other format)",
+            content: json(mediaBulkRestoreResultSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const result = await media.restoreMany(c.req.valid("json").ids);
+        if (!result.restored.length) c.set("auditSkip", true);
+        c.set("auditDetails", { files: result.restored });
+        return c.json(result, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media/bulk/move",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(mediaBulkMoveSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              'Puts several files in one folder; "" takes them out of theirs',
+            content: json(mediaBulkMoveResultSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { ids, folder } = c.req.valid("json");
+        const result = await media.moveMany(ids, folder);
+        c.set("auditDetails", { folder, files: result.moved });
+        return c.json(result, 200);
+      },
     )
     .openapi(
       createRoute({

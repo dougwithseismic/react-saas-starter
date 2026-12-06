@@ -54,6 +54,7 @@ import { courseOrderGrants } from "./modules/courses/service.js";
 import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
+import { createPublicDocs } from "./modules/docs/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
@@ -74,6 +75,7 @@ import {
   signFileLinks,
   signHookFileLinks,
 } from "./modules/forms/files.js";
+import { type Job, withStarterJobs } from "./modules/hooks/define.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { createMedia } from "./modules/media/service.js";
@@ -191,10 +193,62 @@ const automationFlows = createAutomationFlows(db, env, {
   block: () => newsletter.sending.block(),
   logger,
 });
+// The media bin (PRD 131): a bulk delete puts files there, still served.
+// Every hour, the ones binned over 30 days ago are removed for good, one at
+// a time through the single delete, which reads usage first: a file found
+// in use goes back to the library instead, and that's logged and audited.
+// It runs on the jobs runner, so one server does it and Admin → Developers
+// shows its runs.
+const binDocs = createPublicDocs({ logger });
+const binFiles = createMedia(db, {
+  ...storageFromEnv(env),
+  secret: env.BETTER_AUTH_SECRET,
+  logger,
+  docVideos: (how) => binDocs.videoUses(how),
+});
+const binAudit = createAudit(db, { logger });
+const purgeMediaBin: Job = {
+  cron: "17 * * * *",
+  async run({ logger: log, signal }) {
+    const { purged, restored, left } = await binFiles.purgeBin({ signal });
+    const by = { actorId: "media-bin", actorEmail: "Media bin" };
+    for (const file of purged)
+      await binAudit.record({
+        ...by,
+        action: "media.purged",
+        targetType: "media",
+        targetId: file.id,
+        targetLabel: file.filename,
+        details: { filename: file.filename },
+      });
+    for (const file of restored) {
+      log.warn(
+        { id: file.id, places: file.usedOn.length },
+        "A binned file was in use when its 30 days were up; it's back in the library",
+      );
+      await binAudit.record({
+        ...by,
+        action: "media.restored",
+        targetType: "media",
+        targetId: file.id,
+        targetLabel: file.filename,
+        details: {
+          filename: file.filename,
+          usedOn: file.usedOn.map((usage) => usage.title),
+        },
+      });
+    }
+    if (purged.length || restored.length || left)
+      log.info(
+        { purged: purged.length, restored: restored.length, left },
+        "Emptied the media bin of files binned over 30 days ago",
+      );
+  },
+};
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
-  app: buyerApp,
+  app: withStarterJobs(buyerApp, { "media.purge-bin": purgeMediaBin }),
   logger,
   events,
   email: createTemplateEmail(env),

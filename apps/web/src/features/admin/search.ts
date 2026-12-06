@@ -16,6 +16,7 @@ import {
   mcpRangeSchema,
   mediaKinds,
   mediaLimits,
+  mediaUsedFilters,
   monthSchema,
   overlayFits,
   overlayGoals,
@@ -216,6 +217,10 @@ export const mediaSearch = adminListSearch.extend({
   /** "" is the files in no folder. */
   folder: z.string().max(mediaLimits.folder).optional().catch(undefined),
   missingAlt: z.boolean().optional().catch(undefined),
+  /** In use somewhere, or not (PRD 131). */
+  used: z.enum(mediaUsedFilters).optional().catch(undefined),
+  /** The bin instead of the library. */
+  bin: z.boolean().optional().catch(undefined),
   view: z.enum(["grid", "list"]).optional().catch(undefined),
 });
 export type MediaSearch = z.infer<typeof mediaSearch>;

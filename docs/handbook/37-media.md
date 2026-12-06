@@ -10,16 +10,24 @@ order: 37
 Admins upload their own files and use them on the site without a deploy:
 
 - **Admin → Media** (`/admin/media`) lists every file in a grid or a list, with search (name and
-  alt text), a kind filter (images, videos, documents, captions, audio, fonts, with counts), "Missing alt text", and
-  folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
+  alt text), a kind filter (images, videos, documents, captions, audio, fonts, with counts), "Missing alt text", a
+  **Used** filter (Any use, In use, Unused) and folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
   with its progress, then "Making sizes…", and a refused file says why with Retry and Dismiss.
-- Selecting a file opens its details: the preview (click it to set the focal point, or focus it
-  and use the arrow keys), Copy address, open, download the original (admins only), alt text,
-  name, folder, type, size, the WebP sizes made, who uploaded it, **Used on** (every page,
-  answer, translation, download, form, author, store product or category, setting or site style that
-  shows it, and agents' edits and calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
-  offered only while nothing uses the file; otherwise the panel says to take it off those places
-  first. The file's changes link to the audit log.
+- **Several files at once** (PRD 131, part A). A tile's tick box, a ⌘/Ctrl-click or a ⇧-click
+  (every file from the last one ticked) ticks files; **Select all** ticks every file the filters
+  show, across pages. A bar says how many, with **Move to folder**, **Delete** and Clear. Delete
+  asks once, with the server's own count ("Move 14 files to the bin? 3 are in use and will be
+  kept"), moves the files nothing uses to the **bin**, keeps every file in use and every file
+  uploaded in the last day, and then lists each kept file with why: the places it's used, each
+  linking to its editor, or "Uploaded in the last day". There is no "delete anyway". Changing a
+  filter clears the ticks, so a delete never takes a file the list isn't showing. A tile in use
+  carries an **In use** mark, here and in the editor's picker.
+- **The bin.** A binned file is hidden from the library, the pickers and the agent tools, and
+  still works at every address it had. **Bin** (shown once something is in it) lists the binned
+  files with the day each is removed, 30 days after it was binned, and what uses it, if
+  anything; **Restore** brings back one or many, each with the companions binned with it. After
+  30 days a file is removed for good, unless something is found using it then, when it goes
+  back to the library instead.
 - A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
   (an image shown before it plays: Capture this frame takes the frame the preview is paused on,
   or upload or pick one), its **Captions** (a WebVTT file: upload or pick) and its **Other
@@ -233,17 +241,157 @@ waiting for approval (within their expiry), videos it's the poster, captions or 
 passed in as `docVideos`; a failure there is logged and left out), and reusable components (PRD 78:
 a component's draft and published copy, as "<name> (component)", linking to the editor of a page
 it's placed on, else `/admin/pages`; a deleted one is left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
-the panel lists the same places under Used on. Not searched: profile pictures and organisation
-logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its
-source answer. The search matches `/media/<id>` and, since PRD 97 part B, `media:<id>`, so a
+the panel lists the same places under Used on. The search matches `/media/<id>` and, since PRD 97 part B, `media:<id>`, so a
 library video placed in an answer or an Article (`::video{src="media:<id>"}`) counts as used
 there.
+
+**Every place, in one list** (PRD 131). A bulk delete removes whatever nothing uses, so
+"nothing" has to mean the whole database. `usage-sources.ts` lists every table that can keep a
+file's address (`mediaSources`): the ones above, which `coreUsages()` names itself, and the
+places beyond the site's pages, each with a `describe` that names its row: courses, their
+translations, words, modules and lessons (`course`); community posts, drafts, events, repeating
+events, spaces and settings (`community`); glossary terms and their translations (`term`);
+newsletter posts' covers and words, their translations, and a send that's queued, sending or
+paused, which renders from its own copy (`post`); welcome emails, automations' steps and email
+templates (`email`); a form's destinations; redirects (`/brochure` to a PDF), status incidents
+and site files (`site`); saved page templates, topics, tests, affiliates' links and groups,
+newsletter recommendations, referral rewards and settings (`other`); an order's items
+(`order`); and members' profiles, whose photo is kept by id in `member_profiles.avatar_id`
+(`member`). Each source's rows are searched whole, as text (`<table>::text`), so a column
+added to a searched table is covered the day it's added.
+
+A file is named three ways, and all three count: its address (`/media/<id>/…`), a video's
+`media:<id>`, and its place in storage, `<id>/<revision>/<file>`, which is how a bucket's
+public address ends (`S3_PUBLIC_URL`: a size's address copied from a page into Markdown or
+head code). Storage keys are matched by shape, whatever the host.
+
+Every source that names a file gets a place for it in Used on. When the file is in a column
+nothing describes (a page's head code), the place is the source's own name ("A page"), so a
+file's other places never hide it: a poster that is also in head code shows its video and the
+page. Whether a file can be deleted is decided from the index itself, not from that list.
+
+The same file lists every other column of text or JSON under `unsearched`, table by table,
+with why none of it is a place a file shows: history and copies of what was sent (page
+versions, sent newsletters, the audit log), what people write to each other (messages,
+comments, form answers), accounts (an account's picture and an organisation's logo are their
+owners'), money and orders, product feeds (built from products), logs and queues, and settings
+shown as plain text. `tests/unit/media-usage-sources.test.ts` reads the schema and fails for a
+text or JSON column that is in neither list, and for a foreign key to `media_assets` that no
+source reads by id. A new table, a new column on a table that isn't searched, or a new link
+to a file can't be missed: someone has to decide.
+
+**The index.** `buildUsageIndex()` (`usage-index.ts`) reads every source once: one query per
+table, whatever the number of files, four sources at a time (the pool has ten connections),
+with the names picked out in the database (`regexp_matches` over the row as text): addresses,
+storage keys, and demo clips named by their feature's key (`"demo": "forms"` on a block,
+`::video{demo="forms"}` in Markdown), whose file id is made from the key (`demoClipId`) and so
+never appears in the text. A clip that's used holds its poster, captions and formats through
+the library's own links. Then the columns that keep a file by its bare id (a video's
+companions, unless the video is in the bin; a profile photo; an episode's audio; the podcast's
+artwork) and the docs' videos. `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
+under test):
+
+- A list, the In use marks and a file's details take the reading there is and never wait for a
+  new one. When it's older than 15 seconds a new one is read behind them, for the next look.
+  Only the very first read of a server's life waits, and `app.ts` starts that one at boot
+  (`warmUses`). So a list opened after a quiet spell can show marks from the last reading
+  for one look, and a file just taken off a place nothing describes shows that place's name
+  until the next reading.
+- The Unused filter, Select all and the question before a delete wait for a reading no more
+  than 15 seconds old.
+- A bulk delete reads its own, every time. The single delete reads only what could name its
+  file: the rows naming its id, and the rows naming any demo clip.
+
+`usagesFrom()` then names the places only for the files the index holds, asking only the
+sources that name them, four at a time, so a file nothing uses costs no query.
+
+**Failing closed.** When the docs' videos can't be read, a plain list and a file's details
+leave them out, with a warning in the log. A delete (single or bulk), the question before a
+bulk delete, the Unused filter and Select all under it answer 503 `MEDIA_USAGE_UNKNOWN`
+instead, and nothing is deleted: counting the docs' files as unused would let them go. The
+docs are read once per reading of the index and handed on, never read a second time. A
+missing `docs/public` folder is "no docs" only for an install that never had one: the docs
+service notes at start whether the folder is there (`hadDocs`). If it was and can't be found
+now, a delete's read throws. An install whose buyer removed the folder, or that passes
+`dir: null`, has no docs to ask and deletes as normal.
+
+**Several at once** (PRD 131, part A). `GET /api/admin/media?used=used|unused` is the Used
+filter: every file the other filters show, checked against the index, then paged; the total is
+the filtered count, across pages. `GET /api/admin/media/ids` takes the same filters and
+answers every matching file's id with `inUse`, newest first, up to 2,000
+(`mediaSelectAllLimit`), with the `total`: Select all. A viewer's answers leave out members'
+files, as their list does.
+
+`POST /api/admin/media/bulk/delete` takes up to 2,000 ids (`mediaBulkLimit`), so everything
+Select all can tick is decided as a whole, and answers `deleted` (now in the bin), `kept` (each
+with its `filename`, `why` and `usedOn`) and `missing` (not in the library any more).
+`removeMany()` removes nothing:
+
+1. it reads the index itself, fresh (never the kept one, never the browser's list);
+2. it keeps every file under a day old (`mediaRecentMs`, `why: "recent"`): it may be on a page
+   nobody has saved yet;
+3. it keeps every file any source but the library names (`why: "used"`). A file only other
+   library files point at (a video's poster) goes if every one of those goes in the same
+   request, whatever order they were sent in (`goingAmong`);
+4. it sets `deleted_at` on the rest, reads the index again, and clears `deleted_at` on any file
+   put to use meanwhile, which is reported as kept. No transaction is held open across that
+   reading: a file is only ever in the bin for those moments, still served.
+
+The body is strict: there is no flag that bins a file in use.
+`POST /api/admin/media/bulk/delete/check` takes the same body and answers what a delete would
+do (`deletable`, `inUse`, `recent`, `missing`) from a reading no more than 15 seconds old, for
+the question before it; it changes nothing and isn't audited.
+`POST /api/admin/media/bulk/move` sets one folder on up to 2,000 files ("" takes them out of
+theirs) and answers `moved` and `missing`.
+
+**The bin** (PRD 131). `media_assets.deleted_at` is when a file went to the bin; null is the
+library. A binned file's row and stored files are untouched, so everything that serves it
+keeps working: `/media/<id>/…`, its sizes, a bucket's public address, a page's manifest, a
+video's poster, captions and formats. A use the search missed costs nothing. What changes is
+where it's listed: `list()`, `selection()`, the counts and folders, the pickers (they ask the
+list) and `list_media` hold only the library; `GET /api/admin/media?binned=true` holds only the
+bin, with `counts.binned` for the button. A binned video holds nothing in the index, so its
+companions can follow it to the bin.
+
+`POST /api/admin/media/bulk/restore` clears `deleted_at` for the files asked for and for the
+companions binned with them (a video's poster, captions and other format, and theirs), and
+answers `restored` and `missing`.
+
+`purgeBin()` removes the files binned over 30 days ago (`mediaBinDays`), oldest first, 200 a
+run, each through `removeUnused()`, the single delete's own code: usage is read for that file
+first, and a file in use isn't removed. It goes back to the library (`deleted_at` cleared) and
+is returned to the job, which logs it and records `media.restored` with the places; a removed
+file is recorded as `media.purged`. The job is `media.purge-bin`, hourly at 17 past, on the
+jobs runner (`withStarterJobs` in `index.ts`), so one server runs it and Admin → Developers
+shows its runs and can run it now. It has a docs reader of its own, so a video only the docs
+play isn't purged.
+
+**The single delete** (`DELETE /api/admin/media/{id}`, and the purge) is still immediate.
+`removeUnused()` reads usage, deletes the row in a transaction with its stored files' keys
+written to `media_removals`, and then removes them (`drainRemovals`): eight at a time, each
+tried three times. A key the store let go leaves the queue; one it refused stays, and the
+sweep removes it later, so a deleted file isn't left in the bucket for good by a store that
+refuses or a server that stops part-way. Once the row has gone, a failure while removing
+files is logged, not answered. The keys come from the row as it was deleted (`returning`),
+so a Replace that lands mid-delete has its new revision removed, not orphaned. Until its
+objects are removed, a deleted file can still be read at the bucket's own public address
+(`S3_PUBLIC_URL`), by anyone who has that address: `/media` stops serving it at once.
+
+In the browser, `library.tsx` holds the ticked ids and clears them whenever a filter changes,
+by a click or by Back, and switches between the library and the bin (`?bin=true`). `bulk.tsx`
+has the bar (Restore, in the bin), the question (asked of the server each time it opens), the
+folder dialog and the report. Past 2,000 files it sends more than one request; if one fails,
+the report says what the earlier ones did and only the files that went leave the selection.
 
 **Replace** (`PUT /api/admin/media/{id}/file`) takes a file of the same kind (409
 `MEDIA_KIND_MISMATCH` otherwise), writes it under a new revision and updates the row. Every page
 shows the new file at the same address. The old revision's files go 10 minutes later
 (`retireAfterMs`), so pages cached with direct bucket links keep working meanwhile; deleting the
-asset removes them at once. The timer lives in the server process, so a restart in between leaves
+asset removes them at once. The sweep also empties `media_removals`: deleted files the store
+hadn't let go of, oldest first, 500 a run, once they've waited a quarter of an hour. A queued
+key whose file and revision have a row again is taken off the queue and never removed: a demo
+clip's id and revision are made from what it shows, so publishing it again gives it the same
+ones. The timer lives in the server process, so a restart in between leaves
 those files in storage, unused and unreachable through `/media`. In production `media.sweep()`
 (started from `index.ts` when the server starts, then every 6 hours) removes them: files of a
 revision other than the asset's current one, written more than a day ago (`sweepAfterMs`), for an
@@ -276,7 +424,12 @@ nothing in its place; once `demos:publish` adopts it, every page and doc that na
 with no page edit.
 
 **Audit.** Uploads, edits, replacements and deletions are recorded as `media.uploaded`,
-`media.updated`, `media.replaced` and `media.deleted`. For uploads the log keeps the file's name,
+`media.updated`, `media.replaced` and `media.deleted`. A bulk delete that binned something is
+one `media.bulk_deleted` entry ("Moved files to the bin") with the files binned and kept (id
+and name); one that binned nothing isn't recorded. A restore is one `media.bulk_restored`, a
+bulk move one `media.bulk_moved` with the folder and the files' ids. The purge records
+`media.purged` for each file it removes and `media.restored` for each it found in use, as
+"Media bin". For uploads the log keeps the file's name,
 type and size, never its bytes. The demo publisher records its writes the same way, as
 `demo-publisher` ("Demo publisher"): `media.uploaded` for a new file, `media.replaced` (with the
 revision it replaced as `from`) and `media.updated` for a new name or a video's companions.
@@ -292,8 +445,11 @@ Used on, so it can't be deleted.
 
 - `packages/contracts/src/media.ts`: kinds, accepted types, limits, rendition widths, the DTOs
   (`MediaAsset`, `MediaList`, `MediaManifest`), `mediaIdOf`, `mediaIdsIn`, `mediaSizeProblem` and
-  the error codes.
-- `packages/db/src/schema/media.ts`: `media_assets` (migration `0044_media-library`): kind,
+  the error codes; the Used filter, `MediaSelection` and the bulk delete and move bodies and
+  results (PRD 131).
+- `packages/db/src/schema/media.ts`: `media_removals` (migration `0139_media-bin`, which also
+  adds `media_assets.deleted_at` and indexes `member_profiles.avatar_id`): stored files waiting
+  to be removed, by key. And `media_assets` (migration `0044_media-library`): kind,
   visibility (`public`, `private` for forms' file fields and members' profile photos in the
   **Profiles** folder, PRD 101), filename, mime, bytes, width, height,
   alt, focus, folder, renditions, placeholder, colour, revision, uploaded by, and a video's
@@ -304,19 +460,28 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
   `remove`, `list`, `listLibrary`) and the key and folder patterns.
 - `apps/server/src/modules/media/metadata.ts`: `stripSvgMetadata` and `blankMp4Metadata`.
-- `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
+- `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage
+  (`usagesFrom`, `coreUsages`), the kept index (`knownUses`), the Used filter, `selection`,
+  `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `removeUnused` and
+  `moveMany`,
   manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
   day, for profile photos; a browser keeps a private file opened by a signed link while the
   link works, a day at most), reading a file for serving, and `adopt` for the
   demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
   exported so the publisher makes exactly the files and keys an upload would.
+- `apps/server/src/modules/media/usage-sources.ts`: every table that can keep a file's address
+  (`mediaSources`) and every table with text or JSON that can't, with why (`unsearched`).
+  `usage-index.ts`: the index (`buildUsageIndex`) and `describeSource`, which names a
+  source's rows.
 - `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,
+  `/ids`, `/bulk/delete`, `/bulk/delete/check`, `/bulk/restore`, `/bulk/move`,
   `/{id}` read, update and delete, `/{id}/file` replace, `/{id}/original`) behind
   `requireAdmin`, and the public `/media/{id}/{file}`.
 - `apps/server/src/config/env.ts`: `MEDIA_DIR` and the `S3_*` settings (`S3_FORCE_PATH_STYLE`
   too); `index.ts` logs whether uploads can be kept, and `modules/setup/service.ts` lists it in
   Admin → Setup.
-- `apps/web/src/features/media/`: the library page (`library.tsx`), details (`details.tsx`), a
+- `apps/web/src/features/media/`: the library page (`library.tsx`), the bar, folder dialog and
+  report for several files (`bulk.tsx`), a usage's icon and link (`usage.tsx`), details (`details.tsx`), a
   video's Plays with rows (`video-details.tsx`), the poster captured in the browser (`poster.ts`),
   tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
   (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries, and `EditorMedia` with
@@ -382,6 +547,21 @@ change.
 - Pages store the canonical `url`, never `src` or a bucket address, so replacing a file and
   moving storage don't touch page content.
 - Don't add `sizes="auto"` to an image whose box depends on the image.
+- A bulk delete removes nothing: it bins. It never bins a file in use and takes no flag that
+  would. Usage is read on the server, fresh, never taken from the browser or the kept index.
+- A binned file is served exactly as before. Never make `/media`, a manifest or a companion
+  link check `deleted_at`: the bin exists so that a use nobody found keeps working.
+- Only the single delete and the purge remove a file for good, and both read usage first.
+- A new table or column of text or JSON goes in `usage-sources.ts` in the same change: its
+  table as a source if it can keep a library address or an address someone follows (a
+  redirect's target, a link's destination), or the column under `unsearched` with why it
+  can't. A foreign key to `media_assets` goes in its source's `ids`. The guard test fails
+  until then. When in doubt, search it: a source costs one query, a miss costs a file.
+- Stored files are removed only through the queue (`queueRemovals` in the transaction that
+  deletes the row, then `drainRemovals`), never straight after a delete, and never for a key
+  whose file and revision have a row.
+- When what uses a file can't be worked out (the docs can't be read), deletes and the Unused
+  filter refuse. Never treat "couldn't check" as "unused".
 - Uploads and every other write are admin-only (`requireAdmin`; viewers are read-only) and
   audited. Keep the upload routes in `isUpload` and reading through `readUpload`, so their own
   limits apply before the body is read.
@@ -392,7 +572,7 @@ change.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/media-metadata.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/video-companions.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/media-usage-sources.test.ts tests/unit/media-metadata.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/media-bulk.test.ts tests/integration/video-companions.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx tests/ssr-video.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts tests/e2e/experiment-preview.spec.ts
 ```
@@ -419,6 +599,37 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   current one, a recent replacement, a revision being written or a file with no row), and
   the audit entries. `tests/integration/site-styles.test.ts` covers a Google font landing in
   the Fonts folder and the site's styles keeping it. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
+- `apps/server/tests/unit/media-usage-sources.test.ts` (PRD 131): every text or JSON column in
+  the schema is in a searched table or listed as not searched with why; every foreign key to
+  `media_assets` is read by a source; the list names real columns once; every source that
+  names its rows gives a place Used on can show; a file named by address, by `media:` id and
+  by its place in a bucket; sources read a few at a time, in order; and the docs' videos with
+  the folder gone (an error for a delete) and for an install without docs (none).
+- `apps/server/tests/integration/media-bulk.test.ts` (PRD 131): 401 and 403 on the bulk, bin
+  and restore routes (a viewer looks and changes nothing, and never sees members' files, under
+  the Used filter too; a member is refused the bin); a course's cover, a profile photo, a
+  community post's picture, a welcome email, an automation's step, a glossary term, a topic, a
+  saved page template and a redirect in Used on, each named, and refusing a single delete;
+  every source's own query running; the Used filter across pages and with a search; Select
+  all's ids and `inUse`; what a delete would do, with a poster counted as going with its file;
+  a file uploaded in the last day kept; bodies refused (none, over 2,000, a bad id, a slash in
+  a folder, an extra `force`); the routes answering 503 with the docs unreadable; a bulk
+  delete that bins the unused, keeps everything in use and a file that became used after it
+  was listed, and names an id that's gone; every row and stored file still there afterwards;
+  a binned file answering 200 at its address, its current file and its sizes; binned files
+  absent from the list, the picker's list, Select all and the Unused filter, and present in
+  the bin; Restore bringing a file back with its companion; a poster kept while its file
+  stays; moving to a folder and out of one; and the audit entries (none for a delete that
+  binned nothing). On the service: a file put on a page while its batch went to the bin comes
+  back out; with the docs unreadable, deletes, the question, the Unused filter and Select all
+  under it refuse and a plain list works; 452 files in one request, a poster first and its
+  video last; a poster that's also in a page's head code kept under "A page" while its video
+  goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
+  by key on a block and in Markdown, with a poster; the purge removing a file binned 31 days
+  ago, restoring one that's in use and leaving one binned 5 days ago; a store that refuses
+  leaving a deleted file's keys queued, the sweep waiting a quarter of an hour and never
+  removing a key whose file is live; a list showing the reading it has and reading again
+  behind it; and lists sharing one kept reading while a delete reads its own.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
   and other format set and refused, Used on and delete blocked by them, the manifest's sources
   (and a same-type other format dropped), replace refusing the other format's type both ways,
@@ -431,6 +642,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
 - `apps/web/tests/e2e/experiment-preview.spec.ts`: an admin previewing a draft test's variant
   gets its library image's sizes from the manifest route; a visitor makes no such request.
 - `apps/web/tests/e2e/media.spec.ts`: with the API stubbed, uploading with progress and a refused
-  file, alt text saving, Used on blocking delete; the page without storage set up; picking a
+  file, alt text saving, Used on blocking delete; ticking files by box, ⌘/Ctrl-click and
+  ⇧-click, a filter change (and Back) clearing the ticks, the Used filter in the address,
+  Select all, the question before a delete as the server answers it, the report of kept files
+  (in use, with links to their editors, and uploaded in the last day), moving to a new folder,
+  and the Bin with Restore; the page without storage set up; picking a
   library image in the editor; playing a library video in a Video block and giving it captions
   from the inspector; and a published page's image attributes.

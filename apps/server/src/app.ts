@@ -717,9 +717,14 @@ export function createApp(
     secret: env.BETTER_AUTH_SECRET,
     publicUrl: env.S3_PUBLIC_URL,
     logger,
-    docVideos: () => publicDocs.videoUses(),
+    docVideos: (how) => publicDocs.videoUses(how),
     components,
+    // Tests change the database and look straight away.
+    usageCacheMs: env.NODE_ENV === "test" ? 0 : undefined,
   });
+  // Read which files are used now, so the first look at the library
+  // doesn't wait for it.
+  if (env.NODE_ENV !== "test") media.warmUses();
   // The store's catalogue (PRD 93), with its images' sizes for the lists.
   const store = createStore(db, {
     manifestOf: (ids) => media.manifestOf(ids),

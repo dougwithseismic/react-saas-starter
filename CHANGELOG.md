@@ -2,6 +2,21 @@
 
 ## 2026-12-06
 
+### Delete or move many files at once in the media library, with a bin (PRD 131, part A) · New
+- Tick files with the box on a tile, a ⌘/Ctrl-click or a ⇧-click, or **Select all** for
+  everything the filters show. A bar then offers **Move to folder** and **Delete**.
+- **Delete** moves the files nothing uses to a bin, where they keep working for 30 days. It
+  keeps every file that's in use and every file uploaded in the last day in the library, then
+  lists each one it kept with why: the places that use it, each a link to where you'd take it
+  off.
+- **Bin** lists what's there and when each file is removed, with **Restore**. After 30 days a
+  file is removed for good, unless something is using it by then, when it comes back instead.
+- A new **Unused** filter lists only the files nothing uses, and tiles in use are marked
+  **In use**, in the library and in the editor's picker.
+- **Used on** now also finds courses, community posts and events, glossary terms, newsletter
+  posts and welcome emails, automations, email templates, redirects, orders and members'
+  profile photos, so those files can't be deleted from under them.
+- Try it: Admin → Media → Unused → Select all → Delete.
 ### Video analytics: see how every video is watched (PRD 132) · New
 - Videos on your pages, from your library, YouTube or Vimeo, play through the site's own player:
   play, the time, a timeline, mute, captions, full screen and keys.

@@ -224,6 +224,11 @@ export const auditActions = {
   "media.updated": "Edited a file's details",
   "media.replaced": "Replaced a file",
   "media.deleted": "Deleted a file",
+  "media.bulk_deleted": "Moved files to the bin",
+  "media.bulk_restored": "Restored files from the bin",
+  "media.purged": "Removed a binned file for good",
+  "media.restored": "Restored a binned file that's in use",
+  "media.bulk_moved": "Moved several files to a folder",
   // Form destinations (PRD 74).
   "form.destination_added": "Added a form destination",
   "form.destination_updated": "Changed a form destination",

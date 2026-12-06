@@ -974,6 +974,13 @@
       "when": 1796553045416,
       "tag": "0138_video-analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796575184798,
+      "tag": "0139_media-bin",
+      "breakpoints": true
     }
   ]
 }

@@ -180,8 +180,19 @@ export const mediaUsageTypes = [
   // The store (PRD 93): a product's images or a category's image.
   "product",
   "category",
-  // A newsletter post's episode (PRD 122, part A).
+  // A newsletter post's episode (PRD 122, part A), cover or words.
   "post",
+  // Places a bulk delete must keep too (PRD 131): a course, the community
+  // (a post, an event, a space), a glossary term, an email template, a
+  // member's profile photo, an order's item, and the rest (a saved page
+  // template, a topic, a newsletter recommendation).
+  "course",
+  "community",
+  "term",
+  "email",
+  "member",
+  "order",
+  "other",
 ] as const;
 export const mediaUsageSchema = z.object({
   type: z.enum(mediaUsageTypes),
@@ -262,6 +273,12 @@ export const mediaAssetSchema = z.object({
   video: mediaVideoSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /**
+   * In the bin since (PRD 131), or null. A binned file is hidden from the
+   * library and still served; it's removed mediaBinDays later unless it's
+   * restored or found in use.
+   */
+  deletedAt: z.string().nullable().optional(),
 });
 export type MediaAsset = z.infer<typeof mediaAssetSchema>;
 
@@ -284,12 +301,24 @@ const flag = z
   .optional()
   .transform((value) => value === "true");
 
-export const mediaListQuerySchema = z.object({
+/** The Used filter (PRD 131): files something uses, or files nothing does. */
+export const mediaUsedFilters = ["used", "unused"] as const;
+export type MediaUsedFilter = (typeof mediaUsedFilters)[number];
+
+const mediaFilterFields = {
   q: z.string().trim().max(200).optional(),
   kind: z.enum(mediaKinds).optional(),
   /** One folder's assets; "" is the ones in no folder. Unset, all. */
   folder: z.string().max(mediaLimits.folder).optional(),
   missingAlt: flag,
+  /** Worked out on the server from every place a file can be used. */
+  used: z.enum(mediaUsedFilters).optional(),
+  /** The bin instead of the library: the files a bulk delete put there. */
+  binned: flag,
+};
+
+export const mediaListQuerySchema = z.object({
+  ...mediaFilterFields,
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce
     .number()
@@ -318,6 +347,8 @@ export const mediaListSchema = z.object({
     audio: z.number().int(),
     other: z.number().int(),
     missingAlt: z.number().int(),
+    /** How many files are in the bin. */
+    binned: z.number().int().optional(),
   }),
   /** The largest file per kind, for the upload hint. */
   limits: z.object({
@@ -328,6 +359,103 @@ export const mediaListSchema = z.object({
   storage: mediaStorageStatusSchema,
 });
 export type MediaList = z.infer<typeof mediaListSchema>;
+
+/** How many files "Select all" selects at most. */
+export const mediaSelectAllLimit = 2000;
+/**
+ * How many files one bulk request takes: everything Select all can select,
+ * so a selection is decided as a whole (a video with its poster) and never
+ * split across requests. The browser sends more in batches.
+ */
+export const mediaBulkLimit = mediaSelectAllLimit;
+/**
+ * A bulk delete keeps a file uploaded this recently, in use or not: it may
+ * be on a page that hasn't been saved yet.
+ */
+export const mediaRecentMs = 24 * 60 * 60 * 1000;
+/** How long a file stays in the bin, still served, before it's removed. */
+export const mediaBinDays = 30;
+/** When a file binned at `deletedAt` is due to be removed. */
+export const mediaPurgeAt = (deletedAt: string | Date) =>
+  new Date(new Date(deletedAt).getTime() + mediaBinDays * 24 * 60 * 60 * 1000);
+
+/** "Select all" asks for every file the filters show, across pages. */
+export const mediaSelectionQuerySchema = z.object(mediaFilterFields);
+export const mediaSelectionSchema = z.object({
+  /** Newest first, as the list shows them; at most mediaSelectAllLimit. */
+  files: z.array(z.object({ id: z.string(), inUse: z.boolean() })),
+  /** How many files the filters show in all. */
+  total: z.number().int(),
+});
+export type MediaSelection = z.infer<typeof mediaSelectionSchema>;
+
+const mediaBulkIds = z
+  .array(z.string().regex(mediaIdPattern, "Pick files from the library"))
+  .min(1, "Select at least one file")
+  .max(mediaBulkLimit, `Send up to ${mediaBulkLimit} files at a time`);
+
+/**
+ * Moves the files nothing uses to the bin and keeps the rest (PRD 131).
+ * Nothing is removed: a binned file is still served, and is removed
+ * mediaBinDays later unless it's restored or found in use. There is no way
+ * to bin a file in use from here: take it off those places first.
+ */
+export const mediaBulkDeleteSchema = z.strictObject({ ids: mediaBulkIds });
+export type MediaBulkDelete = z.infer<typeof mediaBulkDeleteSchema>;
+export const mediaBulkDeleteResultSchema = z.object({
+  /** The files now in the bin. */
+  deleted: z.array(z.string()),
+  /**
+   * Each file kept: because something uses it, with those places, or
+   * because it was uploaded in the last day (mediaRecentMs).
+   */
+  kept: z.array(
+    z.object({
+      id: z.string(),
+      filename: z.string(),
+      why: z.enum(["used", "recent"]),
+      usedOn: z.array(mediaUsageSchema),
+    }),
+  ),
+  /** Ids that weren't in the library: deleted or binned meanwhile. */
+  missing: z.array(z.string()),
+});
+export type MediaBulkDeleteResult = z.infer<typeof mediaBulkDeleteResultSchema>;
+
+/** What a bulk delete of these files would do, asked before it's confirmed. */
+export const mediaBulkDeleteCheckSchema = z.object({
+  deletable: z.number().int(),
+  inUse: z.number().int(),
+  /** Unused, but uploaded in the last day, so kept. */
+  recent: z.number().int(),
+  missing: z.number().int(),
+});
+export type MediaBulkDeleteCheck = z.infer<typeof mediaBulkDeleteCheckSchema>;
+
+/** Takes files out of the bin, each with the companions binned with it. */
+export const mediaBulkRestoreSchema = z.strictObject({ ids: mediaBulkIds });
+export type MediaBulkRestore = z.infer<typeof mediaBulkRestoreSchema>;
+export const mediaBulkRestoreResultSchema = z.object({
+  /** Every file back in the library: the ones asked for and their companions. */
+  restored: z.array(z.string()),
+  /** Ids that weren't in the bin. */
+  missing: z.array(z.string()),
+});
+export type MediaBulkRestoreResult = z.infer<
+  typeof mediaBulkRestoreResultSchema
+>;
+
+/** Puts several files in one folder; "" takes them out of theirs. */
+export const mediaBulkMoveSchema = z.strictObject({
+  ids: mediaBulkIds,
+  folder: mediaFolderSchema,
+});
+export type MediaBulkMove = z.infer<typeof mediaBulkMoveSchema>;
+export const mediaBulkMoveResultSchema = z.object({
+  moved: z.array(z.string()),
+  missing: z.array(z.string()),
+});
+export type MediaBulkMoveResult = z.infer<typeof mediaBulkMoveResultSchema>;
 
 export const mediaUploadQuerySchema = z.object({
   filename: mediaFilenameSchema,
@@ -411,6 +539,8 @@ export const mediaErrorCodes = {
   kindMismatch: "MEDIA_KIND_MISMATCH",
   unreadable: "MEDIA_UNREADABLE",
   storageUnset: "MEDIA_STORAGE_NOT_SET_UP",
+  /** What the docs use couldn't be read, so nothing was deleted or filtered. */
+  usageUnknown: "MEDIA_USAGE_UNKNOWN",
   /** A published demo file points at a revision whose files aren't in storage. */
   filesMissing: "MEDIA_FILES_MISSING",
 } as const;

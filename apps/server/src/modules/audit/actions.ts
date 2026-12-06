@@ -1714,6 +1714,33 @@ export const auditRules: AuditRule[] = [
     action: "media.deleted",
     target: { type: "media", param: "id" },
   },
+  // Several files at once (PRD 131): the routes say which went to the bin,
+  // were kept, restored or moved.
+  {
+    method: "POST",
+    path: "/api/admin/media/bulk/restore",
+    action: "media.bulk_restored",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/media/bulk/delete",
+    action: "media.bulk_deleted",
+    routeDetails: true,
+  },
+  // Asks what a bulk delete would do; the route records nothing.
+  {
+    method: "POST",
+    path: "/api/admin/media/bulk/delete/check",
+    action: "media.bulk_deleted",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/media/bulk/move",
+    action: "media.bulk_moved",
+    routeDetails: true,
+  },
   // Form destinations (PRD 74). A form's webhook is made here and its secret
   // is only in the response, which is never recorded.
   {

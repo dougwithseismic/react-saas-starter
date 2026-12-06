@@ -4,7 +4,14 @@
  * opens the file chooser and the area files can be dropped on.
  */
 import { formatBytes, type MediaAsset, mediaTypes } from "@repo/contracts";
-import { Badge, Button, type ButtonProps, cn, Progress } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  type ButtonProps,
+  Checkbox,
+  cn,
+  Progress,
+} from "@repo/ui";
 import {
   AudioLines,
   Captions,
@@ -106,29 +113,51 @@ export function AssetThumb({
   );
 }
 
-/** A library file to pick: its thumbnail, name and size, and "No alt". */
+/**
+ * A library file to pick: its thumbnail, name and size, with "In use" and
+ * "No alt". With `onTick` it can also be ticked, to act on several files
+ * at once (PRD 131): by its tick box, a ⌘/Ctrl-click, or a ⇧-click for
+ * every file from the last one ticked to this one.
+ */
 export function Tile({
   asset,
   selected,
   onSelect,
   onDoubleClick,
+  ticked = false,
+  ticking = false,
+  onTick,
+  note,
 }: {
   asset: MediaAsset;
   selected: boolean;
   onSelect: () => void;
   onDoubleClick?: () => void;
+  ticked?: boolean;
+  /** Some file is ticked: every tile shows its tick box. */
+  ticking?: boolean;
+  onTick?: (range: boolean) => void;
+  /** Said under the name instead of the size: when a binned file goes. */
+  note?: string;
 }) {
   const missingAlt = asset.kind === "image" && !asset.alt;
-  return (
+  const inUse = asset.usedOn.length > 0;
+  const tile = (
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={`${asset.filename}, ${typeLabel(asset)}, ${assetSummary(asset)}${missingAlt ? ", missing alt text" : ""}`}
-      onClick={onSelect}
+      aria-label={`${asset.filename}, ${typeLabel(asset)}, ${assetSummary(asset)}${inUse ? ", in use" : ""}${missingAlt ? ", missing alt text" : ""}`}
+      onClick={(event) => {
+        if (onTick && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+          // Not a text selection across the tiles.
+          window.getSelection()?.removeAllRanges();
+          onTick(event.shiftKey);
+        } else onSelect();
+      }}
       onDoubleClick={onDoubleClick}
       className={cn(
         "group grid w-full min-w-0 content-start gap-1.5 rounded-[calc(var(--fr-radius)+4px)] p-1.5 text-left outline-none hover:bg-button focus-visible:ring-2 focus-visible:ring-ring",
-        selected && "bg-tint-dimmed hover:bg-tint-dimmed",
+        (selected || ticked) && "bg-tint-dimmed hover:bg-tint-dimmed",
       )}
     >
       <span className="relative">
@@ -136,25 +165,54 @@ export function Tile({
           asset={asset}
           className={cn(
             "aspect-square w-full rounded-(--fr-radius)",
-            selected && "ring-2 ring-tint",
+            (selected || ticked) && "ring-2 ring-tint",
           )}
         />
-        {missingAlt && (
-          <Badge
-            variant="warning"
-            className="absolute top-1.5 left-1.5 bg-panel shadow-card"
-          >
-            No alt
-          </Badge>
+        {(inUse || missingAlt) && (
+          <span className="absolute top-1.5 left-1.5 grid justify-items-start gap-1">
+            {inUse && (
+              <Badge
+                variant="neutral"
+                className="bg-panel text-foreground shadow-card"
+                title={`Used on ${asset.usedOn.map((usage) => usage.title).join(", ")}`}
+              >
+                In use
+              </Badge>
+            )}
+            {missingAlt && (
+              <Badge variant="warning" className="bg-panel shadow-card">
+                No alt
+              </Badge>
+            )}
+          </span>
         )}
       </span>
       <span className="truncate font-[550] text-foreground">
         {asset.filename}
       </span>
       <span className="truncate text-[11px] text-muted-foreground">
-        {assetSummary(asset)}
+        {note ?? assetSummary(asset)}
       </span>
     </button>
+  );
+  if (!onTick) return tile;
+  return (
+    <div className="group/tile relative min-w-0">
+      {tile}
+      <Checkbox
+        checked={ticked}
+        aria-label={`Select ${asset.filename}`}
+        className={cn(
+          "absolute top-3 right-3 bg-panel shadow-card focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100",
+          !ticked && !ticking && "opacity-0",
+        )}
+        onClick={(event) => {
+          // Ticked here, so a click and a ⇧-click agree.
+          event.preventDefault();
+          onTick(event.shiftKey);
+        }}
+      />
+    </div>
   );
 }
 

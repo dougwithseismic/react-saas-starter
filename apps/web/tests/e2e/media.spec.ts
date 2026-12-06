@@ -200,11 +200,27 @@ async function library(page: BrowserPage, initial: MediaAsset[]) {
     async (route) => {
       const request = route.request();
       if (request.method() !== "POST") {
-        const kind = new URL(request.url()).searchParams.get("kind");
+        const params = new URL(request.url()).searchParams;
+        const kind = params.get("kind");
+        const used = params.get("used");
+        // The library, or the bin: never both.
+        const binned = params.get("binned") === "true";
         const shown = state.assets.filter(
-          (each) => !kind || each.kind === kind,
+          (each) =>
+            Boolean(each.deletedAt) === binned &&
+            (!kind || each.kind === kind) &&
+            (!used || each.usedOn.length > 0 === (used === "used")),
         );
-        return route.fulfill({ json: listOf(shown) });
+        const listed = listOf(shown);
+        return route.fulfill({
+          json: {
+            ...listed,
+            counts: {
+              ...listed.counts,
+              binned: state.assets.filter((each) => each.deletedAt).length,
+            },
+          },
+        });
       }
       const filename =
         new URL(request.url()).searchParams.get("filename") ?? "";
@@ -362,6 +378,242 @@ test("an admin uploads files with progress, describes one, and can't delete a fi
   await expect(
     details.getByRole("button", { name: "Delete file" }),
   ).toHaveCount(0);
+});
+
+test("an admin selects many files, filters to the unused, bins them keeping what's in use, and restores one from the bin", async ({
+  page,
+}) => {
+  await signedInAdmin(page);
+  const onTeam = {
+    type: "page" as const,
+    id: "page_1",
+    title: "Our team",
+    path: "/team",
+    edit: "/admin/pages/page_1/edit",
+  };
+  const office = asset("a".repeat(32), {
+    filename: "office.jpg",
+    alt: "The office",
+    usedOn: [onTeam],
+  });
+  const [logo, banner, draft, hero] = ["logo", "banner", "draft", "hero"].map(
+    (name, index) =>
+      asset(String(index + 1).repeat(32), {
+        filename: `${name}.jpg`,
+        alt: name,
+      }),
+  ) as [MediaAsset, MediaAsset, MediaAsset, MediaAsset];
+  const { state } = await library(page, [office, logo, banner, draft, hero]);
+  const asked: { delete: string[][]; move: unknown[]; restore: string[][] } = {
+    delete: [],
+    move: [],
+    restore: [],
+  };
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/bulk/restore",
+    (route) => {
+      const { ids } = route.request().postDataJSON() as { ids: string[] };
+      asked.restore.push(ids);
+      for (const each of state.assets)
+        if (ids.includes(each.id)) each.deletedAt = null;
+      return route.fulfill({ json: { restored: ids, missing: [] } });
+    },
+  );
+  // Select all asks the server for every file the filters show.
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/ids",
+    (route) => {
+      const used = new URL(route.request().url()).searchParams.get("used");
+      const files = state.assets
+        .filter((each) => !used || each.usedOn.length > 0 === (used === "used"))
+        .map((each) => ({ id: each.id, inUse: each.usedOn.length > 0 }));
+      return route.fulfill({ json: { files, total: files.length } });
+    },
+  );
+  // Asked before the delete, the server says what it would do. draft.jpg
+  // was uploaded today, so it stays whether or not anything uses it.
+  const isRecent = (each: MediaAsset) => each.filename === "draft.jpg";
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/bulk/delete/check",
+    (route) => {
+      const { ids } = route.request().postDataJSON() as { ids: string[] };
+      const found = state.assets.filter((each) => ids.includes(each.id));
+      const inUse = found.filter((each) => each.usedOn.length > 0).length;
+      const recent = found.filter(
+        (each) => !each.usedOn.length && isRecent(each),
+      ).length;
+      return route.fulfill({
+        json: {
+          deletable: found.length - inUse - recent,
+          inUse,
+          recent,
+          missing: ids.length - found.length,
+        },
+      });
+    },
+  );
+  // The server decides again at delete time: hero.jpg went on a page after
+  // the browser asked, so it's kept too.
+  const onHome = { ...onTeam, id: "page_2", title: "Home", path: "/" };
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/bulk/delete",
+    (route) => {
+      const { ids } = route.request().postDataJSON() as { ids: string[] };
+      asked.delete.push(ids);
+      hero.usedOn = [{ ...onHome, edit: "/admin/pages/page_2/edit" }];
+      const kept = state.assets.filter(
+        (each) =>
+          ids.includes(each.id) && (each.usedOn.length > 0 || isRecent(each)),
+      );
+      const deleted = ids.filter((id) => !kept.some((each) => each.id === id));
+      // To the bin: nothing is removed.
+      for (const each of state.assets)
+        if (deleted.includes(each.id)) each.deletedAt = now;
+      return route.fulfill({
+        json: {
+          deleted,
+          kept: kept.map(({ id, filename, usedOn }) => ({
+            id,
+            filename,
+            why: usedOn.length ? "used" : "recent",
+            usedOn,
+          })),
+          missing: [],
+        },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/bulk/move",
+    (route) => {
+      const body = route.request().postDataJSON() as {
+        ids: string[];
+        folder: string;
+      };
+      asked.move.push(body);
+      for (const each of state.assets)
+        if (body.ids.includes(each.id)) each.folder = body.folder;
+      return route.fulfill({ json: { moved: body.ids, missing: [] } });
+    },
+  );
+
+  await page.goto("/admin/media");
+  const tile = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}\\.jpg, JPEG`) });
+  const bar = page.getByRole("toolbar", { name: "Selected files" });
+  await expect(tile("office")).toContainText("In use");
+  await expect(tile("logo")).not.toContainText("In use");
+  await expect(bar).toHaveCount(0);
+
+  // A tick box, a ⌘/Ctrl-click, and a ⇧-click for the files between.
+  await page.getByRole("checkbox", { name: "Select logo.jpg" }).click();
+  await expect(bar).toContainText("1");
+  await tile("hero").click({ modifiers: ["Shift"] });
+  await expect(bar).toContainText("4");
+  await tile("banner").click({ modifiers: ["ControlOrMeta"] });
+  await expect(bar).toContainText("3");
+  await expect(
+    page.getByRole("checkbox", { name: "Select banner.jpg" }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "Select draft.jpg" }),
+  ).toBeChecked();
+  // Ticking never opens a file's details.
+  await expect(page).not.toHaveURL(/selected=/);
+  await bar.getByRole("button", { name: "Clear selection" }).click();
+  await expect(bar).toHaveCount(0);
+
+  // The Used filter is the server's, and kept in the address. Changing a
+  // filter clears the ticks: a delete never takes a file that's off screen.
+  await page.getByRole("checkbox", { name: "Select office.jpg" }).click();
+  await expect(bar).toContainText("1");
+  const used = page.getByRole("radiogroup", { name: "Used" });
+  await used.getByRole("radio", { name: "Unused" }).click();
+  await expect(page).toHaveURL(/used=unused/);
+  await expect(bar).toHaveCount(0);
+  // Back to the filter before: ticks from this one don't come along.
+  await page.getByRole("checkbox", { name: "Select logo.jpg" }).click();
+  await expect(bar).toContainText("1");
+  await page.goBack();
+  await expect(page).not.toHaveURL(/used=/);
+  await expect(bar).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL(/used=unused/);
+  await expect(tile("office")).toHaveCount(0);
+  await expect(tile("logo")).toBeVisible();
+  await used.getByRole("radio", { name: "In use" }).click();
+  await expect(tile("office")).toBeVisible();
+  await expect(tile("logo")).toHaveCount(0);
+  await used.getByRole("radio", { name: "Any use" }).click();
+  await expect(page).not.toHaveURL(/used=/);
+
+  // Select all, then Delete: asked once, saying what will be kept.
+  await page.getByRole("button", { name: "Select all" }).click();
+  await expect(bar).toContainText("5");
+  await bar.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Move 5 files to the bin?");
+  await expect(confirm).toContainText(
+    "1 is in use and 1 was uploaded in the last day, so they'll be kept. The other 3 go to the bin and keep working for 30 days, then they're removed.",
+  );
+  await confirm.getByRole("button", { name: "Move to bin" }).click();
+
+  // What went, and each kept file with where it's used.
+  const report = page.getByRole("dialog");
+  await expect(report).toContainText("2 files moved to the bin, 3 kept");
+  expect(asked.delete).toEqual([
+    [office.id, logo.id, banner.id, draft.id, hero.id],
+  ]);
+  await expect(
+    report
+      .getByRole("list", { name: "Where office.jpg is used" })
+      .getByRole("link", { name: "Our team" }),
+  ).toHaveAttribute("href", "/admin/pages/page_1/edit");
+  await expect(
+    report
+      .getByRole("list", { name: "Where hero.jpg is used" })
+      .getByRole("link", { name: "Home" }),
+  ).toHaveAttribute("href", "/admin/pages/page_2/edit");
+  await expect(
+    report.getByRole("listitem").filter({ hasText: "draft.jpg" }),
+  ).toContainText("Uploaded in the last day");
+  await report.getByRole("button", { name: "Done" }).click();
+  await expect(tile("logo")).toHaveCount(0);
+  await expect(tile("hero")).toContainText("In use");
+  // The kept files stay ticked, to move or try again.
+  await expect(bar).toContainText("3");
+
+  // Move to a new folder.
+  await bar.getByRole("button", { name: "Move" }).click();
+  const move = page.getByRole("dialog");
+  await expect(move).toContainText("Move 3 files");
+  await move.getByLabel("New folder").fill("Brand");
+  await move.getByRole("button", { name: "Move" }).click();
+  await expect(page.getByText("3 files moved to Brand")).toBeVisible();
+  expect(asked.move).toEqual([
+    { ids: [office.id, draft.id, hero.id], folder: "Brand" },
+  ]);
+  await expect(bar).toHaveCount(0);
+
+  // The bin: what went there, when each is removed, and Restore.
+  await page.getByRole("button", { name: /^Bin/ }).click();
+  await expect(page).toHaveURL(/bin=true/);
+  await expect(page.getByText("Files in the bin still work")).toBeVisible();
+  await expect(tile("logo")).toContainText("Removed");
+  await expect(tile("banner")).toBeVisible();
+  await expect(tile("office")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Select logo.jpg" }).click();
+  await expect(bar.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await bar.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("1 file restored")).toBeVisible();
+  expect(asked.restore).toEqual([[logo.id]]);
+  await expect(tile("logo")).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  // Back in the library, it's there again.
+  await page.getByRole("button", { name: /^Bin/ }).click();
+  await expect(page).not.toHaveURL(/bin=/);
+  await expect(tile("logo")).toBeVisible();
+  await expect(tile("banner")).toHaveCount(0);
 });
 
 test("without a bucket or MEDIA_DIR in production, the library says so and offers no upload", async ({

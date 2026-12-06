@@ -1,14 +1,17 @@
 /*
  * Admin → Media (PRD 75): every uploaded file, as a grid or a list. Drop
  * files anywhere on it (or use Upload); they show at once with progress.
- * Search, the kind, the folder and "missing alt text" filter it; the open
- * file and the view are in the URL.
+ * Search, the kind, the folder, "missing alt text" and whether a file is in
+ * use filter it; the open file and the view are in the URL. Files can be
+ * ticked to delete or move several at once (PRD 131, bulk.tsx).
  */
 import {
   formatBytes,
   isReadOnly,
   type MediaKind,
+  type MediaUsedFilter,
   mediaAccept,
+  mediaBinDays,
   mediaKindLabels,
   mediaKinds,
 } from "@repo/contracts";
@@ -16,6 +19,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   EmptyState,
   Segmented,
   SegmentedItem,
@@ -30,16 +34,27 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  toast,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { HardDrive, Images, LayoutGrid, List, Upload } from "lucide-react";
+import {
+  HardDrive,
+  Images,
+  LayoutGrid,
+  List,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
-import { ListToolbar, Pager, SelectableRow } from "../admin/list";
+import { ListToolbar, Pager, SelectableRow, withIds } from "../admin/list";
 import type { MediaSearch } from "../admin/search";
 import { sessionOptions } from "../auth/queries";
+import { count } from "../experiments/queries";
+import { BulkBar, type MediaTicks, purgeDate } from "./bulk";
 import { MediaDetails } from "./details";
-import { type MediaFilters, mediaListOptions } from "./queries";
+import { type MediaFilters, mediaListOptions, selectAllMedia } from "./queries";
 import {
   AssetThumb,
   assetSummary,
@@ -60,6 +75,8 @@ const filtersOf = (search: MediaSearch): MediaFilters => ({
   kind: search.kind,
   folder: search.folder,
   missingAlt: search.missingAlt,
+  used: search.used,
+  binned: search.bin,
   page: search.page,
 });
 
@@ -74,8 +91,59 @@ export default function AdminMediaPage() {
   const view = search.view ?? "grid";
   const data = list.data;
   const filtered = Boolean(
-    search.q || search.kind || search.folder !== undefined || search.missingAlt,
+    search.q ||
+      search.kind ||
+      search.folder !== undefined ||
+      search.missingAlt ||
+      search.used ||
+      search.bin,
   );
+  // The files ticked to act on together. A change of filter clears them,
+  // however it changes (a click here, or Back to another filter): a delete
+  // only ever takes files this list has shown.
+  const [ticks, setTicks] = useState<MediaTicks>(new Set());
+  const anchor = useRef<string | null>(null);
+  const filterKey = JSON.stringify([
+    search.q,
+    search.kind,
+    search.folder,
+    search.missingAlt,
+    search.used,
+    search.bin,
+  ]);
+  const [tickedFor, setTickedFor] = useState(filterKey);
+  if (tickedFor !== filterKey) {
+    setTickedFor(filterKey);
+    setTicks(new Set());
+    anchor.current = null;
+  }
+  const tick = (id: string, range: boolean) => {
+    const order = (data?.assets ?? []).map((asset) => asset.id);
+    const from = anchor.current ? order.indexOf(anchor.current) : -1;
+    const to = order.indexOf(id);
+    anchor.current = id;
+    setTicks(
+      withIds(
+        ticks,
+        range && from !== -1 && to !== -1
+          ? order.slice(Math.min(from, to), Math.max(from, to) + 1)
+          : [id],
+        !ticks.has(id),
+      ),
+    );
+  };
+  // Every file the filters show, on every page.
+  const selectAll = useMutation({
+    mutationFn: () => selectAllMedia(filtersOf(search)),
+    onSuccess: ({ files, total }) => {
+      setTicks(new Set(files.map((file) => file.id)));
+      if (total > files.length)
+        toast.message(
+          `Selected the first ${count(files.length)} of ${count(total)} files`,
+        );
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const set = (change: Partial<MediaSearch>) =>
     void navigate({
       search: (prev) => ({ ...prev, page: undefined, ...change }),
@@ -92,7 +160,7 @@ export default function AdminMediaPage() {
       <DropZone
         onFiles={uploads.add}
         disabled={!canUpload}
-        className="flex min-w-0 flex-1 flex-col"
+        className="relative flex min-w-0 flex-1 flex-col"
       >
         <ListToolbar
           title="Media"
@@ -189,7 +257,61 @@ export default function AdminMediaPage() {
               <Badge variant="count">{data?.counts.missingAlt ?? 0}</Badge>
             </Button>
           )}
+          <Segmented
+            type="single"
+            aria-label="Used"
+            value={search.used ?? "all"}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              set({
+                used: value === "all" ? undefined : (value as MediaUsedFilter),
+              })
+            }
+          >
+            <SegmentedItem
+              value="all"
+              className="flex-none whitespace-nowrap px-2.5"
+            >
+              Any use
+            </SegmentedItem>
+            <SegmentedItem
+              value="used"
+              className="flex-none whitespace-nowrap px-2.5"
+            >
+              In use
+            </SegmentedItem>
+            <SegmentedItem
+              value="unused"
+              className="flex-none whitespace-nowrap px-2.5"
+            >
+              Unused
+            </SegmentedItem>
+          </Segmented>
           <div className="flex-1" />
+          {(search.bin || (data?.counts.binned ?? 0) > 0) && (
+            <Button
+              variant={search.bin ? "tinted" : "ghost"}
+              aria-pressed={Boolean(search.bin)}
+              onClick={() => set({ bin: search.bin ? undefined : true })}
+            >
+              <Trash2 />
+              Bin
+              <Badge variant="count">{data?.counts.binned ?? 0}</Badge>
+            </Button>
+          )}
+          {!readOnly && (data?.total ?? 0) > 0 && (
+            <Button
+              variant="ghost"
+              loading={selectAll.isPending}
+              onClick={() => selectAll.mutate()}
+            >
+              Select all
+              {filtered && data ? (
+                <Badge variant="count">{count(data.total)}</Badge>
+              ) : null}
+            </Button>
+          )}
           {(data?.folders.length ?? 0) > 0 || search.folder !== undefined ? (
             <Select
               value={
@@ -243,6 +365,13 @@ export default function AdminMediaPage() {
             {storageProblem}
           </Alert>
         )}
+        {search.bin && (
+          <p className="shrink-0 border-border border-b px-2.5 py-2 text-muted-foreground">
+            Files in the bin still work wherever they're used. Each is removed{" "}
+            {mediaBinDays} days after it was binned, unless you restore it or
+            something is found using it.
+          </p>
+        )}
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (
             <div className="p-5">
@@ -268,8 +397,14 @@ export default function AdminMediaPage() {
               {filtered ? (
                 <EmptyState
                   icon={<Images />}
-                  title="No files match"
-                  description="Try another search, kind or folder."
+                  title={search.bin ? "Nothing in the bin" : "No files match"}
+                  description={
+                    search.bin
+                      ? "Files you delete several at a time come here for 30 days."
+                      : search.used === "unused"
+                        ? "Every file these filters show is in use."
+                        : "Try another search, kind or folder."
+                  }
                   action={
                     <Button
                       variant="secondary"
@@ -322,6 +457,16 @@ export default function AdminMediaPage() {
                         search: (prev) => ({ ...prev, selected: asset.id }),
                       })
                     }
+                    note={
+                      asset.deletedAt
+                        ? `Removed ${purgeDate(asset.deletedAt)}`
+                        : undefined
+                    }
+                    ticked={ticks.has(asset.id)}
+                    ticking={ticks.size > 0}
+                    onTick={
+                      readOnly ? undefined : (range) => tick(asset.id, range)
+                    }
                   />
                 </li>
               ))}
@@ -330,6 +475,11 @@ export default function AdminMediaPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {!readOnly && (
+                    <TableHead className="w-9 pr-0">
+                      <span className="sr-only">Select</span>
+                    </TableHead>
+                  )}
                   <TableHead className="w-12">
                     <span className="sr-only">Preview</span>
                   </TableHead>
@@ -343,7 +493,7 @@ export default function AdminMediaPage() {
               <TableBody>
                 {uploads.pending.map((upload) => (
                   <TableRow key={upload.key}>
-                    <TableCell colSpan={6}>
+                    <TableCell colSpan={readOnly ? 6 : 7}>
                       <PendingTile compact upload={upload} uploads={uploads} />
                     </TableCell>
                   </TableRow>
@@ -358,6 +508,21 @@ export default function AdminMediaPage() {
                       })
                     }
                   >
+                    {!readOnly && (
+                      // The cell does the ticking, so clicks on the box and
+                      // around it agree; ⇧-click ticks the rows between.
+                      <TableCell
+                        className="w-9 pr-0"
+                        data-row-control=""
+                        onClick={(event) => tick(asset.id, event.shiftKey)}
+                      >
+                        <Checkbox
+                          checked={ticks.has(asset.id)}
+                          aria-label={`Select ${asset.filename}`}
+                          onClick={(event) => event.preventDefault()}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <AssetThumb asset={asset} className="size-8 rounded-sm" />
                     </TableCell>
@@ -389,6 +554,22 @@ export default function AdminMediaPage() {
             </Table>
           )}
         </div>
+        {!readOnly && (
+          <BulkBar
+            bin={Boolean(search.bin)}
+            ticks={ticks}
+            folders={
+              data?.folders.map((folder) => folder.name).filter(Boolean) ?? []
+            }
+            onTicks={setTicks}
+            onDeleted={(ids) => {
+              if (search.selected && ids.includes(search.selected))
+                void navigate({
+                  search: (prev) => ({ ...prev, selected: undefined }),
+                });
+            }}
+          />
+        )}
         {data && (
           <Pager
             page={data.page}
