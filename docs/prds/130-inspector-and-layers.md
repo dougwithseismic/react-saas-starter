@@ -144,4 +144,22 @@ Part A
 
 ## Implementation Notes
 
-(filled in after shipping)
+### Part A (live 2026-12-06, 244a315a, #253)
+
+- Built: `style-fields.tsx` (what every control shares, moved out of `layout-panel.tsx`),
+  `style-controls.tsx` (`ValueInput`, `Scrub`, `Slider`, `SidesRow`, `CornersRow`, `SizeRow`,
+  icon options), `box-sides.ts` (padding, margin and corners read and written across
+  breakpoints) and `measure.tsx` (the canvas bands, the size badge, measured placeholders).
+- The "each side" toggle only changes the view: the first side edited rewrites the keys, so
+  opening it never dirties a page.
+- A review before merge found, and the merge includes fixes for: bands staying on the next
+  selection (one timer shared by three kinds); "one value" on Tablet or Phone undoing a desktop
+  site container; Container → None and Width → Auto doing nothing below desktop over a wider
+  value; the Gap field capped at its slider's 200; a second commit on blur after Enter.
+- Gates: lint, types, web unit tests, builds, site styles, docs coverage (0 stale), the editor
+  specs and `inspector.spec.ts`; full e2e 1680 passed, 3 mobile tests in experiments and store
+  specs failed under load and passed on a rerun. Server tests 1410 of 1411: `community-run`'s
+  "Dee's is daily" fails on this date with or without the change (a row in the backlog).
+- Production: web and server deployed 244a315a at 12:24Z; `/changelog` and
+  `/docs/edit-pages-in-place` show it, and the editor's `panels` chunk carries the controls.
+  Not checked signed in on production: the demo account is a viewer, whose Style panel is inert.
