@@ -102,10 +102,12 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
               <DialogDescription>
                 Every place under "Will change" shows {other.filename} instead,
                 straight away, on drafts and published pages alike.{" "}
-                {asset.filename} stays in the library. Anyone with one of those
-                pages open in the editor should reload it before saving, or
-                their copy puts the old file back. There's no undo: replacing
-                the other way round would also move the places that already used{" "}
+                {asset.filename} stays in the library. Pages, answers and other
+                content open in an editor elsewhere must be reloaded before they
+                can be saved: a save from before the replace is refused, so it
+                can't put the old file back. An older version of a page restored
+                later shows {other.filename} too. There's no undo: replacing the
+                other way round would also move the places that already used{" "}
                 {other.filename}.
               </DialogDescription>
             </div>

@@ -13,6 +13,7 @@
 import { type MediaUsage, postPath } from "@repo/contracts";
 import {
   and,
+  type Database,
   eq,
   gt,
   inArray,
@@ -56,6 +57,40 @@ export type MediaSource = {
   manual?: true;
   /** An agent's edit or call waiting for review: it refuses a replace. */
   blocks?: true;
+  /**
+   * What `published_at` means on a table that has it beside `updated_at`,
+   * for the dates Replace everywhere leaves on a row it writes (every
+   * written row's `updated_at` moves, so an editor opened before it is
+   * refused its save):
+   *
+   * - "copy": the row keeps a published copy beside its draft, and
+   *   `published_at` is when that copy last went live. "Updated after it
+   *   was published" reads as unpublished changes, so when the two were in
+   *   step the published date moves with the updated one; a row that had
+   *   unpublished changes keeps them.
+   * - "first": the row is edited in place and `published_at` is the day it
+   *   first went live, which a save never moves.
+   *
+   * The guard test fails for a rewritten source with both columns that
+   * doesn't say.
+   */
+  published?: "copy" | "first";
+  /**
+   * The row its editor saves these rows with (a product's variants, a
+   * course's modules and lessons): the stale-save check is on that row, so
+   * its `updated_at` moves when one of these is rewritten.
+   */
+  parent?: { table: PgTable; id: (row: never) => string };
+  /**
+   * For a source usages() names itself: the id usages() gives the place
+   * each of these rows is part of, when that isn't the row's own `id` (a
+   * translation's is its answer's with the language, a variant's its
+   * test's page). Null for a row whose place can't be found.
+   */
+  places?: (
+    rows: never[],
+    on: Pick<Database, "select">,
+  ) => (string | null)[] | Promise<(string | null)[]>;
   /** What Used on says when the row can't be named more exactly. */
   label: string;
   edit: string;
@@ -132,8 +167,16 @@ export const proposalDays = (days: number, now: Date) =>
 // One row type per table keeps `describe` honest without a cast at each use.
 function source<T extends PgTable>(
   table: T,
-  rest: Omit<MediaSource, "table" | "describe" | "ids"> & {
+  rest: Omit<
+    MediaSource,
+    "table" | "describe" | "ids" | "parent" | "places"
+  > & {
     describe?: (row: T["$inferSelect"]) => Place;
+    parent?: { table: PgTable; id: (row: T["$inferSelect"]) => string };
+    places?: (
+      rows: T["$inferSelect"][],
+      on: Pick<Database, "select">,
+    ) => (string | null)[] | Promise<(string | null)[]>;
     ids?: {
       name: string;
       column: SQL;
@@ -154,21 +197,37 @@ const course = (id: string) => `/admin/courses/${encodeURIComponent(id)}`;
 const core = (proposalsFor: number): MediaSource[] => [
   source(pages, {
     yields: "page",
+    published: "copy",
     label: "A page",
     edit: "/admin/pages",
   }),
   source(pageTranslations, {
     yields: "page",
+    published: "copy",
+    places: (rows) => rows.map((row) => row.pageId),
     label: "A page's translation",
     edit: "/admin/pages",
   }),
   source(experimentVariants, {
     yields: "page",
+    // A variant is its test's page.
+    places: async (rows, on) => {
+      const ids = [...new Set(rows.map((row) => row.experimentId))];
+      const tests = ids.length
+        ? await on
+            .select({ id: experiments.id, pageId: experiments.pageId })
+            .from(experiments)
+            .where(inArray(experiments.id, ids))
+        : [];
+      const pageOf = new Map(tests.map((test) => [test.id, test.pageId]));
+      return rows.map((row) => pageOf.get(row.experimentId) ?? null);
+    },
     label: "A test's variant",
     edit: "/admin/experiments",
   }),
   source(pageRules, {
     yields: "page",
+    places: (rows) => rows.map((row) => row.pageId),
     label: "An audience's content",
     edit: "/admin/pages",
   }),
@@ -181,16 +240,20 @@ const core = (proposalsFor: number): MediaSource[] => [
   }),
   source(answers, {
     yields: "answer",
+    published: "first",
     label: "An answer",
     edit: "/admin/answers",
   }),
   source(answerTranslations, {
     yields: "answer",
+    published: "copy",
+    places: (rows) => rows.map((row) => `${row.answerId}/${row.language}`),
     label: "An answer's translation",
     edit: "/admin/answers",
   }),
   source(siteSettings, {
     yields: "site",
+    places: (rows) => rows.map(() => "site"),
     label: "Site settings",
     edit: "/admin/site",
   }),
@@ -201,6 +264,7 @@ const core = (proposalsFor: number): MediaSource[] => [
   }),
   source(forms, {
     yields: "form",
+    published: "copy",
     label: "A form",
     edit: "/admin/forms",
   }),
@@ -249,11 +313,15 @@ const core = (proposalsFor: number): MediaSource[] => [
   }),
   source(storeProducts, {
     yields: "product",
+    published: "first",
     label: "A product",
     edit: "/admin/store/products",
   }),
   source(storeVariants, {
     yields: "product",
+    // Saved with its product, whose editor holds every variant.
+    parent: { table: storeProducts, id: (row) => row.productId },
+    places: (rows) => rows.map((row) => row.productId),
     label: "A product's variant",
     edit: "/admin/store/products",
   }),
@@ -264,11 +332,14 @@ const core = (proposalsFor: number): MediaSource[] => [
   }),
   source(siteStyles, {
     yields: "site",
+    published: "copy",
+    places: (rows) => rows.map(() => "site-styles"),
     label: "Site styles",
     edit: "/admin/pages",
   }),
   source(siteComponents, {
     yields: "page",
+    published: "copy",
     where: () => isNull(siteComponents.deletedAt),
     label: "A reusable component",
     edit: "/admin/pages",
@@ -291,6 +362,7 @@ const core = (proposalsFor: number): MediaSource[] => [
 /** The places beyond the site's pages, each named from its own row. */
 const elsewhere: MediaSource[] = [
   source(courses, {
+    published: "first",
     label: "A course",
     edit: "/admin/courses",
     describe: (row) => ({
@@ -301,6 +373,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(courseTranslations, {
+    published: "copy",
     label: "A course's translation",
     edit: "/admin/courses",
     describe: (row) => ({
@@ -321,6 +394,8 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(courseModules, {
+    // The outline is saved against its course.
+    parent: { table: courses, id: (row) => row.courseId },
     label: "A course's module",
     edit: "/admin/courses",
     describe: (row) => ({
@@ -331,6 +406,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(courseLessons, {
+    parent: { table: courses, id: (row) => row.courseId },
     label: "A course's lesson",
     edit: "/admin/courses",
     describe: (row) => ({
@@ -363,6 +439,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(communityEvents, {
+    published: "first",
     label: "A community event",
     edit: community,
     describe: (row) => ({
@@ -403,6 +480,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(glossaryTerms, {
+    published: "first",
     label: "A glossary term",
     edit: "/admin/glossary",
     describe: (row) => ({
@@ -413,6 +491,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(glossaryTermTranslations, {
+    published: "copy",
     label: "A glossary term's translation",
     edit: "/admin/glossary",
     describe: (row) => ({
@@ -431,6 +510,7 @@ const elsewhere: MediaSource[] = [
         of: (row) => (row.episode as { audioId?: string } | null)?.audioId,
       },
     ],
+    published: "first",
     label: "A newsletter post",
     edit: "/admin/newsletter",
     describe: (row) => ({
@@ -442,6 +522,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(newsletterPostTranslations, {
+    published: "copy",
     label: "A newsletter post's translation",
     edit: "/admin/newsletter",
     describe: (row) => ({
@@ -711,7 +792,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
     ],
   },
   {
-    why: "History and copies of what was sent or shipped. Nothing renders from them until someone restores or resends, and searching them would keep a file for ever. Restoring an old version can point at a file since deleted.",
+    why: "The record of each Replace everywhere, by file id, read when an old version of a page or component is restored (see restoredWith in service.ts). It isn't a place a file shows, and it must keep neither file: the first is usually deleted straight after.",
+    tables: [[schema.mediaReplacements, ["from_id", "to_id"]]],
+  },
+  {
+    why: "History and copies of what was sent or shipped. Nothing renders from them until someone restores or resends, and searching them would keep a file for ever. A page's or a component's old version is put through the replacements made since when it's restored, and the restore says which of its files have been deleted.",
     tables: [
       [schema.pageVersions, ["slug", "snapshot", "changes"]],
       [schema.siteComponentVersions, ["name", "snapshot"]],

@@ -48,6 +48,22 @@ export function idsNamedIn(text: string) {
   return found;
 }
 
+/**
+ * The files a text names by an address (not a demo clip's key), each with
+ * the first address it's named by, as written: `/media/<id>/original.jpg`,
+ * `media:<id>`, or its place in a bucket.
+ */
+export function addressedIn(text: string) {
+  const found = new Map<string, string>();
+  for (const match of text.matchAll(
+    /(?:\/media\/([0-9a-f]{32})(?:\/[0-9a-z]+\.[0-9a-z]+)?|media:([0-9a-f]{32})|([0-9a-f]{32})\/[0-9a-f]{8}\/[0-9a-z]+\.[0-9a-z]+)/g,
+  )) {
+    const id = match[1] ?? match[2] ?? match[3];
+    if (id && !found.has(id)) found.set(id, match[0]);
+  }
+  return found;
+}
+
 /** Runs `work` over the items, a few at a time, keeping their order. */
 export async function inTurn<T, R>(
   items: T[],

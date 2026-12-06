@@ -25,6 +25,7 @@ import {
   type Styles,
   styleStates,
 } from "./layout.js";
+import { mediaRestoredSchema } from "./media.js";
 import {
   experimentBlockNames,
   type PageContent,
@@ -265,6 +266,15 @@ export const siteComponentSchema = z.object({
   hasUnpublishedChanges: z.boolean(),
 });
 export type SiteComponent = z.infer<typeof siteComponentSchema>;
+
+/**
+ * The component after one of its versions was restored into its draft,
+ * with what became of the library files that version names (PRD 131).
+ */
+export const restoredComponentSchema = siteComponentSchema.extend({
+  media: mediaRestoredSchema.optional(),
+});
+export type RestoredComponent = z.infer<typeof restoredComponentSchema>;
 
 export const componentUsageLimits = { instances: 100 } as const;
 

@@ -2,6 +2,24 @@
 
 ## 2026-12-06
 
+### Replace everywhere holds with an editor open, and old versions follow it (PRD 131, part D) · Fixed
+- After **Replace everywhere**, a page, answer, glossary term, translation or component that
+  someone had open before it has to be reloaded before it can be saved. An old tab used to be
+  able to save the replaced file back without a word. Nothing new shows as waiting to be
+  published because of a replace.
+- Restoring an older version of a page or a component now shows the file you replaced its
+  pictures with, not the one you replaced. A file that version uses comes back from the bin
+  with it, and if one has been deleted since, the restore still goes through and tells you
+  which.
+- An image address copied from your bucket keeps its size when the image is replaced. It used
+  to become the largest size.
+- When the preview can't finish, it says why: something that uses the file is being saved, or
+  the check took too long.
+- Under **Used on**, a file in a page's custom code is listed beside the page, and a
+  translation or a test's variant that changes only in part is listed under its own name.
+- Try it: Admin → Media → open a file that's in use → Replace everywhere…, then restore an
+  older version of a page that used it.
+
 ### Units on type sizes, borders on the sides you choose, your images in Insert (PRD 130) · Improved
 - Font size, line height and letter spacing each have a unit beside the number: px, rem, em or
   %, and × for a line height that follows the font size. Changing the unit keeps the number.

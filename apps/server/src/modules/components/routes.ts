@@ -21,6 +21,7 @@ import {
   pagePresenceSchema,
   presenceBeatSchema,
   presenceTabSchema,
+  restoredComponentSchema,
   siteComponentSchema,
 } from "@repo/contracts";
 import type { Transaction } from "@repo/db";
@@ -38,6 +39,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { Forms } from "../forms/service.js";
+import type { Media } from "../media/service.js";
 import type { ComponentPresence } from "./presence.js";
 import type { Components } from "./service.js";
 
@@ -62,7 +64,14 @@ export function componentRoutes(
   auth: Auth,
   components: Components,
   presence: ComponentPresence,
-  { forms }: { forms?: Pick<Forms, "publishWithin"> } = {},
+  {
+    forms,
+    media,
+  }: {
+    forms?: Pick<Forms, "publishWithin">;
+    /** A restored version is taken through the files replaced since (PRD 131). */
+    media?: Pick<Media, "restoredWith" | "unbin">;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -321,8 +330,8 @@ export function componentRoutes(
         responses: {
           200: {
             description:
-              "The component with the version in its draft (draft variants made since are kept, one named like a restored variant renamed). Live pages change once it's published.",
-            ...component,
+              "The component with the version in its draft (draft variants made since are kept, one named like a restored variant renamed). Live pages change once it's published. `media` says what became of the library files the version names: those replaced everywhere since (the draft has the file their uses went to), those brought back from the bin, and the addresses of any deleted since.",
+            content: json(restoredComponentSchema),
           },
           400: errorResponse(
             "The draft variants kept would pass the variant limit",
@@ -337,9 +346,26 @@ export function componentRoutes(
           actor(c),
           componentId,
           versionId,
+          { media },
         );
-        c.set("auditDetails", { version: restored.number });
-        return c.json(restored.component, 200);
+        const files = restored.media;
+        c.set("auditDetails", {
+          version: restored.number,
+          ...(files &&
+          files.replaced.length + files.unbinned.length + files.missing.length
+            ? {
+                mediaReplaced: files.replaced.length,
+                mediaUnbinned: files.unbinned
+                  .map((file) => file.id)
+                  .slice(0, 100),
+                mediaMissing: files.missing.length,
+              }
+            : {}),
+        });
+        return c.json(
+          { ...restored.component, ...(files ? { media: files } : {}) },
+          200,
+        );
       },
     )
     .openapi(

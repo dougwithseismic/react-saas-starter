@@ -1206,7 +1206,8 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
           [
             {
               type: "page",
-              id: pageIds[2] as string,
+              // A place of its own, beside the page.
+              id: `${pageIds[2]}:code`,
               title: "Head code: custom code",
               path: `/media-bulk-service-3-${suffix}`,
               edit: `/admin/pages/${pageIds[2]}/edit`,
@@ -1801,9 +1802,13 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     const address = `/media/${now_}/original.jpg`;
     assert.deepEqual(page?.content, { ROOT: { props: { src: address } } });
     assert.equal(page?.headCode, pageBefore?.headCode);
-    // A page has a published date: "updated since" would read as
-    // unpublished changes, so its date stays where it was.
-    assert.deepEqual(page?.updatedAt, pageBefore?.updatedAt);
+    // It counts as saved, so an editor opened before it is refused its
+    // save. This page was never published, so it has no published date
+    // to move.
+    assert.ok(
+      (page?.updatedAt.getTime() ?? 0) > (pageBefore?.updatedAt.getTime() ?? 0),
+    );
+    assert.equal(page?.publishedAt, null);
     assert.deepEqual(
       (page?.published as { content: unknown } | undefined)?.content,
       { ROOT: { props: { src: address } } },
@@ -1975,8 +1980,11 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
       },
     ]);
     const inPart = await plain.replacePlan(first, sizedTo);
+    // The page's head code is a place of its own: its bucket address
+    // changes and its comment doesn't, so it's in both lists too.
     assert.deepEqual(inPart.rewritten.map((usage) => usage.title).sort(), [
       "In part",
+      "In part: custom code",
       "In words",
     ]);
     assert.deepEqual(inPart.manual.map((usage) => usage.title).sort(), [

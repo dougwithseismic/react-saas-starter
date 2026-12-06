@@ -65,6 +65,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { Audit } from "../audit/service.js";
+import type { Media } from "../media/service.js";
 import { componentIdsInTrees, nestedDrafts } from "./live.js";
 import { dataOf, settleDeleted } from "./settle.js";
 
@@ -1256,9 +1257,25 @@ export function createComponents(
      * Draft variants made since stay, as drafts: one named like a restored
      * variant is renamed ("Dark 2"), and a restore that would pass the
      * variant limit is refused rather than drop any.
+     *
+     * With `media` (PRD 131) the version is taken through each Replace
+     * everywhere made since it was published, as a page's version is: the
+     * draft gets the file each of its files' uses went to, a file it uses
+     * that's in the bin comes back, and `media` in the answer says so,
+     * with the addresses of files deleted since.
      */
-    async restore(actorId: string, id: string, versionId: string) {
-      const version = await this.version(id, versionId);
+    async restore(
+      actorId: string,
+      id: string,
+      versionId: string,
+      { media }: { media?: Pick<Media, "restoredWith" | "unbin"> } = {},
+    ) {
+      const kept = await this.version(id, versionId);
+      const carried = await media?.restoredWith(
+        { tree: kept.tree, props: kept.props, variants: kept.variants },
+        new Date(kept.createdAt),
+      );
+      const version = carried ? { ...kept, ...carried.value } : kept;
       const row = await db.transaction(async (tx) => {
         // A component deleted for good since leaves its instance out.
         const tree = await settled(tx, version.tree, { update: id });
@@ -1292,7 +1309,19 @@ export function createComponents(
         return saved;
       });
       if (!row) throw notFound();
-      return { component: await shown(row), number: version.number };
+      return {
+        component: await shown(row),
+        number: version.number,
+        media:
+          media && carried
+            ? {
+                replaced: carried.replaced,
+                // The draft uses them now, so they leave the bin with it.
+                unbinned: await media.unbin(carried.binned),
+                missing: carried.missing,
+              }
+            : undefined,
+      };
     },
 
     /**

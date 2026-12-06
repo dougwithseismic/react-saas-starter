@@ -16,6 +16,7 @@ import {
   pageUpdateSchema,
   pageVersionDiff,
   pageVersionLimits,
+  type RestoredPage,
   versionChanges,
   versionSettings,
   versionSummary,
@@ -33,6 +34,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { settleDeleted } from "../components/settle.js";
+import type { Media } from "../media/service.js";
 import type { Pages } from "./service.js";
 
 type Snapshot = NonNullable<typeof schema.pages.$inferSelect.published>;
@@ -228,6 +230,16 @@ function summary(row: Listed): Omit<PageVersionSummary, "live"> {
 export function createPageVersions(
   db: Database,
   pagesService: Pick<Pages, "update">,
+  {
+    media,
+  }: {
+    /**
+     * The media library (PRD 131): a version is taken through the
+     * replacements made since it was published, and the files it uses come
+     * back from the bin. Without it a version restores as it was kept.
+     */
+    media?: Pick<Media, "restoredWith" | "unbin">;
+  } = {},
 ) {
   async function find(pageId: string, versionId: string) {
     const [row] = await db
@@ -291,29 +303,51 @@ export function createPageVersions(
      * person's save: never its address, and never straight to live.
      * Checked as a save is, so a version from before today's limits that
      * no longer fits is refused rather than half restored.
+     *
+     * History isn't rewritten when a file is replaced everywhere (PRD
+     * 131), so the version is taken through the replacements made since
+     * it was published: the draft gets the file each of its files' uses
+     * went to, not the one that was replaced. A file it uses that's in the
+     * bin comes back to the library once the draft is saved, and `media`
+     * says all of that, with the addresses of files deleted since (the
+     * restore goes ahead; they show nothing).
      */
     async restore(
       actorId: string,
       pageId: string,
       versionId: string,
       { baseUpdatedAt }: PageVersionRestore,
-    ) {
+    ): Promise<RestoredPage> {
       const row = await find(pageId, versionId);
       const { snapshot } = row;
-      const parsed = pageUpdateSchema.safeParse({
+      const kept = {
         title: snapshot.title,
         description: snapshot.description,
         content: snapshot.content,
         ...versionSettings(snapshot),
+      };
+      const carried = await media?.restoredWith(kept, row.createdAt);
+      const parsed = pageUpdateSchema.safeParse({
+        ...(carried?.value ?? kept),
         baseUpdatedAt,
       });
       if (!parsed.success)
         throw new HTTPException(409, {
           message: `Version ${row.number} can't be restored: ${parsed.error.issues[0]?.message ?? "it no longer passes the page's checks"}.`,
         });
-      return pagesService.update(actorId, pageId, parsed.data, {
+      const page = await pagesService.update(actorId, pageId, parsed.data, {
         byPerson: true,
       });
+      if (!media || !carried) return page;
+      return {
+        ...page,
+        media: {
+          replaced: carried.replaced,
+          // The draft uses them now, so they leave the bin with it.
+          unbinned: await media.unbin(carried.binned),
+          missing: carried.missing,
+        },
+      };
     },
   };
 }

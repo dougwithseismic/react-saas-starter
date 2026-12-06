@@ -16,6 +16,7 @@ import {
   type PageVersionSummary,
   pageSchema,
   pageVersionDiff,
+  restoredPageSchema,
   type VersionBlockChange,
   type VersionDiff,
   type VersionField,
@@ -64,6 +65,7 @@ import { comparePath } from "../design/compare/search";
 import { layerIcon, layerLabel } from "../editor/icons";
 import { viewports } from "../editor/viewports";
 import { plural } from "../experiments/queries";
+import { noteRestoredMedia } from "../media/restored";
 import {
   pageOptions,
   pagesKey,
@@ -216,16 +218,19 @@ function useRestore(
     mutationFn: async (version: PageVersionSummary) => {
       await beforeRestore?.();
       const previous = queryClient.getQueryData(draftKey);
-      const restored = await post(
+      // The page, and what became of the version's files (PRD 131).
+      const { media, ...restored } = await post(
         `${pageVersionsPath(pageId)}/${encodeURIComponent(version.id)}/restore`,
-        pageSchema,
+        restoredPageSchema,
         { baseUpdatedAt: previous?.updatedAt },
       );
-      return { previous, restored, version };
+      return { previous, restored, version, media };
     },
-    onSuccess: ({ previous, restored, version }) => {
+    onSuccess: ({ previous, restored, version, media }) => {
       apply(restored);
       onDone();
+      // Files replaced since, back from the bin, or deleted and missing.
+      noteRestoredMedia(media);
       toast.success("Restored to draft — publish to make it live", {
         description: `Version ${version.number}, published ${relativeTime(version.createdAt)}${componentIdsIn(restored.content).size > 0 ? ". Its components show as they are now." : ""}`,
         duration: 10_000,

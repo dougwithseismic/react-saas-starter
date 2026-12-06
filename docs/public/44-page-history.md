@@ -41,6 +41,16 @@ Changed your mind? Click **Undo** in that message to put your draft back as it w
 
 Restoring is recorded in **Admin → Audit**. The button is greyed out when your draft already matches the version.
 
+### Images and files in an old version
+
+A version keeps the addresses of the images and files the page used then. The [media library](/docs/the-media-library) may have moved on since, so a restore checks each one:
+
+- A file you've since **replaced everywhere** comes back as the file you replaced it with, even if it was replaced more than once. If you deliberately put the old file back on the page and published again, versions from then on keep it.
+- A file that's in the **bin** is taken out of the bin, with its poster or captions, since your draft uses it again.
+- A file that's been **deleted** can't come back. The restore still goes through, and a notice tells you how many files are missing and their addresses, so you can pick others before you publish.
+
+The versions themselves are never changed, only the draft you restore into.
+
 ## Good to know
 
 - The last 100 versions of each page are kept. Older ones are cleared out once a week.

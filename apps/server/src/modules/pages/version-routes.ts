@@ -1,9 +1,9 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
-  pageSchema,
   pageVersionListSchema,
   pageVersionRestoreSchema,
   pageVersionSchema,
+  restoredPageSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -101,8 +101,8 @@ export function pageVersionRoutes(auth: Auth, versions: PageVersions) {
         responses: {
           200: {
             description:
-              "The page with the version's content and settings in its draft. Its address stays; visitors see it once it's published.",
-            content: json(pageSchema),
+              "The page with the version's content and settings in its draft. Its address stays; visitors see it once it's published. `media` says what became of the library files the version names: those replaced everywhere since (the draft has the file their uses went to), those brought back from the bin, and the addresses of any deleted since.",
+            content: json(restoredPageSchema),
           },
           404: errorResponse("No such page or version"),
           409: errorResponse(
@@ -113,15 +113,24 @@ export function pageVersionRoutes(auth: Auth, versions: PageVersions) {
       }),
       async (c) => {
         const { pageId, versionId } = c.req.valid("param");
-        return c.json(
-          await versions.restore(
-            actor(c),
-            pageId,
-            versionId,
-            c.req.valid("json") ?? {},
-          ),
-          200,
+        const restored = await versions.restore(
+          actor(c),
+          pageId,
+          versionId,
+          c.req.valid("json") ?? {},
         );
+        // What became of the version's files, when anything did.
+        const { media } = restored;
+        if (
+          media &&
+          media.replaced.length + media.unbinned.length + media.missing.length
+        )
+          c.set("auditDetails", {
+            mediaReplaced: media.replaced.length,
+            mediaUnbinned: media.unbinned.map((file) => file.id).slice(0, 100),
+            mediaMissing: media.missing.length,
+          });
+        return c.json(restored, 200);
       },
     );
 }

@@ -66,7 +66,7 @@ Each of these is a library file of its own, with its own details. Videos play fr
 
 **Replace file** swaps in a new file of the same kind at the same address, so every page shows the new one straight away. The old file is removed 10 minutes later, so pages already open keep working.
 
-**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, agents' edits waiting for approval, courses, community posts, events and spaces, glossary terms, newsletter posts and welcome emails, a newsletter still being sent, automations' emails, email templates, redirects, saved page templates, orders and members' profile photos. A file counts as used however it's named: by its address on your site or, if you serve files from a bucket, by its address there. A file that's only in a page's custom head code is listed as that page with "custom code" after its name; the code is in the page's settings in the editor. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
+**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, agents' edits waiting for approval, courses, community posts, events and spaces, glossary terms, newsletter posts and welcome emails, a newsletter still being sent, automations' emails, email templates, redirects, saved page templates, orders and members' profile photos. A file counts as used however it's named: by its address on your site or, if you serve files from a bucket, by its address there. A file in a page's custom head code is listed as that page with "custom code" after its name, beside the page itself if its pictures use the file too; the code is in the page's settings in the editor. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
 
 ## Work on several files at once
 
@@ -110,12 +110,20 @@ Escape clears your ticks. ⌘A (Ctrl+A on Windows) ticks every file the filters 
 Choose **Replace everywhere…**, pick the other file, and you'll see:
 
 - **Will change**: every place that will show the other file, each a link to where it's edited. Pages change on their drafts and their published copies at once, so visitors see the other file straight away. The list is worked out by trying the change, so it's exactly what will happen.
-- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs. A place that changes only in part is in both lists, marked **(in part)** under Will change: its pictures change, and something else on it (an address pasted into its head code, say) is left for you.
+- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs. A place that changes only in part is in both lists under its own name, marked **(in part)** under Will change: some of what it holds changes, and something else on it is left for you. A page's custom head code is listed apart from the page.
 - **Waiting for review**: if an agent's edit or revision is waiting on a place the file is used, approve or dismiss it first. Nothing is replaced until then.
 
 Confirm, and it's done in one step, recorded in **Admin → Audit**. The file you replaced stays in the library; once nothing uses it you can delete it.
 
-Two things to know. Anyone who has one of those pages open in the editor should reload it before saving, or their copy puts the old file back. And there's no undo: replacing the other way round would also move the places that already used the other file. You can't pick a private file (a member's own upload) as the replacement.
+Things to know:
+
+- **Editors open elsewhere reload first.** Every place that changes counts as saved. A page, an answer, a glossary term, a translation, a component, a course, a newsletter post, a product or an automation that someone had open before the replace is refused its next save and asked to reload, so an old tab can't put the replaced file back. Nothing new shows as waiting to be published: a page or translation that matched what was live still does.
+- **Older versions follow.** The versions in a page's or a component's history aren't changed, but when you restore one, it shows the file its pictures were replaced with rather than the one you replaced. See [Page history](/docs/page-history).
+- **Sizes are kept.** A thumbnail stays a thumbnail: an address for one size of the old image becomes the same size of the new one, or the nearest it has. That goes for an address copied from your bucket too.
+- **There's no undo.** Replacing the other way round would also move the places that already used the other file.
+- You can't pick a private file (a member's own upload) as the replacement.
+
+The list is worked out by trying the change. If something that uses the file is being saved at that moment, or the check takes too long, it says which and changes nothing: try again in a moment.
 
 ## Set up storage
 

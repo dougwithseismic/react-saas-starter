@@ -31,7 +31,10 @@ Admins upload their own files and use them on the site without a deploy:
 - **Replace everywhere** (PRD 131, part B), in a used file's details: pick another library file
   of the same kind, see every place that will change (each linking to its editor), the places
   to change by hand and anything that refuses it, and confirm. Every place then shows the other
-  file, drafts and published pages alike.
+  file, drafts and published pages alike. Each of those places counts as saved, so a page, an
+  answer or anything else open in an editor elsewhere is refused its save until it's reloaded,
+  instead of putting the first file back. An older version of a page or a component restored
+  afterwards shows the other file too.
 - **Keys**: Escape clears the ticks, and ⌘/Ctrl+A ticks what the filters show.
 - A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
   (an image shown before it plays: Capture this frame takes the frame the preview is paused on,
@@ -270,16 +273,20 @@ A file is named three ways, and all three count: its address (`/media/<id>/…`)
 public address ends (`S3_PUBLIC_URL`: a size's address copied from a page into Markdown or
 head code). Storage keys are matched by shape, whatever the host.
 
-Every source that names a file gets a place for it in Used on. A file only in a page's own
-head code (draft or published, by its `/media` address or its place in a bucket) is that page,
-as "<title>: custom code", linking to its editor, where the code is under the page's settings.
-When the file is in a column nothing describes (a page's description), the place is the
-source's own name ("A page"), so a file's other places never hide it: a poster that is also in
-a page's head code shows its video and the page. Whether a file can be deleted is decided from the index itself, not from that list.
+Every source that names a file gets a place for it in Used on. A page's own head code (draft
+or published, naming the file by its `/media` address or its place in a bucket) is a place of
+its own beside the page: "<title>: custom code", with the id `<page id>:code`, linking to the
+page's editor, where the code is under the page's settings. A file in both a page's pictures
+and its head code shows both. When the file is in a column nothing describes (a page's
+description), the place is the source's own name ("A page"), so a file's other places never
+hide it: a poster that is also in a page's head code shows its video and the page's code.
+Whether a file can be deleted is decided from the index itself, not from that list.
 
 The same file lists every other column of text or JSON under `unsearched`, table by table,
 with why none of it is a place a file shows: history and copies of what was sent (page
-versions, sent newsletters, the audit log), what people write to each other (messages,
+and component versions, sent newsletters, the audit log; a version is put through the
+replacements made since when it's restored, see Replace everywhere), the record of those
+replacements itself (`media_replacements`), what people write to each other (messages,
 comments, form answers), accounts (an account's picture and an organisation's logo are their
 owners'), money and orders, product feeds (built from products), logs and queues, and settings
 shown as plain text. `tests/unit/media-usage-sources.test.ts` reads the schema and fails for a
@@ -434,11 +441,16 @@ that names the file only some other way isn't written, so nothing about it chang
   does), so a thumbnail doesn't start loading the largest image. A file without sizes (an
   SVG) gives its own address;
 - a video's `media:<id>` becomes the other's;
-- its place in a bucket, `<id>/<revision>/original.<ext>` or `<id>/<revision>/<width>.webp`
-  and nothing looser, becomes the other file's current revision and public file, the host
-  left as it was. Only when the other file has sizes or is a video: a file served through
-  `/media` for its headers (an SVG, a PDF) has no bucket address to give, so the first file's
-  is left and the place is listed to change by hand;
+- its place in a bucket, `<id>/<revision>/<width>.webp` and nothing looser, becomes the other
+  file's current revision at the same width, the host left as it was. A bucket address names
+  a stored file outright, so a width the other file doesn't have becomes the size that
+  answers for it, by the rule `/media` serves with (`answeringWidth` in `rewrite.ts`): its
+  widest size that isn't wider, or its smallest when all are wider. A 320 thumbnail stays a
+  320 thumbnail and never becomes the 1920 image. `<id>/<revision>/original.<ext>` becomes
+  its largest size (an image's original never loads from a bucket) or, for a video, its own
+  file. Only when the other file has sizes or is a video: a file served through `/media`
+  for its headers (an SVG, a PDF) has no bucket address to give, so the first file's is left
+  and the place is listed to change by hand;
 - a video that had it as poster, captions or other format points at the other file, where
   the other file may be that: an other format is the other type of video and never the video
   itself, as `linkChanges` requires.
@@ -449,18 +461,38 @@ member's profile photo), a demo clip named by its key, the docs (files in the re
 `manual` sources (a member's community post or draft and profile, an order's item, a
 newsletter being sent).
 
-A place can change in part: its pictures are rewritten and its head code still holds a form
-that isn't. It's then in both lists, `rewritten` and `manual`: as "About" under the first and
-"About: custom code" under the second. A changed row that still names the file in a column
-nothing describes is kept in `manual` as the place it was (the write keeps the rows it
-changed), rather than dropped or shown as "A page". The dialog marks it "(in part)" and the
-button is there whenever anything changes.
+The patterns are made in one place, `mediaRewrite()` in `rewrite.ts`: each form with what it
+becomes, in the order they're applied. Postgres applies them to rows (`regexp_replace`) and
+the server applies the same list to a version being restored (`rewriteText`), so there is
+one rewrite, not two that agree.
+
+A place can change in part. A page's pictures are rewritten and its head code still holds a
+form that isn't: "About" is under `rewritten` and "About: custom code", a place of its own,
+under `manual`. A place whose row changed and still names the file is in both lists under
+its own name: a head code with one address that's written and one that isn't, or a row that
+still names the file in a column nothing describes (a page's description), which is kept as
+the place it was rather than dropped or shown as "A page". The dialog marks those "(in
+part)" and the button is there whenever anything changes.
+
+Which places changed is worked out from the rows the write returns, as the places Used on
+gives them (`type:id`): a source that names its own rows by `describe`, a page by its id
+(and `<id>:code` when its head code changed, read before the write by `pageParts`), and the
+other sources `usages()` names by `places` in `usage-sources.ts`, where a row's place isn't
+its own id: a page's translation and an audience's content are their page, a test's variant
+its test's page, an answer's translation `<answer id>/<language>`, a product's variant its
+product. So a translation or a variant that changes in part is listed as itself, never
+under its answer or as "A test's variant", and a page's head code isn't marked as changed
+because the page's translation was.
 
 The plan's transaction sets `lock_timeout` (2 s) and `statement_timeout` (5 s) for itself: it
-holds what it writes until it's undone, so it never queues behind someone's save. Timing out
-answers 409 "being saved just now". Inside a transaction every usage read goes one query at
-a time (`allOf`, `inTurn` with one): it has one connection, and queries queued on it would
-outlive a failure.
+holds what it writes until it's undone, so it never queues behind someone's save. Each way
+of giving up answers 409 `CONFLICT` with its own message, and nothing is changed: waiting
+for a row someone is saving (Postgres 55P03) says "Something that uses this file is being
+saved just now", and a statement that ran out of time (57014) says "Checking where this
+file is used took too long". `previewTimeouts` on `createMedia` sets both for tests. The
+replace itself sets neither: it waits for the save. Inside a transaction every usage read
+goes one query at a time (`allOf`, `inTurn` with one): it has one connection, and queries
+queued on it would outlive a failure.
 
 Refusing it (409 `MEDIA_REPLACE_BLOCKED`, checked inside the same transaction): an agent's page
 edit or tool call waiting for review that names the file, and an agent's revision of an answer
@@ -468,17 +500,73 @@ or a glossary term, which is kept on the row (`agent_revision`) with the date it
 Rewriting under one would make it unpublishable; an approval afterwards would bring the old
 file back.
 
-`updated_by` becomes the admin on every row that changed, wherever the table keeps it.
-`updated_at` moves too, except on a table that also has `published_at` (pages, answers, their
-translations, glossary terms, posts): there "updated since it was published" reads as
-unpublished changes, and this isn't one. So a page's published copy changes in place with its
-draft, as Replace file changes it, and no version is added to its history. It also means the
-checks that compare a date with `updated_at` don't trip: a translation marked as matching its
-original still reads as matching (the words didn't change), and an editor that has the page
-open keeps its old copy, which a save would put back: the dialog says to reload before
-saving. An agent's change based on the old date never gets that far, because one waiting
-refuses the replace. There's no undo; replacing the other way round would also move the
-places that already used the other file.
+**A written row counts as saved** (`stamps()` in `service.ts`). `updated_at` moves on every
+row the replace writes and `updated_by` becomes the admin wherever the table keeps it. Every
+editor that guards against a stale save compares `updated_at` with the one it loaded
+(`baseUpdatedAt`), so a page, an answer, a term, a translation, a component, a course, a
+post, a product, a category or an automation that was open before the replace is refused
+its save with 409 `CONFLICT` and reloads, instead of saving the first file back. What
+happens to `published_at` on a table that has one is said per source, by `published` in
+`usage-sources.ts`, and a guard test fails for a rewritten source with both dates that
+doesn't say:
+
+| `published` | What `published_at` is | On a replace | Sources |
+| --- | --- | --- | --- |
+| `"copy"` | When the published copy kept beside the draft last went live. "Updated after it was published" reads as unpublished changes (by the dates alone for an answer's or a term's translation) | Moves with `updated_at` when the two were in step, in the same statement, so nothing reads as unpublished that wasn't. A row that had unpublished changes keeps its date, and them | pages, page translations, answer translations, glossary term translations, forms, site styles, components, course translations, newsletter post translations |
+| `"first"` | The day the row first went live; it's edited in place and a save never moves it | Stays. `updated_at` alone moves, as after any save (an answer shows "Updated" with the day) | answers, glossary terms, newsletter posts, products, courses, community events |
+| (no `published_at`) | | `updated_at` moves where the table has one | test variants, tests, site settings, downloads, authors, product variants, categories, course words, community spaces, event series and settings, newsletter recommendations, welcome emails, referral rewards and settings, automations, form destinations, saved page templates, site files, redirects, status incidents, affiliates' links and groups |
+| (no dates) | | Nothing to move | audiences' content, course modules and lessons, email templates, topics, status incidents' updates |
+
+Dates are compared as the server reads them, to the millisecond. A row saved with another
+row names it as `parent`: a product's variant, and a course's module or lesson, move their
+product's or course's `updated_at` (and `updated_by`), because that is the row the editor's
+stale-save check is on.
+
+Two kinds of waiting change were read against a row as it stood, and stay ready when they
+don't name the file (one that does has already refused the replace): an agent's page edit
+(`page_edits.base_updated_at`) and an agent's revision kept on an answer or a term
+(`agent_revision.baseUpdatedAt`). Each is moved to the row's new date only when it matched
+the old one, so one that was already stale stays stale.
+
+A page's published copy changes in place with its draft, as Replace file changes it, and no
+version is added to its history. A translation marked as matching its original still reads
+as matching: that's compared by the words, and the copy it keeps of the original is
+rewritten with it. There's no undo; replacing the other way round would also move the places
+that already used the other file.
+
+**History, and restoring a version.** Page versions and component versions aren't rewritten:
+they're what was published. Instead each replace is recorded in `media_replacements`
+(`from_id`, `to_id`, `created_at`, `created_by`; migration `0140_media-replacements`), in the
+replace's own transaction, so a preview's is undone with the rest. Neither id is a foreign
+key: the first file is usually deleted straight after, and the record must outlive it.
+
+When a version is restored, `restoredWith(value, since)` takes its content through the
+replacements made after the version was published (`since`):
+
+1. each file the content names is followed through the record, oldest first: A replaced
+   with B, then B with C, gives C. Each step must be later than the one before, so a chain
+   that comes back round (A to B, then B to A) ends where the last replace left it, and at
+   most 25 steps are followed (`replacementChain`). A replacement made before the version
+   was published isn't applied: a file put back on a page after it was replaced was put
+   there on purpose;
+2. where that ends at another file that's still there (in the library or the bin), the
+   content gets the rewrite the rows got (`mediaRewrite`, `rewriteText`), every file at
+   once. One whose last replacement has been deleted is left as it was;
+3. it answers the content, `replaced` (from, to and the file's name), `binned` (files the
+   content now names that are in the bin) and `missing` (the addresses of files that aren't
+   there at all). It writes nothing.
+
+The two restores that bring back content holding addresses use it: a page's version
+(`restore` in `modules/pages/versions.ts`, which covers the header, the footer and overlays,
+all pages) and a component's (`restore` in `modules/components/service.ts`). Each saves the
+draft as before, then calls `unbin()` for the binned files, which come back with their
+companions since the draft uses them again, and answers `media` beside the page or the
+component: `replaced`, `unbinned` and `missing` (`mediaRestoredSchema`). A file that's gone
+doesn't stop the restore. The browser says it in a notice of its own after the restore
+(`features/media/restored.ts`): a warning with the addresses when files are missing,
+otherwise a line for the ones replaced or brought back. The audit entry carries the counts.
+Answers, glossary terms, translations, posts and courses keep no versions to restore; a
+community post's edit history is the member's own words, which a replace never rewrites.
 
 Nothing in the library's own caches needs clearing by hand: the replace is an admin write, so
 `clearRendered` in `app.ts` clears the rendered pages and the components and published
@@ -579,7 +667,8 @@ Used on, so it can't be deleted.
   results (PRD 131).
 - `packages/db/src/schema/media.ts`: `media_removals` (migration `0139_media-bin`, which also
   adds `media_assets.deleted_at` and indexes `member_profiles.avatar_id`): stored files waiting
-  to be removed, by key. And `media_assets` (migration `0044_media-library`): kind,
+  to be removed, by key. `media_replacements` (migration `0140_media-replacements`): each
+  Replace everywhere, for versions restored later. And `media_assets` (migration `0044_media-library`): kind,
   visibility (`public`, `private` for forms' file fields and members' profile photos in the
   **Profiles** folder, PRD 101), filename, mime, bytes, width, height,
   alt, focus, folder, renditions, placeholder, colour, revision, uploaded by, and a video's
@@ -593,7 +682,8 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage
   (`usagesFrom`, `coreUsages`), the kept index (`knownUses`), the Used filter, `selection`,
   `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `emptyBin`,
-  `removeUnused`, `replacePlan`, `replaceUses` and `moveMany`,
+  `removeUnused`, `replacePlan`, `replaceUses` (with `stamps` and `pageParts`),
+  `restoredWith` and `unbin` for a restored version, and `moveMany`,
   manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
   day, for profile photos; a browser keeps a private file opened by a signed link while the
   link works, a day at most), reading a file for serving, and `adopt` for the
@@ -601,8 +691,16 @@ Used on, so it can't be deleted.
   exported so the publisher makes exactly the files and keys an upload would.
 - `apps/server/src/modules/media/usage-sources.ts`: every table that can keep a file's address
   (`mediaSources`) and every table with text or JSON that can't, with why (`unsearched`).
-  `usage-index.ts`: the index (`buildUsageIndex`) and `describeSource`, which names a
-  source's rows.
+  Each source also says what Replace everywhere needs of it: `manual` or `blocks`,
+  `published` (what its published date is), `parent` (the row it's saved with) and `places`
+  (the place a row is part of). `usage-index.ts`: the index (`buildUsageIndex`),
+  `describeSource`, which names a source's rows, and `addressedIn`, the files a text names
+  with the address each is named by.
+- `apps/server/src/modules/media/rewrite.ts`: what Replace everywhere writes, as patterns
+  (`mediaRewrite`), the same list applied in the server (`rewriteText`), and the rule for
+  which size answers a width (`answeringWidth`, `widthBands`, `numberRange`).
+- `apps/server/src/modules/pages/versions.ts` and `modules/components/service.ts`: the two
+  version restores, which take what they restore through `restoredWith` and `unbin`.
 - `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,
   `/ids`, `/bulk/delete`, `/bulk/delete/check`, `/bulk/restore`, `/bulk/move`, `/bin/empty`,
   `/{id}/uses/replace`,
@@ -613,7 +711,8 @@ Used on, so it can't be deleted.
   Admin → Setup.
 - `apps/web/src/features/media/`: the library page (`library.tsx`), the bar, folder dialog,
   report and Empty the bin for several files (`bulk.tsx`), Replace everywhere
-  (`replace-uses.tsx`), a usage's icon, link and list (`usage.tsx`), details (`details.tsx`), a
+  (`replace-uses.tsx`), the notice after a version is restored (`restored.ts`), a usage's
+  icon, link and list (`usage.tsx`), details (`details.tsx`), a
   video's Plays with rows (`video-details.tsx`), the poster captured in the browser (`poster.ts`),
   tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
   (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries, and `EditorMedia` with
@@ -689,6 +788,14 @@ change.
   bought or sent) is `manual` in `usage-sources.ts`; an agent's pending change is `blocks`.
   Replace everywhere rewrites everything else, so a new source is rewritten unless it says
   otherwise.
+- Replace everywhere moves `updated_at` on every row it writes. Never write a row's
+  addresses and leave its date: an editor opened before would save the first file back. A
+  source whose table has `published_at` beside `updated_at` says which it is (`published`),
+  and a row whose editor saves it with another names that row (`parent`).
+- History isn't rewritten. A restore that brings back content holding addresses takes it
+  through `restoredWith` and `unbin`; a new kind of version restore does the same.
+- There is one rewrite: add or change a form in `mediaRewrite`, never in a query or in the
+  restore alone. Keep its patterns to what Postgres and JavaScript both read the same way.
 - A new table or column of text or JSON goes in `usage-sources.ts` in the same change: its
   table as a source if it can keep a library address or an address someone follows (a
   redirect's target, a link's destination), or the column under `unsearched` with why it
@@ -709,9 +816,9 @@ change.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/media-usage-sources.test.ts tests/unit/media-metadata.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/media-bulk.test.ts tests/integration/video-companions.test.ts
-pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx tests/ssr-video.test.tsx
-pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts tests/e2e/experiment-preview.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/media-usage-sources.test.ts tests/unit/media-rewrite.test.ts tests/unit/media-metadata.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/media-bulk.test.ts tests/integration/media-replace.test.ts tests/integration/video-companions.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx tests/ssr-video.test.tsx tests/media-restored.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/page-versions.spec.ts tests/e2e/video.spec.ts tests/e2e/experiment-preview.spec.ts
 ```
 
 - `apps/server/tests/unit/media.test.ts`: type sniffing for every accepted and named type (a
@@ -742,7 +849,35 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   names its rows gives a place Used on can show; a file named by address, by `media:` id and
   by its place in a bucket; sources read a few at a time, in order; the docs' files (a video,
   an image and a PDF link) with the folder gone (an error for a delete) and for an install
-  without docs (none); and the starter's job beside the buyer's.
+  without docs (none); the starter's job beside the buyer's; and every source Replace
+  everywhere writes saying what its published date is, a `parent` being a source with an id
+  and a date, and `media_replacements` listed as not searched.
+- `apps/server/tests/unit/media-rewrite.test.ts` (PRD 131): a pattern for a range of numbers
+  matching every number in it and no other; each size answering for the widths up to the
+  next; a place in a bucket keeping its width, taking the nearest size when the other file
+  lacks it, its own file becoming the largest size or the video, and left alone for a file
+  with no bucket address; and the `/media` forms, with a sentence's full stop left alone.
+- `apps/server/tests/integration/media-replace.test.ts` (PRD 131): through the API, an answer,
+  its translation, a glossary term, its translation, a page and a component, each loaded
+  before a replace, refused their save after it (409 `CONFLICT`) and saved once reloaded; an
+  answer's first-published day kept and its translation's published date moved with it; a
+  translation that matched what was live not reading as having unpublished changes, one
+  that had them keeping them, and neither reading as behind its original; an agent's
+  revision and an agent's page edit that don't name the file still ready, and the revision
+  published; a page's first version restored after its file was replaced twice (the chain),
+  one of its files binned and one deleted: the last file in the draft, the binned one back
+  in the library, the deleted one's address in `missing`, the kept version untouched and
+  the audit entry's counts; a file put back after its replacement left alone by a later
+  version; a component's version restored the same way; and the preview answering 409 "being
+  saved just now" after two seconds while another connection holds the page's row `FOR
+  UPDATE`, then answering once it lets go, leaving no record. On the service: bucket
+  addresses in a page's head code and in prose written by Postgres exactly as `rewriteText`
+  writes them; a statement that runs out of time answering "took too long", and a lock
+  "being saved just now"; an answer's translation and a test's variant that change in part
+  listed as themselves; a page's translation changing while its head code is what's left; a
+  product's variant and a course's module moving their product's and course's dates; the
+  record kept with who made it; a chain that comes back round; two files at once that
+  exchange ends; and a replacement since deleted leaving the version as it was.
 - `apps/server/tests/integration/media-bulk.test.ts` (PRD 131): 401 and 403 on the bulk, bin
   and restore routes (a viewer looks and changes nothing, and never sees members' files, under
   the Used filter too; a member is refused the bin); a course's cover, a profile photo, a
@@ -762,7 +897,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   back out; with the docs unreadable, deletes, the question, the Unused filter and Select all
   under it refuse and a plain list works; 452 files in one request, a poster first and its
   video last; a poster that's also in a page's head code kept under the page's name
-  ("…: custom code") while its video goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
+  ("…: custom code", a place of its own) while its video goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
   by key on a block and in Markdown, with a poster; the purge removing a file binned 31 days
   ago, restoring one that's in use and leaving one binned 5 days ago; a binned video in use
   coming back with its poster while an unused one goes and its poster follows a run later; a
@@ -776,8 +911,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   sent for the admin, and refusing itself, another kind, a missing file, a file in the bin
   and a file an agent's page edit is waiting on; Empty the bin removing what nothing uses and
   restoring what something does, and stopping when it's out of time; a place that changes in
-  part in both lists, a width kept, a bucket address moved only to a file that has one, a
-  loose file name left alone and `updated_by` on the rows that changed and no others; a
+  part in both lists (a page's head code among them), a width kept, a bucket address moved
+  only to a file that has one, a loose file name left alone, the written row counting as
+  saved and `updated_by` on the rows that changed and no others; a
   transaction never sending two queries at once (pg's own warning); a list showing the
   reading it has and reading again behind it; a reading under way when usage changes not
   being kept; and lists sharing one kept reading while a delete reads its own. The routes for both
@@ -789,6 +925,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   writes nothing, apply refused before the upload, created rows, links and audit entries,
   publishing again changing nothing, a lost file found and refused, and a re-recording replacing
   in place with the old files kept. `tests/unit/media.test.ts` covers `head` on both stores.
+- `apps/web/tests/media-restored.test.ts` and `apps/web/tests/e2e/page-versions.spec.ts` (PRD
+  131): the notice after a version is restored: nothing when its files are as they were, a
+  line for files replaced since or back from the bin, and a warning with the addresses of
+  files deleted since.
 - `apps/web/tests/ssr-media.test.tsx`: the server render's `srcset`, `width`, `height`, alt text,
   focal point and placeholder, and the same for library images in formatted text.
 - `apps/web/tests/e2e/experiment-preview.spec.ts`: an admin previewing a draft test's variant
@@ -799,6 +939,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   Select all, the question before a delete as the server answers it, the report of kept files
   (in use, with links to their editors, and uploaded in the last day), moving to a new folder,
   and the Bin with Restore; ⌘/Ctrl+A and Escape, Replace everywhere from a file's details
-  (the picker's In use mark, the plan, the result) and Empty the bin; the page without storage set up; picking a
+  (the picker's In use mark, the plan, what it says about editors open elsewhere and older
+  versions, the result) and Empty the bin; the page without storage set up; picking a
   library image in the editor; playing a library video in a Video block and giving it captions
   from the inspector; and a published page's image attributes.

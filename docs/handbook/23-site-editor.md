@@ -122,6 +122,14 @@ page. Translations aren't, and styles have no versions yet; reusable components 
   writes the version into the draft through `pages.update`, so it takes `baseUpdatedAt` (409
   CONFLICT when the draft changed since) and today's checks (409 with the reason when the old
   copy no longer passes). It never touches the live copy or the address.
+- A restore takes the version's library files through the media library first (PRD 131;
+  `media.restoredWith` and `media.unbin`, see [Media library](media), "History, and restoring
+  a version"): a file replaced everywhere since the version was published becomes the file
+  its uses went to, a file the draft now uses comes out of the bin, and the answer carries
+  `media` beside the page (`restoredPageSchema`: `replaced`, `unbinned`, and `missing`, the
+  addresses of files deleted since). A missing file doesn't stop the restore;
+  `features/media/restored.ts` says it in a notice of its own, and the audit entry has the
+  counts. The kept version is never rewritten.
 - Retention: the newest 100 per page (`pageVersionLimits.keep`). `prunePageVersions` claims
   `page-versions.prune` in `job_runs` once a week (the server checks hourly) in the same
   transaction as the delete, so a failed run gives the week back and the next check retries; it
@@ -2997,7 +3005,10 @@ to initials (`maskedJson` with `privacy.who`), and `list_components` and `get_co
   cache is forgotten after the transaction commits.
 - **Restore** writes the version into the draft and keeps draft variants made since; one named
   like a restored variant is renamed ("Dark 2", `freeName`), and a restore that would pass the
-  variant limit is refused (400) rather than drop any.
+  variant limit is refused (400) rather than drop any. The version's library files go through
+  the media library first, as a page's do (the routes hand `components.restore` the media
+  service): a file replaced everywhere since becomes the file its uses went to, one in the
+  bin comes back, and the answer carries `media` (`restoredComponentSchema`) for the notice.
 - **Delete is Detach all and delete, and keeps the row.** In one transaction it locks the pages
   and translations that hold an instance, then the component (`FOR UPDATE`), then templates,
   split-test variants and audiences, each in id order: one lock order for every write that

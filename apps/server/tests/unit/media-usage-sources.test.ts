@@ -137,6 +137,51 @@ test("a source that names its rows says where to change them, and every source h
   }
 });
 
+test("every source Replace everywhere writes says what its published date means, and a row saved with another names that row's table", () => {
+  // Replace everywhere moves `updated_at` on each row it writes, so an
+  // editor opened before it is refused its save. Where the table also has
+  // `published_at`, someone has to say what that date is: the day a
+  // published copy last went live (it moves with a row that was in step,
+  // or the row would read as having unpublished changes), or the day the
+  // row first went live (it stays).
+  const undecided: string[] = [];
+  for (const source of sources.all) {
+    const name = nameOf(source.table);
+    const columns = new Set(
+      getTableConfig(source.table).columns.map((column) => column.name),
+    );
+    const written =
+      !source.manual && !source.blocks && source.addresses !== false;
+    const dated = columns.has("published_at") && columns.has("updated_at");
+    if (written && dated && !source.published) undecided.push(name);
+    if (!written || !dated)
+      assert.equal(source.published, undefined, `${name} has no such date`);
+    if (source.parent) {
+      const parent = getTableConfig(source.parent.table);
+      const has = new Set(parent.columns.map((column) => column.name));
+      assert.ok(has.has("id") && has.has("updated_at"), `${name}'s parent`);
+      assert.ok(sourceOf.has(parent.name), `${name}'s parent is a source`);
+    }
+    // Only a source usages() names itself says where its rows' places are.
+    if (source.places) {
+      assert.ok(source.yields, name);
+      assert.equal(source.describe, undefined, name);
+    }
+  }
+  assert.deepEqual(
+    undecided,
+    [],
+    'Say what `published_at` is on the source: "copy" (a published copy beside a draft) or "first" (the day it first went live), in apps/server/src/modules/media/usage-sources.ts',
+  );
+  // The record of replacements names files by id and is no place a file
+  // shows: it's listed as not searched, and nothing points at the library.
+  assert.deepEqual(
+    [...(listed.get(nameOf(schema.mediaReplacements)) ?? [])].sort(),
+    ["from_id", "to_id"],
+  );
+  assert.deepEqual(columnsOf(schema.mediaReplacements).toLibrary, []);
+});
+
 test("every source that names its rows gives a place Used on can show, whatever the row holds", () => {
   // A row whose every column answers: a string where one is read.
   const row = new Proxy(
