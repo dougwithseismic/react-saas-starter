@@ -176,3 +176,19 @@ Part A
 - Production: web and server deployed 244a315a at 12:24Z; `/changelog` and
   `/docs/edit-pages-in-place` show it, and the editor's `panels` chunk carries the controls.
   Not checked signed in on production: the demo account is a viewer, whose Style panel is inert.
+
+### Part B (live 2026-12-06, 3650fd24, #254)
+
+- Built: `layer-marks.ts` (`stackFlow`, `layerMarks`, `searchLayers`), the rows in `layers.tsx`,
+  `layerIcon(data, breakpoint)` and `stackIcons` in `icons.tsx`; the page editor gives Layers
+  the canvas's breakpoint.
+- A row's Hide and Lock buttons are mounted only while it's pointed at or reached by keyboard,
+  beside the marks, in a `data-row` wrapper that the context menu's row lookup also reads.
+- A review before merge found, and the merge includes fixes for: a right-click on a row's
+  buttons acting on the selection instead of that row; Enter not pressing them; marks hidden
+  while a row was pointed at; a ⇧-click range ignoring the search; rows re-rendering on any
+  prop change; the search going stale after a move or undo.
+- Gates: lint, types, unit tests, docs coverage, the Layers specs; full e2e 1683 passed, 2
+  desktop tests (rich text, workshop) failed under load and passed on a rerun.
+- Production: web and server deployed 3650fd24 at 13:01Z; `/changelog` shows it and the
+  editor's `layers` chunk carries the search box.
