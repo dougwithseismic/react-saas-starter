@@ -182,7 +182,7 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
-      "date": "2026-12-06T23:34:57.925Z",
+      "date": "2026-12-06T23:35:05.000Z",
       "commit": null
     },
     "docs/public/52-automations.md": {
@@ -207,7 +207,7 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "5a1e19bcee4615b8456c26fdd5b2edb2e2e8f0dd",
-      "date": "2026-12-06T23:34:57.925Z",
+      "date": "2026-12-06T23:35:05.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -274,16 +274,16 @@
   "changes": [
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-06T23:34:57.925Z",
+      "date": "2026-12-06T23:35:05.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-06T23:34:57.925Z",
+      "date": "2026-12-06T23:35:05.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
       "added": false
     },
     {
