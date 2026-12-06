@@ -467,6 +467,15 @@ export const mediaBinEmptyResultSchema = z.object({
       usedOn: z.array(mediaUsageSchema),
     }),
   ),
+  /**
+   * Files it couldn't remove or restore, with why. They're still in the
+   * bin; the rest of the request went on without them.
+   */
+  failed: z
+    .array(
+      z.object({ id: z.string(), filename: z.string(), message: z.string() }),
+    )
+    .optional(),
   /** Still in the bin: ask again (a request takes mediaBinEmptyBatch). */
   left: z.number().int(),
 });

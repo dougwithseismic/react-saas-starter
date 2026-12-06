@@ -74,6 +74,9 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
         open={picking}
         onOpenChange={setPicking}
         kind={asset.kind}
+        // Not itself, and not a private file (a member's own): a page can't
+        // show one.
+        offer={(each) => each.id !== asset.id && each.visibility === "public"}
         onPick={(picked) => {
           setPicking(false);
           if (picked.id === asset.id)
@@ -89,9 +92,13 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
                 Replace {asset.filename} with {other.filename}?
               </DialogTitle>
               <DialogDescription>
-                Every place below shows {other.filename} instead, straight away,
-                on drafts and published pages alike. {asset.filename} stays in
-                the library.
+                Every place under "Will change" shows {other.filename} instead,
+                straight away, on drafts and published pages alike.{" "}
+                {asset.filename} stays in the library. Anyone with one of those
+                pages open in the editor should reload it before saving, or
+                their copy puts the old file back. There's no undo: replacing
+                the other way round would also move the places that already used{" "}
+                {other.filename}.
               </DialogDescription>
             </div>
             {plan.isPending ? (

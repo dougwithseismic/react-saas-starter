@@ -99,6 +99,8 @@ import {
 import { mediaSources } from "./usage-sources.js";
 
 const { mediaAssets, mediaRemovals } = schema;
+/** The database, or a transaction on it: usage can be read inside one. */
+type Reader = Database | Transaction;
 /** A file the purge removed for good. */
 export type PurgedFile = { id: string; filename: string };
 /** A file the purge found in use and put back, with the companions that came with it. */
@@ -607,12 +609,12 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   /** A page holding an instance of each of these components, by component. */
-  async function pagesWith(componentIds: string[]) {
+  async function pagesWith(componentIds: string[], on: Reader = db) {
     const found = new Map<string, string>();
     if (!componentIds.length) return found;
     const { pages } = schema;
     // A cheap text match first; the tree says which.
-    const rows = await db
+    const rows = await on
       .select({ id: pages.id, content: pages.content })
       .from(pages)
       .where(
@@ -646,6 +648,7 @@ export function createMedia(db: Database, options: MediaOptions) {
   async function coreUsages(
     ids: string[],
     docs: DocVideoUse[],
+    on: Reader = db,
   ): Promise<Map<string, MediaUsage[]>> {
     const found = new Map<string, MediaUsage[]>();
     if (!ids.length) return found;
@@ -737,7 +740,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       episodeRows,
       podcastRows,
     ] = await Promise.all([
-      db
+      on
         .select({
           ...pageColumns,
           content: pages.content,
@@ -748,7 +751,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         .where(
           or(has(pages.content), has(pages.published), has(pages.shareImage)),
         ),
-      db
+      on
         .select({
           ...pageColumns,
           content: pageTranslations.content,
@@ -759,7 +762,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         .where(
           or(has(pageTranslations.content), has(pageTranslations.published)),
         ),
-      db
+      on
         .select({ ...pageColumns, content: experimentVariants.content })
         .from(experimentVariants)
         .innerJoin(
@@ -768,13 +771,13 @@ export function createMedia(db: Database, options: MediaOptions) {
         )
         .innerJoin(pages, eq(pages.id, experiments.pageId))
         .where(has(experimentVariants.content)),
-      db
+      on
         .select({ ...pageColumns, content: pageRules.content })
         .from(pageRules)
         .innerJoin(pages, eq(pages.id, pageRules.pageId))
         .where(has(pageRules.content)),
       // An agent's edit waiting for review would put the file back.
-      db
+      on
         .select({
           ...pageColumns,
           edit: pageEdits.id,
@@ -783,7 +786,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         .from(pageEdits)
         .innerJoin(pages, eq(pages.id, pageEdits.pageId))
         .where(and(eq(pageEdits.status, "pending"), has(pageEdits.fields))),
-      db
+      on
         .select({
           id: answers.id,
           slug: answers.slug,
@@ -804,7 +807,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(answers.agentRevision),
           ),
         ),
-      db
+      on
         .select({
           id: answers.id,
           slug: answers.slug,
@@ -823,7 +826,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(answerTranslations.published),
           ),
         ),
-      db
+      on
         .select({
           shareImage: siteSettings.shareImage,
           favicon: siteSettings.favicon,
@@ -837,7 +840,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(siteSettings.appIcon),
           ),
         ),
-      db
+      on
         .select({
           id: downloads.id,
           title: downloads.title,
@@ -849,7 +852,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       // A form's questions, images and where it sends people after, its
       // designed screens (PRD 87, part A) and the blocks between its
       // fields (part B).
-      db
+      on
         .select({
           id: forms.id,
           name: forms.name,
@@ -871,7 +874,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(forms.publishedLayout),
           ),
         ),
-      db
+      on
         .select({
           id: authors.id,
           slug: authors.slug,
@@ -883,7 +886,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         .from(authors)
         .where(or(has(authors.photoUrl), has(authors.bio), has(authors.links))),
       // A call waiting for approval would put the file on a page once approved.
-      db
+      on
         .select({
           id: agentToolProposals.id,
           tool: agentToolProposals.tool,
@@ -898,7 +901,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           ),
         ),
       // Videos it's the poster, captions or other format of (PRD 89).
-      db
+      on
         .select({
           id: mediaAssets.id,
           filename: mediaAssets.filename,
@@ -919,7 +922,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       docs,
       // Store products (PRD 93): their images, share image, the image
       // each variant shows and a digital product's file (part C).
-      db
+      on
         .select({
           id: storeProducts.id,
           slug: storeProducts.slug,
@@ -939,14 +942,14 @@ export function createMedia(db: Database, options: MediaOptions) {
             sql`exists (select 1 from ${storeVariants} where ${storeVariants.productId} = ${storeProducts.id} and ${has(storeVariants.image)})`,
           ),
         ),
-      db
+      on
         .select({
           productId: storeVariants.productId,
           image: storeVariants.image,
         })
         .from(storeVariants)
         .where(has(storeVariants.image)),
-      db
+      on
         .select({
           id: storeCategories.id,
           slug: storeCategories.slug,
@@ -959,13 +962,13 @@ export function createMedia(db: Database, options: MediaOptions) {
           or(has(storeCategories.image), has(storeCategories.description)),
         ),
       // The site's styles (PRD 77, part B): a font's files.
-      db
+      on
         .select({ draft: siteStyles.draft, published: siteStyles.published })
         .from(siteStyles)
         .where(or(has(siteStyles.draft), has(siteStyles.published))),
       // Reusable components (PRD 78): every instance shows the main, so a
       // file in one is on every page it's placed on, or will be.
-      db
+      on
         .select({
           id: siteComponents.id,
           name: siteComponents.name,
@@ -980,7 +983,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           ),
         ),
       // Podcast episodes (PRD 122): a post's audio, and the show's artwork.
-      db
+      on
         .select({
           id: newsletterPosts.id,
           slug: newsletterPosts.slug,
@@ -989,7 +992,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         })
         .from(newsletterPosts)
         .where(inArray(sql`${newsletterPosts.episode}->>'audioId'`, ids)),
-      db
+      on
         .select({
           artworkId: sql<string>`${newsletterPodcast.show}->>'artworkId'`,
         })
@@ -1124,7 +1127,10 @@ export function createMedia(db: Database, options: MediaOptions) {
       });
     // A component opens from the editor of a page it's on; one on no page
     // yet, from the pages list.
-    const placed = await pagesWith(componentRows.map((row) => row.id));
+    const placed = await pagesWith(
+      componentRows.map((row) => row.id),
+      on,
+    );
     for (const row of componentRows) {
       const holder = placed.get(row.id);
       add([row.draft, row.published], {
@@ -1210,9 +1216,13 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   /** Every source read once (see usage-index.ts), and the docs. */
-  async function readUses(strict: boolean, ids?: string[]): Promise<Known> {
+  async function readUses(
+    strict: boolean,
+    ids?: string[],
+    on: Reader = db,
+  ): Promise<Known> {
     const [index, { docs, ok }] = await Promise.all([
-      buildUsageIndex(db, sources.all, now(), ids),
+      buildUsageIndex(on as Database, sources.all, now(), ids),
       docVideosNow(strict),
     ]);
     index.set(docsKey, new Set(docs.flatMap((doc) => doc.ids)));
@@ -1220,6 +1230,14 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   let kept: { at: number; known: Known } | null = null;
+  /**
+   * Drops the kept reading after this module changes what's used or
+   * what's there (a replace, a delete, a restore), so the next list shows
+   * it rather than what was true up to 15 seconds ago.
+   */
+  const forgetUses = () => {
+    kept = null;
+  };
   let reading: Promise<Known> | null = null;
   /** Reads the index once, however many callers are waiting, and keeps it. */
   function refresh() {
@@ -1285,12 +1303,17 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   /** coreUsages() for any number of files, a batch at a time. */
-  async function coreUsagesOfAll(ids: string[], docs: DocVideoUse[]) {
+  async function coreUsagesOfAll(
+    ids: string[],
+    docs: DocVideoUse[],
+    on: Reader = db,
+  ) {
     const found = new Map<string, MediaUsage[]>();
     for (let at = 0; at < ids.length; at += usageBatch)
       for (const [id, used] of await coreUsages(
         ids.slice(at, at + usageBatch),
         docs,
+        on,
       ))
         found.set(id, used);
     return found;
@@ -1307,6 +1330,7 @@ export function createMedia(db: Database, options: MediaOptions) {
   async function usagesFrom(
     known: Known & { fresh: boolean },
     ids: string[],
+    on: Reader = db,
   ): Promise<Map<string, MediaUsage[]>> {
     const found = new Map<string, MediaUsage[]>();
     const hot = ids.filter((id) => known.used.has(id));
@@ -1353,10 +1377,11 @@ export function createMedia(db: Database, options: MediaOptions) {
         ]),
       ],
       known.docs,
+      on,
     );
     // A few sources at a time, like the index itself.
     const described = await inTurn(sources.elsewhere, 4, (source) =>
-      describeSource(db, source, hits(sourceKey(source)), at),
+      describeSource(on as Database, source, hits(sourceKey(source)), at),
     );
     for (const [id, used] of core)
       for (const usage of used) add(id, usage, "core");
@@ -1882,11 +1907,57 @@ export function createMedia(db: Database, options: MediaOptions) {
     return { used: null, removed: await deleteRow(row, still) };
   }
 
+  /** Thrown to undo a Replace everywhere that was only a preview. */
+  class Preview extends Error {
+    constructor(readonly outcome: ReplaceOutcome) {
+      super("A preview: nothing is kept");
+    }
+  }
+  type ReplaceOutcome = {
+    from: Row;
+    to: Row;
+    /** The places that stop using the first file. */
+    changed: MediaUsage[];
+    /** The places that use it still, after the write. */
+    left: MediaUsage[];
+    /** Agents' changes waiting for review that name it: they refuse it. */
+    blocked: MediaUsage[];
+  };
+  const placeKey = (usage: MediaUsage) => `${usage.type}:${usage.id}`;
+
   /**
-   * The two files of a Replace everywhere, checked, and where the first is
-   * used, sorted by what the replace would do there.
+   * Replace everywhere, done for real or only tried (`keep` false): the
+   * same write either way, in a transaction that's rolled back for a
+   * preview, so what the preview says will change is exactly what does.
+   *
+   * The write, in every source not marked `manual` or `blocks`, in every
+   * text and JSON column of the rows that name the first file:
+   *
+   * - its address, `/media/<id>/original.<ext>` or `/media/<id>/<width>.webp`
+   *   with the `?v=` it was cached under, becomes the second file's
+   *   canonical address (which serves its largest size, so a width the
+   *   second file doesn't have is never asked for);
+   * - a video's `media:<id>` becomes the second's;
+   * - its place in a bucket, `<id>/<revision>/<file>`, becomes the second
+   *   file's current revision and public file, the host left as it was.
+   *
+   * And a video that had it as poster, captions or other format points at
+   * the second file, where the second file may be that (see linkChanges:
+   * an other format is the other type, and never the video itself).
+   *
+   * Not written: a file kept by id elsewhere (an episode's audio, the
+   * podcast's artwork, a profile photo), a demo clip named by its key, the
+   * docs, and the `manual` sources. Those are what's `left`.
+   *
+   * `updated_at` moves (and `updated_by` is the admin) except on a table
+   * that also has `published_at`: there "updated since it was published"
+   * means unpublished changes, and this isn't one.
    */
-  async function planReplace(fromId: string, toId: string) {
+  async function replaceIn(
+    fromId: string,
+    toId: string,
+    { keep, actorId }: { keep: boolean; actorId?: string },
+  ): Promise<ReplaceOutcome> {
     const [from, to] = await Promise.all([find(fromId), find(toId)]);
     if (!from || !to) throw notFound();
     if (from.id === to.id)
@@ -1903,43 +1974,169 @@ export function createMedia(db: Database, options: MediaOptions) {
         `${to.filename} is in the bin. Restore it first.`,
         "CONFLICT",
       );
-    const known = await usesNow([from.id]);
-    const usedOn = (await usagesFrom(known, [from.id])).get(from.id) ?? [];
+    // A private file opens only through a signed link: pages would hold an
+    // address that answers 404.
+    if (to.visibility !== "public")
+      throw fail(
+        409,
+        `${to.filename} is a private file (a member's own). Pick one of the site's files.`,
+        "CONFLICT",
+      );
+    const id = from.id;
+    const address = `/media/${id}/(original\\.[a-z0-9]{2,5}|[0-9]{1,4}\\.webp)(\\?v=[0-9a-f]{8})?`;
+    const reference = `media:${id}(?![0-9a-f])`;
+    const stored = `${id}/[0-9a-f]{8}/[0-9a-z]+\\.[0-9a-z]+`;
+    const named = `(/media/|media:)${id}|${id}/[0-9a-f]{8}/`;
+    const toAddress = mediaPath(to.id, originalFile(to));
+    const toStored = keyOf(to, largestFile(to));
+    const at = now();
     const byKey = new Map(
       sources.all.map((source) => [sourceKey(source), source]),
     );
-    const plan: MediaReplacePlan = { rewritten: [], manual: [], blocked: [] };
-    for (const usage of usedOn) {
-      const origin = placedBy.get(usage) ?? "core";
-      const source = byKey.get(origin);
-      if (usage.type === "proposal" || source?.blocks) plan.blocked.push(usage);
-      // The docs are files in the repo. A companion link is rewritten by
-      // id, and the rest coreUsages names are addresses.
-      else if (origin === docsKey || usage.type === "doc")
-        plan.manual.push(usage);
-      else if (origin === "core") plan.rewritten.push(usage);
-      else (source?.manual ? plan.manual : plan.rewritten).push(usage);
-    }
-    // An agent's page edit is named like the page it's for, so the index
-    // says whether one is waiting.
-    for (const source of sources.all)
-      if (
-        source.blocks &&
-        known.index.get(sourceKey(source))?.has(from.id) &&
-        !plan.blocked.some(
+    try {
+      return await db.transaction(async (tx) => {
+        const read = async () => {
+          const known = {
+            ...(await readUses(true, [id], tx)),
+            fresh: true,
+            behind: false,
+          };
+          return {
+            known,
+            usedOn: (await usagesFrom(known, [id], tx)).get(id) ?? [],
+          };
+        };
+        const before = await read();
+        // Agents' changes waiting for review: a pending page edit or tool
+        // call, and an agent's revision of an answer or a term, which is
+        // kept on the row itself.
+        const blocked = before.usedOn.filter(
           (usage) =>
             usage.type === "proposal" ||
-            placedBy.get(usage) === sourceKey(source),
-        )
-      )
-        plan.blocked.push({
-          type: "proposal",
-          id: sourceKey(source),
-          title: source.label,
-          path: "",
-          edit: source.edit,
-        });
-    return { from, to, plan };
+            byKey.get(placedBy.get(usage) ?? "")?.blocks,
+        );
+        for (const source of sources.all) {
+          const key = sourceKey(source);
+          if (
+            source.blocks &&
+            before.known.index.get(key)?.has(id) &&
+            !blocked.some(
+              (usage) =>
+                usage.type === "proposal" || placedBy.get(usage) === key,
+            )
+          )
+            blocked.push({
+              type: "proposal",
+              id: key,
+              title: source.label,
+              path: "",
+              edit: source.edit,
+            });
+          const columns = getTableColumns(source.table);
+          if (!("agentRevision" in columns)) continue;
+          const [waiting] = (
+            await tx.execute(
+              sql`select 1 from ${source.table} where ${columns.agentRevision}::text ~ ${named} limit 1`,
+            )
+          ).rows;
+          if (waiting)
+            blocked.push({
+              type: "proposal",
+              id: `${key}:revision`,
+              title: `An agent's revision waiting for review (${source.label.toLowerCase()})`,
+              path: "",
+              edit: source.edit,
+            });
+        }
+        if (blocked.length) {
+          if (keep)
+            throw fail(
+              409,
+              `${listNames(blocked.map((each) => each.title))} ${blocked.length === 1 ? "is" : "are"} waiting for review and ${blocked.length === 1 ? "uses" : "use"} ${from.filename}. Approve or dismiss ${blocked.length === 1 ? "it" : "them"} first.`,
+              mediaErrorCodes.replaceBlocked,
+            );
+          // Nothing would be written: every place is left as it is.
+          throw new Preview({
+            from,
+            to,
+            changed: [],
+            left: before.usedOn.filter((usage) => !blocked.includes(usage)),
+            blocked,
+          });
+        }
+        for (const source of sources.all) {
+          if (source.manual || source.blocks || source.addresses === false)
+            continue;
+          const columns = getTableColumns(source.table);
+          const set: Record<string, unknown> = {};
+          for (const [key, column] of Object.entries(columns)) {
+            const type = column.getSQLType();
+            const cast =
+              type === "jsonb"
+                ? sql`::jsonb`
+                : type === "json"
+                  ? sql`::json`
+                  : null;
+            // Keys and columns the database works out itself stay as they
+            // are.
+            if (
+              (type !== "text" && !cast) ||
+              column.primary ||
+              column.generated
+            )
+              continue;
+            set[key] =
+              sql`regexp_replace(regexp_replace(regexp_replace(${column}::text, ${address}, ${toAddress}, 'g'), ${reference}, ${`media:${to.id}`}, 'g'), ${stored}, ${toStored}, 'g')${cast ?? sql``}`;
+          }
+          if (!Object.keys(set).length) continue;
+          // "Updated since it was published" means unpublished changes on
+          // a table with both; this isn't one.
+          if ("updatedAt" in columns && !("publishedAt" in columns)) {
+            set.updatedAt = at;
+            if ("updatedBy" in columns && actorId) set.updatedBy = actorId;
+          }
+          await tx
+            .update(source.table)
+            .set(set)
+            .where(
+              and(sql`${source.table}::text ~ ${named}`, source.where?.(at)),
+            );
+        }
+        // A video that played with the first file plays with the second,
+        // where the second can be that: a poster is an image and captions
+        // are captions by the same-kind rule, and an other format is the
+        // other type of video, never the video itself.
+        for (const link of mediaVideoLinks) {
+          const column = mediaAssets[linkColumns[link]];
+          await tx
+            .update(mediaAssets)
+            .set({ [linkColumns[link]]: to.id, updatedAt: at })
+            .where(
+              and(
+                eq(column, id),
+                ne(mediaAssets.id, to.id),
+                link === "alternate"
+                  ? ne(mediaAssets.mime, to.mime)
+                  : undefined,
+              ),
+            );
+        }
+        const after = await read();
+        const still = new Set(after.usedOn.map(placeKey));
+        const outcome: ReplaceOutcome = {
+          from,
+          to,
+          changed: before.usedOn.filter((usage) => !still.has(placeKey(usage))),
+          left: after.usedOn,
+          blocked: [],
+        };
+        if (!keep) throw new Preview(outcome);
+        return outcome;
+      });
+    } catch (error) {
+      if (error instanceof Preview) return error.outcome;
+      throw error;
+    }
   }
 
   return {
@@ -2327,6 +2524,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         );
       // Binned or deleted by someone else since it was read.
       if (!result.removed) throw notFound();
+      forgetUses();
     },
 
     /** Reads which files are used, behind the caller, so the first list doesn't wait. */
@@ -2424,6 +2622,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           }
         }
       }
+      forgetUses();
       return {
         deleted: asked.filter((id) => binned.has(id)),
         kept: asked.flatMap((id) => {
@@ -2462,6 +2661,7 @@ export function createMedia(db: Database, options: MediaOptions) {
     async restoreMany(ids: string[]): Promise<MediaBulkRestoreResult> {
       const asked = [...new Set(ids)].filter((id) => mediaIdPattern.test(id));
       const restored = await restoreFiles(asked);
+      forgetUses();
       return {
         restored: [
           ...asked.filter((id) => restored.has(id)),
@@ -2501,6 +2701,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       all = false,
       onPurged,
       onRestored,
+      budgetMs,
     }: {
       limit?: number;
       signal?: AbortSignal;
@@ -2508,6 +2709,8 @@ export function createMedia(db: Database, options: MediaOptions) {
       all?: boolean;
       onPurged?: (file: PurgedFile) => void | Promise<void>;
       onRestored?: (file: RestoredFile) => void | Promise<void>;
+      /** Stop picking up files after this long (a request's patience). */
+      budgetMs?: number;
     } = {}) {
       const due = all
         ? inBin
@@ -2527,9 +2730,30 @@ export function createMedia(db: Database, options: MediaOptions) {
         .limit(limit);
       const purged: PurgedFile[] = [];
       const restored: RestoredFile[] = [];
-      const errors: { id: string; message: string }[] = [];
+      const errors: { id: string; filename: string; message: string }[] = [];
       const done = new Set<string>();
       let failed: unknown = null;
+      // The file is done by now: a caller's own record of it failing (the
+      // audit log) is said as that, not as a file that couldn't be handled.
+      const told = async (row: Row, tell: () => unknown) => {
+        try {
+          await tell();
+        } catch (error) {
+          logger.warn(
+            {
+              errorName: error instanceof Error ? error.name : "Error",
+              id: row.id,
+            },
+            "A file left the media bin, and recording that failed",
+          );
+          errors.push({
+            id: row.id,
+            filename: row.filename,
+            message: `Done, but not recorded: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+      };
+      const started = Date.now();
       const restore = async (row: Row, usedOn: MediaUsage[]) => {
         const back = await restoreFiles([row.id]);
         for (const id of back) done.add(id);
@@ -2541,17 +2765,19 @@ export function createMedia(db: Database, options: MediaOptions) {
           with: [...back].filter((id) => id !== row.id),
         };
         restored.push(file);
-        await onRestored?.(file);
+        await told(row, () => onRestored?.(file));
       };
       const remove = async (row: Row) => {
         done.add(row.id);
         if (!(await deleteRow(row, due))) return;
         const file = { id: row.id, filename: row.filename };
         purged.push(file);
-        await onPurged?.(file);
+        await told(row, () => onPurged?.(file));
       };
       for (const row of rows) {
         if (signal?.aborted) break;
+        // Out of time (Empty the bin's request): the rest is for the next.
+        if (budgetMs && Date.now() - started > budgetMs) break;
         if (done.has(row.id)) continue;
         try {
           const usedOn = await usagesFrom(await usesNow([row.id]), [row.id]);
@@ -2590,8 +2816,15 @@ export function createMedia(db: Database, options: MediaOptions) {
               (usage) => usage.type !== "media" || !unit.has(usage.id),
             ),
           );
-          if (outside.length) await restore(row, outside);
-          else for (const each of [row, ...others]) await remove(each);
+          // Another binned video holds one of them: the unit waits for it,
+          // as a single file would.
+          const binnedToo = await binnedVideos(theirs);
+          const real = outside.filter(
+            (usage) => usage.type !== "media" || !binnedToo.has(usage.id),
+          );
+          if (real.length) await restore(row, real);
+          else if (!outside.length)
+            for (const each of [row, ...others]) await remove(each);
         } catch (error) {
           const status = (error as { status?: number }).status;
           logger.warn(
@@ -2608,8 +2841,10 @@ export function createMedia(db: Database, options: MediaOptions) {
             failed = error;
             break;
           }
+          done.add(row.id);
           errors.push({
             id: row.id,
+            filename: row.filename,
             message: error instanceof Error ? error.message : String(error),
           });
         }
@@ -2618,7 +2853,8 @@ export function createMedia(db: Database, options: MediaOptions) {
         purged,
         restored,
         errors,
-        left: rows.length - purged.length - restored.length,
+        // The rows picked that this run didn't get to, or left waiting.
+        left: rows.filter((row) => !done.has(row.id)).length,
         failed,
       };
     },
@@ -2629,109 +2865,53 @@ export function createMedia(db: Database, options: MediaOptions) {
      * does. One in use goes back to the library and is returned. `left` is
      * how many are still in the bin.
      */
-    async emptyBin(limit: number) {
-      const { purged, restored, failed } = await this.purgeBin({
+    async emptyBin(limit: number, budgetMs = 20_000) {
+      const { purged, restored, errors, failed } = await this.purgeBin({
         limit,
         all: true,
+        budgetMs,
       });
+      forgetUses();
       // Usage couldn't be read and nothing was done: say so (503).
       if (failed && !purged.length && !restored.length) throw failed;
       const [left] = await db
         .select({ value: count() })
         .from(mediaAssets)
         .where(inBin);
-      return { purged, restored, left: left?.value ?? 0 };
+      return { purged, restored, failed: errors, left: left?.value ?? 0 };
     },
 
     /**
-     * Replace everywhere (part B), as a plan: where `fromId` is used, by
-     * what a replace with `toId` would do there (see MediaReplacePlan).
-     * Read fresh, and only what could name the file.
+     * Replace everywhere (part B), tried and undone: the places that would
+     * stop using `fromId` (`rewritten`), the ones that would still use it
+     * (`manual`: change those by hand) and the agents' changes that refuse
+     * it (`blocked`). It's the write itself, rolled back (see replaceIn),
+     * so it can't promise a change the write doesn't make.
      */
-    async replacePlan(fromId: string, toId: string) {
-      return (await planReplace(fromId, toId)).plan;
+    async replacePlan(fromId: string, toId: string): Promise<MediaReplacePlan> {
+      const outcome = await replaceIn(fromId, toId, { keep: false });
+      return {
+        rewritten: outcome.changed,
+        manual: outcome.left,
+        blocked: outcome.blocked,
+      };
     },
 
     /**
-     * Gives one file's uses to another of the same kind, in one
-     * transaction: in every source that isn't `manual`, each address of the
-     * first file (`/media/<id>/…`, `media:<id>`) becomes the second's, in
-     * every text and JSON column of the rows that name it, drafts and
-     * published copies alike, and videos that had it as a companion point
-     * at the other. Refused (409) while an agent's edit or call is waiting
-     * on it. Returns the places changed and, read again afterwards, the
-     * places still using the first file.
+     * Gives one file's uses to another of the same kind, in one transaction
+     * (see replaceIn for exactly what's written). Refused (409) while an
+     * agent's change that names it waits for review, for another kind, and
+     * for a target that's private or in the bin. Returns the places changed
+     * and the places still using the first file.
      */
     async replaceUses(
       fromId: string,
       toId: string,
+      actorId?: string,
     ): Promise<MediaReplaceUsesResult> {
-      const { from, to, plan } = await planReplace(fromId, toId);
-      if (plan.blocked.length)
-        throw fail(
-          409,
-          `${listNames(plan.blocked.map((each) => each.title))} ${plan.blocked.length === 1 ? "is" : "are"} waiting for review and ${plan.blocked.length === 1 ? "uses" : "use"} ${from.filename}. Approve or dismiss ${plan.blocked.length === 1 ? "it" : "them"} first.`,
-          mediaErrorCodes.replaceBlocked,
-        );
-      // Any file of the first asset, with the revision it was cached under,
-      // becomes the second's canonical address.
-      const address = `/media/${from.id}/[A-Za-z0-9_.-]+(\\?v=[0-9a-f]{8})?`;
-      const reference = `media:${from.id}(?![0-9a-f])`;
-      const named = `(/media/|media:)${from.id}`;
-      const toUrl = mediaPath(to.id, originalFile(to));
-      const at = now();
-      await db.transaction(async (tx) => {
-        for (const source of sources.all) {
-          if (source.manual || source.blocks || source.addresses === false)
-            continue;
-          const columns = getTableColumns(source.table);
-          const set: Record<string, unknown> = {};
-          for (const [key, column] of Object.entries(columns)) {
-            const type = column.getSQLType();
-            const cast =
-              type === "jsonb"
-                ? sql`::jsonb`
-                : type === "json"
-                  ? sql`::json`
-                  : null;
-            // Keys and columns the database works out itself stay as they are.
-            if (
-              (type !== "text" && !cast) ||
-              column.primary ||
-              column.generated
-            )
-              continue;
-            set[key] =
-              sql`regexp_replace(regexp_replace(${column}::text, ${address}, ${toUrl}, 'g'), ${reference}, ${`media:${to.id}`}, 'g')${cast ?? sql``}`;
-          }
-          if (!Object.keys(set).length) continue;
-          if ("updatedAt" in columns) set.updatedAt = at;
-          await tx
-            .update(source.table)
-            .set(set)
-            .where(
-              and(sql`${source.table}::text ~ ${named}`, source.where?.(at)),
-            );
-        }
-        // A video that played with the first file plays with the second.
-        for (const link of mediaVideoLinks) {
-          const column = mediaAssets[linkColumns[link]];
-          await tx
-            .update(mediaAssets)
-            .set({ [linkColumns[link]]: to.id, updatedAt: at })
-            .where(and(eq(column, from.id), ne(mediaAssets.id, to.id)));
-        }
-      });
-      const left =
-        (await usagesFrom(await usesNow([from.id]), [from.id])).get(from.id) ??
-        [];
-      const still = new Set(left.map((usage) => `${usage.type}:${usage.id}`));
-      return {
-        changed: plan.rewritten.filter(
-          (usage) => !still.has(`${usage.type}:${usage.id}`),
-        ),
-        left,
-      };
+      const outcome = await replaceIn(fromId, toId, { keep: true, actorId });
+      forgetUses();
+      return { changed: outcome.changed, left: outcome.left };
     },
 
     /** Puts these files in one folder ("" takes them out of theirs). */

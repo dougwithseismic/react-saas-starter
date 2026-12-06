@@ -386,7 +386,10 @@ first.
 - When usage can't be read at all (the docs: 503), the run stops there, what went before is
   already recorded, and the job's run is marked failed; the next run carries on. Any other
   error is that one file's: it's logged, returned in `errors`, and the run goes on to the
-  next file, so one bad row never blocks the bin.
+  next file, so one bad row never blocks the bin. A file that went but couldn't be recorded
+  (the audit log refused) is said as that, not as a file that couldn't be removed.
+- A pair of formats that a third binned video also holds waits for that video, as a single
+  file would.
 
 The job is `media.purge-bin`, hourly at 17 past, on the jobs runner (`withStarterJobs` in
 `index.ts`), so one server runs it and Admin → Developers shows its runs and can run it now.
@@ -399,39 +402,61 @@ Anywhere `NODE_ENV` isn't `production` (a developer's machine, a test run) the b
 nothing leaves it by itself; **Empty the bin** and Restore still work there.
 
 **Empty the bin now** (part B). `POST /api/admin/media/bin/empty` runs `purgeBin({ all: true })`
-for up to 100 files a request (`mediaBinEmptyBatch`): the same per-file usage check, whatever
-the file's age. It answers how many were `purged`, the files `restored` because something uses
-them, with where, and how many are `left`; the browser asks again until none are. One audit
-entry a request, `media.bin_emptied`, naming the files.
+for up to 100 files a request (`mediaBinEmptyBatch`) and about 20 seconds (`budgetMs`): the
+same per-file usage check, whatever the file's age. It answers how many were `purged`, the
+files `restored` because something uses them, with where, the files it couldn't handle
+(`failed`, each with why; they stay in the bin) and how many are `left`. The browser asks again
+while a request still removes or restores something, then says what went, what came back, what
+failed and what's left; it's a warning, not a success, when anything is stuck. One audit entry
+a request, `media.bin_emptied`, naming the files.
 
 **Replace everywhere** (part B). `GET /api/admin/media/{id}/uses/replace?with=<id>` is the
-plan and `POST` the same path does it (`planReplace`, `replaceUses`). The other file must be a
-different file of the same kind (409 `MEDIA_KIND_MISMATCH`) that isn't in the bin. Usage is
-read fresh, for that file, and its places sorted by the source that gave them:
+plan and `POST` the same path does it; both are the admin's (a viewer gets 403: the plan names
+places a read-only account doesn't see). The other file must be a different, public file of
+the same kind that isn't in the bin (409 otherwise: a private file opens only through a signed
+link, so a page couldn't show it).
 
-- **Rewritten**: every source in `usage-sources.ts` not marked `manual` or `blocks`. In one
-  transaction, in the rows that name the file, every text and JSON column has each address of
-  it (`/media/<id>/<any file>`, with the `?v=` it was cached under) replaced by the other
-  file's canonical address, and each `media:<id>` by the other's. That covers pages (draft,
-  published copy and share image), their translations, test variants, audience content,
-  reusable components, site styles and settings, answers and their translations, downloads,
-  forms, authors, store products, variants and categories, courses, community events and
-  spaces, the glossary, newsletter posts, welcome emails, automations, email templates,
-  redirects, status incidents, saved page templates, topics and the rest. `updated_at` is set
-  where the table has one. Videos that had the file as poster, captions or other format point
-  at the other file. A page's published copy changes in place, as Replace file changes it: no
-  new version is recorded in the page's history, and the admin write clears the rendered site
-  like any other.
-- **Listed for the admin to change by hand** (`manual`): a member's community post or draft
-  and profile, an order's item, a newsletter being sent, the podcast's artwork (kept by id),
-  the docs (files in the repo), and anything that names the file by a bucket address or a demo
-  clip's key rather than its `/media` address.
-- **Refusing it** (`blocks`): an agent's page edit or tool call waiting for review that names
-  the file. The whole replace is refused (409 `MEDIA_REPLACE_BLOCKED`) until it's decided, so
-  an approval afterwards can't bring the old file back.
+Both run `replaceIn()`, which does the write in a transaction. For the plan the transaction is
+rolled back, so **the plan is the write**: `rewritten` is the places that stopped using the
+file, `manual` the places that still use it afterwards. It can't promise a change the write
+doesn't make. What the write does, in every source in `usage-sources.ts` not marked `manual`
+or `blocks`, in every text and JSON column of the rows that name the file:
 
-It answers `changed` and, read again afterwards, `left`: what still uses the first file. One
-audit entry, `media.uses_replaced`, on the file, with the other file and the places.
+- its address, `/media/<id>/original.<ext>` or `/media/<id>/<width>.webp` with the `?v=` it was
+  cached under, becomes the other file's canonical address, which serves its largest size (so
+  a width the other file doesn't have is never asked for). Only those two file names match, so
+  a full stop after an address in a sentence is left alone;
+- a video's `media:<id>` becomes the other's;
+- its place in a bucket, `<id>/<revision>/<file>`, becomes the other file's current revision
+  and public file, the host left as it was;
+- a video that had it as poster, captions or other format points at the other file, where
+  the other file may be that: an other format is the other type of video and never the video
+  itself, as `linkChanges` requires.
+
+Not written, and so listed under `manual` with a link: a file kept by id outside the library
+(a podcast episode's audio, whose length the post's own editor reads; the podcast's artwork; a
+member's profile photo), a demo clip named by its key, the docs (files in the repo), and the
+`manual` sources (a member's community post or draft and profile, an order's item, a
+newsletter being sent).
+
+Refusing it (409 `MEDIA_REPLACE_BLOCKED`, checked inside the same transaction): an agent's page
+edit or tool call waiting for review that names the file, and an agent's revision of an answer
+or a glossary term, which is kept on the row (`agent_revision`) with the date it was based on.
+Rewriting under one would make it unpublishable; an approval afterwards would bring the old
+file back.
+
+`updated_at` moves, and `updated_by` becomes the admin, except on a table that also has
+`published_at` (pages, answers, their translations, glossary terms, posts): there "updated
+since it was published" reads as unpublished changes, and this isn't one. So a page's
+published copy changes in place with its draft, as Replace file changes it, no version is
+added to its history, and an editor that has the page open keeps its old copy: the dialog
+says to reload before saving. There's no undo; replacing the other way round would also move
+the places that already used the other file.
+
+It answers `changed` and `left`. One audit entry, `media.uses_replaced`, on the file, with
+the other file and the places. The kept reading of usage is dropped after it (and after a
+bulk delete, a restore, a single delete and Empty the bin), so the next list shows the file
+as it now stands.
 
 **The single delete** (`DELETE /api/admin/media/{id}`, and the purge) is still immediate.
 `removeUnused()` reads usage, deletes the row in a transaction with its stored files' keys

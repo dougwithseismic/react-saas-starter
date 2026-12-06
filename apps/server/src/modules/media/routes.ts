@@ -441,7 +441,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
         responses: {
           200: {
             description:
-              "Empty the bin now: removes up to 100 binned files for good, each through the single delete's usage check. A file something uses isn't removed: it goes back to the library and is listed with where. `left` is how many are still in the bin; ask again until it's 0",
+              "Empty the bin now: removes up to 100 binned files for good in about 20 seconds, each through the single delete's usage check. A file something uses isn't removed: it goes back to the library and is listed with where. One it couldn't handle is listed in `failed` and stays in the bin. `left` is how many are still in the bin; ask again while a request still removes or restores something",
             content: json(mediaBinEmptyResultSchema),
           },
           503: errorResponse(
@@ -451,14 +451,15 @@ export function mediaRoutes(auth: Auth, media: Media) {
         },
       }),
       async (c) => {
-        const { purged, restored, left } =
+        const { purged, restored, failed, left } =
           await media.emptyBin(mediaBinEmptyBatch);
         if (!purged.length && !restored.length) c.set("auditSkip", true);
         c.set("auditDetails", {
           purged,
           restored: restored.map(({ id, filename }) => ({ id, filename })),
+          failed: failed.map(({ id, filename }) => ({ id, filename })),
         });
-        return c.json({ purged: purged.length, restored, left }, 200);
+        return c.json({ purged: purged.length, restored, failed, left }, 200);
       },
     )
     .openapi(
@@ -471,12 +472,12 @@ export function mediaRoutes(auth: Auth, media: Media) {
         responses: {
           200: {
             description:
-              "What Replace everywhere would do, before it does: the places that would show the other file, the places to change by hand, and the agents' edits waiting for review that refuse it",
+              "What Replace everywhere would do, found by doing it and undoing it: the places that would stop using this file, the places that would still use it (to change by hand), and the agents' changes waiting for review that refuse it. Admins only",
             content: json(mediaReplacePlanSchema),
           },
           404: errorResponse("Not in the library"),
           409: errorResponse(
-            "A different kind of file (MEDIA_KIND_MISMATCH), or one in the bin",
+            "A different kind of file (MEDIA_KIND_MISMATCH), or one that's private or in the bin",
           ),
           503: errorResponse(
             "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN)",
@@ -484,14 +485,22 @@ export function mediaRoutes(auth: Auth, media: Media) {
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
+      async (c) => {
+        // The plan names places a read-only account doesn't see (a member's
+        // draft, a handle), and tries the whole write to find them: the
+        // admin's, like the replace itself.
+        if (c.get("session").user.role !== "admin")
+          throw new HTTPException(403, {
+            message: "Only admins can replace a file everywhere",
+          });
+        return c.json(
           await media.replacePlan(
             c.req.valid("param").id,
             c.req.valid("query").with,
           ),
           200,
-        ),
+        );
+      },
     )
     .openapi(
       createRoute({
@@ -511,7 +520,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
           },
           404: errorResponse("Not in the library"),
           409: errorResponse(
-            "A different kind of file (MEDIA_KIND_MISMATCH), one in the bin, or an agent's edit or call is waiting on a place it's used (MEDIA_REPLACE_BLOCKED)",
+            "A different kind of file (MEDIA_KIND_MISMATCH), one that's private or in the bin, or an agent's edit, call or revision is waiting on a place it's used (MEDIA_REPLACE_BLOCKED)",
           ),
           503: errorResponse(
             "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN); nothing was changed",
@@ -521,7 +530,11 @@ export function mediaRoutes(auth: Auth, media: Media) {
       }),
       async (c) => {
         const to = c.req.valid("json").with;
-        const result = await media.replaceUses(c.req.valid("param").id, to);
+        const result = await media.replaceUses(
+          c.req.valid("param").id,
+          to,
+          c.get("session").user.id,
+        );
         c.set("auditDetails", {
           with: to,
           places: result.changed.map((usage) => usage.title).slice(0, 100),

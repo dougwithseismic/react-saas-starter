@@ -89,12 +89,14 @@ function PickerBody({
   onPick,
   onPickBundled,
   onCancel,
+  offer,
 }: {
   kind: MediaKind;
   bundled?: readonly BundledImage[];
   onPick: (asset: MediaAsset) => void;
   onPickBundled?: (image: BundledImage) => void;
   onCancel: () => void;
+  offer?: (asset: MediaAsset) => boolean;
 }) {
   const word = words[kind];
   const [text, setText] = useState("");
@@ -210,16 +212,18 @@ function PickerBody({
             className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1"
           >
             <PendingItems uploads={uploads} />
-            {data.assets.map((asset) => (
-              <li key={asset.id} className="min-w-0">
-                <Tile
-                  asset={asset}
-                  selected={chosen?.id === asset.id}
-                  onSelect={() => choose(asset)}
-                  onDoubleClick={() => onPick(asset)}
-                />
-              </li>
-            ))}
+            {data.assets
+              .filter((asset) => !offer || offer(asset))
+              .map((asset) => (
+                <li key={asset.id} className="min-w-0">
+                  <Tile
+                    asset={asset}
+                    selected={chosen?.id === asset.id}
+                    onSelect={() => choose(asset)}
+                    onDoubleClick={() => onPick(asset)}
+                  />
+                </li>
+              ))}
           </ul>
         )}
       </div>
@@ -311,6 +315,7 @@ export function MediaPicker({
   kind = "image",
   bundled,
   onPickBundled,
+  offer,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -320,6 +325,8 @@ export function MediaPicker({
   /** The template's own art, offered above the library. */
   bundled?: readonly BundledImage[];
   onPickBundled?: (image: BundledImage) => void;
+  /** Which of the library's files to offer: all of them, unless told. */
+  offer?: (asset: MediaAsset) => boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -334,6 +341,7 @@ export function MediaPicker({
           <PickerBody
             kind={kind}
             bundled={bundled}
+            offer={offer}
             onPick={(asset) => {
               onPick(asset);
               onOpenChange(false);

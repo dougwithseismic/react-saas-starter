@@ -48,13 +48,19 @@ Admin → Media handles one file at a time. Each file already knows where it's u
 - **Replace everywhere**, from a used file's details: another library file of the same kind
   takes its place in one step, after a preview of every place that will change, the places to
   change by hand and anything that refuses it.
-  - Rewritten: every searched source except the ones below. Each address of the file
-    (`/media/<id>/…`, `media:<id>`) in every text and JSON column of the rows that name it,
-    pages' drafts and published copies together, and videos' companion links.
-  - Listed for the admin to change by hand: community posts and drafts, members' profiles,
-    orders' items, a newsletter being sent, the podcast's artwork, the docs, and a file named
-    by a bucket address or a demo clip's key.
-  - Refused while an agent's page edit or tool call that names the file waits for review.
+  - The preview is the write itself, run and undone, so what it says will change is what
+    changes.
+  - Written: in every searched source not listed below, each address of the file
+    (`/media/<id>/original.<ext>`, `/media/<id>/<width>.webp`, `media:<id>`) and its place in
+    a bucket (`<id>/<revision>/<file>`), in every text and JSON column of the rows that name
+    it, pages' drafts and published copies together; and videos' companion links, by id.
+  - Listed for the admin to change by hand, each with its link: a file kept by id outside the
+    library (an episode's audio, the podcast's artwork, a profile photo), a demo clip named
+    by its key, the docs, community posts and drafts, members' profiles, orders' items and a
+    newsletter being sent.
+  - Refused while an agent's page edit, tool call or revision of an answer or term that names
+    the file waits for review; for a private file or one in the bin as the replacement; and
+    for another kind.
 - **Empty the bin**: everything in the bin removed now, each file through the purge's own
   usage check; a file in use goes back to the library.
 - Escape clears the selection and ⌘/Ctrl+A selects what the filters show; the report after a
@@ -147,6 +153,14 @@ Written in full when reached.
   as one (each used to hold the other in the bin for ever); the purge stops only when usage
   can't be read at all, and otherwise skips a file it can't handle and reports it; the single
   delete's message for a file that goes with a binned video says so.
-- Open: Replace everywhere doesn't rewrite a file named by its bucket address or a demo clip's
-  key; those show under "Change these by hand" as the page they're on. Page history isn't
-  rewritten, so restoring an old version can bring the first file's address back.
+- From the review of part B: the preview used to sort places by source while the write was a
+  pattern, so the two could disagree ("Replace in 3 places", then 0). The preview now runs the
+  write and rolls it back. The write takes real file names only (a sentence's full stop is
+  left alone), rewrites bucket addresses, and follows the other-format rule for companions.
+  An agent's revision of an answer or term blocks it. `updated_at` is left alone on tables
+  with a published date, which was flagging translations as having unpublished changes. A
+  private file is refused as the replacement. The plan is admin-only. The kept usage reading
+  is dropped after a replace, a delete, a restore and Empty the bin. Empty the bin reports
+  what it couldn't remove and stops after about 20 seconds a request.
+- Open: page history isn't rewritten, so restoring an old version can bring the first file's
+  address back. A demo clip named by key and an episode's audio are for the admin to change.

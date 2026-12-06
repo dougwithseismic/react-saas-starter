@@ -672,7 +672,24 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
     alt: "s",
     deletedAt: now,
   });
-  const { state } = await library(page, [office, banner, old, stale]);
+  const shown = asset("4".repeat(32), {
+    filename: "shown.jpg",
+    alt: "s",
+    usedOn: [onTeam],
+  });
+  const members = asset("5".repeat(32), {
+    filename: "members.jpg",
+    alt: "m",
+    visibility: "private",
+  });
+  const { state } = await library(page, [
+    office,
+    banner,
+    shown,
+    members,
+    old,
+    stale,
+  ]);
   const asked: { replace: unknown[]; empty: number } = {
     replace: [],
     empty: 0,
@@ -685,7 +702,7 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
           files: state.assets
             .filter((each) => !each.deletedAt)
             .map((each) => ({ id: each.id, inUse: each.usedOn.length > 0 })),
-          total: 2,
+          total: 4,
         },
       }),
   );
@@ -713,6 +730,7 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
         json: {
           purged: 1,
           restored: [{ id: stale.id, filename: "stale.jpg", usedOn: [onTeam] }],
+          failed: [],
           left: 0,
         },
       });
@@ -727,7 +745,7 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
 
   // ⌘/Ctrl+A ticks what the filters show; Escape clears.
   await page.keyboard.press("ControlOrMeta+a");
-  await expect(bar).toContainText("2");
+  await expect(bar).toContainText("4");
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
 
@@ -737,16 +755,27 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   const details = page.getByRole("complementary", { name: "Details" });
   await details.getByRole("button", { name: "Replace everywhere…" }).click();
   const picker = page.getByRole("dialog");
-  // The picker marks what's in use, and says where on hover.
-  const marked = picker.getByRole("button", { name: /^office\.jpg/ });
+  // The picker marks what's in use, and says where on hover. It doesn't
+  // offer the file itself, or a private file a page couldn't show.
+  const marked = picker.getByRole("button", { name: /^shown\.jpg/ });
   await expect(marked).toContainText("In use");
   await expect(marked.getByText("In use")).toHaveAttribute(
     "title",
-    "Used on Our team, Look at this (community)",
+    "Used on Our team",
   );
+  await expect(
+    picker.getByRole("button", { name: /^office\.jpg/ }),
+  ).toHaveCount(0);
+  await expect(
+    picker.getByRole("button", { name: /^members\.jpg/ }),
+  ).toHaveCount(0);
+  // It says what a replace does to pages open elsewhere, and that it
+  // isn't undone.
   await picker.getByRole("button", { name: /^banner\.jpg/ }).dblclick();
   const plan = page.getByRole("dialog");
   await expect(plan).toContainText("Replace office.jpg with banner.jpg?");
+  await expect(plan).toContainText("should reload it before saving");
+  await expect(plan).toContainText("There's no undo");
   await expect(
     plan
       .getByRole("list", { name: "Places that will change" })
@@ -781,7 +810,7 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   await confirm.getByRole("button", { name: "Empty the bin" }).click();
   await expect(
     page.getByText(
-      "1 file removed for good. 1 file was in use and is back in the library: stale.jpg",
+      "1 file removed for good. 1 file was in use and is back in the library: stale.jpg.",
     ),
   ).toBeVisible();
   expect(asked.empty).toBe(1);

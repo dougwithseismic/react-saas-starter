@@ -575,6 +575,7 @@ export function EmptyBin({ binned }: { binned: number }) {
     mutationFn: async () => {
       let purged = 0;
       const restored: MediaBinEmptyResult["restored"] = [];
+      const failed: NonNullable<MediaBinEmptyResult["failed"]> = [];
       for (;;) {
         const part = await post(
           "/api/admin/media/bin/empty",
@@ -582,22 +583,37 @@ export function EmptyBin({ binned }: { binned: number }) {
         );
         purged += part.purged;
         restored.push(...part.restored);
-        // Nothing went and nothing came back: stop rather than ask for ever.
+        failed.push(...(part.failed ?? []));
+        // Nothing went and nothing came back: stop rather than ask for
+        // ever. What's left is said, and can be tried again.
         if (!part.left || (!part.purged && !part.restored.length))
-          return { purged, restored, left: part.left };
+          return { purged, restored, failed, left: part.left };
       }
     },
-    onSuccess: ({ purged, restored }) => {
-      toast.success(
-        `${plural(purged, "file")} removed for good${
-          restored.length
-            ? `. ${plural(restored.length, "file")} ${restored.length === 1 ? "was" : "were"} in use and ${restored.length === 1 ? "is" : "are"} back in the library: ${restored
-                .slice(0, 3)
-                .map((file) => file.filename)
-                .join(", ")}${restored.length > 3 ? "…" : ""}`
-            : ""
-        }`,
-      );
+    onSuccess: ({ purged, restored, failed, left }) => {
+      const names = (files: { filename: string }[]) =>
+        `${files
+          .slice(0, 3)
+          .map((file) => file.filename)
+          .join(", ")}${files.length > 3 ? "…" : ""}`;
+      const said = [
+        `${plural(purged, "file")} removed for good.`,
+        restored.length
+          ? `${plural(restored.length, "file")} ${restored.length === 1 ? "was" : "were"} in use and ${restored.length === 1 ? "is" : "are"} back in the library: ${names(restored)}.`
+          : "",
+        failed.length
+          ? `${plural(failed.length, "file")} couldn't be removed and ${failed.length === 1 ? "is" : "are"} still in the bin: ${names(failed)}. ${failed[0]?.message ?? ""}`
+          : "",
+        // Waiting for a video that holds them, or for another try.
+        left > failed.length
+          ? `${plural(left - failed.length, "file")} still in the bin: empty it again to carry on.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      // Not a success if something is stuck.
+      if (failed.length || left) toast.warning(said);
+      else toast.success(said);
     },
     onError: (error) => toast.error(error.message),
     onSettled: () => queryClient.invalidateQueries({ queryKey: mediaKey }),
