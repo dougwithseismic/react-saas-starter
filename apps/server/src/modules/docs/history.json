@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "574507fae9",
-    "date": "2026-12-06T20:25:01.000Z"
+    "commit": "6e3d5efcd2",
+    "date": "2026-12-06T22:37:32.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -77,7 +77,7 @@
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -146,8 +146,8 @@
       "commit": "244a315a9d"
     },
     "docs/public/44-page-history.md": {
-      "hash": "ad3f3a21948035eb6b01f2c1509092b2a586970a",
-      "date": "2026-12-06T20:25:33.000Z",
+      "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null
     },
     "docs/public/45-preview-links-and-scheduling.md": {
@@ -161,8 +161,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "a37a46d5ec9e7898d71329e9041ce2c2b6814af4",
-      "date": "2026-12-06T20:25:33.000Z",
+      "hash": "fd9504219bf1ca4023de471eb80fed81be236325",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -227,7 +227,7 @@
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null
     },
     "docs/public/61-mcp-analytics.md": {
@@ -274,28 +274,28 @@
   "changes": [
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
       "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
       "file": "docs/public/44-page-history.md",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
       "added": false
     },
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
+      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
       "added": false
     },
     {
       "file": "docs/public/60-reusable-components.md",
-      "date": "2026-12-06T20:25:33.000Z",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
       "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
