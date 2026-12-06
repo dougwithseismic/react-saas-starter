@@ -91,6 +91,7 @@ export function ValueInput({
   names,
   range = {},
   check,
+  required = false,
   className,
   disabled,
 }: {
@@ -98,6 +99,8 @@ export function ValueInput({
   label: string;
   value: StyleValue | undefined;
   onCommit: (next: StyleValue | undefined) => void;
+  /** Emptied, the field goes back to its value instead of unsetting it. */
+  required?: boolean;
   placeholder?: string;
   names?: readonly Preset[];
   range?: Range;
@@ -117,6 +120,10 @@ export function ValueInput({
     if (text === sent.current) return;
     sent.current = text;
     let next = parseValue(text);
+    if (next === undefined && required) {
+      setDraft(shown);
+      return;
+    }
     if (typeof next === "number") next = round(within(next, range));
     if (next !== undefined && check && !check(next)) {
       setError(true);

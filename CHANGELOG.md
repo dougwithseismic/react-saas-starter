@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+### Borders, shadows and type you set with controls (PRD 130, part C) · Improved
+- **Border** is a colour from the site's palette, a width and a line style. **Shadow** is a
+  preset, or its own offset, blur, spread and colour. Neither is a line of CSS to type any more.
+- **Type** shows the font a layer's text style gives it, and adds named weights, underline and
+  strikethrough, and lower case and capitalised text.
+- The Style panel is shorter: max width, min height, grow, self align, position, inset and
+  layer order show once they're set, and the **+** on Size and position adds one.
+- Try it: Admin → Pages → open a page in the editor, select a layer and look at Fill and border.
+
 ### Layers that show how the page is built (PRD 130, part B) · Improved
 - A Stack's icon in Layers shows whether it runs down, across or wraps, at the width you're
   editing.

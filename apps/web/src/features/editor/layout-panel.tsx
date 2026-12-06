@@ -9,7 +9,9 @@
 import { useEditor, useNode } from "@craftjs/core";
 import {
   breakpointMax,
+  breakpoints,
   colorRef,
+  effectiveStyle,
   embedErrors,
   embedLimits,
   embedRatios,
@@ -34,12 +36,22 @@ import {
 import {
   Button,
   cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Input,
   PanelSection,
   PropertyRow,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
+  Tooltip,
 } from "@repo/ui";
 import {
   AlignCenter,
@@ -47,14 +59,22 @@ import {
   AlignRight,
   ArrowDown,
   ArrowRight,
+  Minus,
+  Plus,
+  Strikethrough,
   TextAlignJustify,
+  Underline,
+  X,
 } from "lucide-react";
 import {
   createContext,
+  Fragment,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
   useMemo,
+  useState,
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
 import {
@@ -64,6 +84,7 @@ import {
 } from "../site/kit/palette";
 import { iconNames } from "../site/primitives";
 import { useSiteStyles } from "../site-styles/sheet";
+import { tidy } from "./box-sides";
 import {
   Note,
   NumberInput,
@@ -72,9 +93,19 @@ import {
   useLayerStyles,
 } from "./effects-panel";
 import { ItemsSection } from "./items";
-import { Measures, useMeasured } from "./measure";
+import { Measures, useComputedText, useMeasured } from "./measure";
 import { Pick } from "./overlay-fields";
 import { ColorProp } from "./settings";
+import {
+  type Border,
+  borderStyles,
+  isNone,
+  readBorder,
+  readShadow,
+  type Shadow,
+  writeBorder,
+  writeShadow,
+} from "./shorthand";
 import {
   alignOptions,
   CornersRow,
@@ -82,6 +113,7 @@ import {
   type Preset,
   PresetMenu,
   RowLabel,
+  Scrub,
   SidesRow,
   SizeRow,
   Slider,
@@ -502,55 +534,164 @@ function LayoutSection({ grid }: { grid: boolean }) {
   );
 }
 
-function SizeSection() {
+/** Rows a section shows only once they're set, or added from its "+". */
+type Optional = { key: StyleKey; label: string; row: ReactNode };
+// The selected layer's shown rows, outside the section so a visit to Hover
+// and back keeps them.
+let optionalRows: { node: string; keys: StyleKey[] } = { node: "", keys: [] };
+
+/**
+ * A section's rarely used rows: those with a value at this breakpoint (or
+ * inherited from a wider one) show, and the rest wait in the "+" menu, so
+ * the panel stays the length of what the layer uses.
+ */
+function useOptional(rows: Optional[], what: string) {
+  const style = useStyles();
+  const { node } = useNode((state) => ({ node: state.id }));
+  // The rows this layer has shown, kept while it's selected: one doesn't
+  // vanish when its value is cleared, nor follow to the next layer.
+  const [kept, setKept] = useState(() =>
+    optionalRows.node === node ? optionalRows.keys : [],
+  );
+  const mine = optionalRows.node === node ? kept : [];
+  const set = rows
+    .filter(({ key }) => style.read(key).value !== undefined)
+    .map(({ key }) => key);
+  const keys = [...new Set([...mine, ...set])];
+  const signature = `${node}:${keys.join(",")}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature is the layer and its keys
+  useEffect(() => {
+    optionalRows = { node, keys };
+    setKept(keys);
+  }, [signature]);
+  const setAdded = (key: StyleKey) => {
+    optionalRows = { node, keys: [...keys, key] };
+    setKept(optionalRows.keys);
+  };
+  const shown = rows.filter(({ key }) => keys.includes(key));
+  const waiting = rows.filter((row) => !shown.includes(row));
+  const action =
+    waiting.length > 0 ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Add ${what}`}
+            className="flex size-7.5 items-center justify-center rounded-lg text-muted-foreground hover:bg-button hover:text-foreground"
+          >
+            <Plus className="size-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {waiting.map(({ key, label }) => (
+            <DropdownMenuItem key={key} onSelect={() => setAdded(key)}>
+              {label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : undefined;
+  return {
+    action,
+    rows: shown.map(({ key, row }) => <Fragment key={key}>{row}</Fragment>),
+  };
+}
+
+function SizeSection({ text = false }: { text?: boolean }) {
+  const rows: Optional[] = [
+    {
+      key: "maxWidth",
+      label: "Max width",
+      row: (
+        <StyleRow
+          label="Max width"
+          property="maxWidth"
+          presets={[["none", "None"]]}
+          placeholder="None"
+          range={{ min: 0 }}
+        />
+      ),
+    },
+    {
+      key: "minHeight",
+      label: "Min height",
+      row: (
+        <StyleRow
+          label="Min height"
+          property="minHeight"
+          placeholder="None"
+          range={{ min: 0 }}
+        />
+      ),
+    },
+    {
+      key: "flex",
+      label: "Grow",
+      row: (
+        <StyleRow
+          label="Grow"
+          property="flex"
+          presets={[
+            ["1", "Fill"],
+            ["none", "Fixed"],
+          ]}
+        />
+      ),
+    },
+    {
+      key: "alignSelf",
+      label: "Self align",
+      row: (
+        <StyleRow
+          label="Self align"
+          property="alignSelf"
+          presets={[
+            ["flex-start", "Start"],
+            ["center", "Centre"],
+            ["flex-end", "End"],
+            ["stretch", "Stretch"],
+          ]}
+        />
+      ),
+    },
+    {
+      key: "position",
+      label: "Position",
+      row: (
+        <StyleRow
+          label="Position"
+          property="position"
+          presets={[
+            ["relative", "Relative"],
+            ["absolute", "Absolute"],
+            ["sticky", "Sticky"],
+            ["static", "Static"],
+          ]}
+        />
+      ),
+    },
+    {
+      key: "inset",
+      label: "Inset",
+      row: <StyleRow label="Inset" property="inset" placeholder="Auto" />,
+    },
+    {
+      key: "zIndex",
+      label: "Layer order",
+      row: <StyleRow label="Layer order" property="zIndex" />,
+    },
+  ];
+  const more = useOptional(
+    // A text layer's max width is with its type.
+    rows.filter(({ key }) => !(text && key === "maxWidth")),
+    "a size or position setting",
+  );
   return (
-    <PanelSection title="Size and position">
+    <PanelSection title="Size and position" action={more.action}>
       <SizeRow label="Width" property="width" check={isSafeStyleValue} />
       <SizeRow label="Height" property="height" check={isSafeStyleValue} />
-      <StyleRow
-        label="Max width"
-        property="maxWidth"
-        presets={[["none", "None"]]}
-        placeholder="None"
-        range={{ min: 0 }}
-      />
-      <StyleRow
-        label="Min height"
-        property="minHeight"
-        placeholder="None"
-        range={{ min: 0 }}
-      />
-      <StyleRow
-        label="Grow"
-        property="flex"
-        presets={[
-          ["1", "Fill"],
-          ["none", "Fixed"],
-        ]}
-      />
-      <StyleRow
-        label="Self align"
-        property="alignSelf"
-        presets={[
-          ["flex-start", "Start"],
-          ["center", "Centre"],
-          ["flex-end", "End"],
-          ["stretch", "Stretch"],
-        ]}
-      />
       <SidesRow kind="margin" label="Margin" check={isSafeStyleValue} />
-      <StyleRow
-        label="Position"
-        property="position"
-        presets={[
-          ["relative", "Relative"],
-          ["absolute", "Absolute"],
-          ["sticky", "Sticky"],
-          ["static", "Static"],
-        ]}
-      />
-      <StyleRow label="Inset" property="inset" placeholder="Auto" />
-      <StyleRow label="Layer order" property="zIndex" />
+      {more.rows}
     </PanelSection>
   );
 }
@@ -568,6 +709,287 @@ const shadows: Preset[] = [
   ["0 18px 48px rgb(0 0 0 / 0.18)", "Large"],
 ];
 
+/** A colour field: the site's palette by name, a swatch, and any CSS colour. */
+function ColorInput({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  onCommit: (next: string) => void;
+}) {
+  const extra = useContext(PaletteContext);
+  const palette = useSitePalette();
+  const presets = [...extra, ...palette];
+  return (
+    <div className="relative flex w-full min-w-0 items-center gap-1">
+      <ColorSwatch value={value} />
+      <ValueInput
+        label={label}
+        value={value}
+        names={[...presets, ...siteColorAliases]}
+        // A colour is never a bare number ("000" would save as 0).
+        check={(next) => typeof next === "string" && isSafeStyleValue(next)}
+        required
+        onCommit={(next) => {
+          if (next !== undefined) onCommit(String(next));
+        }}
+        className="pl-7.5"
+      />
+      <PresetMenu
+        label={label}
+        presets={presets}
+        onPick={(next) => {
+          if (next !== undefined) onCommit(String(next));
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Whether a wider breakpoint gives this key a value: below desktop, taking
+ * it off then needs "none" of this breakpoint's own, not just no value.
+ */
+function useInherits(key: StyleKey) {
+  const style = useStyles();
+  const above = breakpoints[breakpoints.indexOf(style.breakpoint) - 1];
+  return (
+    above !== undefined && !isNone(effectiveStyle(style.styles, above, key))
+  );
+}
+
+/** A typed length as a number of pixels ("2px" is 2), or null. */
+const pixels = (value: StyleValue | undefined) => {
+  const tidied = value === undefined ? undefined : tidy(value);
+  return typeof tidied === "number" ? tidied : null;
+};
+const isPixels = (value: StyleValue) => pixels(value) !== null;
+const borderSides = [
+  ["borderTop", "Border top"],
+  ["borderRight", "Border right"],
+  ["borderBottom", "Border bottom"],
+  ["borderLeft", "Border left"],
+] as const;
+
+const borderStyleNames: Record<Border["style"], string> = {
+  solid: "Solid",
+  dashed: "Dashed",
+  dotted: "Dotted",
+  double: "Double",
+};
+const newBorder = "1px solid var(--line)";
+
+/**
+ * The border as a colour, a width and a line. One typed some other way (a
+ * width in words) stays a typed value, and a side's own border has its own
+ * typed row under it.
+ */
+function BorderRows() {
+  const style = useStyles();
+  const { value } = style.read("border");
+  const border = readBorder(value);
+  const inherits = useInherits("border");
+  const set = (next: string | undefined) => style.set("border", next);
+  const sides = borderSides
+    .filter(([key]) => style.read(key).value !== undefined)
+    .map(([key, label]) => (
+      <StyleRow key={key} label={label} property={key} placeholder="None" />
+    ));
+  if (isNone(value))
+    return (
+      <>
+        <PropertyRow label={<RowLabel label="Border" property="border" />}>
+          <Button
+            variant="secondary"
+            aria-label="Add a border"
+            className="min-w-0 flex-1 justify-start text-muted-foreground"
+            onClick={() => set(newBorder)}
+          >
+            Add…
+          </Button>
+        </PropertyRow>
+        {sides}
+      </>
+    );
+  if (!border)
+    return (
+      <>
+        <StyleRow label="Border" property="border" placeholder={newBorder} />
+        {sides}
+      </>
+    );
+  const put = (change: Partial<Border>) =>
+    set(writeBorder({ ...border, ...change }));
+  return (
+    <>
+      <PropertyRow label={<RowLabel label="Border" property="border" />}>
+        <ColorInput
+          label="Border colour"
+          value={border.color}
+          onCommit={(color) => put({ color })}
+        />
+      </PropertyRow>
+      <PropertyRow
+        label={
+          <Scrub
+            from={() => border.width}
+            range={{ min: 0, max: 40 }}
+            onChange={(width) => put({ width })}
+          >
+            Width
+          </Scrub>
+        }
+      >
+        <div className="flex w-full min-w-0 items-center gap-1">
+          <ValueInput
+            label="Border width"
+            value={border.width}
+            range={{ min: 0, max: 40 }}
+            check={isPixels}
+            required
+            onCommit={(next) => {
+              const width = pixels(next);
+              if (width !== null) put({ width });
+            }}
+            className="w-12 flex-none px-1.5"
+          />
+          <Select
+            value={border.style}
+            onValueChange={(next) => put({ style: next as Border["style"] })}
+          >
+            <SelectTrigger aria-label="Border line" className="min-w-0 flex-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {borderStyles.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {borderStyleNames[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Tooltip content="Remove the border">
+            <button
+              type="button"
+              aria-label="Remove the border"
+              onClick={() => set(inherits ? "none" : undefined)}
+              className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </Tooltip>
+        </div>
+      </PropertyRow>
+      {sides}
+    </>
+  );
+}
+
+const newShadow = "0 4px 12px rgb(0 0 0 / 0.15)";
+const shadowParts = [
+  ["x", "X"],
+  ["y", "Y"],
+  ["blur", "Blur"],
+  ["spread", "Spread"],
+] as const;
+
+/**
+ * The shadow: a preset, or its offset, blur, spread and colour. Several
+ * shadows on one layer stay a typed value.
+ */
+function ShadowRows() {
+  const style = useStyles();
+  const { value } = style.read("boxShadow");
+  const shadow = readShadow(value);
+  const inherits = useInherits("boxShadow");
+  if (!isNone(value) && !shadow)
+    return (
+      <StyleRow
+        label="Shadow"
+        property="boxShadow"
+        presets={shadows}
+        placeholder="None"
+      />
+    );
+  const set = (next: string | undefined) => style.set("boxShadow", next);
+  const put = (change: Partial<Shadow>) =>
+    shadow && set(writeShadow({ ...shadow, ...change }));
+  const preset = shadows.find(([option]) => option === String(value ?? ""));
+  return (
+    <>
+      <PropertyRow label={<RowLabel label="Shadow" property="boxShadow" />}>
+        <Select
+          value={shadow ? (preset?.[0] ?? "custom") : "none"}
+          onValueChange={(next) =>
+            set(
+              next === "none"
+                ? inherits
+                  ? "none"
+                  : undefined
+                : next === "custom"
+                  ? newShadow
+                  : next,
+            )
+          }
+        >
+          <SelectTrigger aria-label="Shadow" className="min-w-0 flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {shadows.map(([option, name]) => (
+              <SelectItem key={option} value={option}>
+                {name}
+              </SelectItem>
+            ))}
+            {/* Editing a preset's parts makes it Custom: offered only to
+                start one, or to name the one there is. */}
+            {(!shadow || !preset) && (
+              <SelectItem value="custom">Custom</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+      {shadow && (
+        <>
+          <div className="grid grid-cols-4 gap-1.25 pt-0.5 pb-1.25 pl-2.5">
+            {shadowParts.map(([key, name]) => (
+              <div
+                key={key}
+                className="flex min-w-0 flex-col items-center gap-0.5"
+              >
+                <ValueInput
+                  label={`Shadow ${name.toLowerCase()}`}
+                  value={shadow[key]}
+                  range={key === "blur" ? { min: 0 } : {}}
+                  check={isPixels}
+                  required
+                  onCommit={(next) => {
+                    const number = pixels(next);
+                    if (number !== null) put({ [key]: number });
+                  }}
+                  className="w-full flex-none px-1 text-center"
+                />
+                <span aria-hidden className="text-[10px] text-muted-foreground">
+                  {name}
+                </span>
+              </div>
+            ))}
+          </div>
+          <PropertyRow label="Colour">
+            <ColorInput
+              label="Shadow colour"
+              value={shadow.color}
+              onCommit={(color) => put({ color })}
+            />
+          </PropertyRow>
+        </>
+      )}
+    </>
+  );
+}
+
 function FillSection({ text = true }: { text?: boolean }) {
   return (
     <PanelSection title="Fill and border">
@@ -582,17 +1004,8 @@ function FillSection({ text = true }: { text?: boolean }) {
         />
       )}
       <CornersRow presets={radii} check={isSafeStyleValue} />
-      <StyleRow
-        label="Border"
-        property="border"
-        placeholder="1px solid var(--line)"
-      />
-      <StyleRow
-        label="Shadow"
-        property="boxShadow"
-        presets={shadows}
-        placeholder="None"
-      />
+      <BorderRows />
+      <ShadowRows />
       <StyleRow
         label="Opacity"
         property="opacity"
@@ -814,9 +1227,38 @@ function StateSwitcher() {
   );
 }
 
+const weights: Preset[] = [
+  ["300", "Light"],
+  ["400", "Regular"],
+  ["500", "Medium"],
+  ["600", "Semibold"],
+  ["700", "Bold"],
+  ["900", "Black"],
+];
+
+/** The font the text is drawn in: its text style's, shown, not set here. */
+function FontRow() {
+  const { dom } = useNode((node) => ({ dom: node.dom }));
+  const family = useComputedText(dom, "font-family")
+    .split(",")[0]
+    ?.trim()
+    .replace(/^["']|["']$/g, "");
+  if (!family) return null;
+  return (
+    <PropertyRow label="Font">
+      <Tooltip content="From the text style. Change it in the Styles tab.">
+        <span className="flex h-7.5 min-w-0 flex-1 items-center truncate px-[7px] text-muted-foreground">
+          {family}
+        </span>
+      </Tooltip>
+    </PropertyRow>
+  );
+}
+
 function TypeSection() {
   return (
     <PanelSection title="Type">
+      <FontRow />
       <StyleRow
         label="Size"
         property="fontSize"
@@ -828,12 +1270,9 @@ function TypeSection() {
       <StyleRow
         label="Weight"
         property="fontWeight"
-        presets={[
-          ["400", "Regular"],
-          ["500", "Medium"],
-          ["600", "Semibold"],
-        ]}
+        presets={weights}
         placeholder="Preset"
+        measured="fontWeight"
       />
       <StyleRow
         label="Line height"
@@ -865,12 +1304,31 @@ function TypeSection() {
         property="maxWidth"
         presets={[["none", "None"]]}
       />
+      <SegmentRow
+        label="Decoration"
+        property="textDecoration"
+        options={[
+          ["none", <Minus key="n" className="size-3.5" />, "None"],
+          [
+            "underline",
+            <Underline key="u" className="size-3.5" />,
+            "Underline",
+          ],
+          [
+            "line-through",
+            <Strikethrough key="s" className="size-3.5" />,
+            "Strikethrough",
+          ],
+        ]}
+      />
       <StyleRow
         label="Transform"
         property="textTransform"
         presets={[
-          ["uppercase", "Uppercase"],
           ["none", "None"],
+          ["uppercase", "Uppercase"],
+          ["lowercase", "Lowercase"],
+          ["capitalize", "Capitalise"],
         ]}
       />
     </PanelSection>
@@ -1444,7 +1902,7 @@ function DefaultSections({ name }: { name: string }) {
       </PanelSection>
       {box && <LayoutSection grid={name === "Grid"} />}
       {textual && <TypeSection />}
-      <SizeSection />
+      <SizeSection text={textual} />
       {effects && <FillSection text={!textual} />}
       <PanelSection title="Motion">
         <Fields fields={motionField} />
