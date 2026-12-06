@@ -369,6 +369,17 @@ Not merged or deployed by this branch; the lead reviews it.
   - Two replaces of the same file within one millisecond aren't followed as a chain (each
     step must be later than the last). The restore then stops at the first.
   - `media_replacements` is never pruned. It grows by a row a replace.
+  - From a second review, of the fixes (12e626ee): the replace's own row writes aren't
+    locked in id order, only the parents, so a publish or a component delete or restore can
+    still meet it in a deadlock. Whichever request Postgres undoes now says to try again
+    (the replace 409, any other request 503 `TRY_AGAIN`), where the other side used to
+    answer a 500. Left open: a variant saved between the parent lock and the row write has
+    its product stamped unlocked; a baseline version is dated by the page's last publish,
+    not by when its copy was taken; a file purged between a restore reading the bin and
+    bringing it back is reported as neither back nor missing; the version detail's
+    `replacedSince` does a restore's whole read for a count; the replacement's date and a
+    version's are the server's clock, not the database's (two API instances with skewed
+    clocks could misorder them); the wait for a replace under way has no timeout.
   - A demo clip named by key and an episode's audio are still for the admin to change, and
     Used on's entries for the community and profiles still link to the area, not the row.
   - The lead clicked Replace then restore through by hand on f3991173. The fixes from the

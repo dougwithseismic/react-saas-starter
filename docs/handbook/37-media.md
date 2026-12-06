@@ -503,6 +503,11 @@ product's own save takes the product and then its variants, and the other way ro
 would wait on each other. Where a save and the replace still each hold a row the other wants,
 Postgres undoes one (40P01). When it's the replace, or its preview, it answers the same 409
 "being saved just now" as a save in the preview's way, and nothing is changed.
+When it's the other request (a publish, a component being deleted or restored), the server's
+error handler answers 503 `TRY_AGAIN` with `Retry-After: 1` for any request Postgres undid
+that way (`isDeadlock`, `middleware/error-handler.ts`), not a 500 and not a 409, which
+editors read as "changed elsewhere, reload". The replace's own row writes aren't taken in id
+order (only the parents are), so that meeting is still possible.
 
 The replace itself (not its preview, which keeps nothing) also holds one advisory lock from
 before its first write until it commits, and the restore of a version holds the same lock,
