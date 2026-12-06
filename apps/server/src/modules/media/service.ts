@@ -96,6 +96,13 @@ import {
 import { mediaSources } from "./usage-sources.js";
 
 const { mediaAssets, mediaRemovals } = schema;
+/** A file the purge removed for good. */
+export type PurgedFile = { id: string; filename: string };
+/** A file the purge found in use and put back, with the companions that came with it. */
+export type RestoredFile = PurgedFile & {
+  usedOn: MediaUsage[];
+  with: string[];
+};
 /** A file binned before this is due to be removed. */
 const mediaPurgeBefore = (now: Date) =>
   new Date(now.getTime() - mediaBinDays * 24 * 60 * 60 * 1000);
@@ -1448,6 +1455,16 @@ export function createMedia(db: Database, options: MediaOptions) {
     const gone: string[] = [...alive];
     const stuck: string[] = [];
     await inTurn(keys, 8, async (key) => {
+      // Looked at once more, just before it goes: the batch's look was a
+      // moment ago.
+      const [again] = await db
+        .select({ revision: mediaAssets.revision })
+        .from(mediaAssets)
+        .where(eq(mediaAssets.id, key.slice(0, 32)));
+      if (again && key.startsWith(`${key.slice(0, 32)}/${again.revision}/`)) {
+        gone.push(key);
+        return;
+      }
       for (let attempt = 1; ; attempt += 1)
         try {
           await storage.remove([key]);
@@ -1664,12 +1681,14 @@ export function createMedia(db: Database, options: MediaOptions) {
    * be on a page nobody has saved yet. Whether a file is used is the
    * index's word, not its list of places: a file any source but the
    * library itself names stays. One only other library files point at (a
-   * video's poster) goes if every one of those goes too.
+   * video's poster) goes if every one of those goes too, or is in the bin
+   * already (`binned`, see binnedVideos).
    */
   function goingAmong(
     rows: Row[],
     known: Pick<Known, "index">,
     usedOn: Map<string, MediaUsage[]>,
+    binned: Set<string>,
   ) {
     const going = new Set(
       rows.filter((row) => !isRecent(row)).map((row) => row.id),
@@ -1686,14 +1705,64 @@ export function createMedia(db: Database, options: MediaOptions) {
         const videos = (usedOn.get(id) ?? []).filter(
           (usage) => usage.type === "media",
         );
-        // A companion whose video isn't named, or isn't going, stays.
-        if (!videos.length || videos.some((usage) => !going.has(usage.id))) {
+        // A companion whose video isn't named, or is staying in the
+        // library, stays.
+        if (
+          !videos.length ||
+          videos.some((usage) => !going.has(usage.id) && !binned.has(usage.id))
+        ) {
           going.delete(id);
           dropped = true;
         }
       }
     }
     return going;
+  }
+  /** The videos these places name that are in the bin. */
+  async function binnedVideos(usedOn: Map<string, MediaUsage[]>) {
+    const ids = [
+      ...new Set(
+        [...usedOn.values()]
+          .flat()
+          .filter((usage) => usage.type === "media")
+          .map((usage) => usage.id),
+      ),
+    ];
+    const found = new Set<string>();
+    await inBatches(ids, async (some) => {
+      for (const row of await db
+        .select({ id: mediaAssets.id })
+        .from(mediaAssets)
+        .where(and(inArray(mediaAssets.id, some), inBin)))
+        found.add(row.id);
+    });
+    return found;
+  }
+  /**
+   * Takes these files out of the bin, each with the companions binned with
+   * it (and theirs: an other format has a poster). Returns every id that
+   * came back.
+   */
+  async function restoreFiles(ids: string[]) {
+    const wanted = new Set<string>();
+    for (let next = ids, depth = 0; next.length && depth < 3; depth += 1) {
+      const rows = await db
+        .select()
+        .from(mediaAssets)
+        .where(and(inArray(mediaAssets.id, next), inBin));
+      for (const row of rows) wanted.add(row.id);
+      next = rows
+        .flatMap((row) => [row.posterId, row.captionsId, row.alternateId])
+        .filter((id): id is string => Boolean(id) && !wanted.has(id as string));
+    }
+    const back = wanted.size
+      ? await db
+          .update(mediaAssets)
+          .set({ deletedAt: null })
+          .where(and(inArray(mediaAssets.id, [...wanted]), inBin))
+          .returning({ id: mediaAssets.id })
+      : [];
+    return new Set(back.map((row) => row.id));
   }
   const isRecent = (row: Pick<Row, "createdAt">) =>
     now().getTime() - row.createdAt.getTime() < mediaRecentMs;
@@ -1716,25 +1785,46 @@ export function createMedia(db: Database, options: MediaOptions) {
   /**
    * Deletes one file for good unless something uses it, in which case its
    * places are returned and nothing changes. Usage is read now, and only
-   * what could name this file (see usesNow). The row goes in a transaction
-   * with its stored files' keys queued; they're removed after, and one the
-   * store refuses stays queued for the sweep. Once the row has gone,
-   * nothing that follows fails the caller.
+   * what could name this file (see usesNow). `still` is what the row must
+   * still be when it goes (in the library; or binned before the purge's
+   * cutoff, so a file restored a moment ago is left): a row that isn't
+   * comes back as not removed. The row goes in a transaction with its
+   * stored files' keys queued; they're removed after, and one the store
+   * refuses stays queued for the sweep. Once the row has gone, nothing that
+   * follows fails the caller.
    */
-  async function removeUnused(row: Row): Promise<MediaUsage[] | null> {
-    const used =
-      (await usagesFrom(await usesNow([row.id]), [row.id])).get(row.id) ?? [];
-    if (used.length) return used;
+  async function removeUnused(
+    row: Row,
+    still: SQL,
+  ): Promise<
+    | { used: MediaUsage[]; heldByBin: boolean }
+    | { used: null; removed: boolean }
+  > {
+    const usedOn = await usagesFrom(await usesNow([row.id]), [row.id]);
+    const used = usedOn.get(row.id) ?? [];
+    if (used.length) {
+      // Held only by videos that are themselves in the bin: it waits for
+      // them. A video that comes back needs its poster and captions.
+      const binned = await binnedVideos(usedOn);
+      return {
+        used,
+        heldByBin: used.every(
+          (usage) => usage.type === "media" && binned.has(usage.id),
+        ),
+      };
+    }
     // The row as it goes (a Replace since it was read has a new revision).
     const keys = await db.transaction(async (tx) => {
       const [gone] = await tx
         .delete(mediaAssets)
-        .where(eq(mediaAssets.id, row.id))
+        .where(and(eq(mediaAssets.id, row.id), still))
         .returning();
-      const files = gone ? keysOfAll([gone]) : [];
+      if (!gone) return null;
+      const files = keysOfAll([gone]);
       await queueRemovals(tx, files);
       return files;
     });
+    if (!keys) return { used: null, removed: false };
     retireNow(row.id);
     try {
       await drainRemovals(keys);
@@ -1744,7 +1834,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         "Removing a deleted file from storage failed; it's queued for the next sweep",
       );
     }
-    return null;
+    return { used: null, removed: true };
   }
 
   return {
@@ -2110,13 +2200,23 @@ export function createMedia(db: Database, options: MediaOptions) {
     async remove(id: string) {
       const row = await find(id);
       if (!row) throw notFound();
-      const used = await removeUnused(row);
-      if (used)
+      // The bin's files leave it by Restore, the purge or Empty the bin,
+      // each of which looks after a video's companions. Not from here.
+      if (row.deletedAt)
         throw fail(
           409,
-          `${row.filename} is used on ${listNames(used.map((each) => each.title))}. Remove it there first, then delete it.`,
+          `${row.filename} is in the bin. Restore it first, then delete it, or leave it: the bin removes it 30 days after it was binned.`,
+          "CONFLICT",
+        );
+      const result = await removeUnused(row, inLibrary);
+      if (result.used)
+        throw fail(
+          409,
+          `${row.filename} is used on ${listNames(result.used.map((each) => each.title))}. Remove it there first, then delete it.`,
           mediaErrorCodes.inUse,
         );
+      // Binned or deleted by someone else since it was read.
+      if (!result.removed) throw notFound();
     },
 
     /** Reads which files are used, behind the caller, so the first list doesn't wait. */
@@ -2137,7 +2237,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         known,
         rows.map((row) => row.id),
       );
-      const going = goingAmong(rows, known, usedOn);
+      const going = goingAmong(rows, known, usedOn, await binnedVideos(usedOn));
       const kept = rows.filter((row) => !going.has(row.id));
       const inUse = kept.filter((row) => known.used.has(row.id)).length;
       return {
@@ -2170,7 +2270,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       const byId = new Map(rows.map((row) => [row.id, row]));
       const known = await usesNow();
       const usedOn = await usagesFrom(known, [...byId.keys()]);
-      const going = goingAmong(rows, known, usedOn);
+      const going = goingAmong(rows, known, usedOn, await binnedVideos(usedOn));
       const binned = new Set<string>();
       if (going.size) {
         const moved = await db
@@ -2188,8 +2288,20 @@ export function createMedia(db: Database, options: MediaOptions) {
           rows.filter((row) => binned.has(row.id)),
           again,
           uses,
+          await binnedVideos(uses),
         );
         const back = [...binned].filter((id) => !free.has(id));
+        // A video that comes back brings the companions that went with it.
+        for (const id of back) {
+          const row = byId.get(id);
+          for (const companion of [
+            row?.posterId,
+            row?.captionsId,
+            row?.alternateId,
+          ])
+            if (companion && binned.has(companion) && !back.includes(companion))
+              back.push(companion);
+        }
         if (back.length) {
           await db
             .update(mediaAssets)
@@ -2239,28 +2351,7 @@ export function createMedia(db: Database, options: MediaOptions) {
      */
     async restoreMany(ids: string[]): Promise<MediaBulkRestoreResult> {
       const asked = [...new Set(ids)].filter((id) => mediaIdPattern.test(id));
-      const wanted = new Set<string>();
-      // A companion's own companions too (an other format has a poster).
-      for (let next = asked, depth = 0; next.length && depth < 3; depth += 1) {
-        const rows = await db
-          .select()
-          .from(mediaAssets)
-          .where(and(inArray(mediaAssets.id, next), inBin));
-        for (const row of rows) wanted.add(row.id);
-        next = rows
-          .flatMap((row) => [row.posterId, row.captionsId, row.alternateId])
-          .filter(
-            (id): id is string => Boolean(id) && !wanted.has(id as string),
-          );
-      }
-      const back = wanted.size
-        ? await db
-            .update(mediaAssets)
-            .set({ deletedAt: null })
-            .where(and(inArray(mediaAssets.id, [...wanted]), inBin))
-            .returning({ id: mediaAssets.id })
-        : [];
-      const restored = new Set(back.map((row) => row.id));
+      const restored = await restoreFiles(asked);
       return {
         restored: [
           ...asked.filter((id) => restored.has(id)),
@@ -2273,43 +2364,89 @@ export function createMedia(db: Database, options: MediaOptions) {
     /**
      * Removes for good the files binned over 30 days ago (mediaBinDays),
      * oldest first, `limit` a run, one at a time through the single
-     * delete, which reads usage first. A file found in use isn't removed:
-     * it's put back in the library, and returned for the job to log and
-     * audit. Stops early when `signal` aborts (the job's time is up).
+     * delete, which reads usage first.
+     *
+     * - A file in use isn't removed: it's put back in the library with the
+     *   companions binned with it, and passed to `onRestored`.
+     * - A file held only by a video that's itself in the bin waits: it
+     *   isn't picked while that video is binned, so a video found in use
+     *   on a later run still has its poster and captions to come back
+     *   with. It goes once the video has.
+     * - A file restored since the run began is left: each delete is
+     *   conditional on the row still being binned before the cutoff.
+     *
+     * `onPurged` and `onRestored` run as each file is done, so what
+     * happened is recorded even if a later file fails. A failure (the docs
+     * can't be read) stops the run and is returned as `failed`, with what
+     * was done before it. Stops early when `signal` aborts.
      */
     async purgeBin({
-      limit = 200,
+      limit = 100,
       signal,
+      onPurged,
+      onRestored,
     }: {
       limit?: number;
       signal?: AbortSignal;
+      onPurged?: (file: PurgedFile) => void | Promise<void>;
+      onRestored?: (file: RestoredFile) => void | Promise<void>;
     } = {}) {
-      const due = await db
+      const cutoff = mediaPurgeBefore(now());
+      const due = lt(mediaAssets.deletedAt, cutoff);
+      const rows = await db
         .select()
         .from(mediaAssets)
-        .where(lt(mediaAssets.deletedAt, mediaPurgeBefore(now())))
+        .where(
+          and(
+            due,
+            sql`not exists (select 1 from ${mediaAssets} as holder where holder.deleted_at is not null and (holder.poster_id = ${mediaAssets.id} or holder.captions_id = ${mediaAssets.id} or holder.alternate_id = ${mediaAssets.id}))`,
+          ),
+        )
         .orderBy(asc(mediaAssets.deletedAt), asc(mediaAssets.id))
         .limit(limit);
-      const purged: { id: string; filename: string }[] = [];
-      const restored: { id: string; filename: string; usedOn: MediaUsage[] }[] =
-        [];
-      for (const row of due) {
+      const purged: PurgedFile[] = [];
+      const restored: RestoredFile[] = [];
+      let failed: unknown = null;
+      for (const row of rows) {
         if (signal?.aborted) break;
-        const used = await removeUnused(row);
-        if (!used) {
-          purged.push({ id: row.id, filename: row.filename });
-          continue;
+        try {
+          const result = await removeUnused(row, due);
+          if (!result.used) {
+            if (!result.removed) continue;
+            const file = { id: row.id, filename: row.filename };
+            purged.push(file);
+            await onPurged?.(file);
+            continue;
+          }
+          // A video binned since this run read its rows holds it now.
+          if (result.heldByBin) continue;
+          const back = await restoreFiles([row.id]);
+          if (!back.has(row.id)) continue;
+          const file = {
+            id: row.id,
+            filename: row.filename,
+            usedOn: result.used,
+            with: [...back].filter((id) => id !== row.id),
+          };
+          restored.push(file);
+          await onRestored?.(file);
+        } catch (error) {
+          logger.warn(
+            {
+              errorName: error instanceof Error ? error.name : "Error",
+              id: row.id,
+            },
+            "Emptying the media bin stopped at a file; the next run carries on",
+          );
+          failed = error;
+          break;
         }
-        await db
-          .update(mediaAssets)
-          .set({ deletedAt: null })
-          .where(eq(mediaAssets.id, row.id));
-        restored.push({ id: row.id, filename: row.filename, usedOn: used });
       }
       return {
         purged,
         restored,
-        left: due.length - purged.length - restored.length,
+        left: rows.length - purged.length - restored.length,
+        failed,
       };
     },
 
@@ -2324,7 +2461,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         ? await db
             .update(mediaAssets)
             .set({ folder, updatedAt: now() })
-            .where(inArray(mediaAssets.id, wanted))
+            .where(and(inArray(mediaAssets.id, wanted), inLibrary))
             .returning({ id: mediaAssets.id })
         : [];
       const moved = new Set(rows.map((row) => row.id));
@@ -2354,7 +2491,13 @@ export function createMedia(db: Database, options: MediaOptions) {
         .select({ key: mediaRemovals.key })
         .from(mediaRemovals)
         .where(lt(mediaRemovals.createdAt, new Date(at - 15 * 60_000)))
-        .orderBy(asc(mediaRemovals.createdAt), asc(mediaRemovals.key))
+        // The least tried first, so a key the store keeps refusing
+        // doesn't hold up the rest.
+        .orderBy(
+          asc(mediaRemovals.attempts),
+          asc(mediaRemovals.createdAt),
+          asc(mediaRemovals.key),
+        )
         .limit(500);
       await drainRemovals(waiting.map((row) => row.key));
       const old = (await storage.listLibrary()).filter(

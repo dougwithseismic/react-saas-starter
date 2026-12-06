@@ -91,7 +91,7 @@ Deleted files go to a bin for 30 days and keep working until then. A file in the
 
 **Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. Tick files and choose **Restore** to put them back, or open one and restore it from its details. A video comes back with the poster and captions that went with it.
 
-After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, and **Admin → Audit** records that.
+After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, with its poster and captions if it's a video, and **Admin → Audit** records that.
 
 **Delete file** in a file's details is different: it removes that one file straight away, and is only offered when nothing uses it.
 

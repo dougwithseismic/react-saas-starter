@@ -34,6 +34,7 @@ import {
   handbookSlugSchema,
   localisedDocPath,
   type MediaManifest,
+  mediaIdsIn,
   type PageAlternate,
   replaceDocVideos,
   reservedDocSlugs,
@@ -338,8 +339,13 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
         throw new Error("The public docs folder was here and can't be found");
       const { docs, translations } = await library();
       const uses = (doc: Doc, path: string) => {
+        // The videos it plays, and any library file its Markdown names:
+        // an image, a link to a PDF.
         const ids = [
-          ...new Set(docVideosIn(doc.markdown).videos.map(docVideoId)),
+          ...new Set([
+            ...docVideosIn(doc.markdown).videos.map(docVideoId),
+            ...mediaIdsIn(doc.markdown),
+          ]),
         ];
         return ids.length ? [{ slug: path, title: doc.title, path, ids }] : [];
       };

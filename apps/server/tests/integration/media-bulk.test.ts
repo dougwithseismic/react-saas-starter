@@ -130,6 +130,9 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
                 : JSON.stringify(body),
           }),
     });
+  const errorOf = async (response: Response) =>
+    ((await response.json()) as { error: { code: string; message: string } })
+      .error;
   async function ok<T>(response: Response, status = 200): Promise<T> {
     assert.equal(response.status, status, await response.clone().text());
     return response.json() as Promise<T>;
@@ -687,6 +690,17 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
       missing: [spare.id],
     });
 
+    // A binned file isn't deleted one at a time: it leaves the bin by
+    // Restore or when its 30 days are up.
+    const refused = await call(
+      "DELETE",
+      `/api/admin/media/${spare.id}`,
+      admin.cookie,
+    );
+    assert.equal(refused.status, 409);
+    assert.match((await errorOf(refused)).message, /is in the bin/);
+    assert.equal((await stored()).has(spare.id), true);
+
     // The bin and Restore are the admin's: a member is refused both, and a
     // viewer can look and not restore.
     const restore = (ids: string[], cookie = admin.cookie) =>
@@ -1219,7 +1233,148 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
       purged: [],
       restored: [],
       left: 0,
+      failed: null,
     });
+
+    // A video in the bin still holds its poster. Binned together 31 days
+    // ago: a video a page uses comes back with its poster; a video nothing
+    // uses goes, and its poster waits for the run after.
+    const [heldPoster, freePoster] = (await rows(2)) as [string, string];
+    const [usedVideo] = (await rows(1, { posterId: heldPoster })) as [string];
+    const [freeVideo] = (await rows(1, { posterId: freePoster })) as [string];
+    for (const id of [heldPoster, freePoster, usedVideo, freeVideo])
+      await binnedAt(id, 31);
+    await db
+      .update(schema.pages)
+      .set({ content: content(usedVideo) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const firstRun = await plain.purgeBin();
+    assert.deepEqual(
+      firstRun.purged.map((file) => file.id),
+      [freeVideo],
+    );
+    assert.deepEqual(
+      firstRun.restored.map((file) => [file.id, file.with]),
+      [[usedVideo, [heldPoster]]],
+    );
+    assert.deepEqual(
+      (await left([heldPoster, freePoster, usedVideo, freeVideo])).sort(),
+      [heldPoster, freePoster, usedVideo].sort(),
+    );
+    assert.deepEqual(await binnedOf([heldPoster, usedVideo, freePoster]), [
+      freePoster,
+    ]);
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.mediaAssets)
+          .where(eq(schema.mediaAssets.id, usedVideo))
+      )[0]?.posterId,
+      heldPoster,
+    );
+    assert.deepEqual(
+      (await plain.purgeBin()).purged.map((file) => file.id),
+      [freePoster],
+    );
+
+    // The same hold, straight away: a poster whose video is in the bin
+    // can't be deleted on its own, binned or not, and Restore brings the
+    // pair back whole.
+    const [binnedPoster, libraryPoster] = (await rows(2)) as [string, string];
+    const [pairVideo] = (await rows(1, { posterId: binnedPoster })) as [string];
+    const [loneVideo] = (await rows(1, { posterId: libraryPoster })) as [
+      string,
+    ];
+    assert.deepEqual(
+      (await plain.removeMany([pairVideo, binnedPoster, loneVideo])).deleted,
+      [pairVideo, binnedPoster, loneVideo],
+    );
+    await assert.rejects(plain.remove(binnedPoster), status(409));
+    await assert.rejects(plain.remove(libraryPoster), status(409));
+    assert.deepEqual(
+      (await left([binnedPoster, libraryPoster])).sort(),
+      [binnedPoster, libraryPoster].sort(),
+    );
+    // A poster in the library can follow its binned video to the bin.
+    assert.deepEqual(await plain.checkMany([libraryPoster]), {
+      deletable: 1,
+      inUse: 0,
+      recent: 0,
+      missing: 0,
+    });
+    assert.deepEqual((await plain.restoreMany([pairVideo])).restored, [
+      pairVideo,
+      binnedPoster,
+    ]);
+    // Binned files aren't moved, or deleted one at a time.
+    assert.deepEqual(await plain.moveMany([loneVideo], "Elsewhere"), {
+      moved: [],
+      missing: [loneVideo],
+    });
+    await assert.rejects(plain.remove(loneVideo), status(409));
+
+    // The bulk re-check: a video put on a page while it and its poster
+    // went to the bin comes back, and its poster with it.
+    const [backPoster] = (await rows(1)) as [string];
+    const [backVideo] = (await rows(1, { posterId: backPoster })) as [string];
+    const together = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      afterBulkBin: async () => {
+        await db
+          .update(schema.pages)
+          .set({ content: content(backVideo) })
+          .where(eq(schema.pages.id, pageIds[0] as string));
+      },
+    }).removeMany([backPoster, backVideo]);
+    assert.deepEqual(together.deleted, []);
+    assert.deepEqual(await binnedOf([backPoster, backVideo]), []);
+
+    // A file restored while the purge runs is left: the delete only takes
+    // a row still binned before the cutoff.
+    const [racer] = (await rows(1)) as [string];
+    await binnedAt(racer, 31);
+    const racingPurge = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      // The purge reads usage, and the docs with it, just before it deletes.
+      docVideos: async () => {
+        await db
+          .update(schema.mediaAssets)
+          .set({ deletedAt: null })
+          .where(eq(schema.mediaAssets.id, racer));
+        return [];
+      },
+    }).purgeBin();
+    assert.deepEqual(racingPurge.purged, []);
+    assert.deepEqual(await left([racer]), [racer]);
+    assert.deepEqual(await binnedOf([racer]), []);
+
+    // A usage read that fails part-way stops the run; what went before it
+    // is already recorded.
+    const [firstDue, secondDue] = (await rows(2)) as [string, string];
+    await binnedAt(firstDue, 33);
+    await binnedAt(secondDue, 32);
+    let reads = 0;
+    const recorded: string[] = [];
+    const halted = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      docVideos: () => {
+        reads += 1;
+        if (reads > 1) throw new Error("The docs can't be read");
+        return [];
+      },
+    }).purgeBin({ onPurged: (file) => void recorded.push(file.id) });
+    assert.deepEqual(recorded, [firstDue]);
+    assert.deepEqual(
+      halted.purged.map((file) => file.id),
+      [firstDue],
+    );
+    assert.ok(halted.failed);
+    assert.deepEqual(await binnedOf([secondDue]), [secondDue]);
+    await plain.purgeBin();
 
     const queued = async (id: string) =>
       (

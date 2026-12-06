@@ -287,8 +287,9 @@ storage keys, and demo clips named by their feature's key (`"demo": "forms"` on 
 `::video{demo="forms"}` in Markdown), whose file id is made from the key (`demoClipId`) and so
 never appears in the text. A clip that's used holds its poster, captions and formats through
 the library's own links. Then the columns that keep a file by its bare id (a video's
-companions, unless the video is in the bin; a profile photo; an episode's audio; the podcast's
-artwork) and the docs' videos. `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
+companions, whether the video is in the library or the bin; a profile photo; an episode's
+audio; the podcast's artwork) and the files the docs name: the videos they play and any
+`/media/<id>/…` address in their Markdown (an image, a link to a PDF). `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
 under test):
 
 - A list, the In use marks and a file's details take the reading there is and never wait for a
@@ -350,21 +351,40 @@ keeps working: `/media/<id>/…`, its sizes, a bucket's public address, a page's
 video's poster, captions and formats. A use the search missed costs nothing. What changes is
 where it's listed: `list()`, `selection()`, the counts and folders, the pickers (they ask the
 list) and `list_media` hold only the library; `GET /api/admin/media?binned=true` holds only the
-bin, with `counts.binned` for the button. A binned video holds nothing in the index, so its
-companions can follow it to the bin.
+bin, with `counts.binned` for the button. A binned video still holds its companions: they read
+as in use, can follow it to the bin (a bulk delete counts a binned video as going), and are
+never removed for good while it might come back. A binned file isn't moved to a folder, and
+`DELETE /api/admin/media/{id}` on one answers 409: it leaves the bin by Restore, the purge or
+Empty the bin, each of which looks after a video's companions.
 
 `POST /api/admin/media/bulk/restore` clears `deleted_at` for the files asked for and for the
 companions binned with them (a video's poster, captions and other format, and theirs), and
 answers `restored` and `missing`.
 
-`purgeBin()` removes the files binned over 30 days ago (`mediaBinDays`), oldest first, 200 a
+`purgeBin()` removes the files binned over 30 days ago (`mediaBinDays`), oldest first, 100 a
 run, each through `removeUnused()`, the single delete's own code: usage is read for that file
-first, and a file in use isn't removed. It goes back to the library (`deleted_at` cleared) and
-is returned to the job, which logs it and records `media.restored` with the places; a removed
-file is recorded as `media.purged`. The job is `media.purge-bin`, hourly at 17 past, on the
-jobs runner (`withStarterJobs` in `index.ts`), so one server runs it and Admin → Developers
-shows its runs and can run it now. It has a docs reader of its own, so a video only the docs
-play isn't purged.
+first.
+
+- A file in use isn't removed. It goes back to the library with the companions binned with it
+  (`restoreFiles`), and the job logs it and records `media.restored` with the places.
+- A file held only by a video that's itself in the bin isn't picked: it waits. If the video
+  turns out to be in use on a later run, its poster and captions are still there to come back
+  with it; once the video has been removed, they go on the run after.
+- Each delete is conditional on the row still being binned before the cutoff, so a file an
+  admin restored while the run was going is left.
+- `onPurged` and `onRestored` are called as each file is done, so the audit entries
+  (`media.purged`, `media.restored`) are written then, not at the end. If a file's usage read
+  fails (the docs can't be read), the run stops there, what went before is already recorded,
+  and the job's run is marked failed; the next run carries on.
+
+The job is `media.purge-bin`, hourly at 17 past, on the jobs runner (`withStarterJobs` in
+`index.ts`), so one server runs it and Admin → Developers shows its runs and can run it now.
+Each file costs a read of every source, so a run takes 100 files and has the longest time a
+job may (five minutes, `jobLimits.maxTimeoutMs`); a large bin drains over the next runs. It
+has a docs reader of its own, so a file only the docs name isn't purged. It runs in
+production only, for the sweep's reason and one more: a development `MEDIA_DIR` can be shared
+by several databases, and a demo clip has the same id, and so the same stored files, in each.
+In development and staging the bin fills and nothing leaves it unless an admin restores.
 
 **The single delete** (`DELETE /api/admin/media/{id}`, and the purge) is still immediate.
 `removeUnused()` reads usage, deletes the row in a transaction with its stored files' keys
@@ -388,10 +408,11 @@ the report says what the earlier ones did and only the files that went leave the
 shows the new file at the same address. The old revision's files go 10 minutes later
 (`retireAfterMs`), so pages cached with direct bucket links keep working meanwhile; deleting the
 asset removes them at once. The sweep also empties `media_removals`: deleted files the store
-hadn't let go of, oldest first, 500 a run, once they've waited a quarter of an hour. A queued
-key whose file and revision have a row again is taken off the queue and never removed: a demo
-clip's id and revision are made from what it shows, so publishing it again gives it the same
-ones. The timer lives in the server process, so a restart in between leaves
+hadn't let go of, the least tried first and then the oldest, 500 a run, once they've waited a
+quarter of an hour, so a key the store keeps refusing doesn't hold up the rest. A queued key
+whose file and revision have a row again is taken off the queue and never removed, checked
+for the batch and once more for each key just before it goes: a demo clip's id and revision
+are made from what it shows, so publishing it again gives it the same ones. The timer lives in the server process, so a restart in between leaves
 those files in storage, unused and unreachable through `/media`. In production `media.sweep()`
 (started from `index.ts` when the server starts, then every 6 hours) removes them: files of a
 revision other than the asset's current one, written more than a day ago (`sweepAfterMs`), for an
@@ -603,8 +624,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   the schema is in a searched table or listed as not searched with why; every foreign key to
   `media_assets` is read by a source; the list names real columns once; every source that
   names its rows gives a place Used on can show; a file named by address, by `media:` id and
-  by its place in a bucket; sources read a few at a time, in order; and the docs' videos with
-  the folder gone (an error for a delete) and for an install without docs (none).
+  by its place in a bucket; sources read a few at a time, in order; the docs' files (a video,
+  an image and a PDF link) with the folder gone (an error for a delete) and for an install
+  without docs (none); and the starter's job beside the buyer's.
 - `apps/server/tests/integration/media-bulk.test.ts` (PRD 131): 401 and 403 on the bulk, bin
   and restore routes (a viewer looks and changes nothing, and never sees members' files, under
   the Used filter too; a member is refused the bin); a course's cover, a profile photo, a
@@ -626,7 +648,12 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   video last; a poster that's also in a page's head code kept under "A page" while its video
   goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
   by key on a block and in Markdown, with a poster; the purge removing a file binned 31 days
-  ago, restoring one that's in use and leaving one binned 5 days ago; a store that refuses
+  ago, restoring one that's in use and leaving one binned 5 days ago; a binned video in use
+  coming back with its poster while an unused one goes and its poster follows a run later; a
+  poster of a binned video refusing a single delete, binned or not, and following it to the
+  bin; binned files not moved or deleted singly; the bulk re-check bringing a video back with
+  its poster; a file restored mid-purge left alone; a usage read failing part-way with the
+  earlier file already recorded; a store that refuses
   leaving a deleted file's keys queued, the sweep waiting a quarter of an hour and never
   removing a key whose file is live; a list showing the reading it has and reading again
   behind it; and lists sharing one kept reading while a delete reads its own.

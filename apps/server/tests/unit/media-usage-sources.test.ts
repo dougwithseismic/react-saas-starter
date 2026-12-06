@@ -198,14 +198,17 @@ test("sources are read a few at a time, in order", async () => {
 test("the docs' videos: a folder that was there and has gone is an error for a delete, and an install without docs has none", async () => {
   const dir = await mkdtemp(join(tmpdir(), "media-docs-"));
   const id = "0123456789abcdef0123456789abcdef";
+  const image = "a".repeat(32);
+  const pdf = "b".repeat(32);
   await writeFile(
     join(dir, "01-intro.md"),
-    `---\ntitle: Intro\nsummary: One.\nsection: Start\n---\n\n::video{src="media:${id}" title="Intro"}\n`,
+    `---\ntitle: Intro\nsummary: One.\nsection: Start\n---\n\n::video{src="media:${id}" title="Intro"}\n\n![A chart](/media/${image}/original.png) and [the guide](/media/${pdf}/original.pdf).\n`,
   );
   const docs = createPublicDocs({ dir, reload: true });
+  // The video it plays, and the image and the PDF its Markdown names.
   assert.deepEqual(
-    (await docs.videoUses({ strict: true })).flatMap((use) => use.ids),
-    [id],
+    (await docs.videoUses({ strict: true })).flatMap((use) => use.ids).sort(),
+    [id, image, pdf].sort(),
   );
   await rm(dir, { recursive: true, force: true });
   // Not strict, a missing folder is no docs; a delete must know better.

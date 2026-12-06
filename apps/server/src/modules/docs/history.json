@@ -161,8 +161,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "cec960c8e3fc595b2168f71ebd1ec8c435620ab3",
-      "date": "2026-12-06T16:39:35.000Z",
+      "hash": "8805e0d68f50f114b0fa14d08a11b52d79b78564",
+      "date": "2026-12-06T17:02:46.148Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -274,9 +274,9 @@
   "changes": [
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T16:39:35.000Z",
+      "date": "2026-12-06T17:02:46.148Z",
       "commit": null,
-      "line": "PRD 131 part A squashed for the rebase",
+      "line": "Updated",
       "added": false
     },
     {

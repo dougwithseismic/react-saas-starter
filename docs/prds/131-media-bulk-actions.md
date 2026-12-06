@@ -91,8 +91,10 @@ Written in full when reached.
 - Three reviews (2026-12-06) each found another way a hard delete could take a file in use,
   which is why the bulk path now bins. What the bin made unnecessary was taken out: the read
   after commit with its row restore, and queuing a bulk delete's stored files.
-- The purge runs hourly on the jobs runner (`media.purge-bin` in Admin → Developers), 200 files
-  a run.
+- The purge runs hourly on the jobs runner (`media.purge-bin` in Admin → Developers), 100 files
+  a run with a five-minute budget, in production only. A binned video holds its companions:
+  they wait for it, and come back with it if it's found in use. A binned file can't be deleted
+  one at a time (409) or moved.
 - The editor's picker shows the In use mark (it shares `Tile`). The Insert tab's own tiles are
   the template's art, which isn't in the library; its **Library…** opens the picker.
 - The list view has tick boxes with ⇧-click; ⌘/Ctrl-click is on tiles only.

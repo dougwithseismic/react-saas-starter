@@ -211,9 +211,9 @@ const core = (proposalsFor: number): MediaSource[] => [
     edit: "/admin/agents",
   }),
   // A video's poster, captions and other format, by id. A video in the bin
-  // holds nothing: its companions can follow it there.
+  // still holds them: they can follow it there (see goingAmong), and are
+  // never removed for good while it might come back.
   source(mediaAssets, {
-    where: () => isNull(mediaAssets.deletedAt),
     yields: "media",
     addresses: false,
     ids: [
