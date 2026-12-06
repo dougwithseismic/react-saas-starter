@@ -467,9 +467,9 @@
   .site .cm-card-title {
     margin: 0;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
@@ -694,6 +694,7 @@
     margin: 0;
     color: var(--neutral);
     font-family: var(--font-display);
+    letter-spacing: -0.03em;
     font-size: clamp(26px, 4cqi, 36px);
     font-weight: 400;
     line-height: 1.15;
@@ -710,6 +711,7 @@
     margin: 0;
     color: var(--neutral);
     font-family: var(--font-display);
+    letter-spacing: -0.03em;
     font-size: clamp(28px, 4cqi, 40px);
     font-weight: 400;
     line-height: 1.1;
@@ -755,9 +757,9 @@
   .site .cm-section-title {
     margin: 0;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
   }
   .cm-replies-section {
     display: grid;
@@ -1243,9 +1245,9 @@
   }
   .site .cm-event-date strong {
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
   }
   .cm-event-card-body {
     display: grid;

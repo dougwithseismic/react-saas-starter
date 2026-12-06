@@ -7,13 +7,13 @@ export const changelogPage: TemplatePage = {
   slug: "changelog",
   title: "Changelog",
   description:
-    "Everything new, improved and fixed in React SaaS Starter, newest first.",
+    "Everything new, improved and fixed in the Operator Stack, newest first.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "What We\nShipped",
+        title: "What we\nshipped",
         text: "Every change to the starter, newest first, with a link to try each one.",
       },
     },

@@ -1,6 +1,6 @@
 /*
  * Pieces the inner pages' sections share: the section gutter and rhythm (the
- * kit's container and section gap), the hero's badge and dark band, and
+ * kit's container and section gap), the hero's badge and band, and
  * common Style panel fields.
  */
 import type { ReactNode } from "react";
@@ -23,10 +23,9 @@ export const cx = (...names: (string | false | undefined | null)[]) =>
   names.filter(Boolean).join(" ");
 
 /**
- * The project's mark after a hero title (the reference's logo icon on the
- * title's last line): an orange disc with a dark square, sized, pulled over
- * the last letter and dropped onto the line's bottom by pages.css
- * (--pages-hero-badge*). Put it straight after an inline title.
+ * The project's mark after a hero title: an ink disc with a white square,
+ * sized by pages.css (--pages-hero-badge). Put it straight after an inline
+ * title.
  */
 export function HeroBadge({ className }: { className?: string }) {
   return (
@@ -35,9 +34,9 @@ export function HeroBadge({ className }: { className?: string }) {
 }
 
 /**
- * The inner pages' dark band for a block that leads with it (a post, a
- * guide): a breadcrumb of the given pieces (the last in grey, the rest
- * linking up the site), then the title prop in the hero size with the badge,
+ * The inner pages' band for a block that leads with it (a post, a guide):
+ * a breadcrumb of the given pieces (the last in ink, the rest linking up the
+ * site), then the title prop in the hero size,
  * growing in on first paint as PageHero does. Children go under the title.
  */
 export function HeroBand({
@@ -98,7 +97,6 @@ export function HeroBand({
               className="t-hero inline whitespace-pre-line"
               style={{ color: "var(--off-white)" }}
             />
-            <HeroBadge />
           </div>
           {children}
         </div>

@@ -1,7 +1,7 @@
 /*
- * The header: the reference's floating bar (sizes per tier measured from
- * the Brandfluencer Webflow template), and the mega menu and drawer's motion that classes
- * can't say. The panel fades and drops in, morphs its height between menus,
+ * The header: the Operator Stack bar (80px of frosted white, a hairline
+ * under it, 34px pills, as the reference sets its own), and the mega menu
+ * and drawer's motion that classes can't say. The panel fades and drops in, morphs its height between menus,
  * and slides the menus past each other in the direction of travel.
  */
 /* The Features menu's fade, animated by its scroll (see .nav-fm-cols). */
@@ -22,19 +22,69 @@
       16px
     );
     padding-block: var(--nav-pad);
-    transition: transform 0.3s var(--ease-out-quad);
+    border-bottom: 1px solid var(--line-soft);
+    background: #ffffffe6;
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    backdrop-filter: saturate(1.4) blur(12px);
+    transition:
+      transform 0.3s var(--ease-out-quad),
+      background-color 0.3s,
+      border-color 0.3s;
+  }
+  /* The header's pills: 34px, 10px in (the reference's). */
+  .nav-header .site-btn {
+    min-height: 34px;
+    padding-inline: 12px;
   }
   .nav-header-hidden {
     transform: translateY(-100%);
   }
+  .nav-brand {
+    color: var(--neutral);
+    transition: color 0.3s;
+  }
+  .nav-brand-hole {
+    background: var(--off-white);
+    transition: background-color 0.3s;
+  }
+
+  /* Over a photo hero, at the top of the page: clear, its words white, as
+     the reference's header lies over its pictures. It frosts again once the
+     page scrolls or a menu opens. */
+  :root:has(.os-hero) .nav-header-top {
+    border-bottom-color: transparent;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root:has(.os-hero) .nav-header-top .nav-brand,
+  :root:has(.os-hero) .nav-header-top .nav-link,
+  :root:has(.os-hero) .nav-header-top .nav-search {
+    color: var(--off-white);
+  }
+  :root:has(.os-hero) .nav-header-top .nav-brand-hole {
+    background: var(--neutral);
+  }
+  :root:has(.os-hero) .nav-header-top .nav-pill {
+    background: #ffffff26;
+  }
+  :root:has(.os-hero) .nav-header-top .nav-search:hover,
+  :root:has(.os-hero) .nav-header-top .nav-search:focus-visible {
+    background: #ffffff26;
+  }
+  :root:has(.os-hero) .nav-header-top .nav-burger {
+    border-color: #ffffff4d;
+    background: transparent;
+  }
+  :root:has(.os-hero) .nav-header-top .nav-burger > span {
+    background: var(--off-white);
+  }
 
   .nav-bar {
     display: grid;
+    min-height: 79px;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    padding: 16px 20px;
-    border-radius: var(--radius);
-    background: var(--secondary);
   }
 
   .nav-link {
@@ -42,22 +92,26 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 40px;
-    padding-inline: 14px;
-    font-family: var(--font-display);
-    font-size: 16px;
-    line-height: 1.35;
-    text-transform: uppercase;
-    color: var(--grey);
-    transition: color 0.4s;
+    height: 34px;
+    padding-inline: 12px;
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--dark-text);
+    transition: color 0.2s;
   }
   .nav-link:hover,
   .nav-link:focus-visible,
   .nav-link[aria-expanded="true"] {
-    color: var(--off-white);
+    color: var(--neutral);
   }
   .nav-link[data-current] {
-    color: #fff;
+    color: var(--neutral);
+  }
+  .nav-chevron {
+    width: 16px;
+    height: 16px;
   }
   .nav-chevron {
     transition: transform 0.4s var(--ease-out);
@@ -66,36 +120,39 @@
     transform: rotate(180deg);
   }
 
-  /* The menu button: an orange square with three lines that cross. */
+  /* The menu button: a hairline pill with two lines that cross. */
   .nav-burger {
+    width: 40px;
+    height: 34px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 12px 8px;
-    border-radius: 4px;
-    background: var(--primary);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius-pill);
+    background: var(--off-white);
   }
   .nav-burger > span {
-    width: 20px;
-    height: 2px;
-    background: #fff;
+    width: 16px;
+    height: 1.5px;
+    border-radius: 2px;
+    background: var(--neutral);
     transition:
       transform 0.3s var(--ease-out-quad),
       opacity 0.2s var(--ease-out-quad);
   }
   .nav-burger[data-open] > span:nth-child(1) {
-    transform: translateY(6px) rotate(45deg);
+    transform: translateY(5.5px) rotate(45deg);
   }
   .nav-burger[data-open] > span:nth-child(2) {
     opacity: 0;
   }
   .nav-burger[data-open] > span:nth-child(3) {
-    transform: translateY(-6px) rotate(-45deg);
+    transform: translateY(-5.5px) rotate(-45deg);
   }
 
   .nav-backdrop {
-    background: #11111166;
+    background: #141b3333;
     backdrop-filter: blur(3px);
     opacity: 0;
     visibility: hidden;
@@ -110,7 +167,9 @@
   }
 
   .nav-pill {
-    background: #ffffff0f;
+    height: 34px;
+    border-radius: var(--radius-pill);
+    background: #141b330a;
     transform: translateY(-50%) scale(0.92);
     opacity: 0;
     transition:
@@ -127,7 +186,9 @@
 
   .nav-panel {
     margin-top: 8px;
-    box-shadow: 0 40px 80px -24px #11111166;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-m);
+    box-shadow: 0 40px 80px -32px #141b3340;
     opacity: 0;
     transform: translateY(-8px);
     visibility: hidden;
@@ -319,29 +380,9 @@
       justify-content: space-between;
     }
   }
-  @container page (min-width: 1440px) {
-    .nav-bar {
-      padding-inline: 24px;
-    }
-  }
-  @container page (min-width: 1920px) {
-    .nav-bar {
-      padding-inline: 28px;
-    }
-  }
   @container page (max-width: 991.98px) {
     .nav-bar {
-      padding: 16px;
-    }
-  }
-  @container page (max-width: 767.98px) {
-    .nav-bar {
-      padding: 12px;
-    }
-  }
-  @container page (max-width: 479.98px) {
-    .nav-bar {
-      padding: 8px;
+      min-height: 63px;
     }
   }
 

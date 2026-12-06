@@ -1,17 +1,27 @@
 /*
- * The site template's design system, measured from the Brandfluencer
- * Webflow template (its root variables, type scale and page CSS). Scoped to .site so it never touches the app or the editor
+ * The site template's design system: the Operator Stack look, measured from
+ * ideogram.ai's home page (docs/parity/web/recon/extract/ideogram-home.json):
+ * white pages in deep ink, a yellow accent and a blue one, 999px pills.
+ * Headings and display type are Tanker, the site's face before the port
+ * (the user, 2026-12-06: "use the font that we had previously"); the rest
+ * is Geist. Scoped to .site so it never touches the app or the editor
  * chrome.
  *
  * Breakpoints are container queries on the page, so the editor's device
- * frames show the same layouts as a real window. The type scale, container
- * and spacing follow the reference's tiers: >= 1920, >= 1440, the base
- * (992-1439), <= 991, <= 767 and <= 479. The Style panel's tablet and phone
- * buckets stay at 1280 and 810 (layout.ts).
+ * frames show the same layouts as a real window. The gutter follows the
+ * reference: 80px, 40 from 1120 down, 24 from 700 down, content at most
+ * 1440 wide. The type scale steps at 992, 768 and 480. The Style panel's
+ * tablet and phone buckets stay at 1280 and 810 (layout.ts).
  */
 
+/* The faces: Geist for text and Geist Mono for code, self-hosted from
+   Fontsource (OFL). Every sheet that imports this one gets them. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
 /* Tanker by the Indian Type Foundry, from Fontshare under the ITF Free Font
-   License (fonts/Tanker-FFL.txt). Unmodified. */
+   License (fonts/Tanker-FFL.txt). Unmodified. One weight: headings and
+   display type. */
 @font-face {
   font-family: "Tanker";
   src: url("./fonts/Tanker-Regular.woff2") format("woff2");
@@ -27,55 +37,64 @@
      * controls (radios, checkboxes, scrollbars) are drawn light too.
      */
     color-scheme: light;
-    /* Brand */
-    --primary: #ff5600;
-    --primary-2: #e14c00;
-    --neutral: #111111;
-    --secondary: #1e1e1e;
-    --off-white: #fefefe;
+    /* Brand: the blue that marks links, focus and highlights, and the
+       yellow accent the main buttons are filled with. */
+    --primary: #2f6bff;
+    --primary-2: #1f55e0;
+    --accent: #ffe270;
+    --accent-2: #ffd84a;
+    --blue: #6fa6ff;
+    --neutral: #141b33;
+    --secondary: #1c2440;
+    --night: #0b1226;
+    --off-white: #ffffff;
     /* The page behind every section: a colour style (PRD 77), for dark mode. */
     --page: #ffffff;
-    --dark-text: #000000b3;
-    --light-text: #a3a3a3;
-    --grey: #878787;
-    --faq: #3e3c3d;
-    --card: #f5f5f5;
-    --field: #fafafa;
-    --stroke: #cecece;
-    --disable: #747474;
-    --cream: #fffff5;
-    --linen: #eee8e1;
-    /* Pastels, by the reference's colour-01..17 */
-    --pink: #fab3db;
-    --sky: #dfeef3;
-    --mint: #cbffed;
-    --rose: #fbe8f0;
-    --lemon: #fdfdcd;
-    --leaf: #c8fd83;
-    --peach: #ffe2ce;
-    --ice: #cafcff;
-    --apricot: #ffecde;
-    --pistachio: #dfffb2;
-    --cyan: #70e6ed;
-    --lilac: #e9d7ff;
-    --silver: #b7b7b7;
-    --sand: #f3ecd4;
+    --dark-text: #141b33b8;
+    --light-text: #8d93a5;
+    --grey: #6b7185;
+    --faq: #2a3350;
+    --card: #f5f6f8;
+    --field: #f7f8fa;
+    --stroke: #e1e3e8;
+    --disable: #9aa0b0;
+    --cream: #fffbea;
+    --linen: #eef1f6;
+    /* Pastels, all yellows and blues. The earlier palette's pinks, greens
+       and peaches keep their names, so blocks and saved pages that name
+       them draw in the same two families. */
+    --pink: #fff4c7;
+    --sky: #cfe2ff;
+    --mint: #e2ecff;
+    --rose: #fff9e3;
+    --lemon: #fff3b0;
+    --leaf: #eaf1ff;
+    --peach: #ffeeb8;
+    --ice: #e6f0ff;
+    --apricot: #fff6dc;
+    --pistachio: #eef4ff;
+    --cyan: #a9d0ff;
+    --lilac: #dfe9ff;
+    --silver: #c4c8d2;
+    --sand: #f6f0dc;
 
     /* The earlier template's names, kept so every block follows the palette. */
     --ink: var(--neutral);
     --ink-2: var(--secondary);
     --muted: var(--dark-text);
     --line: var(--stroke);
-    --line-soft: #cecece40;
+    --line-soft: #ebebec;
     --fog: var(--light-text);
     --deep: var(--neutral);
     --deep-2: var(--faq);
     --lime: var(--primary);
     --paper: var(--card);
 
-    --font-body: "Inter Variable", "Inter", ui-sans-serif, sans-serif;
-    --font-display: "Tanker", "Arial", sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-body:
+      "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Tanker", "Arial Black", sans-serif;
+    --font-mono:
+      "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
     /* Webflow's easings, as the reference's interactions name them. */
     --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -86,10 +105,13 @@
     --ease-tween: var(--ease-out-quad);
     --ease-out-soft: var(--ease-out-quad);
     --ease-spring: var(--ease-out-quad);
+    /* The reference's own: a pill's label sliding up. */
+    --ease-slide: cubic-bezier(0.22, 1, 0.36, 1);
 
     --radius: 8px;
     --radius-s: 12px;
     --radius-m: 16px;
+    --radius-pill: 999px;
 
     font-family: var(--font-body);
     font-size: 16px;
@@ -128,14 +150,22 @@
   }
   /* The container and spacing, per tier (the reference's global variables). */
   .site > * {
-    --container: 1172px;
-    --gutter: 16px;
-    --section-gap: 100px;
-    --global-gap: 80px;
-    --title-gap: 50px;
+    /* 1440 of content inside an 80px gutter: padding is
+       max(0, (100% - container) / 2) + gutter. */
+    --container: 1440px;
+    --gutter: 80px;
+    --section-gap: 80px;
+    --global-gap: 64px;
+    --title-gap: 40px;
     /* The fixed header's padding, and the room a page leaves for it. */
-    --nav-pad: 20px;
-    --nav-space: 118px;
+    --nav-pad: 0px;
+    --nav-space: 80px;
+  }
+  /* The editor's canvas draws no header over the page, so its heroes leave
+     no room for one there: their words sit centred in the band, as they do
+     under the header live. (After the tiers' --nav-space, by specificity.) */
+  .page-editor-frame .site > * {
+    --nav-space: 0px;
   }
   .site *,
   .site *::before,
@@ -186,8 +216,8 @@
     resize: none;
   }
 
-  /* The reference's container: 1172px (1352 from 1440, 1632 from 1920,
-     768/630/430 below), 16px inside it until 1280. */
+  /* The reference's container: at most 1440 of content, an 80px gutter
+     (40 from 1120 down, 24 from 700 down). */
   .site-wrap {
     width: 100%;
     padding-inline: calc(
@@ -196,75 +226,89 @@
     );
   }
 
-  /* Type scale, from type-scale.txt. Headings are Tanker (capitals only). */
+  /*
+   * Type scale. Display type and the first three headings (the hero, big
+   * numbers, section and card titles) are Tanker, which has one weight;
+   * smaller headings and the rest are Geist, medium weight for headings
+   * and labels. Nothing is in capitals but the small labels (tag, kicker).
+   */
   .t-display,
   .t-hero,
   .t-h1,
   .t-h2,
   .t-h3,
+  .t-stat,
+  .t-stat-lg {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-transform: none;
+  }
   .t-h4,
   .t-h5,
   .t-h6,
-  .t-stat,
-  .t-stat-lg,
   .t-step,
+  .t-btn {
+    font-family: var(--font-body);
+    font-weight: 500;
+    text-transform: none;
+  }
   .t-tag,
-  .t-btn,
   .t-kicker {
-    font-family: var(--font-display);
-    font-weight: 400;
+    font-family: var(--font-body);
+    font-weight: 500;
     text-transform: uppercase;
   }
   .t-display {
-    font-size: 400px;
-    line-height: 0.95;
+    font-size: 240px;
+    line-height: 0.9;
   }
   .t-hero,
   .t-h1 {
-    font-size: 100px;
-    line-height: 0.95;
-    letter-spacing: 0;
+    font-size: 64px;
+    line-height: 1;
   }
-  /* The hero's counters (.t-stat-lg) follow heading 2. */
-  .t-h2,
   .t-stat-lg {
-    font-size: 80px;
-    line-height: 0.95;
+    font-size: 64px;
+    line-height: 1;
+  }
+  .t-h2 {
+    font-size: 40px;
+    line-height: 1.1;
     letter-spacing: 0;
   }
   .t-h3 {
-    font-size: 50px;
-    line-height: 1;
-    letter-spacing: 0.01em;
+    font-size: 24px;
+    line-height: 1.17;
+    letter-spacing: 0;
   }
   .t-h4 {
-    font-size: 32px;
-    line-height: 1.35;
-    letter-spacing: 0.01em;
+    font-size: 20px;
+    line-height: 1.3;
+    letter-spacing: -0.005em;
   }
   .t-h5 {
-    font-size: 26px;
+    font-size: 18px;
     line-height: 1.35;
-    letter-spacing: 0.01em;
+    letter-spacing: 0;
   }
   .t-h6,
   .t-step {
-    font-size: 18px;
-    line-height: 1.6;
-    letter-spacing: 0.01em;
-  }
-  .t-stat {
-    font-size: 50px;
-    line-height: 1;
-    letter-spacing: 0.01em;
-  }
-  /* Subsection: Inter 18 on 1.5. */
-  .t-lg {
-    font-size: 18px;
-    line-height: 1.5;
+    font-size: 16px;
+    line-height: 1.25;
     letter-spacing: 0;
   }
-  /* Paragraph: Inter 16 on 1.5. */
+  .t-stat {
+    font-size: 40px;
+    line-height: 1.05;
+    letter-spacing: 0;
+  }
+  /* Subsection: Geist 18 on 26. */
+  .t-lg {
+    font-size: 18px;
+    line-height: 1.45;
+    letter-spacing: 0;
+  }
+  /* Paragraph: Geist 16 on 24. */
   .t-body {
     font-size: 16px;
     line-height: 1.5;
@@ -272,62 +316,69 @@
   }
   .t-sm {
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.45;
     letter-spacing: 0;
   }
-  /* Text small: Tanker 14 on 1.35. */
+  /* The reference's eyebrow: Geist 11 on 13, capitals. */
   .t-tag {
-    font-size: 14px;
-    line-height: 1.35;
-    letter-spacing: 0;
+    font-size: 11px;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
   }
-  /* Button: Tanker 16 on 1.35. */
+  /* Button: Geist 13, medium. */
   .t-btn {
-    font-size: 16px;
+    font-size: 13px;
     line-height: 1.35;
     letter-spacing: 0;
   }
   .t-kicker {
-    font-size: 16px;
-    line-height: 1.35;
+    font-size: 12px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
   }
 
   /*
-   * Buttons: 8px corners, a 1px border in the fill colour, Tanker 18 on a
-   * 28px line, 8px 40px padding. On hover the label rolls up to a copy of
-   * itself (500ms, outQuad).
+   * Buttons: 999px pills, 40px tall, 16px in, Geist 13 medium. On hover the
+   * label slides up to a copy of itself (0.32s, the reference's curve).
+   * The accent pill is yellow on ink; dark is ink on white.
    */
   .site-btn {
-    --btn-bg: var(--primary);
-    --btn-border: var(--primary);
-    --btn-fg: var(--off-white);
+    --btn-bg: var(--accent);
+    --btn-border: var(--accent);
+    --btn-fg: var(--neutral);
+    --roll-h: 20px;
     position: relative;
     display: inline-flex;
+    min-height: 40px;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 8px 40px;
+    padding: 0 16px;
     border: 1px solid var(--btn-border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 400;
-    line-height: 28px;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: 0;
+    text-transform: none;
     white-space: nowrap;
     transition:
-      background-color 0.4s var(--ease-out-quad),
-      border-color 0.4s var(--ease-out-quad),
-      color 0.4s var(--ease-out-quad);
+      background-color 0.3s var(--ease-out-quad),
+      border-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
+  }
+  .site-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   .site-btn[data-variant="accent"],
   .site-btn:not([data-variant]) {
-    --btn-bg: var(--primary);
-    --btn-border: var(--primary);
-    --btn-fg: var(--off-white);
+    --btn-bg: var(--accent);
+    --btn-border: var(--accent);
+    --btn-fg: var(--neutral);
   }
   .site-btn[data-variant="dark"] {
     --btn-bg: var(--neutral);
@@ -341,12 +392,12 @@
   }
   .site-btn[data-variant="outline-light"] {
     --btn-bg: transparent;
-    --btn-border: var(--off-white);
+    --btn-border: #ffffff33;
     --btn-fg: var(--off-white);
   }
   .site-btn[data-variant="outline-dark"] {
     --btn-bg: transparent;
-    --btn-border: var(--neutral);
+    --btn-border: var(--stroke);
     --btn-fg: var(--neutral);
   }
   .site-btn[data-variant="link"] {
@@ -357,32 +408,67 @@
   }
   .site-btn[data-variant="accent"]:hover,
   .site-btn:not([data-variant]):hover {
-    --btn-bg: var(--primary-2);
-    --btn-border: var(--primary-2);
+    --btn-bg: var(--accent-2);
+    --btn-border: var(--accent-2);
   }
-  /* The rolling label: a 28px window over the label and its copy. */
+  .site-btn[data-variant="dark"]:hover {
+    --btn-bg: var(--secondary);
+    --btn-border: var(--secondary);
+  }
+  .site-btn[data-variant="outline-dark"]:hover {
+    --btn-border: var(--neutral);
+  }
+  .site-btn[data-variant="outline-light"]:hover {
+    --btn-border: var(--off-white);
+  }
+  /* The sliding label: a window one line tall over the label and its copy. */
   .site-roll {
     display: block;
-    height: 28px;
+    height: var(--roll-h, 1.35em);
     overflow: hidden;
   }
   .site-roll-inner {
     display: flex;
     flex-direction: column;
-    padding-top: 1px;
-    transition: transform 0.5s var(--ease-out-quad);
+    transition: transform 0.32s var(--ease-slide);
   }
   .site-roll-inner > * {
     display: block;
-    height: 28px;
+    height: var(--roll-h, 1.35em);
+    line-height: var(--roll-h, 1.35em);
+  }
+  .site-roll-inner > * + * {
+    opacity: 0;
+    transition: opacity 0.24s;
+  }
+  .site-roll-inner > :first-child {
+    transition: opacity 0.24s;
   }
   /* Not in the editor, where the label is edited in place. */
-  .site:not([data-editor]) a:hover > .site-roll .site-roll-inner {
-    transform: translateY(-100%);
+  .site:not([data-editor])
+    :is(a, button):is(:hover, :focus-visible)
+    > .site-roll
+    .site-roll-inner {
+    transform: translateY(-50%);
+  }
+  .site:not([data-editor])
+    :is(a, button):is(:hover, :focus-visible)
+    > .site-roll
+    .site-roll-inner
+    > *
+    + * {
+    opacity: 1;
+  }
+  .site:not([data-editor])
+    :is(a, button):is(:hover, :focus-visible)
+    > .site-roll
+    .site-roll-inner
+    > :first-child {
+    opacity: 0;
   }
   .site-btn .site-btn-arrow {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     flex: none;
     overflow: hidden;
     position: relative;
@@ -390,7 +476,9 @@
   .site-btn .site-btn-arrow svg {
     position: absolute;
     inset: 0;
-    transition: transform 0.4s var(--ease-out-quad);
+    width: 100%;
+    height: 100%;
+    transition: transform 0.32s var(--ease-slide);
   }
   .site-btn .site-btn-arrow svg + svg {
     transform: translate(-100%, 100%);
@@ -418,8 +506,8 @@
   }
 
   /*
-   * The "Explore" stamp (kit/brand.tsx): an 80px mint disc, 2px rim, 4px in,
-   * that turns orange on hover while its label fades to an arrow (1s ease).
+   * The "Explore" stamp (kit/brand.tsx): an 80px yellow disc, 1px rim, 4px
+   * in, that turns blue on hover while its label fades to an arrow (1s ease).
    * Below 992 it is a 64px disc showing only the arrow; 48px below 768.
    */
   .site-stamp {
@@ -427,15 +515,15 @@
     width: 80px;
     height: 80px;
     padding: 4px;
-    border: 2px solid var(--neutral);
+    border: 1px solid var(--neutral);
     border-radius: 80px;
-    background: var(--mint);
+    background: var(--accent);
     color: var(--neutral);
     transition: background-color 0.4s;
   }
   .site-stamp:hover,
   .site-stamp:focus-visible {
-    background: var(--primary);
+    background: var(--blue);
   }
   .site-stamp-wrap {
     position: relative;
@@ -494,11 +582,7 @@
     }
   }
 
-  /* Cards: whitesmoke on 8px corners; pastel fills by data-tone. */
-  .site-card {
-    border-radius: var(--radius);
-    background: var(--card);
-  }
+  /* Pastel fills by data-tone. */
   .site [data-tone="pink"] {
     background: var(--pink);
   }
@@ -650,14 +734,6 @@
   .site [data-reveal="zoom"] {
     --reveal-duration: 1s;
   }
-  /* Cards whose image zooms 1.1 on hover (500ms). */
-  .site-zoom-hover img {
-    transition: transform 0.5s ease;
-  }
-  .site-zoom-hover:hover img {
-    transform: scale(1.1);
-  }
-
   /* A slow turn: the Explore stamp, 30s a lap. */
   @keyframes site-spin {
     to {
@@ -754,133 +830,124 @@
   }
 
   /* Tiers. Widest first, then the narrower ones override in order. */
-  @container page (min-width: 1280px) {
-    .site > * {
-      --gutter: 0px;
-    }
-  }
   @container page (min-width: 1440px) {
     .site > * {
-      --container: 1352px;
-      --section-gap: 130px;
-      --global-gap: 100px;
-      --nav-pad: 24px;
-      --nav-space: 126px;
+      --section-gap: 96px;
+      --global-gap: 80px;
     }
     .t-hero,
     .t-h1 {
-      font-size: 130px;
+      font-size: 72px;
     }
-    .t-h2,
     .t-stat-lg {
-      font-size: 100px;
+      font-size: 72px;
+    }
+    .t-h2 {
+      font-size: 44px;
     }
   }
   @container page (min-width: 1920px) {
     .site > * {
-      --container: 1632px;
-      --section-gap: 160px;
-      --global-gap: 120px;
-      --title-gap: 60px;
-      --nav-pad: 28px;
-      --nav-space: 134px;
+      --section-gap: 120px;
+      --global-gap: 96px;
+      --title-gap: 48px;
     }
     .t-hero,
-    .t-h1 {
-      font-size: 160px;
-    }
-    .t-h2,
+    .t-h1,
     .t-stat-lg {
-      font-size: 120px;
+      font-size: 88px;
+    }
+    .t-h2 {
+      font-size: 52px;
     }
     .t-h3 {
-      font-size: 60px;
+      font-size: 28px;
+    }
+  }
+  @container page (max-width: 1120px) {
+    .site > * {
+      --gutter: 40px;
     }
   }
   @container page (max-width: 991.98px) {
     .site > * {
-      --container: 768px;
-      --section-gap: 80px;
-      --global-gap: 60px;
-      --title-gap: 40px;
-      --nav-pad: 16px;
-      --nav-space: 102px;
+      --section-gap: 64px;
+      --global-gap: 48px;
+      --title-gap: 32px;
+      --nav-space: 64px;
     }
     .t-display {
-      font-size: 300px;
+      font-size: 180px;
     }
     .t-hero,
-    .t-h1 {
-      font-size: 70px;
-    }
-    .t-h2,
+    .t-h1,
     .t-stat-lg {
-      font-size: 60px;
+      font-size: 48px;
+      line-height: 1.04;
     }
-    .t-h3,
+    .t-h2 {
+      font-size: 32px;
+    }
+    .t-h3 {
+      font-size: 20px;
+      line-height: 1.2;
+    }
     .t-stat {
-      font-size: 40px;
+      font-size: 32px;
     }
   }
   @container page (max-width: 767.98px) {
     .site > * {
-      --container: 630px;
-      --section-gap: 60px;
+      --section-gap: 56px;
       --global-gap: 40px;
-      --title-gap: 30px;
-      --nav-space: 94px;
+      --title-gap: 24px;
     }
     .t-display {
-      font-size: 200px;
+      font-size: 120px;
     }
     .t-hero,
-    .t-h1 {
-      font-size: 44px;
-    }
-    .t-h2,
+    .t-h1,
     .t-stat-lg {
       font-size: 40px;
     }
-    .t-h3,
-    .t-stat {
-      font-size: 34px;
-    }
-    .t-h4 {
+    .t-h2 {
       font-size: 28px;
     }
+    .t-stat {
+      font-size: 28px;
+    }
+    .t-h4 {
+      font-size: 18px;
+    }
     .t-h5 {
-      font-size: 22px;
+      font-size: 16px;
     }
     .t-lg {
       font-size: 16px;
     }
   }
+  @container page (max-width: 700px) {
+    .site > * {
+      --gutter: 24px;
+    }
+  }
   @container page (max-width: 479.98px) {
     .site > * {
-      --container: 430px;
       --title-gap: 20px;
-      --nav-space: 86px;
     }
     .t-display {
-      font-size: 100px;
+      font-size: 96px;
     }
     .t-hero,
-    .t-h1 {
-      font-size: 34px;
-    }
-    .t-h2,
+    .t-h1,
     .t-stat-lg {
-      font-size: 30px;
+      font-size: 36px;
     }
-    .t-h3,
-    .t-stat {
-      font-size: 27px;
-    }
-    .t-h4 {
-      font-size: 25px;
+    .t-h2 {
+      font-size: 26px;
     }
     .t-body {
-      font-size: 14px;
+      font-size: 15px;
     }
   }
 
@@ -888,7 +955,6 @@
     .site [data-reveal],
     .site .site-chars > span,
     .site-roll-inner,
-    .site-zoom-hover img,
     .site-stamp,
     .site-stamp-text,
     .site-stamp-icon {

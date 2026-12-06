@@ -4,8 +4,8 @@
  * first), its poster's address (with an entry of its own, for srcset) and
  * its captions. Nothing loads before it's near the screen: the poster is a
  * lazy <img>, and the <video preload="none"> has no sources. Within 200px
- * of the screen its sources and captions are added; the file itself loads
- * when it plays.
+ * of the screen its sources and captions are added (a clip's captions show
+ * only in its Watch player); the file itself loads when it plays.
  *
  * Normally it waits on its poster with a play button, then plays with the
  * browser's own controls (captions, fullscreen, picture in picture). As a
@@ -298,7 +298,10 @@ export function LibraryVideo({
               }
             />
           ))}
-        {near && player.captions && (
+        {/* Not on a clip: it has no controls to turn them off, and the
+            cues would cover its buttons on a small card. Its Watch player
+            shows them. */}
+        {near && player.captions && !clip && (
           <track
             kind="captions"
             src={player.captions}

@@ -1,21 +1,30 @@
 /*
- * The footer, measured from the Brandfluencer template: four
- * #1e1e1e cards on near-black (three link columns, then the signup card over
- * the social tiles), the wordmark at a fifth of its strength, and the legal
- * line centred under it. Sizes follow the reference's tiers.
+ * The footer, in the Operator Stack look (the reference's own footer): ink
+ * on white that warms to yellow and cools to blue at the foot, link
+ * columns in Geist 14 under medium titles, the signup beside them, a
+ * hairline, the legal line, then the name in Tanker capitals across the full
+ * width, its foot cropped.
  */
 @layer components {
   .site-footer {
-    background: var(--neutral);
-    padding-block: var(--global-gap) 64px;
+    position: relative;
+    overflow: hidden;
+    padding-top: var(--section-gap);
+    background: linear-gradient(
+      #ffffff 41.476%,
+      #fffdf0 64.487%,
+      #fff0a8 80.851%,
+      #8db8ff 95.783%
+    );
+    color: var(--neutral);
   }
 
   .site-footer-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 20px;
+    gap: 40px 24px;
   }
-  /* Four link columns (the Compare column, PRD 115) beside the signup card:
+  /* Four link columns (the Compare column, PRD 115) beside the signup:
      five across on a wide page, three a row below that. */
   @container page (min-width: 1200px) {
     .site-footer-grid[data-columns="4"] {
@@ -31,27 +40,26 @@
   .site-footer-wrap {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
 
   .site-footer-card {
     display: flex;
-    flex: 1;
+    min-width: 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 20px;
-    height: 100%;
-    padding: 24px;
-    border: 1px solid var(--dark-text);
-    border-radius: var(--radius);
-    background: var(--secondary);
-  }
-  .site-footer-wrap > .site-footer-card {
-    height: auto;
+    gap: 8px;
   }
 
   .site-footer-name {
-    color: var(--off-white);
+    margin-bottom: 4px;
+    color: var(--neutral);
+  }
+  .site .site-footer-name {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    letter-spacing: 0;
   }
 
   .site-footer-menu {
@@ -63,15 +71,13 @@
 
   .site-footer-link,
   .site-footer-legal {
-    font-size: 18px;
-    line-height: 1.5;
-    color: var(--silver);
-  }
-  .site-footer-link {
-    transition: color 0.4s;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--dark-text);
   }
   .site-footer-link:hover {
-    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
   /* Beside the link to /status while something is degraded (PRD 72). */
   .site-footer-status {
@@ -85,148 +91,116 @@
     box-shadow: 0 0 0 3px #f0b40033;
   }
   .site-footer-status[data-state="outage"] {
-    background: var(--primary);
-    box-shadow: 0 0 0 3px #ff560033;
+    background: #e5484d;
+    box-shadow: 0 0 0 3px #e5484d33;
   }
 
   .site-footer-socials {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .site-footer-social {
     display: flex;
+    width: 40px;
+    height: 40px;
     align-items: center;
     justify-content: center;
-    height: 64px;
-    border-radius: var(--radius);
-    background: var(--secondary);
-    color: var(--light-text);
+    border: 1px solid #141b331a;
+    border-radius: var(--radius-pill);
+    background: #ffffffb3;
+    color: var(--neutral);
     transition:
-      color 0.4s,
-      background-color 0.4s;
+      color 0.3s,
+      background-color 0.3s,
+      border-color 0.3s;
   }
   .site-footer-social:hover {
-    background: var(--primary);
+    border-color: var(--neutral);
+    background: var(--neutral);
     color: var(--off-white);
   }
   .site-footer-social svg {
-    width: 32px;
-    height: 32px;
-  }
-
-  .site-footer-mark {
-    margin-block: 40px;
-    color: #fff;
-    opacity: 0.2;
+    width: 18px;
+    height: 18px;
   }
 
   .site-footer-legal {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     row-gap: 8px;
-    text-align: center;
+    margin-top: 60px;
+    padding-top: 32px;
+    border-top: 1px solid #141b331a;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .site-footer-legal a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
   .site-footer-dot {
-    width: 4px;
-    height: 4px;
-    margin-inline: 8px;
-    border-radius: 4px;
-    background: var(--light-text);
+    width: 3px;
+    height: 3px;
+    margin-inline: 10px;
+    border-radius: 3px;
+    background: currentColor;
   }
   .site-footer-languages,
   .site-footer-spot {
+    margin-left: auto;
+  }
+  .site-footer-languages + .site-footer-spot {
     margin-left: 24px;
   }
   .site-footer-spot {
-    font-size: 16px;
+    font-size: 14px;
   }
 
-  @container page (min-width: 1440px) {
-    .site-footer {
-      padding-bottom: 72px;
-    }
-    .site-footer-card {
-      padding: 28px;
-    }
+  /* The name, cropped at its foot as the reference crops its own. */
+  .site-footer-mark {
+    max-height: 209px;
+    margin-top: 60px;
+    margin-bottom: -2.2%;
+    color: var(--neutral);
+    pointer-events: none;
   }
-  @container page (min-width: 1920px) {
-    .site-footer {
-      padding-bottom: 80px;
-    }
-    .site-footer-card {
-      padding: 32px;
-    }
-    .site-footer-social {
-      height: 72px;
-    }
-    .site-footer-social svg {
-      width: 40px;
-      height: 40px;
-    }
-    .site-footer-legal {
-      font-size: 16px;
-    }
-  }
+
   @container page (max-width: 991.98px) {
-    .site-footer {
-      padding-bottom: 48px;
-    }
-    .site-footer-grid {
+    .site-footer-grid,
+    .site-footer-grid[data-columns="4"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .site-footer-legal,
     .site-footer-mark {
-      margin-block: 32px;
+      margin-top: 40px;
     }
   }
   @container page (max-width: 767.98px) {
-    .site-footer {
-      padding-bottom: 32px;
-    }
-    .site-footer-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .site-footer-mark {
-      margin-block: 24px;
-    }
-    .site-footer-link,
     .site-footer-legal {
-      font-size: 16px;
+      font-size: 14px;
+      line-height: 20px;
     }
     /* A line each, so a wrapped line never starts with the dot. */
     .site-footer-legal {
       flex-direction: column;
+      align-items: flex-start;
     }
     .site-footer-dot {
       display: none;
     }
     .site-footer-languages,
-    .site-footer-spot {
-      justify-content: center;
+    .site-footer-spot,
+    .site-footer-languages + .site-footer-spot {
       margin-left: 0;
     }
   }
   @container page (max-width: 479.98px) {
     .site-footer-grid,
-    .site-footer-wrap,
-    .site-footer-socials {
-      gap: 16px;
-    }
-    .site-footer-card {
-      gap: 16px;
-    }
-    .site-footer-name {
-      font-size: 18px;
-      line-height: 1.6;
-    }
-    .site-footer-social {
-      height: 48px;
-    }
-    .site-footer-social svg {
-      width: 24px;
-      height: 24px;
+    .site-footer-grid[data-columns="4"] {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
     }
   }
 }

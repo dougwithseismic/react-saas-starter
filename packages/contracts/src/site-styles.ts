@@ -74,32 +74,67 @@ export function newStyleId(prefix: "c" | "x" | "l" | "f") {
  * them. The id is the CSS variable's name without its dashes.
  */
 export const builtInColors = [
-  ["primary", "Primary", "#ff5600"],
-  ["primary-2", "Primary hover", "#e14c00"],
-  ["neutral", "Black", "#111111"],
-  ["secondary", "Charcoal", "#1e1e1e"],
-  ["faq", "Graphite", "#3e3c3d"],
-  ["dark-text", "Text", "#000000b3"],
-  ["light-text", "Light text", "#a3a3a3"],
-  ["grey", "Grey", "#878787"],
-  ["stroke", "Stroke", "#cecece"],
-  ["card", "Card", "#f5f5f5"],
-  ["off-white", "Off-white", "#fefefe"],
+  ["primary", "Primary", "#2f6bff"],
+  ["primary-2", "Primary hover", "#1f55e0"],
+  ["accent", "Accent", "#ffe270"],
+  ["accent-2", "Accent hover", "#ffd84a"],
+  ["blue", "Blue", "#6fa6ff"],
+  ["neutral", "Ink", "#141b33"],
+  ["secondary", "Deep ink", "#1c2440"],
+  ["night", "Night", "#0b1226"],
+  ["faq", "Slate", "#2a3350"],
+  ["dark-text", "Text", "#141b33b8"],
+  ["light-text", "Light text", "#8d93a5"],
+  ["grey", "Grey", "#6b7185"],
+  ["stroke", "Stroke", "#e1e3e8"],
+  ["card", "Card", "#f5f6f8"],
+  ["off-white", "White", "#ffffff"],
   ["page", "Page", "#ffffff"],
-  ["sky", "Sky", "#dfeef3"],
-  ["mint", "Mint", "#cbffed"],
-  ["rose", "Rose", "#fbe8f0"],
-  ["lemon", "Lemon", "#fdfdcd"],
-  ["peach", "Peach", "#ffe2ce"],
-  ["pink", "Pink", "#fab3db"],
-  ["leaf", "Leaf", "#c8fd83"],
-  ["ice", "Ice", "#cafcff"],
-  ["apricot", "Apricot", "#ffecde"],
-  ["pistachio", "Pistachio", "#dfffb2"],
-  ["lilac", "Lilac", "#e9d7ff"],
-  ["sand", "Sand", "#f3ecd4"],
-  ["cyan", "Cyan", "#70e6ed"],
+  ["sky", "Sky", "#cfe2ff"],
+  ["mint", "Mint", "#e2ecff"],
+  ["rose", "Rose", "#fff9e3"],
+  ["lemon", "Lemon", "#fff3b0"],
+  ["peach", "Peach", "#ffeeb8"],
+  ["pink", "Pink", "#fff4c7"],
+  ["leaf", "Leaf", "#eaf1ff"],
+  ["ice", "Ice", "#e6f0ff"],
+  ["apricot", "Apricot", "#fff6dc"],
+  ["pistachio", "Pistachio", "#eef4ff"],
+  ["lilac", "Lilac", "#dfe9ff"],
+  ["sand", "Sand", "#f6f0dc"],
+  ["cyan", "Cyan", "#a9d0ff"],
 ] as const;
+/**
+ * The colours the template shipped before the Operator Stack look (the
+ * orange and Tanker one). A saved site still holding one of these never
+ * chose it, so it reads as the template's colour today.
+ */
+const formerColors: Record<string, string> = {
+  primary: "#ff5600",
+  "primary-2": "#e14c00",
+  neutral: "#111111",
+  secondary: "#1e1e1e",
+  faq: "#3e3c3d",
+  "dark-text": "#000000b3",
+  "light-text": "#a3a3a3",
+  grey: "#878787",
+  stroke: "#cecece",
+  card: "#f5f5f5",
+  "off-white": "#fefefe",
+  sky: "#dfeef3",
+  mint: "#cbffed",
+  rose: "#fbe8f0",
+  lemon: "#fdfdcd",
+  peach: "#ffe2ce",
+  pink: "#fab3db",
+  leaf: "#c8fd83",
+  ice: "#cafcff",
+  apricot: "#ffecde",
+  pistachio: "#dfffb2",
+  lilac: "#e9d7ff",
+  sand: "#f3ecd4",
+  cyan: "#70e6ed",
+};
 const builtInColorIds = new Set<string>(builtInColors.map(([id]) => id));
 const builtInColorValues = new Map<string, string>(
   builtInColors.map(([id, , value]) => [id, value]),
@@ -203,51 +238,46 @@ export type TemplateType = {
   tracking: number;
   case: TextCase;
 };
-const display = (
-  desktop: number,
-  tablet: number,
-  phone: number,
+const type = (
+  font: "display" | "body",
+  weight: number,
+  [desktop, tablet, phone]: [number, number, number],
   lineHeight: number,
-  tracking = 0.01,
+  tracking: number,
+  textCase: TextCase = "none",
 ): TemplateType => ({
-  font: "display",
+  font,
   size: { desktop, tablet, phone },
-  weight: 400,
+  weight,
   lineHeight,
   tracking,
-  case: "uppercase",
+  case: textCase,
 });
-const body = (
-  desktop: number,
-  tablet: number,
-  phone: number,
-): TemplateType => ({
-  font: "body",
-  size: { desktop, tablet, phone },
-  weight: 400,
-  lineHeight: 1.5,
-  tracking: 0,
-  case: "none",
-});
-/** The template's type scale (kit/site.css), measured at the three frames. */
+const body = (desktop: number, tablet: number, phone: number) =>
+  type("body", 400, [desktop, tablet, phone], 1.5, 0);
+/**
+ * The template's type scale (kit/site.css), measured at the three frames:
+ * Tanker for display type and the first three headings, Geist for the
+ * rest.
+ */
 export const templateType: Record<TypePreset, TemplateType> = {
-  display: display(400, 300, 100, 0.95, 0),
-  hero: display(130, 70, 34, 0.95, 0),
-  h1: display(130, 70, 34, 0.95, 0),
-  h2: display(100, 60, 30, 0.95, 0),
-  h3: display(50, 40, 27, 1),
-  h4: display(32, 32, 25, 1.35),
-  h5: display(26, 26, 22, 1.35),
-  h6: display(18, 18, 18, 1.6),
-  "stat-lg": display(100, 60, 30, 0.95, 0),
-  stat: display(50, 40, 27, 1),
-  step: display(18, 18, 18, 1.6),
-  lg: body(18, 18, 16),
-  body: body(16, 16, 14),
-  sm: body(14, 14, 14),
-  tag: display(14, 14, 14, 1.35, 0),
-  btn: display(16, 16, 16, 1.35, 0),
-  kicker: body(16, 16, 14),
+  display: type("display", 400, [240, 180, 96], 0.9, 0),
+  hero: type("display", 400, [72, 48, 36], 1, 0),
+  h1: type("display", 400, [72, 48, 36], 1, 0),
+  h2: type("display", 400, [44, 32, 26], 1.1, 0),
+  h3: type("display", 400, [24, 20, 20], 1.17, 0),
+  h4: type("body", 500, [20, 20, 18], 1.3, -0.005),
+  h5: type("body", 500, [18, 18, 16], 1.35, 0),
+  h6: type("body", 500, [16, 16, 16], 1.25, 0),
+  "stat-lg": type("display", 400, [72, 48, 36], 1, 0),
+  stat: type("display", 400, [40, 32, 28], 1.05, 0),
+  step: type("body", 500, [16, 16, 16], 1.25, 0),
+  lg: type("body", 400, [18, 18, 16], 1.45, 0),
+  body: body(16, 16, 15),
+  sm: type("body", 400, [14, 14, 14], 1.45, 0),
+  tag: type("body", 500, [11, 11, 11], 1.2, 0.01, "uppercase"),
+  btn: type("body", 500, [13, 13, 13], 1.35, 0),
+  kicker: type("body", 500, [12, 12, 12], 1.2, 0.02, "uppercase"),
 };
 
 /** The type presets, named for what they're for. */
@@ -334,7 +364,7 @@ export type SiteFont = z.infer<typeof siteFontSchema>;
 
 const rolesSchema = z
   .object({
-    // A font's id; empty is the template's (Tanker, then Inter).
+    // A font's id; empty is the template's (Tanker, then Geist).
     display: z.union([z.string().regex(fontIdPattern), z.literal("")]),
     body: z.union([z.string().regex(fontIdPattern), z.literal("")]),
   })
@@ -412,8 +442,15 @@ export function resolveSiteStyles(stored: unknown): SiteStyles {
       ...own.filter((each) => !builtIn.has(each.id)),
     ];
   };
+  // A built-in colour saved at its former template value follows the
+  // template's colour now.
+  const colors = saved.colors.map((color) =>
+    formerColors[color.id] === color.light.toLowerCase()
+      ? { ...color, light: builtInColorValues.get(color.id) ?? color.light }
+      : color,
+  );
   return {
-    colors: merge(defaultSiteStyles.colors, saved.colors),
+    colors: merge(defaultSiteStyles.colors, colors),
     text: merge(defaultSiteStyles.text, saved.text),
     links: merge(defaultSiteStyles.links, saved.links),
     fonts: saved.fonts,

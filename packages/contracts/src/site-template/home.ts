@@ -1,7 +1,8 @@
-// The home page of the site template: the hero, a band for each group of
-// features (Build, Grow, Sell, Teach and community, and Run, from the
-// feature catalogue, PRDs 91 and 104), then the
-// reference's marketplace home from the steps down to the questions row.
+// The home page of the site template: since 2026-12-05 the Operator Stack
+// look's sections (stack-home.ts). Before that it was the hero, a band for
+// each group of features (PRDs 91 and 104) and the reference's marketplace
+// home from the steps down to the questions row, kept below as
+// formerSections for the inner pages that reuse them.
 // Facts come from the repository (plans in billing.ts, affiliate terms in
 // affiliates.ts, the feature catalogue, the server modules, the site blocks
 // and the README), not from invented proof. The library below holds the
@@ -20,6 +21,7 @@ import type { BlockSpec, TemplatePage } from "./build.js";
 import { featureBands } from "./features.js";
 import { homeShowcases } from "./showcases.js";
 import { sitemap } from "./sitemap.js";
+import { stackHomeSections } from "./stack-home.js";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 
@@ -143,7 +145,10 @@ export const homeHeroBadges = heroFeatures.map((key) => {
   };
 });
 
-const sections: BlockSpec[] = [
+// The home page's sections before the Operator Stack look (2026-12-05).
+// Inner pages reuse their props through homeProps(), and the Insert tab
+// starts from them, so they stay in the library.
+const formerSections: BlockSpec[] = [
   {
     block: "HomeHero",
     props: {
@@ -355,9 +360,12 @@ const sections: BlockSpec[] = [
   },
 ];
 
+const sections: BlockSpec[] = stackHomeSections;
+
 // The home blocks that left the home page for inner pages, with the props
 // those pages start from (and the editor's Insert defaults).
 const library: BlockSpec[] = [
+  ...formerSections,
   // The six-module grid the home page showed before the feature bands
   // (PRD 91); the about page still uses it.
   {
@@ -445,7 +453,7 @@ const library: BlockSpec[] = [
       title:
         "We help teams launch a real product sooner by handing them the accounts, billing and admin work every SaaS needs.",
       kicker: "Where a new product starts",
-      lead: "React SaaS Starter is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
+      lead: "The Operator Stack is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
       text: "Clone it, set a handful of environment variables and you have sign-up, teams, subscriptions and an affiliate programme running locally, with tests that cover the flows.",
       primary: { label: "Get started now", href: sitemap.signUp },
       secondary: { label: "Our story", href: sitemap.about },
@@ -779,11 +787,23 @@ const library: BlockSpec[] = [
 
 export const homePage: TemplatePage = {
   slug: "home",
-  title: "React SaaS Starter: the platform you own, down to the code",
+  title: "Operator Stack: the platform you own, down to the code",
   description:
     "Your site, newsletter, store, courses and community in one best-practice codebase. Extend it with Claude Code, take new features when you want and run it from the editor.",
   nav: "transparent",
   sections,
+};
+
+/**
+ * The home page releases wrote before the Operator Stack (2026-12-05): the
+ * hero with the feature badges and a band per group. Kept for the site
+ * patch's tests of new bands and new hero words (PRD 91, PRD 115), which an
+ * installed site whose home is still this one can be given.
+ */
+export const formerHome: TemplatePage = {
+  ...homePage,
+  title: "React SaaS Starter: the platform you own, down to the code",
+  sections: formerSections,
 };
 
 /**

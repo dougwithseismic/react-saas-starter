@@ -405,7 +405,7 @@ export function AdminShell() {
         start={<ModeMenu label={section.label} />}
         center={
           <span className="flex items-center gap-2 truncate">
-            <span className="truncate">React SaaS Starter</span>
+            <span className="truncate">Operator Stack</span>
             <Badge
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"

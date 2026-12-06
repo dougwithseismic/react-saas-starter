@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   featureGroupInfo,
+  formerHomePage,
   liveGroups,
   type PageContent,
   sampleComponentIds,
   templateComponents,
+  templateContent,
   withEachSampleSet,
   withSampleComponents,
 } from "@repo/contracts";
@@ -45,6 +47,21 @@ const row = (slug: string) => {
   if (!found) throw new Error(`No template page ${slug}`);
   return found;
 };
+/**
+ * The home page before the Operator Stack: a hero with badges and a band
+ * per group, as installed sites may still have it. The tests of new bands
+ * and new hero words use it; today's home has neither.
+ */
+const formerHome: TemplatePageRow = {
+  slug: formerHomePage.slug,
+  title: formerHomePage.title,
+  description: formerHomePage.description,
+  content: templateContent(formerHomePage, { sampleSections: true }),
+};
+/** The template with that home page in place of today's. */
+const formerRows = rows.map((page) =>
+  page.slug === "home" ? formerHome : page,
+);
 const nodesOf = (content: unknown) => content as Record<string, Node>;
 const blocks = (content: unknown) =>
   (nodesOf(content).ROOT?.nodes ?? []).map(
@@ -287,7 +304,7 @@ test("an edited page with a link the site refuses is left, to fix first", () => 
 });
 
 test("an edited home page gains a band per group, after the hero", () => {
-  const home = row("home");
+  const home = formerHome;
   const old = withoutClips(home);
   const stored = storedFrom(old, { title: "My home" });
   stored.published = {
@@ -295,7 +312,7 @@ test("an edited home page gains a band per group, after the hero", () => {
     description: stored.description,
     content: structuredClone(stored.content),
   };
-  const action = plan([stored]).get("home") as Extract<
+  const action = plan([stored], {}, formerRows).get("home") as Extract<
     PatchAction,
     { kind: "draft" }
   >;
@@ -447,7 +464,7 @@ test("a feature that moved group leaves its old group's section in the same draf
     ["features", "FeatureSections"],
     ["home", "FeatureBand"],
   ] as const) {
-    const page = row(slug);
+    const page = slug === "home" ? formerHome : row(slug);
     const next = withNewSections(beforeSellAndTeach(page, block), page.content);
     assert.ok(next, slug);
     assert.ok(next.added.includes("Sell features"), slug);
@@ -517,7 +534,7 @@ test("a moved feature's card a person edited stays, and the report says so", () 
 });
 
 test("new sections find their place when the page's ids aren't the template's", () => {
-  const home = row("home");
+  const home = formerHome;
   const old = withoutClips(home).content as Record<string, Node>;
   // Every id renamed, as a page built in the editor has.
   const renamed: Record<string, Node> = {};
@@ -534,7 +551,7 @@ test("new sections find their place when the page's ids aren't the template's", 
 });
 
 test("a page with none of the sections before them still takes them in order", () => {
-  const home = row("home");
+  const home = formerHome;
   const bare = structuredClone(home.content) as Record<string, Node>;
   const root = bare.ROOT as Node;
   // Only the testimonials are left: the bands go before them, in order.
@@ -560,7 +577,7 @@ test("a page a person published an older template copy of is left, not replaced 
     /a person published/,
   );
   // Published by people, but edited: still offered the new sections.
-  const edited = storedFrom(withoutClips(row("home")), {
+  const edited = storedFrom(withoutClips(formerHome), {
     title: "My home",
     publishedByPerson: true,
   });
@@ -569,7 +586,7 @@ test("a page a person published an older template copy of is left, not replaced 
     description: edited.description,
     content: structuredClone(edited.content),
   };
-  assert.equal(plan([edited]).get("home")?.kind, "draft");
+  assert.equal(plan([edited], {}, formerRows).get("home")?.kind, "draft");
 });
 
 test("a missing page the site renamed, deleted or skipped isn't added back", () => {
@@ -857,7 +874,7 @@ test("a section offered before isn't offered again, so one the owner removed sta
     /offered to it before/,
   );
   // The home page was offered one band: it's given the others.
-  const home = row("home");
+  const home = formerHome;
   const next = withNewSections(withoutClips(home).content, home.content, [
     "FeatureBand::grow",
   ]);
@@ -958,7 +975,7 @@ test("each sample component's fingerprint is on record", () => {
 
 /** The home page as a release with other hero words wrote it, and that hero's print. */
 function olderHero(title: string) {
-  const home = row("home");
+  const home = formerHome;
   const content = structuredClone(home.content) as Record<string, Node>;
   const hero = Object.values(content).find(
     (node) => node.type.resolvedName === "HomeHero",
@@ -990,14 +1007,16 @@ test("every released home hero is on record, so an edited home's hero can get ne
   const recorded = (
     templateVersions as unknown as { sections: Record<string, string[]> }
   ).sections;
-  const hero = heroOf(row("home").content);
-  assert.ok(hero);
-  assert.ok(recorded.HomeHero?.includes(sectionFingerprint(hero)));
+  // The home page opens with the photo hero now (2026-12-05), so the
+  // released HomeHero copies stay on record for the homes that still have
+  // one; the former hero's counts have moved on since the last of them.
   assert.ok((recorded.HomeHero?.length ?? 0) > 1);
+  for (const print of recorded.HomeHero ?? [])
+    assert.match(print, /^[0-9a-f]{16}$/);
 });
 
 test("an edited home whose hero a release wrote gets the template's new words in its draft (PRD 115)", () => {
-  const home = row("home");
+  const home = formerHome;
   const older = olderHero("Words an older release had");
   const stored = edited(older.page, "Our home");
   const action = planSitePatch({
@@ -1039,7 +1058,7 @@ test("an edited home whose hero a release wrote gets the template's new words in
 });
 
 test("a hero a person rewrote keeps its words, and new words offered before aren't offered again", () => {
-  const home = row("home");
+  const home = formerHome;
   const older = olderHero("Words an older release had");
   const theirs = olderHero("Words the owner wrote");
   const rewritten = planSitePatch({
@@ -1099,7 +1118,7 @@ function oneMoreFeature(page: TemplatePageRow): TemplatePageRow {
 }
 
 test("new hero words turned down aren't offered again when a later release only recounts the hero", () => {
-  const home = row("home");
+  const home = formerHome;
   const older = olderHero("Words an older release had");
   // This release offered its words, and the owner discarded the draft.
   const offeredNow = planSitePatch({

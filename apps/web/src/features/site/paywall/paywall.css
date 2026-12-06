@@ -105,11 +105,11 @@
     gap: 2px;
   }
   .site-paywall-plan-name {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 22px;
     line-height: 1.2;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
+    letter-spacing: 0;
   }
   .site-paywall-plan-price {
     font-size: 15px;

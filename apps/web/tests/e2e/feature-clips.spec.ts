@@ -1,17 +1,23 @@
 import { expect, test } from "@playwright/test";
 import {
+  featureByKey,
   featureCatalogue,
   featureHref,
-  featuresIn,
   liveFeatures,
-  liveGroups,
 } from "@repo/contracts";
 import { published, stub } from "./clip-fixtures";
 
-// The home page's feature bands and /features (PRD 91, PRD 104), from the
+// The home page's feature rows and /features (PRD 91, PRD 104), from the
 // template, with no clip published and with two. The API is stubbed.
 
-test("the home page sells every feature, and an unpublished clip leaves nothing behind", async ({
+const nameOf = (key: string) => featureByKey(key)?.name ?? key;
+const hrefOf = (key: string) => {
+  const feature = featureByKey(key);
+  if (!feature) throw new Error(`No feature ${key}`);
+  return featureHref(feature);
+};
+
+test("the home page lists every feature, biggest first, and an unpublished clip leaves nothing behind", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -19,41 +25,40 @@ test("the home page sells every feature, and an unpublished clip leaves nothing 
   await stub(page);
   await page.goto("/");
 
-  for (const group of liveGroups) {
-    const band = page.locator(`section#${group}`);
-    await expect(band).toBeVisible();
-    for (const feature of featuresIn(group)) {
-      const name = band.getByRole("heading", {
-        name: feature.name,
-        exact: true,
-      });
-      await expect(name).toBeVisible();
-      // Each feature's name goes to its own page.
-      await expect(name.getByRole("link")).toHaveAttribute(
-        "href",
-        featureHref(feature),
-      );
-    }
+  const band = page.locator("section#features");
+  const names = band.locator("li h3");
+  // The biggest first: a newsletter, a community, courses and a store.
+  await expect(names.first()).toHaveText(nameOf("newsletter"));
+  await expect(names.nth(3)).toHaveText(nameOf("store"));
+  // Ten at first, then all of them.
+  await expect(band.locator("li:visible")).toHaveCount(10);
+  await band
+    .getByRole("button", { name: `Show all ${liveFeatures.length} features` })
+    .click();
+  // The rows alone: a row under the pointer also shows beside them.
+  const rows = band.getByRole("list");
+  for (const feature of liveFeatures) {
+    const name = rows.getByRole("heading", { name: feature.name, exact: true });
+    await expect(name).toBeVisible();
+    // Each feature's name goes to its own page.
+    await expect(name.getByRole("link")).toHaveAttribute(
+      "href",
+      featureHref(feature),
+    );
   }
   // No clip is published: no slot, no empty frame, no hint.
   await expect(page.locator("[data-clip-slot]")).toHaveCount(0);
   await expect(page.locator(".fc-frame, .fc-hint, .fc-hint-chip")).toHaveCount(
     0,
   );
-  // Every tile's docs link goes to its page.
-  const forms = featureCatalogue.find((feature) => feature.key === "forms");
-  await expect(
-    page
-      .locator("section#build .fb-lead")
-      .filter({ hasText: "Forms" })
-      .getByRole("link", { name: "Read the docs" }),
-  ).toHaveAttribute("href", `/docs/${forms?.docs}`);
   expect(errors).toEqual([]);
 });
 
-test("a published clip plays in its card, and Watch opens it with sound", async ({
+test("a row shows its feature beside the rows, and its clip plays there with Watch for sound", async ({
   page,
-}) => {
+}, testInfo) => {
+  // A phone has the rows alone, as links.
+  test.skip(testInfo.project.name === "mobile", "no preview on a phone");
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   // Every play(), and whether it came inside a click: iOS only lets a video
@@ -77,20 +82,43 @@ test("a published clip plays in its card, and Watch opens it with sound", async 
       return play.call(this);
     };
   });
-  await stub(page, published(["forms", "overlays"]));
+  // Two in the first ten rows that no use's row plays.
+  await stub(page, published(["organisations", "billing"]));
   await page.goto("/");
 
-  const lead = page.locator(".fb-lead").filter({ hasText: "Forms" });
-  await expect(lead.locator('[data-clip-slot="forms"] video')).toHaveCount(1);
-  const tile = page.locator(".fb-tile").filter({ hasText: "Overlays" });
-  await expect(tile.locator('[data-clip-slot="overlays"]')).toHaveCount(1);
-  // The other features still show nothing in place of their clips.
-  await expect(page.locator("[data-clip-slot]")).toHaveCount(2);
+  const band = page.locator("section#features");
+  const preview = band.locator(".os-frows-preview");
+  // The first row shows at first: its clip isn't published, so no frame.
+  await expect(preview.locator("h3")).toHaveText(nameOf("newsletter"));
+  await expect(page.locator("[data-clip-slot]")).toHaveCount(0);
 
-  await tile.getByRole("button", { name: /Watch/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Overlays" });
+  const row = (key: string) =>
+    band.locator("li").filter({
+      has: page.getByRole("heading", { name: nameOf(key), exact: true }),
+    });
+  await row("organisations").hover();
+  await expect(preview.locator("h3")).toHaveText(nameOf("organisations"));
+  await expect(
+    preview.getByRole("link", { name: `See more: ${nameOf("organisations")}` }),
+  ).toHaveAttribute("href", hrefOf("organisations"));
+  const clip = preview.locator('[data-clip-slot="organisations"]');
+  await expect(clip.locator("video")).toHaveCount(1);
+  // Square, like every video on the site.
+  await expect(clip.locator(".fc-frame")).toHaveCSS("border-radius", "0px");
+
+  // Focus moves it too, as the keyboard reaches a row's link.
+  await row("billing").getByRole("link").focus();
+  await expect(preview.locator("h3")).toHaveText(nameOf("billing"));
+  const inline = preview.locator('[data-clip-slot="billing"] .lp-libvideo');
+  await expect(inline).toHaveCount(1);
+  await expect(inline).not.toHaveAttribute("data-paused");
+
+  await preview.getByRole("button", { name: /Watch with sound/ }).click();
+  const dialog = page.getByRole("dialog", { name: nameOf("billing") });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("video[controls]")).toHaveCount(1);
+  // The preview's clip rests while its full-screen player is open.
+  await expect(inline).toHaveAttribute("data-paused", "true");
   // Its video was started with sound inside the press itself.
   const plays = () =>
     page.evaluate(
@@ -108,14 +136,6 @@ test("a published clip plays in its card, and Watch opens it with sound", async 
   });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-
-  // The card's own clip rests while its full-screen player is open.
-  const inline = lead.locator('[data-clip-slot="forms"] .lp-libvideo');
-  await expect(inline).not.toHaveAttribute("data-paused");
-  await lead.getByRole("button", { name: /Watch with sound/ }).click();
-  await expect(page.getByRole("dialog", { name: "Forms" })).toBeVisible();
-  await expect(inline).toHaveAttribute("data-paused", "true");
-  await page.keyboard.press("Escape");
   await expect(inline).not.toHaveAttribute("data-paused");
   expect(errors).toEqual([]);
 });

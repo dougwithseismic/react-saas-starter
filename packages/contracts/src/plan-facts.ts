@@ -5,8 +5,9 @@
 // the editor canvas, structured data and the llms text):
 //
 // - Text can hold a token: "{plan.team.price}" is "£8 a seat a month".
-//   Fields are name, price (the label), amount, unit, seats, projects and
-//   trialDays; "{plans.count}" is how many plans there are. Anything else in
+//   Fields are name, description, price (the label), yearly (the yearly
+//   price's label, empty for a plan without one), amount, unit, seats,
+//   projects and trialDays; "{plans.count}" is how many plans there are. Anything else in
 //   braces is left as typed.
 // - A PricingPlans card names its plan ("plan": "team"). Its price, unit,
 //   seat and project lines and trial line then come from billing.ts. Cards
@@ -60,8 +61,12 @@ function planFact(plan: Plan, field: string): string | undefined {
   switch (field) {
     case "name":
       return plan.name;
+    case "description":
+      return plan.description;
     case "price":
       return plan.price;
+    case "yearly":
+      return plan.yearlyPrice ?? "";
     case "amount":
       return priceParts(plan).amount;
     case "unit":

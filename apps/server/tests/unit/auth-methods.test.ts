@@ -99,10 +99,10 @@ test("the breach check is on in production and off elsewhere unless set", () => 
 });
 
 test("APP_NAME defaults to the starter's name", () => {
-  assert.equal(bare.APP_NAME, "React SaaS Starter");
+  assert.equal(bare.APP_NAME, "Operator Stack");
   assert.equal(
     readEnvironment({ ...raw, APP_NAME: "" }).APP_NAME,
-    "React SaaS Starter",
+    "Operator Stack",
   );
   assert.equal(
     readEnvironment({ ...raw, APP_NAME: "Kestrel" }).APP_NAME,

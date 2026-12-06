@@ -200,8 +200,37 @@ export type Field = (
 
 /**
  * The illustrations bundled with the template, in apps/web/public/site, then
- * the sample store's art in site/store (PRD 98).
+ * the Operator Stack home's photographs and screens in site/home, then the
+ * sample store's art in site/store (PRD 98).
  */
+const homeImages = [
+  "admin-agents-light",
+  "admin-audience-enquiry-phone",
+  "admin-docs-light",
+  "admin-experiment-dark",
+  "admin-experiment-light",
+  "admin-overview-dark",
+  "admin-overview-light",
+  "affiliate-dashboard-light",
+  "answer-page",
+  "answers-library",
+  "hero-canyon-1",
+  "hero-canyon-2",
+  "hero-canyon-3",
+  "hero-canyon-4",
+  "page-editor-dark",
+  "page-editor-light",
+  "path-build",
+  "path-run",
+  "path-sell",
+  "site-pricing",
+  "tools-ab-test",
+  "tools-ab-test-phone",
+  "tools-index",
+  "tools-revenue",
+  "tools-revenue-phone",
+];
+
 export const siteImages = [
   "hero",
   "tabs",
@@ -238,6 +267,7 @@ export const siteImages = [
   "page-404-blog",
 ]
   .map((name) => `/site/${name}.webp`)
+  .concat(homeImages.map((name) => `/site/home/${name}.webp`))
   .concat(storeImages);
 
 type Props = Record<string, unknown>;

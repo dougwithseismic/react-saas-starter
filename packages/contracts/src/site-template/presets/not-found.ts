@@ -48,7 +48,7 @@ export const notFound: Preset = (raw) => {
         minHeight: "100vh",
         paddingTop: "var(--nav-space)",
         background: "var(--pages-hero-bg)",
-        color: "var(--off-white)",
+        color: "var(--neutral)",
         overflow: "hidden",
       }),
     },
@@ -68,7 +68,7 @@ export const notFound: Preset = (raw) => {
             name: "Title",
             tag: "h1",
             preset: "display",
-            style: sx({ lineHeight: 1.2, color: "var(--off-white)" }),
+            style: sx({ lineHeight: 1.2, color: "var(--neutral)" }),
           }),
           stack(
             {
@@ -76,7 +76,7 @@ export const notFound: Preset = (raw) => {
               style: sx({
                 display: "block",
                 maxWidth: 600,
-                color: "var(--light-text)",
+                color: "var(--grey)",
               }),
             },
             [
@@ -90,7 +90,7 @@ export const notFound: Preset = (raw) => {
                         display: "inline",
                         fontWeight: 600,
                         textDecoration: "underline",
-                        color: "var(--off-white)",
+                        color: "var(--neutral)",
                       }),
                     },
                     [line(link.label, "Label")],
@@ -165,7 +165,7 @@ export const notFound: Preset = (raw) => {
                   name: "Title",
                   tag: "h2",
                   preset: "h4",
-                  style: sx({ color: "var(--off-white)" }),
+                  style: sx({ color: "var(--neutral)" }),
                 }),
               ],
             ),

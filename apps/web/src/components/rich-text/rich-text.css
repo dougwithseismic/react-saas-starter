@@ -291,9 +291,8 @@
     cursor: text;
   }
   .rich-text .site .rich-text-content h4 {
-    font-family: var(--font-display);
-    font-weight: 400;
-    text-transform: uppercase;
+    font-family: var(--font-body);
+    font-weight: 500;
     color: var(--neutral);
   }
   /* Headings in proportion to the field: the page's sizes (32, 26 and 20px)

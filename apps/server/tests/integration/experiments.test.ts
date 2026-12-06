@@ -1473,12 +1473,11 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const [, sharperB] = sharper.variants;
     assert.equal(sharper.variants[0]?.content, null);
     assert.equal(titleOf(sharperB?.content)?.title, "Ship it this week");
-    // The home hero is a search box, so the page's main button is the first
-    // one down the page: the "Let's talk" under the stack's logos.
+    // The page's main button is the photo hero's "Get started".
     const ctaOf = (content: PageContent | null | undefined) =>
       Object.values(content ?? {}).find(
-        (node) => node.type.resolvedName === "LogoWall",
-      )?.props as { cta?: { label?: string; href?: string } } | undefined;
+        (node) => node.type.resolvedName === "PhotoHero",
+      )?.props as { primary?: { label?: string; href?: string } } | undefined;
     const button = await newExperiment({
       name: "Button label",
       kind: "page",
@@ -1486,9 +1485,9 @@ test("experiments assign visitors, count goals, report and apply winners", {
       goal: { type: "signup" },
       template: { id: "cta", text: "Try it free" },
     });
-    assert.deepEqual(ctaOf(button.variants[1]?.content)?.cta, {
+    assert.deepEqual(ctaOf(button.variants[1]?.content)?.primary, {
       label: "Try it free",
-      href: "/contact",
+      href: "/get-started",
     });
     const buttonDetail = await ok<{ kind: string; goal: unknown }>(
       await call("GET", `/api/admin/experiments/${button.id}`, {
@@ -1501,7 +1500,10 @@ test("experiments assign visitors, count goals, report and apply winners", {
       type: "events",
       match: "any",
       events: [
-        { name: "link_clicked", filter: { op: "equals", value: "/contact" } },
+        {
+          name: "link_clicked",
+          filter: { op: "equals", value: "/get-started" },
+        },
       ],
     });
     // The home page has no pricing plans, so that template is refused.

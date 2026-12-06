@@ -50,7 +50,7 @@ export const pricingPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        title: "Plans That\nGrow With You",
+        title: "Plans that\ngrow with you",
         text: "Three plans billed per organisation through Stripe. Change their names, prices and limits in one file.",
       },
     },

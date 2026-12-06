@@ -1,8 +1,7 @@
 /*
- * Pieces the template's sections share, measured from the reference
- * (the Brandfluencer template): the centred section heading that a band of the
- * section's colour wipes off, the rotating "Explore" stamp, and the pastel
- * tones cards are filled with.
+ * Pieces the template's sections share: the centred section heading that a
+ * band of the section's colour wipes off, the rotating "Explore" stamp, the
+ * footer's wordmark and the pastel tones cards are filled with.
  */
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { EText, SiteLink, useBlockProp, useEditing } from "./editable";
@@ -151,7 +150,7 @@ const glyph = (char: string) =>
   tankerMetrics[tankerChars.indexOf(char)] ?? [440, 30, 30];
 
 /** A line of Tanker capitals' advance and ink box, in font units. */
-export function tankerBox(text: string) {
+function tankerBox(text: string) {
   const chars = [...text.toUpperCase()];
   const advance = chars.reduce((sum, char) => sum + (glyph(char)[0] ?? 0), 0);
   const left = glyph(chars[0] ?? "")[1] ?? 0;
@@ -216,7 +215,7 @@ const ring = (() => {
 })();
 
 /**
- * The "Explore" stamp: an 80px mint disc with a 2px rim, a scalloped ring
+ * The "Explore" stamp: an 80px yellow disc with a 1px rim, a scalloped ring
  * turning once every 30s, and its label set at -30°, which fades to an arrow
  * on hover (the arrow alone below 992px). It links somewhere.
  */

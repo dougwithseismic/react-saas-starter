@@ -80,6 +80,30 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   subline says the site, newsletter, store, courses and community are one best-practice
   codebase you extend with Claude Code, take new features into when you want them, and run from
   the editor. Competitor names still stay off the home page. Ships with PRD 115 part A.
+- Who it's for on the home page (user, 2026-12-06): "Those cards, 'Build, Sell, Teach, and Run,'
+  should be 'Operate the Stack is for,' and then list out everything that you would want to do"
+  — newsletters, communities, courses, stores, websites and SaaS apps, each with the platforms it
+  replaces (Kajabi, Skool, Substack, Circle, Ghost, Webflow, Framer, WordPress, Shopify, Lovable,
+  building it yourself) and its features. This replaces "competitor names still stay off the
+  home page": they're named under the hero, each linking to its comparison page, and stay out of
+  the headline. A tour film of everything goes between the hero and that section. With nothing
+  ticked every use shows, and an Everything badge comes first ("if nothing ticked, it should all
+  be shown, and might as well put an everything pill too"), and Everything is what's ticked
+  when the page opens ("by default we should have 'everything' ticked"). The uses tick like checkboxes, an
+  empty box on hover and a tick when on, and a use's feature badges aren't plain links: each
+  opens the feature on the row's right with more about it and a link to its page ("Instead of
+  it just being a straight link there, it should show more content and then a link to see
+  more").
+- The home's features, biggest first (user, 2026-12-06): list the features "from biggest to
+  smallest" (your own Substack, Skool or Kajabi, then e-commerce, then the rest) as "some rows,
+  and then it shows stuff… as you hover". They replace the groups' card bands: every feature is a
+  row ranked in `stackFeatureRanking`, ten show, and hovering one shows its clip and a link
+  beside the rows. The same day: "don't do rounded edges for any of the video embeds", and the
+  home is a measured copy of ideogram.ai's design (its type, spacing and list geometry), not
+  an approximation, so every video embed on the site is square. Headings keep Tanker, the
+  site's face before the port ("can we use the font that we had previously… because it's a
+  pretty good font"), at the reference's sizes; Newsreader is gone from the site, share cards
+  and certificates.
 - Site currency (user, 2026-12-03, "GBP for the demo site dude. Im UK"): the demo site sells and
   bills in GBP (£). Plans' labels and Stripe prices are in GBP like the shop, so one currency
   shows everywhere. Competitors' prices on the comparison pages keep the currency they publish.

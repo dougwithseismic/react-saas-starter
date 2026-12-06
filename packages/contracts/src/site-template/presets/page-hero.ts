@@ -1,8 +1,8 @@
-// The inner pages' hero (blocks/pages/hero.tsx) as primitives, measured from
-// the reference's inner pages: a near-black band with the grid pattern under
-// the floating header, an optional breadcrumb, the title in the hero size
-// with the project's mark on its last line, a grey intro and up to two
-// buttons, all centred. The content grows in from 0.75 over 1s on first
+// The inner pages' hero (blocks/pages/hero.tsx) as primitives: a white band
+// with a soft yellow and blue glow under the floating header, an optional
+// breadcrumb, the title in the hero size in ink (the project's mark after
+// its last line when asked for), a grey intro and up to two buttons, all
+// centred. The content grows in from 0.75 over 1s on first
 // paint. Sizes that step at the reference's 991 / 767 / 479 come from
 // blocks/pages/pages.css (--pages-hero-*).
 import type { Preset } from "../build.js";
@@ -17,9 +17,10 @@ type Props = {
   text?: string;
   cta?: Link;
   cta2?: Link;
-  /** The project's mark after the title (on by default). */
+  /** The project's mark after the title (off unless set). */
   badge?: boolean;
-  /** A photo behind the band, under a near-black shade (imported pages). */
+  /** A photo behind the band, under a near-black shade (imported pages):
+   *  the words then read white. */
   image?: { src?: string; alt?: string };
   /** A short line over the title when there are no crumbs. */
   kicker?: string;
@@ -27,7 +28,7 @@ type Props = {
   // draws them with the same design.
 };
 
-/** The project's mark: an orange disc with a dark square at its centre. */
+/** The project's mark: an ink disc with a white square at its centre. */
 const badge = () =>
   stack(
     {
@@ -37,11 +38,9 @@ const badge = () =>
         position: "relative",
         width: "var(--pages-hero-badge)",
         height: "var(--pages-hero-badge)",
-        marginLeft: "var(--pages-hero-badge-pull)",
-        marginRight: "var(--pages-hero-badge-pull)",
-        marginBottom: "var(--pages-hero-badge-drop)",
+        marginLeft: "0.3em",
         borderRadius: "50%",
-        background: "var(--primary)",
+        background: "var(--neutral)",
       }),
     },
     [
@@ -54,7 +53,7 @@ const badge = () =>
             height: "33.333%",
             marginTop: "33.333%",
             marginInline: "auto",
-            background: "var(--secondary)",
+            background: "#ffffff",
           }),
         },
         [],
@@ -62,7 +61,7 @@ const badge = () =>
     ],
   );
 
-const crumbRow = (crumbs: Link[]) =>
+const crumbRow = (crumbs: Link[], dark: boolean) =>
   stack(
     {
       name: "Breadcrumb",
@@ -81,7 +80,13 @@ const crumbRow = (crumbs: Link[]) =>
         name: last ? "Current page" : "Crumb",
         tag: "span",
         preset: "lg",
-        style: sx({ color: last ? "var(--grey)" : "var(--light-text)" }),
+        style: sx({
+          color: last
+            ? dark
+              ? "var(--light-text)"
+              : "var(--neutral)"
+            : "var(--grey)",
+        }),
       });
       const item =
         crumb.href && !last
@@ -104,7 +109,7 @@ const crumbRow = (crumbs: Link[]) =>
                   width: 4,
                   height: 4,
                   borderRadius: 8,
-                  background: "var(--light-text)",
+                  background: dark ? "var(--light-text)" : "var(--grey)",
                 }),
               },
               [],
@@ -116,13 +121,13 @@ const crumbRow = (crumbs: Link[]) =>
 
 const heroButton = (
   link: Link | undefined,
-  variant: "accent" | "outline-light",
+  variant: "accent" | "outline-light" | "outline-dark",
   name: string,
 ) =>
   link?.label && link.href
     ? button(link, {
         name,
-        variant: variant as "outline-light",
+        variant,
         style: sx({
           padding: "var(--pages-btn-pad)",
           width: "var(--pages-hero-actions-width)",
@@ -136,9 +141,16 @@ export const pageHero: Preset = (raw) => {
   // An older hero's kicker reads as the one crumb it would have had.
   if (crumbs.length === 0 && props.kicker) crumbs.push({ label: props.kicker });
   const photo = props.image?.src ? props.image : undefined;
+  // Over a photo the words stay white; on the light band they're ink.
+  const dark = Boolean(photo);
+  const ink = dark ? "var(--off-white)" : "var(--neutral)";
   const actions = [
     heroButton(props.cta, "accent", "Button"),
-    heroButton(props.cta2, "outline-light", "Second button"),
+    heroButton(
+      props.cta2,
+      dark ? "outline-light" : "outline-dark",
+      "Second button",
+    ),
   ].filter(Boolean);
   return section(
     {
@@ -153,7 +165,7 @@ export const pageHero: Preset = (raw) => {
           paddingTop: "calc(var(--nav-space) + var(--pages-hero-pad-top))",
           paddingBottom: "var(--pages-hero-pad-bottom)",
           background: "var(--pages-hero-bg)",
-          color: "var(--off-white)",
+          color: ink,
           textAlign: "center",
           overflow: "hidden",
         }),
@@ -167,7 +179,7 @@ export const pageHero: Preset = (raw) => {
           style: sx({ alignItems: "center", width: "100%" }),
         },
         [
-          crumbs.length > 0 && crumbRow(crumbs),
+          crumbs.length > 0 && crumbRow(crumbs, dark),
           stack(
             {
               name: "Title",
@@ -186,10 +198,10 @@ export const pageHero: Preset = (raw) => {
                 style: sx({
                   display: "inline",
                   whiteSpace: "pre-line",
-                  color: "var(--off-white)",
+                  color: ink,
                 }),
               }),
-              props.badge !== false && badge(),
+              props.badge === true && badge(),
             ],
           ),
           text(props.text, {
@@ -199,7 +211,7 @@ export const pageHero: Preset = (raw) => {
             style: sx({
               maxWidth: 730,
               marginTop: "var(--pages-hero-text-gap)",
-              color: "var(--light-text)",
+              color: dark ? "var(--light-text)" : "var(--grey)",
             }),
           }),
           actions.length > 0 &&

@@ -226,7 +226,7 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await canvas.getByText("Behind The Starter").click();
   await expect(panel.getByText("Page hero")).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue(
-    "The Story\nBehind The Starter",
+    "The story behind\nthe Operator Stack",
   );
 
   // Looking around wrote nothing.

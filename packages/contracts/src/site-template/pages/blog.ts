@@ -52,7 +52,7 @@ function postPage(article: Article): TemplatePage {
         block: "RelatedCards",
         props: {
           variant: "posts",
-          title: "See More\nArticles",
+          title: "See more\narticles",
           explore: { label: "Explore", href: sitemap.blog },
           cards: [],
           posts: posts.filter((item) => item !== post),
@@ -128,13 +128,13 @@ export const postPages: TemplatePage[] = articles.map(postPage);
 export const blogPage: TemplatePage = {
   slug: "blog",
   title: "Blog",
-  description: "Notes from building React SaaS Starter.",
+  description: "Notes from building the Operator Stack.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "Notes &\nUpdates",
+        title: "Notes and\nupdates",
         text: "What we shipped, what we learned building it, and how to change the parts you will want to make your own.",
       },
     },

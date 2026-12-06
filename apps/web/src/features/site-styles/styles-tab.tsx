@@ -885,7 +885,7 @@ function FontsSection({ styles, set }: SectionProps) {
       <Pick
         label="Body"
         value={styles.roles.body || unset}
-        options={roleOptions("Inter (template)")}
+        options={roleOptions("Geist (template)")}
         onChange={(value) => setRole("body", value)}
       />
       {styles.fonts.map((font) => (

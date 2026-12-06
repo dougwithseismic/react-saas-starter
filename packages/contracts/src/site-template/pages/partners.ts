@@ -15,14 +15,14 @@ export const partnersPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        title: "Partner\nProgramme",
+        title: "Partner\nprogramme",
         text: `Recommend the starter to the people you work with and earn ${facts.commission} of what they pay.`,
       },
     },
     {
       block: "AffiliateProgram",
       props: {
-        title: "Earn On Every Payment",
+        title: "Earn on every payment",
         intro:
           "The terms below are the ones the programme pays on, read live from its settings.",
         steps: [
@@ -39,7 +39,7 @@ export const partnersPage: TemplatePage = {
             text: "Commission waits out the refund window, then it's paid at the start of each month.",
           },
         ],
-        text: "Track Every Link You Share From Your Own Dashboard",
+        text: "Track every link you share from your own dashboard",
         primary: { label: "Apply to the programme", href: sitemap.affiliates },
       },
     },

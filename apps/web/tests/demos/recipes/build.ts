@@ -14,6 +14,20 @@ async function doubleClick(d: Director, target: Locator) {
   await d.hold(300);
 }
 
+/**
+ * Retitles a page's hero. The template's plain heroes are instances of the
+ * Page hero component, where a double-click opens the component: a click
+ * selects the instance and its Title prop takes the words.
+ */
+async function retitleHero(d: Director, title: Locator, text: string) {
+  await d.click(title);
+  const field = d.page
+    .getByRole("complementary", { name: "Style" })
+    .getByRole("textbox", { name: "Title" });
+  await d.type(field, text, { clear: true });
+  await d.press("Tab");
+}
+
 /** Types into whatever has focus, at about a person's pace (ms a key). */
 async function keys(d: Director, text: string, each = 65) {
   for (const char of text) {
@@ -61,21 +75,23 @@ export const buildRecipes: Recipe[] = [
   {
     feature: "page-editor",
     title: "Page editor",
-    alt: "The blog page open in the editor: its heading retyped on the canvas, made bigger for phones only, then published and seen on the live page.",
+    alt: "The features page open in the editor: its heading retyped on the canvas, made bigger for phones only, then published and seen on the live page.",
     docs: "edit-pages-in-place",
     as: "admin",
     async run(d) {
       const { page } = d;
       const canvas = page.locator(".page-editor-frame");
       const title = canvas.getByRole("heading", { level: 1 });
-      await openEditor(d, "blog", title);
+      // The features page: the other pages' plain heroes are instances of the
+      // Page hero component, where a double-click opens the component.
+      await openEditor(d, "features", title);
       d.caption(
         "Double-click any text on the canvas to change it. The draft saves as you go.",
       );
       await d.hold(400);
       await doubleClick(d, title);
       await page.keyboard.press("ControlOrMeta+A");
-      await keys(d, "Notes from the build");
+      await keys(d, "Everything in the stack");
       await d.press("Escape");
       await d.waitFor(page.getByRole("status").getByText("Saved"));
       await d.hold(700);
@@ -84,6 +100,8 @@ export const buildRecipes: Recipe[] = [
       );
       await d.click(page.getByRole("button", { name: "Phone width" }));
       await d.hold(500);
+      // Escape left the heading's row selected: the words themselves again.
+      await d.click(title);
       const panel = page.getByRole("complementary", { name: "Style" });
       await d.type(panel.getByRole("textbox", { name: "Size" }), "60");
       await d.press("Tab");
@@ -98,9 +116,9 @@ export const buildRecipes: Recipe[] = [
       await page.context().clearCookies();
       const live = page.getByRole("heading", {
         level: 1,
-        name: /Notes from the build/i,
+        name: /Everything in the stack/i,
       });
-      await d.open("/blog", live);
+      await d.open("/features", live);
       // After the hero's fade-in.
       await d.hold(1100);
       d.poster();
@@ -464,22 +482,21 @@ export const buildRecipes: Recipe[] = [
   {
     feature: "effects",
     title: "Hover, press and scroll effects",
-    alt: "On the about page in the editor, a figure card given a hover look that lifts it, the image section under it set to rise and fade in as it scrolls into view, then both tried in Preview.",
+    alt: "On the about page in the editor, the chart card given a hover look that lifts it, the image section around it set to rise and fade in as it scrolls into view, then both tried in Preview.",
     docs: "hover-press-and-scroll-effects",
     as: "admin",
     async run(d) {
       const { page } = d;
       const canvas = page.locator(".page-editor-frame");
       const panel = page.getByRole("complementary", { name: "Style" });
-      const figure = canvas.getByText("20%", { exact: true });
-      await openEditor(d, "about", figure);
+      const layers = page.getByRole("navigation", { name: "Layers" });
+      // The chart card: the stat cards above it are instances of the Stat
+      // card component, where only Visible can change.
+      const chart = canvas.getByText("Sample data, for illustration only");
+      await openEditor(d, "about", chart);
       await d.recorder.offCamera(async () => {
-        await figure.click();
-        await panel
-          .getByRole("navigation", { name: "Selected layer's parents" })
-          .getByRole("button", { name: "Stat", exact: true })
-          .click();
-        await figure.evaluate((node) =>
+        await layers.getByRole("button", { name: "Card", exact: true }).click();
+        await chart.evaluate((node) =>
           node.scrollIntoView({ block: "center" }),
         );
         await d.settle();
@@ -495,24 +512,17 @@ export const buildRecipes: Recipe[] = [
       d.caption(
         "While scrolling moves a layer as it passes through the screen.",
       );
-      await d.click(
-        page
-          .getByRole("navigation", { name: "Layers" })
-          .getByRole("button", { name: /^Image with chart/ }),
-      );
+      await d.click(layers.getByRole("button", { name: /^Image with chart/ }));
       await d.click(panel.getByRole("radio", { name: "Transform" }));
       await d.hold(1600);
       d.caption(
         "Preview tries the page as a visitor: the card lifts, and the image rises in.",
       );
       await d.click(page.getByRole("button", { name: "Preview", exact: true }));
-      const card = page.getByText("Commission an affiliate earns", {
-        exact: false,
-      });
+      const card = page.getByText("Sample data, for illustration only");
       await d.waitFor(card);
       await d.scrollTo(card);
       await d.point(card);
-      // After the figures finish counting up.
       await d.hold(600);
       d.poster();
       await d.hold(600);
@@ -569,15 +579,13 @@ export const buildRecipes: Recipe[] = [
       const { page } = d;
       const title = page.getByRole("heading", {
         level: 1,
-        name: "Ask Us Anything",
+        name: "Ask us anything",
       });
       await openEditor(d, "contact", title);
       d.caption(
         "Change a page in the editor: visitors see nothing until it's published.",
       );
-      await doubleClick(d, title);
-      await d.type(title, "Talk To The Team", { clear: true });
-      await d.press("Escape");
+      await retitleHero(d, title, "Talk to the team");
       await d.waitFor(page.getByText("Saved", { exact: true }));
       await d.hold(500);
       const options = page.getByRole("button", { name: "Schedule or share" });
@@ -603,7 +611,7 @@ export const buildRecipes: Recipe[] = [
       await context.clearCookies();
       await d.open(
         href,
-        page.getByRole("heading", { level: 1, name: "Talk To The Team" }),
+        page.getByRole("heading", { level: 1, name: "Talk to the team" }),
       );
       d.caption(
         "They see the draft, marked as a preview, with when the link expires.",
@@ -760,15 +768,11 @@ export const buildRecipes: Recipe[] = [
       await d.click(french.getByRole("button", { name: "Translate" }));
       const title = page.getByRole("heading", {
         level: 1,
-        name: "Plans That Grow With You",
+        name: "Plans that grow with you",
       });
       await d.waitFor(title);
-      d.caption("Double-click any text to translate it, then publish.");
-      await doubleClick(d, title);
-      await d.type(title, "Des offres qui grandissent avec vous", {
-        clear: true,
-      });
-      await d.press("Escape");
+      d.caption("Translate the page's words in place, then publish.");
+      await retitleHero(d, title, "Des offres qui grandissent avec vous");
       await d.waitFor(page.getByText("Saved", { exact: true }));
       await d.click(page.getByRole("button", { name: "Publish" }));
       await d.waitFor(page.getByRole("link", { name: "View live" }));

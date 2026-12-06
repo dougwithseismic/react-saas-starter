@@ -106,9 +106,9 @@
   }
   .tools-example-value {
     font-family: var(--font-display);
+    letter-spacing: -0.03em;
     font-size: var(--tools-example);
     line-height: 0.95;
-    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
     transition: transform 0.6s var(--ease-out-quad);
   }
@@ -189,7 +189,8 @@
     padding: 6px 12px;
     box-shadow: inset 0 0 0 1px #fff;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 22px;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
@@ -279,12 +280,12 @@
   .tools-range:focus-visible::-webkit-slider-thumb {
     box-shadow:
       inset 0 0 0 2px var(--neutral),
-      0 0 0 4px #ff560066;
+      0 0 0 4px #2f6bff59;
   }
   .tools-range:focus-visible::-moz-range-thumb {
     box-shadow:
       inset 0 0 0 2px var(--neutral),
-      0 0 0 4px #ff560066;
+      0 0 0 4px #2f6bff59;
   }
 
   /* A choice of a few: the blog's tabs in a white tray. */
@@ -301,10 +302,10 @@
     height: 44px;
     border-radius: 6px;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 1.2;
-    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
     transition:
       background-color 0.3s var(--ease-out-quad),
@@ -331,18 +332,18 @@
   .tools-headline {
     color: var(--neutral);
     font-family: var(--font-display);
+    letter-spacing: -0.03em;
     font-size: var(--tools-headline);
     line-height: 0.95;
-    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
   .tools-headline-label {
     color: var(--dark-text);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: var(--tools-headline-label);
     line-height: 1.2;
-    text-transform: uppercase;
   }
   .tools-summary {
     max-width: 640px;
@@ -366,10 +367,10 @@
     background: var(--card);
     padding: 12px 20px;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 21.6px;
-    text-transform: uppercase;
     transition:
       background-color 0.3s var(--ease-out-quad),
       color 0.3s var(--ease-out-quad);
@@ -459,10 +460,10 @@
     align-items: center;
     gap: 6px;
     color: var(--primary);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 16px;
     line-height: 1.2;
-    text-transform: uppercase;
     opacity: 0;
     transition: opacity 0.25s var(--ease-out-quad);
   }
@@ -567,10 +568,10 @@
     transform: none;
   }
   .tools-bar-value {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 22px;
     line-height: 1.1;
-    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
   }
   .tools-bar-label {
@@ -587,10 +588,10 @@
     background: var(--primary);
     padding: 10px 16px;
     color: var(--off-white);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 16px;
     line-height: 1.2;
-    text-transform: uppercase;
   }
 
   @container page (max-width: 991.98px) {

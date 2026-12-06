@@ -33,16 +33,18 @@ import {
   SolutionHero,
   SolutionPoints,
 } from "./blocks/solutions";
+import { stackBlocks } from "./blocks/stack";
 import { CustomerStory } from "./blocks/story";
 import { AgentSession, OwnVsRent, VersusHero } from "./blocks/versus";
-// Inter comes with the app's base styles (@repo/ui); Tanker is self-hosted
-// by kit/site.css.
+// The site's tokens and faces (Geist, Geist Mono and Tanker).
 import "./kit/site.css";
 
 export const siteResolver: Record<string, UserComponent<never>> = {
   SiteNav: SiteNav as UserComponent<never>,
   SiteFooter: SiteFooter as UserComponent<never>,
   ...homeBlocks,
+  // The Operator Stack look's home sections (2026-12-05)
+  ...stackBlocks,
   ...pageBlocks,
   BookCall: BookCall as UserComponent<never>,
   // Answers library (PRD 34)

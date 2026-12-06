@@ -5,7 +5,7 @@ import type { TemplatePage } from "./build.js";
 import { sitemap, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
-const brand = "React SaaS Starter";
+const brand = "Operator Stack";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 
@@ -297,9 +297,9 @@ export const footerProps = {
       ],
     },
   ],
-  ticker: "REACT SAAS STARTER",
+  ticker: "Operator Stack",
   copyright: `© ${new Date().getUTCFullYear()} ${brand}. All rights reserved.`,
-  credit: "Built with React SaaS Starter",
+  credit: "Built with the Operator Stack",
   // Feature spotting's switch (PRD 106): every feature on the page, named.
   spotting: true,
 };

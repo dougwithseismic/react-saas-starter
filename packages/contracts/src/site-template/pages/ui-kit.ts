@@ -8,13 +8,13 @@ export const uiKitPage: TemplatePage = {
   slug: "ui-kit",
   title: "UI kit",
   description:
-    "Every component React SaaS Starter's app is built from, drawn live in each of its states: buttons, forms, menus, dialogs, tables, charts and more.",
+    "Every component the Operator Stack's app is built from, drawn live in each of its states: buttons, forms, menus, dialogs, tables, charts and more.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "The UI Kit,\nLive",
+        title: "The UI kit,\nlive",
         text: "Every component the app is built from, drawn by the app itself. Click them, type in them, open them, and switch their states.",
       },
     },

@@ -1,7 +1,7 @@
 /*
  * A certificate's page (PRD 99, part B2), in the site's language and drawn
  * like its PDF (apps/server/src/modules/courses/certificates.ts): warm
- * paper in a hairline frame, the name in Tanker over an orange rule, Inter
+ * paper in a hairline frame, the name in Tanker over a blue rule, Geist
  * for the rest. A4 landscape from 768px; below it the paper grows to fit.
  */
 @layer components {
@@ -77,10 +77,10 @@
     display: inline-flex;
     align-items: center;
     gap: 1.25cqi;
-    font-family: "Tanker", var(--font-body, sans-serif);
+    font-family: var(--font-body, sans-serif);
     font-size: max(16px, 2.3cqi);
+    font-weight: 500;
     line-height: 1;
-    text-transform: uppercase;
   }
   .cert-mark {
     display: grid;
@@ -114,11 +114,11 @@
   }
   .cert-name {
     max-width: 84cqi;
-    font-family: "Tanker", var(--font-body, sans-serif);
+    font-family: var(--font-display, Georgia, serif);
     font-size: max(30px, 7.4cqi);
     font-weight: 400;
     line-height: 1;
-    text-transform: uppercase;
+    letter-spacing: -0.04em;
     overflow-wrap: anywhere;
   }
   .cert-rule {

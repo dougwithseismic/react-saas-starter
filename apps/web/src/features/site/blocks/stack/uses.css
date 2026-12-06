@@ -1,0 +1,304 @@
+/*
+ * The tour film and the uses picker (uses.tsx), in the Operator Stack look:
+ * the measures and colours are the .os block's own (stack.css).
+ */
+@layer components {
+  /* ---------- the tour film ---------- */
+
+  .os-tour {
+    padding-top: 96px;
+  }
+
+  /* Square, as the reference's launch video (the user, 2026-12-06: no
+     rounded corners on any video). */
+  .os-tour-film .fc-frame {
+    overflow: hidden;
+    border: 1px solid var(--os-line);
+    background: var(--os-night);
+  }
+
+  .os-tour .os-stats {
+    margin-top: 48px;
+  }
+
+  /* ---------- the uses picker ---------- */
+
+  .os-uses-pick {
+    padding-bottom: 32px;
+  }
+
+  .os-uses-pick > .os-shell > .os-eyebrow {
+    margin-bottom: 20px;
+  }
+
+  /* The uses, as the features' badges (.os-tag in stack.css). */
+  .os .os-use-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-use-pick {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  span.os-use-pick {
+    cursor: text;
+  }
+
+  .os-use-pick[data-on] {
+    border-color: var(--os-ink);
+    box-shadow: inset 0 0 0 0.5px var(--os-ink);
+  }
+
+  /* A checkbox: filled with a tick when on, an empty box on hover. */
+  .os-use-pick[data-on] .os-tag-icon {
+    background: var(--os-ink);
+    color: var(--os-white);
+  }
+
+  .os-use-glyph {
+    display: grid;
+    place-items: center;
+  }
+
+  .os-use-box {
+    display: none;
+    width: 11px;
+    height: 11px;
+    border: 1.5px solid var(--os-ink);
+    border-radius: 3px;
+    background: var(--os-white);
+  }
+
+  .os-use-pick:not([data-on]):is(:hover, :focus-visible) .os-use-glyph {
+    display: none;
+  }
+
+  .os-use-pick:not([data-on]):is(:hover, :focus-visible) .os-use-box {
+    display: block;
+  }
+
+  .os-use-pick:active {
+    transform: scale(0.97);
+  }
+
+  .os .os-use-hint {
+    margin-top: 16px;
+    color: var(--os-muted);
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .os-use-rows {
+    margin-top: 48px;
+  }
+
+  .os-use {
+    display: grid;
+    /* From the top, so the badges stay put when a feature opens. */
+    align-items: start;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 56px;
+    padding: 40px 0;
+    border-top: 1px solid var(--os-line);
+    animation: os-use-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .os-use:not([data-clip]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .os-use[hidden] {
+    display: none;
+  }
+
+  .os-use-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  /* The reference's card heading (24/28). */
+  .os-use-copy h3 {
+    max-width: 520px;
+    font-size: var(--os-h3-size);
+    line-height: var(--os-h3-line);
+  }
+
+  .os-use-copy > p.os-body-sm {
+    max-width: 520px;
+    color: var(--os-muted);
+  }
+
+  .os-use-instead {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .os-use-instead a {
+    text-decoration: underline;
+    text-decoration-color: rgba(20, 27, 51, 0.32);
+    text-underline-offset: 3px;
+  }
+
+  .os-use-instead a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .os .os-use-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 4px 0 8px;
+    list-style: none;
+    padding: 0;
+  }
+
+  .os-use-copy .os-buttons {
+    flex-wrap: wrap;
+  }
+
+  /* A feature's badge opens it on the right; open, it's filled. */
+  .os-use-feature {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .os .os-use-feature[aria-expanded="true"] {
+    border-color: var(--os-ink);
+    background: var(--os-ink);
+    color: var(--os-white);
+  }
+
+  .os-use-more {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 24px;
+    animation: os-use-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .os-use-more-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .os-use-more-head {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .os .os-use-more-head h4 {
+    flex: 1 1 auto;
+    font-family: var(--os-display);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 28px;
+    letter-spacing: 0;
+  }
+
+  .os-use-more-link:focus-visible {
+    outline: var(--os-focus) solid 2px;
+    outline-offset: 2px;
+  }
+
+  .os .os-use-more-pitch {
+    font-size: 18px;
+    line-height: 26px;
+  }
+
+  .os .os-use-more-points {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-use-more-points li {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 10px;
+    color: var(--os-muted);
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .os-use-more-points svg {
+    margin-top: 4px;
+    color: var(--os-ink);
+  }
+
+  .os .os-use-more-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    border-bottom: 1px solid currentColor;
+    padding-bottom: 2px;
+    color: var(--os-ink);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .os-use-more-link svg {
+    transition: transform 0.2s;
+  }
+
+  .os-use-more-link:hover svg {
+    transform: translateX(3px);
+  }
+
+  /* Square, with a hairline: the screens are mostly white. */
+  .os-use-film .fc-frame {
+    overflow: hidden;
+    border: 1px solid var(--os-line);
+    background: var(--os-night);
+  }
+
+  @keyframes os-use-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
+  @container page (max-width: 800px) {
+    .os-tour {
+      padding-top: 64px;
+    }
+
+    .os-use {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+      padding: 36px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .os-use,
+    .os-use-more {
+      animation: none;
+    }
+
+    .os-use-more-link svg {
+      transition: none;
+    }
+
+    .os-use-pick:active {
+      transform: none;
+    }
+  }
+}

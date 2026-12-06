@@ -13,7 +13,9 @@
     min-width: 0;
     aspect-ratio: var(--embed-ratio, 16 / 9);
     overflow: hidden;
-    border-radius: var(--radius);
+    /* Videos are square (the user, 2026-12-06: no rounded corners on any
+       video embed). */
+    border-radius: 0;
     background: var(--secondary);
     color: var(--off-white);
   }
@@ -68,17 +70,17 @@
     text-align: left;
   }
   .site .lp-video-provider {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 14px;
     line-height: 1.35;
-    text-transform: uppercase;
     color: var(--light-text);
   }
   .site .lp-video-title {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 22px;
     line-height: 1.2;
-    text-transform: uppercase;
   }
   .site .lp-video-play {
     position: relative;
@@ -236,11 +238,10 @@
     color: var(--primary);
   }
   .site .lp-embed-placeholder strong {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 18px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.35;
-    text-transform: uppercase;
     color: var(--off-white);
   }
   .site .lp-map-placeholder {
@@ -388,12 +389,11 @@
     border-radius: var(--radius);
     background: none;
     color: inherit;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 16px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.35;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
+    letter-spacing: 0;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -464,13 +464,12 @@
     border: 0;
     background: none;
     color: inherit;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 20px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.35;
-    letter-spacing: 0.01em;
+    letter-spacing: 0;
     text-align: left;
-    text-transform: uppercase;
     cursor: pointer;
   }
   .site .lp-acc-question:focus-visible {
@@ -816,7 +815,8 @@
     top: 22px;
     left: 20px;
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 16px;
     line-height: 1.35;
     color: var(--light-text);

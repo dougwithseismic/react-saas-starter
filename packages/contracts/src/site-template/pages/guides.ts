@@ -69,7 +69,7 @@ function guidePage(guide: Guide): TemplatePage {
         block: "RelatedCards",
         props: {
           variant: "guides",
-          title: "See More\nGuides",
+          title: "See more\nguides",
           explore: { label: "Explore", href: sitemap.guides },
           cards: cards.filter((item) => item !== card),
           posts: [],
@@ -265,7 +265,7 @@ export const guidesPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        title: "Guides To\nThe Starter",
+        title: "Guides to the\nOperator Stack",
         text: "Step-by-step walkthroughs for the changes most products make first: plans, page blocks, articles, search and deploying.",
       },
     },

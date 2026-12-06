@@ -33,14 +33,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Check, ChevronDown, Images } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { formatDate } from "../billing/copy";
@@ -148,13 +141,9 @@ function SharePreview({
   description: string;
   image: string;
 }) {
-  // The server's card (seo/og.ts) at a 24.5px em: near-black, the orange
-  // mark and button, Tanker capitals over Inter.
-  const display: CSSProperties = {
-    fontFamily: '"Tanker", "Arial", sans-serif',
-    textTransform: "uppercase",
-  };
-  const size = title.length > 44 ? 2.9 : title.length > 24 ? 3.6 : 4.5;
+  // The server's card (seo/og.ts) at a 24.5px em: ink on the footer's
+  // white-to-yellow-to-blue wash, Tanker over Geist, a yellow pill.
+  const size = title.length > 44 ? 2.9 : title.length > 24 ? 3.6 : 4.25;
   return (
     <figure className="m-0 grid max-w-110 gap-2 border-(--fr-card-border) border-l-[3px] pl-3">
       <figcaption className="grid gap-0.5">
@@ -175,33 +164,30 @@ function SharePreview({
       ) : (
         <div
           aria-hidden
-          className="flex aspect-[1200/630] w-full flex-col justify-between rounded-lg bg-[#111111] px-[4.67%] py-[4%] text-[#fefefe] text-[clamp(6px,1.6vw,9px)]"
+          className="flex aspect-[1200/630] w-full flex-col justify-between rounded-lg border border-(--fr-card-border) bg-[linear-gradient(180deg,#ffffff_42%,#fffdf0_64%,#fff0a8_81%,#8db8ff_100%)] px-[4.67%] py-[4%] font-[Geist_Variable,Geist,system-ui,sans-serif] text-[#141b33] text-[clamp(6px,1.6vw,9px)]"
         >
-          <span className="flex items-center gap-[0.65em]">
-            <span className="grid size-[1.8em] place-items-center rounded-full bg-[#ff5600]">
-              <span className="size-[0.6em] bg-[#1e1e1e]" />
+          <span className="flex items-center gap-[0.57em]">
+            <span className="grid size-[1.47em] place-items-center rounded-full bg-[#141b33]">
+              <span className="size-[0.53em] rounded-[0.12em] bg-white" />
             </span>
-            <span style={display} className="text-[1.4em] leading-none">
+            <span className="font-medium text-[1.22em] leading-none tracking-[-0.02em]">
               {name}
             </span>
           </span>
           <span className="grid gap-[1em]">
             <span
-              style={{ ...display, fontSize: `${size}em` }}
-              className="leading-[0.95]"
+              style={{ fontSize: `${size}em` }}
+              className="font-[Tanker,Arial_Black,sans-serif] leading-none"
             >
               {title}
             </span>
-            <span className="line-clamp-2 text-[#a3a3a3] text-[1.15em] leading-[1.4]">
+            <span className="line-clamp-2 text-[#141b33b8] text-[1.14em] leading-[1.4]">
               {description}
             </span>
           </span>
-          <span className="flex items-center justify-between rounded-[0.33em] bg-[#1e1e1e] py-[0.65em] pr-[0.65em] pl-[1em] text-[#b7b7b7]">
+          <span className="flex items-center justify-between text-[0.98em]">
             {window.location.host}
-            <span
-              style={display}
-              className="rounded-[0.16em] bg-[#ff5600] px-[1.45em] py-[0.55em] text-[#fefefe] text-[0.9em] leading-none"
-            >
+            <span className="rounded-full bg-[#ffe270] px-[1.14em] py-[0.57em] font-medium text-[0.9em] leading-none">
               Read more
             </span>
           </span>

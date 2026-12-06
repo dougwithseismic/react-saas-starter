@@ -1,10 +1,10 @@
 /*
  * The header every public page shares, kept in the "site-header" page: the
- * reference's floating bar (the Brandfluencer template), a #1e1e1e card with 8px
- * corners inside the container, 20px from the top (24 from 1440, 28 from
- * 1920, 16 below 992). The logo on the left, grey Tanker links in the middle
- * that turn off-white on hover, the orange button on the right. It slides
- * away while scrolling down and comes back while scrolling up.
+ * Operator Stack bar (the reference's own), 80px of frosted white across the
+ * page with a hairline under it. The mark and name on the left, Geist links
+ * in the middle that darken to ink on hover over a soft pill, the yellow
+ * button on the right. It slides away while scrolling down and comes back
+ * while scrolling up.
  *
  * A link with items opens a mega menu under the bar: an intro with a link to
  * the section's index page, a grid of items with icons and a featured card.
@@ -157,20 +157,19 @@ const holdsChangelog = (link: NavLink) =>
 const OPEN_DELAY = 70;
 const CLOSE_DELAY = 200;
 
-/** The mark (an orange disc round a square) and the name in Tanker. */
+/** The mark (an ink disc round a white square) and the name in Geist. */
 function Brand() {
   return (
-    <span className="flex h-[34px] items-center gap-2.5">
+    <span className="nav-brand flex h-[34px] items-center gap-2">
       <span
         aria-hidden="true"
-        className="grid size-[30px] place-items-center rounded-full bg-(--primary)"
+        className="grid size-[22px] place-items-center rounded-full bg-current"
       >
-        <span className="size-2.5 bg-(--secondary)" />
+        <span className="nav-brand-hole size-2 rounded-[2px]" />
       </span>
       <EText
         path="brand"
-        className="whitespace-nowrap text-(--off-white) text-[24px] uppercase leading-none tracking-[0.01em] @max-[480px]/page:text-[20px]"
-        style={{ fontFamily: "var(--font-display)" }}
+        className="whitespace-nowrap font-semibold text-[17px] leading-[26px] tracking-[-0.02em]"
       />
     </span>
   );
@@ -179,8 +178,8 @@ function Brand() {
 function NewDot({ label = "(new)" }: { label?: string }) {
   return (
     <span
-      className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--lime)"
-      style={{ boxShadow: "0 0 0 1.5px var(--ink-2)" }}
+      className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--primary)"
+      style={{ boxShadow: "0 0 0 1.5px var(--off-white)" }}
     >
       <span className="sr-only">{label}</span>
     </span>
@@ -189,7 +188,7 @@ function NewDot({ label = "(new)" }: { label?: string }) {
 
 function NewTag() {
   return (
-    <span className="t-tag rounded-[4px] bg-(--primary) px-1.5 py-0.5 text-(--off-white) leading-[1.2]">
+    <span className="t-tag rounded-full bg-(--accent) px-1.5 py-0.5 text-(--neutral) leading-[1.2]">
       New
     </span>
   );
@@ -258,7 +257,7 @@ function MenuContent({
               href={item.href ?? ""}
               className="group/item flex gap-4 rounded-(--radius) p-3.5 transition-colors duration-[400ms] hover:bg-(--card)"
             >
-              <span className="grid size-11 shrink-0 place-items-center rounded-(--radius) bg-(--card) text-(--neutral) transition-colors duration-[400ms] group-hover/item:bg-(--primary) group-hover/item:text-(--off-white)">
+              <span className="grid size-11 shrink-0 place-items-center rounded-(--radius) bg-(--card) text-(--neutral) transition-colors duration-[400ms] group-hover/item:bg-(--accent) group-hover/item:text-(--neutral)">
                 <FeatureIconView name={item.icon ?? ""} size={20} />
               </span>
               <span className="min-w-0 pt-0.5">
@@ -300,17 +299,17 @@ function MenuContent({
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to top, #111111 8%, #111111b3 45%, #11111100 80%)",
+                "linear-gradient(to top, #141b33 8%, #141b33b3 45%, #141b3300 80%)",
             }}
           />
-          <span className="absolute top-5 right-5 grid size-9 place-items-center rounded-full bg-(--primary) text-(--off-white) transition-transform duration-500 ease-(--ease-out-quad) group-hover/feat:rotate-45">
+          <span className="absolute top-5 right-5 grid size-9 place-items-center rounded-full bg-(--accent) text-(--neutral) transition-transform duration-500 ease-(--ease-out-quad) group-hover/feat:rotate-45">
             <Glyph name="arrowUpRight" size={16} />
           </span>
           <span className="relative">
             <EText
               path={`${base}.feature.tag`}
               placeholder="Tag"
-              className="t-tag inline-block rounded-[4px] bg-[#ffffff1f] px-2 py-1 text-(--primary) backdrop-blur-sm"
+              className="t-tag inline-block rounded-full bg-[#ffffff1f] px-2 py-1 text-(--accent) backdrop-blur-sm"
             />
             <EText
               path={`${base}.feature.title`}
@@ -322,7 +321,7 @@ function MenuContent({
               path={`${base}.feature.text`}
               as="span"
               placeholder="A line about it"
-              className="t-sm mt-2 block text-(--light-text)"
+              className="t-sm mt-2 block text-[#ffffffb3]"
             />
           </span>
         </SiteLink>
@@ -442,7 +441,7 @@ function FeaturesFold({
         {featureColumns.groups.map((group) => {
           const expanded = open === group.key;
           return (
-            <li key={group.key} className="border-[#ffffff14] border-b">
+            <li key={group.key} className="border-(--line-soft) border-b">
               <button
                 type="button"
                 aria-expanded={expanded}
@@ -451,7 +450,7 @@ function FeaturesFold({
                 className="t-h6 flex min-h-12 w-full items-center gap-3 py-2 text-left"
               >
                 <span className="flex-1">{group.name}</span>
-                <span className="t-sm text-(--light-text)">
+                <span className="t-sm text-(--dark-text)">
                   {group.features.length}
                 </span>
                 <ChevronDown
@@ -477,13 +476,13 @@ function FeaturesFold({
                           aria-current={
                             isActive(pathname, href) ? "page" : undefined
                           }
-                          className="flex min-h-11 flex-col justify-center rounded-(--radius) py-2 transition-colors active:bg-[#ffffff0d]"
+                          className="flex min-h-11 flex-col justify-center rounded-(--radius) py-2 transition-colors active:bg-(--card)"
                         >
-                          <span className="t-body flex items-center gap-2 text-(--off-white) leading-[1.35]">
+                          <span className="t-body flex items-center gap-2 text-(--neutral) leading-[1.35]">
                             {isActive(pathname, href) && <CurrentMark />}
                             {feature.name}
                           </span>
-                          <span className="t-sm mt-0.5 text-(--light-text)">
+                          <span className="t-sm mt-0.5 text-(--dark-text)">
                             {feature.short}
                           </span>
                         </SiteLink>
@@ -516,7 +515,7 @@ function FeaturesFold({
           </SiteLink>
         )}
         <MenuSpotSwitch
-          className="t-btn min-h-11 text-(--off-white)"
+          className="t-btn min-h-11 text-(--neutral)"
           // The drawer would cover the outlines.
           onToggle={onSpot}
         />
@@ -535,6 +534,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
   const id = useId();
 
   const [hidden, setHidden] = useState(false);
+  // At the top of the page, where a photo hero lies under the header.
+  const [top, setTop] = useState(true);
   // The phone and tablet drawer, and which of its menus is unfolded.
   const [open, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState<number | null>(null);
@@ -566,6 +567,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
     let last = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
+      setTop(y < 8);
       if (Math.abs(y - last) < 4) return;
       setHidden(y > last && y > 120);
       last = y;
@@ -709,11 +711,19 @@ function SiteNavView({ links = [], search = false }: NavProps) {
       )}
       <Block
         as="header"
-        className={
-          hidden && !open && !menuOpen
-            ? "nav-header nav-header-hidden z-50 w-full"
-            : "nav-header z-50 w-full"
-        }
+        className={[
+          "nav-header z-50 w-full",
+          hidden && !open && !menuOpen && "nav-header-hidden",
+          // Clear over a photo hero (nav.css) until the page scrolls or
+          // a menu opens.
+          nav === "transparent" &&
+            top &&
+            !open &&
+            !menuOpen &&
+            "nav-header-top",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={{
           position: fixed ? "fixed" : "relative",
           // Below a top banner that pushes the page down (overlays).
@@ -749,7 +759,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
               >
                 <span
                   aria-hidden="true"
-                  className="nav-pill pointer-events-none absolute top-1/2 h-10 rounded-(--radius)"
+                  className="nav-pill pointer-events-none absolute top-1/2"
                   data-show={pill ? true : undefined}
                   style={{ left: pill?.left ?? 0, width: pill?.width ?? 0 }}
                 />
@@ -853,7 +863,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
 
             {/* The desktop mega menu, a card under the bar. */}
             <div
-              className="nav-panel inset-x-0 top-full overflow-hidden rounded-(--radius) bg-white text-(--neutral) @max-[1280px]/page:hidden"
+              className="nav-panel inset-x-0 top-full overflow-hidden bg-white text-(--neutral) @max-[1280px]/page:hidden"
               data-open={menuOpen || undefined}
               // In the editor's canvas it takes room, so the frame shows it.
               style={{
@@ -901,7 +911,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
             {open && (
               <div
                 id={`${id}-drawer`}
-                className="nav-drawer hidden rounded-(--radius) bg-(--secondary) text-(--off-white) @max-[1280px]/page:block"
+                className="nav-drawer hidden rounded-(--radius-m) border border-(--line-soft) bg-white text-(--neutral) shadow-[0_24px_60px_-24px_#141b3340] @max-[1280px]/page:block"
                 style={
                   fixed
                     ? {
@@ -920,7 +930,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                     {links.map((link, index) => {
                       if (offMenu(link)) return null;
                       const expanded = unfolded === index;
-                      const row = "nav-drawer-row border-[#ffffff1a] border-b";
+                      const row =
+                        "nav-drawer-row border-(--line-soft) border-b";
                       const style = { "--i": index } as never;
                       if (!hasMenu(link))
                         return (
@@ -957,16 +968,16 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                             </span>
                             <span
                               aria-hidden="true"
-                              className="grid size-9 place-items-center rounded-full border border-[#ffffff26] transition-[transform,background-color,border-color] duration-[400ms] ease-(--ease-out-quad)"
+                              className="grid size-9 place-items-center rounded-full border border-(--stroke) transition-[transform,background-color,border-color] duration-[400ms] ease-(--ease-out-quad)"
                               style={{
                                 transform: expanded
                                   ? "rotate(45deg)"
                                   : undefined,
                                 background: expanded
-                                  ? "var(--primary)"
+                                  ? "var(--accent)"
                                   : undefined,
                                 borderColor: expanded
-                                  ? "var(--primary)"
+                                  ? "var(--accent)"
                                   : undefined,
                               }}
                             >
@@ -993,7 +1004,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                             ) : (
                               <div className="overflow-hidden">
                                 {link.intro && (
-                                  <p className="t-body max-w-[520px] pb-4 text-(--light-text)">
+                                  <p className="t-body max-w-[520px] pb-4 text-(--dark-text)">
                                     {link.intro}
                                   </p>
                                 )}
@@ -1003,9 +1014,9 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                     <li key={i}>
                                       <SiteLink
                                         href={item.href ?? ""}
-                                        className="flex items-center gap-3.5 rounded-(--radius) py-2.5 pr-2 transition-colors active:bg-[#ffffff0d]"
+                                        className="flex items-center gap-3.5 rounded-(--radius) py-2.5 pr-2 transition-colors active:bg-(--card)"
                                       >
-                                        <span className="grid size-10 shrink-0 place-items-center rounded-(--radius) bg-[#ffffff0f] text-(--off-white)">
+                                        <span className="grid size-10 shrink-0 place-items-center rounded-(--radius) bg-(--card) text-(--neutral)">
                                           <FeatureIconView
                                             name={item.icon ?? ""}
                                             size={18}
@@ -1019,7 +1030,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                             )}
                                           </span>
                                           {item.text && (
-                                            <span className="t-sm mt-0.5 block text-(--light-text)">
+                                            <span className="t-sm mt-0.5 block text-(--dark-text)">
                                               {item.text}
                                             </span>
                                           )}
@@ -1043,7 +1054,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                     )}
                                     <span className="min-w-0 flex-1">
                                       {link.feature.tag && (
-                                        <span className="t-tag text-(--primary)">
+                                        <span className="t-tag text-(--accent)">
                                           {link.feature.tag}
                                         </span>
                                       )}
@@ -1051,7 +1062,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                         {link.feature.title}
                                       </span>
                                     </span>
-                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--primary) text-(--off-white)">
+                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--accent) text-(--neutral)">
                                       <Glyph name="arrowUpRight" size={14} />
                                     </span>
                                   </SiteLink>
