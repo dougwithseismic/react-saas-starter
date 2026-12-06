@@ -216,7 +216,7 @@ const purgeMediaBin: Job = {
   timeoutMs: jobLimits.maxTimeoutMs,
   async run({ logger: log, signal }) {
     const by = { actorId: "media-bin", actorEmail: "Media bin" };
-    const { purged, restored, left, failed } = await binFiles.purgeBin({
+    const { purged, restored, errors, left, failed } = await binFiles.purgeBin({
       limit: 100,
       signal,
       onPurged: (file) =>
@@ -252,6 +252,9 @@ const purgeMediaBin: Job = {
         { purged: purged.length, restored: restored.length, left },
         "Emptied the media bin of files binned over 30 days ago",
       );
+    // A file it couldn't handle is skipped, and said: the rest still went.
+    for (const error of errors)
+      log.error(error, "The media bin couldn't remove or restore a file");
     // What was done is recorded; the run itself is marked as failed.
     if (failed) throw failed;
   },

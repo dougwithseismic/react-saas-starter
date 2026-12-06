@@ -143,6 +143,10 @@ Written in full when reached.
   only what could name its file and never fails after the row has gone.
 - The In use mark is on library tiles and in the picker (they share `Tile`), with where on
   hover; a file's details list the places. The Insert tab's own tiles are template art.
+- From the fifth review: two videos that are each other's other format are purged or restored
+  as one (each used to hold the other in the bin for ever); the purge stops only when usage
+  can't be read at all, and otherwise skips a file it can't handle and reports it; the single
+  delete's message for a file that goes with a binned video says so.
 - Open: Replace everywhere doesn't rewrite a file named by its bucket address or a demo clip's
   key; those show under "Change these by hand" as the page they're on. Page history isn't
   rewritten, so restoring an old version can bring the first file's address back.

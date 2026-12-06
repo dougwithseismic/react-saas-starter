@@ -650,7 +650,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
           204: { description: "Deletes the file and its sizes" },
           404: errorResponse("Not in the library"),
           409: errorResponse(
-            "A page, answer or the site settings use it (MEDIA_IN_USE); the message names them",
+            "Something uses it (MEDIA_IN_USE; the message names the places, or the binned video it goes with), or it's in the bin (CONFLICT): a binned file leaves by Restore, the purge or Empty the bin",
           ),
           ...adminErrors,
         },

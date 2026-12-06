@@ -889,12 +889,20 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
     // Empty the bin now: binned files go for good, stored files and all.
     const binnedNow = idsOf(await list("binned=true"));
     assert.ok(binnedNow.includes(spare.id));
-    const emptied = await ok<MediaBinEmptyResult>(
-      await call("POST", "/api/admin/media/bin/empty", admin.cookie),
-    );
-    assert.ok(emptied.purged >= binnedNow.length);
-    assert.deepEqual(emptied.restored, []);
-    assert.equal(emptied.left, 0);
+    // Asked until nothing is left, as the browser asks: a poster waits for
+    // its video, which goes on the first request.
+    let emptiedCount = 0;
+    for (let asks = 0; asks < 5; asks += 1) {
+      const emptied = await ok<MediaBinEmptyResult>(
+        await call("POST", "/api/admin/media/bin/empty", admin.cookie),
+      );
+      emptiedCount += emptied.purged;
+      assert.deepEqual(emptied.restored, []);
+      if (!emptied.left) break;
+      assert.ok(emptied.purged > 0);
+    }
+    assert.ok(emptiedCount >= binnedNow.length);
+    assert.equal((await list("binned=true")).total, 0);
     assert.equal((await stored()).has(spare.id), false);
     assert.equal((await call("GET", spare.url)).status, 404);
 
@@ -927,9 +935,8 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
       log.find((row) => row.action === "media.uses_replaced")?.targetId,
       cover.id,
     );
-    assert.equal(
-      log.filter((row) => row.action === "media.bin_emptied").length,
-      1,
+    assert.ok(
+      log.filter((row) => row.action === "media.bin_emptied").length >= 1,
     );
     const moves = log.filter((row) => row.action === "media.bulk_moved");
     assert.deepEqual(moves.at(-1)?.details, {
@@ -997,7 +1004,14 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
   });
   let made = 0;
   // Rows without stored files, three days old: old enough to delete.
-  const rows = async (count: number, change: { posterId?: string } = {}) => {
+  const rows = async (
+    count: number,
+    change: {
+      posterId?: string;
+      captionsId?: string;
+      alternateId?: string;
+    } = {},
+  ) => {
     const values = Array.from({ length: count }, () => {
       made += 1;
       return {
@@ -1293,6 +1307,7 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(await plain.purgeBin(), {
       purged: [],
       restored: [],
+      errors: [],
       left: 0,
       failed: null,
     });
@@ -1392,6 +1407,102 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(together.deleted, []);
     assert.deepEqual(await binnedOf([backPoster, backVideo]), []);
 
+    // A video with all three companions (the other format links one way):
+    // in use, it comes back with every one of them; unused, it goes first
+    // and they follow on the next run.
+    const fullSet = async () => {
+      const [posterOf, captionsOf, webm] = (await rows(3)) as [
+        string,
+        string,
+        string,
+      ];
+      const [video] = (await rows(1, {
+        posterId: posterOf,
+        captionsId: captionsOf,
+        alternateId: webm,
+      })) as [string];
+      const all = [posterOf, captionsOf, webm, video];
+      for (const id of all) await binnedAt(id, 31);
+      return { video, companions: [posterOf, captionsOf, webm], all };
+    };
+    const inUseSet = await fullSet();
+    const unusedSet = await fullSet();
+    await db
+      .update(schema.pages)
+      .set({ content: content(inUseSet.video) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const setRun = await plain.purgeBin();
+    assert.deepEqual(
+      setRun.restored.map((file) => [file.id, [...file.with].sort()]),
+      [[inUseSet.video, [...inUseSet.companions].sort()]],
+    );
+    assert.deepEqual(await binnedOf(inUseSet.all), []);
+    assert.deepEqual(
+      setRun.purged.map((file) => file.id),
+      [unusedSet.video],
+    );
+    assert.deepEqual(
+      (await left(unusedSet.all)).sort(),
+      [...unusedSet.companions].sort(),
+    );
+    assert.deepEqual(
+      (await plain.purgeBin()).purged.map((file) => file.id).sort(),
+      [...unusedSet.companions].sort(),
+    );
+
+    // Two videos that are each other's other format hold each other. They
+    // go as one, or come back as one.
+    const mutual = async () => {
+      const [mp4, webm] = (await rows(2)) as [string, string];
+      for (const [id, other] of [
+        [mp4, webm],
+        [webm, mp4],
+      ] as const)
+        await db
+          .update(schema.mediaAssets)
+          .set({
+            alternateId: other,
+            deletedAt: new Date(Date.now() - 31 * day),
+          })
+          .where(eq(schema.mediaAssets.id, id));
+      return [mp4, webm] as const;
+    };
+    const goes = await mutual();
+    const stays = await mutual();
+    await db
+      .update(schema.pages)
+      .set({ content: content(stays[1]) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const pairs = await plain.purgeBin();
+    assert.deepEqual(
+      pairs.purged.map((file) => file.id).sort(),
+      [...goes].sort(),
+    );
+    assert.deepEqual(await left([...goes]), []);
+    assert.deepEqual(await binnedOf([...stays]), []);
+    assert.equal(pairs.restored.length, 1);
+    assert.deepEqual(
+      [pairs.restored[0]?.id, ...(pairs.restored[0]?.with ?? [])].sort(),
+      [...stays].sort(),
+    );
+
+    // One file that can't be handled doesn't stop the rest: it's reported
+    // and the run goes on.
+    const [bad, good] = (await rows(2)) as [string, string];
+    await binnedAt(bad, 33);
+    await binnedAt(good, 32);
+    const skipped = await plain.purgeBin({
+      onPurged: (file) => {
+        if (file.id === bad) throw new Error("The audit log said no");
+      },
+    });
+    assert.deepEqual(
+      skipped.errors.map((error) => [error.id, error.message]),
+      [[bad, "The audit log said no"]],
+    );
+    assert.equal(skipped.failed, null);
+    assert.deepEqual(await left([good]), []);
+
     // A file restored while the purge runs is left: the delete only takes
     // a row still binned before the cutoff.
     const [racer] = (await rows(1)) as [string];
@@ -1483,6 +1594,72 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     }).sweep();
     assert.deepEqual(await queued(z), []);
     assert.deepEqual(asked, [`${z}/00000000/original.jpg`]);
+
+    // Each key is looked at once more just before it goes: a file that
+    // came back while the batch was being removed is left. (Eight go at a
+    // time, so the ninth is reached after the first has gone.)
+    const queue = Array.from({ length: 9 }, () =>
+      randomUUID().replaceAll("-", ""),
+    );
+    await db.insert(schema.mediaRemovals).values(
+      queue.map((id, at) => ({
+        key: `${id}/00000000/original.jpg`,
+        createdAt: new Date(Date.now() - day + at * 1000),
+      })),
+    );
+    let revived: Promise<unknown> | null = null;
+    const taken: string[] = [];
+    const reviving = {
+      ...base.storage,
+      remove: async (keys: string[]) => {
+        taken.push(...keys);
+        // Before any of the first eight is done, the ninth's file is back.
+        // (Run once: a query builder runs again each time it's awaited.)
+        revived ??= (async () => {
+          await db.insert(schema.mediaAssets).values({
+            id: queue[8] as string,
+            kind: "image",
+            filename: "back.jpg",
+            mime: "image/jpeg",
+            bytes: 10,
+            revision: "00000000",
+            folder,
+          });
+        })();
+        await revived;
+        return base.storage.remove(keys);
+      },
+    };
+    await createMedia(db, { ...base, storage: reviving }).sweep();
+    for (const id of queue.slice(0, 8))
+      assert.ok(taken.includes(`${id}/00000000/original.jpg`));
+    assert.ok(!taken.includes(`${queue[8]}/00000000/original.jpg`));
+    for (const id of queue) assert.deepEqual(await queued(id), []);
+
+    // The least tried keys go first, so one the store keeps refusing
+    // doesn't hold up the rest: of 501 queued, the one tried five times
+    // is the one left for the next run.
+    const many501 = Array.from({ length: 500 }, () =>
+      randomUUID().replaceAll("-", ""),
+    );
+    const tried = randomUUID().replaceAll("-", "");
+    await db.insert(schema.mediaRemovals).values([
+      {
+        key: `${tried}/00000000/original.jpg`,
+        attempts: 5,
+        createdAt: new Date(Date.now() - 2 * day),
+      },
+      ...many501.map((id) => ({
+        key: `${id}/00000000/original.jpg`,
+        createdAt: new Date(Date.now() - day),
+      })),
+    ]);
+    await plain.sweep();
+    assert.deepEqual(await queued(tried), [5]);
+    assert.deepEqual(await queued(many501[0] as string), []);
+    assert.deepEqual(await queued(many501[499] as string), []);
+    await plain.sweep();
+    assert.deepEqual(await queued(tried), []);
 
     // Replace everywhere: one file's uses given to another of the same
     // kind. A page's draft and published copy, a topic's Markdown and a

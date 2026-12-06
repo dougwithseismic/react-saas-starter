@@ -377,10 +377,15 @@ first.
   with it; once the video has been removed, they go on the run after.
 - Each delete is conditional on the row still being binned before the cutoff, so a file an
   admin restored while the run was going is left.
+- Two videos that are each other's other format (an MP4 whose other format is a WebM that
+  names the MP4 back) hold each other, so they're judged as one: both go if nothing else uses
+  either, both come back if something does, and they wait if one isn't due yet.
 - `onPurged` and `onRestored` are called as each file is done, so the audit entries
-  (`media.purged`, `media.restored`) are written then, not at the end. If a file's usage read
-  fails (the docs can't be read), the run stops there, what went before is already recorded,
-  and the job's run is marked failed; the next run carries on.
+  (`media.purged`, `media.restored`) are written then, not at the end.
+- When usage can't be read at all (the docs: 503), the run stops there, what went before is
+  already recorded, and the job's run is marked failed; the next run carries on. Any other
+  error is that one file's: it's logged, returned in `errors`, and the run goes on to the
+  next file, so one bad row never blocks the bin.
 
 The job is `media.purge-bin`, hourly at 17 past, on the jobs runner (`withStarterJobs` in
 `index.ts`), so one server runs it and Admin → Developers shows its runs and can run it now.
@@ -389,7 +394,8 @@ job may (five minutes, `jobLimits.maxTimeoutMs`); a large bin drains over the ne
 has a docs reader of its own, so a file only the docs name isn't purged. It runs in
 production only, for the sweep's reason and one more: a development `MEDIA_DIR` can be shared
 by several databases, and a demo clip has the same id, and so the same stored files, in each.
-In development and staging the bin fills and nothing leaves it unless an admin restores.
+Anywhere `NODE_ENV` isn't `production` (a developer's machine, a test run) the bin fills and
+nothing leaves it by itself; **Empty the bin** and Restore still work there.
 
 **Empty the bin now** (part B). `POST /api/admin/media/bin/empty` runs `purgeBin({ all: true })`
 for up to 100 files a request (`mediaBinEmptyBatch`): the same per-file usage check, whatever
