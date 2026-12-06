@@ -89,7 +89,7 @@ If the library can't work out where files are used (for instance, the docs can't
 
 Deleted files go to a bin for 30 days and keep working until then. A file in the bin is gone from your library and the editor's picker, but its address still works, so if it was on a page after all, that page still shows it.
 
-**Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. Tick files and choose **Restore** to put them back, or open one and restore it from its details. A video comes back with the poster and captions that went with it.
+**Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. You can search it and filter it by kind. To put a file back, point at its tile and choose **Restore**, open it and restore it from its details, or tick several and choose **Restore** in the bar. A video comes back with the poster and captions that went with it.
 
 After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, with its poster and captions if it's a video, and **Admin → Audit** records that.
 

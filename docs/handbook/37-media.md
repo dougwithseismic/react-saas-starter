@@ -297,12 +297,13 @@ audio; the podcast's artwork) and the files the docs name: the videos they play 
 library file their Markdown names, by its `/media` address or its place in a bucket (an image, a link to a PDF). `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
 under test):
 
-- A list, the In use marks and a file's details take the reading there is and never wait for a
-  new one. When it's older than 15 seconds a new one is read behind them, for the next look.
-  Only the very first read of a server's life waits, and `app.ts` starts that one at boot
-  (`warmUses`). So a list opened after a quiet spell can show marks from the last reading
-  for one look, and a file just taken off a place nothing describes shows that place's name
-  until the next reading.
+- A list, the In use marks and a file's details use the reading there is. When it's older than
+  15 seconds a new one is started and waited for, for half a second at most (`usageWaitMs`):
+  it usually arrives, so the marks are right the first time. When it doesn't, the list is
+  answered from the old reading with `usageBehind: true`, the new one carries on behind it,
+  and the browser asks again a moment later, so a mark that was missing appears by itself.
+  Only the very first read of a server's life waits for as long as it takes, and `app.ts`
+  starts that one at boot (`warmUses`).
 - The Unused filter, Select all and the question before a delete wait for a reading no more
   than 15 seconds old.
 - A bulk delete reads its own, every time. The single delete reads only what could name its
@@ -446,7 +447,11 @@ objects are removed, a deleted file can still be read at the bucket's own public
 In the browser, `library.tsx` holds the ticked ids and clears them whenever a filter changes,
 by a click or by Back, and switches between the library and the bin (`?bin=true`). `bulk.tsx`
 has the bar (Restore, in the bin), the question (asked of the server each time it opens), the
-folder dialog and the report. Past 2,000 files it sends more than one request; if one fails,
+folder dialog and the report. In the bin only the search and the kind filter the list (a
+folder, missing alt text and use are the library's questions, and are dropped on the way in);
+a tile says when its file will be removed, with why it might not be on hover, and has its
+own Restore; a binned file's details open with where it stands and Restore; and an empty bin
+leads back to the library. Past 2,000 files it sends more than one request; if one fails,
 the report says what the earlier ones did and only the files that went leave the selection.
 
 **Replace** (`PUT /api/admin/media/{id}/file`) takes a file of the same kind (409

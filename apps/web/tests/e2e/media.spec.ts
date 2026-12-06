@@ -601,10 +601,10 @@ test("an admin selects many files, filters to the unused, bins them keeping what
   await expect(page.getByText("Files in the bin still work")).toBeVisible();
   // A tile says when the file will go, not that it has, and why it might
   // not, on hover.
-  await expect(tile("logo")).toContainText(/Removed for good on \d+ \w+/);
-  await expect(tile("logo").getByText(/Removed for good on/)).toHaveAttribute(
+  await expect(tile("logo")).toContainText(/Will be removed \d+ \w+/);
+  await expect(tile("logo").getByText(/Will be removed/)).toHaveAttribute(
     "title",
-    /put back in the library instead/,
+    /removed for good on \d+ \w+.*put back in the library instead/,
   );
   await expect(tile("banner")).toBeVisible();
   await expect(tile("office")).toHaveCount(0);
