@@ -755,7 +755,9 @@ function Online({
             {isFull(event) ? "Join the waitlist" : "Join in"}
           </button>
           <p className="cm-muted cm-small">
-            It's on now. Join in and the meeting's link shows here.
+            {isFull(event)
+              ? "It's on now, and full. If a place opens, it's yours and the meeting's link shows here."
+              : "It's on now. Join in and the meeting's link shows here."}
           </p>
           {answer.isError && (
             <p role="alert" className="cm-problem">
