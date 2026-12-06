@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "6ec0bed2434a4393cec231d814ef6bc92575aa1f",
-      "date": "2026-12-06T23:11:25.000Z",
-      "commit": null
+      "hash": "a413ccd679dc95e074d14580cf2a24c42045ded8",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
@@ -76,9 +76,9 @@
       "commit": "785b282986"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "3a35be8d287192a94d4683f276ddd49b4a98ff4c",
-      "date": "2026-12-06T20:25:01.000Z",
-      "commit": "574507fae9"
+      "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
+      "date": "2026-12-06T22:51:09.000Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -131,9 +131,9 @@
       "commit": "7d54b94f29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "c1816145a6783f7424bc632d4dc0dacfe537f85d",
-      "date": "2026-12-06T23:11:25.000Z",
-      "commit": null
+      "hash": "eb05252c08d9903f7515148255350de937efecc4",
+      "date": "2026-12-06T16:30:49.000Z",
+      "commit": "1d8efb3279"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -146,9 +146,9 @@
       "commit": "244a315a9d"
     },
     "docs/public/44-page-history.md": {
-      "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
+      "date": "2026-12-06T22:51:09.000Z",
+      "commit": null
     },
     "docs/public/45-preview-links-and-scheduling.md": {
       "hash": "d94eab77bc6a833987a819274c40af963990eec2",
@@ -161,9 +161,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "45bfd655e0877a35d0ba3e426fb638fea77ea516",
-      "date": "2026-12-06T19:15:06.000Z",
-      "commit": "32148c6dc7"
+      "hash": "fd9504219bf1ca4023de471eb80fed81be236325",
+      "date": "2026-12-06T22:51:09.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -181,9 +181,9 @@
       "commit": "5992cc58b4"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null
+      "hash": "2970da543e7bffd93dcbfce0a54cd1a6681ba5fa",
+      "date": "2026-12-05T13:26:16.000Z",
+      "commit": "64319c035e"
     },
     "docs/public/52-automations.md": {
       "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
@@ -206,9 +206,9 @@
       "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "5a1e19bcee4615b8456c26fdd5b2edb2e2e8f0dd",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null
+      "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
+      "date": "2026-12-05T12:50:34.000Z",
+      "commit": "d6cf0ada51"
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -226,9 +226,9 @@
       "commit": "826cd144bf"
     },
     "docs/public/60-reusable-components.md": {
-      "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
-      "date": "2026-12-04T02:35:50.000Z",
-      "commit": "fe7b11332a"
+      "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
+      "date": "2026-12-06T22:51:09.000Z",
+      "commit": null
     },
     "docs/public/61-mcp-analytics.md": {
       "hash": "32f6cf82e6b4ff5845eee5540c3708bbb6ada277",
@@ -273,31 +273,31 @@
   },
   "changes": [
     {
-      "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-06T23:35:05.000Z",
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
-      "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-06T23:35:05.000Z",
+      "file": "docs/public/44-page-history.md",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
+      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
       "added": false
     },
     {
-      "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-06T23:11:25.000Z",
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Analytics: Revenue shows MRR, its movements by month and plan, takings less refunds and cancellation reasons",
+      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
       "added": false
     },
     {
-      "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-06T23:11:25.000Z",
+      "file": "docs/public/60-reusable-components.md",
+      "date": "2026-12-06T22:51:09.000Z",
       "commit": null,
-      "line": "Analytics: Revenue shows MRR, its movements by month and plan, takings less refunds and cancellation reasons",
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
@@ -2532,6 +2532,15 @@
         "more": 0
       }
     ],
+    "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/server/src/modules/agent-tools/mcp.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/54-the-glossary.md": [
       {
         "commit": "e20a72d192",
@@ -2541,6 +2550,15 @@
           "apps/web/src/features/glossary/glossary.css",
           "apps/web/src/features/glossary/links.css"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/web/src/features/newsletter/blocks/newsletter.css"],
         "more": 0
       }
     ]

@@ -1,5 +1,6 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
+  type MediaRestored,
   type Page,
   type PageContent,
   type PageVersion,
@@ -135,8 +136,14 @@ const versions = [
 // The list leaves each version's content out.
 const summaryOf = (item: Version) => pageVersionSummarySchema.parse(item);
 
-/** The page's draft and history, as the stubbed API keeps them. */
-async function stubHistory(page: BrowserPage) {
+/**
+ * The page's draft and history, as the stubbed API keeps them. `media` is
+ * what a restore says became of the version's library files (PRD 131).
+ */
+async function stubHistory(
+  page: BrowserPage,
+  { media }: { media?: MediaRestored } = {},
+) {
   let draft: Page = {
     id: "page_pricing",
     slug: "pricing",
@@ -218,15 +225,18 @@ async function stubHistory(page: BrowserPage) {
         inSiteSearch,
       } = found;
       return route.fulfill({
-        json: save({
-          title,
-          description,
-          content: content as PageContent,
-          headCode,
-          shareImage,
-          noindex,
-          inSiteSearch,
-        }),
+        json: {
+          ...save({
+            title,
+            description,
+            content: content as PageContent,
+            headCode,
+            shareImage,
+            noindex,
+            inSiteSearch,
+          }),
+          ...(media ? { media } : {}),
+        },
       });
     },
   );
@@ -382,6 +392,95 @@ test("the editor's history compares a version with the draft and restores it, wi
     path: "update",
     body: { title: "Pricing and plans" },
   });
+});
+
+test("restoring a version says which of its files were deleted, replaced or brought back from the bin since", async ({
+  page,
+}) => {
+  const gone = `/media/${"c".repeat(32)}/original.jpg`;
+  await stubHistory(page, {
+    media: {
+      replaced: [
+        { from: "a".repeat(32), to: "b".repeat(32), filename: "team-2026.jpg" },
+      ],
+      unbinned: [{ id: "d".repeat(32), filename: "chart.png" }],
+      missing: [gone],
+    },
+  });
+  // The oldest version names a file that was replaced since.
+  await page.route(
+    "**/api/admin/pages/page_pricing/versions/version_1",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...versions.find((item) => item.id === "version_1"),
+          replacedSince: 1,
+        },
+      }),
+  );
+  await page.goto("/admin/pages/page_pricing/edit?history=true");
+  const dialog = page.getByRole("dialog", { name: "History" });
+  await dialog
+    .getByRole("listbox", { name: "Versions" })
+    .getByRole("option")
+    .last()
+    .click();
+  // Its preview shows the old file, so the list of changes says a restore
+  // won't bring it back.
+  if (test.info().project.name === "desktop")
+    await expect(
+      dialog.getByRole("complementary", { name: "Changes" }).getByRole("note"),
+    ).toHaveText(
+      "1 file here was replaced since; restoring keeps the replacement.",
+    );
+  await dialog.getByRole("button", { name: "Restore to draft" }).click();
+  await expect(dialog).toBeHidden();
+  // The restore went through, and says so as before.
+  await expect(
+    page.getByText("Restored to draft — publish to make it live"),
+  ).toBeVisible();
+  // A notice of its own for the file that's gone, with its address, and
+  // what happened to the others.
+  const notice = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "1 file this version used has been deleted" });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(
+    `It shows nothing until you pick another: ${gone}.`,
+  );
+  await expect(notice).toContainText(
+    "1 file replaced since shows as its replacement, and 1 file came back from the media bin.",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Plans for every team" }),
+  ).toBeVisible();
+});
+
+test("a restore whose files were only replaced since says so, without a warning", async ({
+  page,
+}) => {
+  await stubHistory(page, {
+    media: {
+      replaced: [
+        { from: "a".repeat(32), to: "b".repeat(32), filename: "team-2026.jpg" },
+        { from: "e".repeat(32), to: "f".repeat(32), filename: "logo.svg" },
+      ],
+      unbinned: [],
+      missing: [],
+    },
+  });
+  await page.goto("/admin/pages/page_pricing/edit?history=true");
+  const dialog = page.getByRole("dialog", { name: "History" });
+  await dialog
+    .getByRole("listbox", { name: "Versions" })
+    .getByRole("option")
+    .last()
+    .click();
+  await dialog.getByRole("button", { name: "Restore to draft" }).click();
+  await expect(
+    page.getByText("2 files replaced since show as their replacements"),
+  ).toBeVisible();
+  await expect(page.getByText("been deleted")).toHaveCount(0);
 });
 
 test("Admin → Pages shows a page's latest versions and opens its history", async ({

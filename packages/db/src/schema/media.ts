@@ -102,3 +102,23 @@ export const mediaRemovals = pgTable(
   },
   (table) => [index("media_removals_created_idx").on(table.createdAt)],
 );
+
+// Every Replace everywhere (PRD 131): the file whose uses were given away
+// and the file that took them, written in the replace's own transaction.
+// History isn't rewritten, so a page or component version restored later
+// passes through these, oldest first, and shows the file its uses moved to
+// (A to B, then B to C, gives C). Neither id is a foreign key: the first
+// file is usually deleted soon after, and the row must outlive it.
+export const mediaReplacements = pgTable(
+  "media_replacements",
+  {
+    id: text("id").primaryKey(),
+    fromId: text("from_id").notNull(),
+    toId: text("to_id").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [index("media_replacements_from_idx").on(table.fromId)],
+);

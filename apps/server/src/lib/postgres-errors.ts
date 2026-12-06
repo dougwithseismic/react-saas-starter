@@ -18,3 +18,11 @@ export function isUniqueViolation(error: unknown) {
 export function isForeignKeyViolation(error: unknown) {
   return codeOf(error) === "23503";
 }
+
+/**
+ * Whether Postgres undid this transaction to break a deadlock (40P01): two
+ * saves each held a row the other wanted. Nothing of this one was kept.
+ */
+export function isDeadlock(error: unknown) {
+  return codeOf(error) === "40P01";
+}

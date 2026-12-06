@@ -13,6 +13,7 @@ import {
   componentVersionListSchema,
   componentVersionSchema,
   nothingElsewhere,
+  restoredComponentSchema,
   type SiteComponent,
   siteComponentSchema,
 } from "@repo/contracts";
@@ -21,6 +22,8 @@ import { api, post, remove } from "../../../lib/api";
 import { adminKey, pagesKey } from "../../admin/queries";
 import { experimentsKey } from "../../experiments/queries";
 import { formsQueryKey } from "../../forms/api";
+import { mediaKey } from "../../media/queries";
+import { noteRestoredMedia } from "../../media/restored";
 
 export const componentsKey = [...adminKey, "components"] as const;
 const path = (id: string) => `/api/admin/components/${encodeURIComponent(id)}`;
@@ -145,11 +148,17 @@ export async function restoreComponentVersion(
   id: string,
   versionId: string,
 ) {
-  const saved = await post(
+  // The component, and what became of the version's files (PRD 131):
+  // replaced since, back from the bin, or deleted and missing.
+  const { media, ...saved } = await post(
     `${path(id)}/versions/${encodeURIComponent(versionId)}/restore`,
-    siteComponentSchema,
+    restoredComponentSchema,
   );
   keepComponent(queryClient, saved);
+  noteRestoredMedia(media);
+  // A file that came back from the bin is in the library again.
+  if (media?.unbinned.length)
+    void queryClient.invalidateQueries({ queryKey: mediaKey });
   return saved;
 }
 

@@ -513,6 +513,30 @@ export type MediaReplaceUsesResult = z.infer<
   typeof mediaReplaceUsesResultSchema
 >;
 
+/**
+ * What restoring an old version of a page or a component did about the
+ * library files it names (PRD 131). History isn't rewritten by Replace
+ * everywhere, so the version passes through the replacements made since
+ * as it's restored.
+ */
+export const mediaRestoredSchema = z.object({
+  /**
+   * Files replaced everywhere since the version was made: the draft shows
+   * the file their uses went to (`to`, and its name).
+   */
+  replaced: z.array(
+    z.object({ from: z.string(), to: z.string(), filename: z.string() }),
+  ),
+  /** Files the draft now uses that were in the bin: back in the library. */
+  unbinned: z.array(z.object({ id: z.string(), filename: z.string() })),
+  /**
+   * Addresses in the version of files deleted since. The restore went
+   * ahead; they show nothing until other files are picked.
+   */
+  missing: z.array(z.string()),
+});
+export type MediaRestored = z.infer<typeof mediaRestoredSchema>;
+
 /** Puts several files in one folder; "" takes them out of theirs. */
 export const mediaBulkMoveSchema = z.strictObject({
   ids: mediaBulkIds,

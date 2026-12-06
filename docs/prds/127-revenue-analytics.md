@@ -42,11 +42,10 @@ Where things live (handbook 13's "Revenue" has the detail, handbook 20 the chang
   `cancellationReasons`, `revenueWindows`, the report's schema).
 - **Database**: `subscription_changes` (one row per Stripe event that changed a subscription's
   status, plan, price or quantity, with before and after) and `cancellation_feedback` on
-  `subscriptions`. Migration `0141_revenue-analytics`, generated with drizzle-kit as 0140 and
-  renamed (file, snapshot and journal tag), because 0140 is #268's. Its journal entry keeps
-  `idx` 140 while it's the last one here (`tests/unit/migrations.test.ts` wants each `idx` to be
-  its place in the list): once #268's 0140 sits before it, it becomes 141. The new text columns
-  are listed as not searched in `media/usage-sources.ts`, which that file's test requires.
+  `subscriptions`. Migration `0141_revenue-analytics`, generated with drizzle-kit after
+  #268's `0140_media-replacements` (first made as 0140 before that merged, then made again on
+  top of it). The new text columns are listed as not searched in `media/usage-sources.ts`,
+  which that file's test requires.
 - **Server**: `analytics/mrr.ts` (the maths, no database), `analytics/revenue.ts` (the report),
   `GET /api/admin/analytics/revenue`, `recordChange` in `billing/webhook.ts`,
   `creditedByMonth` in `newsletter/revenue.ts`, and the `revenue_report` agent tool
@@ -127,6 +126,3 @@ Open:
 - The report reads every subscription and change on each request and works the months out in
   memory. Fine at a creator's scale; a site with tens of thousands of subscriptions would want
   a monthly rollup.
-- Drizzle's journal: #268's `0140_media-replacements` has `when` 1796586110174, earlier than
-  0141's 1796597217612. Drizzle's migrator applies only entries later than the last one applied,
-  so 0140 must be deployed first, or its `when` raised above 0141's if it lands after.
