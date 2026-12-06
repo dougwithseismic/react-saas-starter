@@ -175,7 +175,9 @@ const row = (page: BrowserPage, name: string | RegExp) =>
 /** Every row's words in Layers, top to bottom. */
 const rowOrder = (page: BrowserPage) =>
   layers(page)
-    .getByRole("button")
+    // The rows themselves, not the Hide and Lock buttons of the one
+    // pointed at.
+    .locator("[data-layer]")
     .evaluateAll((rows) => rows.map((each) => each.textContent ?? ""));
 /** The saved children of a layer, by their words or names. */
 function savedChildren(saved: Map<string, Draft>, pageId: string, id: string) {
@@ -239,7 +241,7 @@ test.describe("on a desktop", () => {
       "true",
     );
     const order = await layers(page)
-      .getByRole("button")
+      .locator("[data-layer]")
       .evaluateAll((rows) => rows.map((each) => each.textContent ?? ""));
     const at = (text: string) => order.findIndex((each) => each.includes(text));
     expect(at("Get started")).toBe(at("About us") + 1);
@@ -280,7 +282,7 @@ test.describe("on a desktop", () => {
       "true",
     );
     const order = await layers(page)
-      .getByRole("button")
+      .locator("[data-layer]")
       .evaluateAll((rows) => rows.map((each) => each.textContent ?? ""));
     const at = (text: string) => order.findIndex((each) => each.includes(text));
     expect(at("First line")).toBe(at("Plans") + 1);
@@ -465,7 +467,7 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Alt+ArrowDown");
     const order = () =>
       layers(page)
-        .getByRole("button")
+        .locator("[data-layer]")
         .evaluateAll((rows) => rows.map((each) => each.textContent ?? ""));
     await expect
       .poll(async () =>

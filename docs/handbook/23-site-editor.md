@@ -1859,7 +1859,21 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   block's own back; a linked layer isn't renamed); a lock mark shows on a locked row;
   right-click, long-press or ⇧F10 opens the layer menu on the row it came from (a right-click
   in the rename field keeps the browser's own menu); the selection's row opens its parents and
-  scrolls into view;
+  scrolls into view. Since PRD 130, part B: a Stack's icon says how it runs at
+  the breakpoint on screen (`layerIcon(data, breakpoint)` in `icons.tsx` with `stackFlow` in
+  `layer-marks.ts`: rows, columns, or a grid of four for one that wraps; the page editor gives
+  Layers the canvas's breakpoint through `BreakpointContext`); a row's right edge marks what
+  its layer carries (`layerMarks`: hidden on this breakpoint, a link, a motion or scroll
+  effect, a hover or pressed state, its own styles on this breakpoint, each an image with a
+  label, after an eye struck through for a layer hidden everywhere); pointing at a row (or
+  reaching it with the keyboard) adds Hide and Lock buttons beside its marks (mounted only
+  then, in the row's `data-row` wrapper, which the context menu's row lookup also reads), that
+  act on that row's layer in one undo step, whatever is selected (`tree.hide`, `tree.lock`; not in the forms editors, on the
+  root or on a linked layer, and a component's variant refuses the lock as it does a rename);
+  the layers inside a selected one are tinted (`data-within`); and the search box above the
+  tree (`searchLayers`) keeps the layers whose name or text has every word, with their parents,
+  opening whatever was folded, until it's cleared (Escape); a ⇧-click range while searching
+  takes only the rows shown, and a rename clears the search first;
 - Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
   `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`),
   Interactive (`Tabs`, `Accordion`, `Slideshow`, each with three items to edit), Embeds (`Video`,
@@ -3239,7 +3253,7 @@ then the new one, which looks the same.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
-- Inspector (PRD 130, part A): `apps/web/src/features/editor/style-fields.tsx` (`useStyles`, `BreakpointContext`, `Override`, `parseValue`), `style-controls.tsx` (`ValueInput`, `Scrub`, `Slider`, `PresetMenu`, `SidesRow`, `CornersRow`, `SizeRow`, `alignOptions`, `distributeOptions`), `box-sides.ts` (padding, margin and corners read and written across breakpoints) and `measure.tsx` (the `measure` store, `Measures`, `Measurements`, `useMeasured`, `zoomOf`); tests in `apps/web/tests/box-sides.test.ts` and `apps/web/tests/e2e/inspector.spec.ts`.
+- Inspector (PRD 130, part A): `apps/web/src/features/editor/style-fields.tsx` (`useStyles`, `BreakpointContext`, `Override`, `parseValue`), `style-controls.tsx` (`ValueInput`, `Scrub`, `Slider`, `PresetMenu`, `SidesRow`, `CornersRow`, `SizeRow`, `alignOptions`, `distributeOptions`), `box-sides.ts` (padding, margin and corners read and written across breakpoints) and `measure.tsx` (the `measure` store, `Measures`, `Measurements`, `useMeasured`, `zoomOf`); tests in `apps/web/tests/box-sides.test.ts` and `apps/web/tests/e2e/inspector.spec.ts`. Part B: `layer-marks.ts` (`stackFlow`, `layerMarks`, `searchLayers`) and the rows in `layers.tsx`; tests in `apps/web/tests/layer-marks.test.ts` and the same spec.
 - Editor speed (PRD 77, part A): `apps/web/src/features/editor/layer-ops.ts` (the pure tree work: `treeOf`, `lockedAt`, `layerName`, `dragSet`, `dropsInto`, `tidySelection`, `pasteTargets`, `groupInto`, `ungroupFrom`, `moveAmongSiblings`, `marqueePick`, `edgeScroll`, `stepZoom`, `wheelZoom`), `clipboard.ts` (`layersType`, `clipLimit`, `pickLayers`, `parseLayers`, `absoluteMedia`, `remapLayers`, `pasteIssue`, `textLayers`, `readClip`, the readers and writers), `shortcuts.ts` (`shortcutGroups`, `shortcutFor`, `shortcutText`, `keyLabels`), `layer-actions.tsx` (`useLayerToolsFor`, `useLayerTools`, `useLayerClipboard`, `LayerToolsContext`, and the shared `layerRow`, `controls`, `keepTextMenu`, `scrollingParent` and lock messages), `canvas-tools.tsx` (`editorHandlers`, `CanvasTools`: pan, area, locks, the locked drag and drop checks), `layer-menu.tsx` (`LayerMenuContent`, `LayerMenuButton`, `SelectionPanel`), `layers.tsx` (`renameLayer`, `RenameDialog`), `overlay.tsx` (`layerAt`), `command-palette.tsx` (`CommandPalette`), `shortcuts-sheet.tsx` (`ShortcutsSheet`) and `insert.ts` (`useInsertBlock`, `blockLabel`, `pageLevel`); `ContextMenu` in `packages/ui/src/components/menu.tsx`; `editorZoom` and `shortcutsSeen` in `apps/web/src/stores/ui-store.ts`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
