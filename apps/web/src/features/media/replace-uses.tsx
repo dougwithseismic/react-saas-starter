@@ -102,11 +102,15 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
               <DialogDescription>
                 Every place under "Will change" shows {other.filename} instead,
                 straight away, on drafts and published pages alike.{" "}
-                {asset.filename} stays in the library. Anyone with one of those
-                pages open in the editor should reload it before saving, or
-                their copy puts the old file back. There's no undo: replacing
-                the other way round would also move the places that already used{" "}
-                {other.filename}.
+                {asset.filename} stays in the library. A page, component, form,
+                answer, glossary term, course, newsletter post, product or
+                category (or a translation of one) that's open in an editor
+                elsewhere is refused its next save until it's reloaded, so it
+                can't put the old file back. Nothing else checks: reload any
+                other admin tab you have open before you save there. An older
+                version of a page restored later shows {other.filename} too.
+                There's no undo: replacing the other way round would also move
+                the places that already used {other.filename}.
               </DialogDescription>
             </div>
             {plan.isPending ? (

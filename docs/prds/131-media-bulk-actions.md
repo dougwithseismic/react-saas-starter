@@ -69,6 +69,40 @@ Admin → Media handles one file at a time. Each file already knows where it's u
   delete stays readable for one file and for hundreds; the bin and the Unused filter have
   their own empty states.
 
+### Part D: what part B left open
+
+Decided by the lead, 2026-12-06 ("we need autopilot and to fix all of it"):
+
+- **A replace counts as a save.** Every row Replace everywhere writes gets a new `updated_at`,
+  so an editor that had it open is refused its save (409) and reloads, rather than saving the
+  first file back. Where the row has a published copy and had no unpublished changes, its
+  `published_at` moves with it in the same statement, so nothing is flagged that wasn't. A row
+  that already had unpublished changes keeps them.
+- **History isn't rewritten; replacements are remembered.** Each replace is recorded, and a
+  version restored later is taken through the replacements made since it was published,
+  following chains and stopping on cycles, only towards files that still exist. A binned file
+  the restored content uses comes back with its companions. A file that's gone doesn't stop
+  the restore: the answer says which.
+- **A bucket address keeps its width** when the other file has that size, else the nearest it
+  has.
+- **The preview says why it gave up**: a save in the way, or its own time.
+
+## Acceptance criteria (part D)
+
+- WHEN a file is replaced everywhere, the system SHALL refuse (409) the next save from any
+  editor that loaded a rewritten page, answer, term, translation or component before it.
+- WHEN a rewritten row's published copy matched its draft, the system SHALL NOT report
+  unpublished changes for it afterwards.
+- WHEN a version from before a replace is restored, the system SHALL put in the draft the
+  file its file's uses ended up on, through every replacement since, and SHALL leave the
+  version itself as it was.
+- WHEN the restored content uses a binned file, the system SHALL return it to the library;
+  WHEN it uses a file that no longer exists, the restore SHALL succeed and name it.
+- WHEN a bucket address of one width is rewritten, the system SHALL write that width if the
+  other file has it, and otherwise the size that answers for it.
+- WHEN the preview meets a row being saved, or runs out of time, the system SHALL answer 409
+  with a message for that case, and change nothing.
+
 ## Acceptance criteria (part B)
 
 - WHEN an admin replaces a file everywhere with another of the same kind, the system SHALL
@@ -188,8 +222,8 @@ Written in full when reached.
     `updated_at`, which a replace leaves alone on published tables, so they don't trip: a
     translation still reads as matching its original, and an editor with the page open is
     told by the dialog to reload. An agent's waiting change refuses the replace outright.
-- Open: page history isn't rewritten, so restoring an old version can bring the first file's
-  address back. A demo clip named by key and an episode's audio are for the admin to change.
+- Open: a demo clip named by key and an episode's audio are for the admin to change. Page
+  history, the open editor, bucket widths and the preview's timeouts were closed in part D.
 
 ### Production (2026-12-06)
 
@@ -205,6 +239,149 @@ Written in full when reached.
   for byte as it was.
 - Eight independent reviews across the three parts. The first three each found another way a
   hard delete could remove a file in use, which is why the bulk delete became a bin.
-- Still open: the row under UX in the backlog (an answer open elsewhere saving the old address
-  back after a replace, the lock-timeout path untested, bucket-form addresses becoming the
-  largest size, page history not rewritten).
+- Open then, closed in part D below: an answer open elsewhere saving the old address back
+  after a replace, the lock-timeout path untested, bucket-form addresses becoming the largest
+  size, page history not rewritten.
+
+### Part D (branch `autopilot/131d-media-open-items`, migration `0140_media-replacements`)
+
+Not merged or deployed by this branch; the lead reviews it.
+
+- **A written row counts as saved.** `stamps()` in `modules/media/service.ts` sets `updated_at`
+  on every row Replace everywhere writes, and `updated_by` where the table has it. Each source
+  with both dates says what its published date is (`published` in `usage-sources.ts`); a guard
+  test fails for one that doesn't. Source by source, by the rule its own save path implies:
+
+  | Source | Its editor's stale-save check | `updated_at` | `published_at` |
+  | --- | --- | --- | --- |
+  | Pages (header, footer, overlays) | `baseUpdatedAt`, 409 | moves | a published copy: moves with it when in step |
+  | Page translations | `baseUpdatedAt`, 409 | moves | as pages |
+  | Answers | `baseUpdatedAt`, 409, on save and on publish | moves | first published: stays |
+  | Answer translations | `baseUpdatedAt`, 409 | moves | a published copy, flagged by the dates alone: moves when in step |
+  | Glossary terms | `baseUpdatedAt`, 409 | moves | first published: stays |
+  | Glossary term translations | `baseUpdatedAt`, 409 | moves | as answer translations |
+  | Reusable components | `baseUpdatedAt`, 409 | moves | a published copy (compared by content): moves when in step |
+  | Courses | `baseUpdatedAt`, 409, on the course and its outline | moves | first published: stays |
+  | Course modules and lessons | saved with their course | none of their own; their course's moves (`parent`) | |
+  | Course translations | `baseUpdatedAt`, 409 | moves | a published copy: moves when in step |
+  | Newsletter posts | `baseUpdatedAt`, 409 | moves | first published: stays |
+  | Newsletter post translations | `baseUpdatedAt`, 409 | moves | a published copy: moves when in step |
+  | Store products | `baseUpdatedAt`, 409 | moves | first on sale: stays |
+  | Product variants | saved with their product | moves, and their product's (`parent`) | |
+  | Store categories | `baseUpdatedAt`, 409 | moves (it did before) | |
+  | Forms | `updatedAt` sent with the save, 409 | moves | a published copy (compared by content): moves when in step |
+  | Automations | only when an agent sends `baseUpdatedAt`; the admin's editor sends none | moves (it did before) | |
+  | Site styles | none (compared by content when shown) | moves | a published copy: moves when in step |
+  | Community events | none | moves | first published: stays |
+  | Test variants, tests, site settings, downloads, authors, course words, community spaces, event series and settings, newsletter recommendations, welcome emails, referral rewards and settings, form destinations, saved page templates, site files, redirects, status incidents, affiliates' links and groups | none | moves (it did before) | no such column |
+  | Audiences' content, email templates, topics, status incidents' updates | none | no such column | |
+
+  Email templates keep every save as a row, and every row is rewritten, so loading an older
+  one into the editor shows the other file with no more to do.
+- Two waiting changes that don't name the file stay ready, because the date they were read
+  against moves with the row: an agent's page edit and an agent's revision of an answer or a
+  term. One that names the file still refuses the replace. Without this, moving the dates
+  would have made every such change stale.
+- A translation marked as matching its original still matches: that's compared by the words,
+  and its kept copy of the original is rewritten too. Tested for answers and glossary terms,
+  with a translation that had unpublished changes keeping them.
+- **Replacements are remembered.** `media_replacements` (`from_id`, `to_id`, `created_at`,
+  `created_by`, an index on `from_id`, and an `id`), written in the replace's transaction; a
+  preview's is rolled back. The ids are not foreign keys: the first file is usually deleted
+  next, and the record has to outlive it. It's listed under `unsearched` (it keeps neither
+  file in the library), and the guard test checks that.
+- **A restored version goes through them.** `restoredWith()` follows each file the content
+  names through the replacements made after the version was published, oldest first, each
+  step later than the last (so a chain can't loop; 25 steps at most), and rewrites towards
+  the file it ends at if that file still exists. A replacement from before the version isn't
+  applied: a file put back afterwards was put there on purpose. Every file is rewritten at
+  once, so two files that exchange ends aren't confused. Version restores that bring back
+  content holding addresses, and what was done:
+  - pages (with the header, footer and overlays, which are pages): done, in
+    `modules/pages/versions.ts`;
+  - reusable components: done, in `modules/components/service.ts`;
+  - answers, glossary terms, translations of any kind, newsletter posts and courses: no
+    versions to restore;
+  - email templates: every version is rewritten by the replace itself (above);
+  - community posts' edit history: a member's own words, which a replace never rewrites.
+- The restore's answer has `media`: `replaced`, `unbinned` and `missing`. The browser shows a
+  notice after the restore: a warning with the addresses when files are missing, otherwise a
+  line about the ones replaced or brought back. The audit entry has the counts.
+- **One rewrite.** The patterns moved to `modules/media/rewrite.ts` (`mediaRewrite`). Postgres
+  applies them to rows and `rewriteText` applies the same list to a restored version; a test
+  runs both on the same text. A bucket address keeps its width through `numberRange`, a
+  pattern per size for the widths it answers, by the rule `/media` already serves with
+  (`answeringWidth`: the widest size that isn't wider, else the smallest).
+- **The preview's two ways of giving up** have their own messages (55P03 and 57014), both
+  tested against a row held `FOR UPDATE` by another connection: through the API with the
+  real two seconds, and on the service with the statement's time shorter than the lock's.
+- **Places.** A page's own head code is now a place of its own (`<page id>:code`) rather than
+  sharing the page's, which is what let a page's translation mark "About: custom code" as
+  changed. Rows are matched to places by `type:id` (`places` in `usage-sources.ts`), so an
+  answer's translation or a test's variant that changes in part is listed as itself. A file
+  in both a page's pictures and its head code now shows both under Used on.
+- From the review of the pull request (#268), same branch:
+  - **The record's date.** A replacement used to be dated when the replace began. A version
+    published while the replace waited for that page's row held the first file and was dated
+    after it, so restoring it skipped the replacement. The row is now dated when it's
+    written, after the replace's other writes.
+  - **Deleted components.** A deleted component's kept copy is what an old page version's
+    instance of it becomes on restore, and a replace left it alone. It's rewritten now
+    (`rewrites: "all"`; it isn't listed as a place, since it's no place a file shows), and a
+    restore reads the binned and missing files from the draft as saved, after those layers
+    are in it.
+  - **The dialog** promised a refused save for everything. It now names what has a check
+    (pages, components, forms, answers, glossary terms, courses, newsletter posts, products
+    and categories, and their translations) and says to reload any other admin tab. The
+    handbook and the public doc say the same. Automations came off the list: only an
+    agent's save sends a base.
+  - **A restore is one transaction**, the save's own, for pages (through `inside` on
+    `pages.update`) and components: wait for a replace under way, read the replacements,
+    save, read the bin and the missing files from what was saved, bring the binned files
+    back. Chosen over catching a failed `unbin` after the save: the files come back with the
+    draft or not at all, and a component's restore, which has no base date to be refused
+    by, can't save the first file under a replace. The wait is an advisory lock the replace
+    holds alone and restores share, taken before any row by both.
+  - **Lock order.** A row saved with another has that row locked first (a product before
+    its variants, as the product's own save takes them). A deadlock with a save (40P01)
+    answers the same 409 as a save in the preview's way, in the preview and the replace.
+  - **An agent's revision** is re-dated on the revision as the write leaves it, in one
+    expression with the rewrite of its addresses. No test can fail on the old form: a
+    revision that names the file refuses the replace before any row is written, so the
+    rewrite of that column never changes anything today. It matters only if that refusal
+    is ever relaxed.
+  - **Before a restore**, the history's list of changes says when the version names a file
+    replaced since ("1 file here was replaced since; restoring keeps the replacement"): the
+    preview shows the file as it was and lists it as a difference. `replacedSince` on the
+    version's answer.
+  - The library's lists are read again in the browser when a restore brings a file back.
+- Open:
+  - Sources with no stale-save check of their own (the table's "none" rows) get the new date
+    but have nothing to refuse a save with: the site's settings and styles, a test's variant,
+    an audience's content, an author, a community event or an email template open in
+    another tab can still save the first file back. The dialog says to reload those tabs.
+    Giving those editors a check is their own work, not the media library's.
+  - An agent's tool call waiting for approval that carries the base date of a row the
+    replace wrote (an automation's, a newsletter post's, an overlay's) is refused with 409
+    when it's approved, since the row counts as saved since the agent read it. One that
+    names the file refuses the replace instead; one that doesn't is stale for no change of
+    its own. The agent reads the row again and proposes again.
+  - Two replaces of the same file within one millisecond aren't followed as a chain (each
+    step must be later than the last). The restore then stops at the first.
+  - `media_replacements` is never pruned. It grows by a row a replace.
+  - From a second review, of the fixes (12e626ee): the replace's own row writes aren't
+    locked in id order, only the parents, so a publish or a component delete or restore can
+    still meet it in a deadlock. Whichever request Postgres undoes now says to try again
+    (the replace 409, any other request 503 `TRY_AGAIN`), where the other side used to
+    answer a 500. Left open: a variant saved between the parent lock and the row write has
+    its product stamped unlocked; a baseline version is dated by the page's last publish,
+    not by when its copy was taken; a file purged between a restore reading the bin and
+    bringing it back is reported as neither back nor missing; the version detail's
+    `replacedSince` does a restore's whole read for a count; the replacement's date and a
+    version's are the server's clock, not the database's (two API instances with skewed
+    clocks could misorder them); the wait for a replace under way has no timeout.
+  - A demo clip named by key and an episode's audio are still for the admin to change, and
+    Used on's entries for the community and profiles still link to the area, not the row.
+  - The lead clicked Replace then restore through by hand on f3991173. The fixes from the
+    review were checked against a database and with the API stubbed (Playwright), not by
+    hand.

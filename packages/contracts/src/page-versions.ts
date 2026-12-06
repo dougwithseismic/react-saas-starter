@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { mediaRestoredSchema } from "./media.js";
+import { pageSchema } from "./pages.js";
 import { movedItems, sameTree } from "./tree-diff.js";
 
 /* Page versions (PRD 81, part A) ---------------------------------------- */
@@ -245,6 +247,12 @@ export const pageVersionSchema = pageVersionSummarySchema
     shareImage: z.string(),
     noindex: z.boolean(),
     inSiteSearch: z.boolean(),
+    /**
+     * How many library files in it were replaced everywhere after it was
+     * published (PRD 131). The version shows them as they were; restoring
+     * it keeps what replaced them.
+     */
+    replacedSince: z.number().int().nonnegative().optional(),
   });
 export type PageVersion = z.infer<typeof pageVersionSchema>;
 
@@ -256,3 +264,14 @@ export const pageVersionRestoreSchema = z.object({
   baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
 });
 export type PageVersionRestore = z.infer<typeof pageVersionRestoreSchema>;
+
+/**
+ * The page after one of its versions was restored into its draft, with
+ * what became of the library files that version names (PRD 131): those
+ * replaced everywhere since, those brought back from the bin, and the
+ * addresses of any deleted since.
+ */
+export const restoredPageSchema = pageSchema.extend({
+  media: mediaRestoredSchema.optional(),
+});
+export type RestoredPage = z.infer<typeof restoredPageSchema>;

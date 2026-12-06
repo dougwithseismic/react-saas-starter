@@ -29,6 +29,7 @@ import {
   freeName,
   instancesByVariant,
   instancesIn,
+  type MediaRestored,
   type NamedComponent,
   type Nesting,
   nestingIssue,
@@ -65,6 +66,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { Audit } from "../audit/service.js";
+import type { RestoringMedia } from "../media/service.js";
 import { componentIdsInTrees, nestedDrafts } from "./live.js";
 import { dataOf, settleDeleted } from "./settle.js";
 
@@ -1256,10 +1258,39 @@ export function createComponents(
      * Draft variants made since stay, as drafts: one named like a restored
      * variant is renamed ("Dark 2"), and a restore that would pass the
      * variant limit is refused rather than drop any.
+     *
+     * With `media` (PRD 131) the version is taken through each Replace
+     * everywhere made since it was published, as a page's version is: the
+     * draft gets the file each of its files' uses went to, a file it uses
+     * that's in the bin comes back, and `media` in the answer says so,
+     * with the addresses of files deleted since. One transaction: the
+     * replacements are read after waiting out a replace under way and
+     * before anything is locked (there's no base to check a restore
+     * against, so this is what stops one saving the first file back), the
+     * bin and the missing files are read from the draft as saved, and the
+     * binned files come back with it or not at all.
      */
-    async restore(actorId: string, id: string, versionId: string) {
-      const version = await this.version(id, versionId);
+    async restore(
+      actorId: string,
+      id: string,
+      versionId: string,
+      { media }: { media?: RestoringMedia } = {},
+    ) {
+      const stored = await this.version(id, versionId);
+      let report: MediaRestored | undefined;
+      let version = stored;
       const row = await db.transaction(async (tx) => {
+        await media?.awaitReplaces(tx);
+        const carried = await media?.restoredWith(
+          {
+            tree: stored.tree,
+            props: stored.props,
+            variants: stored.variants,
+          },
+          new Date(stored.createdAt),
+          tx,
+        );
+        if (carried) version = { ...stored, ...carried.value };
         // A component deleted for good since leaves its instance out.
         const tree = await settled(tx, version.tree, { update: id });
         const before = await find(id, tx, true);
@@ -1289,10 +1320,26 @@ export function createComponents(
           .set({ draft, updatedBy: actorId, updatedAt: now() })
           .where(eq(components.id, id))
           .returning();
+        if (media && carried && saved) {
+          // From the draft as saved: an instance of a deleted component
+          // in it has become that component's layers.
+          const standing = await media.standing(saved.draft, tx);
+          report = {
+            replaced: carried.replaced,
+            // The draft uses them now, so they leave the bin with it.
+            unbinned: await media.unbin(standing.binned, tx),
+            missing: standing.missing,
+          };
+        }
         return saved;
       });
       if (!row) throw notFound();
-      return { component: await shown(row), number: version.number };
+      if (report?.unbinned.length) media?.usageChanged();
+      return {
+        component: await shown(row),
+        number: version.number,
+        media: report,
+      };
     },
 
     /**

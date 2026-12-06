@@ -796,7 +796,17 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   await picker.getByRole("button", { name: /^banner\.jpg/ }).dblclick();
   const plan = page.getByRole("dialog");
   await expect(plan).toContainText("Replace office.jpg with banner.jpg?");
-  await expect(plan).toContainText("should reload it before saving");
+  // It promises a refused save only where an editor checks, and says to
+  // reload everything else.
+  await expect(plan).toContainText(
+    "A page, component, form, answer, glossary term, course, newsletter post, product or category (or a translation of one) that's open in an editor elsewhere is refused its next save until it's reloaded",
+  );
+  await expect(plan).toContainText(
+    "Nothing else checks: reload any other admin tab you have open before you save there.",
+  );
+  await expect(plan).toContainText(
+    "An older version of a page restored later shows banner.jpg too",
+  );
   await expect(plan).toContainText("There's no undo");
   await expect(
     plan

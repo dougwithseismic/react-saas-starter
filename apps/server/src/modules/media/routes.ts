@@ -477,7 +477,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
           },
           404: errorResponse("Not in the library"),
           409: errorResponse(
-            "A different kind of file (MEDIA_KIND_MISMATCH), or one that's private or in the bin",
+            "A different kind of file (MEDIA_KIND_MISMATCH), or one that's private or in the bin; or the check couldn't finish (CONFLICT): a place that uses the file was being saved, or the check ran out of time. The message says which, and nothing was changed",
           ),
           503: errorResponse(
             "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN)",
@@ -515,7 +515,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
         responses: {
           200: {
             description:
-              "Replace everywhere: every place that uses this file by its address shows the other file instead, drafts and published copies alike, in one step. Answers the places changed and the places still using it (ones to change by hand)",
+              "Replace everywhere: every place that uses this file by its address shows the other file instead, drafts and published copies alike, in one step. Each place counts as saved (an editor opened before it is refused its save, and reloads), and the replacement is kept, so an older version of a page or component restored later shows the other file too. Answers the places changed and the places still using it (ones to change by hand)",
             content: json(mediaReplaceUsesResultSchema),
           },
           404: errorResponse("Not in the library"),

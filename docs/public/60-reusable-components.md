@@ -100,7 +100,7 @@ If the component holds a form that isn't published yet, its Publish lets you pub
 
 A preview link shows the page as publishing would: components as they are in the editor, but a draft variant as Default.
 
-Every publish of a component is kept as a version. Click the clock in the component's top bar to see them, and **Restore** one to the component's draft; publish to make it live.
+Every publish of a component is kept as a version. Click the clock in the component's top bar to see them, and **Restore** one to the component's draft; publish to make it live. If a file in that version has been replaced everywhere in the media library since, the draft gets the file it was replaced with; one that's in the bin comes back, and a notice tells you if one has been deleted, as for a [page's history](/docs/page-history).
 
 ## Detach and delete
 
