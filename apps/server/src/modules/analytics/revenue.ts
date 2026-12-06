@@ -21,7 +21,7 @@ import {
   type RevenueWindow,
 } from "@repo/contracts";
 import { asc, type Database, inArray, type SQL, schema, sql } from "@repo/db";
-import { fullView, type Privacy } from "../../lib/demo-privacy.js";
+import type { Privacy } from "../../lib/demo-privacy.js";
 import { creditedByMonth } from "../newsletter/revenue.js";
 import {
   type ChangeFacts,
@@ -329,12 +329,13 @@ async function currenciesOf(db: Database) {
  * The movements as the view lists them, each with its customer's workspace
  * for an admin. A read-only account (the shared demo login) gets no
  * customer's name or id at all, not even initials: only the demo seed's
- * own rows show. A workspace deleted since has no name for anyone.
+ * own rows show. A workspace deleted since has no name for anyone, and a
+ * caller that doesn't say how it sees people (`null`) gets none.
  */
 export function listChanges(
   movements: Movement[],
   names: ReadonlyMap<string, string>,
-  privacy: Privacy,
+  privacy: Privacy | null,
 ): RevenueChange[] {
   return movements.map((movement) => {
     const name = names.get(movement.organizationId);
@@ -345,7 +346,7 @@ export function listChanges(
       mrr: movement.mrr,
       plan: movement.plan,
       organization:
-        name !== undefined && privacy.shows(movement.organizationId)
+        name !== undefined && privacy?.shows(movement.organizationId)
           ? { id: movement.organizationId, name }
           : null,
     };
@@ -361,8 +362,11 @@ export type RevenueInput = {
   now?: Date;
   /** Whether Stripe's keys are set. */
   billing?: boolean;
-  /** How the caller sees people: a read-only account gets no names. */
-  privacy?: Privacy;
+  /**
+   * How the caller sees people: a read-only account gets no customer, and
+   * nor does a caller that leaves this out.
+   */
+  privacy?: Privacy | null;
 };
 
 export async function revenueReport(
@@ -373,7 +377,7 @@ export async function revenueReport(
     currency: wanted = null,
     now = new Date(),
     billing = false,
-    privacy = fullView,
+    privacy = null,
   }: RevenueInput,
 ): Promise<RevenueReport> {
   const months = monthsBefore(now, window);

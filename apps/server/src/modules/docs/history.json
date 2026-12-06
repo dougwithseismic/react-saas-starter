@@ -47,7 +47,7 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "6ec0bed2434a4393cec231d814ef6bc92575aa1f",
-      "date": "2026-12-06T23:09:07.650Z",
+      "date": "2026-12-06T23:11:25.000Z",
       "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
@@ -132,7 +132,7 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c1816145a6783f7424bc632d4dc0dacfe537f85d",
-      "date": "2026-12-06T23:09:07.650Z",
+      "date": "2026-12-06T23:11:25.000Z",
       "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
@@ -274,16 +274,16 @@
   "changes": [
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-06T23:09:07.650Z",
+      "date": "2026-12-06T23:11:25.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Analytics: Revenue shows MRR, its movements by month and plan, takings less refunds and cancellation reasons",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-06T23:09:07.650Z",
+      "date": "2026-12-06T23:11:25.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Analytics: Revenue shows MRR, its movements by month and plan, takings less refunds and cancellation reasons",
       "added": false
     },
     {

@@ -487,7 +487,9 @@ stored.
 
 **The demo login.** The latest movements carry `{ id, name }` of the organisation for an admin.
 For a read-only account `listChanges` sends `organization: null` (no id, no initials) unless
-the row is the demo seed's own; nothing else in the answer names anyone. The `revenue_report`
+the row is the demo seed's own; nothing else in the answer names anyone. `revenueReport` names
+organisations only when it's handed the caller's `privacy` (the route passes `privacyOf(c)`):
+left out, every organisation is null. The `revenue_report`
 agent tool ([Agent tools](agent-tools)) reads the same report with every organisation nulled.
 - **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
   (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the

@@ -124,6 +124,6 @@ Open:
 - The report reads every subscription and change on each request and works the months out in
   memory. Fine at a creator's scale; a site with tens of thousands of subscriptions would want
   a monthly rollup.
-- Drizzle's journal: 0141's `when` is 1796597217612. If the open PR's 0140 carries an earlier
-  `when` and merges after this is deployed, drizzle's migrator would skip it; bump the later
-  one's `when` at merge.
+- Drizzle's journal: #268's `0140_media-replacements` has `when` 1796586110174, earlier than
+  0141's 1796597217612. Drizzle's migrator applies only entries later than the last one applied,
+  so 0140 must be deployed first, or its `when` raised above 0141's if it lands after.

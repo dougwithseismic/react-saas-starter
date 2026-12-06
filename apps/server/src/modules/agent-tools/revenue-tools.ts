@@ -51,8 +51,9 @@ export function revenueTools({
             "Revenue isn't available here",
             503,
           );
+        // Sums only: an agent's answer may be pasted anywhere, so whatever
+        // the reader was given, no movement names its customer.
         const report = await revenue(input);
-        // Sums only: an agent's answer may be pasted anywhere.
         return {
           ...report,
           changes: report.changes.map((change) => ({

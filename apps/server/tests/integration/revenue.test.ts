@@ -7,6 +7,7 @@ import { asc, createDatabase, eq, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { fullView } from "../../src/lib/demo-privacy.js";
 import { revenueTools } from "../../src/modules/agent-tools/revenue-tools.js";
 import { revenueReport } from "../../src/modules/analytics/revenue.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -444,7 +445,12 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
 
     // The acceptance check, on 20 December 2026.
     const now = new Date("2026-12-20T12:00:00Z");
-    const report = await revenueReport(db, { months: 6, now, billing: true });
+    const report = await revenueReport(db, {
+      months: 6,
+      now,
+      billing: true,
+      privacy: fullView,
+    });
     revenueReportSchema.parse(report);
     assert.equal(report.currency, "USD");
     assert.deepEqual(report.currencies, ["GBP", "USD"]);
@@ -630,6 +636,9 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
     // One plan alone, and a plan nobody has reads as every plan.
     const pro = await revenueReport(db, { months: 6, now, plan: "pro" });
     assert.equal(pro.plan, "pro");
+    // A caller that doesn't say how it sees people is told no customer.
+    assert.ok(pro.changes.length > 0);
+    assert.ok(pro.changes.every((row) => row.organization === null));
     assert.equal(pro.now.mrr, 0);
     assert.equal(pro.series.at(-2)?.mrr, 1583);
     assert.equal(pro.series.at(-2)?.new, 1900);

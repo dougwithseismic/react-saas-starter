@@ -593,6 +593,12 @@ test("the demo login is shown movements without any customer's name", () => {
     admin[1],
     admin[2],
   ]);
+  // A caller that doesn't say how it sees people gets no customer at all.
+  assert.ok(
+    listChanges(movements, names, null).every(
+      (row) => row.organization === null,
+    ),
+  );
   const text = JSON.stringify(viewer);
   assert.equal(text.includes("Jane"), false);
   assert.equal(text.includes("org_real"), false);
