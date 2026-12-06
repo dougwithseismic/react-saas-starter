@@ -1863,7 +1863,10 @@ const colourKeys = new Set<string>([
 // A long press on a touch screen opens a context menu wherever it lands,
 // past the check for a row: there the rows' menu is off, as the canvas's is.
 const noHover =
-  typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
+  typeof window !== "undefined" &&
+  // Not every place a module loads has it (the unit tests' DOM doesn't).
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: none)").matches;
 
 /**
  * A right-click on a style row (PRD 130, part E): reset it where the panel

@@ -21,7 +21,10 @@ import { insertables } from "./blocks";
 import { useInsertBlock } from "./insert";
 
 const noHover =
-  typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
+  typeof window !== "undefined" &&
+  // Not every place a module loads has it (the unit tests' DOM doesn't).
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: none)").matches;
 
 /** The tiles shown before "Show all": two rows of the template's art. */
 const first = 6;
