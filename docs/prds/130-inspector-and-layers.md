@@ -246,3 +246,18 @@ Part A
   `inspector.spec.ts` and `media.spec.ts`.
 - Production: 8604c776 deployed 13:21Z and 54f9fd81 at 13:23Z; `/changelog` shows both, the
   `panels` chunk carries the border controls and the image field's menu is in the bundle.
+
+### Part E1 (live 2026-12-06, af728c93, #257)
+
+- Built: `toggleHidden`, `copyStyle` and `pasteStyle` in `layer-actions.tsx` with their
+  abilities; the `hide`, `copyStyle` and `pasteStyle` shortcuts; the new items in
+  `layer-menu.tsx` and ⌘K; `StyleMenu` around `PrimitivePanel`.
+- A review before merge found, and the merge includes fixes for: a pasted style making a page
+  unsaveable on a site section or a component instance (it goes only onto the layout
+  primitives but a Spacer, and a layer keeps its own state group); ⌥⌘C and ⌥⌘V doing nothing
+  with a button focused; a copied value pasting into a row of another kind; the row menu
+  keeping its last row, and opening anywhere on a long press.
+- Gates: full e2e 1687 passed; 3 desktop tests in the design workspace specs failed under load
+  (other specs were running beside it) and passed on a rerun.
+- Production: deployed 13:50Z; `/changelog` shows it and the `editor` and `layers` chunks carry
+  Paste style.
