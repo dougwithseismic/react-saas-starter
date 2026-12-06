@@ -2,6 +2,12 @@
 
 ## 2026-12-06
 
+### Choose images by looking at them (PRD 130, part D) · Improved
+- An image field in the page editor shows the image it holds, not a menu of file names. Click
+  it and the template's art and your media library open as pictures to pick from.
+- An address or removing the image is in the **⋯** beside it; Upload and Library are unchanged.
+- Try it: Admin → Pages → open a page in the editor and select an Image.
+
 ### Borders, shadows and type you set with controls (PRD 130, part C) · Improved
 - **Border** is a colour from the site's palette, a width and a line style. **Shadow** is a
   preset, or its own offset, blur, spread and colour. Neither is a line of CSS to type any more.

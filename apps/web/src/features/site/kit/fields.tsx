@@ -30,6 +30,11 @@ import {
 } from "@repo/contracts";
 import {
   Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Field as FormField,
   Input,
   PanelSection,
@@ -49,6 +54,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
+  Ellipsis,
   Images,
   Lock,
   Plus,
@@ -237,6 +243,16 @@ export const siteImages = [
 type Props = Record<string, unknown>;
 
 const none = "__none";
+
+/** The template's art as the picker's tiles. */
+const templateArt = siteImages.map((src) => ({ src, alt: "" }));
+/** A file's name from its address: "/site/hero.webp" is "hero". */
+const imageName = (src: string) =>
+  src
+    .split(/[?#]/)[0]
+    ?.split("/")
+    .pop()
+    ?.replace(/\.[a-z0-9]+$/i, "") ?? "";
 
 /**
  * The prop paths the selected block fills in itself (a pricing card's price
@@ -764,38 +780,83 @@ function ImageField({
   };
   const uploads = useUploads({ onUploaded: choose });
   const name = label.toLowerCase();
+  const removable = optional && path !== "";
+  // What the image is called: the template's art by its file, a library
+  // image by where it's from, any other by the end of its address.
+  const shown = empty ? undefined : src;
+  const title = !shown
+    ? undefined
+    : bundled
+      ? imageName(shown)
+      : libraryId
+        ? "From the library"
+        : imageName(shown) || "An address";
   return (
     <>
       <PropertyRow label={label}>
-        <Select
-          value={
-            empty ? none : bundled ? src : libraryId ? "library" : "custom"
-          }
-          onValueChange={(next) => {
-            if (next === none) setImage(undefined, 0);
-            else if (next === "library") setPicking(true);
-            else if (next === "custom") empty && setSrc("", 0);
-            else setSrc(next, 0);
-          }}
-        >
-          <SelectTrigger aria-label={label}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {optional && path !== "" && (
-              <SelectItem value={none}>None</SelectItem>
-            )}
-            {siteImages.map((image) => (
-              <SelectItem key={image} value={image}>
-                {image.replace("/site/", "").replace(".webp", "")}
-              </SelectItem>
-            ))}
-            <SelectItem value="library">
-              {libraryId ? "From the library" : "Library…"}
-            </SelectItem>
-            <SelectItem value="custom">Address…</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex w-full min-w-0 gap-1">
+          {/* The image as it looks, not a list of names: it opens the
+              picker, with the template's art above the library. */}
+          <button
+            type="button"
+            aria-label={
+              title ? `${label}: ${title}. Choose another` : `Choose ${name}`
+            }
+            onClick={() => setPicking(true)}
+            className="flex h-7.5 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-input pr-2 pl-1 text-left text-(--fr-input-text) outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden
+              className="size-5.5 shrink-0 overflow-hidden rounded-sm bg-[repeating-conic-gradient(#9993_0_25%,transparent_0_50%)] bg-[length:8px_8px] shadow-[inset_0_0_0_1px_#8888884d]"
+            >
+              {shown && (
+                <img
+                  src={shown}
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
+              )}
+            </span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                !title && "text-(--fr-input-placeholder)",
+              )}
+            >
+              {title ?? "Choose…"}
+            </span>
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`More for ${name}`}
+                className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Ellipsis className="size-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {/* Off while the image already is an address: choosing it
+                  would only empty the one typed. */}
+              <DropdownMenuItem
+                disabled={!empty && !bundled && !libraryId}
+                onSelect={() => setSrc("", 0)}
+              >
+                Use an address…
+              </DropdownMenuItem>
+              {removable && (
+                <DropdownMenuItem
+                  disabled={empty}
+                  onSelect={() => setImage(undefined, 0)}
+                >
+                  Remove
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </PropertyRow>
       {!empty && !bundled && !libraryId && (
         <PropertyRow label="Address" htmlFor={id}>
@@ -850,7 +911,13 @@ function ImageField({
           placeholder={libraryId ? entries[libraryId]?.alt : undefined}
         />
       )}
-      <MediaPicker open={picking} onOpenChange={setPicking} onPick={choose} />
+      <MediaPicker
+        open={picking}
+        onOpenChange={setPicking}
+        onPick={choose}
+        bundled={templateArt}
+        onPickBundled={(art) => setSrc(art.src, 0)}
+      />
     </>
   );
 }

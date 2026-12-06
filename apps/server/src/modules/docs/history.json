@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "3650fd2473",
-    "date": "2026-12-06T13:00:12.000Z"
+    "commit": "8604c77613",
+    "date": "2026-12-06T13:20:24.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -77,8 +77,8 @@
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "629156ec68f10af05960d0e45ee12e9ae6791569",
-      "date": "2026-12-06T13:00:25.000Z",
-      "commit": null
+      "date": "2026-12-06T13:20:24.000Z",
+      "commit": "8604c77613"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
@@ -161,9 +161,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "549b0ed4ecb60e877332ab9bdbd3644748233ff8",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "0d284bbb168a1661c7ccefc7a0f16e3252a3a8bc",
+      "date": "2026-12-06T13:20:33.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -268,9 +268,16 @@
   },
   "changes": [
     {
-      "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T13:00:25.000Z",
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T13:20:33.000Z",
       "commit": null,
+      "line": "Image fields show the image and open a picker of pictures, not a list of names",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T13:20:24.000Z",
+      "commit": "8604c77613",
       "line": "Style panel: border, shadow and type as controls, rarely used rows behind a plus",
       "added": false
     },

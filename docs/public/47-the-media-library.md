@@ -34,7 +34,7 @@ Audio is for podcast episodes (see [The newsletter](/docs/the-newsletter#podcast
 
 ## Use a file on a page
 
-In the page editor, every image field (the Image layer, section images and backgrounds) has **Upload** and **Library** beside it. **Library** opens a picker with search, upload and your images. You can also drop an image file straight onto the canvas: it uploads and lands as an Image layer where you dropped it, in the file's shape and never wider than the file.
+In the page editor, every image field (the Image layer, section images and backgrounds) shows the image it holds as a thumbnail with its name. Click it to choose another by looking: the template's art and your library are shown as pictures, never as a list of file names. The **⋯** beside it takes an address instead, or removes an optional image. Every field also has **Upload** and **Library** under it. **Library** opens a picker with search, upload and your images. You can also drop an image file straight onto the canvas: it uploads and lands as an Image layer where you dropped it, in the file's shape and never wider than the file.
 
 A Video block plays library videos too; see [Videos, maps, tabs and slideshows](/docs/embeds-tabs-and-slideshows). The site's share image in Admin → Site settings has **Choose from library**.
 

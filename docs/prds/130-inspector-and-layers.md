@@ -155,7 +155,16 @@ Part C
 - Not in part C: units beside size, line height and letter spacing (they take a typed unit),
   and a border per side (the `borderTop` … keys still render, and read as typed).
 
-Parts D and E: written in full when reached.
+Part D1 (the image picker; the Assets tab is D2)
+
+- WHEN a layer has an image field, the panel SHALL show the image as a thumbnail with its name,
+  never a list of file names.
+- WHEN the thumbnail is clicked, the picker SHALL open with the template's art and the media
+  library as tiles; choosing one SHALL set the image in one undo step.
+- WHEN "Use an address…" is chosen from the field's menu, the Address field SHALL show; Remove
+  SHALL be offered only where the image is optional.
+
+Parts D2 and E: written in full when reached.
 
 ## Tasks
 
