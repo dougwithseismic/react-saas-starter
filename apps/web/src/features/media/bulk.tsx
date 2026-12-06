@@ -8,9 +8,11 @@
  * why each kept file was kept. In the bin, the bar restores.
  */
 import {
+  type MediaBinEmptyResult,
   type MediaBulkDeleteCheck,
   type MediaBulkDeleteResult,
   mediaBinDays,
+  mediaBinEmptyResultSchema,
   mediaBulkDeleteCheckSchema,
   mediaBulkDeleteResultSchema,
   mediaBulkLimit,
@@ -27,6 +29,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Button,
+  ConfirmAction,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -48,11 +51,13 @@ import { type FormEvent, useState } from "react";
 import { post } from "../../lib/api";
 import { count, plural } from "../experiments/queries";
 import { mediaKey, refreshMedia } from "./queries";
-import { UsageLink, usageIcon } from "./usage";
+import { UsageList } from "./usage";
 
 /** The ticked files, by id. */
 export type MediaTicks = ReadonlySet<string>;
 
+/** How many kept files a report names before it counts the rest. */
+const listed = 30;
 const none: MediaBulkDeleteResult = { deleted: [], kept: [], missing: [] };
 
 /** The day a file binned then leaves for good: "5 January". */
@@ -257,43 +262,39 @@ function DeleteReport({
           aria-label="Files kept"
           className="-mx-1 grid max-h-[50vh] gap-3 overflow-y-auto px-1"
         >
-          {used.map((file) => (
+          {used.slice(0, listed).map((file) => (
             <li key={file.id} className="grid gap-1">
               <span className="truncate font-[550] text-foreground">
                 {file.filename}
               </span>
-              <ul
-                aria-label={`Where ${file.filename} is used`}
-                className="grid gap-0.5"
-              >
-                {file.usedOn.map((usage) => {
-                  const Icon = usageIcon[usage.type];
-                  return (
-                    <li key={`${usage.type}-${usage.id}`}>
-                      <UsageLink
-                        usage={usage}
-                        className="flex min-w-0 items-center gap-1.5 rounded-sm text-tint outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon className="size-3.5 shrink-0" aria-hidden />
-                        <span className="truncate">{usage.title}</span>
-                      </UsageLink>
-                    </li>
-                  );
-                })}
-              </ul>
+              <UsageList
+                label={`Where ${file.filename} is used`}
+                usages={file.usedOn}
+              />
             </li>
           ))}
-          {recent.map((file) => (
-            <li key={file.id} className="grid gap-1">
-              <span className="truncate font-[550] text-foreground">
-                {file.filename}
-              </span>
-              <span className="flex items-center gap-1.5 text-muted-foreground">
+          {used.length > listed && (
+            <li className="text-muted-foreground">
+              And {count(used.length - listed)} more in use. They're still
+              ticked: the In use filter shows them all.
+            </li>
+          )}
+          {recent.length > 0 && (
+            <li className="grid gap-1">
+              <span className="flex items-center gap-1.5 font-[550] text-foreground">
                 <Clock className="size-3.5 shrink-0" aria-hidden />
                 Uploaded in the last day
               </span>
+              <span className="text-muted-foreground">
+                {recent
+                  .slice(0, listed)
+                  .map((file) => file.filename)
+                  .join(", ")}
+                {recent.length > listed &&
+                  ` and ${count(recent.length - listed)} more`}
+              </span>
             </li>
-          ))}
+          )}
         </ul>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
@@ -543,5 +544,57 @@ export function BulkBar({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Empty the bin now (PRD 131, part B). Each file is checked as the purge
+ * checks it: one that something uses isn't removed, it comes back to the
+ * library. Asked for a hundred at a time until the bin is empty.
+ */
+export function EmptyBin({ binned }: { binned: number }) {
+  const queryClient = useQueryClient();
+  const empty = useMutation({
+    mutationFn: async () => {
+      let purged = 0;
+      const restored: MediaBinEmptyResult["restored"] = [];
+      for (;;) {
+        const part = await post(
+          "/api/admin/media/bin/empty",
+          mediaBinEmptyResultSchema,
+        );
+        purged += part.purged;
+        restored.push(...part.restored);
+        // Nothing went and nothing came back: stop rather than ask for ever.
+        if (!part.left || (!part.purged && !part.restored.length))
+          return { purged, restored, left: part.left };
+      }
+    },
+    onSuccess: ({ purged, restored }) => {
+      toast.success(
+        `${plural(purged, "file")} removed for good${
+          restored.length
+            ? `. ${plural(restored.length, "file")} ${restored.length === 1 ? "was" : "were"} in use and ${restored.length === 1 ? "is" : "are"} back in the library: ${restored
+                .slice(0, 3)
+                .map((file) => file.filename)
+                .join(", ")}${restored.length > 3 ? "…" : ""}`
+            : ""
+        }`,
+      );
+    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: mediaKey }),
+  });
+  return (
+    <ConfirmAction
+      size="sm"
+      title={`Empty the bin of ${plural(binned, "file")}?`}
+      description="They're removed for good, now rather than 30 days after they were binned, and their addresses stop working. Each is checked first: a file something uses isn't removed, and goes back to the library. This can't be undone."
+      confirmLabel="Empty the bin"
+      disabled={empty.isPending || binned === 0}
+      onConfirm={() => empty.mutate()}
+    >
+      {empty.isPending ? "Emptying…" : "Empty the bin"}
+    </ConfirmAction>
   );
 }

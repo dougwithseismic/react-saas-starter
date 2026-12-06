@@ -27,7 +27,12 @@ Admins upload their own files and use them on the site without a deploy:
   files with the day each is removed, 30 days after it was binned, and what uses it, if
   anything; **Restore** brings back one or many, each with the companions binned with it. After
   30 days a file is removed for good, unless something is found using it then, when it goes
-  back to the library instead.
+  back to the library instead. **Empty the bin** does the same now, for everything in it.
+- **Replace everywhere** (PRD 131, part B), in a used file's details: pick another library file
+  of the same kind, see every place that will change (each linking to its editor), the places
+  to change by hand and anything that refuses it, and confirm. Every place then shows the other
+  file, drafts and published pages alike.
+- **Keys**: Escape clears the ticks, and ⌘/Ctrl+A ticks what the filters show.
 - A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
   (an image shown before it plays: Capture this frame takes the frame the preview is paused on,
   or upload or pick one), its **Captions** (a WebVTT file: upload or pick) and its **Other
@@ -386,6 +391,41 @@ production only, for the sweep's reason and one more: a development `MEDIA_DIR` 
 by several databases, and a demo clip has the same id, and so the same stored files, in each.
 In development and staging the bin fills and nothing leaves it unless an admin restores.
 
+**Empty the bin now** (part B). `POST /api/admin/media/bin/empty` runs `purgeBin({ all: true })`
+for up to 100 files a request (`mediaBinEmptyBatch`): the same per-file usage check, whatever
+the file's age. It answers how many were `purged`, the files `restored` because something uses
+them, with where, and how many are `left`; the browser asks again until none are. One audit
+entry a request, `media.bin_emptied`, naming the files.
+
+**Replace everywhere** (part B). `GET /api/admin/media/{id}/uses/replace?with=<id>` is the
+plan and `POST` the same path does it (`planReplace`, `replaceUses`). The other file must be a
+different file of the same kind (409 `MEDIA_KIND_MISMATCH`) that isn't in the bin. Usage is
+read fresh, for that file, and its places sorted by the source that gave them:
+
+- **Rewritten**: every source in `usage-sources.ts` not marked `manual` or `blocks`. In one
+  transaction, in the rows that name the file, every text and JSON column has each address of
+  it (`/media/<id>/<any file>`, with the `?v=` it was cached under) replaced by the other
+  file's canonical address, and each `media:<id>` by the other's. That covers pages (draft,
+  published copy and share image), their translations, test variants, audience content,
+  reusable components, site styles and settings, answers and their translations, downloads,
+  forms, authors, store products, variants and categories, courses, community events and
+  spaces, the glossary, newsletter posts, welcome emails, automations, email templates,
+  redirects, status incidents, saved page templates, topics and the rest. `updated_at` is set
+  where the table has one. Videos that had the file as poster, captions or other format point
+  at the other file. A page's published copy changes in place, as Replace file changes it: no
+  new version is recorded in the page's history, and the admin write clears the rendered site
+  like any other.
+- **Listed for the admin to change by hand** (`manual`): a member's community post or draft
+  and profile, an order's item, a newsletter being sent, the podcast's artwork (kept by id),
+  the docs (files in the repo), and anything that names the file by a bucket address or a demo
+  clip's key rather than its `/media` address.
+- **Refusing it** (`blocks`): an agent's page edit or tool call waiting for review that names
+  the file. The whole replace is refused (409 `MEDIA_REPLACE_BLOCKED`) until it's decided, so
+  an approval afterwards can't bring the old file back.
+
+It answers `changed` and, read again afterwards, `left`: what still uses the first file. One
+audit entry, `media.uses_replaced`, on the file, with the other file and the places.
+
 **The single delete** (`DELETE /api/admin/media/{id}`, and the purge) is still immediate.
 `removeUnused()` reads usage, deletes the row in a transaction with its stored files' keys
 written to `media_removals`, and then removes them (`drainRemovals`): eight at a time, each
@@ -450,7 +490,8 @@ one `media.bulk_deleted` entry ("Moved files to the bin") with the files binned 
 and name); one that binned nothing isn't recorded. A restore is one `media.bulk_restored`, a
 bulk move one `media.bulk_moved` with the folder and the files' ids. The purge records
 `media.purged` for each file it removes and `media.restored` for each it found in use, as
-"Media bin". For uploads the log keeps the file's name,
+"Media bin". Emptying the bin is `media.bin_emptied`, and a Replace everywhere
+`media.uses_replaced`. For uploads the log keeps the file's name,
 type and size, never its bytes. The demo publisher records its writes the same way, as
 `demo-publisher` ("Demo publisher"): `media.uploaded` for a new file, `media.replaced` (with the
 revision it replaced as `from`) and `media.updated` for a new name or a video's companions.
@@ -483,8 +524,8 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/metadata.ts`: `stripSvgMetadata` and `blankMp4Metadata`.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage
   (`usagesFrom`, `coreUsages`), the kept index (`knownUses`), the Used filter, `selection`,
-  `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `removeUnused` and
-  `moveMany`,
+  `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `emptyBin`,
+  `removeUnused`, `replacePlan`, `replaceUses` and `moveMany`,
   manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
   day, for profile photos; a browser keeps a private file opened by a signed link while the
   link works, a day at most), reading a file for serving, and `adopt` for the
@@ -495,14 +536,16 @@ Used on, so it can't be deleted.
   `usage-index.ts`: the index (`buildUsageIndex`) and `describeSource`, which names a
   source's rows.
 - `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,
-  `/ids`, `/bulk/delete`, `/bulk/delete/check`, `/bulk/restore`, `/bulk/move`,
+  `/ids`, `/bulk/delete`, `/bulk/delete/check`, `/bulk/restore`, `/bulk/move`, `/bin/empty`,
+  `/{id}/uses/replace`,
   `/{id}` read, update and delete, `/{id}/file` replace, `/{id}/original`) behind
   `requireAdmin`, and the public `/media/{id}/{file}`.
 - `apps/server/src/config/env.ts`: `MEDIA_DIR` and the `S3_*` settings (`S3_FORCE_PATH_STYLE`
   too); `index.ts` logs whether uploads can be kept, and `modules/setup/service.ts` lists it in
   Admin → Setup.
-- `apps/web/src/features/media/`: the library page (`library.tsx`), the bar, folder dialog and
-  report for several files (`bulk.tsx`), a usage's icon and link (`usage.tsx`), details (`details.tsx`), a
+- `apps/web/src/features/media/`: the library page (`library.tsx`), the bar, folder dialog,
+  report and Empty the bin for several files (`bulk.tsx`), Replace everywhere
+  (`replace-uses.tsx`), a usage's icon, link and list (`usage.tsx`), details (`details.tsx`), a
   video's Plays with rows (`video-details.tsx`), the poster captured in the browser (`poster.ts`),
   tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
   (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries, and `EditorMedia` with
@@ -572,7 +615,12 @@ change.
   would. Usage is read on the server, fresh, never taken from the browser or the kept index.
 - A binned file is served exactly as before. Never make `/media`, a manifest or a companion
   link check `deleted_at`: the bin exists so that a use nobody found keeps working.
-- Only the single delete and the purge remove a file for good, and both read usage first.
+- Only the single delete, the purge and Empty the bin remove a file for good, and all read
+  usage first, file by file.
+- A source whose rows aren't the admin's to rewrite (a member's words, a record of what was
+  bought or sent) is `manual` in `usage-sources.ts`; an agent's pending change is `blocks`.
+  Replace everywhere rewrites everything else, so a new source is rewritten unless it says
+  otherwise.
 - A new table or column of text or JSON goes in `usage-sources.ts` in the same change: its
   table as a source if it can keep a library address or an address someone follows (a
   redirect's target, a link's destination), or the column under `unsearched` with why it
@@ -655,8 +703,13 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   its poster; a file restored mid-purge left alone; a usage read failing part-way with the
   earlier file already recorded; a store that refuses
   leaving a deleted file's keys queued, the sweep waiting a quarter of an hour and never
-  removing a key whose file is live; a list showing the reading it has and reading again
-  behind it; and lists sharing one kept reading while a delete reads its own.
+  removing a key whose file is live; Replace everywhere planning and rewriting a page's draft
+  and published copy, a topic's Markdown and a video's poster, leaving a newsletter being
+  sent for the admin, and refusing itself, another kind, a missing file, a file in the bin
+  and a file an agent's page edit is waiting on; Empty the bin removing what nothing uses and
+  restoring what something does; a list showing the reading it has and reading again behind
+  it; and lists sharing one kept reading while a delete reads its own. The routes for both
+  are refused to viewers and members, and audited.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
   and other format set and refused, Used on and delete blocked by them, the manifest's sources
   (and a same-type other format dropped), replace refusing the other format's type both ways,
@@ -673,6 +726,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   ⇧-click, a filter change (and Back) clearing the ticks, the Used filter in the address,
   Select all, the question before a delete as the server answers it, the report of kept files
   (in use, with links to their editors, and uploaded in the last day), moving to a new folder,
-  and the Bin with Restore; the page without storage set up; picking a
+  and the Bin with Restore; ⌘/Ctrl+A and Escape, Replace everywhere from a file's details
+  (the picker's In use mark, the plan, the result) and Empty the bin; the page without storage set up; picking a
   library image in the editor; playing a library video in a Video block and giving it captions
   from the inspector; and a published page's image attributes.

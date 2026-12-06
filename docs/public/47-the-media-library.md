@@ -93,9 +93,27 @@ Deleted files go to a bin for 30 days and keep working until then. A file in the
 
 After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, with its poster and captions if it's a video, and **Admin → Audit** records that.
 
+**Empty the bin** removes everything in it now instead of waiting. Each file gets the same check: one that something uses isn't removed, and goes back to your library.
+
 **Delete file** in a file's details is different: it removes that one file straight away, and is only offered when nothing uses it.
 
+### Keys
+
+Escape clears your ticks. ⌘A (Ctrl+A on Windows) ticks every file the filters show.
+
 **Move to folder** puts the ticked files in a folder you choose, a new one, or no folder. Folders only sort the library: a file's address and the pages using it don't change.
+
+## Replace a file everywhere
+
+**Replace file** puts new contents at the same address. **Replace everywhere**, in the details of a file that's in use, does the other thing: it points every place that uses this file at another file already in your library, of the same kind.
+
+Choose **Replace everywhere…**, pick the other file, and you'll see:
+
+- **Will change**: every place that will show the other file, each a link to where it's edited. Pages change on their drafts and their published copies at once, so visitors see the other file straight away.
+- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, or these docs.
+- **Waiting for review**: if an agent's edit is waiting on a place the file is used, approve or dismiss it first. Nothing is replaced until then.
+
+Confirm, and it's done in one step, recorded in **Admin → Audit**. The file you replaced stays in the library; once nothing uses it you can delete it.
 
 ## Set up storage
 

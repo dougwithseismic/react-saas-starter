@@ -43,6 +43,7 @@ import { formatDate } from "../billing/copy";
 import { purgeDate } from "./bulk";
 import { currentFile } from "./poster";
 import { mediaAssetOptions, mediaKey, refreshMedia } from "./queries";
+import { ReplaceEverywhere } from "./replace-uses";
 import { AssetThumb, FileButton, typeLabel } from "./tiles";
 import { uploadMedia } from "./upload";
 import { UsageLink, usageIcon } from "./usage";
@@ -560,6 +561,7 @@ export function MediaDetails({
                   Replacing is off until media storage is set up.
                 </p>
               )}
+              {data.usedOn.length > 0 && <ReplaceEverywhere asset={data} />}
               {data.usedOn.length ? (
                 <p className="text-[11px] text-muted-foreground">
                   To delete it, take it off the{" "}

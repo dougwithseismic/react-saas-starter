@@ -43,10 +43,34 @@ Admin → Media handles one file at a time. Each file already knows where it's u
   No "empty the bin now".
 - The editor's picker shows the same In use mark, and never shows a binned file.
 
-### Part B: replacing in bulk
+### Part B: replace everywhere, empty the bin, and the polish
 
-- "Replace everywhere" for one file's uses with another file, in one step with a preview.
-- "Empty the bin now", if it's asked for.
+- **Replace everywhere**, from a used file's details: another library file of the same kind
+  takes its place in one step, after a preview of every place that will change, the places to
+  change by hand and anything that refuses it.
+  - Rewritten: every searched source except the ones below. Each address of the file
+    (`/media/<id>/…`, `media:<id>`) in every text and JSON column of the rows that name it,
+    pages' drafts and published copies together, and videos' companion links.
+  - Listed for the admin to change by hand: community posts and drafts, members' profiles,
+    orders' items, a newsletter being sent, the podcast's artwork, the docs, and a file named
+    by a bucket address or a demo clip's key.
+  - Refused while an agent's page edit or tool call that names the file waits for review.
+- **Empty the bin**: everything in the bin removed now, each file through the purge's own
+  usage check; a file in use goes back to the library.
+- Escape clears the selection and ⌘/Ctrl+A selects what the filters show; the report after a
+  delete stays readable for one file and for hundreds; the bin and the Unused filter have
+  their own empty states.
+
+## Acceptance criteria (part B)
+
+- WHEN an admin replaces a file everywhere with another of the same kind, the system SHALL
+  show the other file in every rewritable place, in one transaction, and SHALL answer the
+  places that still use the first.
+- WHEN an agent's edit or call that names the file is waiting for review, the system SHALL
+  refuse the replace and change nothing.
+- WHEN the bin is emptied, the system SHALL remove each binned file nothing uses and put back
+  in the library each one something does.
+- WHEN a non-admin calls either route, the system SHALL answer 403.
 
 ## Acceptance criteria (part A)
 
@@ -101,3 +125,24 @@ Written in full when reached.
 - Open: the new Used on entries for the community and profiles link to the area, not the row.
   Page history, sent emails, messages and comments aren't searched (see `unsearched`); a file
   only they name goes to the bin and, 30 days on, for good.
+
+### Part B (branch `autopilot/131b-media-polish`, on part A's head, no migration)
+
+- Routes: `GET` and `POST /api/admin/media/{id}/uses/replace` (the plan, and the replace),
+  `POST /api/admin/media/bin/empty` (100 files a request; the browser asks until none are
+  left). Audited as `media.uses_replaced` and `media.bin_emptied`.
+- Replace everywhere works on the same list of sources as usage (`usage-sources.ts`): a source
+  is rewritten unless it's marked `manual` (listed for the admin) or `blocks` (an agent's
+  pending change, which refuses the replace). The rewrite is a `regexp_replace` over every
+  text and JSON column of the rows naming the file, so a column added to a source is covered.
+- A page's published copy is rewritten in place, with its draft. No version is added to the
+  page's history, as with Replace file. The admin write clears the rendered site as any does.
+- The nits left open after part A's reviews were already in part A as merged: binning holds
+  no transaction across an index read, `usagesFrom` and each source's queries are bounded,
+  a kept reading's fallback place isn't re-read on every list, and the single delete reads
+  only what could name its file and never fails after the row has gone.
+- The In use mark is on library tiles and in the picker (they share `Tile`), with where on
+  hover; a file's details list the places. The Insert tab's own tiles are template art.
+- Open: Replace everywhere doesn't rewrite a file named by its bucket address or a demo clip's
+  key; those show under "Change these by hand" as the page they're on. Page history isn't
+  rewritten, so restoring an old version can bring the first file's address back.

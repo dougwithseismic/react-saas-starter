@@ -616,6 +616,149 @@ test("an admin selects many files, filters to the unused, bins them keeping what
   await expect(tile("banner")).toHaveCount(0);
 });
 
+test("an admin selects with the keyboard, replaces a file everywhere it's used, and empties the bin", async ({
+  page,
+}) => {
+  await signedInAdmin(page);
+  const onTeam = {
+    type: "page" as const,
+    id: "page_1",
+    title: "Our team",
+    path: "/team",
+    edit: "/admin/pages/page_1/edit",
+  };
+  const inPost = {
+    type: "community" as const,
+    id: "post_1",
+    title: "Look at this (community)",
+    path: "",
+    edit: "/admin/community",
+  };
+  const office = asset("a".repeat(32), {
+    filename: "office.jpg",
+    alt: "The office",
+    usedOn: [onTeam, inPost],
+  });
+  const banner = asset("1".repeat(32), { filename: "banner.jpg", alt: "b" });
+  const old = asset("2".repeat(32), {
+    filename: "old.jpg",
+    alt: "o",
+    deletedAt: now,
+  });
+  const stale = asset("3".repeat(32), {
+    filename: "stale.jpg",
+    alt: "s",
+    deletedAt: now,
+  });
+  const { state } = await library(page, [office, banner, old, stale]);
+  const asked: { replace: unknown[]; empty: number } = {
+    replace: [],
+    empty: 0,
+  };
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/ids",
+    (route) =>
+      route.fulfill({
+        json: {
+          files: state.assets
+            .filter((each) => !each.deletedAt)
+            .map((each) => ({ id: each.id, inUse: each.usedOn.length > 0 })),
+          total: 2,
+        },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === `/api/admin/media/${office.id}/uses/replace`,
+    (route) => {
+      if (route.request().method() === "GET")
+        return route.fulfill({
+          json: { rewritten: [onTeam], manual: [inPost], blocked: [] },
+        });
+      asked.replace.push(route.request().postDataJSON());
+      office.usedOn = [inPost];
+      banner.usedOn = [onTeam];
+      return route.fulfill({ json: { changed: [onTeam], left: [inPost] } });
+    },
+  );
+  // old.jpg goes for good; stale.jpg turns out to be in use and comes back.
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/bin/empty",
+    (route) => {
+      asked.empty += 1;
+      state.assets = state.assets.filter((each) => each.id !== old.id);
+      stale.deletedAt = null;
+      return route.fulfill({
+        json: {
+          purged: 1,
+          restored: [{ id: stale.id, filename: "stale.jpg", usedOn: [onTeam] }],
+          left: 0,
+        },
+      });
+    },
+  );
+
+  await page.goto("/admin/media");
+  const tile = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}\\.jpg, JPEG`) });
+  const bar = page.getByRole("toolbar", { name: "Selected files" });
+  await expect(tile("office")).toBeVisible();
+
+  // ⌘/Ctrl+A ticks what the filters show; Escape clears.
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(bar).toContainText("2");
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
+
+  // Replace everywhere, from the file's details: pick the other file, see
+  // what changes and what's left to do by hand, confirm.
+  await tile("office").click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await details.getByRole("button", { name: "Replace everywhere…" }).click();
+  const picker = page.getByRole("dialog");
+  // The picker marks what's in use, and says where on hover.
+  const marked = picker.getByRole("button", { name: /^office\.jpg/ });
+  await expect(marked).toContainText("In use");
+  await expect(marked.getByText("In use")).toHaveAttribute(
+    "title",
+    "Used on Our team, Look at this (community)",
+  );
+  await picker.getByRole("button", { name: /^banner\.jpg/ }).dblclick();
+  const plan = page.getByRole("dialog");
+  await expect(plan).toContainText("Replace office.jpg with banner.jpg?");
+  await expect(
+    plan
+      .getByRole("list", { name: "Places that will change" })
+      .getByRole("link", { name: "Our team" }),
+  ).toHaveAttribute("href", "/admin/pages/page_1/edit");
+  await expect(plan).toContainText("Change these by hand (1)");
+  await plan.getByRole("button", { name: "Replace in 1 place" }).click();
+  await expect(
+    page.getByText("Replaced in 1 place. 1 place still uses office.jpg"),
+  ).toBeVisible();
+  expect(asked.replace).toEqual([{ with: banner.id }]);
+  await details.getByRole("button", { name: "Close details" }).click();
+
+  // Empty the bin now: asked once, saying a file in use is kept.
+  await page.getByRole("button", { name: /^Bin/ }).click();
+  await expect(tile("old")).toBeVisible();
+  await page.getByRole("button", { name: "Empty the bin" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Empty the bin of 2 files?");
+  await expect(confirm).toContainText(
+    "a file something uses isn't removed, and goes back to the library",
+  );
+  await confirm.getByRole("button", { name: "Empty the bin" }).click();
+  await expect(
+    page.getByText(
+      "1 file removed for good. 1 file was in use and is back in the library: stale.jpg",
+    ),
+  ).toBeVisible();
+  expect(asked.empty).toBe(1);
+  await expect(
+    page.getByRole("heading", { name: "Nothing in the bin" }),
+  ).toBeVisible();
+});
+
 test("without a bucket or MEDIA_DIR in production, the library says so and offers no upload", async ({
   page,
 }) => {

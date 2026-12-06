@@ -46,13 +46,13 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { ListToolbar, Pager, SelectableRow, withIds } from "../admin/list";
 import type { MediaSearch } from "../admin/search";
 import { sessionOptions } from "../auth/queries";
 import { count } from "../experiments/queries";
-import { BulkBar, type MediaTicks, purgeDate } from "./bulk";
+import { BulkBar, EmptyBin, type MediaTicks, purgeDate } from "./bulk";
 import { MediaDetails } from "./details";
 import { type MediaFilters, mediaListOptions, selectAllMedia } from "./queries";
 import {
@@ -144,6 +144,42 @@ export default function AdminMediaPage() {
     },
     onError: (error) => toast.error(error.message),
   });
+  // Escape clears the ticks; ⌘/Ctrl+A ticks what the filters show. Not
+  // while a field, a dialog or a menu has the keys.
+  const keys = useRef({ clear: () => {}, all: () => {} });
+  keys.current = {
+    clear: () => setTicks(new Set()),
+    all: () => selectAll.mutate(),
+  };
+  const ticked = ticks.size > 0;
+  useEffect(() => {
+    if (readOnly) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]",
+        ) ||
+        document.querySelector("[role=dialog], [role=alertdialog]")
+      )
+        return;
+      if (event.key === "Escape" && ticked) {
+        event.preventDefault();
+        keys.current.clear();
+      } else if (
+        event.key.toLowerCase() === "a" &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        keys.current.all();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [readOnly, ticked]);
   const set = (change: Partial<MediaSearch>) =>
     void navigate({
       search: (prev) => ({ ...prev, page: undefined, ...change }),
@@ -366,11 +402,14 @@ export default function AdminMediaPage() {
           </Alert>
         )}
         {search.bin && (
-          <p className="shrink-0 border-border border-b px-2.5 py-2 text-muted-foreground">
-            Files in the bin still work wherever they're used. Each is removed{" "}
-            {mediaBinDays} days after it was binned, unless you restore it or
-            something is found using it.
-          </p>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 py-2">
+            <p className="min-w-0 flex-1 basis-64 text-muted-foreground">
+              Files in the bin still work wherever they're used. Each is removed{" "}
+              {mediaBinDays} days after it was binned, unless you restore it or
+              something is found using it.
+            </p>
+            {!readOnly && <EmptyBin binned={data?.counts.binned ?? 0} />}
+          </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (

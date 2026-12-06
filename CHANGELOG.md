@@ -2,6 +2,16 @@
 
 ## 2026-12-06
 
+### Replace a file everywhere, and empty the bin (PRD 131, part B) · New
+- **Replace everywhere**, in a used file's details, points every place that uses it at another
+  library file of the same kind. You see every place that will change first, and the few to
+  change by hand.
+- **Empty the bin** removes binned files now instead of after 30 days. A file something uses
+  is kept and goes back to the library.
+- In Admin → Media, Escape clears your selection and ⌘A (Ctrl+A) selects every file the
+  filters show.
+- Try it: Admin → Media → open a file that's in use → Replace everywhere…
+
 ### Delete or move many files at once in the media library, with a bin (PRD 131, part A) · New
 - Tick files with the box on a tile, a ⌘/Ctrl-click or a ⇧-click, or **Select all** for
   everything the filters show. A bar then offers **Move to folder** and **Delete**.
