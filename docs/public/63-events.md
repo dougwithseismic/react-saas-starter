@@ -15,9 +15,10 @@ Events are the calls, workshops and meetups you run for your members, inside you
 Members open `/community/events`, the **Events** link under All posts. It follows the community's address, which you set in **Admin → Site settings → Community**. They see:
 
 - **the calendar**: a month grid on a computer and an agenda grouped by day on a phone, with past events below. Every time is in the member's own time zone, and an event that runs past midnight shows on each day it touches;
+- **On now**: an event that's on, or starts within 15 minutes, comes first, above the calendar and above the community's feed, marked **On now** or **Starting soon**;
 - **an event's page**: its cover, title, when and where, the host, the space and the description. When the event's own time reads differently, it shows beside theirs;
-- **an answer**: **Going**, **Maybe** or **Can't go**, with how many are going, maybe and waiting, and the places left when there's a limit;
-- **Add to calendar**: a calendar file (.ics), and links for Google Calendar and Outlook;
+- **an answer**: **Going**, **Maybe** or **Can't go**, with how many are going, maybe and waiting, and the places left when there's a limit. While the event is on, the page stops asking and shows who's going;
+- **Add to calendar**, until it starts: a calendar file (.ics), and links for Google Calendar and Outlook;
 - **What was covered**, once it's over: your notes and, under **From the chat**, a summary of the chat, when you've written them;
 - **Watch the replay**, once you've made the recording a lesson.
 
@@ -29,7 +30,7 @@ Give an event a limit on places and, once it's full, **Going** becomes **Join th
 
 ## Online or in person
 
-- **A meeting**: add your video call's link. **Join the meeting** shows on the event's page to the members going, the host and the space's moderators, from 15 minutes before the start until the end. Until then, the page says when it will appear.
+- **A meeting**: add your video call's link. **Join the meeting** shows on the event's page to the members going, the host and the space's moderators, from 15 minutes before the start until the end. Until then, the page says when it will appear. A member who turns up once it's on presses **Join in**, which answers Going, and gets the link.
 - **A stream**: **Watch the stream** shows to everyone who can see the event, and while the event is on, the stream plays in its [live room](#the-live-room).
 - **In person**: an address.
 
@@ -43,6 +44,7 @@ An online event's page becomes its live room from 15 minutes before the start un
 - **Who's in the room.** Members' photos and how many are here now, from everyone with the page open.
 - **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send; what you type while one is sending stays in the box.
 - **Q&A.** Members ask questions and upvote the ones they want answered, so the most wanted rise to the top. They can't upvote their own.
+- **On a phone** the stream stays at the top of the screen while members scroll the chat under it.
 - **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own.
 
 The space's rules come with it: a muted or banned member can't write, and slow mode counts the room's messages too. With **Hold new members' first post** on, a new member joins the chat once one of their posts has been approved. When the event ends the room closes, and the pinned message, the top questions and the chat become its summary under **From the chat**, unless you wrote one yourself. Make the recording a lesson and the summary goes with it.

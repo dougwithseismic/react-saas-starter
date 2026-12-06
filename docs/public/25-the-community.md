@@ -19,7 +19,7 @@ The community is where your members talk to each other and to you, on your own d
 
 Members open `/community` (you can change the address in **Admin → Site settings → Community**). They see:
 
-- **the feed**: recent posts from every space they can read, with what's new since their last visit;
+- **the feed**: recent posts from every space they can read, with what's new since their last visit, and above them any [event](/docs/events) that's on now or starts within 15 minutes;
 - **the spaces** beside it. A space they can't read still shows, locked, with what opens it ("For Pro members…");
 - **threads**: a post with replies one level deep, quotes, reactions and @mentions. A post marked as a question can have one reply marked as its answer, and a post can ask a [poll](#polls);
 - **search** over the posts and replies they can read;

@@ -134,7 +134,7 @@ on a site where Stripe isn't connected yet.
 
 PRD 89 part C (one main demo video, on the home page, `/demos` and the tour) stays at the end of
 the run, so it covers the creator wave. A first cut from the clips may go out sooner and be
-re-rendered at the end.
+re-rendered at the end. Closed 2026-12-06: the user kept the montage as the main video.
 
 ## Acceptance criteria
 
@@ -177,7 +177,8 @@ re-rendered at the end.
   - the store's feature page complete.
 - **Ongoing:** each creator-wave PRD ships its catalogue entry, page, docs and recipe, and its clip
   is published straight after deploy.
-- **Part C:** the main video (PRD 89C) at the end of the run.
+- **Part C:** the main video (PRD 89C) at the end of the run. Closed 2026-12-06: the montage
+  is the main video (the user's call: "Keep the montage").
 
 ## Implementation Notes
 

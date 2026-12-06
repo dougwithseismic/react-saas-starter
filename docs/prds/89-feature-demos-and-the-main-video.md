@@ -146,3 +146,18 @@ thing.
   The library is empty until part B publishes the clips.
 - **Proof clips:** affiliates (13.3 s) and A/B tests (13.5 s), recorded locally.
 - **Open:** part B (every clip, `/demos`, `::video` lines in docs) and part C (the main video).
+
+**Part B** ran as PRD 104 part A (every clip and `/demos`, live 2026-12-02). `::video` lines in
+docs, answers and articles have been measured since PRD 132 (2026-12-06).
+
+**Part C, closed 2026-12-06 (the user's call: "Keep the montage").** The main video is the
+montage that's already live: `montageClip` in `packages/contracts/src/feature-index.ts`, "A tour
+of the Operator Stack", 24 seconds, recorded from `apps/web/tests/demos/recipes/montage.ts` and
+published with the clips. It plays in the home page's hero and on the pages about the product as
+a whole, and `/demos` has it with every feature's clip. No Remotion video is made. If one is
+wanted later, it replaces the montage's key in `montageClip` and nothing else changes.
+
+## Status
+
+- Done: part A live 2026-11-30 (#95), part B as PRD 104 part A (#141), part C closed
+  2026-12-06 with the montage as the main video.
