@@ -16,7 +16,6 @@ import {
   SiteLink,
   useBlockProp,
 } from "../../kit/editable";
-import type { Field } from "../../kit/fields";
 import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import {
