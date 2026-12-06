@@ -8,10 +8,8 @@
  */
 import { useEditor, useNode } from "@craftjs/core";
 import {
-  type Breakpoint,
   breakpointMax,
   colorRef,
-  effectiveStyle,
   embedErrors,
   embedLimits,
   embedRatios,
@@ -41,13 +39,7 @@ import {
   PropertyRow,
   Segmented,
   SegmentedItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
-  Tooltip,
 } from "@repo/ui";
 import {
   AlignCenter,
@@ -55,15 +47,14 @@ import {
   AlignRight,
   ArrowDown,
   ArrowRight,
+  TextAlignJustify,
 } from "lucide-react";
 import {
   createContext,
   type ReactNode,
   useContext,
-  useEffect,
   useId,
   useMemo,
-  useState,
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
 import {
@@ -81,106 +72,32 @@ import {
   useLayerStyles,
 } from "./effects-panel";
 import { ItemsSection } from "./items";
+import { Measures, useMeasured } from "./measure";
 import { Pick } from "./overlay-fields";
 import { ColorProp } from "./settings";
+import {
+  alignOptions,
+  CornersRow,
+  distributeOptions,
+  type Preset,
+  PresetMenu,
+  RowLabel,
+  SidesRow,
+  SizeRow,
+  Slider,
+  ValueInput,
+} from "./style-controls";
+import {
+  BreakpointContext,
+  breakpointLabel,
+  Override,
+  parseValue,
+  stateLabel,
+  useStyles,
+} from "./style-fields";
 import { type EditState, useStyleState } from "./style-state";
 
-/** The breakpoint the canvas shows, which the Style panel edits. */
-export const BreakpointContext = createContext<Breakpoint>("desktop");
-const breakpointLabel: Record<Breakpoint, string> = {
-  desktop: "Desktop",
-  tablet: "Tablet",
-  phone: "Phone",
-};
-
-const stateLabel: Record<EditState, string> = {
-  default: "Default",
-  hover: "Hover",
-  pressed: "Pressed",
-};
-
-/**
- * The selected layer's styles where the panel is editing (the shown
- * breakpoint, or a state at every size), and setters. In a state, a value
- * not set there is inherited: Pressed from Hover, then both from Default.
- */
-function useStyles() {
-  const breakpoint = useContext(BreakpointContext);
-  const { state } = useStyleState();
-  const { styles, update } = useLayerStyles();
-  const bucket = state === "default" ? breakpoint : state;
-  return {
-    breakpoint,
-    read(key: StyleKey) {
-      const base = effectiveStyle(styles, breakpoint, key);
-      if (state === "default") {
-        const own = styles?.[breakpoint]?.[key];
-        return {
-          value: base,
-          inherited: undefined,
-          overridden: breakpoint !== "desktop" && own !== undefined,
-        };
-      }
-      const own = styles?.[state]?.[key];
-      return {
-        value: own,
-        inherited: state === "pressed" ? (styles?.hover?.[key] ?? base) : base,
-        overridden: own !== undefined,
-      };
-    },
-    set(key: StyleKey, value: StyleValue | undefined) {
-      update((next) => {
-        const map = { ...next[bucket] };
-        if (value === undefined || value === "") delete map[key];
-        else map[key] = value;
-        next[bucket] = map;
-      });
-    },
-  };
-}
-
-export function parseValue(text: string): StyleValue | undefined {
-  const trimmed = text.trim();
-  if (trimmed === "") return undefined;
-  return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : trimmed;
-}
-
-/**
- * A dot that resets a value: one overriding the larger breakpoint, or one a
- * state sets (it then goes back to what the state inherits).
- */
-function Override({
-  on,
-  label,
-  onReset,
-}: {
-  on: boolean;
-  label: string;
-  onReset: () => void;
-}) {
-  const { state } = useStyleState();
-  if (!on) return null;
-  const tip =
-    state === "default"
-      ? "Overrides the larger breakpoint. Click to reset."
-      : `Set for ${stateLabel[state]}. Click to reset.`;
-  return (
-    <Tooltip content={tip}>
-      <button
-        type="button"
-        aria-label={
-          state === "default"
-            ? `Reset ${label} to the larger breakpoint`
-            : `Reset ${label} for ${stateLabel[state]}`
-        }
-        onClick={onReset}
-        className="size-1.5 shrink-0 rounded-full bg-tint"
-      />
-    </Tooltip>
-  );
-}
-
-type Preset = readonly [value: string, label: string];
+export { BreakpointContext, parseValue };
 
 /**
  * Colours a canvas adds to the site's (a form's screen offers the form's
@@ -257,13 +174,21 @@ function useTextStyleOptions(): [string, string][] {
   );
 }
 
-/** One CSS property: a typed value, optional presets, and the override dot. */
+/**
+ * One CSS property: a typed value, optional presets, and the override dot.
+ * A number steps with the arrow keys and scrubs from its label; `measured`
+ * names the computed property whose pixels show while it's unset, and
+ * `slider` puts one beside the field.
+ */
 function StyleRow({
   label,
   property,
   presets: given,
   color = false,
   placeholder,
+  measured,
+  range,
+  slider,
 }: {
   label: string;
   property: StyleKey;
@@ -271,100 +196,83 @@ function StyleRow({
   /** A colour: the palette, names for tokens, and a swatch. */
   color?: boolean;
   placeholder?: string;
+  /** The computed CSS property to show in pixels while unset. */
+  measured?: string;
+  /** A number's limits and step: the row then scrubs and steps. */
+  range?: { min?: number; max?: number; step?: number };
+  /** A slider beside the field, over this range (the field may go past it). */
+  slider?: { min: number; max: number; step: number };
 }) {
   const id = useId();
   const style = useStyles();
+  const { dom } = useNode((node) => ({ dom: node.dom }));
   const extra = useContext(PaletteContext);
   const palette = useSitePalette();
   const presets = color ? [...extra, ...palette] : given;
   // Names the field shows: the presets, and older names for the same colours.
   const named = color ? [...extra, ...palette, ...siteColorAliases] : given;
-  const { value, inherited, overridden } = style.read(property);
+  const { value, inherited } = style.read(property);
   const shown = value === undefined ? "" : String(value);
+  const pixels = useMeasured(dom, measured ? [measured] : noKeys)[
+    measured ?? ""
+  ];
   // In a state, an unset value shows what it inherits.
   const inheritedText =
     inherited === undefined
       ? undefined
       : (named?.find(([option]) => option === String(inherited))?.[1] ??
         String(inherited));
-  const [draft, setDraft] = useState(shown);
-  const [error, setError] = useState(false);
-  const [editing, setEditing] = useState(false);
-  useEffect(() => setDraft(shown), [shown]);
-  function commit(text: string) {
-    const next = parseValue(text);
-    if (next !== undefined && !isSafeStyleValue(next)) {
-      setError(true);
-      return;
-    }
-    setError(false);
-    if (String(next ?? "") !== shown) style.set(property, next);
-  }
-  const preset = named?.find(([option]) => option === shown);
+  const number =
+    typeof value === "number" ? value : Number(pixels ?? placeholder ?? 0) || 0;
   return (
     <PropertyRow
       label={
-        <span className="flex items-center gap-1.5">
-          {label}
-          <Override
-            on={overridden}
-            label={label}
-            onReset={() => style.set(property, undefined)}
-          />
-        </span>
+        <RowLabel
+          label={label}
+          property={property}
+          measured={pixels}
+          range={range}
+        />
       }
       htmlFor={id}
     >
-      <div className="relative flex w-full min-w-0 gap-1">
+      <div className="relative flex w-full min-w-0 items-center gap-1">
         {color && (
           <ColorSwatch
             value={shown || (inherited === undefined ? "" : String(inherited))}
           />
         )}
-        <Input
+        <ValueInput
           id={id}
-          // A preset shows its name until you type in the field.
-          value={preset && !editing ? preset[1] : draft}
-          placeholder={inheritedText ?? placeholder ?? "Auto"}
-          aria-invalid={error || undefined}
-          onFocus={() => {
-            setDraft(shown);
-            setEditing(true);
-          }}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={(event) => {
-            setEditing(false);
-            commit(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit(event.currentTarget.value);
-          }}
-          className={cn("min-w-0 flex-1", color && "pl-7.5")}
+          label={label}
+          value={value}
+          names={named}
+          range={range}
+          check={isSafeStyleValue}
+          placeholder={inheritedText ?? pixels ?? placeholder ?? "Auto"}
+          onCommit={(next) => style.set(property, next)}
+          className={cn(color && "pl-7.5", slider && "w-12 flex-none px-1.5")}
         />
+        {slider && (
+          <Slider
+            label={label}
+            value={number}
+            range={slider}
+            onChange={(next) => style.set(property, next)}
+          />
+        )}
         {presets && (
-          <Select
-            value=""
-            onValueChange={(next) => style.set(property, parseValue(next))}
-          >
-            <SelectTrigger
-              aria-label={`${label} presets`}
-              className="w-6 shrink-0 justify-center px-0 [&>span]:hidden"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {presets.map(([option, text]) => (
-                <SelectItem key={option} value={option}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <PresetMenu
+            label={label}
+            presets={presets}
+            onPick={(next) => style.set(property, next)}
+          />
         )}
       </div>
     </PropertyRow>
   );
 }
+const noKeys: readonly string[] = [];
 
 /** A property with a few named values, as a segmented control. */
 function SegmentRow({
@@ -421,28 +329,11 @@ const spaces: Preset[] = [
   ["var(--global-gap)", "Global gap (80)"],
   ["var(--section-gap)", "Section gap (100)"],
 ];
-const gutter: Preset[] = [
-  ["gutter", "Gutter (16, 0 from 1280)"],
-  ["wrap", "Site container"],
-  ...spaces,
-];
-const sizes: Preset[] = [
-  ["100%", "Fill"],
-  ["fit-content", "Fit content"],
-  ["auto", "Auto"],
-];
 // The type scale's sizes at the base tier (heading 1 is 100, 130 from 1440):
 // the Style presets on Text and Heading follow every tier.
 const fontSizes: Preset[] = [
   12, 14, 16, 18, 22, 26, 32, 40, 50, 60, 80, 100, 130,
 ].map((n) => [String(n), `${n}`]);
-const flexAlign: [string, ReactNode, string][] = [
-  ["flex-start", "Start", "Start"],
-  ["center", "Mid", "Centre"],
-  ["flex-end", "End", "End"],
-  ["stretch", "Fill", "Stretch"],
-];
-
 /** Shown at all, in the editor too (Craft's own hidden flag). */
 function VisibleRow() {
   const { hidden, actions } = useNode((node) => ({ hidden: node.data.hidden }));
@@ -489,8 +380,12 @@ function VisibilityRow({ display }: { display: string }) {
   );
 }
 
+const gapSlider = { min: 0, max: 200, step: 1 };
+const opacityRange = { min: 0, max: 1, step: 0.05 };
+
 function LayoutSection({ grid }: { grid: boolean }) {
   const style = useStyles();
+  const row = style.read("flexDirection").value === "row";
   const columns = String(style.read("gridTemplateColumns").value ?? "");
   const count = /^repeat\((\d+), minmax\(0, 1fr\)\)$/.exec(columns)?.[1];
   const autoFit = /^repeat\(auto-fit, minmax\((\d+)px, 1fr\)\)$/.exec(
@@ -563,37 +458,45 @@ function LayoutSection({ grid }: { grid: boolean }) {
               ["wrap", "Yes", "Wrap"],
             ]}
           />
-          <SegmentRow label="Align" property="alignItems" options={flexAlign} />
+          <SegmentRow
+            label="Align"
+            property="alignItems"
+            options={alignOptions(row)}
+          />
           <SegmentRow
             label="Distribute"
             property="justifyContent"
-            options={[
-              ["flex-start", "Start", "Start"],
-              ["center", "Mid", "Centre"],
-              ["flex-end", "End", "End"],
-              ["space-between", "Apart", "Space between"],
-            ]}
+            options={distributeOptions(row)}
           />
         </>
       )}
-      <StyleRow label="Gap" property="gap" presets={spaces} placeholder="0" />
-      {grid && <StyleRow label="Row gap" property="rowGap" presets={spaces} />}
-      <StyleRow
+      <Measures kind="gap">
+        <StyleRow
+          label="Gap"
+          property="gap"
+          presets={spaces}
+          placeholder="0"
+          measured="columnGap"
+          range={{ min: 0 }}
+          slider={gapSlider}
+        />
+        {grid && (
+          <StyleRow
+            label="Row gap"
+            property="rowGap"
+            presets={spaces}
+            measured="rowGap"
+            range={{ min: 0 }}
+            slider={gapSlider}
+          />
+        )}
+      </Measures>
+      <SidesRow
+        kind="padding"
         label="Padding"
-        property="padding"
         presets={spaces}
-        placeholder="0"
-      />
-      <StyleRow label="Padding top" property="paddingTop" presets={spaces} />
-      <StyleRow
-        label="Padding bottom"
-        property="paddingBottom"
-        presets={spaces}
-      />
-      <StyleRow
-        label="Padding sides"
-        property="paddingInline"
-        presets={gutter}
+        container
+        check={isSafeStyleValue}
       />
     </PanelSection>
   );
@@ -602,14 +505,21 @@ function LayoutSection({ grid }: { grid: boolean }) {
 function SizeSection() {
   return (
     <PanelSection title="Size and position">
-      <StyleRow label="Width" property="width" presets={sizes} />
+      <SizeRow label="Width" property="width" check={isSafeStyleValue} />
+      <SizeRow label="Height" property="height" check={isSafeStyleValue} />
       <StyleRow
         label="Max width"
         property="maxWidth"
         presets={[["none", "None"]]}
+        placeholder="None"
+        range={{ min: 0 }}
       />
-      <StyleRow label="Height" property="height" presets={sizes} />
-      <StyleRow label="Min height" property="minHeight" />
+      <StyleRow
+        label="Min height"
+        property="minHeight"
+        placeholder="None"
+        range={{ min: 0 }}
+      />
       <StyleRow
         label="Grow"
         property="flex"
@@ -628,7 +538,7 @@ function SizeSection() {
           ["stretch", "Stretch"],
         ]}
       />
-      <StyleRow label="Margin" property="margin" placeholder="0" />
+      <SidesRow kind="margin" label="Margin" check={isSafeStyleValue} />
       <StyleRow
         label="Position"
         property="position"
@@ -671,12 +581,7 @@ function FillSection({ text = true }: { text?: boolean }) {
           placeholder="Inherit"
         />
       )}
-      <StyleRow
-        label="Radius"
-        property="borderRadius"
-        presets={radii}
-        placeholder="0"
-      />
+      <CornersRow presets={radii} check={isSafeStyleValue} />
       <StyleRow
         label="Border"
         property="border"
@@ -688,7 +593,14 @@ function FillSection({ text = true }: { text?: boolean }) {
         presets={shadows}
         placeholder="None"
       />
-      <StyleRow label="Opacity" property="opacity" placeholder="1" />
+      <StyleRow
+        label="Opacity"
+        property="opacity"
+        placeholder="1"
+        measured="opacity"
+        range={opacityRange}
+        slider={opacityRange}
+      />
       <StyleRow
         label="Overflow"
         property="overflow"
@@ -910,6 +822,8 @@ function TypeSection() {
         property="fontSize"
         presets={fontSizes}
         placeholder="Preset"
+        measured="fontSize"
+        range={{ min: 1, max: 400 }}
       />
       <StyleRow
         label="Weight"
@@ -939,6 +853,11 @@ function TypeSection() {
           ["left", <AlignLeft key="l" className="size-3.5" />, "Left"],
           ["center", <AlignCenter key="c" className="size-3.5" />, "Centre"],
           ["right", <AlignRight key="r" className="size-3.5" />, "Right"],
+          [
+            "justify",
+            <TextAlignJustify key="j" className="size-3.5" />,
+            "Justify",
+          ],
         ]}
       />
       <StyleRow
@@ -1381,6 +1300,7 @@ export function FrameStyleSections() {
           property="padding"
           presets={spaces}
           placeholder="0"
+          range={{ min: 0 }}
         />
         <StyleRow
           label="Max height"
@@ -1403,30 +1323,38 @@ export function SectionLayoutPanel() {
   return (
     <PanelSection title={`Layout on ${breakpointLabel[breakpoint]}`}>
       <VisibilityRow display="revert-layer" />
-      <StyleRow
-        label="Padding top"
-        property="paddingTop"
-        presets={spaces}
-        placeholder="Auto"
-      />
-      <StyleRow
-        label="Padding bottom"
-        property="paddingBottom"
-        presets={spaces}
-        placeholder="Auto"
-      />
-      <StyleRow
-        label="Margin top"
-        property="marginTop"
-        presets={spaces}
-        placeholder="0"
-      />
-      <StyleRow
-        label="Margin bottom"
-        property="marginBottom"
-        presets={spaces}
-        placeholder="0"
-      />
+      <Measures kind="padding">
+        <StyleRow
+          label="Padding top"
+          property="paddingTop"
+          presets={spaces}
+          measured="paddingTop"
+          range={{ min: 0 }}
+        />
+        <StyleRow
+          label="Padding bottom"
+          property="paddingBottom"
+          presets={spaces}
+          measured="paddingBottom"
+          range={{ min: 0 }}
+        />
+      </Measures>
+      <Measures kind="margin">
+        <StyleRow
+          label="Margin top"
+          property="marginTop"
+          presets={spaces}
+          measured="marginTop"
+          range={{}}
+        />
+        <StyleRow
+          label="Margin bottom"
+          property="marginBottom"
+          presets={spaces}
+          measured="marginBottom"
+          range={{}}
+        />
+      </Measures>
       <LinkStyleRow />
     </PanelSection>
   );

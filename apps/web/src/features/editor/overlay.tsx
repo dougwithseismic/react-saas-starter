@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { type LayerNamer, layerIcon, layerLabel } from "./icons";
+import { Measurements } from "./measure";
 
 // Each layer's element on the canvas, back to its id, so an event's target
 // finds its layer by walking up (the locks look on every pointer move).
@@ -119,6 +120,8 @@ function NodeBox({
           {name}
         </div>
       )}
+      {/* The selection's size, and the space a Style row is showing. */}
+      {selected && <Measurements dom={dom} />}
     </div>
   );
 }

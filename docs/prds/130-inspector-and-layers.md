@@ -41,7 +41,9 @@ Stack the same icon whichever way it runs.
 ### Part A: spacing and size you can see
 
 - Padding is one field with a "each side" toggle; on, it is four fields (top, right, bottom,
-  left). Switching writes one shape and removes the other, so the two never disagree.
+  left). Editing a side rewrites the breakpoint's keys as sides and turning it off rewrites them
+  as one value, so the two shapes never disagree. The site container or gutter on a layer's
+  left and right is its own row (Container), and holds those two fields while it's on.
 - Margin gets the same control, under Size and position.
 - Gap has a field and a slider (0 to 200); a Grid's row gap likewise.
 - Radius is one field with an "each corner" toggle (four values in `borderRadius`).
@@ -74,16 +76,47 @@ Stack the same icon whichever way it runs.
 - Rarely used rows (max width, min height, inset, layer order) fold behind a "+" on their
   section and show once set.
 
+### Part D: assets you pick by looking (user, 2026-12-06)
+
+"There's a lot like image selection: ours is a list of names, like who cares about that? We
+should have an assets panel probably to choose from."
+
+- Choosing an image (the Image layer, a background, any image field) opens a grid of thumbnails
+  from the media library with search, recent first and upload in place, never a list of names.
+- The left panel gets an Assets tab, as Framer's: images, the site's colours and text styles, and
+  components, each shown as it looks. An image drags onto the canvas as an Image layer or onto a
+  layer to fill it.
+
+### Part E: right-click everywhere, kept clean (user, 2026-12-06)
+
+"If you right click, you see lots of context menus on Figma; we could make sure of that for sure
+but it needs to be done in a clean fashion."
+
+- One menu definition per kind of thing (a layer, the canvas, an asset, a Style panel row), built
+  from the same actions the shortcuts and ⌘K use, so a menu never offers what the keys can't do
+  and each item shows its keys.
+- Layers and canvas: the existing layer menu, plus copy and paste style, select parent or
+  children, wrap in a Stack or Grid, bring forward and send back, hide on this breakpoint.
+- A Style panel row: reset, copy value, paste value, reset on this breakpoint only.
+- An asset: insert, replace the selection's image, copy link, open in Media.
+- Grouped with separators, at most three groups and a "More" submenu past ten items.
+- For reference, Framer's layer menu (2026-12-06) opens with a search field, then: Create
+  component; Select ›, Align ›; Copy ›, Paste ›, Move ›, Duplicate, Delete; Rename, Auto rename,
+  Lock, Hide, Overflow ›; Add frame, Fit content, Remove stack. Each item shows its keys, and
+  items that don't apply are dimmed, not removed, so the menu keeps its shape. Its Assets tab
+  lists Components, Text styles, Link styles and Colors as folders with a search box.
+
 ## Acceptance criteria
 
 Part A
 
 - WHEN a Stack with `padding: 24` is selected and "each side" is turned on, the system SHALL show
-  24 in all four fields and save `paddingTop/Right/Bottom/Left: 24` with no `padding`.
-- WHEN one side is changed to 40, the canvas SHALL show that side at 40px at once, and one undo
+  24 in all four fields and save nothing yet.
+- WHEN one side is changed to 40, the canvas SHALL show that side at 40px at once, the layer
+  SHALL save `paddingTop: 40` and the other three sides at 24 with no `padding`, and one undo
   SHALL put it back.
 - WHEN "each side" is turned off, the system SHALL save one `padding` (the top value) and remove
-  the four sides and any `paddingInline`/`paddingBlock`.
+  the four sides and any `paddingBlock`; a site container on the sides stays.
 - WHEN the pointer is over the Padding row, the canvas SHALL shade the selected layer's padding
   and show each non-zero side's pixels; over Gap, the space between its children with the gap's
   pixels.
@@ -94,7 +127,7 @@ Part A
   show the override dot, as today.
 - WHEN the editor is read-only (a viewer), the controls SHALL be inert as today.
 
-Part B and C: written in full when reached.
+Parts B to E: written in full when reached.
 
 ## Tasks
 

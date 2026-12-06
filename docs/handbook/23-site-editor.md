@@ -1890,6 +1890,30 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   with "While scrolling" (`ScrollSection` in `features/editor/effects-panel.tsx`). A new
   selection starts on Default. Number fields there are empty until set, keep values in range,
   and step with the arrow keys (Shift for ten);
+- spacing and size controls (PRD 130, part A; `features/editor/style-controls.tsx`): every
+  control writes the style keys the layer already has, in the bucket the panel edits, through
+  `useStyles()` (`style-fields.tsx`, with `BreakpointContext`, `Override` and `parseValue`).
+  `ValueInput` is the field (a number or any CSS value; a preset shows its name; ↑ / ↓ step a
+  number, Shift for ten); `Scrub` makes a row's label drag its number; `Slider` sits beside Gap,
+  Row gap and Opacity. `SidesRow` is Padding and Margin as one value or four sides, on
+  `box-sides.ts`: `readBox` follows the buckets from desktop down in the order the keys were
+  written (as CSS does), `setAll` and `setSide` rewrite this bucket's keys widest
+  first (`padding`, `paddingBlock`, `paddingInline`, then the sides) so a shorthand never undoes
+  a side, and the site container or gutter (`paddingInline: "wrap"` or `"gutter"`, the
+  Container row, `setContainer`) holds the left and right, whose fields are then off.
+  `CornersRow` is Radius as one value or four corners in `borderRadius`. `SizeRow` is Width and
+  Height with a mode (`sizeMode`: Auto unset, Fixed a number, Fill `100%`, Fit `fit-content`,
+  Relative a percentage, Custom anything else). An unset value's placeholder is the layer's
+  computed pixels (`useMeasured` in `measure.tsx`, layout pixels at any zoom). Align and
+  Distribute are icons from `alignOptions(row)` and `distributeOptions(row)`;
+- measurements on the canvas (`features/editor/measure.tsx`): `Measurements`, drawn inside the
+  selection's outline box by `NodeBox` in `overlay.tsx`, shows the layer's size (W × H) under
+  it and, while a `<Measures kind>` group of rows in the Style panel is pointed at or focused
+  (the `measure` store; it lingers 0.7s), shades the padding (inside the border), the margin
+  (outside) or the gaps (between each pair of in-flow children, a wrapped row's included) with
+  the pixels on each band. It reads the DOM (`getComputedStyle`, the children's boxes) and
+  divides by the canvas zoom (`zoomOf`, the frame's `zoom`), so the numbers are layout pixels.
+  Nothing is added to the page or saved; with several layers selected the size badge goes;
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
 - keys (the full list is the shortcuts sheet, `?`): ⌘Z / ⇧⌘Z undo and redo, ⌘S saves now
@@ -3215,6 +3239,7 @@ then the new one, which looks the same.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- Inspector (PRD 130, part A): `apps/web/src/features/editor/style-fields.tsx` (`useStyles`, `BreakpointContext`, `Override`, `parseValue`), `style-controls.tsx` (`ValueInput`, `Scrub`, `Slider`, `PresetMenu`, `SidesRow`, `CornersRow`, `SizeRow`, `alignOptions`, `distributeOptions`), `box-sides.ts` (padding, margin and corners read and written across breakpoints) and `measure.tsx` (the `measure` store, `Measures`, `Measurements`, `useMeasured`, `zoomOf`); tests in `apps/web/tests/box-sides.test.ts` and `apps/web/tests/e2e/inspector.spec.ts`.
 - Editor speed (PRD 77, part A): `apps/web/src/features/editor/layer-ops.ts` (the pure tree work: `treeOf`, `lockedAt`, `layerName`, `dragSet`, `dropsInto`, `tidySelection`, `pasteTargets`, `groupInto`, `ungroupFrom`, `moveAmongSiblings`, `marqueePick`, `edgeScroll`, `stepZoom`, `wheelZoom`), `clipboard.ts` (`layersType`, `clipLimit`, `pickLayers`, `parseLayers`, `absoluteMedia`, `remapLayers`, `pasteIssue`, `textLayers`, `readClip`, the readers and writers), `shortcuts.ts` (`shortcutGroups`, `shortcutFor`, `shortcutText`, `keyLabels`), `layer-actions.tsx` (`useLayerToolsFor`, `useLayerTools`, `useLayerClipboard`, `LayerToolsContext`, and the shared `layerRow`, `controls`, `keepTextMenu`, `scrollingParent` and lock messages), `canvas-tools.tsx` (`editorHandlers`, `CanvasTools`: pan, area, locks, the locked drag and drop checks), `layer-menu.tsx` (`LayerMenuContent`, `LayerMenuButton`, `SelectionPanel`), `layers.tsx` (`renameLayer`, `RenameDialog`), `overlay.tsx` (`layerAt`), `command-palette.tsx` (`CommandPalette`), `shortcuts-sheet.tsx` (`ShortcutsSheet`) and `insert.ts` (`useInsertBlock`, `blockLabel`, `pageLevel`); `ContextMenu` in `packages/ui/src/components/menu.tsx`; `editorZoom` and `shortcutsSeen` in `apps/web/src/stores/ui-store.ts`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.

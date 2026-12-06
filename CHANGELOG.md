@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-06
+
+### See the padding, gaps and size you're changing, on the canvas (PRD 130, part A) · Improved
+- Point at **Padding**, **Margin** or **Gap** in the page editor's Style panel and the canvas
+  shades that space on the selected layer, with its pixels on every side or between each pair
+  of layers. The selection shows its size under its outline, in real pixels at any zoom.
+- **Padding** and **Margin** are one value or four sides, and **Radius** one value or each
+  corner: a button in the row switches. **Gap** and **Opacity** have sliders.
+- **Width** and **Height** take a sizing mode (Auto, Fixed, Fill, Fit, Relative), and a size you
+  haven't set shows what the layer measures.
+- Numbers step with the arrow keys (Shift for ten) and scrub when you drag their label. Align
+  and Distribute are icons that follow the stack's direction; text can be justified.
+- Try it: Admin → Pages → open a page in the editor, select a Stack and point at Padding.
+
 ## 2026-12-05
 
 ### Sell a digital product or a course in monthly payments (PRD 126) · New
