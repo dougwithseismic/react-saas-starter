@@ -458,6 +458,23 @@ test("a border and a shadow are edited by their parts", async ({ page }) => {
   await expect(box).toHaveCSS("border-top-style", "dashed");
   await settled(page);
   expect(saved().desktop?.border).toBe("3px dashed var(--line)");
+  // A border on some sides only: one key a side, the shorthand gone.
+  await panel.getByRole("button", { name: "Border on the top" }).click();
+  await expect(box).toHaveCSS("border-top-width", "0px");
+  await expect(box).toHaveCSS("border-bottom-width", "3px");
+  await settled(page);
+  expect(saved().desktop?.border).toBeUndefined();
+  expect(saved().desktop).toMatchObject({
+    borderRight: "3px dashed var(--line)",
+    borderBottom: "3px dashed var(--line)",
+    borderLeft: "3px dashed var(--line)",
+  });
+  expect(saved().desktop?.borderTop).toBeUndefined();
+  // All four back on is the one value again.
+  await panel.getByRole("button", { name: "Border on the top" }).click();
+  await settled(page);
+  expect(saved().desktop?.border).toBe("3px dashed var(--line)");
+  expect(saved().desktop?.borderLeft).toBeUndefined();
   await panel.getByRole("button", { name: "Remove the border" }).click();
   await expect(box).toHaveCSS("border-top-width", "0px");
   await settled(page);
@@ -538,10 +555,31 @@ test("rarely used size rows wait behind the plus, and type has its own controls"
   await expect(intro).toHaveCSS("font-weight", "700");
   await panel.getByRole("radio", { name: "Underline" }).click();
   await expect(intro).toHaveCSS("text-decoration-line", "underline");
+  // A size keeps its number when its unit changes.
+  const size = panel.getByRole("textbox", { name: "Size", exact: true });
+  await size.fill("2");
+  await size.press("Enter");
+  await panel.getByRole("combobox", { name: "Size unit" }).click();
+  await page.getByRole("option", { name: "rem", exact: true }).click();
+  await expect(size).toHaveValue("2");
+  await expect(intro).toHaveCSS("font-size", "32px");
+  // In rem a size below 1 is a size, not something to round up.
+  await size.fill("0.875");
+  await size.press("Enter");
+  await expect(size).toHaveValue("0.875");
+  await expect(intro).toHaveCSS("font-size", "14px");
+  await size.fill("2");
+  await size.press("Enter");
+  const line = panel.getByRole("textbox", { name: "Line height" });
+  await line.fill("1.5");
+  await line.press("Enter");
+  await expect(intro).toHaveCSS("line-height", "48px");
   await settled(page);
   expect(saved("intro").desktop).toMatchObject({
     fontWeight: 700,
     textDecoration: "underline",
+    fontSize: "2rem",
+    lineHeight: 1.5,
   });
 });
 
@@ -725,4 +763,125 @@ test("Insert has the template's images as tiles to add, and a tile's menu", asyn
   await settled(page);
   expect(props("pic").src).toBe("/site/facade.webp");
   await expect(canvas).toHaveCount(2);
+});
+
+test("Insert shows the site's own public images before the template's", async ({
+  page,
+}) => {
+  const image = (id: string, filename: string, visibility: string) => ({
+    id,
+    kind: "image",
+    visibility,
+    filename,
+    mime: "image/jpeg",
+    bytes: 120000,
+    width: 1600,
+    height: 900,
+    alt: "",
+    focus: null,
+    folder: "",
+    renditions: [],
+    placeholder: null,
+    color: null,
+    url: `/media/${id}/original.jpg`,
+    src: "/site/desk.webp",
+    thumb: "/site/desk.webp",
+    revision: "r1",
+    uploadedBy: null,
+    usedOn: [],
+    video: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const ours = image(
+    "0123456789abcdef0123456789abcdef",
+    "team-photo.jpg",
+    "public",
+  );
+  const hidden = image(
+    "fedcba9876543210fedcba9876543210",
+    "member.jpg",
+    "private",
+  );
+  await page.route(
+    (url) => url.pathname === "/api/admin/media",
+    (route) =>
+      route.fulfill({
+        json: {
+          assets: [hidden, ours],
+          total: 2,
+          page: 1,
+          pageSize: 12,
+          folders: [],
+          counts: {
+            all: 2,
+            image: 2,
+            video: 0,
+            document: 0,
+            captions: 0,
+            font: 0,
+            audio: 0,
+            other: 0,
+            missingAlt: 2,
+          },
+          limits: { image: 0, video: 0, document: 0 },
+          storage: { ready: true, kind: "disk", problem: null },
+        },
+      }),
+  );
+  await open(page);
+  await page.getByRole("tab", { name: "Insert" }).click();
+  const tiles = page.locator("[data-image]");
+  await expect(tiles).toHaveCount(6);
+  // Ours first; a private file's address is no use on a page, so it's left out.
+  await expect(tiles.first()).toHaveAttribute("data-image", ours.url);
+  await expect(
+    page.getByRole("button", { name: "Add member as an image" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Add team-photo as an image" })
+    .click();
+  await expect(page.locator('[data-block="image"]')).toHaveCount(2);
+});
+
+test("a border's sides follow the breakpoint they're set on", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="box"]').click();
+  const box = page.locator('[data-block="stack"]').first();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await page.keyboard.press("ControlOrMeta+1");
+  await panel.getByRole("button", { name: "Add a border" }).click();
+  await expect(box).toHaveCSS("border-top-width", "1px");
+
+  // On Tablet, the top goes: Desktop keeps all four.
+  await page.getByRole("button", { name: "Tablet width" }).click();
+  await page.keyboard.press("ControlOrMeta+1");
+  const top = panel.getByRole("button", { name: "Border on the top" });
+  await expect(top).toHaveAttribute("aria-pressed", "true");
+  await top.click();
+  await expect(top).toHaveAttribute("aria-pressed", "false");
+  await expect(box).toHaveCSS("border-top-width", "0px");
+  await expect(box).toHaveCSS("border-bottom-width", "1px");
+  // The control still shows the three sides, not typed rows.
+  await expect(
+    panel.getByRole("button", { name: "Border on the left" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await settled(page);
+  expect(saved().desktop?.border).toBe("1px solid var(--line)");
+  expect(saved().tablet).toMatchObject({
+    border: "none",
+    borderRight: "1px solid var(--line)",
+    borderBottom: "1px solid var(--line)",
+    borderLeft: "1px solid var(--line)",
+  });
+  // Removing it on Tablet leaves Desktop's.
+  await panel.getByRole("button", { name: "Remove the border" }).click();
+  await expect(box).toHaveCSS("border-bottom-width", "0px");
+  await settled(page);
+  expect(saved().tablet?.border).toBe("none");
+  expect(saved().tablet?.borderLeft).toBeUndefined();
+  expect(saved().desktop?.border).toBe("1px solid var(--line)");
 });

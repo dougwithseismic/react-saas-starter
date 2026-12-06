@@ -13,9 +13,11 @@ import {
   ContextMenuTrigger,
   PanelSection,
 } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { ImagePlus, Images, Link2, Replace } from "lucide-react";
 import { cloneElement, type ReactElement, useState } from "react";
 import { MediaPicker } from "../media/picker";
+import { mediaListOptions } from "../media/queries";
 import { siteImages } from "../site/kit/fields";
 import { insertables } from "./blocks";
 import { useInsertBlock } from "./insert";
@@ -69,7 +71,26 @@ export function InsertImages() {
       props.src = src;
     });
   };
-  const shown = all ? siteImages : siteImages.slice(0, first);
+  // The site's own images first (the newest), then the template's art.
+  const library = useQuery({
+    ...mediaListOptions({ kind: "image" }, 12),
+    // Insert works without the library: it then shows the template's art.
+    retry: false,
+  });
+  const own = (library.data?.assets ?? [])
+    // A private file's address isn't one a page can show.
+    .filter((asset) => asset.visibility === "public")
+    .map((asset) => ({
+      src: asset.url,
+      thumb: asset.thumb,
+      name: asset.filename.replace(/\.[a-z0-9]+$/i, ""),
+    }));
+  const art = siteImages.map((src) => ({ src, thumb: src, name: nameOf(src) }));
+  const every = [...own, ...art];
+  // Until the library has answered, the first tiles are held as blanks, so
+  // none moves under the pointer when the site's own arrive.
+  const waiting = library.isPending;
+  const shown = waiting ? [] : all ? every : every.slice(0, first);
   return (
     <PanelSection title="Images">
       <ContextMenu
@@ -93,13 +114,22 @@ export function InsertImages() {
               else setPressed(src);
             }}
           >
-            {shown.map((src) => (
+            {waiting &&
+              Array.from({ length: first }, (_, index) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: identical blanks
+                  key={index}
+                  aria-hidden
+                  className="aspect-[4/3] rounded-md bg-input"
+                />
+              ))}
+            {shown.map(({ src, thumb, name }) => (
               <li key={src} className="min-w-0">
                 <button
                   type="button"
                   data-image={src}
-                  aria-label={`Add ${nameOf(src)} as an image`}
-                  title={nameOf(src)}
+                  aria-label={`Add ${name} as an image`}
+                  title={name}
                   onClick={() => add(src)}
                   ref={(element) => {
                     const made = imageOf(src);
@@ -108,7 +138,7 @@ export function InsertImages() {
                   className="block aspect-[4/3] w-full overflow-hidden rounded-md bg-input outline-none ring-tint hover:ring-2 focus-visible:ring-2"
                 >
                   <img
-                    src={src}
+                    src={thumb}
                     alt=""
                     loading="lazy"
                     draggable={false}
@@ -146,14 +176,14 @@ export function InsertImages() {
         </ContextMenuContent>
       </ContextMenu>
       <div className="flex gap-1.5 px-1.25">
-        {siteImages.length > first && (
+        {every.length > first && (
           <button
             type="button"
             aria-expanded={all}
             onClick={() => setAll(!all)}
             className="h-7.5 flex-1 rounded-md bg-button px-2 text-muted-foreground hover:text-foreground"
           >
-            {all ? "Show fewer" : `Show all ${siteImages.length}`}
+            {all ? "Show fewer" : `Show all ${every.length}`}
           </button>
         )}
         <button

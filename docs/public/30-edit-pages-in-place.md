@@ -59,13 +59,13 @@ Spacing and size are controls, not typed CSS:
 - **Width** and **Height** have a sizing mode beside the value: Auto, Fixed, Fill, Fit or Relative. A size you haven't set shows the pixels the layer measures on the canvas.
 - Any number steps with ↑ and ↓ (Shift for ten), and dragging its label sideways scrubs it.
 - **Align** and **Distribute** are icons that turn with the stack's direction.
-- **Border** is a colour, a width and a line (solid, dashed, dotted or double); **Shadow** is a preset or its own X, Y, blur, spread and colour.
-- **Type** shows the font the text style gives the layer, with weight, decoration and case beside size and spacing.
+- **Border** is a colour, a width and a line (solid, dashed, dotted or double), on every side or only the sides you tick; **Shadow** is a preset or its own X, Y, blur, spread and colour.
+- **Type** shows the font the text style gives the layer, with weight, decoration and case beside size and spacing. Size, line height and letter spacing each have a unit beside them (px, rem, em, %, or × for a line height that follows the font size); changing the unit keeps the number.
 - Settings a layer rarely needs (max width, min height, grow, self align, position, inset, layer order) stay out of the way until they're set: add one from the **+** on Size and position.
 
 The canvas shows what you're changing. The selected layer has its size under its outline, in real pixels whatever the zoom. Point at Padding, Margin or Gap (or edit one) and that space is shaded on the canvas with its pixels on each side or between each pair of layers.
 
-The Insert tab opens with **Images**: the template's art as pictures. Click one to add it as an Image layer, or drag it onto the page; **Library…** adds one of your own. Right-click a picture to give it to the Image you have selected, or to copy its address.
+The Insert tab opens with **Images**: your newest library images, then the template's art, as pictures. Click one to add it as an Image layer, or drag it onto the page; **Library…** adds one of your own. Right-click a picture to give it to the Image you have selected, or to copy its address.
 
 The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email sign-up, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
 
