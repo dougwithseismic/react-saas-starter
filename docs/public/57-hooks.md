@@ -165,6 +165,8 @@ The schedule has five fields (minute, hour, day of month, month, day of week) an
 
 **Admin → Developers → Jobs** shows each job's schedule in plain words ("At 03:00 (UTC)"), when it runs next (or a warning while the database has another server's schedule), its last run and how many failed in the last 7 days. **Job runs** lists the latest runs with how long each took and, for admins, the error and stack of a failed one. **Run now** runs a job once straight away, marked **Manual**, without changing its schedule. A job that's already running, or still going past its time limit, isn't started twice. Only admins can run a job now; viewers see the jobs and runs.
 
+In production the list also holds one job the starter adds itself, **media.purge-bin**. Every hour it removes the library files that have been in the media bin for 30 days, a hundred a run, and puts back any that something is using (see [The media library](/docs/the-media-library)). It's logged and can be run now like your own. A job of yours with the same name replaces it.
+
 ## Routes: your own API
 
 Add your own API endpoints under `/api/app`. They're listed in the [API reference](/docs/api) under **App**, and their input is checked before your code runs:
