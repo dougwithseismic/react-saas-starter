@@ -57,6 +57,10 @@ export const subscriptions = pgTable(
     canceledAt: at("canceled_at"),
     endedAt: at("ended_at"),
     cancellationReason: text("cancellation_reason"),
+    // The reason the subscriber picked when cancelling in Stripe's portal
+    // (PRD 127): Stripe's `cancellation_details.feedback`, such as
+    // too_expensive. Their typed comment isn't kept.
+    cancellationFeedback: text("cancellation_feedback"),
     trialStart: at("trial_start"),
     trialEnd: at("trial_end"),
     currentPeriodStart: at("current_period_start"),
@@ -76,6 +80,47 @@ export const subscriptions = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [index("subscriptions_org_idx").on(t.organizationId)],
+);
+
+// Each change to what a subscription is worth (PRD 127), for MRR by month:
+// its status, plan, price and quantity before and after a Stripe event that
+// changed any of them. Only the webhook writes it, in the transaction that
+// writes `subscriptions`, once per event. The before state is null on the
+// first event this site hears of a subscription. No foreign keys, so a
+// deleted organisation's history still counts.
+export const subscriptionChanges = pgTable(
+  "subscription_changes",
+  {
+    // The Stripe event that made the change.
+    eventId: text("event_id").primaryKey(),
+    subscriptionId: text("subscription_id").notNull(),
+    organizationId: text("organization_id").notNull(),
+    // The event's creation time, and when the subscription was first seen
+    // here (its row's created_at).
+    at: at("at").notNull(),
+    startedAt: at("started_at").notNull(),
+    previousStatus: text("previous_status"),
+    previousPlan: text("previous_plan"),
+    previousAmount: integer("previous_amount"),
+    previousInterval: text("previous_interval"),
+    previousIntervalCount: integer("previous_interval_count"),
+    previousQuantity: integer("previous_quantity"),
+    previousCurrency: text("previous_currency"),
+    status: text("status").notNull(),
+    plan: text("plan"),
+    // The plan price's unit amount in minor units, how often it bills and
+    // for how many, as on `subscriptions`.
+    amount: integer("amount"),
+    interval: text("interval"),
+    intervalCount: integer("interval_count"),
+    quantity: integer("quantity"),
+    currency: text("currency"),
+    // Orders two events Stripe made in the same second.
+    recordedAt: at("recorded_at").default(sql`clock_timestamp()`).notNull(),
+  },
+  (t) => [
+    index("subscription_changes_subscription_idx").on(t.subscriptionId, t.at),
+  ],
 );
 
 // The yearly price offered to a monthly subscription before one of its

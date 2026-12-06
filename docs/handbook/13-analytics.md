@@ -1,6 +1,6 @@
 ---
 title: Analytics
-summary: The event registry, first-party capture into Postgres with sessions and bounces, Admin → Analytics, real-user speed (Core Web Vitals), the conversion query experiments use, and PostHog as an optional extra.
+summary: The event registry, first-party capture into Postgres with sessions and bounces, Admin → Analytics, real-user speed (Core Web Vitals), MRR and revenue by month and plan, the conversion query experiments use, and PostHog as an optional extra.
 area: Platform
 order: 13
 ---
@@ -25,6 +25,11 @@ the control.
 Admin → Analytics → Ads puts Meta ad spend beside the Stripe revenue its visitors brought, and
 return on ad spend from that revenue, in total, each day and by campaign and ad. Meta's own
 reported purchases sit beside it for comparison, never instead of it.
+
+Admin → Analytics → Revenue shows MRR and ARR, MRR's movements (new, reactivated, expansion,
+contraction, churned) by month and by plan, what else was paid less refunds (plan invoices,
+store, courses, gifts and the newsletter's share), and why subscribers cancelled. It reads only
+what Stripe's webhook and the store already wrote.
 
 PostHog is optional. With a key, it gets every event as well, for funnels and retention.
 
@@ -387,8 +392,103 @@ visitors, sign-ups and first paid plans (from `first_touches`), invoices (`paid_
 billing's invoice listener writes) and paid store orders, with revenue by currency. Last touch
 credits the newsletter visit nearest before the conversion, within 30 days
 (`newsletterAttributionDays`); first touch credits the post the visitor first arrived from.
-Visits are recorded only where Analytics is allowed (cookie consent), and invoice revenue is
-before refunds. Nothing reads Stripe.
+Visits are recorded only where Analytics is allowed (cookie consent). Invoice revenue is net
+of tax and of the share refunded or lost to a chargeback (`paid_invoices.amount_refunded`, since
+PRD 127); an order counts its total less the same. Nothing reads Stripe.
+
+### Revenue (PRD 127)
+
+Admin → Analytics → Revenue (`features/admin/revenue-report.tsx`, `view=revenue`, with
+`months=6|12|24` (12 by default), `plan=<id>` and `currency=<code>` in the URL) reads `GET
+/api/admin/analytics/revenue?months=&plan=&currency=` (`analytics/revenue.ts`, admin and
+viewer). A bad `months` reads as 12, an unknown plan as every plan, an unknown currency as the
+default. It writes nothing and reads nothing from Stripe. The maths is in `analytics/mrr.ts`,
+with no database in it.
+
+**Where the numbers come from.**
+
+- `subscriptions`: each subscription as it stands, written by billing's webhook.
+- `subscription_changes`: one row per Stripe event that changed a subscription's status, plan,
+  price, interval or quantity, with what it was before and after. Billing's webhook writes it in
+  the transaction that writes `subscriptions` (`recordChange` in `billing/webhook.ts`, migration
+  `0141_revenue-analytics`). It has no foreign keys, so a deleted organisation's history still
+  counts.
+- `paid_invoices` (billing's invoice listener, in automations), `store_orders`,
+  `store_order_items`, `store_order_instalments`, `store_payment_refunds`, `gifts`,
+  `first_touches` and `newsletter_visits`, for what else was paid.
+
+**The definitions.**
+
+- **MRR** of a subscription is its plan price's unit amount times its quantity, over the
+  price's period in months (`monthlyAmount` in `packages/contracts/src/revenue.ts`): a yearly
+  price counts a twelfth, a weekly one 52/12. It's the price before discounts and tax; coupons
+  and metered usage aren't stored on the subscription, so they aren't in it. ARR is MRR × 12.
+- **What counts.** `active` and `past_due` (`mrrStatuses`, as Stripe counts its own MRR:
+  past_due keeps counting while Stripe retries). `trialing`, `paused`, `unpaid`, `incomplete`,
+  `incomplete_expired` and `canceled` count nothing. A subscription set to cancel at the period
+  end counts until it ends. Stripe's `pause_collection` isn't stored, so a subscription paused
+  that way counts while Stripe calls it active.
+- **Not MRR.** Store payment plans (PRD 126: their subscriptions never reach `subscriptions`),
+  one-off orders, prepaid plan terms from bundles and gifts. They're in "Paid, less refunds".
+- **Movements** are a customer's (an organisation's, all its subscriptions together), in one
+  currency, netted over each UTC day (`movementsOf`): from nothing to something is `new` the
+  first time and `reactivation` after; something to nothing is `churn`; a rise or fall while
+  still paying is `expansion` or `contraction`. So cancelling one subscription and starting
+  another the same day is one expansion or contraction, and an upgrade undone the same day is
+  nothing. Monthly to yearly at a saving is a contraction. A month's MRR is the month before's
+  plus its movements, always.
+- **By plan and the plan filter** run the same maths over one plan's subscriptions alone: a
+  customer who changes plan churns from the one and is new to the other. A price that isn't in
+  the plan config is counted under `other` ("Other prices").
+- **Currencies** are never converted or added together. The report is in one: the one asked
+  for, else the one with the most MRR now, else the store's. `currencies` lists them all.
+- **Churn** on the tile is the last whole month's churned MRR over the MRR that month began
+  with (null when it began with none).
+
+**History that can't be rebuilt.** `subscriptions` holds only a subscription's latest state, so
+plan, seat and price changes from before `subscription_changes` existed aren't on record.
+`historyOf` draws what it can and says so on the page (`recordedSince`, the first change's
+time):
+
+- A subscription with recorded changes is exactly those changes. If it was heard of before
+  the record began (its first change has a "before"), it counts at that before state back to
+  its row's `created_at`, after its trial.
+- A subscription with no recorded change is drawn from its row: at the price it has now, from
+  `created_at` (from `trial_end` when it had a trial), until `ended_at` when it's canceled, or
+  until its last event when it's unpaid or paused. One with no `price_amount` (no event since
+  PRD 125's columns) counts as nothing and is counted in `now.unpriced`, which the page warns
+  about.
+- A workspace deleted before any change to its subscription was recorded takes that history
+  with it, as the row goes with the organisation.
+
+**Paid, less refunds** (`paid` in `analytics/revenue.ts`), by the UTC month of payment, tax
+included:
+
+- **Plans**: `paid_invoices`, `amount_paid` less `amount_refunded`. An invoice that paid a
+  store order (a bundle that started a plan) is that order's.
+- **Store** and **Courses**: paid `store_orders`, total less `amount_refunded` (refunds and
+  lost chargebacks), split by `orderSplit` as affiliates' `courseSaleOf` splits it: the course
+  lines' share of the total less shipping is the courses', and what's come back comes off the
+  rest first (off the courses first once every course line was taken back). A payment plan's
+  payments (`store_order_instalments`) count one by one in the month each was paid, less that
+  payment's own refunds (`store_payment_refunds`), under Courses when the order holds a course.
+- **Gifts**: `gifts` by `paid_at`, less what `store_payment_refunds` holds for its payment;
+  nothing once it's marked refunded.
+- **From the newsletter** is part of the others, not added to them (`creditedByMonth` in
+  `newsletter/revenue.ts`): paid orders with a newsletter visit in the 30 days before, and
+  every invoice of an organisation whose first payment had one, each in the month it was paid.
+  A payment plan's order counts whole in the month of its first payment here.
+
+**Cancellation reasons** count `subscriptions` whose `canceled_at` is in the window, by
+`cancellation_feedback` (the reason picked in Stripe's portal, which the webhook stores from
+`cancellation_details.feedback`), or else Stripe's own `cancellation_reason` (`payment_failed`,
+`payment_disputed`), or "No reason given" (`cancellationReasonOf`). The typed comment isn't
+stored.
+
+**The demo login.** The latest movements carry `{ id, name }` of the organisation for an admin.
+For a read-only account `listChanges` sends `organization: null` (no id, no initials) unless
+the row is the demo seed's own; nothing else in the answer names anyone. The `revenue_report`
+agent tool ([Agent tools](agent-tools)) reads the same report with every organisation nulled.
 - **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
   (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the
   server's renderer does (`composePage` and `stylesFor`) from the built `apps/web/dist/index.html`
@@ -420,6 +520,13 @@ before refunds. Nothing reads Stripe.
   `apps/web/src/features/admin/site-consent.tsx`.
 - `apps/server/src/modules/analytics/store-funnel.ts` and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
 - `apps/server/src/modules/newsletter/revenue.ts` and `apps/web/src/features/admin/newsletter-report.tsx`: revenue per newsletter post (PRD 100, part B).
+- `packages/contracts/src/revenue.ts` (`monthlyAmount`, `mrrStatuses`, `mrrMovements`,
+  `cancellationReasons`, `revenueReportSchema`), `apps/server/src/modules/analytics/mrr.ts`
+  (`historyOf`, `movementsOf`, `monthly`, `orderSplit`, `netOf`),
+  `apps/server/src/modules/analytics/revenue.ts` (`revenueReport`, `listChanges`),
+  `apps/server/src/modules/agent-tools/revenue-tools.ts` and
+  `apps/web/src/features/admin/revenue-report.tsx`: MRR and revenue (PRD 127). The change
+  record is billing's: `subscription_changes` in `packages/db/src/schema/billing.ts`.
 - `packages/contracts/src/ads.ts`, `packages/db/src/schema/ads.ts`, `apps/server/src/modules/ads/`
   (`meta-insights.ts`, `rates.ts`, `report.ts`, `service.ts`, `routes.ts`),
   `apps/server/src/modules/agent-tools/ad-tools.ts` and `apps/web/src/features/admin/ads-report.tsx`:
@@ -441,6 +548,15 @@ before refunds. Nothing reads Stripe.
    need copying through in `protectAnalytics`.
 3. Browser: call `analytics.track("project_created", { plan })` in the mutation's `onSuccess`.
 4. It shows in Admin → Analytics at once and, if `goal` is true, in the experiment goal picker.
+
+### Change what counts as MRR
+
+1. Statuses: `mrrStatuses` in `packages/contracts/src/revenue.ts`. Add `trialing` to count
+   trials at full price, or drop `past_due` to stop counting on the first failed payment.
+2. A price's worth a month: `monthlyAmount` in the same file.
+3. How movements are netted and named: `movementsOf` in `analytics/mrr.ts`.
+4. Update `tests/unit/revenue.test.ts`, the page's paragraph in `revenue-report.tsx`, the
+   `revenue_report` tool's description and the public doc: they state the definitions.
 
 ### Use another provider
 
@@ -470,6 +586,11 @@ guard checks it.
 - A new public route that sets or reads a visitor id goes behind the consent middleware in
   `routes/index.ts`, and a new browser tracker goes through `analytics` (or checks `allowed()`).
 - Metrics are computed on the server; the browser only lays them out.
+- Revenue only reads. Subscription state and `subscription_changes` are written by billing's
+  webhook alone; never write either from the Revenue view or a tool.
+- Revenue's answer names no customer to a read-only account: keep organisations to
+  `listChanges`, and put no email or buyer's name in the report.
+- Never add amounts in different currencies, and never convert them for MRR.
 - Nothing about MCP calls leaves the server without `POSTHOG_PROJECT_KEY` and the Agents →
   Analytics switch, and never with an email as the distinct id.
 
@@ -486,6 +607,9 @@ pnpm build && pnpm check:site-styles
 pnpm --filter @repo/server exec tsx --test tests/unit/ads.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/ads.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/ad-returns.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/revenue.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/revenue.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/revenue-report.spec.ts
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and
@@ -507,5 +631,17 @@ pnpm --filter @repo/web exec playwright test tests/e2e/ad-returns.spec.ts
   pounds from dollar spend, the daily claim and pruning, the routes' 401, 403 and 409, the
   agent tool, and a page view through `/api/events`. `tests/e2e/ad-returns.spec.ts` drives the
   Ads view.
+- `revenue.test.ts` (unit) covers a price's worth a month (yearly a twelfth, seats, odd
+  periods), which statuses count, a subscription's history from its row and its changes, the
+  five movements, upgrade, downgrade, cancel and return in one month, same-day netting, month
+  boundaries in UTC, one plan alone, an order's split with refunds, a payment less what came
+  back, cancellation reasons and what the demo login is shown. The integration test, on a
+  database of its own, sends Stripe's signed fixtures through the webhook (a subscription
+  started, switched to yearly, cancelled with a reason; seats on one from before the record),
+  checks the rows the webhook kept, then the report month by month and plan by plan, takings
+  less refunds for invoices, orders, a payment plan and gifts, the newsletter's share, the
+  route's 401 and 403, a viewer's answer with no customer in it, the agent tool, and billing
+  switched off. `tests/e2e/revenue-report.spec.ts` drives the view: loaded, by keyboard, on a
+  phone, empty, as the demo login and failing.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.

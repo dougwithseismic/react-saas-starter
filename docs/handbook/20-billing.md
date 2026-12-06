@@ -273,8 +273,8 @@ list is billed per seat (see Seats).
   refuse a monthly metered price on a yearly subscription; the webhook's request then fails and
   is logged (asked again under a new key the next hour), and Switch to yearly on a subscription
   with a monthly metered item fails the same way, as a Stripe error. The pricing page's Monthly
-  or Yearly choice isn't carried through sign-up: Billing opens on Monthly. PRD 127 will count a
-  yearly subscription as a twelfth of its price a month in MRR.
+  or Yearly choice isn't carried through sign-up: Billing opens on Monthly. Admin → Analytics →
+  Revenue counts a yearly subscription as a twelfth of its price a month in MRR (PRD 127).
 
 **Switched on or off.** `missingBillingSettings` checks `STRIPE_SECRET_KEY` and
 `STRIPE_WEBHOOK_SECRET`. Without both, the summary says `enabled: false`, checkout, portal,
@@ -342,8 +342,8 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 | --- | --- |
 | `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid (one a paywall's Buy started also sends `paywall_converted` with plan `product` and its `sale`); a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
 | `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | a gift's: `applyGiftSession` (paid, failed, expired); else run `storeSession` for a store order (paid, failed, expired) |
-| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` and its price's interval, interval count, amount and currency (PRD 125); a live yearly one missing its plan's metered prices gets them asked of Stripe after the commit; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
-| `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
+| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` and its price's interval, interval count, amount and currency (PRD 125), and the portal's cancellation reason (`cancellation_feedback`, PRD 127); when the status, plan, price or quantity changed, one `subscription_changes` row with before and after; a live yearly one missing its plan's metered prices gets them asked of Stripe after the commit; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
+| `customer.subscription.deleted` | upsert (with its `subscription_changes` row and the cancellation reason), `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
 | `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent, and `applyGiftRefund`, which takes a gift paid by it back once it's refunded in full, and one with an invoice runs it too (with the invoice), which a store order paid by that invoice picks up and any other ignores |
@@ -351,6 +351,19 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 
 The server's Stripe SDK uses API version `2026-10-28.endive`; a hosted endpoint should use it
 and send exactly the events above.
+
+**The change record** (PRD 127). `subscriptions` holds only a subscription's latest state, so
+`syncSubscription` also keeps what each event changed, for MRR by month: it reads the row the
+event is about to overwrite (locked, `for update`), upserts, and when the status, plan, price
+amount, interval, interval count, quantity or currency differ (or there was no row), `recordChange`
+inserts one `subscription_changes` row: the event id (its key, so a row per event at most), the
+subscription, the organisation, the event's time, when the subscription was first seen, and
+the seven fields before (null for the first event heard) and after. An event the stale-event
+guard drops records nothing. The insert runs in a savepoint and never throws: if it fails, a
+warning is logged and the subscription is still written. The table has no foreign keys, so the history outlives a deleted
+organisation. `cancellation_feedback` on `subscriptions` is `cancellation_details.feedback`,
+the reason picked in the Customer Portal's cancel form (too_expensive, unused and the rest);
+the typed comment isn't stored. Only [Analytics](analytics) → Revenue reads either.
 
 **Invoice listeners** (`modules/billing/hooks.ts`) let other modules react to money.
 `BillingHooks` has `invoicePaid` (gets `InvoicePaid`: organisation, subscription, plan,
@@ -567,7 +580,7 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
 - `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
   `seat_changes`, `plan_grants`, `gifts`, `usage_events`, `usage_periods`, `usage_alerts`,
-  `subscription_claims`, `billing_yearly_offers`.
+  `subscription_claims`, `billing_yearly_offers`, `subscription_changes`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/web/src/features/gifts/`: `/gift` (`buy-page.tsx`), `/gifts` (`mine-page.tsx`,
   `status.ts`) and `/gift/$token` (`redeem-page.tsx`), in the store's frame; Admin → Gifts is
@@ -704,6 +717,9 @@ In test mode first:
   its metadata, for an account that verified the address; the webhook writes it. Never insert
   its `subscriptions` or `billing_customers` row from a claim.
 - Record the event id and its effects in one transaction; keep the stale-event guard.
+- `subscription_changes` is written only by `recordChange` in the webhook, in that same
+  transaction. Never backfill it, edit it or write it from a request: Revenue's history is only
+  as true as it is. Don't store the cancellation comment, which is free text from a customer.
 - Switch to yearly only asks Stripe; never write a subscription's price or interval from the
   request. The yearly offers are prompts, not subscription state.
 - Listeners do side effects through `context.afterCommit`, and must not throw unless the whole

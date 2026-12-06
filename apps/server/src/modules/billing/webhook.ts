@@ -468,6 +468,8 @@ async function syncSubscription(
     canceledAt: date(subscription.canceled_at),
     endedAt: date(subscription.ended_at),
     cancellationReason: subscription.cancellation_details?.reason ?? null,
+    // The reason picked in the portal's cancel form (PRD 127).
+    cancellationFeedback: subscription.cancellation_details?.feedback ?? null,
     trialStart: date(subscription.trial_start),
     trialEnd: date(subscription.trial_end),
     currentPeriodStart: date(
@@ -480,6 +482,13 @@ async function syncSubscription(
     storeOrderId: subscription.metadata?.storeOrderId ?? null,
     stripeEventAt: context.at,
   };
+  // The row this event overwrites, locked, so the change kept for MRR
+  // (PRD 127) is from exactly what was there.
+  const [overwritten] = await context.tx
+    .select()
+    .from(schema.subscriptions)
+    .where(eq(schema.subscriptions.id, subscription.id))
+    .for("update");
   const [row] = await context.tx
     .insert(schema.subscriptions)
     .values({ id: subscription.id, ...values })
@@ -490,6 +499,7 @@ async function syncSubscription(
     })
     .returning({ id: schema.subscriptions.id });
   if (!row) return null; // A newer event already applied.
+  await recordChange(context, subscription.id, overwritten ?? null, values);
   addYearlyUsagePrices(context, subscription, item?.price, plan);
   // A smaller plan (a downgrade or a cancellation) cancels the open
   // invitations it has no seat for, newest first.
@@ -514,6 +524,81 @@ async function syncSubscription(
         context.hookContext,
       );
   return { organizationId, plan };
+}
+
+// What a subscription is worth, for MRR (PRD 127): the fields Analytics →
+// Revenue counts from.
+type Worth = Pick<
+  SubscriptionRow,
+  | "status"
+  | "plan"
+  | "priceAmount"
+  | "priceInterval"
+  | "priceIntervalCount"
+  | "quantity"
+  | "priceCurrency"
+>;
+const worthFields = [
+  "status",
+  "plan",
+  "priceAmount",
+  "priceInterval",
+  "priceIntervalCount",
+  "quantity",
+  "priceCurrency",
+] as const satisfies ReadonlyArray<keyof Worth>;
+
+// Keeps the change an event made to a subscription's status, plan, price or
+// quantity, with what it was before, so MRR's history survives the row
+// being overwritten. One row per event (the event id is its key), written
+// with the subscription in the webhook's transaction. In a savepoint that
+// never throws, like the invoice listeners: a report's history must not
+// fail the event that gives a customer their plan.
+async function recordChange(
+  context: Context,
+  subscriptionId: string,
+  before: SubscriptionRow | null,
+  after: Worth & { organizationId: string },
+) {
+  if (before && worthFields.every((field) => before[field] === after[field]))
+    return;
+  try {
+    await context.tx.transaction(async (savepoint) => {
+      await savepoint
+        .insert(schema.subscriptionChanges)
+        .values({
+          eventId: context.event.id,
+          subscriptionId,
+          organizationId: after.organizationId,
+          at: context.at,
+          startedAt: before?.createdAt ?? context.at,
+          previousStatus: before?.status ?? null,
+          previousPlan: before?.plan ?? null,
+          previousAmount: before?.priceAmount ?? null,
+          previousInterval: before?.priceInterval ?? null,
+          previousIntervalCount: before?.priceIntervalCount ?? null,
+          previousQuantity: before?.quantity ?? null,
+          previousCurrency: before?.priceCurrency ?? null,
+          status: after.status,
+          plan: after.plan,
+          amount: after.priceAmount,
+          interval: after.priceInterval,
+          intervalCount: after.priceIntervalCount,
+          quantity: after.quantity,
+          currency: after.priceCurrency,
+        })
+        .onConflictDoNothing({ target: schema.subscriptionChanges.eventId });
+    });
+  } catch (error) {
+    context.logger.warn(
+      {
+        eventId: context.event.id,
+        subscriptionId,
+        errorName: error instanceof Error ? error.name : "Error",
+      },
+      "Recording a subscription's change for revenue failed",
+    );
+  }
 }
 
 // A yearly subscription on a plan with metered prices (PRD 125) gets them

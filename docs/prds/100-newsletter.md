@@ -403,7 +403,8 @@ of the site is measured.
   - Referrals still count signups from the site.
 - **Known gaps.**
   - Visits are recorded only where Analytics is allowed by cookie consent.
-  - Invoice revenue is before refunds.
+  - Invoice revenue is before refunds. (Closed by PRD 127, part A: refunds and lost
+    chargebacks now come off.)
   - A plan granted by a store bundle doesn't start the paid welcome.
   - There's no top-referrers list. Admin shows totals, and a list would need PRD 114's
     masking.

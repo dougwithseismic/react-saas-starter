@@ -894,6 +894,8 @@ export function apiRoutes(
           manifest: () => design.manifest(),
         })
       : undefined;
+  // Admin → Analytics' numbers; Revenue says when Stripe's keys aren't set.
+  const metrics = createMetrics(db, undefined, () => billing.enabled);
   const agentTools = createAgentTools(
     db,
     {
@@ -934,6 +936,7 @@ export function apiRoutes(
       feeds,
       meta,
       ads,
+      revenue: metrics.revenue,
       store,
       storeOrders,
       design,
@@ -1308,7 +1311,7 @@ export function apiRoutes(
       analyticsRoutes(
         auth,
         events,
-        createMetrics(db),
+        metrics,
         env,
         attribution,
         createSpeed(db, { logger: createLogger(env) }),

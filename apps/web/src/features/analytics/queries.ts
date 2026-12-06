@@ -9,6 +9,9 @@ import {
   analyticsWindowSchema,
   experimentSpeedSchema,
   firstTouchResponseSchema,
+  type RevenueWindow,
+  revenueReportSchema,
+  revenueWindows,
   type SpeedWindow,
   speedSummarySchema,
   speedWindows,
@@ -32,6 +35,7 @@ export const analyticsSearch = z.object({
     .enum([
       "content",
       "speed",
+      "revenue",
       "store",
       "ads",
       "newsletter",
@@ -60,7 +64,45 @@ export const analyticsSearch = z.object({
   video: videoKeySchema.optional().catch(undefined),
   // That video's curves from one page's views: the page's path.
   videoPage: z.string().max(300).startsWith("/").optional().catch(undefined),
+  // The revenue view (PRD 127): its window in months (12 by default), one
+  // plan's MRR, and the currency when the site has sold in several.
+  months: z.coerce
+    .number()
+    .refine((months) => (revenueWindows as readonly number[]).includes(months))
+    .transform((months) => months as RevenueWindow)
+    .optional()
+    .catch(undefined),
+  plan: z.string().max(60).optional().catch(undefined),
+  currency: z.string().max(10).optional().catch(undefined),
 });
+
+/** MRR, its movements and what else was paid (PRD 127). */
+export const revenueOptions = (
+  months: RevenueWindow,
+  plan?: string,
+  currency?: string,
+) =>
+  queryOptions({
+    queryKey: [
+      ...analyticsKey,
+      "revenue",
+      months,
+      plan ?? null,
+      currency ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/analytics/revenue?${new URLSearchParams({
+          months: String(months),
+          ...(plan ? { plan } : {}),
+          ...(currency ? { currency } : {}),
+        })}`,
+        revenueReportSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    refetchInterval: 5 * 60_000,
+  });
 
 /** Ad spend beside Stripe revenue (PRD 103, part B). */
 export const adReturnsOptions = (days: AnalyticsWindow) =>

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "1027da8fb5",
-    "date": "2026-12-06T20:06:06.000Z"
+    "commit": "6e3d5efcd2",
+    "date": "2026-12-06T22:37:32.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "a413ccd679dc95e074d14580cf2a24c42045ded8",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "6ec0bed2434a4393cec231d814ef6bc92575aa1f",
+      "date": "2026-12-06T23:09:07.650Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
@@ -77,8 +77,8 @@
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "3a35be8d287192a94d4683f276ddd49b4a98ff4c",
-      "date": "2026-12-06T20:22:50.000Z",
-      "commit": null
+      "date": "2026-12-06T20:25:01.000Z",
+      "commit": "574507fae9"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -131,9 +131,9 @@
       "commit": "7d54b94f29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "eb05252c08d9903f7515148255350de937efecc4",
-      "date": "2026-12-06T16:30:49.000Z",
-      "commit": "1d8efb3279"
+      "hash": "c1816145a6783f7424bc632d4dc0dacfe537f85d",
+      "date": "2026-12-06T23:09:07.650Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -273,10 +273,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T20:22:50.000Z",
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-06T23:09:07.650Z",
       "commit": null,
-      "line": "Editor: units on type sizes, a border on chosen sides, and the library's images in Insert",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-06T23:09:07.650Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T20:25:01.000Z",
+      "commit": "574507fae9",
+      "line": "Editor: units on type sizes, a border on chosen sides, the library's images in Insert",
       "added": false
     },
     {

@@ -1,13 +1,13 @@
 ---
 title: Analytics and the audience
-summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, PostHog as an option, and email sign-ups, enquiries and gated downloads.
+summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, MRR and revenue by plan, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
 covers-features: analytics, audience
 covers-screens: /admin/analytics, /admin/audience
-covers-tools: course_funnel
+covers-tools: course_funnel, revenue_report
 covers-api: Analytics, Audience, Audience admin
 covers-env: CONTACT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST
-sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx
+sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -49,7 +49,46 @@ Below that is what the course brought in, counted only from what your site recor
 - **New monthly revenue** from those subscriptions, by currency. A trial adds none until it's paid.
 - **How students got in**: with a plan that includes the course, free, from your email list, or added by you.
 
-A plan that includes several courses isn't split between them. Store orders aren't counted until a course can be sold on its own. Refunds and cancellations aren't taken off here; they're in Admin → Subscriptions. Agents read the same numbers with the `course_funnel` tool.
+A plan that includes several courses isn't split between them. Store orders aren't counted until a course can be sold on its own. Refunds and cancellations aren't taken off here; they're in Admin → Subscriptions, and courses sold in the store are in Admin → Analytics → Revenue, less refunds. Agents read the same numbers with the `course_funnel` tool.
+
+## Revenue
+
+Admin → Analytics → **Revenue** shows what your subscriptions are worth each month and how that's changing, over the last 6, 12 or 24 months. It reads what Stripe's webhook has already written to your database, so there's nothing to connect and nothing is sent to Stripe.
+
+- **MRR** is monthly recurring revenue: each subscription's plan price a month, times its seats. A yearly price counts a twelfth a month, so a £150 yearly plan is £12.50 of MRR. **ARR** is MRR times twelve.
+- **Paying customers** counts workspaces with a paid subscription, and says what your trials would add and how much is past due.
+- **Churned** is the last whole month's churned MRR as a share of the MRR that month began with.
+
+**By month** breaks each month's change in MRR into five movements:
+
+| Movement | What it means |
+| --- | --- |
+| New | A customer's first paid subscription |
+| Reactivated | A customer who had cancelled pays again |
+| Expansion | A customer pays more: a bigger plan or more seats |
+| Contraction | A customer pays less but stays: a smaller plan, fewer seats, or monthly to yearly |
+| Churned | A customer stops paying |
+
+**By plan** shows each plan's MRR now, its share and its own movements. Choose a plan above the tiles to narrow everything to it. For one plan, a customer who changes plan counts as churned on the one they left and new on the one they joined.
+
+What counts, and what doesn't:
+
+- Active subscriptions count, and past-due ones while Stripe is still retrying the payment.
+- A free trial counts nothing until its first payment is due. Paused and unpaid subscriptions count nothing.
+- MRR is at the plan's price, before discounts and tax. Metered usage isn't in it.
+- One-off purchases, payment plans in the store and gift memberships aren't MRR. They're in **Paid, less refunds**.
+- Several changes to one customer on the same day count once, as their net.
+- If you sell in more than one currency, choose the currency above the tiles. Amounts are never converted or added across currencies.
+
+**Paid, less refunds** puts the money that actually came in beside MRR, by the month it was paid: plan invoices, store orders, courses and gifts, each less refunds and lost chargebacks, with tax included. **From the newsletter** is the part of that total credited to a newsletter email: the buyer came from one in the 30 days before they first paid, or before the order.
+
+**Why subscribers cancelled** counts the reasons people pick when they cancel in Stripe's Customer Portal, such as "It's too expensive". To ask for a reason, turn on the cancellation reason in your Stripe portal settings. What a subscriber types in the comment box isn't stored.
+
+**Latest changes** lists the most recent movements with the workspace behind each one. The read-only demo login sees the same totals and charts, without any customer's name.
+
+> Upgrades, downgrades and seat changes are recorded from the day this view shipped. Before that day, each subscription counts at the price it had then, all the way back to its start, so earlier plan changes don't show as expansion or contraction.
+
+Agents read the same numbers with the `revenue_report` tool, which names no customer.
 
 ## Speed
 

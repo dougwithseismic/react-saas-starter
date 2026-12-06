@@ -11,6 +11,8 @@ import {
   analyticsCategories,
   analyticsEvents,
   analyticsWindows,
+  type RevenueWindow,
+  revenueWindows,
   type SpeedWindow,
   speedWindows,
 } from "@repo/contracts";
@@ -38,6 +40,7 @@ import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
 import { NewsletterView } from "./newsletter-report";
+import { RevenueView } from "./revenue-report";
 import { SpeedView } from "./speed-report";
 import { StoreView } from "./store-report";
 import { VideosView } from "./videos-report";
@@ -299,6 +302,7 @@ export default function AdminAnalyticsPage() {
   const days: AnalyticsWindow = search.days ?? 30;
   const view = search.view ?? "traffic";
   const range: SpeedWindow = search.range ?? 28;
+  const months: RevenueWindow = search.months ?? 12;
   const overview = useQuery({
     ...overviewOptions(days),
     enabled: view === "traffic",
@@ -307,7 +311,36 @@ export default function AdminAnalyticsPage() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar title="Analytics">
-        {view === "community" ? null : view === "speed" ? (
+        {view === "community" ? null : view === "revenue" ? (
+          <Segmented
+            type="single"
+            aria-label="Window"
+            value={String(months)}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  months:
+                    Number(value) === 12
+                      ? undefined
+                      : (Number(value) as RevenueWindow),
+                }),
+              })
+            }
+          >
+            {revenueWindows.map((window) => (
+              <SegmentedItem
+                key={window}
+                value={String(window)}
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                {window} months
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        ) : view === "speed" ? (
           <Segmented
             type="single"
             aria-label="Window"
@@ -382,6 +415,7 @@ export default function AdminAnalyticsPage() {
                   view:
                     value === "content" ||
                     value === "speed" ||
+                    value === "revenue" ||
                     value === "store" ||
                     value === "ads" ||
                     value === "newsletter" ||
@@ -401,6 +435,9 @@ export default function AdminAnalyticsPage() {
             </SegmentedItem>
             <SegmentedItem value="speed" className="flex-none px-2.5">
               Speed
+            </SegmentedItem>
+            <SegmentedItem value="revenue" className="flex-none px-2.5">
+              Revenue
             </SegmentedItem>
             <SegmentedItem value="store" className="flex-none px-2.5">
               Store
@@ -446,6 +483,18 @@ export default function AdminAnalyticsPage() {
                   touch: first ? "first" : undefined,
                 }),
               })
+            }
+          />
+        ) : view === "revenue" ? (
+          <RevenueView
+            months={months}
+            plan={search.plan}
+            currency={search.currency}
+            onPlan={(plan) =>
+              void navigate({ search: (prev) => ({ ...prev, plan }) })
+            }
+            onCurrency={(currency) =>
+              void navigate({ search: (prev) => ({ ...prev, currency }) })
             }
           />
         ) : view === "store" ? (

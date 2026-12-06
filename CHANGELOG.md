@@ -2,6 +2,22 @@
 
 ## 2026-12-06
 
+### See your MRR, churn and revenue by plan (PRD 127) · New
+- **Admin → Analytics → Revenue** shows MRR and ARR, paying customers and last month's churn,
+  over 6, 12 or 24 months.
+- Each month's change is split into new, reactivated, expansion, contraction and churned, for
+  all plans or one. A yearly price counts a twelfth a month.
+- **Paid, less refunds** puts plan invoices, store orders, courses and gifts beside it, by the
+  month they were paid, with the part your newsletter brought in.
+- **Why subscribers cancelled** counts the reasons people pick when they cancel in Stripe's
+  portal.
+- Upgrades, downgrades and seat changes are recorded from the day you update. Earlier months
+  count each subscription at the price it had that day, and the page says so.
+- Revenue per newsletter post now takes refunds off plan invoices too.
+- The demo login sees the totals and charts, with no customer's name. Agents read the same
+  numbers with the `revenue_report` tool.
+- Try it: Admin → Analytics → Revenue.
+
 ### Units on type sizes, borders on the sides you choose, your images in Insert (PRD 130) · Improved
 - Font size, line height and letter spacing each have a unit beside the number: px, rem, em or
   %, and × for a line height that follows the font size. Changing the unit keeps the number.

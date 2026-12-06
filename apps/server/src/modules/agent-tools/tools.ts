@@ -152,6 +152,7 @@ import {
   inputJsonSchema,
   noInput,
 } from "./registry.js";
+import { type RevenueReader, revenueTools } from "./revenue-tools.js";
 import { shipTools } from "./ship-tools.js";
 import { statusTools } from "./status-tools.js";
 import { storeTools } from "./store-tools.js";
@@ -230,6 +231,8 @@ export type AgentToolServices = {
   meta?: MetaEventsService;
   // Ad spend and return on ad spend (PRD 103, part B): read it.
   ads?: Ads;
+  // MRR and what else was paid (PRD 127): read it.
+  revenue?: RevenueReader;
   // The store (PRD 93, part C): read products, draft one or a
   // description, draft a bundle and read how bundles sell (part D1),
   // summarise the orders. No tool touches an order.
@@ -1869,6 +1872,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...feedTools({ feeds: services.feeds, meta: services.meta }),
     // Return on ad spend (PRD 103, part B).
     ...adTools({ ads: services.ads }),
+    // Revenue (PRD 127).
+    ...revenueTools({ revenue: services.revenue }),
     // The store (PRD 93, part C).
     ...storeTools({ store: services.store, orders: services.storeOrders }),
     // The design map (PRD 107).
