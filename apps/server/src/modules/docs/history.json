@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "0fff743e96",
-    "date": "2026-12-05T13:29:33.000Z"
+    "commit": "8bff74c19f",
+    "date": "2026-12-06T11:23:30.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "a694137b8f0f154a35dd99d1adc08dd8c2e0496f",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
@@ -47,13 +47,13 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "a413ccd679dc95e074d14580cf2a24c42045ded8",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -67,8 +67,8 @@
     },
     "docs/public/24-courses.md": {
       "hash": "f569387c9f2dfaceec7de64d69917ac1f890252d",
-      "date": "2026-12-05T14:27:18.287Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/25-the-community.md": {
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
@@ -76,9 +76,9 @@
       "commit": "f2c32f67bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "092ae3a8bf11e62fe72ff6cb62a3c0d87a37bf12",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "b0e458db640d0362b56406c985e351eab7841c00",
+      "date": "2026-12-06T12:01:05.000Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
@@ -141,9 +141,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
-      "hash": "b59443591eaa5f829fdd0986edee02cdca46874b",
-      "date": "2026-12-05T06:18:46.000Z",
-      "commit": "46eacc935f"
+      "hash": "0c586058cbccac27deeff4968ccb5c809182eaa1",
+      "date": "2026-12-06T12:01:19.101Z",
+      "commit": null
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -222,8 +222,8 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "2154edec47ab0e220473177149c0e5d6ad3ebd62",
-      "date": "2026-12-05T14:27:18.287Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "7c5434db5a8ba217bfc35f681f8b5686ea5e1326",
@@ -237,8 +237,8 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "e03d4c74e0d28ce3c762c97119e5af4cbc83cd53",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf"
     },
     "docs/public/63-events.md": {
       "hash": "a455d19079554bc9310984d0fd5e0d85ee90a60f",
@@ -268,45 +268,59 @@
   },
   "changes": [
     {
-      "file": "docs/public/24-courses.md",
-      "date": "2026-12-05T14:27:18.287Z",
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-06T12:01:19.101Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/59-the-store.md",
-      "date": "2026-12-05T14:27:18.287Z",
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T12:01:05.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Style panel: padding, margin and radius per side, sliders, size modes, and measurements on the canvas",
       "added": false
     },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null,
-      "line": "Changelog and public docs for payment plans",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null,
-      "line": "Changelog and public docs for payment plans",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
       "added": false
     },
     {
       "file": "docs/public/21-the-affiliate-program.md",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null,
-      "line": "Changelog and public docs for payment plans",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
       "added": false
     },
     {
       "file": "docs/public/62-members-home.md",
-      "date": "2026-12-05T13:53:46.000Z",
-      "commit": null,
-      "line": "Changelog and public docs for payment plans",
+      "date": "2026-12-05T14:31:32.000Z",
+      "commit": "826cd144bf",
+      "line": "Payment plans for digital products and courses",
       "added": false
     },
     {

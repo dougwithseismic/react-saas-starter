@@ -48,7 +48,7 @@ The editor shows the overlay over a page of your site, dimmed by its backdrop, a
 
 Select **Frame** at the top of Layers, or the overlay's edge, to design the box itself:
 
-- **Style** sets its fill and text colour, corners, border, shadow and padding, and how tall it can get. Taller content scrolls inside it.
+- **Style** sets its fill and text colour, corners, border, shadow and padding, and how tall it can get. Taller content scrolls inside it. With the frame selected, the canvas shows its size in pixels under its outline, as it does for any layer.
 - **Overlay** holds its settings, in six parts: **Design**, **Opens when**, **Who sees it**, **How often**, **After sending** and **Teaser**. Each part says what it's set to while folded.
 
 Under **Design**, choose the kind, where it sits, its width and what it becomes **On phones** (the same, a bottom sheet, the whole screen, or nothing). Then its **Backdrop** (colour, opacity and blur), its **Entrance** (slide, fade, scale, pop or none, how long it takes and how it eases) and how it closes. Every change saves as you go and can be undone.

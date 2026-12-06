@@ -51,6 +51,16 @@ Both editors save the draft shortly after each change, so you never need to save
 
 Pages are trees of small layers. A **Section** holds **Stack**s, **Row**s and **Grid**s, which hold **Heading**, **Text**, **Button**, **Image** and **Icon**. Each layer has its own styles per width: a value set for Tablet or Phone overrides Desktop and shows a reset. The style panel offers the site's spacing, colours and type scale, and accepts any custom value.
 
+Spacing and size are controls, not typed CSS:
+
+- **Padding** and **Margin** are one value, or four: the button at the end of the row switches to top, right, bottom and left. **Container** puts a layer's sides in the site container or its gutter.
+- **Radius** is one value or each corner. **Gap** and **Opacity** have a slider beside the field.
+- **Width** and **Height** have a sizing mode beside the value: Auto, Fixed, Fill, Fit or Relative. A size you haven't set shows the pixels the layer measures on the canvas.
+- Any number steps with ↑ and ↓ (Shift for ten), and dragging its label sideways scrubs it.
+- **Align** and **Distribute** are icons that turn with the stack's direction.
+
+The canvas shows what you're changing. The selected layer has its size under its outline, in real pixels whatever the zoom. Point at Padding, Margin or Gap (or edit one) and that space is shaded on the canvas with its pixels on each side or between each pair of layers.
+
 The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email sign-up, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
 
 The header's links can open a mega menu with an intro, items and a featured card. Below tablet width they fold into a drawer.

@@ -1,0 +1,332 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  type PageComponentName,
+  type PageContent,
+  type Styles,
+  starterPageContent,
+} from "@repo/contracts";
+
+// The Style panel's spacing and size controls and the canvas's measurements
+// (PRD 130, part A). The API is stubbed, so nothing leaves the machine.
+const now = "2026-12-06T10:00:00.000Z";
+
+function content(): PageContent {
+  const page = starterPageContent("Inspector");
+  const add = (
+    id: string,
+    name: PageComponentName,
+    props: Record<string, unknown>,
+    parent: string,
+  ) => {
+    page[id] = {
+      type: { resolvedName: name },
+      isCanvas: name === "Stack",
+      props,
+      displayName: name,
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent,
+    };
+    page[parent]?.nodes.push(id);
+  };
+  add(
+    "box",
+    "Stack",
+    {
+      style: {
+        desktop: { padding: 24, gap: 16, width: 400, background: "#dde" },
+      } satisfies Styles,
+    },
+    "hero",
+  );
+  add("one", "Text", { text: "First", tag: "p" }, "box");
+  add("two", "Text", { text: "Second", tag: "p" }, "box");
+  return page;
+}
+
+async function open(page: Page) {
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  const state = {
+    draft: {
+      id: "page_inspector",
+      slug: "inspector",
+      title: "Inspector",
+      description: "",
+      status: "draft",
+      hasUnpublishedChanges: true,
+      publishedAt: null as string | null,
+      updatedAt: now,
+      updatedBy: "user_e2e",
+      content: content(),
+    },
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [state.draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${state.draft.id}`, (route) => {
+    if (route.request().method() === "PATCH")
+      state.draft = { ...state.draft, ...route.request().postDataJSON() };
+    return route.fulfill({ json: state.draft });
+  });
+  await page.goto(`/admin/pages/${state.draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const saved = (id = "box") =>
+    (state.draft.content[id]?.props.style ?? {}) as Styles;
+  return { saved };
+}
+
+// SHOTS_DIR saves screenshots of the editor with the measurements showing.
+async function shot(page: Page, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+const settled = (page: Page) =>
+  expect(page.getByRole("status")).toHaveText("Saved");
+
+test.beforeEach(() => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Style panel needs a wide screen",
+  );
+});
+
+test("padding goes from one value to four sides and back, and undo takes one step", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Stack/ }).click();
+  const box = page.locator('[data-block="stack"]').first();
+
+  const padding = page.getByRole("textbox", { name: "Padding", exact: true });
+  await expect(padding).toHaveValue("24");
+  await page.getByRole("button", { name: "Padding for each side" }).click();
+  for (const side of ["top", "right", "bottom", "left"])
+    await expect(
+      page.getByRole("textbox", { name: `Padding ${side}` }),
+    ).toHaveValue("24");
+  // One side changes on the canvas at once, and the value is now four.
+  const top = page.getByRole("textbox", { name: "Padding top" });
+  await top.fill("40");
+  await top.press("Enter");
+  await expect(box).toHaveCSS("padding-top", "40px");
+  await expect(box).toHaveCSS("padding-left", "24px");
+  await shot(page, "inspector-sides");
+  await settled(page);
+  expect(saved().desktop).toMatchObject({
+    paddingTop: 40,
+    paddingRight: 24,
+    paddingBottom: 24,
+    paddingLeft: 24,
+  });
+  expect(saved().desktop?.padding).toBeUndefined();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(box).toHaveCSS("padding-top", "24px");
+  await top.fill("32");
+  await top.press("Enter");
+  await expect(box).toHaveCSS("padding-top", "32px");
+
+  // Back to one value: one key again, the sides gone.
+  await page
+    .getByRole("button", { name: "One padding for every side" })
+    .click();
+  await expect(padding).toHaveValue("32");
+  await expect(box).toHaveCSS("padding-left", "32px");
+  await settled(page);
+  expect(saved().desktop?.padding).toBe(32);
+  for (const key of [
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "paddingInline",
+    "paddingBlock",
+  ] as const)
+    expect(saved().desktop?.[key]).toBeUndefined();
+});
+
+test("a section in the site container shows its sides and keeps the container", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Section/ }).click();
+  // Top and bottom are set, the sides follow the container: four fields.
+  await expect(page.getByRole("textbox", { name: "Padding top" })).toHaveValue(
+    "132",
+  );
+  await expect(
+    page.getByRole("textbox", { name: "Padding left" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: "Container" })).toHaveText(
+    "Site container",
+  );
+  const bottom = page.getByRole("textbox", { name: "Padding bottom" });
+  await bottom.fill("80");
+  await bottom.press("Enter");
+  await settled(page);
+  expect(saved("hero").desktop).toMatchObject({
+    paddingTop: 132,
+    paddingBottom: 80,
+    paddingInline: "wrap",
+  });
+});
+
+test("the canvas shades padding and gaps with their pixels, and shows the size", async ({
+  page,
+}) => {
+  await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Stack/ }).click();
+
+  // Whatever the zoom, the badge is in layout pixels.
+  const size = page.locator('[data-measure="size"]');
+  await expect(size).toHaveText(/^400 × \d+$/);
+  await page.keyboard.press("ControlOrMeta+1");
+  await page.keyboard.press("ControlOrMeta+Equal");
+  await expect(
+    page.getByRole("button", { name: /^Zoom/ }),
+  ).toHaveAccessibleName("Zoom: 150%");
+  await expect(size).toHaveText(/^400 × \d+$/);
+
+  await page.getByRole("textbox", { name: "Padding", exact: true }).hover();
+  const bands = page.locator('[data-measure="padding"]');
+  await expect(bands).toHaveCount(4);
+  for (const band of await bands.all())
+    await expect(band).toHaveAttribute("data-size", "24");
+  await shot(page, "inspector-padding");
+
+  await page.getByRole("textbox", { name: "Gap", exact: true }).hover();
+  const gaps = page.locator('[data-measure="gap"]');
+  await expect(gaps).toHaveCount(1);
+  await expect(gaps).toHaveAttribute("data-size", "16");
+  await shot(page, "inspector-gap");
+  await expect(bands).toHaveCount(0);
+
+  // Away from the rows, the shading goes after a moment.
+  await page.getByRole("status").hover();
+  await expect(gaps).toHaveCount(0);
+
+  // A new selection never starts with the last one's shading.
+  await page.getByRole("textbox", { name: "Padding", exact: true }).hover();
+  await expect(bands).toHaveCount(4);
+  await layers.getByRole("button", { name: /^Button/ }).click();
+  await page.waitForTimeout(1000);
+  await expect(page.locator("[data-measure][data-side]")).toHaveCount(0);
+});
+
+test("gap steps with the keys and follows its slider", async ({ page }) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Stack/ }).click();
+  const box = page.locator('[data-block="stack"]').first();
+  const gap = page.getByRole("textbox", { name: "Gap", exact: true });
+  await gap.focus();
+  await gap.press("ArrowUp");
+  await expect(gap).toHaveValue("17");
+  await gap.press("Shift+ArrowUp");
+  await expect(gap).toHaveValue("27");
+  await expect(box).toHaveCSS("row-gap", "27px");
+  // The slider stops at 200; the field doesn't.
+  await gap.fill("240");
+  await gap.press("Enter");
+  await expect(box).toHaveCSS("row-gap", "240px");
+  await page.getByRole("slider", { name: "Gap slider" }).fill("48");
+  await expect(gap).toHaveValue("48");
+  await settled(page);
+  expect(saved().desktop?.gap).toBe(48);
+});
+
+test("width shows what the layer measures and takes a sizing mode", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Stack/ }).click();
+  const width = page.getByRole("textbox", { name: "Width", exact: true });
+  const sizing = page.getByRole("combobox", { name: "Width sizing" });
+  await expect(width).toHaveValue("400");
+  await expect(sizing).toHaveText("Fixed");
+  // Height isn't set: the field shows the measured pixels.
+  await expect(
+    page.getByRole("textbox", { name: "Height", exact: true }),
+  ).toHaveAttribute("placeholder", /^\d+(\.\d)?$/);
+
+  await sizing.click();
+  await page.getByRole("option", { name: "Fill" }).click();
+  await settled(page);
+  expect(saved().desktop?.width).toBe("100%");
+  await expect(width).toHaveValue("");
+  await expect(width).toHaveAttribute("placeholder", /^\d+(\.\d)?$/);
+
+  await sizing.click();
+  await page.getByRole("option", { name: "Fit" }).click();
+  await settled(page);
+  expect(saved().desktop?.width).toBe("fit-content");
+
+  await sizing.click();
+  await page.getByRole("option", { name: "Auto" }).click();
+  await settled(page);
+  expect(saved().desktop?.width).toBeUndefined();
+});
+
+test("a radius takes each corner, and tablet edits override only tablet", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Stack/ }).click();
+  const box = page.locator('[data-block="stack"]').first();
+
+  const radius = page.getByRole("textbox", { name: "Radius", exact: true });
+  await radius.fill("8");
+  await radius.press("Enter");
+  await page.getByRole("button", { name: "Radius for each corner" }).click();
+  const corner = page.getByRole("textbox", { name: "Radius top left" });
+  await expect(corner).toHaveValue("8");
+  await corner.fill("20");
+  await corner.press("Enter");
+  await expect(box).toHaveCSS("border-top-left-radius", "20px");
+  await expect(box).toHaveCSS("border-bottom-right-radius", "8px");
+  await settled(page);
+  expect(saved().desktop?.borderRadius).toBe("20px 8px 8px 8px");
+
+  await page.getByRole("button", { name: "Tablet width" }).click();
+  const padding = page.getByRole("textbox", { name: "Padding", exact: true });
+  await padding.fill("12");
+  await padding.press("Enter");
+  await expect(
+    page.getByRole("button", {
+      name: "Reset Padding to the larger breakpoint",
+    }),
+  ).toBeVisible();
+  await settled(page);
+  expect(saved().tablet?.padding).toBe(12);
+  expect(saved().desktop?.padding).toBe(24);
+});
