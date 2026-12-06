@@ -9,6 +9,8 @@ import {
   type EventRoomAction,
   type EventRoomKind,
   type EventRoomMessage,
+  type RsvpChoice,
+  type RsvpState,
   type SitePage,
   siteTemplate,
   templateContent,
@@ -19,7 +21,10 @@ import { stubShell } from "./shell";
 // the room. On a live online event's page a member plays the stream, sees
 // who's in the room, chats, hears someone else's message arrive, asks a
 // question and upvotes another; the host pins a message, marks a question
-// answered and hides one. Before the doors open there's no room. Who may
+// answered and hides one. Before the doors open there's no room. While
+// it's on, it leads the feed and the events page, its page doesn't ask
+// who's going (someone who isn't joins in for the meeting's link), and on
+// a phone the stream stays in view above the chat. Who may
 // read and write, mutes, bans, slow mode, presence, the masked demo and
 // the summary afterwards are tested against a database in apps/server.
 const base = "/community";
@@ -69,6 +74,10 @@ class FakeRoom {
   sent: { kind: EventRoomKind; body: string }[] = [];
   actions: { messageId: string; action: EventRoomAction }[] = [];
   events: { id: number; topic: string; type: string; data: unknown }[] = [];
+  /** Whether it has a meeting, whose link shows to who's going. */
+  meeting = false;
+  rsvp: RsvpState | null = "going";
+  rsvps: RsvpChoice[] = [];
   readonly id = "0b7c2f4e-1a2b-4c3d-8e9f-0000000000aa";
   readonly title = "Launch day live Q&A";
   readonly stream = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
@@ -197,16 +206,19 @@ class FakeRoom {
       address: null,
       online: {
         opensAt: new Date(this.startsAt - 15 * minute).toISOString(),
-        meeting: false,
-        join: null,
+        meeting: this.meeting,
+        join:
+          this.meeting && this.rsvp === "going" && this.open
+            ? "https://meet.example.test/launch"
+            : null,
         stream: this.stream,
       },
       host: { id: grace.id, name: grace.name, image: null },
       capacity: null,
-      going: 3,
+      going: this.rsvp === "going" ? 3 : 2,
       maybe: 0,
       waitlist: 0,
-      rsvp: "going",
+      rsvp: this.rsvp,
       position: null,
       canRsvp: this.status !== "ended",
       replay: null,
@@ -296,8 +308,23 @@ class FakeRoom {
     if (method === "POST" && path === "/visit") return json({ ok: true });
     if (method === "GET" && path === "/notifications/count")
       return json({ unread: 0, active: true });
+    if (method === "GET" && path === "/feed")
+      return json({ posts: [], pinned: [], next: null });
+    if (method === "GET" && path === "/events")
+      return json({
+        upcoming: [this.event()],
+        past: [],
+        signedIn: true,
+        readOnly: false,
+      });
     if (method === "GET" && path === `/events/${this.id}`)
       return json(this.event());
+    if (method === "PUT" && path === `/events/${this.id}/rsvp`) {
+      const { choice } = request.postDataJSON() as { choice: RsvpChoice };
+      this.rsvps.push(choice);
+      this.rsvp = choice;
+      return json(this.event());
+    }
     const at =
       /^\/events\/([^/]+)\/room(?:\/(messages|presence)(?:\/([^/]+)(?:\/(moderate|vote))?)?)?$/.exec(
         path,
@@ -635,4 +662,95 @@ test("YouTube's poster waits for consent, and the button says where it plays", a
   await expect(
     room.locator(`iframe[title="${fake.title}: the stream"]`),
   ).toBeVisible();
+});
+
+test("an event that's on leads the feed and the events page, and its page doesn't ask who's going", async ({
+  page,
+  isMobile,
+}) => {
+  const fake = await liveEvent(page, ana);
+  await page.goto(base);
+  const onNow = page.getByRole("region", { name: "On now" });
+  const card = onNow.locator(".cm-event-card", { hasText: fake.title });
+  await expect(card.getByText("On now", { exact: true })).toBeVisible();
+  await card.getByRole("link", { name: fake.title }).click();
+  await expect(page).toHaveURL(new RegExp(`/community/events/${fake.id}$`));
+  await expect(liveRoom(page).getByText("Live now")).toBeVisible();
+  // Nothing asks whether she's going, or offers her calendar.
+  await expect(
+    page.getByRole("heading", { name: "Who's going" }),
+  ).toBeVisible();
+  await expect(page.getByText("3 going")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Are you going?" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Your answer" })).toHaveCount(0);
+  await expect(page.getByText("Add to your calendar")).toHaveCount(0);
+
+  // On the events page it comes first, not under what's coming up.
+  await page.goto(communityHref.events(base));
+  await expect(
+    page.getByRole("region", { name: "On now" }).getByRole("link", {
+      name: fake.title,
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".cm-agenda")).not.toContainText(fake.title);
+  if (isMobile)
+    await expect(page.getByText("Nothing else is planned yet.")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // About to start, it says so.
+  const soon = await liveEvent(page, ana, 10 * minute);
+  await page.goto(base);
+  await expect(
+    page
+      .getByRole("region", { name: "On now" })
+      .locator(".cm-event-card", { hasText: soon.title })
+      .getByText("Starting soon", { exact: true }),
+  ).toBeVisible();
+});
+
+test("a member who isn't going joins a live meeting from its page", async ({
+  page,
+}) => {
+  const fake = await liveEvent(page, ana);
+  fake.meeting = true;
+  fake.rsvp = null;
+  await page.goto(communityHref.event(base, fake.id));
+  await expect(
+    page.getByText("It's on now. Join in and the meeting's link shows here."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Join the meeting" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Join in" }).click();
+  await expect(
+    page.getByRole("link", { name: "Join the meeting" }),
+  ).toHaveAttribute("href", "https://meet.example.test/launch");
+  await expect(page.getByRole("button", { name: "Join in" })).toHaveCount(0);
+  await expect(page.getByText("3 going")).toBeVisible();
+  expect(fake.rsvps).toEqual(["going"]);
+});
+
+test("on a phone the stream stays in view while the chat scrolls", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone's layout");
+  const fake = await liveEvent(page, ana);
+  for (let n = 1; n <= 14; n += 1)
+    fake.say(n % 2 ? bo : grace, `Message number ${n} in the room`);
+  await page.goto(communityHref.event(base, fake.id));
+  const room = liveRoom(page);
+  const stage = room.locator(".cm-live-stage");
+  const box = room.getByRole("textbox", { name: "Message the room" });
+  await expect(box).toBeVisible();
+  // Down to where she writes, as someone following the chat would be.
+  await box.evaluate((element) => element.scrollIntoView({ block: "end" }));
+  await expect(box).toBeInViewport();
+  await expect(stage).toBeInViewport({ ratio: 1 });
+  const video = await stage.boundingBox();
+  const composer = await box.boundingBox();
+  expect(video && composer && video.y + video.height <= composer.y).toBe(true);
+  expect(await overflowsSideways(page)).toBe(false);
 });

@@ -516,8 +516,8 @@ export const featureIndex: FeatureSummary[] = [
 
 /**
  * The montage: the whole product in one clip, for the home page's hero
- * and the pages about the product as a whole, until the main demo video
- * takes its place.
+ * and the pages about the product as a whole. It's the main demo video
+ * (PRD 89 part C, the user's call on 2026-12-06).
  */
 export const montageClip = {
   key: "montage",

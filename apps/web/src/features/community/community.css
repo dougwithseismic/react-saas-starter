@@ -1216,6 +1216,12 @@
     gap: 14px;
     min-width: 0;
   }
+  /* What's on now or about to start: above the calendar and the feed. */
+  .cm-on-now {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
   .cm-agenda-day {
     display: grid;
     gap: 8px;
@@ -1227,6 +1233,9 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: 14px;
+  }
+  .cm-on-now .cm-event-card {
+    box-shadow: inset 3px 0 0 var(--primary);
   }
   .site .cm-event-date {
     display: grid;
@@ -2312,6 +2321,17 @@
     }
     .cm-agenda {
       display: grid;
+    }
+    /* The live room's stream stays in view under the header while the
+       chat below it scrolls; up to the top when the header slides away. */
+    .cm-live-stage:not(.cm-live-link) {
+      position: sticky;
+      top: var(--nav-space, 64px);
+      z-index: 3;
+      transition: top 0.3s var(--ease-out-quad, ease-out);
+    }
+    :root:has(.nav-header-hidden) .cm-live-stage:not(.cm-live-link) {
+      top: 8px;
     }
   }
   @container page (max-width: 479.98px) {

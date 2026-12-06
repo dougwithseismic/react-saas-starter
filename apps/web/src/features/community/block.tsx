@@ -49,7 +49,7 @@ import { defineBlock } from "../site/kit/ui";
 import { LeaderboardView, MembersView } from "./belong";
 import { ChatSpace } from "./chat";
 import { PostComposer } from "./composer";
-import { EventPage, EventsView } from "./events";
+import { EventPage, EventsView, OnNowInFeed } from "./events";
 import { Feed, SearchResults } from "./feed";
 import { SignInCard } from "./gate";
 import { JoinCard } from "./join";
@@ -408,16 +408,19 @@ function Home({
           </p>
         </div>
       ) : (
-        <Feed
-          base={base}
-          space={null}
-          canReact={writable}
-          empty={
-            postable.length > 0
-              ? "No posts yet. Start the first conversation."
-              : "No posts yet."
-          }
-        />
+        <>
+          <OnNowInFeed />
+          <Feed
+            base={base}
+            space={null}
+            canReact={writable}
+            empty={
+              postable.length > 0
+                ? "No posts yet. Start the first conversation."
+                : "No posts yet."
+            }
+          />
+        </>
       )}
     </>
   );

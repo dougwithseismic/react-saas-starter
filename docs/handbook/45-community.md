@@ -73,12 +73,20 @@ locked space's events are never sent. Members get:
   address, with the months either side and This month), an agenda of what's coming up grouped by
   day on phones, and Past events below. Times are in the member's own time zone. An event that
   runs past midnight shows on each day it touches, its time on the first;
+- **On now**: an event that's on, or starts within 15 minutes, leads, above the calendar and
+  above the community's home feed (`OnNowInFeed`), marked **On now** or **Starting soon**. It's
+  read from the events list by the browser's clock (`onNow` in `events.tsx`, ticking every 15
+  seconds), so it shows without waiting for the next read, and the agenda's Coming up has the
+  rest;
 - **an event's page** at `/community/events/<id>`: its cover, title, when (with the event's own
   time when it reads differently, "(Fri 4 Dec, 19:00 GMT where it's run)"), where, the host, the
   space and the description. A cancelled event stays, marked;
 - **an answer**: Going, Maybe or Can't go, with how many are going, maybe and waiting, and the
   places left when there's a limit. Going past the limit is **Join the waitlist**; the member
-  sees their place in line, and the first in line gets a place that opens, and is told;
+  sees their place in line, and the first in line gets a place that opens, and is told. While
+  the event is on, the page stops asking: **Who's going** shows the counts, and a member who
+  isn't going presses **Join in** (it answers Going) by the meeting's place on the page, which
+  then shows **Join the meeting**. Add to calendar shows only before it starts;
 - **the meeting's link** for an online event: **Join the meeting** shows to members going, the
   host and the space's moderators from 15 minutes before it starts until it ends. Before then the
   page says when it will appear. A stream's link (**Watch the stream**) shows to anyone who sees
@@ -492,6 +500,9 @@ Who sees the event sees the room; members who can write in its space chat and as
   room's messages (moderators are never slowed). With **Hold new members' first post** on, a
   member none of whose posts has gone live can't write in the room until one is approved; the
   room says so. Reports aren't used in the room;
+- **on a phone** (the page under 810px) the stream sticks under the header while the chat below
+  it scrolls, and to the top of the screen when the header slides away; a stream that plays on
+  its own site (Open the stream) doesn't stick;
 - **afterwards** the room takes no more messages, and the pinned message, the top 10 questions
   and the chat become the event's **From the chat** summary, once, unless an admin wrote one.
   A replay made into a lesson carries it. **Who answered** marks who came;
