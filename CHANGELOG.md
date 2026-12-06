@@ -6,6 +6,8 @@
 - **Replace everywhere**, in a used file's details, points every place that uses it at another
   library file of the same kind. You see every place that will change first, and the few to
   change by hand. A place that changes only in part is in both lists, marked "in part".
+- **Used on** names the page when a file is only in its custom head code ("About: custom
+  code") and links to that page's editor.
 - **Empty the bin** removes binned files now instead of after 30 days. A file something uses
   is kept and goes back to the library.
 - In Admin → Media, Escape clears your selection and ⌘A (Ctrl+A) selects every file the

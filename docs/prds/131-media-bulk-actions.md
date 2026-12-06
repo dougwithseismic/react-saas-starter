@@ -180,6 +180,9 @@ Written in full when reached.
   - A place that changes in part is in both lists under its own name, and the button is
     there whenever anything changes.
   - The preview gives up after two seconds rather than queue behind a save (409).
+  - A file only in a page's own head code is named for the page ("About: custom code") with
+    its editor's link, in Used on, the Replace preview and Empty the bin. It used to read
+    "A page" and link to the pages list.
   - Checked, nothing to change: the rendered pages and the components kept in memory are
     cleared by the admin-write middleware, as after any save. The stale-save checks compare
     `updated_at`, which a replace leaves alone on published tables, so they don't trip: a

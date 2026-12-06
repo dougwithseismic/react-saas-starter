@@ -270,10 +270,12 @@ A file is named three ways, and all three count: its address (`/media/<id>/…`)
 public address ends (`S3_PUBLIC_URL`: a size's address copied from a page into Markdown or
 head code). Storage keys are matched by shape, whatever the host.
 
-Every source that names a file gets a place for it in Used on. When the file is in a column
-nothing describes (a page's head code), the place is the source's own name ("A page"), so a
-file's other places never hide it: a poster that is also in head code shows its video and the
-page. Whether a file can be deleted is decided from the index itself, not from that list.
+Every source that names a file gets a place for it in Used on. A file only in a page's own
+head code (draft or published, by its `/media` address or its place in a bucket) is that page,
+as "<title>: custom code", linking to its editor, where the code is under the page's settings.
+When the file is in a column nothing describes (a page's description), the place is the
+source's own name ("A page"), so a file's other places never hide it: a poster that is also in
+a page's head code shows its video and the page. Whether a file can be deleted is decided from the index itself, not from that list.
 
 The same file lists every other column of text or JSON under `unsearched`, table by table,
 with why none of it is a place a file shows: history and copies of what was sent (page
@@ -448,9 +450,10 @@ member's profile photo), a demo clip named by its key, the docs (files in the re
 newsletter being sent).
 
 A place can change in part: its pictures are rewritten and its head code still holds a form
-that isn't. It's then in both lists, `rewritten` and `manual`, under its own name both times
-(the write keeps the rows it changed, and a changed row that still names the file is matched
-back to its place rather than shown as "A page"). The dialog marks it "(in part)" and the
+that isn't. It's then in both lists, `rewritten` and `manual`: as "About" under the first and
+"About: custom code" under the second. A changed row that still names the file in a column
+nothing describes is kept in `manual` as the place it was (the write keeps the rows it
+changed), rather than dropped or shown as "A page". The dialog marks it "(in part)" and the
 button is there whenever anything changes.
 
 The plan's transaction sets `lock_timeout` (2 s) and `statement_timeout` (5 s) for itself: it
@@ -758,8 +761,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   binned nothing). On the service: a file put on a page while its batch went to the bin comes
   back out; with the docs unreadable, deletes, the question, the Unused filter and Select all
   under it refuse and a plain list works; 452 files in one request, a poster first and its
-  video last; a poster that's also in a page's head code kept under "A page" while its video
-  goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
+  video last; a poster that's also in a page's head code kept under the page's name
+  ("…: custom code") while its video goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
   by key on a block and in Markdown, with a poster; the purge removing a file binned 31 days
   ago, restoring one that's in use and leaving one binned 5 days ago; a binned video in use
   coming back with its poster while an unused one goes and its poster follows a run later; a

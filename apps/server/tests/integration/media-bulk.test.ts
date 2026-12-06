@@ -1205,11 +1205,11 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
           "used",
           [
             {
-              type: "other",
-              id: "pages",
-              title: "A page",
-              path: "",
-              edit: "/admin/pages",
+              type: "page",
+              id: pageIds[2] as string,
+              title: "Head code: custom code",
+              path: `/media-bulk-service-3-${suffix}`,
+              edit: `/admin/pages/${pageIds[2]}/edit`,
             },
           ],
         ],
@@ -1769,11 +1769,12 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     );
     // The page is in both lists: its pictures change, and its head code
     // keeps the first file's place in the bucket, which a file without
-    // sizes can't take (it's served from /media, not the bucket).
+    // sizes can't take (it's served from /media, not the bucket). What's
+    // left is named for where it is.
     assert.deepEqual(plan.manual.map((usage) => usage.title).sort(), [
       "A newsletter paused part-way",
       "Episode one (episode)",
-      "Replace me",
+      "Replace me: custom code",
     ]);
     assert.deepEqual(plan.blocked, []);
     // Tried, and undone: nothing has changed yet.
@@ -1834,12 +1835,17 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     await db
       .delete(schema.newsletterPosts)
       .where(eq(schema.newsletterPosts.id, postId));
-    // What only the head code names is nothing to change, and by hand.
+    // What only the head code names is nothing to change, and by hand:
+    // the page by name, with its editor, in the plan and in Used on.
     const headOnly = await plain.replacePlan(was, now_);
     assert.deepEqual(headOnly.rewritten, []);
     assert.deepEqual(
-      headOnly.manual.map((usage) => usage.title),
-      ["A page"],
+      headOnly.manual.map((usage) => [usage.type, usage.title, usage.edit]),
+      [["page", "Replace me: custom code", `/admin/pages/${replacePage}/edit`]],
+    );
+    assert.deepEqual(
+      (await plain.get(was)).usedOn.map((usage) => usage.title),
+      ["Replace me: custom code"],
     );
     await db
       .update(schema.pages)
@@ -1933,7 +1939,8 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     } as typeof schema.user.$inferInsert);
     const partPage = `page-media-bulk-service-part-${suffix}`;
     const loosePage = `page-media-bulk-service-loose-${suffix}`;
-    pageIds.push(partPage, loosePage);
+    const wordsPage = `page-media-bulk-service-words-${suffix}`;
+    pageIds.push(partPage, loosePage, wordsPage);
     const loose = `<!-- ${first}/00000000/notes.txt -->`;
     await db.insert(schema.pages).values([
       {
@@ -1958,15 +1965,24 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
         content: { ROOT: { props: {} } },
         headCode: loose,
       },
+      // Left in a column nothing names (its description): still the page.
+      {
+        id: wordsPage,
+        slug: `media-bulk-service-words-${suffix}`,
+        title: "In words",
+        description: `See ${first}/00000000/notes.txt`,
+        content: { ROOT: { props: { src: `/media/${first}/original.jpg` } } },
+      },
     ]);
     const inPart = await plain.replacePlan(first, sizedTo);
-    assert.deepEqual(
-      inPart.rewritten.map((usage) => usage.title),
-      ["In part"],
-    );
-    assert.deepEqual(inPart.manual.map((usage) => usage.title).sort(), [
-      "A page",
+    assert.deepEqual(inPart.rewritten.map((usage) => usage.title).sort(), [
       "In part",
+      "In words",
+    ]);
+    assert.deepEqual(inPart.manual.map((usage) => usage.title).sort(), [
+      "In part: custom code",
+      "In words",
+      "Loose: custom code",
     ]);
     const sizedResult = await plain.replaceUses(first, sizedTo, actorId);
     assert.deepEqual(places(sizedResult.changed), places(inPart.rewritten));
@@ -1993,7 +2009,7 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.equal(pagesNow.find((row) => row.id === loosePage)?.updatedBy, null);
     await db
       .delete(schema.pages)
-      .where(inArray(schema.pages.id, [partPage, loosePage]));
+      .where(inArray(schema.pages.id, [partPage, loosePage, wordsPage]));
     await db.delete(schema.user).where(eq(schema.user.id, actorId));
     assert.deepEqual(
       queuedQueries,

@@ -652,8 +652,8 @@ export function createMedia(db: Database, options: MediaOptions) {
 
   /**
    * The places named here, by asset id: pages (draft, published,
-   * each translation, test variants, audience content and agents' pending
-   * edits), reusable components (draft and published; a deleted one's left
+   * each translation, its own head code, test variants, audience content
+   * and agents' pending edits), reusable components (draft and published; a deleted one's left
    * out), answers and their translations, the site's share image, downloads,
    * forms (drafts and published), authors, store products and categories,
    * the docs, a video's companions, and agents' proposals waiting for
@@ -675,6 +675,10 @@ export function createMedia(db: Database, options: MediaOptions) {
     const pattern = `(/media/|media:)(${ids.join("|")})`;
     const has = (column: SQL | SQL.Aliased | unknown) =>
       sql`${column}::text ~ ${pattern}`;
+    // Custom code is where an address copied from a live page lands, so
+    // there a file is also found by its place in a bucket.
+    const inCode = (column: SQL | SQL.Aliased | unknown) =>
+      sql`${column} ~ ${`${pattern}|(${ids.join("|")})/[0-9a-f]{8}/`}`;
     const addId = (id: string, usage: MediaUsage) => {
       if (!wanted.has(id)) return;
       const list = found.get(id) ?? [];
@@ -763,10 +767,17 @@ export function createMedia(db: Database, options: MediaOptions) {
           content: pages.content,
           published: pages.published,
           shareImage: pages.shareImage,
+          headCode: pages.headCode,
         })
         .from(pages)
         .where(
-          or(has(pages.content), has(pages.published), has(pages.shareImage)),
+          or(
+            has(pages.content),
+            has(pages.published),
+            has(pages.shareImage),
+            inCode(pages.headCode),
+            inCode(sql`${pages.published}->>'headCode'`),
+          ),
         ),
       on
         .select({
@@ -1016,8 +1027,14 @@ export function createMedia(db: Database, options: MediaOptions) {
         .from(newsletterPodcast)
         .where(inArray(sql`${newsletterPodcast.show}->>'artworkId'`, ids)),
     ]);
-    for (const row of own)
-      add([row.content, row.published, row.shareImage], page(row));
+    for (const row of own) {
+      const { headCode, ...shown } = row.published ?? {};
+      add([row.content, shown, row.shareImage], page(row));
+      // Only in the page's own head code (its settings in the editor):
+      // said, so it isn't looked for on the page.
+      for (const id of idsNamedIn(`${row.headCode}\n${headCode ?? ""}`))
+        addId(id, { ...page(row), title: `${page(row).title}: custom code` });
+    }
     for (const row of translated) add([row.content, row.published], page(row));
     for (const row of [...variants, ...rules]) add(row.content, page(row));
     for (const row of edits)
@@ -1360,9 +1377,10 @@ export function createMedia(db: Database, options: MediaOptions) {
    * Where these files are used, by file: only the sources the index says
    * name them are asked, so a file nothing uses costs no query. Every
    * source that names a file gets a place for it: its own, or, when the
-   * file is in a column nothing describes (a page's head code), the
+   * file is in a column nothing describes (a page's description), the
    * source's own name ("A page"). So a file's places never hide a use: a
-   * poster that is also in head code shows its video and the page.
+   * poster that is also in a page's head code shows its video and the
+   * page ("About: custom code", see coreUsages).
    */
   async function usagesFrom(
     known: Known & { fresh: boolean },
@@ -2238,20 +2256,14 @@ export function createMedia(db: Database, options: MediaOptions) {
         const wasTouched = (usage: MediaUsage) =>
           touched.has(placeKey(usage)) || touched.has(usage.id);
         // What's left is named by its place. A row that changed and still
-        // names the file in a column nothing describes (a page's head
-        // code) would read as the source's own name ("A page"): it's the
-        // place it was before the write instead, so it's in both lists.
-        const left: MediaUsage[] = [];
-        for (const usage of after.usedOn) {
-          const source = byKey.get(usage.id);
-          const part =
-            source && placedBy.get(usage) === usage.id
-              ? inPart.get(usage.id)
-              : undefined;
-          if (!source || !part) {
-            left.push(usage);
-            continue;
-          }
+        // names the file in a column nothing describes (a page's
+        // description) isn't among the places read afterwards, or reads
+        // as the source's own name ("A page"): it's the place it was
+        // before the write, so it's in both lists.
+        const left = [...after.usedOn];
+        for (const [key, part] of inPart) {
+          const source = byKey.get(key);
+          if (!source) continue;
           const places = before.usedOn.filter(
             (each) =>
               !still.has(placeKey(each)) &&
@@ -2259,18 +2271,17 @@ export function createMedia(db: Database, options: MediaOptions) {
           );
           for (const place of places)
             if (!left.includes(place)) left.push(place);
-          // The source's own name stays for any other row that names it.
+          // The source's own name stays only for another row that names it.
+          const generic = left.findIndex(
+            (usage) => usage.id === key && placedBy.get(usage) === key,
+          );
+          if (generic < 0 || !places.length || source.ids?.length) continue;
           const [others] = (
             await tx.execute(
               sql`select count(*)::int as value from ${source.table} where ${and(sql`${source.table}::text ~ ${named}`, source.where?.(at))}`,
             )
           ).rows as { value: number }[];
-          if (
-            !places.length ||
-            source.ids?.length ||
-            (others?.value ?? 0) > part.rows
-          )
-            left.push(usage);
+          if ((others?.value ?? 0) <= part.rows) left.splice(generic, 1);
         }
         const outcome: ReplaceOutcome = {
           from,
