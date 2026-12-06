@@ -357,6 +357,12 @@ export const mediaListSchema = z.object({
     document: z.number().int(),
   }),
   storage: mediaStorageStatusSchema,
+  /**
+   * The In use marks come from a reading of usage that was being replaced
+   * as this was answered (PRD 131): ask again in a moment for the new one.
+   * Unset when the marks are current.
+   */
+  usageBehind: z.boolean().optional(),
 });
 export type MediaList = z.infer<typeof mediaListSchema>;
 

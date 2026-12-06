@@ -128,6 +128,8 @@ export function Tile({
   ticking = false,
   onTick,
   note,
+  noteTitle,
+  action,
 }: {
   asset: MediaAsset;
   selected: boolean;
@@ -139,6 +141,10 @@ export function Tile({
   onTick?: (range: boolean) => void;
   /** Said under the name instead of the size: when a binned file goes. */
   note?: string;
+  /** More on the note, on hover. */
+  noteTitle?: string;
+  /** One thing to do with this file without ticking it: Restore, in the bin. */
+  action?: { label: string; icon: ReactNode; onAction: () => void };
 }) {
   const missingAlt = asset.kind === "image" && !asset.alt;
   const inUse = asset.usedOn.length > 0;
@@ -190,28 +196,49 @@ export function Tile({
       <span className="truncate font-[550] text-foreground">
         {asset.filename}
       </span>
-      <span className="truncate text-[11px] text-muted-foreground">
+      <span
+        className="truncate text-[11px] text-muted-foreground"
+        title={note ? noteTitle : undefined}
+      >
         {note ?? assetSummary(asset)}
       </span>
     </button>
   );
-  if (!onTick) return tile;
+  if (!onTick && !action) return tile;
   return (
     <div className="group/tile relative min-w-0">
       {tile}
-      <Checkbox
-        checked={ticked}
-        aria-label={`Select ${asset.filename}`}
-        className={cn(
-          "absolute top-3 right-3 bg-panel shadow-card focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100",
-          !ticked && !ticking && "opacity-0",
-        )}
-        onClick={(event) => {
-          // Ticked here, so a click and a ⇧-click agree.
-          event.preventDefault();
-          onTick(event.shiftKey);
-        }}
-      />
+      {onTick && (
+        <Checkbox
+          checked={ticked}
+          aria-label={`Select ${asset.filename}`}
+          className={cn(
+            "absolute top-3 right-3 bg-panel shadow-card focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100",
+            !ticked && !ticking && "opacity-0",
+          )}
+          onClick={(event) => {
+            // Ticked here, so a click and a ⇧-click agree.
+            event.preventDefault();
+            onTick(event.shiftKey);
+          }}
+        />
+      )}
+      {action && (
+        <Button
+          size="icon-sm"
+          variant="secondary"
+          aria-label={`${action.label} ${asset.filename}`}
+          title={action.label}
+          className={cn(
+            "absolute top-3 bg-panel opacity-0 shadow-card focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100",
+            // Beside the tick box, clear of the marks on the left.
+            onTick ? "right-10" : "right-3",
+          )}
+          onClick={action.onAction}
+        >
+          {action.icon}
+        </Button>
+      )}
     </div>
   );
 }

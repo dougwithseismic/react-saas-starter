@@ -66,6 +66,38 @@ export const purgeDate = (deletedAt: string) =>
     day: "numeric",
     month: "long",
   });
+/**
+ * Under a binned file's name: when it goes, in the future tense ("Removed
+ * 5 Jan" read as already gone) and short enough for a tile.
+ */
+export const purgeNote = (deletedAt: string) =>
+  `Will be removed ${mediaPurgeAt(deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+/** The same, in full, for a hover. */
+export const purgeNoteTitle = (deletedAt: string) =>
+  `It will be removed for good on ${purgeDate(deletedAt)}, 30 days after it was binned, unless you restore it first. If something is using it on that day, it isn't removed: it's put back in the library instead.`;
+
+/** Restores binned files, each with the companions binned with it. */
+export function useRestoreFiles(onRestored?: (ids: string[]) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      inBatches(ids, (batch) =>
+        post("/api/admin/media/bulk/restore", mediaBulkRestoreResultSchema, {
+          ids: batch,
+        }),
+      ),
+    onSuccess: ({ parts, error }) => {
+      const restored = parts.flatMap((part) => part.restored);
+      void queryClient.invalidateQueries({ queryKey: mediaKey });
+      onRestored?.([...restored, ...parts.flatMap((part) => part.missing)]);
+      if (error) toast.error(error.message);
+      // Their companions came back too, and count.
+      if (restored.length)
+        toast.success(`${plural(restored.length, "file")} restored`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
 
 /**
  * What a delete of the ticked files will do, said before it's confirmed,
@@ -432,24 +464,9 @@ export function BulkBar({
     },
     onError: (error) => toast.error(error.message),
   });
-  const restore = useMutation({
-    mutationFn: () =>
-      inBatches(ids, (batch) =>
-        post("/api/admin/media/bulk/restore", mediaBulkRestoreResultSchema, {
-          ids: batch,
-        }),
-      ),
-    onSuccess: ({ parts, error }) => {
-      const restored = parts.flatMap((part) => part.restored);
-      void queryClient.invalidateQueries({ queryKey: mediaKey });
-      onTicks(without([...restored, ...parts.flatMap((part) => part.missing)]));
-      onDeleted(restored);
-      if (error) toast.error(error.message);
-      // Their companions came back too, and count.
-      if (restored.length)
-        toast.success(`${plural(restored.length, "file")} restored`);
-    },
-    onError: (error) => toast.error(error.message),
+  const restore = useRestoreFiles((gone) => {
+    onTicks(without(gone));
+    onDeleted(gone);
   });
   return (
     <>
@@ -466,7 +483,7 @@ export function BulkBar({
             size="sm"
             variant="secondary"
             loading={restore.isPending}
-            onClick={() => restore.mutate()}
+            onClick={() => restore.mutate(ids)}
           >
             <Undo2 className="size-3.5" />
             Restore

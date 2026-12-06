@@ -157,6 +157,11 @@ export type MediaOptions = {
    */
   usageCacheMs?: number;
   /**
+   * How long a list waits for a new reading when the kept one is older
+   * than that, before it shows the old one and says so (half a second).
+   */
+  usageWaitMs?: number;
+  /**
    * For tests: runs after a bulk delete has put its files in the bin and
    * before it looks at usage again.
    */
@@ -1169,6 +1174,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       (sources.core[0] as (typeof sources.core)[number]),
   );
   const usageCacheMs = options.usageCacheMs ?? 15_000;
+  const usageWaitMs = options.usageWaitMs ?? 500;
   /**
    * The index, the files any source names, the docs' videos as read with
    * it, and whether they could be read.
@@ -1248,21 +1254,34 @@ export function createMedia(db: Database, options: MediaOptions) {
     strict?: boolean;
     current?: boolean;
     fresh?: boolean;
-  } = {}): Promise<Known & { fresh: boolean }> {
+  } = {}): Promise<Known & { fresh: boolean; behind: boolean }> {
     if (fresh || usageCacheMs <= 0)
-      return { ...(await readUses(strict)), fresh: true };
+      return { ...(await readUses(strict)), fresh: true, behind: false };
     const stale = !kept || Date.now() - kept.at > usageCacheMs;
     let known: Known;
+    // A list is still showing an old reading: its marks may be missing.
+    let behind = false;
     if (kept && !(stale && current)) {
       known = kept.known;
-      // Read again behind this caller; a failure is the next caller's.
-      if (stale) refresh().catch(() => {});
+      if (stale) {
+        // A new reading, waited for only briefly (usageWaitMs): most
+        // arrive in time, so the marks are right the first time. One that
+        // doesn't carries on behind this caller, who is told (`behind`).
+        const next = refresh();
+        next.catch(() => {});
+        const waited = await Promise.race([
+          next.catch(() => null),
+          new Promise<null>((resolve) => setTimeout(resolve, usageWaitMs)),
+        ]);
+        if (waited) known = waited;
+        else behind = true;
+      }
     } else known = await refresh();
     // The docs couldn't be read: a strict caller reads again, and is
     // refused if they still can't.
     if (strict && !known.docsOk)
-      return { ...(await readUses(true)), fresh: true };
-    return { ...known, fresh: false };
+      return { ...(await readUses(true)), fresh: true, behind: false };
+    return { ...known, fresh: false, behind };
   }
 
   /** coreUsages() for any number of files, a batch at a time. */
@@ -1383,6 +1402,7 @@ export function createMedia(db: Database, options: MediaOptions) {
   const usesNow = async (ids?: string[]) => ({
     ...(await readUses(true, ids)),
     fresh: true,
+    behind: false,
   });
 
   /** Writes a prepared file under a revision, removing what it wrote if a write fails. */
@@ -2028,6 +2048,9 @@ export function createMedia(db: Database, options: MediaOptions) {
           document: mediaLimits.bytes.document,
         },
         storage: status,
+        // The marks come from a reading that was being replaced: ask again
+        // in a moment for the new one.
+        ...(known.behind ? { usageBehind: true } : {}),
       };
     },
 

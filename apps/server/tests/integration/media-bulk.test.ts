@@ -1823,23 +1823,40 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(await left([emptied1, keptBack]), [keptBack]);
     assert.deepEqual(await binnedOf([keptBack]), []);
 
-    // A list never waits for a new reading: it shows the one it has and
-    // reads again behind it.
+    // A list whose reading is old waits a moment for a new one, so its
+    // marks are right the first time.
     const [f] = (await rows(1)) as [string];
-    const quick = createMedia(db, { ...base, usageCacheMs: 1 });
-    const marks = async () =>
-      (await quick.list(query)).assets.find((asset) => asset.id === f)?.usedOn
-        .length;
-    assert.equal(await marks(), 0);
+    const marksOf = (media: ReturnType<typeof createMedia>) => async () => {
+      const page = await media.list(query);
+      return [
+        page.assets.find((asset) => asset.id === f)?.usedOn.length,
+        page.usageBehind ?? false,
+      ];
+    };
+    const patient = createMedia(db, { ...base, usageCacheMs: 1 });
+    assert.deepEqual(await marksOf(patient)(), [0, false]);
+    // Given no time to wait, it shows the reading it has, says the marks
+    // are behind, and reads again behind the answer.
+    const hurried = createMedia(db, {
+      ...base,
+      usageCacheMs: 1,
+      usageWaitMs: 0,
+    });
+    assert.deepEqual(await marksOf(hurried)(), [0, false]);
     await db
       .update(schema.pages)
       .set({ content: content(f) })
       .where(eq(schema.pages.id, pageIds[2] as string));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(await marks(), 0, "the reading it had");
-    for (let tries = 0; tries < 50 && (await marks()) === 0; tries += 1)
+    assert.deepEqual(await marksOf(patient)(), [1, false]);
+    assert.deepEqual(await marksOf(hurried)(), [0, true]);
+    for (
+      let tries = 0;
+      tries < 50 && (await marksOf(hurried)())[0] === 0;
+      tries += 1
+    )
       await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(await marks(), 1, "read again behind the list");
+    assert.equal((await marksOf(hurried)())[0], 1, "read again behind it");
 
     // Lists and the Unused filter share one reading of what's used for a
     // while; a delete never does.

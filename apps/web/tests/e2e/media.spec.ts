@@ -599,9 +599,19 @@ test("an admin selects many files, filters to the unused, bins them keeping what
   await page.getByRole("button", { name: /^Bin/ }).click();
   await expect(page).toHaveURL(/bin=true/);
   await expect(page.getByText("Files in the bin still work")).toBeVisible();
-  await expect(tile("logo")).toContainText("Removed");
+  // A tile says when the file will go, not that it has, and why it might
+  // not, on hover.
+  await expect(tile("logo")).toContainText(/Removed for good on \d+ \w+/);
+  await expect(tile("logo").getByText(/Removed for good on/)).toHaveAttribute(
+    "title",
+    /put back in the library instead/,
+  );
   await expect(tile("banner")).toBeVisible();
   await expect(tile("office")).toHaveCount(0);
+  // Only the search and the kind filter the bin.
+  await expect(page.getByRole("radiogroup", { name: "Used" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Kind" })).toBeVisible();
+  // Restore from the selection bar.
   await page.getByRole("checkbox", { name: "Select logo.jpg" }).click();
   await expect(bar.getByRole("button", { name: "Delete" })).toHaveCount(0);
   await bar.getByRole("button", { name: "Restore" }).click();
@@ -609,11 +619,23 @@ test("an admin selects many files, filters to the unused, bins them keeping what
   expect(asked.restore).toEqual([[logo.id]]);
   await expect(tile("logo")).toHaveCount(0);
   await expect(bar).toHaveCount(0);
-  // Back in the library, it's there again.
+  // Restore one file from its own tile, without ticking it, and the last
+  // from its details. An empty bin leads back to the library.
+  await page.getByRole("button", { name: "Restore banner.jpg" }).click();
+  await expect(tile("banner")).toHaveCount(0);
+  expect(asked.restore).toEqual([[logo.id], [banner.id]]);
+  await expect(
+    page.getByRole("heading", { name: "Nothing in the bin" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to the library" }).click();
+  await expect(page).not.toHaveURL(/bin=/);
+  await expect(tile("banner")).toBeVisible();
+  await page.goBack();
+  // Back in the library, they're there again.
   await page.getByRole("button", { name: /^Bin/ }).click();
   await expect(page).not.toHaveURL(/bin=/);
   await expect(tile("logo")).toBeVisible();
-  await expect(tile("banner")).toHaveCount(0);
+  await expect(tile("banner")).toBeVisible();
 });
 
 test("an admin selects with the keyboard, replaces a file everywhere it's used, and empties the bin", async ({
@@ -741,6 +763,15 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   // Empty the bin now: asked once, saying a file in use is kept.
   await page.getByRole("button", { name: /^Bin/ }).click();
   await expect(tile("old")).toBeVisible();
+  // A binned file's details say where it stands, first thing, with Restore.
+  await tile("old").click();
+  await expect(details).toContainText("In the bin");
+  await expect(details).toContainText(/It will be removed for good on \d+ \w+/);
+  await expect(details.getByRole("button", { name: "Restore" })).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Delete file" }),
+  ).toHaveCount(0);
+  await details.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("button", { name: "Empty the bin" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Empty the bin of 2 files?");
@@ -757,6 +788,45 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   await expect(
     page.getByRole("heading", { name: "Nothing in the bin" }),
   ).toBeVisible();
+});
+
+test("the In use mark arrives by itself when the first answer was a moment behind", async ({
+  page,
+}) => {
+  await signedInAdmin(page);
+  const office = asset("a".repeat(32), {
+    filename: "office.jpg",
+    alt: "The office",
+    usedOn: [
+      {
+        type: "page",
+        id: "page_1",
+        title: "Our team",
+        path: "/team",
+        edit: "/admin/pages/page_1/edit",
+      },
+    ],
+  });
+  let asks = 0;
+  // The first answer comes from an older reading of what's used, and says
+  // so; the page asks again without being told to.
+  await page.route(
+    (url) => url.pathname === "/api/admin/media",
+    (route) => {
+      asks += 1;
+      return route.fulfill({
+        json:
+          asks === 1
+            ? { ...listOf([{ ...office, usedOn: [] }]), usageBehind: true }
+            : listOf([office]),
+      });
+    },
+  );
+  await page.goto("/admin/media");
+  const tile = page.getByRole("button", { name: /^office\.jpg, JPEG/ });
+  await expect(tile).toBeVisible();
+  await expect(tile).toContainText("In use");
+  expect(asks).toBeGreaterThanOrEqual(2);
 });
 
 test("without a bucket or MEDIA_DIR in production, the library says so and offers no upload", async ({
