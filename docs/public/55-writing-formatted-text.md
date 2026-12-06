@@ -72,6 +72,10 @@ Choose **Image** in the toolbar or the `/` menu to pick one from the [media libr
 
 Click an image to change its alt text, replace it or remove it. An image without alt text is marked "No alt text". Markdown has no image sizes, so each image shows at its own size, never wider than the text.
 
+## Videos
+
+In an answer's body or an Article block, choose **Video** in the `/` menu to pick a video from the media library. It goes in on a line of its own (after the list or quote the cursor is in) and plays as your docs' videos do. In the editor it plays with the browser's own controls. On the live page it plays through your site's own player and is measured, and as an admin you get its **Stats** switch: see [Video analytics](/docs/video-analytics).
+
 ## Switch to Markdown
 
 Choose **Markdown** at the right of the toolbar to see and edit the Markdown itself, and again to go back. Your choice is remembered for that kind of field in this browser.

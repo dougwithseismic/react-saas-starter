@@ -6,18 +6,26 @@
  * so the header floats over it ("transparent": no spacer under the bar). A
  * translation (PRD 60) takes the header and footer from the home page in its
  * language, where there's one, and passes its languages to the footer's
- * language switcher.
+ * language switcher. An admin gets the Stats switch on the measured videos
+ * in a doc or an answer (PRD 132), as on a site page.
  */
 import { Editor, Frame } from "@craftjs/core";
-import type { PageAlternate, PageContent } from "@repo/contracts";
+import {
+  opensAdmin,
+  type PageAlternate,
+  type PageContent,
+} from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { useHydrated } from "../../lib/ssr";
+import { sessionOptions } from "../auth/queries";
 import { useDocumentLanguage } from "../site/document-language";
 import { SiteContext } from "../site/kit/editable";
 import { InPlaceAt } from "../site/overlays/in-place-at";
 import { upgradeContent } from "../site/primitives";
 import { siteOptions } from "../site/queries";
 import { resolver } from "../site/resolver";
+import { VideoInsightsFor } from "../video/measured";
 import { chromePath } from "./queries";
 
 function Part({
@@ -63,6 +71,8 @@ export function AnswersFrame({
   const current =
     language ?? alternates?.find((alternate) => alternate.isDefault)?.language;
   useDocumentLanguage(language);
+  const admin = opensAdmin(useQuery(sessionOptions).data?.user.role);
+  const hydrated = useHydrated();
   return (
     <>
       {site?.header && (
@@ -74,7 +84,7 @@ export function AnswersFrame({
         />
       )}
       <main id="main-content" className="site answers @container/page w-full">
-        {children}
+        <VideoInsightsFor on={hydrated && admin}>{children}</VideoInsightsFor>
         {inPlace && <InPlaceAt path={inPlace} language={language} />}
       </main>
       {site?.footer && (

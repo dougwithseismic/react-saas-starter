@@ -24,7 +24,8 @@ Write answers at Admin → Answers. The editor has the fields on the left and th
 
 - A draft saves itself as you type. A published answer is live, so its edits wait for **Update** or ⌘S.
 - The editor counts the short answer's words against the 40 to 60 target and shows the answer as a search result.
-- You write the body as it will look, with headings, lists, tables, links and images from the media library. It's kept as Markdown, and raw HTML is never shown. See [Writing formatted text](/docs/writing-formatted-text).
+- You write the body as it will look, with headings, lists, tables, links, and images and videos from the media library. It's kept as Markdown, and raw HTML is never shown. See [Writing formatted text](/docs/writing-formatted-text).
+- A video in a published answer plays through your site's own player and is measured, with a **Stats** switch for admins, as on any page: see [Video analytics](/docs/video-analytics).
 - Publishing needs a question and a short answer. Publish and Unpublish are one click.
 - Renaming a published answer, a topic or an author keeps the old address working with a permanent redirect.
 - When the site offers other languages, translate an answer by hand or with a connected agent; see [Translate answers](/docs/languages-and-translations#translate-answers).

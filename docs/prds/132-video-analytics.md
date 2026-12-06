@@ -64,6 +64,12 @@ lock-in.
   timeline, the markers in the Stats panel and the public timeline. The first counted view
   waits for a visitor who accepts the cookie banner (admins' plays aren't counted).
 
+- `::video` lines measured (built 2026-12-06): a library video in a public doc, an answer or
+  an Article block plays through the site's own player, is measured under its `media:<id>`
+  key and has the admin's Stats switch, sharing `features/video/measured.tsx` with the Video
+  block. The docs and answers pages give admins the insights (`AnswersFrame`); an editor's
+  preview stays the browser's player and measures nothing.
+
 ## Open
 
-- `::video` lines in the public docs aren't measured yet.
+- Nothing.

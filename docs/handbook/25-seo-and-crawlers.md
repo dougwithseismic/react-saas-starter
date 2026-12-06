@@ -517,7 +517,9 @@ can be shown. `packages/contracts/src/doc-video.ts` parses them (`parseDocVideo`
 - `features/docs/doc-page.tsx` renders the doc's Markdown with `docVideoMarkdown`
   (`features/docs/doc-video.tsx`, a remark plugin passed to `AnswerMarkdown` as `extend`), inside
   a `MediaContext` holding the doc's `media`: a `<figure class="doc-video">` with the player and
-  the title as its caption.
+  the title as its caption. Once pressed, a video that isn't a clip plays with the site's own
+  controls and is measured, with a Stats switch for an admin (PRD 132, see
+  [Video analytics](video-analytics)).
 - `docStructuredData` adds a `VideoObject` for each. Search, `llms.txt` and the sitemap text read
   the title in a video line's place (`withoutDocVideos`). Admin → Media lists the doc under the
   video's Used on (`videoUses()`).

@@ -52,7 +52,7 @@ These docs play feature videos the same way. A line of its own in a doc
 ::video{demo="affiliates" title="Refer and earn"}
 ```
 
-plays a feature's demo clip with its poster and captions, and `::video{src="media:<id>" clip}` plays a published demo's video by its library id. A `demo` line whose clip isn't published yet is left out quietly, and the video shows up once the clip is published. A line that names a clip that isn't in the feature catalogue, or a `media:<id>` that isn't a published demo's video, fails the checks that run before a release (`pnpm verify`), so a typo never ships.
+plays a feature's demo clip with its poster and captions, and `::video{src="media:<id>" clip}` plays a published demo's video by its library id. A `demo` line whose clip isn't published yet is left out quietly, and the video shows up once the clip is published. A line that isn't a `clip` plays through your site's own player and is measured, like a Video block (see [Video analytics](/docs/video-analytics)). A line that names a clip that isn't in the feature catalogue, or a `media:<id>` that isn't a published demo's video, fails the checks that run before a release (`pnpm verify`), so a typo never ships.
 
 ## Add a map
 

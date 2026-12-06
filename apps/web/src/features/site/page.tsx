@@ -57,7 +57,7 @@ import { rememberLesson } from "../install/device";
 import { useFetchedMedia } from "../media/editor-media";
 import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
-import { VideoInsightsContext } from "../video/context";
+import { VideoInsightsFor } from "../video/measured";
 import { useSiteCode } from "./code";
 import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
@@ -87,8 +87,6 @@ const ExperimentPreviewBar = lazy(() => import("../experiments/preview-bar"));
 // The site's status for admins while it isn't live (PRD 92). Not for the
 // read-only demo, which sees what visitors see.
 const SiteStatusPill = lazy(() => import("../site-status/site-pill"));
-// A video's numbers under it, for admins (PRD 132).
-const VideoInsights = lazy(() => import("../video/insights"));
 
 /** A course's lesson plays inside the lesson player (PRD 99); any other page is itself. */
 function InPlayer({
@@ -394,9 +392,7 @@ export default function SiteView(): ReactNode {
             <MediaContext.Provider value={media}>
               <ExperimentContext.Provider value={variants}>
                 <PreviewMarks.Provider value={admin ? previewMarks : null}>
-                  <VideoInsightsContext.Provider
-                    value={hydrated && admin && !editing ? VideoInsights : null}
-                  >
+                  <VideoInsightsFor on={hydrated && admin && !editing}>
                     {data.header && (
                       <SiteContext.Provider
                         value={{ nav, part: true, languages, language }}
@@ -448,7 +444,7 @@ export default function SiteView(): ReactNode {
                         />
                       </SiteContext.Provider>
                     )}
-                  </VideoInsightsContext.Provider>
+                  </VideoInsightsFor>
                 </PreviewMarks.Provider>
               </ExperimentContext.Provider>
             </MediaContext.Provider>

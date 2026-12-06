@@ -3,10 +3,10 @@ title: Video analytics
 summary: Videos on your pages play through your site's own player, which measures every view (plays, pauses, seeks and skips, time watched, how far people get and the parts they watch again), so you see under each video how it performs, with YouTube-style most-replayed curves and markers on the timeline.
 section: Growth
 covers-api: Video analytics
-sources: apps/server/src/modules/videos/**, packages/contracts/src/video-analytics.ts, packages/db/src/schema/videos.ts, apps/web/src/features/video/**, apps/web/src/features/admin/videos-report.tsx
+sources: apps/server/src/modules/videos/**, packages/contracts/src/video-analytics.ts, packages/db/src/schema/videos.ts, apps/web/src/features/video/**, apps/web/src/features/docs/doc-video.tsx, apps/web/src/features/admin/videos-report.tsx
 ---
 
-Every Video block on your site that plays a video from your media library, YouTube or Vimeo plays through your site's own player and is measured. You see how many people watch each video, for how long, how far they get, where they skip and which parts they watch again, under the video itself and in Admin → Analytics → Videos.
+Every Video block on your site that plays a video from your media library, YouTube or Vimeo plays through your site's own player and is measured, and so does every video in your docs, your answers and an Article block. You see how many people watch each video, for how long, how far they get, where they skip and which parts they watch again, under the video itself and in Admin → Analytics → Videos.
 
 ## The player
 

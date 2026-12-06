@@ -1711,8 +1711,9 @@ and nothing changes on hydration:
   turn them off and the cues covered a small card's buttons; a demo clip's Watch player shows
   them); the file itself loads when it plays.
   Pressed, it plays with the site's own controls (`chrome`, PRD 132: see
-  [Video analytics](video-analytics)) and their Pause button takes focus; the docs' `::video`
-  lines and other `LibraryVideo`s still use the browser's own. As a clip it plays while a
+  [Video analytics](video-analytics)) and their Pause button takes focus, as do the `::video`
+  lines of a live doc, answer or Article block; an editor's preview of a `::video` line and other
+  `LibraryVideo`s still use the browser's own. As a clip it plays while a
   quarter of it is on screen and pauses off it, with a small pause button, and a clip the visitor
   paused stays paused; with `prefers-reduced-motion`, or when the browser refuses to autoplay,
   it waits on its poster and play button. A source that fails says "This video can't play in

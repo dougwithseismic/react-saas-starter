@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "ec66b2ca8f",
-    "date": "2026-12-06T16:43:57.000Z"
+    "commit": "3ad3887202",
+    "date": "2026-12-06T17:28:08.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -81,9 +81,9 @@
       "commit": "472633a49d"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
-      "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
+      "date": "2026-12-06T18:21:03.043Z",
+      "commit": null
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "c30ac6ee8d9972c1373cc1ed33ac4c43eada34bb",
@@ -121,9 +121,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
-      "hash": "ac16a23d4ef493945b1a2b92d45ffd63d73f54e5",
-      "date": "2026-12-06T16:30:49.000Z",
-      "commit": "1d8efb3279"
+      "hash": "fee6f9f431f99c97818851ec018c0a8ef3c6d176",
+      "date": "2026-12-06T18:21:03.043Z",
+      "commit": null
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
@@ -162,8 +162,8 @@
     },
     "docs/public/47-the-media-library.md": {
       "hash": "8805e0d68f50f114b0fa14d08a11b52d79b78564",
-      "date": "2026-12-06T17:13:28.000Z",
-      "commit": null
+      "date": "2026-12-06T17:23:49.000Z",
+      "commit": "ce1d8c1f80"
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -201,9 +201,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/55-writing-formatted-text.md": {
-      "hash": "1e61106904c694a49336a157f7bc075f54a31395",
-      "date": "2026-12-02T11:59:54.000Z",
-      "commit": "fe7b11332a"
+      "hash": "75e471be61f4334f44d80d26c14ebb4fdf1fdbeb",
+      "date": "2026-12-06T18:21:03.043Z",
+      "commit": null
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
@@ -212,8 +212,8 @@
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
-      "date": "2026-12-06T17:13:28.000Z",
-      "commit": null
+      "date": "2026-12-06T17:23:49.000Z",
+      "commit": "ce1d8c1f80"
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
@@ -261,36 +261,71 @@
       "commit": "e91714faf0"
     },
     "docs/public/67-the-docs-and-the-handbook.md": {
-      "hash": "7a7eac6c96f656fe2048b0a0a9a69bb378530f05",
-      "date": "2026-12-06T17:13:28.000Z",
+      "hash": "f4040ca5c76c6b5acdd8f08e23a6e20e1f6ece2e",
+      "date": "2026-12-06T18:21:03.043Z",
       "commit": null
     },
     "docs/public/68-video-analytics.md": {
-      "hash": "d1117be19c853b6aebff5f9088425ee93d9ac00d",
-      "date": "2026-12-06T16:30:49.000Z",
-      "commit": "1d8efb3279"
+      "hash": "92e1e40a04519321c56446550eff8a5db36ffbbb",
+      "date": "2026-12-06T17:35:23.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T17:13:28.000Z",
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-12-06T18:21:03.043Z",
       "commit": null,
-      "line": "Media bin: a binned video holds its companions, and the purge is safe against races and failures",
+      "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/57-hooks.md",
-      "date": "2026-12-06T17:13:28.000Z",
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-12-06T18:21:03.043Z",
       "commit": null,
-      "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/55-writing-formatted-text.md",
+      "date": "2026-12-06T18:21:03.043Z",
+      "commit": null,
+      "line": "Updated",
       "added": false
     },
     {
       "file": "docs/public/67-the-docs-and-the-handbook.md",
-      "date": "2026-12-06T17:13:28.000Z",
+      "date": "2026-12-06T18:21:03.043Z",
       "commit": null,
-      "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/68-video-analytics.md",
+      "date": "2026-12-06T17:35:23.000Z",
+      "commit": null,
+      "line": "Video analytics: measure ::video lines in docs, answers and articles",
+      "added": false
+    },
+    {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T17:23:49.000Z",
+      "commit": "ce1d8c1f80",
+      "line": "Media library: select many files, a Used filter, and a bin for bulk deletes",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-06T17:23:49.000Z",
+      "commit": "ce1d8c1f80",
+      "line": "Media library: select many files, a Used filter, and a bin for bulk deletes",
+      "added": false
+    },
+    {
+      "file": "docs/public/67-the-docs-and-the-handbook.md",
+      "date": "2026-12-06T17:23:49.000Z",
+      "commit": "ce1d8c1f80",
+      "line": "Media library: select many files, a Used filter, and a bin for bulk deletes",
       "added": false
     },
     {
@@ -2430,19 +2465,6 @@
         "files": [
           "apps/web/src/features/site-styles/styles-tab.tsx",
           "packages/contracts/src/site-styles.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/31-answers-comparisons-and-free-tools.md": [
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": [
-          "apps/web/src/features/answers/answers.css",
-          "apps/web/src/features/site/blocks/story.tsx",
-          "apps/web/src/features/tools/tools.css"
         ],
         "more": 0
       }
