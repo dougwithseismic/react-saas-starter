@@ -289,7 +289,7 @@ never appears in the text. A clip that's used holds its poster, captions and for
 the library's own links. Then the columns that keep a file by its bare id (a video's
 companions, whether the video is in the library or the bin; a profile photo; an episode's
 audio; the podcast's artwork) and the files the docs name: the videos they play and any
-`/media/<id>/…` address in their Markdown (an image, a link to a PDF). `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
+library file their Markdown names, by its `/media` address or its place in a bucket (an image, a link to a PDF). `knownUses()` keeps one reading (`usageCacheMs`, 15 seconds; 0
 under test):
 
 - A list, the In use marks and a file's details take the reading there is and never wait for a

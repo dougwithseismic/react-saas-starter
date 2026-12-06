@@ -200,15 +200,17 @@ test("the docs' videos: a folder that was there and has gone is an error for a d
   const id = "0123456789abcdef0123456789abcdef";
   const image = "a".repeat(32);
   const pdf = "b".repeat(32);
+  const bucket = "c".repeat(32);
   await writeFile(
     join(dir, "01-intro.md"),
-    `---\ntitle: Intro\nsummary: One.\nsection: Start\n---\n\n::video{src="media:${id}" title="Intro"}\n\n![A chart](/media/${image}/original.png) and [the guide](/media/${pdf}/original.pdf).\n`,
+    `---\ntitle: Intro\nsummary: One.\nsection: Start\n---\n\n::video{src="media:${id}" title="Intro"}\n\n![A chart](/media/${image}/original.png) and [the guide](/media/${pdf}/original.pdf).\n\n![From the bucket](https://cdn.example.com/${bucket}/0a1b2c3d/1280.webp)\n`,
   );
   const docs = createPublicDocs({ dir, reload: true });
-  // The video it plays, and the image and the PDF its Markdown names.
+  // The video it plays, the image and the PDF its Markdown names, and an
+  // image named by its address in a bucket.
   assert.deepEqual(
     (await docs.videoUses({ strict: true })).flatMap((use) => use.ids).sort(),
-    [id, image, pdf].sort(),
+    [id, image, pdf, bucket].sort(),
   );
   await rm(dir, { recursive: true, force: true });
   // Not strict, a missing folder is no docs; a delete must know better.

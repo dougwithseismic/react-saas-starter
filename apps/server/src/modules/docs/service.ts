@@ -34,7 +34,6 @@ import {
   handbookSlugSchema,
   localisedDocPath,
   type MediaManifest,
-  mediaIdsIn,
   type PageAlternate,
   replaceDocVideos,
   reservedDocSlugs,
@@ -50,6 +49,7 @@ import {
   parseFrontmatter,
   rankMatches,
 } from "../handbook/service.js";
+import { idsNamedIn } from "../media/usage-index.js";
 import { type DocsHistory, docsHistory } from "./history.js";
 
 /** A doc's file name: its place in the order, then its slug. */
@@ -339,12 +339,13 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
         throw new Error("The public docs folder was here and can't be found");
       const { docs, translations } = await library();
       const uses = (doc: Doc, path: string) => {
-        // The videos it plays, and any library file its Markdown names:
-        // an image, a link to a PDF.
+        // The videos it plays, and any library file its Markdown names,
+        // read as the database's sources are (idsNamedIn): an image or a
+        // PDF by its /media address, or by its place in a bucket.
         const ids = [
           ...new Set([
             ...docVideosIn(doc.markdown).videos.map(docVideoId),
-            ...mediaIdsIn(doc.markdown),
+            ...idsNamedIn(doc.markdown),
           ]),
         ];
         return ids.length ? [{ slug: path, title: doc.title, path, ids }] : [];
