@@ -2,6 +2,13 @@
 
 ## 2026-12-06
 
+### Units on type sizes, borders on the sides you choose, your images in Insert (PRD 130) · Improved
+- Font size, line height and letter spacing each have a unit beside the number: px, rem, em or
+  %, and × for a line height that follows the font size. Changing the unit keeps the number.
+- A border can sit on any of a layer's sides: tick Top, Right, Bottom or Left under its width.
+- The Insert tab's Images show your newest library images first, then the template's.
+- Try it: Admin → Pages → open a page in the editor and select some text or a Stack.
+
 ### Replace a file everywhere, and empty the bin (PRD 131, part B) · New
 - **Replace everywhere**, in a used file's details, points every place that uses it at another
   library file of the same kind. You see every place that will change first, and the few to

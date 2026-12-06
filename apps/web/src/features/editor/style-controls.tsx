@@ -772,6 +772,133 @@ export function SizeRow({
   );
 }
 
+export type Unit = { unit: string; name: string };
+
+/**
+ * A size as a number and its unit, as Framer shows type sizes. `plain` is
+ * the unit a bare number has in the layer's styles (pixels for a length,
+ * none for a line height); other units are saved with their suffix.
+ */
+export function readUnit(
+  value: StyleValue | undefined,
+  plain: string,
+): { number: number | undefined; unit: string } | null {
+  if (value === undefined || value === "")
+    return { number: undefined, unit: plain };
+  if (typeof value === "number") return { number: value, unit: plain };
+  const match = /^(-?\d+(?:\.\d+)?)(px|rem|em|%)?$/.exec(value.trim());
+  if (!match) return null;
+  return { number: Number(match[1]), unit: match[2] ?? plain };
+}
+export function writeUnit(
+  number: number | undefined,
+  unit: string,
+  plain: string,
+): StyleValue | undefined {
+  if (number === undefined) return undefined;
+  return unit === plain ? number : `${number}${unit}`;
+}
+
+/**
+ * A number with a unit beside it. A value that isn't a number and a unit
+ * (a token, a calc) keeps a plain field.
+ */
+export function UnitRow({
+  label,
+  property,
+  units,
+  plain,
+  presets,
+  measured,
+  range = {},
+  check,
+}: {
+  label: string;
+  property: StyleKey;
+  units: readonly Unit[];
+  /** The unit a bare number means for this property. */
+  plain: string;
+  presets?: readonly Preset[];
+  /** The computed pixels, shown while unset and in pixels. */
+  measured?: string;
+  range?: Range;
+  check?: (next: StyleValue) => boolean;
+}) {
+  const id = useId();
+  const style = useStyles();
+  const { value, inherited } = style.read(property);
+  const parsed = readUnit(value, plain);
+  const set = (next: StyleValue | undefined) => style.set(property, next);
+  const inPixels = !parsed || parsed.unit === "px";
+  return (
+    <PropertyRow
+      label={
+        <RowLabel
+          label={label}
+          property={property}
+          measured={measured}
+          range={parsed && parsed.unit === plain ? range : undefined}
+        />
+      }
+      htmlFor={id}
+    >
+      <div className="flex w-full min-w-0 gap-1">
+        <ValueInput
+          id={id}
+          label={label}
+          value={parsed ? parsed.number : value}
+          names={presets}
+          // A step of a tenth for the units that count in ones.
+          range={
+            parsed && parsed.unit !== "px" && parsed.unit !== "%"
+              ? { ...range, max: undefined, step: 0.1 }
+              : range
+          }
+          check={check}
+          placeholder={
+            inherited !== undefined
+              ? String(inherited)
+              : inPixels
+                ? (measured ?? "Preset")
+                : "Preset"
+          }
+          onCommit={(next) =>
+            set(
+              parsed && typeof next === "number"
+                ? writeUnit(next, parsed.unit, plain)
+                : next,
+            )
+          }
+        />
+        {parsed && (
+          <Select
+            value={parsed.unit}
+            onValueChange={(unit) =>
+              // The number stays; only what it counts in changes.
+              set(writeUnit(parsed.number, unit, plain))
+            }
+          >
+            <SelectTrigger
+              aria-label={`${label} unit`}
+              className="w-[52px] shrink-0 px-1.5"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {units.map(({ unit, name }) => (
+                <SelectItem key={unit} value={unit}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {presets && <PresetMenu label={label} presets={presets} onPick={set} />}
+      </div>
+    </PropertyRow>
+  );
+}
+
 type Option = [value: string, label: ReactNode, name: string];
 const icon = (Icon: LucideIcon) => <Icon className="size-3.5" />;
 

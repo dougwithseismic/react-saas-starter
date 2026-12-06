@@ -126,6 +126,8 @@ import {
   SidesRow,
   SizeRow,
   Slider,
+  type Unit,
+  UnitRow,
   ValueInput,
 } from "./style-controls";
 import {
@@ -790,47 +792,97 @@ const borderStyleNames: Record<Border["style"], string> = {
 };
 const newBorder = "1px solid var(--line)";
 
+const borderSideNames = ["Top", "Right", "Bottom", "Left"] as const;
+
 /**
- * The border as a colour, a width and a line. One typed some other way (a
- * width in words) stays a typed value, and a side's own border has its own
- * typed row under it.
+ * The layer's border as the panel edits it: one border (a colour, a width
+ * and a line) on some of its sides. "none" with no border, and null when
+ * the sides differ or one is typed some other way.
+ */
+function readBorderSides(
+  read: (key: StyleKey) => StyleValue | undefined,
+): { border: Border; on: boolean[] } | "none" | null {
+  const all = read("border");
+  const each = borderSides.map(([key]) => read(key));
+  if (!isNone(all)) {
+    const border = readBorder(all);
+    // A side set beside the shorthand is somebody's own CSS: left as typed.
+    if (!border || each.some((value) => value !== undefined)) return null;
+    return { border, on: [true, true, true, true] };
+  }
+  const on = each.map((value) => !isNone(value));
+  if (!on.some(Boolean)) return "none";
+  const parsed = each.map((value) =>
+    isNone(value) ? null : readBorder(value),
+  );
+  const first = parsed.find((border) => border !== null);
+  if (
+    !first ||
+    parsed.some(
+      (border, index) =>
+        on[index] && (!border || writeBorder(border) !== writeBorder(first)),
+    )
+  )
+    return null;
+  return { border: first, on };
+}
+
+/**
+ * The border as a colour, a width, a line and the sides it's on. One typed
+ * some other way (a width in words, sides that differ) stays typed values.
  */
 function BorderRows() {
   const style = useStyles();
-  const { value } = style.read("border");
-  const border = readBorder(value);
   const inherits = useInherits("border");
-  const set = (next: string | undefined) => style.set("border", next);
-  const sides = borderSides
-    .filter(([key]) => style.read(key).value !== undefined)
-    .map(([key, label]) => (
-      <StyleRow key={key} label={label} property={key} placeholder="None" />
-    ));
-  if (isNone(value))
+  const state = readBorderSides((key) => style.read(key).value);
+  // One border on these sides, as one undo step: the shorthand when it's
+  // all four, else a key a side.
+  const write = (border: Border | null, on: boolean[]) =>
+    style.edit((map) => {
+      delete map.border;
+      for (const [key] of borderSides) delete map[key];
+      if (!border || !on.some(Boolean)) {
+        if (inherits) map.border = "none";
+        return;
+      }
+      const css = writeBorder(border);
+      if (on.every(Boolean)) map.border = css;
+      else
+        borderSides.forEach(([key], index) => {
+          if (on[index]) map[key] = css;
+        });
+    });
+  if (state === "none")
     return (
-      <>
-        <PropertyRow label={<RowLabel label="Border" property="border" />}>
-          <Button
-            variant="secondary"
-            aria-label="Add a border"
-            className="min-w-0 flex-1 justify-start text-muted-foreground"
-            onClick={() => set(newBorder)}
-          >
-            Add…
-          </Button>
-        </PropertyRow>
-        {sides}
-      </>
+      <PropertyRow label={<RowLabel label="Border" property="border" />}>
+        <Button
+          variant="secondary"
+          aria-label="Add a border"
+          className="min-w-0 flex-1 justify-start text-muted-foreground"
+          onClick={() => style.set("border", newBorder)}
+        >
+          Add…
+        </Button>
+      </PropertyRow>
     );
-  if (!border)
+  if (!state)
     return (
       <>
         <StyleRow label="Border" property="border" placeholder={newBorder} />
-        {sides}
+        {borderSides
+          .filter(([key]) => style.read(key).value !== undefined)
+          .map(([key, label]) => (
+            <StyleRow
+              key={key}
+              label={label}
+              property={key}
+              placeholder="None"
+            />
+          ))}
       </>
     );
-  const put = (change: Partial<Border>) =>
-    set(writeBorder({ ...border, ...change }));
+  const { border, on } = state;
+  const put = (change: Partial<Border>) => write({ ...border, ...change }, on);
   return (
     <>
       <PropertyRow label={<RowLabel label="Border" property="border" />}>
@@ -883,7 +935,7 @@ function BorderRows() {
             <button
               type="button"
               aria-label="Remove the border"
-              onClick={() => set(inherits ? "none" : undefined)}
+              onClick={() => write(null, on)}
               className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground hover:text-foreground"
             >
               <X className="size-3.5" />
@@ -891,7 +943,31 @@ function BorderRows() {
           </Tooltip>
         </div>
       </PropertyRow>
-      {sides}
+      <PropertyRow label="Sides">
+        <Segmented
+          type="multiple"
+          aria-label="Border sides"
+          value={borderSideNames.filter((_, index) => on[index])}
+          onValueChange={(next: string[]) =>
+            // The last side off takes the border with it.
+            write(
+              border,
+              borderSideNames.map((name) => next.includes(name)),
+            )
+          }
+        >
+          {borderSideNames.map((name) => (
+            <SegmentedItem
+              key={name}
+              value={name}
+              aria-label={`Border on the ${name.toLowerCase()}`}
+              className="text-[11px]"
+            >
+              {name[0]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </PropertyRow>
     </>
   );
 }
@@ -1236,6 +1312,29 @@ function StateSwitcher() {
   );
 }
 
+const sizeUnits: Unit[] = [
+  { unit: "px", name: "px" },
+  { unit: "rem", name: "rem" },
+  { unit: "em", name: "em" },
+  { unit: "%", name: "%" },
+];
+// A line height with no unit is a multiple of the font size.
+const lineUnits: Unit[] = [
+  { unit: "×", name: "×" },
+  { unit: "px", name: "px" },
+  { unit: "%", name: "%" },
+];
+const letterUnits: Unit[] = [
+  { unit: "px", name: "px" },
+  { unit: "em", name: "em" },
+];
+
+/** The selected layer's computed pixels for a type property. */
+function useTypePixels(key: string) {
+  const { dom } = useNode((node) => ({ dom: node.dom }));
+  return useMeasured(dom, [key])[key];
+}
+
 const weights: Preset[] = [
   ["300", "Light"],
   ["400", "Regular"],
@@ -1268,13 +1367,15 @@ function TypeSection() {
   return (
     <PanelSection title="Type">
       <FontRow />
-      <StyleRow
+      <UnitRow
         label="Size"
         property="fontSize"
+        units={sizeUnits}
+        plain="px"
         presets={fontSizes}
-        placeholder="Preset"
-        measured="fontSize"
+        measured={useTypePixels("fontSize")}
         range={{ min: 1, max: 400 }}
+        check={isSafeStyleValue}
       />
       <StyleRow
         label="Weight"
@@ -1283,15 +1384,21 @@ function TypeSection() {
         placeholder="Preset"
         measured="fontWeight"
       />
-      <StyleRow
+      <UnitRow
         label="Line height"
         property="lineHeight"
-        placeholder="Preset"
+        units={lineUnits}
+        plain="×"
+        range={{ min: 0, step: 0.1 }}
+        check={isSafeStyleValue}
       />
-      <StyleRow
+      <UnitRow
         label="Letter spacing"
         property="letterSpacing"
-        placeholder="Preset"
+        units={letterUnits}
+        plain="px"
+        range={{ step: 0.5 }}
+        check={isSafeStyleValue}
       />
       <StyleRow label="Colour" property="color" color placeholder="Inherit" />
       <SegmentRow

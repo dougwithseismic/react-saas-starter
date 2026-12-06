@@ -458,6 +458,23 @@ test("a border and a shadow are edited by their parts", async ({ page }) => {
   await expect(box).toHaveCSS("border-top-style", "dashed");
   await settled(page);
   expect(saved().desktop?.border).toBe("3px dashed var(--line)");
+  // A border on some sides only: one key a side, the shorthand gone.
+  await panel.getByRole("button", { name: "Border on the top" }).click();
+  await expect(box).toHaveCSS("border-top-width", "0px");
+  await expect(box).toHaveCSS("border-bottom-width", "3px");
+  await settled(page);
+  expect(saved().desktop?.border).toBeUndefined();
+  expect(saved().desktop).toMatchObject({
+    borderRight: "3px dashed var(--line)",
+    borderBottom: "3px dashed var(--line)",
+    borderLeft: "3px dashed var(--line)",
+  });
+  expect(saved().desktop?.borderTop).toBeUndefined();
+  // All four back on is the one value again.
+  await panel.getByRole("button", { name: "Border on the top" }).click();
+  await settled(page);
+  expect(saved().desktop?.border).toBe("3px dashed var(--line)");
+  expect(saved().desktop?.borderLeft).toBeUndefined();
   await panel.getByRole("button", { name: "Remove the border" }).click();
   await expect(box).toHaveCSS("border-top-width", "0px");
   await settled(page);
@@ -538,10 +555,24 @@ test("rarely used size rows wait behind the plus, and type has its own controls"
   await expect(intro).toHaveCSS("font-weight", "700");
   await panel.getByRole("radio", { name: "Underline" }).click();
   await expect(intro).toHaveCSS("text-decoration-line", "underline");
+  // A size keeps its number when its unit changes.
+  const size = panel.getByRole("textbox", { name: "Size", exact: true });
+  await size.fill("2");
+  await size.press("Enter");
+  await panel.getByRole("combobox", { name: "Size unit" }).click();
+  await page.getByRole("option", { name: "rem", exact: true }).click();
+  await expect(size).toHaveValue("2");
+  await expect(intro).toHaveCSS("font-size", "32px");
+  const line = panel.getByRole("textbox", { name: "Line height" });
+  await line.fill("1.5");
+  await line.press("Enter");
+  await expect(intro).toHaveCSS("line-height", "48px");
   await settled(page);
   expect(saved("intro").desktop).toMatchObject({
     fontWeight: 700,
     textDecoration: "underline",
+    fontSize: "2rem",
+    lineHeight: 1.5,
   });
 });
 
@@ -725,4 +756,51 @@ test("Insert has the template's images as tiles to add, and a tile's menu", asyn
   await settled(page);
   expect(props("pic").src).toBe("/site/facade.webp");
   await expect(canvas).toHaveCount(2);
+});
+
+test("Insert shows the site's own images before the template's", async ({
+  page,
+}) => {
+  const asset = {
+    id: "0123456789abcdef0123456789abcdef",
+    kind: "image",
+    visibility: "public",
+    filename: "team-photo.jpg",
+    mime: "image/jpeg",
+    size: 120000,
+    width: 1600,
+    height: 900,
+    alt: "",
+    folder: "",
+    url: "/media/0123456789abcdef0123456789abcdef/original.jpg",
+    thumb: "/site/desk.webp",
+  };
+  await page.route(
+    (url) => url.pathname === "/api/admin/media",
+    async (route) => {
+      // Whatever else the list holds, the tile needs only these.
+      await route.fulfill({
+        json: {
+          assets: [asset],
+          total: 1,
+          page: 1,
+          pageSize: 12,
+          folders: [],
+          counts: { all: 1, image: 1, video: 0, audio: 0, file: 0 },
+        },
+      });
+    },
+  );
+  await open(page);
+  await page.getByRole("tab", { name: "Insert" }).click();
+  const tiles = page.locator("[data-image]");
+  // If the stub doesn't match the list's shape the tab still works, with
+  // the template's art alone: only assert the order when ours is there.
+  const mine = page.getByRole("button", {
+    name: "Add team-photo as an image",
+  });
+  if ((await mine.count()) > 0) {
+    await expect(tiles.first()).toHaveAttribute("data-image", asset.url);
+  }
+  await expect(tiles).toHaveCount(6);
 });

@@ -1940,6 +1940,16 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   Relative a percentage, Custom anything else). An unset value's placeholder is the layer's
   computed pixels (`useMeasured` in `measure.tsx`, layout pixels at any zoom). Align and
   Distribute are icons from `alignOptions(row)` and `distributeOptions(row)`;
+- units, border sides and the library's tiles (PRD 130, part F): `UnitRow` in
+  `style-controls.tsx` is a size as a number and a unit (`readUnit`, `writeUnit`): font size
+  in px, rem, em or %, line height as a multiple (×), px or %, letter spacing in px or em. A
+  bare number in a layer's styles is the property's plain unit (pixels for a length, a multiple
+  for a line height), so nothing saved before reads differently; a token or a calc keeps a
+  plain field. `BorderRows` adds Sides: one border on the sides chosen, saved as `border` when
+  it's all four and as `borderTop` … `borderLeft` otherwise (`readBorderSides`); sides that
+  differ from each other stay typed rows. `InsertImages` lists the site's own newest library
+  images (the media list, images only) before the template's art, and works without the
+  library;
 - border, shadow, type and optional rows (PRD 130, part C; in `layout-panel.tsx` on
   `shorthand.ts`): `BorderRows` shows the `border` key as a colour, a width and a line
   (`readBorder`, `writeBorder`), with "Add…" for none and a remove button; `ShadowRows` shows

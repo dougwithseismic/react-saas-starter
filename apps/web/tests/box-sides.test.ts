@@ -10,7 +10,11 @@ import {
   setSide,
   writeCorners,
 } from "../src/features/editor/box-sides";
-import { sizeMode } from "../src/features/editor/style-controls";
+import {
+  readUnit,
+  sizeMode,
+  writeUnit,
+} from "../src/features/editor/style-controls";
 
 describe("padding and margin as the Style panel reads them", () => {
   it("reads one value as every side, not split", () => {
@@ -193,5 +197,25 @@ describe("corners and sizes", () => {
     expect(sizeMode("fit-content")).toBe("fit");
     expect(sizeMode("50%")).toBe("relative");
     expect(sizeMode("var(--container)")).toBe("custom");
+  });
+
+  it("reads a size as a number and its unit, and writes it back", () => {
+    // A bare number is pixels for a length and a multiple for a line height.
+    expect(readUnit(18, "px")).toEqual({ number: 18, unit: "px" });
+    expect(readUnit(1.4, "×")).toEqual({ number: 1.4, unit: "×" });
+    expect(readUnit("1.25rem", "px")).toEqual({ number: 1.25, unit: "rem" });
+    expect(readUnit("120%", "×")).toEqual({ number: 120, unit: "%" });
+    expect(readUnit(undefined, "px")).toEqual({
+      number: undefined,
+      unit: "px",
+    });
+    // A token or a calc keeps a plain field.
+    expect(readUnit("var(--step)", "px")).toBeNull();
+    expect(readUnit("calc(1rem + 2px)", "px")).toBeNull();
+    expect(writeUnit(18, "px", "px")).toBe(18);
+    expect(writeUnit(1.25, "rem", "px")).toBe("1.25rem");
+    expect(writeUnit(1.4, "×", "×")).toBe(1.4);
+    expect(writeUnit(24, "px", "×")).toBe("24px");
+    expect(writeUnit(undefined, "rem", "px")).toBeUndefined();
   });
 });

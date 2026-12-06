@@ -285,11 +285,19 @@ Part A
 - Production: deployed 14:14Z; `/changelog` shows it and the `editor` chunk carries the tiles'
   menu.
 
+### Part F (2026-12-06, after "fix all of it")
+
+- Built what the first pass left out: units beside font size, line height and letter spacing
+  (`UnitRow`), a border on chosen sides (`readBorderSides`, the Sides row), and the site's own
+  library images before the template's in Insert's Images.
+- Still not built, on purpose: submenus in the layer menu (the UI kit has no context submenu;
+  the flat menu has six groups), and dropping a tile onto a layer to fill it (a tile's menu
+  has Replace the selected image).
+
 ### What's open after PRD 130
 
-- Units beside font size, line height and letter spacing; a border per side as controls;
-  submenus in the layer menu (the UI kit has no context submenu); the media library's own
-  images as tiles in the Insert tab; dropping a tile onto a layer to fill it.
+- Submenus in the layer menu (the UI kit has no context submenu); dropping a tile onto a layer
+  to fill it. Units, a border's sides and the library's own tiles came in part F.
 - Not checked signed in on production: the demo account is a viewer, whose panels are inert.
   Each part was checked there by its changelog entry and its code in the served bundle, and
   in a browser against the local build.
