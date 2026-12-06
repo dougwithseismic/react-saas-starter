@@ -59,6 +59,10 @@ export function useStyles() {
         overridden: own !== undefined,
       };
     },
+    /** Set where the panel is editing (this breakpoint, or this state). */
+    own(key: StyleKey) {
+      return styles?.[bucket]?.[key] !== undefined;
+    },
     set(key: StyleKey, value: StyleValue | undefined) {
       update((next) => {
         const map = { ...next[bucket] };

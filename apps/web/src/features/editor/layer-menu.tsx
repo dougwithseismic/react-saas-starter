@@ -23,14 +23,22 @@ import {
   Tooltip,
 } from "@repo/ui";
 import {
+  ArrowDown,
+  ArrowUp,
   ClipboardPaste,
   Component as ComponentIcon,
   Copy,
   CopyPlus,
+  CornerLeftUp,
+  CornerRightDown,
   Ellipsis,
+  Eye,
+  EyeOff,
   Group,
   Lock,
   LockOpen,
+  Paintbrush,
+  PaintRoller,
   Pencil,
   Scissors,
   Trash2,
@@ -165,6 +173,35 @@ function LayerMenuItems({
         tools.duplicate(),
       )}
       <Separator />
+      {/* How a layer looks, apart from what it is. */}
+      {item("copyStyle", "Copy style", <Paintbrush />, can.copyStyle, () =>
+        tools.copyStyle(),
+      )}
+      {item("pasteStyle", "Paste style", <PaintRoller />, can.pasteStyle, () =>
+        tools.pasteStyle(from),
+      )}
+      <Separator />
+      {item(
+        "selectParent",
+        "Select parent",
+        <CornerLeftUp />,
+        can.selectParent,
+        () => tools.select("parent"),
+      )}
+      {item(
+        "selectChild",
+        "Select first layer inside",
+        <CornerRightDown />,
+        can.selectChild,
+        () => tools.select("child"),
+      )}
+      {item("moveUp", "Move up", <ArrowUp />, can.moveUp, () =>
+        tools.move(-1, from),
+      )}
+      {item("moveDown", "Move down", <ArrowDown />, can.moveDown, () =>
+        tools.move(1, from),
+      )}
+      <Separator />
       {item("group", "Group in a stack", <Group />, can.group, () =>
         tools.group(from),
       )}
@@ -208,6 +245,13 @@ function LayerMenuItems({
         can.locked ? <LockOpen /> : <Lock />,
         can.lock,
         () => tools.toggleLock(),
+      )}
+      {item(
+        "hide",
+        can.hidden ? "Show" : "Hide",
+        can.hidden ? <Eye /> : <EyeOff />,
+        can.hide,
+        () => tools.toggleHidden(from),
       )}
       <Separator />
       {item(

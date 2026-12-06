@@ -563,7 +563,10 @@ export function CornersRow({
     <>
       <PropertyRow
         label={
-          <span className="flex items-center gap-1.5">
+          <span
+            data-style-key="borderRadius"
+            className="flex items-center gap-1.5"
+          >
             <Scrub
               from={() => (each ? null : scrubFrom(value, "0"))}
               range={{ min: 0 }}
@@ -696,7 +699,7 @@ export function SizeRow({
   return (
     <PropertyRow
       label={
-        <span className="flex items-center gap-1.5">
+        <span data-style-key={property} className="flex items-center gap-1.5">
           <Scrub
             from={() =>
               mode === "fixed" || mode === "auto"
@@ -821,7 +824,7 @@ export function RowLabel({
   const style = useStyles();
   const { value, overridden } = style.read(property);
   return (
-    <span className="flex items-center gap-1.5">
+    <span data-style-key={property} className="flex items-center gap-1.5">
       {range ? (
         <Scrub
           from={() => scrubFrom(value, measured)}

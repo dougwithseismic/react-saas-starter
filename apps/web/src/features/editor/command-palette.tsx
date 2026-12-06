@@ -27,11 +27,14 @@ import {
   CornerLeftUp,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Group,
   Keyboard,
   Lock,
   Maximize,
+  Paintbrush,
+  PaintRoller,
   Pencil,
   Redo2,
   Save,
@@ -289,6 +292,15 @@ export function CommandPalette({
             {shortcutItem("rename", "Rename", <Pencil />, () => tools.rename())}
             {shortcutItem("lock", "Lock or unlock", <Lock />, () =>
               tools.toggleLock(),
+            )}
+            {shortcutItem("hide", "Hide or show", <EyeOff />, () =>
+              tools.toggleHidden(),
+            )}
+            {shortcutItem("copyStyle", "Copy style", <Paintbrush />, () =>
+              tools.copyStyle(),
+            )}
+            {shortcutItem("pasteStyle", "Paste style", <PaintRoller />, () =>
+              tools.pasteStyle(),
             )}
             {shortcutItem("moveUp", "Move up", <ArrowUp />, () =>
               tools.move(-1),

@@ -164,7 +164,20 @@ Part D1 (the image picker; the Assets tab is D2)
 - WHEN "Use an address…" is chosen from the field's menu, the Address field SHALL show; Remove
   SHALL be offered only where the image is optional.
 
-Parts D2 and E: written in full when reached.
+Part E1 (the layer menu and the Style row menu; an asset's menu comes with D2)
+
+- WHEN a layer is right-clicked on the canvas or in Layers, its menu SHALL offer Copy style and
+  Paste style, Select parent, Select first layer inside, Move up, Move down and Hide or Show
+  beside what it had, each with its keys, and dim what doesn't apply.
+- WHEN a style is pasted, every selected layer SHALL take the copied layer's whole style in one
+  undo step.
+- WHEN a Style panel row's label is right-clicked, a menu SHALL offer Reset (where the panel is
+  editing), Copy value and Paste value; a field being typed in SHALL keep the browser's menu.
+- What was built instead of submenus: the UI kit has no context submenu, so the items are flat
+  in six groups. "Wrap in a Grid" and "Hide on this breakpoint" are not in the menu (the Style
+  panel's Visibility row does the second).
+
+Part D2: written in full when reached.
 
 ## Tasks
 

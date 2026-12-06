@@ -44,6 +44,7 @@ function content(): PageContent {
     "hero",
   );
   add("pic", "Image", { src: "/site/hero.webp", alt: "A hero" }, "hero");
+  add("room", "Spacer", { style: { desktop: { height: 24 } } }, "hero");
   add("one", "Text", { text: "First", tag: "p" }, "box");
   add("two", "Text", { text: "Second", tag: "p" }, "box");
   return page;
@@ -101,7 +102,8 @@ async function open(page: Page) {
   const saved = (id = "box") =>
     (state.draft.content[id]?.props.style ?? {}) as Styles;
   const props = (id: string) => state.draft.content[id]?.props ?? {};
-  return { saved, props };
+  const inside = (id: string) => state.draft.content[id]?.nodes ?? [];
+  return { saved, props, inside };
 }
 
 // SHOTS_DIR saves screenshots of the editor with the measurements showing.
@@ -582,4 +584,106 @@ test("an image is chosen by looking: its thumbnail opens the template's art and 
   await page.keyboard.press("Escape");
   await settled(page);
   expect(props("pic").src).toBe("https://example.com/a.png");
+});
+
+test("the layer menu copies a style, selects around, moves and hides", async ({
+  page,
+}) => {
+  const { saved, inside } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  const row = (id: string) => layers.locator(`[data-layer="${id}"]`);
+  const menu = page.getByRole("menu", { name: "Layer" });
+  const choose = async (id: string, name: string) => {
+    await row(id).click({ button: "right" });
+    await menu.getByRole("menuitem", { name }).click();
+  };
+
+  // Nothing to paste until a style is copied.
+  await row("one").click({ button: "right" });
+  await expect(
+    menu.getByRole("menuitem", { name: "Paste style" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await choose("box", "Copy style");
+  // A layer with no look of its own (a Spacer here; a site section or a
+  // component likewise) doesn't take a pasted one.
+  await row("room").click({ button: "right" });
+  await expect(
+    menu.getByRole("menuitem", { name: "Paste style" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await row("room").click();
+  await page.keyboard.press("ControlOrMeta+Alt+v");
+  await expect(
+    page.getByText("A section or a component keeps its own style"),
+  ).toBeVisible();
+  expect(saved("room").desktop).toEqual({ height: 24 });
+  await choose("one", "Paste style");
+  await settled(page);
+  expect(saved("one").desktop).toMatchObject({ padding: 24, gap: 16 });
+  // One undo takes the pasted style off again.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await settled(page);
+  expect(saved("one").desktop).toBeUndefined();
+
+  // The keys do the same from Layers.
+  await row("box").click();
+  await page.keyboard.press("ControlOrMeta+Alt+c");
+  await row("two").click();
+  await page.keyboard.press("ControlOrMeta+Alt+v");
+  await settled(page);
+  expect(saved("two").desktop).toMatchObject({ padding: 24 });
+
+  await choose("one", "Select parent");
+  await expect(row("box")).toHaveAttribute("aria-pressed", "true");
+  await choose("box", "Select first layer inside");
+  await expect(row("one")).toHaveAttribute("aria-pressed", "true");
+
+  await choose("one", "Move down");
+  await settled(page);
+  expect(inside("box")).toEqual(["two", "one"]);
+  await row("one").click({ button: "right" });
+  await expect(
+    menu.getByRole("menuitem", { name: "Move down" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  const first = page.locator('[data-block="text"]', { hasText: "First" });
+  await choose("one", "Hide");
+  await expect(first).toBeHidden();
+  await choose("one", "Show");
+  await expect(first).toBeVisible();
+  await row("one").click();
+  await page.keyboard.press("ControlOrMeta+Shift+h");
+  await expect(first).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+Shift+h");
+  await expect(first).toBeVisible();
+});
+
+test("a style row's menu resets it and carries a value to another row", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="box"]').click();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  const menu = page.getByRole("menu", { name: "Style value" });
+  const label = (name: string) =>
+    panel.locator('[data-slot="property-row"] label', { hasText: name });
+
+  await label("Gap").click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Copy value" }).click();
+  await label("Radius").click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Paste value" }).click();
+  await settled(page);
+  expect(saved().desktop?.borderRadius).toBe(16);
+
+  await label("Radius").click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Reset" }).click();
+  await settled(page);
+  expect(saved().desktop?.borderRadius).toBeUndefined();
+  // Nothing to reset now.
+  await label("Radius").click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Reset" })).toBeDisabled();
 });

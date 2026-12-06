@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+### Right-click does more in the page editor (PRD 130, part E) · Improved
+- **Copy style** and **Paste style** (⌥⌘C, ⌥⌘V) give one layer's look to any others, in one
+  undo step.
+- A layer's menu also selects its parent or the first layer inside, moves it up or down, and
+  hides or shows it (⇧⌘H). Every item shows its keys, and what doesn't apply is dimmed.
+- Right-click a row's name in the Style panel to reset it, or to copy its value and paste it
+  into another row.
+- Try it: Admin → Pages → open a page in the editor and right-click a layer.
+
 ### Choose images by looking at them (PRD 130, part D) · Improved
 - An image field in the page editor shows the image it holds, not a menu of file names. Click
   it and the template's art and your media library open as pictures to pick from.

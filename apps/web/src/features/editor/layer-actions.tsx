@@ -6,7 +6,12 @@
  * keys, the quick actions, Layers and the menus all call these.
  */
 import { type Node, type NodeTree, ROOT_NODE, useEditor } from "@craftjs/core";
-import { layoutLimits, pageLimits, type Styles } from "@repo/contracts";
+import {
+  layoutLimits,
+  pageLimits,
+  primitiveNames,
+  type Styles,
+} from "@repo/contracts";
 import { toast } from "@repo/ui";
 import {
   createContext,
@@ -100,7 +105,30 @@ export type Abilities = {
   lock: boolean;
   /** Every selected layer is locked: Lock reads Unlock. */
   locked: boolean;
+  hide: boolean;
+  /** Every selected layer is hidden: Hide reads Show. */
+  hidden: boolean;
+  /** One layer with styles of its own is selected. */
+  copyStyle: boolean;
+  /** A style was copied, and there are layers to give it to. */
+  pasteStyle: boolean;
+  /** One layer with a parent, or with layers inside it. */
+  selectParent: boolean;
+  selectChild: boolean;
+  /** The selection shares a parent and has a sibling that way. */
+  moveUp: boolean;
+  moveDown: boolean;
 };
+
+// The style last copied (⌥⌘C), in this tab: how one layer looks, to give
+// to others. Not the system clipboard, which holds layers.
+let styleClip: string | null = null;
+// The layers that have a whole look to copy or take: the layout primitives
+// but a Spacer (only room). A site section's style holds a few keys of its
+// own, and a component instance none: a pasted one would fail the save.
+const styled = new Set<string>(
+  primitiveNames.filter((name) => name !== "Spacer"),
+);
 
 export type LayerTools = {
   copy: () => Layers | null;
@@ -116,6 +144,12 @@ export type LayerTools = {
   ungroup: (from?: From) => void;
   rename: () => void;
   toggleLock: () => void;
+  /** Hides the selection, or shows it when all of it is hidden. */
+  toggleHidden: (from?: From) => void;
+  /** Copies how the selected layer looks; answers whether it did. */
+  copyStyle: () => boolean;
+  /** Gives the copied look to every selected layer, in one undo step. */
+  pasteStyle: (from?: From) => void;
   /**
    * Says why layers can't be renamed or locked here (a component's
    * variant), answering true; false where they can.
@@ -767,6 +801,85 @@ export function useLayerToolsFor({
       });
     };
 
+    const toggleHidden = (from?: From) => {
+      const ids = selection().filter((id) => id !== ROOT_NODE);
+      if (ids.length === 0 || refuseLocked(ids, from, "hidden")) return;
+      const all = nodes();
+      const hide = !ids.every((id) => all[id]?.data.hidden);
+      actions.setState((state) => {
+        for (const id of ids) {
+          const node = state.nodes[id];
+          if (node) node.data.hidden = hide;
+        }
+      });
+    };
+
+    /** Whether a layer has a look of its own to copy, or can take one. */
+    const takesStyle = (id: string) => {
+      const all = nodes();
+      return styled.has(all[id]?.data.name ?? "") && !isLinked(treeNow(), id);
+    };
+
+    const copyStyle = () => {
+      const [id, ...more] = selection().filter((each) => each !== ROOT_NODE);
+      const style = id ? nodes()[id]?.data.props.style : undefined;
+      if (
+        !id ||
+        more.length > 0 ||
+        !takesStyle(id) ||
+        typeof style !== "object" ||
+        !style
+      ) {
+        say(
+          "Select one layer with a style of its own (not a section or a component) to copy it.",
+        );
+        return false;
+      }
+      styleClip = JSON.stringify(style);
+      toast.success(
+        `Copied ${name(id)}'s style. Paste it with ${shortcutText("pasteStyle")}.`,
+        { id: "layers" },
+      );
+      return true;
+    };
+
+    const pasteStyle = (from?: From) => {
+      const ids = selection().filter((id) => id !== ROOT_NODE);
+      if (!styleClip || ids.length === 0) return;
+      const targets = ids.filter(takesStyle);
+      if (targets.length === 0) {
+        say(
+          "A section or a component keeps its own style. Select the layers inside it to paste one.",
+        );
+        return;
+      }
+      if (refuseLocked(targets, from, "restyled")) return;
+      const copied = styleClip;
+      actions.setState((state) => {
+        for (const id of targets) {
+          const node = state.nodes[id];
+          if (!node) continue;
+          // A fresh copy each, so layers never share one style object. The
+          // state group a layer is, or plays with, is its own and stays.
+          const {
+            group: _group,
+            within: _within,
+            ...look
+          } = JSON.parse(copied) as Styles;
+          const own = (node.data.props.style ?? {}) as Styles;
+          node.data.props.style = {
+            ...look,
+            ...(own.group ? { group: own.group } : {}),
+            ...(own.within ? { within: own.within } : {}),
+          };
+        }
+      });
+      if (targets.length < ids.length)
+        say(
+          "Sections and components kept their own style: the rest took the pasted one.",
+        );
+    };
+
     const rename = () => {
       const tree = treeNow();
       const [id, ...more] = selection(tree);
@@ -809,6 +922,31 @@ export function useLayerToolsFor({
         lock: real.length > 0,
         locked:
           real.length > 0 && real.every((id) => all[id]?.data.custom?.locked),
+        hide: real.length > 0 && free,
+        hidden: real.length > 0 && real.every((id) => all[id]?.data.hidden),
+        copyStyle:
+          real.length === 1 &&
+          takesStyle(real[0] as string) &&
+          !!all[real[0] as string]?.data.props.style &&
+          typeof all[real[0] as string]?.data.props.style === "object",
+        pasteStyle: styleClip !== null && free && real.some(takesStyle),
+        selectParent:
+          real.length === 1 &&
+          !!tree[real[0] as string]?.parent &&
+          tree[real[0] as string]?.parent !== ROOT_NODE,
+        selectChild:
+          real.length === 1 && childrenOf(tree, real[0] as string).length > 0,
+        ...(() => {
+          const [parent] = parents;
+          const siblings = parent ? (tree[parent]?.nodes ?? []) : [];
+          const at = real.map((id) => siblings.indexOf(id));
+          const together =
+            parents.size === 1 && free && at.every((i) => i >= 0);
+          return {
+            moveUp: together && Math.min(...at) > 0,
+            moveDown: together && Math.max(...at) < siblings.length - 1,
+          };
+        })(),
       };
     };
 
@@ -859,6 +997,9 @@ export function useLayerToolsFor({
       ungroup,
       rename,
       toggleLock,
+      toggleHidden,
+      copyStyle,
+      pasteStyle,
       refuseFixed,
       select,
       move,
