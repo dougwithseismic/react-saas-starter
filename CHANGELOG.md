@@ -2,6 +2,17 @@
 
 ## 2026-12-06
 
+### A new home page: Operator Stack · New
+- The home page is rebuilt: a photo hero, a tour film, a picker of what you'd use it for, and
+  every feature as a row, biggest first. Point at a row and its clip plays beside the list.
+- Plans, the shop and the build, run and sell paths follow, with square video frames and
+  headings in Tanker; body text is Geist.
+- Moving between pages keeps the current one on screen until the next is ready, instead of a
+  black flash.
+- Sites from an earlier release keep their own home; **Install site template** or the site
+  patch's `--replace home` brings the new one in, with the old one kept in page history.
+- Try it: open the home page and point at a feature in the list.
+
 ### Right-click does more in the page editor (PRD 130, part E) · Improved
 - **Copy style** and **Paste style** (⌥⌘C, ⌥⌘V) give one layer's look to any others, in one
   undo step.
