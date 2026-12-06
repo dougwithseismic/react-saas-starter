@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "32148c6dc7",
-    "date": "2026-12-06T19:15:06.000Z"
+    "commit": "82a6aeae0f",
+    "date": "2026-12-06T19:29:50.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
