@@ -66,7 +66,7 @@ Each of these is a library file of its own, with its own details. Videos play fr
 
 **Replace file** swaps in a new file of the same kind at the same address, so every page shows the new one straight away. The old file is removed 10 minutes later, so pages already open keep working.
 
-**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, agents' edits waiting for approval, courses, community posts, events and spaces, glossary terms, newsletter posts and welcome emails, a newsletter still being sent, automations' emails, email templates, redirects, saved page templates, orders and members' profile photos. A file counts as used however it's named: by its address on your site or, if you serve files from a bucket, by its address there. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
+**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, agents' edits waiting for approval, courses, community posts, events and spaces, glossary terms, newsletter posts and welcome emails, a newsletter still being sent, automations' emails, email templates, redirects, saved page templates, orders and members' profile photos. A file counts as used however it's named: by its address on your site or, if you serve files from a bucket, by its address there. A file that's only in a page's custom head code is listed as that page with "custom code" after its name; the code is in the page's settings in the editor. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
 
 ## Work on several files at once
 
@@ -110,7 +110,7 @@ Escape clears your ticks. ⌘A (Ctrl+A on Windows) ticks every file the filters 
 Choose **Replace everywhere…**, pick the other file, and you'll see:
 
 - **Will change**: every place that will show the other file, each a link to where it's edited. Pages change on their drafts and their published copies at once, so visitors see the other file straight away. The list is worked out by trying the change, so it's exactly what will happen.
-- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs.
+- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs. A place that changes only in part is in both lists, marked **(in part)** under Will change: its pictures change, and something else on it (an address pasted into its head code, say) is left for you.
 - **Waiting for review**: if an agent's edit or revision is waiting on a place the file is used, approve or dismiss it first. Nothing is replaced until then.
 
 Confirm, and it's done in one step, recorded in **Admin → Audit**. The file you replaced stays in the library; once nothing uses it you can delete it.

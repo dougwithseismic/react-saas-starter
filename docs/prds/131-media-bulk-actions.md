@@ -53,7 +53,9 @@ Admin → Media handles one file at a time. Each file already knows where it's u
   - Written: in every searched source not listed below, each address of the file
     (`/media/<id>/original.<ext>`, `/media/<id>/<width>.webp`, `media:<id>`) and its place in
     a bucket (`<id>/<revision>/<file>`), in every text and JSON column of the rows that name
-    it, pages' drafts and published copies together; and videos' companion links, by id.
+    it, pages' drafts and published copies together; and videos' companion links, by id. A
+    size keeps its width where the other file has sizes.
+  - A place that changes only in part is in both lists.
   - Listed for the admin to change by hand, each with its link: a file kept by id outside the
     library (an episode's audio, the podcast's artwork, a profile photo), a demo clip named
     by its key, the docs, community posts and drafts, members' profiles, orders' items and a
@@ -162,5 +164,29 @@ Written in full when reached.
   private file is refused as the replacement. The plan is admin-only. The kept usage reading
   is dropped after a replace, a delete, a restore and Empty the bin. Empty the bin reports
   what it couldn't remove and stops after about 20 seconds a request.
+- Follow-ups (branch `autopilot/131c-media-followups`, on part B's head, no migration):
+  - Usage read inside a transaction goes one query at a time. It used to send them together
+    on the transaction's one connection, which pg has deprecated and which leaves queries
+    running after one fails.
+  - A usage reading under way when a write drops the kept one is no longer kept when it
+    lands: it began before the change.
+  - Empty the bin says a file that keeps failing once, not once a request; the time budget
+    has a test.
+  - Replace writes only the rows holding a form it rewrites, and sets `updated_by` on those
+    wherever the table has it.
+  - A size keeps its width when the other file has sizes. A bucket address matches the two
+    real file names only, and moves only to a file that has a bucket address (not an SVG or
+    a PDF, which are served through `/media`); otherwise it's left and listed.
+  - A place that changes in part is in both lists under its own name, and the button is
+    there whenever anything changes.
+  - The preview gives up after two seconds rather than queue behind a save (409).
+  - A file only in a page's own head code is named for the page ("About: custom code") with
+    its editor's link, in Used on, the Replace preview and Empty the bin. It used to read
+    "A page" and link to the pages list.
+  - Checked, nothing to change: the rendered pages and the components kept in memory are
+    cleared by the admin-write middleware, as after any save. The stale-save checks compare
+    `updated_at`, which a replace leaves alone on published tables, so they don't trip: a
+    translation still reads as matching its original, and an editor with the page open is
+    told by the dialog to reload. An agent's waiting change refuses the replace outright.
 - Open: page history isn't rewritten, so restoring an old version can bring the first file's
   address back. A demo clip named by key and an episode's audio are for the admin to change.

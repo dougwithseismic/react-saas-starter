@@ -91,6 +91,7 @@ import type { MediaStorage } from "./storage.js";
 import {
   buildUsageIndex,
   describeSource,
+  idsNamedIn,
   inTurn,
   sourceKey,
   type UsageIndex,
@@ -101,6 +102,22 @@ import { mediaSources } from "./usage-sources.js";
 const { mediaAssets, mediaRemovals } = schema;
 /** The database, or a transaction on it: usage can be read inside one. */
 type Reader = Database | Transaction;
+/**
+ * Promise.all for queries. On the pool they run side by side. On a
+ * transaction they run one after another: it has one connection, queries
+ * queued on it at once are deprecated by pg, and if one fails the rest
+ * would still run on a client the pool has taken back.
+ */
+async function allOf<T extends readonly unknown[]>(
+  oneAtATime: boolean,
+  queries: T,
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  if (!oneAtATime) return Promise.all(queries);
+  const results: unknown[] = [];
+  // A query builder runs when it's awaited, not when it's made.
+  for (const query of queries) results.push(await query);
+  return results as { -readonly [K in keyof T]: Awaited<T[K]> };
+}
 /** A file the purge removed for good. */
 export type PurgedFile = { id: string; filename: string };
 /** A file the purge found in use and put back, with the companions that came with it. */
@@ -635,8 +652,8 @@ export function createMedia(db: Database, options: MediaOptions) {
 
   /**
    * The places named here, by asset id: pages (draft, published,
-   * each translation, test variants, audience content and agents' pending
-   * edits), reusable components (draft and published; a deleted one's left
+   * each translation, its own head code, test variants, audience content
+   * and agents' pending edits), reusable components (draft and published; a deleted one's left
    * out), answers and their translations, the site's share image, downloads,
    * forms (drafts and published), authors, store products and categories,
    * the docs, a video's companions, and agents' proposals waiting for
@@ -658,6 +675,10 @@ export function createMedia(db: Database, options: MediaOptions) {
     const pattern = `(/media/|media:)(${ids.join("|")})`;
     const has = (column: SQL | SQL.Aliased | unknown) =>
       sql`${column}::text ~ ${pattern}`;
+    // Custom code is where an address copied from a live page lands, so
+    // there a file is also found by its place in a bucket.
+    const inCode = (column: SQL | SQL.Aliased | unknown) =>
+      sql`${column} ~ ${`${pattern}|(${ids.join("|")})/[0-9a-f]{8}/`}`;
     const addId = (id: string, usage: MediaUsage) => {
       if (!wanted.has(id)) return;
       const list = found.get(id) ?? [];
@@ -739,17 +760,24 @@ export function createMedia(db: Database, options: MediaOptions) {
       componentRows,
       episodeRows,
       podcastRows,
-    ] = await Promise.all([
+    ] = await together(on, [
       on
         .select({
           ...pageColumns,
           content: pages.content,
           published: pages.published,
           shareImage: pages.shareImage,
+          headCode: pages.headCode,
         })
         .from(pages)
         .where(
-          or(has(pages.content), has(pages.published), has(pages.shareImage)),
+          or(
+            has(pages.content),
+            has(pages.published),
+            has(pages.shareImage),
+            inCode(pages.headCode),
+            inCode(sql`${pages.published}->>'headCode'`),
+          ),
         ),
       on
         .select({
@@ -999,8 +1027,14 @@ export function createMedia(db: Database, options: MediaOptions) {
         .from(newsletterPodcast)
         .where(inArray(sql`${newsletterPodcast.show}->>'artworkId'`, ids)),
     ]);
-    for (const row of own)
-      add([row.content, row.published, row.shareImage], page(row));
+    for (const row of own) {
+      const { headCode, ...shown } = row.published ?? {};
+      add([row.content, shown, row.shareImage], page(row));
+      // Only in the page's own head code (its settings in the editor):
+      // said, so it isn't looked for on the page.
+      for (const id of idsNamedIn(`${row.headCode}\n${headCode ?? ""}`))
+        addId(id, { ...page(row), title: `${page(row).title}: custom code` });
+    }
     for (const row of translated) add([row.content, row.published], page(row));
     for (const row of [...variants, ...rules]) add(row.content, page(row));
     for (const row of edits)
@@ -1172,6 +1206,10 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   const sources = mediaSources(agentProposalLimits.days);
+  /** Whether a reader is a transaction: its reads go one at a time. */
+  const inTransaction = (on: Reader) => on !== db;
+  const together = <T extends readonly unknown[]>(on: Reader, queries: T) =>
+    allOf(inTransaction(on), queries);
   /** Which source gave each place usagesFrom returned (see its `add`). */
   const placedBy = new WeakMap<MediaUsage, string>();
   const docsKey = "docs";
@@ -1221,10 +1259,17 @@ export function createMedia(db: Database, options: MediaOptions) {
     ids?: string[],
     on: Reader = db,
   ): Promise<Known> {
-    const [index, { docs, ok }] = await Promise.all([
-      buildUsageIndex(on as Database, sources.all, now(), ids),
-      docVideosNow(strict),
-    ]);
+    // The docs first inside a transaction: if they can't be read (503)
+    // no scan is left running on a connection that's been given back.
+    const oneAtATime = inTransaction(on);
+    const scans = () =>
+      buildUsageIndex(on as Database, sources.all, now(), ids, { oneAtATime });
+    const [index, { docs, ok }] = oneAtATime
+      ? await (async () => {
+          const read = await docVideosNow(strict);
+          return [await scans(), read] as const;
+        })()
+      : await Promise.all([scans(), docVideosNow(strict)]);
     index.set(docsKey, new Set(docs.flatMap((doc) => doc.ids)));
     return { index, used: usedIn(index), docs, docsOk: ok };
   }
@@ -1237,19 +1282,28 @@ export function createMedia(db: Database, options: MediaOptions) {
    */
   const forgetUses = () => {
     kept = null;
+    // A reading already under way began before the change: it mustn't be
+    // kept when it lands, or handed to the next caller.
+    generation += 1;
+    reading = null;
   };
+  let generation = 0;
   let reading: Promise<Known> | null = null;
   /** Reads the index once, however many callers are waiting, and keeps it. */
   function refresh() {
-    reading ??= readUses(false)
+    if (reading) return reading;
+    const began = generation;
+    const mine: Promise<Known> = readUses(false)
       .then((known) => {
-        kept = { at: Date.now(), known };
+        // Kept only if nothing changed what's used while it was read.
+        if (began === generation) kept = { at: Date.now(), known };
         return known;
       })
       .finally(() => {
-        reading = null;
+        if (reading === mine) reading = null;
       });
-    return reading;
+    reading = mine;
+    return mine;
   }
   /**
    * Which files are used.
@@ -1323,9 +1377,10 @@ export function createMedia(db: Database, options: MediaOptions) {
    * Where these files are used, by file: only the sources the index says
    * name them are asked, so a file nothing uses costs no query. Every
    * source that names a file gets a place for it: its own, or, when the
-   * file is in a column nothing describes (a page's head code), the
+   * file is in a column nothing describes (a page's description), the
    * source's own name ("A page"). So a file's places never hide a use: a
-   * poster that is also in head code shows its video and the page.
+   * poster that is also in a page's head code shows its video and the
+   * page ("About: custom code", see coreUsages).
    */
   async function usagesFrom(
     known: Known & { fresh: boolean },
@@ -1380,8 +1435,11 @@ export function createMedia(db: Database, options: MediaOptions) {
       on,
     );
     // A few sources at a time, like the index itself.
-    const described = await inTurn(sources.elsewhere, 4, (source) =>
-      describeSource(on as Database, source, hits(sourceKey(source)), at),
+    const described = await inTurn(
+      sources.elsewhere,
+      inTransaction(on) ? 1 : 4,
+      (source) =>
+        describeSource(on as Database, source, hits(sourceKey(source)), at),
     );
     for (const [id, used] of core)
       for (const usage of used) add(id, usage, "core");
@@ -1931,15 +1989,18 @@ export function createMedia(db: Database, options: MediaOptions) {
    * preview, so what the preview says will change is exactly what does.
    *
    * The write, in every source not marked `manual` or `blocks`, in every
-   * text and JSON column of the rows that name the first file:
+   * text and JSON column of the rows that hold one of these forms (no
+   * other row is written):
    *
-   * - its address, `/media/<id>/original.<ext>` or `/media/<id>/<width>.webp`
-   *   with the `?v=` it was cached under, becomes the second file's
-   *   canonical address (which serves its largest size, so a width the
-   *   second file doesn't have is never asked for);
+   * - its address `/media/<id>/original.<ext>`, with the `?v=` it was
+   *   cached under, becomes the second file's canonical address;
+   * - a size, `/media/<id>/<width>.webp`, stays that width on the second
+   *   file when it has sizes, and is its own address when it has none;
    * - a video's `media:<id>` becomes the second's;
-   * - its place in a bucket, `<id>/<revision>/<file>`, becomes the second
-   *   file's current revision and public file, the host left as it was.
+   * - its place in a bucket, `<id>/<revision>/original.<ext>` or
+   *   `…/<width>.webp`, becomes the second file's current revision and
+   *   public file, the host left as it was, when the second file has a
+   *   bucket address to give (sizes, or a video).
    *
    * And a video that had it as poster, captions or other format points at
    * the second file, where the second file may be that (see linkChanges:
@@ -1947,11 +2008,13 @@ export function createMedia(db: Database, options: MediaOptions) {
    *
    * Not written: a file kept by id elsewhere (an episode's audio, the
    * podcast's artwork, a profile photo), a demo clip named by its key, the
-   * docs, and the `manual` sources. Those are what's `left`.
+   * docs, the `manual` sources, and any other way of naming it. Those are
+   * what's `left`. A place that changed and still names the file is in
+   * `changed` and in `left`.
    *
-   * `updated_at` moves (and `updated_by` is the admin) except on a table
-   * that also has `published_at`: there "updated since it was published"
-   * means unpublished changes, and this isn't one.
+   * `updated_by` is the admin on the rows that changed. `updated_at` moves
+   * except on a table that also has `published_at`: there "updated since
+   * it was published" means unpublished changes, and this isn't one.
    */
   async function replaceIn(
     fromId: string,
@@ -1983,18 +2046,46 @@ export function createMedia(db: Database, options: MediaOptions) {
         "CONFLICT",
       );
     const id = from.id;
-    const address = `/media/${id}/(original\\.[a-z0-9]{2,5}|[0-9]{1,4}\\.webp)(\\?v=[0-9a-f]{8})?`;
+    const cached = "(\\?v=[0-9a-f]{8})?";
+    // The address pages keep, and a size's address.
+    const original = `/media/${id}/original\\.[a-z0-9]{2,5}${cached}`;
+    const sized = `/media/${id}/([0-9]{1,4})\\.webp${cached}`;
     const reference = `media:${id}(?![0-9a-f])`;
-    const stored = `${id}/[0-9a-f]{8}/[0-9a-z]+\\.[0-9a-z]+`;
-    const named = `(/media/|media:)${id}|${id}/[0-9a-f]{8}/`;
+    // Its place in a bucket: the same two file names, nothing looser.
+    const stored = `${id}/[0-9a-f]{8}/(original\\.[a-z0-9]{2,5}|[0-9]{1,4}\\.webp)`;
     const toAddress = mediaPath(to.id, originalFile(to));
-    const toStored = keyOf(to, largestFile(to));
+    // A size stays that size where the other file has sizes (a missing
+    // width is answered with the nearest smaller one, see open), so a
+    // thumbnail doesn't start loading the largest image. A file without
+    // sizes (an SVG) has only its own address.
+    const toSized = to.renditions.length
+      ? `/media/${to.id}/\\1.webp`
+      : toAddress;
+    // A bucket serves only WebP sizes and videos (see Rules): a file that
+    // goes through /media for its headers (an SVG, a PDF) has no bucket
+    // address to give, so one naming the first file is left, and listed.
+    const toStored =
+      to.renditions.length || to.kind === "video"
+        ? keyOf(to, largestFile(to))
+        : null;
+    // What the write changes: a row is written only if one of these is in
+    // it, so nothing is marked as updated that wasn't.
+    const written = [original, sized, reference, ...(toStored ? [stored] : [])]
+      .map((pattern) => `(${pattern})`)
+      .join("|");
+    const named = `(/media/|media:)${id}|${id}/[0-9a-f]{8}/`;
     const at = now();
     const byKey = new Map(
       sources.all.map((source) => [sourceKey(source), source]),
     );
     try {
       return await db.transaction(async (tx) => {
+        // A preview holds what it writes until it's undone. It doesn't
+        // queue behind someone's save, and nothing in it runs long.
+        if (!keep) {
+          await tx.execute(sql`set local lock_timeout = '2s'`);
+          await tx.execute(sql`set local statement_timeout = '5s'`);
+        }
         const read = async () => {
           const known = {
             ...(await readUses(true, [id], tx)),
@@ -2064,6 +2155,13 @@ export function createMedia(db: Database, options: MediaOptions) {
             blocked,
           });
         }
+        // Rows the write changed, by place or by an id the row carries: a
+        // place that changed and still names the file (by a form that
+        // isn't written) changed in part.
+        const touched = new Set<string>();
+        // By source, the changed rows that still name the file (by a form
+        // that isn't written), and how many they are.
+        const inPart = new Map<string, { keys: Set<string>; rows: number }>();
         for (const source of sources.all) {
           if (source.manual || source.blocks || source.addresses === false)
             continue;
@@ -2085,22 +2183,52 @@ export function createMedia(db: Database, options: MediaOptions) {
               column.generated
             )
               continue;
-            set[key] =
-              sql`regexp_replace(regexp_replace(regexp_replace(${column}::text, ${address}, ${toAddress}, 'g'), ${reference}, ${`media:${to.id}`}, 'g'), ${stored}, ${toStored}, 'g')${cast ?? sql``}`;
+            let text = sql`${column}::text`;
+            for (const [pattern, into] of [
+              [original, toAddress],
+              [sized, toSized],
+              [reference, `media:${to.id}`],
+              ...(toStored ? [[stored, toStored]] : []),
+            ] as [string, string][])
+              text = sql`regexp_replace(${text}, ${pattern}, ${into}, 'g')`;
+            set[key] = sql`${text}${cast ?? sql``}`;
           }
           if (!Object.keys(set).length) continue;
           // "Updated since it was published" means unpublished changes on
-          // a table with both; this isn't one.
-          if ("updatedAt" in columns && !("publishedAt" in columns)) {
+          // a table with both; this isn't one. Who changed it is said
+          // wherever the table keeps that.
+          if ("updatedAt" in columns && !("publishedAt" in columns))
             set.updatedAt = at;
-            if ("updatedBy" in columns && actorId) set.updatedBy = actorId;
-          }
-          await tx
+          if ("updatedBy" in columns && actorId) set.updatedBy = actorId;
+          const rows = (await tx
             .update(source.table)
             .set(set)
             .where(
-              and(sql`${source.table}::text ~ ${named}`, source.where?.(at)),
-            );
+              and(sql`${source.table}::text ~ ${written}`, source.where?.(at)),
+            )
+            .returning()) as Record<string, unknown>[];
+          // The places these rows are: named by the source itself, or, for
+          // a source coreUsages names, by the ids the row carries.
+          for (const row of rows) {
+            const place = (
+              source.describe as ((row: unknown) => MediaUsage) | undefined
+            )?.(row);
+            // Its own id, or the page, answer, product or form it's part of.
+            const keys = place
+              ? [placeKey(place)]
+              : ["id", "pageId", "answerId", "productId", "formId"].flatMap(
+                  (key) => (typeof row[key] === "string" ? [row[key]] : []),
+                );
+            for (const key of keys) touched.add(key);
+            if (!idsNamedIn(JSON.stringify(row)).has(id)) continue;
+            const part = inPart.get(sourceKey(source)) ?? {
+              keys: new Set<string>(),
+              rows: 0,
+            };
+            for (const key of keys) part.keys.add(key);
+            part.rows += 1;
+            inPart.set(sourceKey(source), part);
+          }
         }
         // A video that played with the first file plays with the second,
         // where the second can be that: a poster is an image and captions
@@ -2108,7 +2236,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         // other type of video, never the video itself.
         for (const link of mediaVideoLinks) {
           const column = mediaAssets[linkColumns[link]];
-          await tx
+          const videos = await tx
             .update(mediaAssets)
             .set({ [linkColumns[link]]: to.id, updatedAt: at })
             .where(
@@ -2119,15 +2247,52 @@ export function createMedia(db: Database, options: MediaOptions) {
                   ? ne(mediaAssets.mime, to.mime)
                   : undefined,
               ),
-            );
+            )
+            .returning({ id: mediaAssets.id });
+          for (const video of videos) touched.add(video.id);
         }
         const after = await read();
         const still = new Set(after.usedOn.map(placeKey));
+        const wasTouched = (usage: MediaUsage) =>
+          touched.has(placeKey(usage)) || touched.has(usage.id);
+        // What's left is named by its place. A row that changed and still
+        // names the file in a column nothing describes (a page's
+        // description) isn't among the places read afterwards, or reads
+        // as the source's own name ("A page"): it's the place it was
+        // before the write, so it's in both lists.
+        const left = [...after.usedOn];
+        for (const [key, part] of inPart) {
+          const source = byKey.get(key);
+          if (!source) continue;
+          const places = before.usedOn.filter(
+            (each) =>
+              !still.has(placeKey(each)) &&
+              (part.keys.has(placeKey(each)) || part.keys.has(each.id)),
+          );
+          for (const place of places)
+            if (!left.includes(place)) left.push(place);
+          // The source's own name stays only for another row that names it.
+          const generic = left.findIndex(
+            (usage) => usage.id === key && placedBy.get(usage) === key,
+          );
+          if (generic < 0 || !places.length || source.ids?.length) continue;
+          const [others] = (
+            await tx.execute(
+              sql`select count(*)::int as value from ${source.table} where ${and(sql`${source.table}::text ~ ${named}`, source.where?.(at))}`,
+            )
+          ).rows as { value: number }[];
+          if ((others?.value ?? 0) <= part.rows) left.splice(generic, 1);
+        }
         const outcome: ReplaceOutcome = {
           from,
           to,
-          changed: before.usedOn.filter((usage) => !still.has(placeKey(usage))),
-          left: after.usedOn,
+          // Every place the write changed: the ones that no longer use the
+          // file, and the ones that changed and still name it another way
+          // (those are in `left` too, for what remains).
+          changed: before.usedOn.filter(
+            (usage) => !still.has(placeKey(usage)) || wasTouched(usage),
+          ),
+          left,
           blocked: [],
         };
         if (!keep) throw new Preview(outcome);
@@ -2135,6 +2300,16 @@ export function createMedia(db: Database, options: MediaOptions) {
       });
     } catch (error) {
       if (error instanceof Preview) return error.outcome;
+      // The preview gave up waiting for a row someone is saving (55P03),
+      // or ran out of its own time (57014): nothing was changed.
+      const code = (error as { cause?: { code?: string }; code?: string })
+        ?.cause?.code;
+      if (!keep && (code === "55P03" || code === "57014"))
+        throw fail(
+          409,
+          "Something that uses this file is being saved just now. Try again in a moment.",
+          "CONFLICT",
+        );
       throw error;
     }
   }

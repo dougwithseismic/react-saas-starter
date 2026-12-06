@@ -270,10 +270,12 @@ A file is named three ways, and all three count: its address (`/media/<id>/…`)
 public address ends (`S3_PUBLIC_URL`: a size's address copied from a page into Markdown or
 head code). Storage keys are matched by shape, whatever the host.
 
-Every source that names a file gets a place for it in Used on. When the file is in a column
-nothing describes (a page's head code), the place is the source's own name ("A page"), so a
-file's other places never hide it: a poster that is also in head code shows its video and the
-page. Whether a file can be deleted is decided from the index itself, not from that list.
+Every source that names a file gets a place for it in Used on. A file only in a page's own
+head code (draft or published, by its `/media` address or its place in a bucket) is that page,
+as "<title>: custom code", linking to its editor, where the code is under the page's settings.
+When the file is in a column nothing describes (a page's description), the place is the
+source's own name ("A page"), so a file's other places never hide it: a poster that is also in
+a page's head code shows its video and the page. Whether a file can be deleted is decided from the index itself, not from that list.
 
 The same file lists every other column of text or JSON under `unsearched`, table by table,
 with why none of it is a place a file shows: history and copies of what was sent (page
@@ -407,7 +409,8 @@ same per-file usage check, whatever the file's age. It answers how many were `pu
 files `restored` because something uses them, with where, the files it couldn't handle
 (`failed`, each with why; they stay in the bin) and how many are `left`. The browser asks again
 while a request still removes or restores something, then says what went, what came back, what
-failed and what's left; it's a warning, not a success, when anything is stuck. One audit entry
+failed and what's left; it's a warning, not a success, when anything is stuck. A file that
+fails is met again by the next request, and is said once. One audit entry
 a request, `media.bin_emptied`, naming the files.
 
 **Replace everywhere** (part B). `GET /api/admin/media/{id}/uses/replace?with=<id>` is the
@@ -420,15 +423,22 @@ Both run `replaceIn()`, which does the write in a transaction. For the plan the 
 rolled back, so **the plan is the write**: `rewritten` is the places that stopped using the
 file, `manual` the places that still use it afterwards. It can't promise a change the write
 doesn't make. What the write does, in every source in `usage-sources.ts` not marked `manual`
-or `blocks`, in every text and JSON column of the rows that name the file:
+or `blocks`, in every text and JSON column of the rows that hold one of these forms (a row
+that names the file only some other way isn't written, so nothing about it changes):
 
-- its address, `/media/<id>/original.<ext>` or `/media/<id>/<width>.webp` with the `?v=` it was
-  cached under, becomes the other file's canonical address, which serves its largest size (so
-  a width the other file doesn't have is never asked for). Only those two file names match, so
-  a full stop after an address in a sentence is left alone;
+- its address `/media/<id>/original.<ext>`, with the `?v=` it was cached under, becomes the
+  other file's canonical address, which serves its largest size. Only real file names match,
+  so a full stop after an address in a sentence is left alone;
+- a size, `/media/<id>/<width>.webp`, stays that width on the other file when the other file
+  has sizes (a width it doesn't have is answered with the nearest smaller one, as `open`
+  does), so a thumbnail doesn't start loading the largest image. A file without sizes (an
+  SVG) gives its own address;
 - a video's `media:<id>` becomes the other's;
-- its place in a bucket, `<id>/<revision>/<file>`, becomes the other file's current revision
-  and public file, the host left as it was;
+- its place in a bucket, `<id>/<revision>/original.<ext>` or `<id>/<revision>/<width>.webp`
+  and nothing looser, becomes the other file's current revision and public file, the host
+  left as it was. Only when the other file has sizes or is a video: a file served through
+  `/media` for its headers (an SVG, a PDF) has no bucket address to give, so the first file's
+  is left and the place is listed to change by hand;
 - a video that had it as poster, captions or other format points at the other file, where
   the other file may be that: an other format is the other type of video and never the video
   itself, as `linkChanges` requires.
@@ -439,24 +449,46 @@ member's profile photo), a demo clip named by its key, the docs (files in the re
 `manual` sources (a member's community post or draft and profile, an order's item, a
 newsletter being sent).
 
+A place can change in part: its pictures are rewritten and its head code still holds a form
+that isn't. It's then in both lists, `rewritten` and `manual`: as "About" under the first and
+"About: custom code" under the second. A changed row that still names the file in a column
+nothing describes is kept in `manual` as the place it was (the write keeps the rows it
+changed), rather than dropped or shown as "A page". The dialog marks it "(in part)" and the
+button is there whenever anything changes.
+
+The plan's transaction sets `lock_timeout` (2 s) and `statement_timeout` (5 s) for itself: it
+holds what it writes until it's undone, so it never queues behind someone's save. Timing out
+answers 409 "being saved just now". Inside a transaction every usage read goes one query at
+a time (`allOf`, `inTurn` with one): it has one connection, and queries queued on it would
+outlive a failure.
+
 Refusing it (409 `MEDIA_REPLACE_BLOCKED`, checked inside the same transaction): an agent's page
 edit or tool call waiting for review that names the file, and an agent's revision of an answer
 or a glossary term, which is kept on the row (`agent_revision`) with the date it was based on.
 Rewriting under one would make it unpublishable; an approval afterwards would bring the old
 file back.
 
-`updated_at` moves, and `updated_by` becomes the admin, except on a table that also has
-`published_at` (pages, answers, their translations, glossary terms, posts): there "updated
-since it was published" reads as unpublished changes, and this isn't one. So a page's
-published copy changes in place with its draft, as Replace file changes it, no version is
-added to its history, and an editor that has the page open keeps its old copy: the dialog
-says to reload before saving. There's no undo; replacing the other way round would also move
-the places that already used the other file.
+`updated_by` becomes the admin on every row that changed, wherever the table keeps it.
+`updated_at` moves too, except on a table that also has `published_at` (pages, answers, their
+translations, glossary terms, posts): there "updated since it was published" reads as
+unpublished changes, and this isn't one. So a page's published copy changes in place with its
+draft, as Replace file changes it, and no version is added to its history. It also means the
+checks that compare a date with `updated_at` don't trip: a translation marked as matching its
+original still reads as matching (the words didn't change), and an editor that has the page
+open keeps its old copy, which a save would put back: the dialog says to reload before
+saving. An agent's change based on the old date never gets that far, because one waiting
+refuses the replace. There's no undo; replacing the other way round would also move the
+places that already used the other file.
+
+Nothing in the library's own caches needs clearing by hand: the replace is an admin write, so
+`clearRendered` in `app.ts` clears the rendered pages and the components and published
+copies kept in memory with it, as after any save.
 
 It answers `changed` and `left`. One audit entry, `media.uses_replaced`, on the file, with
 the other file and the places. The kept reading of usage is dropped after it (and after a
 bulk delete, a restore, a single delete and Empty the bin), so the next list shows the file
-as it now stands.
+as it now stands. A reading that was under way when it was dropped began before the change:
+it's answered to whoever was waiting and not kept (`generation` in `forgetUses`).
 
 **The single delete** (`DELETE /api/admin/media/{id}`, and the purge) is still immediate.
 `removeUnused()` reads usage, deletes the row in a transaction with its stored files' keys
@@ -729,8 +761,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   binned nothing). On the service: a file put on a page while its batch went to the bin comes
   back out; with the docs unreadable, deletes, the question, the Unused filter and Select all
   under it refuse and a plain list works; 452 files in one request, a poster first and its
-  video last; a poster that's also in a page's head code kept under "A page" while its video
-  goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
+  video last; a poster that's also in a page's head code kept under the page's name
+  ("…: custom code") while its video goes; a bucket address in a page; a newsletter paused part-way, then sent; demo clips named
   by key on a block and in Markdown, with a poster; the purge removing a file binned 31 days
   ago, restoring one that's in use and leaving one binned 5 days ago; a binned video in use
   coming back with its poster while an unused one goes and its poster follows a run later; a
@@ -743,8 +775,12 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   and published copy, a topic's Markdown and a video's poster, leaving a newsletter being
   sent for the admin, and refusing itself, another kind, a missing file, a file in the bin
   and a file an agent's page edit is waiting on; Empty the bin removing what nothing uses and
-  restoring what something does; a list showing the reading it has and reading again behind
-  it; and lists sharing one kept reading while a delete reads its own. The routes for both
+  restoring what something does, and stopping when it's out of time; a place that changes in
+  part in both lists, a width kept, a bucket address moved only to a file that has one, a
+  loose file name left alone and `updated_by` on the rows that changed and no others; a
+  transaction never sending two queries at once (pg's own warning); a list showing the
+  reading it has and reading again behind it; a reading under way when usage changes not
+  being kept; and lists sharing one kept reading while a delete reads its own. The routes for both
   are refused to viewers and members, and audited.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
   and other format set and refused, Used on and delete blocked by them, the manifest's sources

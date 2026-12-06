@@ -672,6 +672,11 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
     alt: "s",
     deletedAt: now,
   });
+  const stuck = asset("6".repeat(32), {
+    filename: "stuck.jpg",
+    alt: "s",
+    deletedAt: now,
+  });
   const shown = asset("4".repeat(32), {
     filename: "shown.jpg",
     alt: "s",
@@ -689,6 +694,7 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
     members,
     old,
     stale,
+    stuck,
   ]);
   const asked: { replace: unknown[]; empty: number } = {
     replace: [],
@@ -711,28 +717,44 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
     (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({
-          json: { rewritten: [onTeam], manual: [inPost], blocked: [] },
+          // The page changes in part: it's in both lists.
+          json: {
+            rewritten: [onTeam],
+            manual: [onTeam, inPost],
+            blocked: [],
+          },
         });
       asked.replace.push(route.request().postDataJSON());
-      office.usedOn = [inPost];
+      office.usedOn = [onTeam, inPost];
       banner.usedOn = [onTeam];
-      return route.fulfill({ json: { changed: [onTeam], left: [inPost] } });
+      return route.fulfill({
+        json: { changed: [onTeam], left: [onTeam, inPost] },
+      });
     },
   );
-  // old.jpg goes for good; stale.jpg turns out to be in use and comes back.
+  // old.jpg goes for good; stale.jpg turns out to be in use and comes
+  // back; stuck.jpg can't be removed, and is met again by the next request.
   await page.route(
     (url) => url.pathname === "/api/admin/media/bin/empty",
     (route) => {
       asked.empty += 1;
       state.assets = state.assets.filter((each) => each.id !== old.id);
       stale.deletedAt = null;
+      const failed = [
+        { id: stuck.id, filename: "stuck.jpg", message: "The store said no." },
+      ];
       return route.fulfill({
-        json: {
-          purged: 1,
-          restored: [{ id: stale.id, filename: "stale.jpg", usedOn: [onTeam] }],
-          failed: [],
-          left: 0,
-        },
+        json:
+          asked.empty === 1
+            ? {
+                purged: 1,
+                restored: [
+                  { id: stale.id, filename: "stale.jpg", usedOn: [onTeam] },
+                ],
+                failed,
+                left: 1,
+              }
+            : { purged: 0, restored: [], failed, left: 1 },
       });
     },
   );
@@ -781,10 +803,21 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
       .getByRole("list", { name: "Places that will change" })
       .getByRole("link", { name: "Our team" }),
   ).toHaveAttribute("href", "/admin/pages/page_1/edit");
-  await expect(plan).toContainText("Change these by hand (1)");
+  // A place that changes in part is in both lists, and says so.
+  await expect(
+    plan
+      .getByRole("list", { name: "Places that will change" })
+      .getByRole("link", { name: "Our team (in part)" }),
+  ).toBeVisible();
+  await expect(plan).toContainText("Change these by hand (2)");
+  await expect(
+    plan
+      .getByRole("list", { name: "Places to change by hand" })
+      .getByRole("link", { name: "Our team" }),
+  ).toBeVisible();
   await plan.getByRole("button", { name: "Replace in 1 place" }).click();
   await expect(
-    page.getByText("Replaced in 1 place. 1 place still uses office.jpg"),
+    page.getByText("Replaced in 1 place. 2 places still use office.jpg"),
   ).toBeVisible();
   expect(asked.replace).toEqual([{ with: banner.id }]);
   await details.getByRole("button", { name: "Close details" }).click();
@@ -803,20 +836,22 @@ test("an admin selects with the keyboard, replaces a file everywhere it's used, 
   await details.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("button", { name: "Empty the bin" }).click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Empty the bin of 2 files?");
+  await expect(confirm).toContainText("Empty the bin of 3 files?");
   await expect(confirm).toContainText(
     "a file something uses isn't removed, and goes back to the library",
   );
   await confirm.getByRole("button", { name: "Empty the bin" }).click();
+  // The file that failed twice is said once, and nothing else is "still
+  // in the bin".
   await expect(
     page.getByText(
-      "1 file removed for good. 1 file was in use and is back in the library: stale.jpg.",
+      "1 file removed for good. 1 file was in use and is back in the library: stale.jpg. 1 file couldn't be removed and is still in the bin: stuck.jpg. The store said no.",
+      { exact: true },
     ),
   ).toBeVisible();
-  expect(asked.empty).toBe(1);
-  await expect(
-    page.getByRole("heading", { name: "Nothing in the bin" }),
-  ).toBeVisible();
+  expect(asked.empty).toBe(2);
+  await expect(tile("stuck")).toBeVisible();
+  await expect(tile("old")).toHaveCount(0);
 });
 
 test("the In use mark arrives by itself when the first answer was a moment behind", async ({

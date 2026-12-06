@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "29838e2638",
-    "date": "2026-12-06T18:27:48.000Z"
+    "commit": "2fade29f36",
+    "date": "2026-12-06T18:57:02.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -161,8 +161,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "30dc60d481168e93d8090bf2dec8c036ff47abf3",
-      "date": "2026-12-06T18:37:00.000Z",
+      "hash": "45bfd655e0877a35d0ba3e426fb638fea77ea516",
+      "date": "2026-12-06T19:02:16.000Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -274,9 +274,16 @@
   "changes": [
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T18:37:00.000Z",
+      "date": "2026-12-06T19:02:16.000Z",
       "commit": null,
-      "line": "Replace everywhere: the preview is the write, run and undone; and Empty the bin says what it couldn't do",
+      "line": "Media: a file in a page's head code is named for the page, and a place changed in part is never dropped from what's left",
+      "added": false
+    },
+    {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T18:57:02.000Z",
+      "commit": "2fade29f36",
+      "line": "Media library: Replace everywhere, Empty the bin, In use marks and keys",
       "added": false
     },
     {

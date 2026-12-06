@@ -124,8 +124,10 @@ export async function buildUsageIndex(
   sources: MediaSource[],
   now: Date,
   ids?: string[],
+  /** One source at a time: a transaction has one connection (see inTurn's callers). */
+  { oneAtATime = false }: { oneAtATime?: boolean } = {},
 ): Promise<UsageIndex> {
-  const sets = await inTurn(sources, readsAtOnce, (source) =>
+  const sets = await inTurn(sources, oneAtATime ? 1 : readsAtOnce, (source) =>
     scan(db, source, now, ids),
   );
   return new Map(

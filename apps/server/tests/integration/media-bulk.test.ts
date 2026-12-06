@@ -28,6 +28,15 @@ import {
   schema,
 } from "@repo/db";
 import sharp from "sharp";
+
+// pg warns (once a process) when a query is sent on a client that's still
+// running one: a transaction's reads must go one at a time.
+const queuedQueries: string[] = [];
+process.on("warning", (warning) => {
+  if (/already executing a query/.test(warning.message))
+    queuedQueries.push(warning.message);
+});
+
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -1041,6 +1050,7 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
       posterId?: string;
       captionsId?: string;
       alternateId?: string;
+      renditions?: { width: number; height: number; bytes: number }[];
     } = {},
   ) => {
     const values = Array.from({ length: count }, () => {
@@ -1195,11 +1205,11 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
           "used",
           [
             {
-              type: "other",
-              id: "pages",
-              title: "A page",
-              path: "",
-              edit: "/admin/pages",
+              type: "page",
+              id: pageIds[2] as string,
+              title: "Head code: custom code",
+              path: `/media-bulk-service-3-${suffix}`,
+              edit: `/admin/pages/${pageIds[2]}/edit`,
             },
           ],
         ],
@@ -1757,9 +1767,14 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
         "file-" + (made - 0) + ".jpg (its poster)",
       ].sort(),
     );
+    // The page is in both lists: its pictures change, and its head code
+    // keeps the first file's place in the bucket, which a file without
+    // sizes can't take (it's served from /media, not the bucket). What's
+    // left is named for where it is.
     assert.deepEqual(plan.manual.map((usage) => usage.title).sort(), [
       "A newsletter paused part-way",
-      "Episode one",
+      "Episode one (episode)",
+      "Replace me: custom code",
     ]);
     assert.deepEqual(plan.blocked, []);
     // Tried, and undone: nothing has changed yet.
@@ -1785,10 +1800,7 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
       .where(eq(schema.pages.id, replacePage));
     const address = `/media/${now_}/original.jpg`;
     assert.deepEqual(page?.content, { ROOT: { props: { src: address } } });
-    assert.equal(
-      page?.headCode,
-      `<link rel="preload" as="image" href="https://cdn.example.com/media/${now_}/00000000/original.jpg">`,
-    );
+    assert.equal(page?.headCode, pageBefore?.headCode);
     // A page has a published date: "updated since" would read as
     // unpublished changes, so its date stays where it was.
     assert.deepEqual(page?.updatedAt, pageBefore?.updatedAt);
@@ -1823,6 +1835,22 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     await db
       .delete(schema.newsletterPosts)
       .where(eq(schema.newsletterPosts.id, postId));
+    // What only the head code names is nothing to change, and by hand:
+    // the page by name, with its editor, in the plan and in Used on.
+    const headOnly = await plain.replacePlan(was, now_);
+    assert.deepEqual(headOnly.rewritten, []);
+    assert.deepEqual(
+      headOnly.manual.map((usage) => [usage.type, usage.title, usage.edit]),
+      [["page", "Replace me: custom code", `/admin/pages/${replacePage}/edit`]],
+    );
+    assert.deepEqual(
+      (await plain.get(was)).usedOn.map((usage) => usage.title),
+      ["Replace me: custom code"],
+    );
+    await db
+      .update(schema.pages)
+      .set({ headCode: "" })
+      .where(eq(schema.pages.id, replacePage));
     assert.deepEqual(await plain.replacePlan(was, now_), {
       rewritten: [],
       manual: [],
@@ -1892,6 +1920,103 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     );
     await db.delete(schema.pageEdits).where(eq(schema.pageEdits.id, editId));
 
+    // A size stays that size, and a place in the bucket becomes the other
+    // file's, when the other file has sizes. A file name the bucket never
+    // holds is left alone, so the place is in both lists: changed, and
+    // still to change by hand.
+    const [first] = (await rows(1)) as [string];
+    const [sizedTo] = (await rows(1, {
+      renditions: [
+        { width: 640, height: 480, bytes: 10 },
+        { width: 1280, height: 960, bytes: 20 },
+      ],
+    })) as [string];
+    const actorId = `user-media-bulk-service-${suffix}`;
+    await db.insert(schema.user).values({
+      id: actorId,
+      name: "Replacer",
+      email: `replacer-${suffix}@example.com`,
+    } as typeof schema.user.$inferInsert);
+    const partPage = `page-media-bulk-service-part-${suffix}`;
+    const loosePage = `page-media-bulk-service-loose-${suffix}`;
+    const wordsPage = `page-media-bulk-service-words-${suffix}`;
+    pageIds.push(partPage, loosePage, wordsPage);
+    const loose = `<!-- ${first}/00000000/notes.txt -->`;
+    await db.insert(schema.pages).values([
+      {
+        id: partPage,
+        slug: `media-bulk-service-part-${suffix}`,
+        title: "In part",
+        content: {
+          ROOT: {
+            props: {
+              src: `/media/${first}/640.webp?v=00000000`,
+              big: `/media/${first}/original.jpg`,
+            },
+          },
+        },
+        headCode: `<link href="https://cdn.example.com/media/${first}/00000000/1280.webp">${loose}`,
+      },
+      // Named only in a way that isn't written: the row isn't touched.
+      {
+        id: loosePage,
+        slug: `media-bulk-service-loose-${suffix}`,
+        title: "Loose",
+        content: { ROOT: { props: {} } },
+        headCode: loose,
+      },
+      // Left in a column nothing names (its description): still the page.
+      {
+        id: wordsPage,
+        slug: `media-bulk-service-words-${suffix}`,
+        title: "In words",
+        description: `See ${first}/00000000/notes.txt`,
+        content: { ROOT: { props: { src: `/media/${first}/original.jpg` } } },
+      },
+    ]);
+    const inPart = await plain.replacePlan(first, sizedTo);
+    assert.deepEqual(inPart.rewritten.map((usage) => usage.title).sort(), [
+      "In part",
+      "In words",
+    ]);
+    assert.deepEqual(inPart.manual.map((usage) => usage.title).sort(), [
+      "In part: custom code",
+      "In words",
+      "Loose: custom code",
+    ]);
+    const sizedResult = await plain.replaceUses(first, sizedTo, actorId);
+    assert.deepEqual(places(sizedResult.changed), places(inPart.rewritten));
+    assert.deepEqual(places(sizedResult.left), places(inPart.manual));
+    const pagesNow = await db
+      .select()
+      .from(schema.pages)
+      .where(inArray(schema.pages.id, [partPage, loosePage]));
+    const part = pagesNow.find((row) => row.id === partPage);
+    assert.deepEqual(part?.content, {
+      ROOT: {
+        props: {
+          src: `/media/${sizedTo}/640.webp`,
+          big: `/media/${sizedTo}/original.jpg`,
+        },
+      },
+    });
+    assert.equal(
+      part?.headCode,
+      `<link href="https://cdn.example.com/media/${sizedTo}/00000000/1280.webp">${loose}`,
+    );
+    // Who changed it is kept on the rows that changed, and only those.
+    assert.equal(part?.updatedBy, actorId);
+    assert.equal(pagesNow.find((row) => row.id === loosePage)?.updatedBy, null);
+    await db
+      .delete(schema.pages)
+      .where(inArray(schema.pages.id, [partPage, loosePage, wordsPage]));
+    await db.delete(schema.user).where(eq(schema.user.id, actorId));
+    assert.deepEqual(
+      queuedQueries,
+      [],
+      "a transaction's queries go one at a time",
+    );
+
     // Empty the bin now: the same check as the purge, whatever a file's
     // age. One in use comes back; the rest go for good.
     // (What this test binned so far is cleared first: it empties the
@@ -1920,6 +2045,21 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.equal(cleared.left, 0);
     assert.deepEqual(await left([emptied1, keptBack]), [keptBack]);
     assert.deepEqual(await binnedOf([keptBack]), []);
+
+    // Out of time, the run stops and says what's left for the next one.
+    const slow = await rows(3);
+    for (const id of slow) await binnedAt(id, 0);
+    const short = await plain.purgeBin({
+      limit: 100,
+      all: true,
+      budgetMs: 25,
+      onPurged: () => new Promise((resolve) => setTimeout(resolve, 60)),
+    });
+    assert.ok(short.purged.length < 3, "stopped before the last");
+    assert.equal(short.left, 3 - short.purged.length);
+    assert.equal((await binnedOf(slow)).length, short.left);
+    assert.equal((await plain.emptyBin(100)).left, 0);
+    assert.deepEqual(await left(slow), []);
 
     // A list whose reading is old waits a moment for a new one, so its
     // marks are right the first time.
@@ -1980,6 +2120,42 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
         (asset) => asset.id === e,
       ),
     );
+
+    // A reading under way when something changes what's used isn't kept:
+    // it began before the change, so the next look reads again.
+    const [g] = (await rows(1)) as [string];
+    let release = () => {};
+    let held = false;
+    const behind = createMedia(db, {
+      ...base,
+      usageCacheMs: 60_000,
+      usageWaitMs: 5_000,
+      // The docs hold the first reading open; the tables are read by then.
+      docVideos: async () => {
+        if (!held) {
+          held = true;
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        }
+        return [];
+      },
+    });
+    const unusedIn = async (media: ReturnType<typeof createMedia>) =>
+      (await media.list({ ...query, used: "unused" })).assets.map(
+        (asset) => asset.id,
+      );
+    const early = unusedIn(behind);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await db
+      .update(schema.pages)
+      .set({ content: content(g) })
+      .where(eq(schema.pages.id, pageIds[3] as string));
+    // A write through the library drops what's kept.
+    await behind.restoreMany([g]);
+    release();
+    assert.ok((await early).includes(g), "read before the page used it");
+    assert.ok(!(await unusedIn(behind)).includes(g), "and not kept");
   } finally {
     await db.delete(schema.pageEdits).where(eq(schema.pageEdits.id, editId));
     await db.delete(schema.answers).where(eq(schema.answers.id, answerId));
