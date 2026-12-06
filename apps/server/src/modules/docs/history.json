@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "1d8efb3279",
-    "date": "2026-12-06T16:30:49.000Z"
+    "commit": "ec66b2ca8f",
+    "date": "2026-12-06T16:43:57.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -162,7 +162,7 @@
     },
     "docs/public/47-the-media-library.md": {
       "hash": "8805e0d68f50f114b0fa14d08a11b52d79b78564",
-      "date": "2026-12-06T17:02:55.000Z",
+      "date": "2026-12-06T17:13:28.000Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -212,7 +212,7 @@
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
-      "date": "2026-12-06T17:12:03.000Z",
+      "date": "2026-12-06T17:13:28.000Z",
       "commit": null
     },
     "docs/public/58-product-feeds-and-meta.md": {
@@ -262,7 +262,7 @@
     },
     "docs/public/67-the-docs-and-the-handbook.md": {
       "hash": "7a7eac6c96f656fe2048b0a0a9a69bb378530f05",
-      "date": "2026-12-06T17:12:03.000Z",
+      "date": "2026-12-06T17:13:28.000Z",
       "commit": null
     },
     "docs/public/68-video-analytics.md": {
@@ -273,24 +273,24 @@
   },
   "changes": [
     {
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T17:13:28.000Z",
+      "commit": null,
+      "line": "Media bin: a binned video holds its companions, and the purge is safe against races and failures",
+      "added": false
+    },
+    {
       "file": "docs/public/57-hooks.md",
-      "date": "2026-12-06T17:12:03.000Z",
+      "date": "2026-12-06T17:13:28.000Z",
       "commit": null,
       "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
       "added": false
     },
     {
       "file": "docs/public/67-the-docs-and-the-handbook.md",
-      "date": "2026-12-06T17:12:03.000Z",
+      "date": "2026-12-06T17:13:28.000Z",
       "commit": null,
       "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
-      "added": false
-    },
-    {
-      "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T17:02:55.000Z",
-      "commit": null,
-      "line": "Media bin: a binned video holds its companions, and the purge is safe against races and failures",
       "added": false
     },
     {
