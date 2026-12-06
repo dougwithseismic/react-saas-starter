@@ -146,6 +146,23 @@ export function useMeasured<K extends string>(
   return values;
 }
 
+/** A layer's computed value for one CSS property, as text ("Inter, sans-serif"). */
+export function useComputedText(dom: HTMLElement | null, property: string) {
+  const read = () =>
+    dom ? getComputedStyle(dom).getPropertyValue(property) : "";
+  // Read at once, so the row is there on the panel's first frame.
+  const [value, setValue] = useState(read);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read follows dom and property
+  useEffect(() => {
+    setValue(read());
+    if (!dom) return;
+    // A text style or a breakpoint changes it without the layer's own edit.
+    const timer = setInterval(() => setValue(read()), 800);
+    return () => clearInterval(timer);
+  }, [dom, property]);
+  return value;
+}
+
 type Band = {
   key: string;
   x: number;

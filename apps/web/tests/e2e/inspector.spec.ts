@@ -7,8 +7,9 @@ import {
 } from "@repo/contracts";
 
 // The Style panel's spacing and size controls and the canvas's measurements
-// (PRD 130, part A), and what Layers shows of the tree (part B). The API is
-// stubbed, so nothing leaves the machine.
+// (PRD 130, part A), what Layers shows of the tree (part B), and the border,
+// shadow, type and optional rows (part C). The API is stubbed, so nothing
+// leaves the machine.
 const now = "2026-12-06T10:00:00.000Z";
 
 function content(): PageContent {
@@ -431,4 +432,111 @@ test("a row hides and locks its layer, and the search filters the tree", async (
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(row("one")).toBeVisible();
+});
+
+test("a border and a shadow are edited by their parts", async ({ page }) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="box"]').click();
+  const box = page.locator('[data-block="stack"]').first();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  // At 100%, so a border's computed width isn't the zoomed one.
+  await page.keyboard.press("ControlOrMeta+1");
+
+  await panel.getByRole("button", { name: "Add a border" }).click();
+  const width = panel.getByRole("textbox", { name: "Border width" });
+  await expect(width).toHaveValue("1");
+  await width.fill("3");
+  await width.press("Enter");
+  await expect(box).toHaveCSS("border-top-width", "3px");
+  await panel.getByRole("combobox", { name: "Border line" }).click();
+  await page.getByRole("option", { name: "Dashed" }).click();
+  await expect(box).toHaveCSS("border-top-style", "dashed");
+  await settled(page);
+  expect(saved().desktop?.border).toBe("3px dashed var(--line)");
+  await panel.getByRole("button", { name: "Remove the border" }).click();
+  await expect(box).toHaveCSS("border-top-width", "0px");
+  await settled(page);
+  expect(saved().desktop?.border).toBeUndefined();
+
+  const shadow = panel.getByRole("combobox", { name: "Shadow", exact: true });
+  await shadow.click();
+  await page.getByRole("option", { name: "Medium" }).click();
+  await expect(panel.getByRole("textbox", { name: "Shadow blur" })).toHaveValue(
+    "24",
+  );
+  const y = panel.getByRole("textbox", { name: "Shadow y" });
+  await y.fill("12");
+  await y.press("Enter");
+  await expect(shadow).toHaveText("Custom");
+  await shot(page, "inspector-fill");
+  await settled(page);
+  expect(saved().desktop?.boxShadow).toBe("0 12px 24px rgb(0 0 0 / 0.12)");
+  // A width typed with its unit is taken; an emptied part goes back.
+  await shadow.click();
+  await page.getByRole("option", { name: "Small" }).click();
+  const blur = panel.getByRole("textbox", { name: "Shadow blur" });
+  await blur.fill("10px");
+  await blur.press("Enter");
+  await expect(blur).toHaveValue("10");
+  await blur.fill("");
+  await blur.press("Enter");
+  await expect(blur).toHaveValue("10");
+
+  // Below desktop, None has to undo desktop's shadow, and says so.
+  await page.getByRole("button", { name: "Tablet width" }).click();
+  await shadow.click();
+  await page.getByRole("option", { name: "None" }).click();
+  await expect(shadow).toHaveText("None");
+  await expect(box).toHaveCSS("box-shadow", "none");
+  await settled(page);
+  expect(saved().tablet?.boxShadow).toBe("none");
+  expect(saved().desktop?.boxShadow).toBe("0 2px 10px rgb(0 0 0 / 0.08)");
+  await panel
+    .getByRole("button", { name: "Reset Shadow to the larger breakpoint" })
+    .click();
+  await settled(page);
+  expect(saved().tablet?.boxShadow).toBeUndefined();
+});
+
+test("rarely used size rows wait behind the plus, and type has its own controls", async ({
+  page,
+}) => {
+  const { saved } = await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-layer="box"]').click();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  const max = panel.getByRole("textbox", { name: "Max width" });
+  await expect(max).toHaveCount(0);
+  await panel
+    .getByRole("button", { name: "Add a size or position setting" })
+    .click();
+  await page.getByRole("menuitem", { name: "Max width" }).click();
+  await max.fill("600");
+  await max.press("Enter");
+  await settled(page);
+  expect(saved().desktop?.maxWidth).toBe(600);
+  // Cleared, the row stays while the layer is selected; another layer
+  // doesn't inherit it.
+  await max.fill("");
+  await max.press("Enter");
+  await expect(max).toBeVisible();
+  await layers.locator('[data-layer="hero"]').click();
+  await expect(max).toHaveCount(0);
+
+  // A row with a value shows without being added: the intro's max width.
+  await layers.locator('[data-layer="intro"]').click();
+  await expect(max).toHaveValue("640");
+  const intro = page.locator('[data-block="text"]').nth(1);
+  await expect(panel.getByText("Font", { exact: true })).toBeVisible();
+  await panel.getByRole("combobox", { name: "Weight presets" }).click();
+  await page.getByRole("option", { name: "Bold", exact: true }).click();
+  await expect(intro).toHaveCSS("font-weight", "700");
+  await panel.getByRole("radio", { name: "Underline" }).click();
+  await expect(intro).toHaveCSS("text-decoration-line", "underline");
+  await settled(page);
+  expect(saved("intro").desktop).toMatchObject({
+    fontWeight: 700,
+    textDecoration: "underline",
+  });
 });

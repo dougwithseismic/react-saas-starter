@@ -140,7 +140,22 @@ Part B
 - WHEN text is typed in Search, the tree SHALL show only layers whose name or text has every
   word, and their parents; Escape SHALL clear it.
 
-Parts C to E: written in full when reached.
+Part C
+
+- WHEN a layer has no border, the panel SHALL offer "Add…", which saves `1px solid var(--line)`;
+  with one, it SHALL show its colour, width and line, each saving the one `border` value.
+- WHEN a shadow preset is chosen, the panel SHALL show its X, Y, blur, spread and colour, and
+  editing any SHALL save one `boxShadow` and name it Custom.
+- WHEN a border or shadow isn't a plain single one (two shadows, a width in words), the panel
+  SHALL show it as typed and change nothing until it's edited.
+- WHEN a text layer is selected, Type SHALL show the font it's drawn in and offer weight,
+  decoration and case.
+- WHEN a rarely used size row has no value at the breakpoint on screen, it SHALL be absent until
+  added from the section's "+"; with a value, it SHALL show.
+- Not in part C: units beside size, line height and letter spacing (they take a typed unit),
+  and a border per side (the `borderTop` … keys still render, and read as typed).
+
+Parts D and E: written in full when reached.
 
 ## Tasks
 

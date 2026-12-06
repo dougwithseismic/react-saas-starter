@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "244a315a9d",
-    "date": "2026-12-06T12:23:26.000Z"
+    "commit": "3650fd2473",
+    "date": "2026-12-06T13:00:12.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -76,8 +76,8 @@
       "commit": "f2c32f67bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "0c40864c146b136be542843059d32a0cf8816117",
-      "date": "2026-12-06T12:24:11.000Z",
+      "hash": "629156ec68f10af05960d0e45ee12e9ae6791569",
+      "date": "2026-12-06T13:00:25.000Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -269,9 +269,16 @@
   "changes": [
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T12:24:11.000Z",
+      "date": "2026-12-06T13:00:25.000Z",
       "commit": null,
-      "line": "Layers: layout-aware stack icons, row marks, hide and lock from the row, search",
+      "line": "Style panel: border, shadow and type as controls, rarely used rows behind a plus",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T13:00:12.000Z",
+      "commit": "3650fd2473",
+      "line": "Layers: layout-aware icons, row marks, hide and lock from the row, search",
       "added": false
     },
     {
