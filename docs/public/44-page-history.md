@@ -49,7 +49,7 @@ A version keeps the addresses of the images and files the page used then. The [m
 - A file that's in the **bin** is taken out of the bin, with its poster or captions, since your draft uses it again.
 - A file that's been **deleted** can't come back. The restore still goes through, and a notice tells you how many files are missing and their addresses, so you can pick others before you publish.
 
-The versions themselves are never changed, only the draft you restore into.
+The versions themselves are never changed, only the draft you restore into. So a version's preview still shows a replaced file as it was, and counts it as a difference. When that's the case, a line above the list of changes says how many files were replaced since and that restoring keeps the replacement.
 
 ## Good to know
 

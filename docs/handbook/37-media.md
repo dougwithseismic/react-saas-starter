@@ -31,10 +31,12 @@ Admins upload their own files and use them on the site without a deploy:
 - **Replace everywhere** (PRD 131, part B), in a used file's details: pick another library file
   of the same kind, see every place that will change (each linking to its editor), the places
   to change by hand and anything that refuses it, and confirm. Every place then shows the other
-  file, drafts and published pages alike. Each of those places counts as saved, so a page, an
-  answer or anything else open in an editor elsewhere is refused its save until it's reloaded,
-  instead of putting the first file back. An older version of a page or a component restored
-  afterwards shows the other file too.
+  file, drafts and published pages alike. Each of those places counts as saved, so a page,
+  component, form, answer, glossary term, course, newsletter post, product or category (or a
+  translation of one) that's open in an editor elsewhere is refused its next save until it's
+  reloaded, instead of putting the first file back. Nothing else checks, and the dialog says
+  to reload any other admin tab before saving there. An older version of a page or a
+  component restored afterwards shows the other file too.
 - **Keys**: Escape clears the ticks, and ⌘/Ctrl+A ticks what the filters show.
 - A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
   (an image shown before it plays: Capture this frame takes the frame the preview is paused on,
@@ -494,6 +496,21 @@ replace itself sets neither: it waits for the save. Inside a transaction every u
 goes one query at a time (`allOf`, `inTurn` with one): it has one connection, and queries
 queued on it would outlive a failure.
 
+**Locks.** The replace writes many tables in one transaction, in the order of the sources. A
+row saved with another (`parent`: a product's variant, a course's module or lesson) has that
+row locked first, `FOR NO KEY UPDATE` in id order, before its own rows are written: the
+product's own save takes the product and then its variants, and the other way round the two
+would wait on each other. Where a save and the replace still each hold a row the other wants,
+Postgres undoes one (40P01). When it's the replace, or its preview, it answers the same 409
+"being saved just now" as a save in the preview's way, and nothing is changed.
+
+The replace itself (not its preview, which keeps nothing) also holds one advisory lock from
+before its first write until it commits, and the restore of a version holds the same lock,
+shared with other restores, from before it reads the replacements until its draft is saved
+(`replaceLock`, `awaitReplaces`). Both take it before any row. So a restore never reads the
+record of replacements while a replace is half done, and a replace that follows a restore
+finds the restored draft and rewrites it.
+
 Refusing it (409 `MEDIA_REPLACE_BLOCKED`, checked inside the same transaction): an agent's page
 edit or tool call waiting for review that names the file, and an agent's revision of an answer
 or a glossary term, which is kept on the row (`agent_revision`) with the date it was based on.
@@ -503,10 +520,20 @@ file back.
 **A written row counts as saved** (`stamps()` in `service.ts`). `updated_at` moves on every
 row the replace writes and `updated_by` becomes the admin wherever the table keeps it. Every
 editor that guards against a stale save compares `updated_at` with the one it loaded
-(`baseUpdatedAt`), so a page, an answer, a term, a translation, a component, a course, a
-post, a product, a category or an automation that was open before the replace is refused
-its save with 409 `CONFLICT` and reloads, instead of saving the first file back. What
-happens to `published_at` on a table that has one is said per source, by `published` in
+(`baseUpdatedAt`; a form's `updatedAt`), so a page, a component, a form, an answer, a
+glossary term, a course, a newsletter post, a product or a category, or a translation of a
+page, an answer, a term, a course or a post, that was open before the replace is refused
+its save with 409 and reloads, instead of saving the first file back.
+
+That is every editor with such a check, and no more. Site settings, the site's styles, a
+test's variant, an audience's content, authors, downloads, community events and spaces,
+email templates and the rest have none: their rows get the new date and nothing compares
+it, so a tab open on one of those from before the replace can still save the first file
+back. (An automation's save checks a base only when an agent sends one; the admin's editor
+doesn't.) The dialog promises the refusal only for the guarded list and says to reload any
+other admin tab; the public doc says the same.
+
+What happens to `published_at` on a table that has one is said per source, by `published` in
 `usage-sources.ts`, and a guard test fails for a rewritten source with both dates that
 doesn't say:
 
@@ -526,7 +553,12 @@ Two kinds of waiting change were read against a row as it stood, and stay ready 
 don't name the file (one that does has already refused the replace): an agent's page edit
 (`page_edits.base_updated_at`) and an agent's revision kept on an answer or a term
 (`agent_revision.baseUpdatedAt`). Each is moved to the row's new date only when it matched
-the old one, so one that was already stale stays stale.
+the old one, so one that was already stale stays stale. The revision's date is set on the
+revision as the write leaves it, in one expression with the rewrite of its addresses, never
+on the stored one in its place. An agent's tool call waiting for approval is different: one
+that carries the base date of a row the replace wrote (an automation's, a newsletter post's,
+an overlay's) is refused with 409 when it's approved, as any call made from an older copy
+is. It's listed in the PRD as open.
 
 A page's published copy changes in place with its draft, as Replace file changes it, and no
 version is added to its history. A translation marked as matching its original still reads
@@ -538,7 +570,14 @@ that already used the other file.
 they're what was published. Instead each replace is recorded in `media_replacements`
 (`from_id`, `to_id`, `created_at`, `created_by`; migration `0140_media-replacements`), in the
 replace's own transaction, so a preview's is undone with the rest. Neither id is a foreign
-key: the first file is usually deleted straight after, and the record must outlive it.
+key: the first file is usually deleted straight after, and the record must outlive it. Its
+`created_at` is taken when the row is written, after the replace's other writes, not when
+the replace began: a version published while the replace waited for that page's row holds
+the first file and is dated before the record, so restoring it still goes through it.
+
+A deleted component's kept copy is rewritten too (`rewrites: "all"` on its source), though
+it's no place a file shows and isn't listed: an old page version that holds an instance of
+it gets that copy as plain layers when it's restored (`settleDeleted`).
 
 When a version is restored, `restoredWith(value, since)` takes its content through the
 replacements made after the version was published (`since`):
@@ -552,19 +591,34 @@ replacements made after the version was published (`since`):
 2. where that ends at another file that's still there (in the library or the bin), the
    content gets the rewrite the rows got (`mediaRewrite`, `rewriteText`), every file at
    once. One whose last replacement has been deleted is left as it was;
-3. it answers the content, `replaced` (from, to and the file's name), `binned` (files the
-   content now names that are in the bin) and `missing` (the addresses of files that aren't
-   there at all). It writes nothing.
+3. it answers the content and `replaced` (from, to and the file's name). It writes
+   nothing.
 
 The two restores that bring back content holding addresses use it: a page's version
 (`restore` in `modules/pages/versions.ts`, which covers the header, the footer and overlays,
-all pages) and a component's (`restore` in `modules/components/service.ts`). Each saves the
-draft as before, then calls `unbin()` for the binned files, which come back with their
-companions since the draft uses them again, and answers `media` beside the page or the
-component: `replaced`, `unbinned` and `missing` (`mediaRestoredSchema`). A file that's gone
-doesn't stop the restore. The browser says it in a notice of its own after the restore
-(`features/media/restored.ts`): a warning with the addresses when files are missing,
-otherwise a line for the ones replaced or brought back. The audit entry carries the counts.
+all pages) and a component's (`restore` in `modules/components/service.ts`). Each is one
+transaction, the save's own (a page's through `inside` on `pages.update`):
+
+1. `awaitReplaces(tx)`, first, before any row is locked: a replace under way commits first;
+2. `restoredWith(…, tx)` reads the replacements, all of them now, and the draft is saved
+   with what it gives. A component's restore has no base date to be refused by, so this is
+   what stops it saving the first file back;
+3. `standing(saved draft, tx)` reads the files the draft names that are in the bin or gone,
+   from the draft as saved, once instances of deleted components have become their layers:
+   those layers' files were never in the version;
+4. `unbin(…, tx)` brings the binned ones back with their companions, since the draft uses
+   them again. If that fails the draft isn't saved either: a restore never answers with an
+   error after it happened.
+
+The answer carries `media` beside the page or the component: `replaced`, `unbinned` and
+`missing` (`mediaRestoredSchema`). A file that's gone doesn't stop the restore. The browser
+says it in a notice of its own after the restore (`features/media/restored.ts`): a warning
+with the addresses when files are missing, otherwise a line for the ones replaced or brought
+back, and the library's lists are read again when a file came back. The audit entry carries
+the counts. Before a restore, `GET …/versions/{versionId}` answers `replacedSince`, how many
+of the version's files were replaced since, and the history's list of changes says "1 file
+here was replaced since; restoring keeps the replacement" above the differences: the
+version's preview shows the file as it was.
 Answers, glossary terms, translations, posts and courses keep no versions to restore; a
 community post's edit history is the member's own words, which a replace never rewrites.
 
@@ -682,8 +736,9 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage
   (`usagesFrom`, `coreUsages`), the kept index (`knownUses`), the Used filter, `selection`,
   `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `emptyBin`,
-  `removeUnused`, `replacePlan`, `replaceUses` (with `stamps` and `pageParts`),
-  `restoredWith` and `unbin` for a restored version, and `moveMany`,
+  `removeUnused`, `replacePlan`, `replaceUses` (with `stamps`, `pageParts` and
+  `replaceLock`), `awaitReplaces`, `restoredWith`, `standing` and `unbin` for a restored
+  version (`RestoringMedia`), and `moveMany`,
   manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
   day, for profile photos; a browser keeps a private file opened by a signed link while the
   link works, a day at most), reading a file for serving, and `adopt` for the
@@ -692,8 +747,9 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/usage-sources.ts`: every table that can keep a file's address
   (`mediaSources`) and every table with text or JSON that can't, with why (`unsearched`).
   Each source also says what Replace everywhere needs of it: `manual` or `blocks`,
-  `published` (what its published date is), `parent` (the row it's saved with) and `places`
-  (the place a row is part of). `usage-index.ts`: the index (`buildUsageIndex`),
+  `published` (what its published date is), `parent` (the row it's saved with, locked
+  first), `rewrites` (rows beyond the ones that count as a use) and `places` (the place a
+  row is part of). `usage-index.ts`: the index (`buildUsageIndex`),
   `describeSource`, which names a source's rows, and `addressedIn`, the files a text names
   with the address each is named by.
 - `apps/server/src/modules/media/rewrite.ts`: what Replace everywhere writes, as patterns
@@ -792,8 +848,15 @@ change.
   addresses and leave its date: an editor opened before would save the first file back. A
   source whose table has `published_at` beside `updated_at` says which it is (`published`),
   and a row whose editor saves it with another names that row (`parent`).
-- History isn't rewritten. A restore that brings back content holding addresses takes it
-  through `restoredWith` and `unbin`; a new kind of version restore does the same.
+- History isn't rewritten. A restore that brings back content holding addresses does it in
+  one transaction: `awaitReplaces` before any row is locked, `restoredWith`, the save, then
+  `standing` and `unbin` on what was saved. A new kind of version restore does the same.
+- Replace everywhere locks a row's `parent` before the row, and takes its advisory lock
+  before anything. Don't add a write to it that takes rows in another order than their own
+  save does.
+- Promise a refused save only where an editor checks one. A source added to
+  `usage-sources.ts` whose editor has no stale-save check is in "reload the tab", not in the
+  dialog's list.
 - There is one rewrite: add or change a form in `mediaRewrite`, never in a query or in the
   restore alone. Keep its patterns to what Postgres and JavaScript both read the same way.
 - A new table or column of text or JSON goes in `usage-sources.ts` in the same change: its
@@ -877,7 +940,15 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/page-versions
   listed as themselves; a page's translation changing while its head code is what's left; a
   product's variant and a course's module moving their product's and course's dates; the
   record kept with who made it; a chain that comes back round; two files at once that
-  exchange ends; and a replacement since deleted leaving the version as it was.
+  exchange ends; and a replacement since deleted leaving the version as it was. From the
+  review of part D: a version's `replacedSince`; a page version holding an instance of a
+  deleted component restored after a replace (the component's kept copy rewritten, a file
+  it holds that's gone named in `missing`); a component's restore waiting for a replace
+  held half-way, then saving the other file; a product's save writing its variant while a
+  replace waits for the product; a deadlock answered as 409 "being saved just now" with
+  nothing changed or recorded; a version published while a replace waited for its page
+  still going through that replacement; and a restore whose file can't leave the bin
+  leaving the draft unsaved.
 - `apps/server/tests/integration/media-bulk.test.ts` (PRD 131): 401 and 403 on the bulk, bin
   and restore routes (a viewer looks and changes nothing, and never sees members' files, under
   the Used filter too; a member is refused the bin); a course's cover, a profile photo, a
@@ -928,7 +999,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/page-versions
 - `apps/web/tests/media-restored.test.ts` and `apps/web/tests/e2e/page-versions.spec.ts` (PRD
   131): the notice after a version is restored: nothing when its files are as they were, a
   line for files replaced since or back from the bin, and a warning with the addresses of
-  files deleted since.
+  files deleted since; and the note in the history's list of changes for a version that
+  names a file replaced since.
 - `apps/web/tests/ssr-media.test.tsx`: the server render's `srcset`, `width`, `height`, alt text,
   focal point and placeholder, and the same for library images in formatted text.
 - `apps/web/tests/e2e/experiment-preview.spec.ts`: an admin previewing a draft test's variant
@@ -939,7 +1011,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/page-versions
   Select all, the question before a delete as the server answers it, the report of kept files
   (in use, with links to their editors, and uploaded in the last day), moving to a new folder,
   and the Bin with Restore; ⌘/Ctrl+A and Escape, Replace everywhere from a file's details
-  (the picker's In use mark, the plan, what it says about editors open elsewhere and older
-  versions, the result) and Empty the bin; the page without storage set up; picking a
+  (the picker's In use mark, the plan, which editors it says are refused a stale save and
+  that every other tab should be reloaded, older versions, the result) and Empty the bin; the page without storage set up; picking a
   library image in the editor; playing a library video in a Video block and giving it captions
   from the inspector; and a published page's image attributes.

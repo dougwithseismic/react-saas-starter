@@ -407,6 +407,17 @@ test("restoring a version says which of its files were deleted, replaced or brou
       missing: [gone],
     },
   });
+  // The oldest version names a file that was replaced since.
+  await page.route(
+    "**/api/admin/pages/page_pricing/versions/version_1",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...versions.find((item) => item.id === "version_1"),
+          replacedSince: 1,
+        },
+      }),
+  );
   await page.goto("/admin/pages/page_pricing/edit?history=true");
   const dialog = page.getByRole("dialog", { name: "History" });
   await dialog
@@ -414,6 +425,14 @@ test("restoring a version says which of its files were deleted, replaced or brou
     .getByRole("option")
     .last()
     .click();
+  // Its preview shows the old file, so the list of changes says a restore
+  // won't bring it back.
+  if (test.info().project.name === "desktop")
+    await expect(
+      dialog.getByRole("complementary", { name: "Changes" }).getByRole("note"),
+    ).toHaveText(
+      "1 file here was replaced since; restoring keeps the replacement.",
+    );
   await dialog.getByRole("button", { name: "Restore to draft" }).click();
   await expect(dialog).toBeHidden();
   // The restore went through, and says so as before.

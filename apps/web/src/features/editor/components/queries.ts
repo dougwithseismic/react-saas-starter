@@ -22,6 +22,7 @@ import { api, post, remove } from "../../../lib/api";
 import { adminKey, pagesKey } from "../../admin/queries";
 import { experimentsKey } from "../../experiments/queries";
 import { formsQueryKey } from "../../forms/api";
+import { mediaKey } from "../../media/queries";
 import { noteRestoredMedia } from "../../media/restored";
 
 export const componentsKey = [...adminKey, "components"] as const;
@@ -155,6 +156,9 @@ export async function restoreComponentVersion(
   );
   keepComponent(queryClient, saved);
   noteRestoredMedia(media);
+  // A file that came back from the bin is in the library again.
+  if (media?.unbinned.length)
+    void queryClient.invalidateQueries({ queryKey: mediaKey });
   return saved;
 }
 

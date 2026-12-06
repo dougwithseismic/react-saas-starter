@@ -1887,10 +1887,10 @@ export function createMedia(db: Database, options: MediaOptions) {
    * it (and theirs: an other format has a poster). Returns every id that
    * came back.
    */
-  async function restoreFiles(ids: string[]) {
+  async function restoreFiles(ids: string[], on: Reader = db) {
     const wanted = new Set<string>();
     for (let next = ids, depth = 0; next.length && depth < 3; depth += 1) {
-      const rows = await db
+      const rows = await on
         .select()
         .from(mediaAssets)
         .where(and(inArray(mediaAssets.id, next), inBin));
@@ -1900,7 +1900,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         .filter((id): id is string => Boolean(id) && !wanted.has(id as string));
     }
     const back = wanted.size
-      ? await db
+      ? await on
           .update(mediaAssets)
           .set({ deletedAt: null })
           .where(and(inArray(mediaAssets.id, [...wanted]), inBin))
@@ -2017,13 +2017,17 @@ export function createMedia(db: Database, options: MediaOptions) {
    * - An agent's revision waiting on the row (an answer's, a term's) that
    *   was based on the row as it stood is based on it still: one that
    *   names the file has already refused the replace, so this one doesn't,
-   *   and publishing it brings nothing back.
+   *   and publishing it brings nothing back. The date is set on the
+   *   revision as the write leaves it (`written`, the column after its
+   *   addresses are rewritten), never on the stored one in its place, so
+   *   the two changes can't undo each other.
    */
   function stamps(
     table: MediaSource["table"],
     published: MediaSource["published"],
     at: Date,
     actorId?: string,
+    written: Record<string, unknown> = {},
   ) {
     const columns = getTableColumns(table);
     const set: Record<string, unknown> = {};
@@ -2034,8 +2038,11 @@ export function createMedia(db: Database, options: MediaOptions) {
       set.updatedAt = at;
       if (publishedAt && published === "copy")
         set.publishedAt = sql`case when date_trunc('milliseconds', ${publishedAt}) >= ${was} then ${at.toISOString()}::timestamptz else ${publishedAt} end`;
-      if (agentRevision)
-        set.agentRevision = sql`case when (${agentRevision}->>'baseUpdatedAt')::timestamptz = ${was} then jsonb_set(${agentRevision}, '{baseUpdatedAt}', to_jsonb(${at.toISOString()}::text)) else ${agentRevision} end`;
+      if (agentRevision) {
+        const revision =
+          (written.agentRevision as SQL | undefined) ?? sql`${agentRevision}`;
+        set.agentRevision = sql`case when (${agentRevision}->>'baseUpdatedAt')::timestamptz = ${was} then jsonb_set(${revision}, '{baseUpdatedAt}', to_jsonb(${at.toISOString()}::text)) else ${revision} end`;
+      }
     }
     if (columns.updatedBy && actorId) set.updatedBy = actorId;
     return set;
@@ -2064,6 +2071,59 @@ export function createMedia(db: Database, options: MediaOptions) {
         ? { ...row.published, headCode: undefined }
         : row.published,
   });
+
+  /**
+   * One lock between Replace everywhere and the restore of a version. A
+   * replace holds it alone from before its first write until it commits;
+   * a restore holds it, with any other restores, from before it reads the
+   * replacements until its draft is saved. So a restore never reads the
+   * record while a replace is half done (it would save the first file
+   * after the replace had passed that row), and a replace that follows
+   * finds the restored draft and rewrites it. Both take it first, before
+   * any row, so neither waits for the other holding one.
+   */
+  const replaceLock = (shared: boolean) =>
+    shared
+      ? sql`select pg_advisory_xact_lock_shared(131, hashtext('media.replace-everywhere'))`
+      : sql`select pg_advisory_xact_lock(131, hashtext('media.replace-everywhere'))`;
+  /** A file's row by id, bin or library, for the ids given. */
+  async function rowsById(
+    ids: string[],
+    on: Reader,
+    into = new Map<string, Row>(),
+  ) {
+    await inBatches(
+      [...new Set(ids)].filter((id) => !into.has(id)),
+      async (some) => {
+        for (const row of await on
+          .select()
+          .from(mediaAssets)
+          .where(inArray(mediaAssets.id, some)))
+          into.set(row.id, row);
+      },
+    );
+    return into;
+  }
+  /**
+   * The files some content names that aren't in the library: the ones in
+   * the bin, and the addresses of the ones that aren't there at all.
+   */
+  async function standingOf(
+    text: string,
+    on: Reader,
+    known = new Map<string, Row>(),
+  ) {
+    const named = [...idsNamedIn(text)];
+    const rows = await rowsById(named, on, known);
+    return {
+      binned: named.filter((id) => rows.get(id)?.deletedAt),
+      // By its address: a demo clip named by its key has no file here
+      // until it's published, and isn't one that was deleted.
+      missing: [...addressedIn(text)]
+        .filter(([id]) => !rows.has(id))
+        .map(([, address]) => address),
+    };
+  }
 
   /** Thrown to undo a Replace everywhere that was only a preview. */
   class Preview extends Error {
@@ -2174,6 +2234,9 @@ export function createMedia(db: Database, options: MediaOptions) {
             sql.raw(`set local statement_timeout = '${previewStatementMs}ms'`),
           );
         }
+        // Alone with the record of replacements until it commits (see
+        // replaceLock). A preview keeps nothing, so it doesn't queue.
+        else await tx.execute(replaceLock(false));
         const read = async () => {
           const known = {
             ...(await readUses(true, [id], tx)),
@@ -2293,22 +2356,49 @@ export function createMedia(db: Database, options: MediaOptions) {
           // The row's dates, and who changed it (see stamps).
           Object.assign(
             set,
-            stamps(source.table, source.published, at, actorId),
+            stamps(source.table, source.published, at, actorId, set),
           );
           // A page's own head code is a place of its own: which of the two
           // a row's write changes is read before it.
           const parts =
             source.table === schema.pages ? await pageParts(tx, written) : null;
+          // The rows to write: the ones that count as a use, or every row
+          // for a source whose other rows can come back (a deleted
+          // component's kept copy, see `rewrites`).
+          const writing = and(
+            sql`${source.table}::text ~ ${written}`,
+            source.rewrites === "all" ? undefined : source.where?.(at),
+          );
+          // The row these are saved with is locked first, in id order: its
+          // own save takes it before its rows (a product, then its
+          // variants), and the other way round the two would wait on each
+          // other.
+          const parentId = source.parent
+            ? getTableColumns(source.parent.table).id
+            : undefined;
+          if (source.parent && parentId)
+            await tx
+              .select({ id: parentId })
+              .from(source.parent.table)
+              .where(
+                inArray(
+                  parentId,
+                  tx
+                    .select({ id: source.parent.key })
+                    .from(source.table)
+                    .where(writing),
+                ),
+              )
+              .orderBy(asc(parentId))
+              .for("no key update");
           const rows = (await tx
             .update(source.table)
             .set(set)
-            .where(
-              and(sql`${source.table}::text ~ ${written}`, source.where?.(at)),
-            )
+            .where(writing)
             .returning()) as Record<string, unknown>[];
-          // The row these are saved with has the stale-save check: its
-          // date moves too (a product's, for its variants).
-          if (source.parent && rows.length) {
+          // That row has the stale-save check: its date moves too (a
+          // product's, for its variants).
+          if (source.parent && parentId && rows.length) {
             const { table, id: parentOf } = source.parent;
             const moved = stamps(
               table,
@@ -2316,8 +2406,7 @@ export function createMedia(db: Database, options: MediaOptions) {
               at,
               actorId,
             );
-            const parentId = getTableColumns(table).id;
-            if (parentId && Object.keys(moved).length)
+            if (Object.keys(moved).length)
               await tx
                 .update(table)
                 .set(moved)
@@ -2398,11 +2487,16 @@ export function createMedia(db: Database, options: MediaOptions) {
         // Kept for the versions in history, which aren't rewritten: one
         // restored later is taken through this (see restoredWith). A
         // preview's is undone with the rest.
+        //
+        // Its time is taken now, after the rows are written, not when the
+        // replace began: a version published in between (its save held a
+        // row this waited for) holds the first file and is dated before
+        // this, so restoring it still goes through the replacement.
         await tx.insert(mediaReplacements).values({
           id: randomUUID(),
           fromId: id,
           toId: to.id,
-          createdAt: at,
+          createdAt: now(),
           createdBy: actorId ?? null,
         });
         const after = await read();
@@ -2453,11 +2547,14 @@ export function createMedia(db: Database, options: MediaOptions) {
     } catch (error) {
       if (error instanceof Preview) return error.outcome;
       // The preview gave up waiting for a row someone is saving (55P03),
-      // or one of its statements ran out of time (57014). Either way
-      // nothing was changed, and each says which it was.
+      // or one of its statements ran out of time (57014). A save that
+      // held one row and wanted another this held is the same thing met
+      // from both sides (40P01, a deadlock: Postgres undoes this one), in
+      // a preview or the replace itself. Either way nothing was changed,
+      // and each says which it was.
       const code = (error as { cause?: { code?: string }; code?: string })
         ?.cause?.code;
-      if (!keep && code === "55P03")
+      if ((!keep && code === "55P03") || code === "40P01")
         throw fail(
           409,
           "Something that uses this file is being saved just now. Try again in a moment.",
@@ -3249,6 +3346,16 @@ export function createMedia(db: Database, options: MediaOptions) {
     },
 
     /**
+     * For a restore's transaction, first thing, before it locks a row:
+     * waits for a Replace everywhere under way to commit, and holds off
+     * the next until this transaction ends (see replaceLock). After it,
+     * restoredWith reads every replacement there is.
+     */
+    async awaitReplaces(tx: Transaction) {
+      await tx.execute(replaceLock(true));
+    },
+
+    /**
      * Content coming back from history (an old version of a page or a
      * component, made at `since`), as it would read had it been there for
      * every Replace everywhere made after it. History isn't rewritten, so
@@ -3262,15 +3369,17 @@ export function createMedia(db: Database, options: MediaOptions) {
      *   gets the same rewrite Replace everywhere made of the rows
      *   (mediaRewrite), all the files at once. One whose last replacement
      *   has been deleted is left as it was;
-     * - `binned` is the files it then names that are in the bin, for the
-     *   caller to bring back once its own save has gone through (unbin),
-     *   and `missing` the addresses of files that aren't there at all.
+     * - `binned` and `missing` are what the rewritten content names that
+     *   isn't in the library (see standing). A restore reads those again
+     *   from what it saved, which can hold more than its version did.
      *
-     * Nothing is written here.
+     * Nothing is written here. A restore calls it inside its own
+     * transaction (`on`), after awaitReplaces.
      */
     async restoredWith<T>(
       value: T,
       since: Date,
+      on: Reader = db,
     ): Promise<{
       value: T;
       replaced: MediaRestored["replaced"];
@@ -3292,7 +3401,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         const steps: { fromId: string; toId: string; createdAt: Date }[] = [];
         await inBatches(wanted, async (some) => {
           steps.push(
-            ...(await db
+            ...(await on
               .select({
                 fromId: mediaReplacements.fromId,
                 toId: mediaReplacements.toId,
@@ -3336,19 +3445,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           return end === id ? [] : [[id, end] as const];
         }),
       );
-      const rows = new Map<string, Row>();
-      const read = async (ids: string[]) =>
-        inBatches(
-          ids.filter((id) => !rows.has(id)),
-          async (some) => {
-            for (const row of await db
-              .select()
-              .from(mediaAssets)
-              .where(inArray(mediaAssets.id, some)))
-              rows.set(row.id, row);
-          },
-        );
-      await read([...new Set(ends.values())]);
+      const rows = await rowsById([...ends.values()], on);
       // Every file at once: each is written towards a marker first, so
       // one file's new address is never taken for another's old one.
       let out = text;
@@ -3368,36 +3465,44 @@ export function createMedia(db: Database, options: MediaOptions) {
         replaced.push({ from: fromId, to: to.id, filename: to.filename });
       }
       for (const [marker, id] of markers) out = out.replaceAll(marker, id);
-      const namedNow = [...idsNamedIn(out)];
-      await read(namedNow);
-      const addresses = addressedIn(out);
       return {
         value: markers.length ? (JSON.parse(out) as T) : value,
         replaced,
-        binned: namedNow.filter((id) => rows.get(id)?.deletedAt),
-        // By its address: a demo clip named by its key has no file here
-        // until it's published, and isn't one that was deleted.
-        missing: [...addresses]
-          .filter(([id]) => !rows.has(id))
-          .map(([, address]) => address),
+        ...(await standingOf(out, on, rows)),
       };
+    },
+
+    /**
+     * The files some content names that aren't in the library: `binned`,
+     * the ones in the bin, and `missing`, the addresses of the ones that
+     * aren't there at all. A restore asks it of the draft it saved, once
+     * instances of deleted components have become plain layers: what
+     * those hold was never in the version itself.
+     */
+    async standing(value: unknown, on: Reader = db) {
+      return standingOf(JSON.stringify(value) ?? "", on);
     },
 
     /**
      * Brings these files back from the bin, with the companions binned
      * with them, because something uses them again (a restored version).
-     * Returns the files that came back.
+     * Returns the files that came back. Inside a restore's transaction
+     * (`on`) they come back with the draft or not at all; the caller says
+     * so afterwards with usageChanged.
      */
-    async unbin(ids: string[]): Promise<MediaRestored["unbinned"]> {
+    async unbin(
+      ids: string[],
+      on: Reader = db,
+    ): Promise<MediaRestored["unbinned"]> {
       const wanted = [...new Set(ids)].filter((id) => mediaIdPattern.test(id));
       if (!wanted.length) return [];
-      const back = [...(await restoreFiles(wanted))];
-      forgetUses();
+      const back = [...(await restoreFiles(wanted, on))];
+      if (on === db) forgetUses();
       if (!back.length) return [];
       const found: MediaRestored["unbinned"] = [];
       await inBatches(back, async (some) => {
         found.push(
-          ...(await db
+          ...(await on
             .select({ id: mediaAssets.id, filename: mediaAssets.filename })
             .from(mediaAssets)
             .where(inArray(mediaAssets.id, some))
@@ -3405,6 +3510,11 @@ export function createMedia(db: Database, options: MediaOptions) {
         );
       });
       return found;
+    },
+
+    /** What's used or binned changed in a transaction that has committed. */
+    usageChanged() {
+      forgetUses();
     },
 
     /** Puts these files in one folder ("" takes them out of theirs). */
@@ -3651,3 +3761,8 @@ export function createMedia(db: Database, options: MediaOptions) {
   };
 }
 export type Media = ReturnType<typeof createMedia>;
+/** What the restore of a version needs of the library (see restoredWith). */
+export type RestoringMedia = Pick<
+  Media,
+  "awaitReplaces" | "restoredWith" | "standing" | "unbin" | "usageChanged"
+>;

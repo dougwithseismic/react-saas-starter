@@ -76,7 +76,7 @@ export function pageVersionRoutes(auth: Auth, versions: PageVersions) {
         responses: {
           200: {
             description:
-              "One version with the content and settings visitors saw",
+              "One version with the content and settings visitors saw. `replacedSince` is how many of its library files were replaced everywhere after it was published: restoring it keeps what replaced them",
             content: json(pageVersionSchema),
           },
           404: errorResponse("No such page or version"),

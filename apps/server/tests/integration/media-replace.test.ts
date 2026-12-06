@@ -26,6 +26,8 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import { mediaRewrite, rewriteText } from "../../src/modules/media/rewrite.js";
 import { createMedia } from "../../src/modules/media/service.js";
 import { diskStorage } from "../../src/modules/media/storage.js";
+import { createPages } from "../../src/modules/pages/service.js";
+import { createPageVersions } from "../../src/modules/pages/versions.js";
 
 // PRD 131, the last open items of Replace everywhere: an editor opened
 // before a replace is refused its save instead of putting the old file
@@ -73,6 +75,19 @@ const filesIn = (
   };
 };
 const address = (id: string) => `/media/${id}/original.jpg`;
+/** Waits until a query in this database is waiting for a lock. */
+async function lockWaiter(pool: ReturnType<typeof createDatabase>["pool"]) {
+  for (let tries = 0; tries < 400; tries += 1) {
+    const { rows } = await pool.query(
+      "select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    if (rows[0]?.waiting > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("Nothing waited for a lock");
+}
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 const node = (
   resolvedName: string,
   props: Record<string, unknown>,
@@ -128,6 +143,7 @@ test("replace everywhere: an editor opened before it is refused its save, nothin
   const pageIds: string[] = [];
   const componentIds: string[] = [];
   const editId = `edit-media-replace-${suffix}`;
+  const topicId = `topic-media-replace-${suffix}`;
   const settings = await db.select().from(schema.siteSettings);
 
   const call = (
@@ -530,6 +546,17 @@ test("replace everywhere: an editor opened before it is refused its save, nothin
     assert.deepEqual(binning.deleted, [binned]);
     await ok(await call("DELETE", `/api/admin/media/${gone}`, cookie), 204);
 
+    // The history says so before anything is restored: the version shows
+    // two of its files as they were, and a restore keeps what replaced them.
+    assert.equal(
+      (
+        await ok(
+          await call("GET", `${pagePath}/versions/${versionOne?.id}`, cookie),
+        )
+      ).replacedSince,
+      2,
+    );
+
     // Restoring the first version: the picture is the one its uses ended
     // up on, the binned file is back, and the deleted one is said.
     const draft = await ok(await call("GET", pagePath, cookie));
@@ -672,6 +699,165 @@ test("replace everywhere: an editor opened before it is refused its save, nothin
       [[inCard, inCardNow]],
     );
 
+    // A version that holds an instance of a component deleted since gets
+    // that component's kept copy as plain layers when it's restored. A
+    // replace rewrites that copy too, though it's no place a file shows,
+    // and what the layers hold is read from the draft as saved.
+    const [inGone, inGoneNow, lostInGone] = (await files(3)) as [
+      string,
+      string,
+      string,
+    ];
+    const goneCard = await ok(
+      await call("POST", "/api/admin/components", cookie, {
+        name: `Gone card ${suffix}`,
+        tree: {
+          ROOT: node("Page", {}, null, ["card"]),
+          card: node("Stack", {}, "ROOT", ["picture", "other"]),
+          picture: node("Image", { src: address(inGone), alt: "" }, "card"),
+          other: node("Image", { src: address(lostInGone), alt: "" }, "card"),
+        },
+        props: [],
+      }),
+      201,
+    );
+    componentIds.push(goneCard.id);
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/components/${goneCard.id}/publish`,
+        cookie,
+      ),
+    );
+    const holder = await ok(
+      await call("POST", "/api/admin/pages", cookie, {
+        title: "Holds a card",
+        slug: `replace-holder-${suffix}`,
+      }),
+      201,
+    );
+    pageIds.push(holder.id);
+    const holderPath = `/api/admin/pages/${holder.id}`;
+    await ok(
+      await call("PATCH", holderPath, cookie, {
+        content: {
+          ROOT: node("Page", {}, null, ["inst"]),
+          inst: node(
+            "ComponentInstance",
+            {
+              component: goneCard.id,
+              variant: null,
+              values: {},
+              overrides: [],
+            },
+            "ROOT",
+          ),
+        },
+      }),
+    );
+    await ok(await call("POST", `${holderPath}/publish`, cookie));
+    const [withInstance] = await versionsOf(holderPath);
+    await ok(
+      await call("DELETE", `/api/admin/components/${goneCard.id}`, cookie),
+    );
+    await ok(
+      await call("PATCH", holderPath, cookie, {
+        content: words("Without the card"),
+      }),
+    );
+    await ok(await call("POST", `${holderPath}/publish`, cookie));
+    // Nothing uses the two files now (a deleted component isn't a use):
+    // one is replaced, with no place to list, and the other deleted.
+    assert.deepEqual((await replace(inGone, inGoneNow, cookie)).changed, []);
+    await ok(
+      await call("DELETE", `/api/admin/media/${lostInGone}`, cookie),
+      204,
+    );
+    const holding = await ok(
+      await call(
+        "POST",
+        `${holderPath}/versions/${withInstance?.id}/restore`,
+        cookie,
+        {},
+      ),
+    );
+    const layers = JSON.stringify(holding.content);
+    assert.ok(
+      layers.includes(address(inGoneNow)),
+      "the deleted component's copy went through the replace",
+    );
+    assert.ok(!layers.includes(inGone), "and the first file isn't back");
+    assert.deepEqual((holding.media as MediaRestored).missing, [
+      address(lostInGone),
+    ]);
+
+    // A replace under way when a version is restored. The restore waits
+    // for it, then reads what it recorded: a component's restore has no
+    // base to be refused by, so without the wait it would save the first
+    // file after the replace had passed the component. (The replace is
+    // held here at a topic's row, which it reaches after the components.)
+    const [early, earlyNow] = (await files(2)) as [string, string];
+    const lateCard = await ok(
+      await call("POST", "/api/admin/components", cookie, {
+        name: `Late card ${suffix}`,
+        tree: card(early, "Then"),
+        props: [],
+      }),
+      201,
+    );
+    componentIds.push(lateCard.id);
+    const latePath = `/api/admin/components/${lateCard.id}`;
+    const lateLive = await ok(
+      await call("POST", `${latePath}/publish`, cookie),
+    );
+    await ok(
+      await call("PATCH", latePath, cookie, {
+        tree: card(now_, "Now"),
+        baseUpdatedAt: lateLive.updatedAt,
+      }),
+    );
+    await ok(await call("POST", `${latePath}/publish`, cookie));
+    const lateFirst = (await versionsOf(latePath)).at(-1);
+    await db.insert(schema.topics).values({
+      id: topicId,
+      slug: topicId,
+      name: "Holds a replace up",
+      description: `![](${address(early)})`,
+    });
+    const holdingUp = await pool.connect();
+    let restoring: Promise<Response>;
+    let replacing: Promise<MediaReplaceUsesResult>;
+    try {
+      await holdingUp.query("begin");
+      await holdingUp.query("select id from topics where id = $1 for update", [
+        topicId,
+      ]);
+      replacing = replace(early, earlyNow, cookie);
+      await lockWaiter(pool);
+      let answered = false;
+      restoring = Promise.resolve(
+        call("POST", `${latePath}/versions/${lateFirst?.id}/restore`, cookie),
+      ).then((response) => {
+        answered = true;
+        return response;
+      });
+      await pause(500);
+      assert.equal(answered, false, "the restore waits for the replace");
+    } finally {
+      await holdingUp.query("rollback");
+      holdingUp.release();
+    }
+    await replacing;
+    const late = await ok(await restoring);
+    assert.equal(srcOf(late.tree, "picture"), address(earlyNow));
+    assert.deepEqual(
+      (late.media as MediaRestored).replaced.map((file) => [
+        file.from,
+        file.to,
+      ]),
+      [[early, earlyNow]],
+    );
+
     // The preview waits two seconds for a row someone is saving, then says
     // so. Nothing is held or changed.
     const [locked, lockedTo] = (await files(2)) as [string, string];
@@ -729,6 +915,7 @@ test("replace everywhere: an editor opened before it is refused its save, nothin
     );
   } finally {
     await db.delete(schema.pageEdits).where(eq(schema.pageEdits.id, editId));
+    await db.delete(schema.topics).where(eq(schema.topics.id, topicId));
     if (componentIds.length)
       await db
         .delete(schema.siteComponents)
@@ -785,7 +972,7 @@ test("replace everywhere: a place in a bucket keeps its width, a slow preview sa
   const base = { storage: diskStorage(dir), secret: env.BETTER_AUTH_SECRET };
   const media = createMedia(db, { ...base, usageCacheMs: 0 });
   const id = (name: string) => `${name}-media-replace-${suffix}`;
-  const pageIds = [id("sizes"), id("code"), id("tested")];
+  const pageIds = [id("sizes"), id("code"), id("tested"), id("restored")];
   const titles = (usages: { title: string }[]) =>
     usages.map((usage) => usage.title).sort();
   const status = (code: number, message: RegExp) => (error: unknown) =>
@@ -1044,6 +1231,182 @@ test("replace everywhere: a place in a bucket keeps its width, a slow preview sa
       .from(schema.mediaReplacements)
       .where(eq(schema.mediaReplacements.fromId, shown));
     assert.deepEqual([record?.toId, record?.createdBy], [shownTo, actorId]);
+
+    // A product's own save takes the product, then its variants. A
+    // replace that reaches the variant takes them in that order too, so
+    // the save isn't kept waiting by a replace that holds what it wants
+    // next (and the two never wait on each other).
+    const [shownNext] = (await files(1)) as [string];
+    const selling = await pool.connect();
+    try {
+      await selling.query("begin");
+      await selling.query(
+        "select id from store_products where id = $1 for no key update",
+        [id("product")],
+      );
+      const replacing = media.replaceUses(shownTo, shownNext, actorId);
+      await lockWaiter(pool);
+      const wrote = await Promise.race([
+        selling
+          .query("update store_variants set sku = 'blue-1' where id = $1", [
+            id("variant-of-product"),
+          ])
+          .then(() => "written"),
+        pause(700).then(() => "kept waiting"),
+      ]);
+      assert.equal(wrote, "written");
+      await selling.query("commit");
+      await replacing;
+    } finally {
+      await selling.query("rollback").catch(() => undefined);
+      selling.release();
+    }
+    const [variant] = await db
+      .select()
+      .from(schema.storeVariants)
+      .where(eq(schema.storeVariants.id, id("variant-of-product")));
+    assert.deepEqual(
+      [variant?.image, variant?.sku],
+      [address(shownNext), "blue-1"],
+    );
+
+    // Two saves that each hold a row the other wants: Postgres undoes
+    // one, and when that's the replace it says what a preview says of a
+    // save in its way, rather than failing. Nothing was changed.
+    const [knot, knotTo] = (await files(2)) as [string, string];
+    await db
+      .update(schema.pages)
+      .set({ content: { ROOT: { props: { src: address(knot) } } } })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    await db
+      .update(schema.topics)
+      .set({ description: `![](${address(knot)})` })
+      .where(eq(schema.topics.id, id("topic")));
+    const other = await pool.connect();
+    try {
+      await other.query("begin");
+      // Long enough that the replace is the one undone.
+      await other.query("set local deadlock_timeout = '30s'");
+      await other.query("select id from topics where id = $1 for update", [
+        id("topic"),
+      ]);
+      const replacing = media.replaceUses(knot, knotTo).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await lockWaiter(pool);
+      const wanting = other.query(
+        "select id from pages where id = $1 for update",
+        [pageIds[0]],
+      );
+      const refused = await replacing;
+      assert.ok(
+        status(409, /being saved just now/)(refused),
+        `a deadlock is a save in the way: ${String(refused)}`,
+      );
+      await wanting;
+    } finally {
+      await other.query("rollback");
+      other.release();
+    }
+    assert.deepEqual((await pageOf(pageIds[0] as string))?.content, {
+      ROOT: { props: { src: address(knot) } },
+    });
+    assert.deepEqual(
+      await db
+        .select()
+        .from(schema.mediaReplacements)
+        .where(eq(schema.mediaReplacements.fromId, knot)),
+      [],
+    );
+
+    // A version published while a replace is under way. Its save held the
+    // page's row, so the replace waited; the version it kept holds the
+    // first file and is dated after the replace began. The replacement is
+    // dated when it's recorded, after the rows are written, so restoring
+    // that version still goes through it.
+    const [racing, racingTo] = (await files(2)) as [string, string];
+    await db
+      .update(schema.pages)
+      .set({ content: { ROOT: { props: { src: address(racing) } } } })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const publishing = await pool.connect();
+    let publishedAt = new Date();
+    try {
+      await publishing.query("begin");
+      await publishing.query("select id from pages where id = $1 for update", [
+        pageIds[0],
+      ]);
+      const replacing = media.replaceUses(racing, racingTo);
+      await lockWaiter(pool);
+      publishedAt = new Date();
+      await pause(20);
+      await publishing.query("commit");
+      await replacing;
+    } finally {
+      await publishing.query("rollback").catch(() => undefined);
+      publishing.release();
+    }
+    assert.deepEqual(
+      (await media.restoredWith({ src: address(racing) }, publishedAt)).value,
+      { src: address(racingTo) },
+    );
+
+    // A restore is one step. If a file its draft uses can't be brought
+    // back from the bin, the draft isn't saved either: it never answers
+    // with an error for a restore that happened.
+    const [inBin] = (await files(1)) as [string];
+    await db
+      .update(schema.mediaAssets)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.mediaAssets.id, inBin));
+    await db.insert(schema.pages).values({
+      id: pageIds[3] as string,
+      slug: id("restored"),
+      title: "Now",
+      content: words("Now"),
+    });
+    await db.insert(schema.pageVersions).values({
+      id: id("version"),
+      pageId: pageIds[3] as string,
+      number: 1,
+      slug: id("restored"),
+      snapshot: { title: "Then", description: "", content: pictures(inBin) },
+      changes: { added: 0, changed: 0, removed: 0, moved: 0, fields: [] },
+      publishedBy: null,
+      createdAt: new Date(Date.now() - 60_000),
+    } as typeof schema.pageVersions.$inferInsert);
+    const pagesService = createPages(db);
+    const failing = createPageVersions(db, pagesService, {
+      media: {
+        ...media,
+        unbin: async () => {
+          throw new Error("The bin can't be read");
+        },
+      },
+    });
+    await assert.rejects(
+      failing.restore(actorId, pageIds[3] as string, id("version"), {}),
+      /bin can't be read/,
+    );
+    assert.equal((await pageOf(pageIds[3] as string))?.title, "Now");
+    const restoredPage = await createPageVersions(db, pagesService, {
+      media,
+    }).restore(actorId, pageIds[3] as string, id("version"), {});
+    assert.equal(restoredPage.title, "Then");
+    assert.deepEqual(
+      restoredPage.media?.unbinned.map((file) => file.id),
+      [inBin],
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.mediaAssets)
+          .where(eq(schema.mediaAssets.id, inBin))
+      )[0]?.deletedAt,
+      null,
+    );
 
     // A chain that comes back round ends where the last replace left it,
     // and a restore follows it no further.

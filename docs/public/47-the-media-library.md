@@ -117,13 +117,13 @@ Confirm, and it's done in one step, recorded in **Admin → Audit**. The file yo
 
 Things to know:
 
-- **Editors open elsewhere reload first.** Every place that changes counts as saved. A page, an answer, a glossary term, a translation, a component, a course, a newsletter post, a product or an automation that someone had open before the replace is refused its next save and asked to reload, so an old tab can't put the replaced file back. Nothing new shows as waiting to be published: a page or translation that matched what was live still does.
+- **Reload other open tabs.** Every place that changes counts as saved. A page, component, form, answer, glossary term, course, newsletter post, product or category (or a translation of one) that someone had open in an editor before the replace is refused its next save and asked to reload, so an old tab can't put the replaced file back. Nothing else checks: if you have another admin tab open on something that uses the file, such as site settings, the site's styles, a test's variant, an author or an email template, reload it before you save there. Nothing new shows as waiting to be published: a page or translation that matched what was live still does.
 - **Older versions follow.** The versions in a page's or a component's history aren't changed, but when you restore one, it shows the file its pictures were replaced with rather than the one you replaced. See [Page history](/docs/page-history).
 - **Sizes are kept.** A thumbnail stays a thumbnail: an address for one size of the old image becomes the same size of the new one, or the nearest it has. That goes for an address copied from your bucket too.
 - **There's no undo.** Replacing the other way round would also move the places that already used the other file.
 - You can't pick a private file (a member's own upload) as the replacement.
 
-The list is worked out by trying the change. If something that uses the file is being saved at that moment, or the check takes too long, it says which and changes nothing: try again in a moment.
+The list is worked out by trying the change. If something that uses the file is being saved at that moment, or the check takes too long, it says which and changes nothing: try again in a moment. The replace itself can meet a save the same way, and says the same.
 
 ## Set up storage
 

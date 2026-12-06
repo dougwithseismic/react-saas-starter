@@ -65,6 +65,7 @@ import { comparePath } from "../design/compare/search";
 import { layerIcon, layerLabel } from "../editor/icons";
 import { viewports } from "../editor/viewports";
 import { plural } from "../experiments/queries";
+import { mediaKey } from "../media/queries";
 import { noteRestoredMedia } from "../media/restored";
 import {
   pageOptions,
@@ -231,6 +232,9 @@ function useRestore(
       onDone();
       // Files replaced since, back from the bin, or deleted and missing.
       noteRestoredMedia(media);
+      // A file that came back from the bin is in the library again.
+      if (media?.unbinned.length)
+        void queryClient.invalidateQueries({ queryKey: mediaKey });
       toast.success("Restored to draft — publish to make it live", {
         description: `Version ${version.number}, published ${relativeTime(version.createdAt)}${componentIdsIn(restored.content).size > 0 ? ". Its components show as they are now." : ""}`,
         duration: 10_000,
@@ -870,8 +874,21 @@ function ChangeList({
     added: `Only in ${against}`,
     removed: `Only in version ${number}`,
   };
+  // Files in this version that were replaced everywhere since (PRD 131):
+  // the preview shows the old one, and a restore doesn't bring it back.
+  const replaced = before.replacedSince ?? 0;
   return (
     <div className="grid pb-2">
+      {replaced > 0 && (
+        <p
+          role="note"
+          className="m-0 border-border border-b px-3 py-2 text-muted-foreground leading-[1.5]"
+        >
+          {plural(replaced, "file")} here {replaced === 1 ? "was" : "were"}{" "}
+          replaced since; restoring keeps the{" "}
+          {replaced === 1 ? "replacement" : "replacements"}.
+        </p>
+      )}
       {diff.fields.length > 0 && (
         <PanelSection title="Page settings" className="[&>div]:border-t-0">
           <ul className="m-0 grid list-none gap-2.5 px-3 pb-1">

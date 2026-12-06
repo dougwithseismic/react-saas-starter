@@ -247,6 +247,12 @@ export const pageVersionSchema = pageVersionSummarySchema
     shareImage: z.string(),
     noindex: z.boolean(),
     inSiteSearch: z.boolean(),
+    /**
+     * How many library files in it were replaced everywhere after it was
+     * published (PRD 131). The version shows them as they were; restoring
+     * it keeps what replaced them.
+     */
+    replacedSince: z.number().int().nonnegative().optional(),
   });
 export type PageVersion = z.infer<typeof pageVersionSchema>;
 

@@ -1057,12 +1057,31 @@ export function createPages(
     /**
      * Saves the draft. `byPerson` marks an edit from the admin, which clears
      * "Drafted by an agent"; agents' writes leave it.
+     *
+     * `inside` is for a save that has work of its own to do in the same
+     * transaction (a version being restored, versions.ts): `first` runs
+     * before the page is locked and gives what to save in place of
+     * `input`, which has passed this save's link checks (it may change
+     * what `input` holds, never add a link); `last` runs once the draft is
+     * written, with the row as saved. Either throwing undoes the save.
      */
     async update(
       actorId: string,
       id: string,
       { baseUpdatedAt, ...input }: PageUpdate,
-      { byPerson = false }: { byPerson?: boolean } = {},
+      {
+        byPerson = false,
+        inside,
+      }: {
+        byPerson?: boolean;
+        inside?: {
+          first?: (
+            tx: Transaction,
+            input: Omit<PageUpdate, "baseUpdatedAt">,
+          ) => Promise<Omit<PageUpdate, "baseUpdatedAt">>;
+          last?: (tx: Transaction, saved: Row) => Promise<void>;
+        };
+      } = {},
     ) {
       await checkAddress(input.slug);
       // Every write of a page's tree, the editor's and an agent tool's
@@ -1072,6 +1091,7 @@ export function createPages(
       let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
+          if (inside?.first) input = await inside.first(tx, input);
           const [before] = await tx
             .select({
               slug: pages.slug,
@@ -1154,6 +1174,7 @@ export function createPages(
             await dropEmptyFolderPasswords(tx, [before.slug]);
             await dropEmptyFolderAccess(tx, [before.slug]);
           }
+          if (saved[0] && inside?.last) await inside.last(tx, saved[0]);
           return saved;
         }),
       );

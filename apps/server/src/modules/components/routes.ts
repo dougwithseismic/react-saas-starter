@@ -39,7 +39,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { Forms } from "../forms/service.js";
-import type { Media } from "../media/service.js";
+import type { RestoringMedia } from "../media/service.js";
 import type { ComponentPresence } from "./presence.js";
 import type { Components } from "./service.js";
 
@@ -70,7 +70,7 @@ export function componentRoutes(
   }: {
     forms?: Pick<Forms, "publishWithin">;
     /** A restored version is taken through the files replaced since (PRD 131). */
-    media?: Pick<Media, "restoredWith" | "unbin">;
+    media?: RestoringMedia;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({

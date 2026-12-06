@@ -269,8 +269,9 @@ Not merged or deployed by this branch; the lead reviews it.
   | Store products | `baseUpdatedAt`, 409 | moves | first on sale: stays |
   | Product variants | saved with their product | moves, and their product's (`parent`) | |
   | Store categories | `baseUpdatedAt`, 409 | moves (it did before) | |
-  | Automations | `baseUpdatedAt`, 409 | moves (it did before) | |
-  | Forms, site styles | none (compared by content when shown) | moves | a published copy: moves when in step |
+  | Forms | `updatedAt` sent with the save, 409 | moves | a published copy (compared by content): moves when in step |
+  | Automations | only when an agent sends `baseUpdatedAt`; the admin's editor sends none | moves (it did before) | |
+  | Site styles | none (compared by content when shown) | moves | a published copy: moves when in step |
   | Community events | none | moves | first published: stays |
   | Test variants, tests, site settings, downloads, authors, course words, community spaces, event series and settings, newsletter recommendations, welcome emails, referral rewards and settings, form destinations, saved page templates, site files, redirects, status incidents, affiliates' links and groups | none | moves (it did before) | no such column |
   | Audiences' content, email templates, topics, status incidents' updates | none | no such column | |
@@ -319,15 +320,57 @@ Not merged or deployed by this branch; the lead reviews it.
   changed. Rows are matched to places by `type:id` (`places` in `usage-sources.ts`), so an
   answer's translation or a test's variant that changes in part is listed as itself. A file
   in both a page's pictures and its head code now shows both under Used on.
+- From the review of the pull request (#268), same branch:
+  - **The record's date.** A replacement used to be dated when the replace began. A version
+    published while the replace waited for that page's row held the first file and was dated
+    after it, so restoring it skipped the replacement. The row is now dated when it's
+    written, after the replace's other writes.
+  - **Deleted components.** A deleted component's kept copy is what an old page version's
+    instance of it becomes on restore, and a replace left it alone. It's rewritten now
+    (`rewrites: "all"`; it isn't listed as a place, since it's no place a file shows), and a
+    restore reads the binned and missing files from the draft as saved, after those layers
+    are in it.
+  - **The dialog** promised a refused save for everything. It now names what has a check
+    (pages, components, forms, answers, glossary terms, courses, newsletter posts, products
+    and categories, and their translations) and says to reload any other admin tab. The
+    handbook and the public doc say the same. Automations came off the list: only an
+    agent's save sends a base.
+  - **A restore is one transaction**, the save's own, for pages (through `inside` on
+    `pages.update`) and components: wait for a replace under way, read the replacements,
+    save, read the bin and the missing files from what was saved, bring the binned files
+    back. Chosen over catching a failed `unbin` after the save: the files come back with the
+    draft or not at all, and a component's restore, which has no base date to be refused
+    by, can't save the first file under a replace. The wait is an advisory lock the replace
+    holds alone and restores share, taken before any row by both.
+  - **Lock order.** A row saved with another has that row locked first (a product before
+    its variants, as the product's own save takes them). A deadlock with a save (40P01)
+    answers the same 409 as a save in the preview's way, in the preview and the replace.
+  - **An agent's revision** is re-dated on the revision as the write leaves it, in one
+    expression with the rewrite of its addresses. No test can fail on the old form: a
+    revision that names the file refuses the replace before any row is written, so the
+    rewrite of that column never changes anything today. It matters only if that refusal
+    is ever relaxed.
+  - **Before a restore**, the history's list of changes says when the version names a file
+    replaced since ("1 file here was replaced since; restoring keeps the replacement"): the
+    preview shows the file as it was and lists it as a difference. `replacedSince` on the
+    version's answer.
+  - The library's lists are read again in the browser when a restore brings a file back.
 - Open:
   - Sources with no stale-save check of their own (the table's "none" rows) get the new date
-    but have nothing to refuse a save with: a form, the site's styles, a test's variant or
-    an audience's content open in another tab can still save the first file back. Giving
-    those editors a check is their own work, not the media library's.
+    but have nothing to refuse a save with: the site's settings and styles, a test's variant,
+    an audience's content, an author, a community event or an email template open in
+    another tab can still save the first file back. The dialog says to reload those tabs.
+    Giving those editors a check is their own work, not the media library's.
+  - An agent's tool call waiting for approval that carries the base date of a row the
+    replace wrote (an automation's, a newsletter post's, an overlay's) is refused with 409
+    when it's approved, since the row counts as saved since the agent read it. One that
+    names the file refuses the replace instead; one that doesn't is stale for no change of
+    its own. The agent reads the row again and proposes again.
   - Two replaces of the same file within one millisecond aren't followed as a chain (each
     step must be later than the last). The restore then stops at the first.
   - `media_replacements` is never pruned. It grows by a row a replace.
   - A demo clip named by key and an episode's audio are still for the admin to change, and
     Used on's entries for the community and profiles still link to the area, not the row.
-  - Checked with the API stubbed (Playwright) and against a database, not clicked through
-    by hand in a browser.
+  - The lead clicked Replace then restore through by hand on f3991173. The fixes from the
+    review were checked against a database and with the API stubbed (Playwright), not by
+    hand.

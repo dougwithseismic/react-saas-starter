@@ -12,6 +12,7 @@
  */
 import { type MediaUsage, postPath } from "@repo/contracts";
 import {
+  type AnyPgColumn,
   and,
   type Database,
   eq,
@@ -78,9 +79,18 @@ export type MediaSource = {
   /**
    * The row its editor saves these rows with (a product's variants, a
    * course's modules and lessons): the stale-save check is on that row, so
-   * its `updated_at` moves when one of these is rewritten.
+   * its `updated_at` moves when one of these is rewritten. `key` is this
+   * table's column naming it: the parent is locked before its rows are
+   * written, the order its own save takes them in.
    */
-  parent?: { table: PgTable; id: (row: never) => string };
+  parent?: { table: PgTable; key: AnyPgColumn; id: (row: never) => string };
+  /**
+   * Replace everywhere also writes the rows `where` leaves out. They're
+   * no place a file shows, but their content can come back: a deleted
+   * component's kept copy is what an old page version's instance of it is
+   * turned into when that version is restored.
+   */
+  rewrites?: "all";
   /**
    * For a source usages() names itself: the id usages() gives the place
    * each of these rows is part of, when that isn't the row's own `id` (a
@@ -172,7 +182,11 @@ function source<T extends PgTable>(
     "table" | "describe" | "ids" | "parent" | "places"
   > & {
     describe?: (row: T["$inferSelect"]) => Place;
-    parent?: { table: PgTable; id: (row: T["$inferSelect"]) => string };
+    parent?: {
+      table: PgTable;
+      key: AnyPgColumn;
+      id: (row: T["$inferSelect"]) => string;
+    };
     places?: (
       rows: T["$inferSelect"][],
       on: Pick<Database, "select">,
@@ -320,7 +334,11 @@ const core = (proposalsFor: number): MediaSource[] => [
   source(storeVariants, {
     yields: "product",
     // Saved with its product, whose editor holds every variant.
-    parent: { table: storeProducts, id: (row) => row.productId },
+    parent: {
+      table: storeProducts,
+      key: storeVariants.productId,
+      id: (row) => row.productId,
+    },
     places: (rows) => rows.map((row) => row.productId),
     label: "A product's variant",
     edit: "/admin/store/products",
@@ -341,6 +359,8 @@ const core = (proposalsFor: number): MediaSource[] => [
     yields: "page",
     published: "copy",
     where: () => isNull(siteComponents.deletedAt),
+    // A deleted one's kept copy is rewritten too (see `rewrites`).
+    rewrites: "all",
     label: "A reusable component",
     edit: "/admin/pages",
   }),
@@ -395,7 +415,11 @@ const elsewhere: MediaSource[] = [
   }),
   source(courseModules, {
     // The outline is saved against its course.
-    parent: { table: courses, id: (row) => row.courseId },
+    parent: {
+      table: courses,
+      key: courseModules.courseId,
+      id: (row) => row.courseId,
+    },
     label: "A course's module",
     edit: "/admin/courses",
     describe: (row) => ({
@@ -406,7 +430,11 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(courseLessons, {
-    parent: { table: courses, id: (row) => row.courseId },
+    parent: {
+      table: courses,
+      key: courseLessons.courseId,
+      id: (row) => row.courseId,
+    },
     label: "A course's lesson",
     edit: "/admin/courses",
     describe: (row) => ({
