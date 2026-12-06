@@ -127,7 +127,20 @@ Part A
   show the override dot, as today.
 - WHEN the editor is read-only (a viewer), the controls SHALL be inert as today.
 
-Parts B to E: written in full when reached.
+Part B
+
+- WHEN a Stack's direction or wrap changes, or the canvas shows another breakpoint, its Layers
+  icon SHALL show how it runs there (rows, columns, a wrapping grid).
+- WHEN a layer has a link, a motion or scroll effect, a hover or pressed state, is hidden at the
+  breakpoint on screen, or has styles of its own there, its row SHALL show a mark for each, with
+  a label read out and shown on hover.
+- WHEN a row is pointed at in the page editor, the system SHALL offer Hide and Lock for that
+  row's layer, each one undo step, without changing the selection.
+- WHEN a layer is selected, the rows of the layers inside it SHALL be tinted.
+- WHEN text is typed in Search, the tree SHALL show only layers whose name or text has every
+  word, and their parents; Escape SHALL clear it.
+
+Parts C to E: written in full when reached.
 
 ## Tasks
 

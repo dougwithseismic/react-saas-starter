@@ -1,10 +1,16 @@
-import { appBlockKeyPattern, plainTextOf } from "@repo/contracts";
+import {
+  appBlockKeyPattern,
+  type Breakpoint,
+  plainTextOf,
+  type Styles,
+} from "@repo/contracts";
 import {
   Blocks,
   CodeXml,
   Columns3,
   Frame,
   GalleryHorizontalEnd,
+  Grid2x2,
   Grid3x3,
   Heading as HeadingIcon,
   HelpCircle,
@@ -34,6 +40,7 @@ import {
   Users,
 } from "lucide-react";
 import { createContext } from "react";
+import { type StackFlow, stackFlow } from "./layer-marks";
 
 export const blockIcons: Record<string, LucideIcon> = {
   Page: Frame,
@@ -119,16 +126,26 @@ const ownLayer = (data: NodeData, nodes?: Nodes) =>
     ? (data.type as LayerNamer).layer?.(data, nodes)
     : undefined;
 
-/** A layer's icon: its type's, with horizontal stacks shown as rows. */
-export function layerIcon(data: NodeData): LucideIcon {
+/** A Stack's icon by how it runs: rows down, columns across, or wrapping. */
+export const stackIcons: Record<StackFlow, LucideIcon> = {
+  column: Rows3,
+  row: Columns3,
+  wrap: Grid2x2,
+};
+
+/**
+ * A layer's icon: its type's, and for a Stack how it runs at `breakpoint`.
+ */
+export function layerIcon(
+  data: NodeData,
+  breakpoint: Breakpoint = "desktop",
+): LucideIcon {
   const own = ownLayer(data)?.icon;
   if (own) return own;
-  if (data.name === "Stack") {
-    const style = data.props.style as
-      | { desktop?: { flexDirection?: string } }
-      | undefined;
-    if (style?.desktop?.flexDirection === "row") return Columns3;
-  }
+  if (data.name === "Stack")
+    return stackIcons[
+      stackFlow(data.props.style as Styles | undefined, breakpoint)
+    ];
   return iconFor(data.name);
 }
 

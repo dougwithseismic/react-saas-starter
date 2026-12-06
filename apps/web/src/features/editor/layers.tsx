@@ -4,11 +4,14 @@
  * into another. In the page editor (PRD 77, part A) ⌘/Ctrl-click and
  * ⇧-click select several (and a drag moves them all), a double-click
  * renames, locked layers show a lock and a right-click opens the layer
- * menu. Also the selection's breadcrumb, shared with the live editor, and
- * the rename dialog for screens without Layers.
+ * menu. A Stack's icon says how it runs at the breakpoint on screen, a row
+ * marks what its layer carries and offers hide and lock when pointed at,
+ * the selection's own layers are tinted, and a search box filters the tree
+ * (PRD 130, part B). Also the selection's breadcrumb, shared with the live
+ * editor, and the rename dialog for screens without Layers.
  */
 import { type Nodes, ROOT_NODE, useEditor } from "@craftjs/core";
-import { componentInstanceBlock } from "@repo/contracts";
+import { componentInstanceBlock, type Styles } from "@repo/contracts";
 import {
   Button,
   ContextMenu,
@@ -22,9 +25,23 @@ import {
   Input,
   PanelRow,
   PanelSection,
+  Tooltip,
   toast,
 } from "@repo/ui";
-import { ChevronRight, Lock } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Link2,
+  Lock,
+  LockOpen,
+  type LucideIcon,
+  MonitorSmartphone,
+  MousePointerClick,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import {
   type DragEvent,
   Fragment,
@@ -33,6 +50,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -42,6 +60,7 @@ import {
   type LayerNamer,
   layerIcon,
   layerLabel,
+  stackIcons,
 } from "./icons";
 import {
   keepTextMenu,
@@ -49,6 +68,12 @@ import {
   lockedStays,
   useLayerTools,
 } from "./layer-actions";
+import {
+  type LayerMark,
+  layerMarks,
+  searchLayers,
+  stackFlow,
+} from "./layer-marks";
 import { LayerMenuContent } from "./layer-menu";
 import {
   ancestorsOf,
@@ -61,6 +86,7 @@ import {
   tidySelection,
   treeOf,
 } from "./layer-ops";
+import { BreakpointContext } from "./style-fields";
 
 type Drop = { id: string; where: "before" | "after" | "inside" };
 type Tree = {
@@ -80,7 +106,56 @@ type Tree = {
   rename: (id: string | null) => void;
   /** The row a right-click or long-press last landed on. */
   pressed: { current: string | null };
+  /** The layers a search shows (matches and their parents), or null. */
+  shown: Set<string> | null;
+  /** Hide or show, and lock or unlock, one layer from its row. */
+  hide: ((id: string) => void) | null;
+  lock: ((id: string) => void) | null;
 };
+
+const markIcons: Record<LayerMark["key"], LucideIcon> = {
+  hidden: EyeOff,
+  link: Link2,
+  motion: Sparkles,
+  states: MousePointerClick,
+  override: MonitorSmartphone,
+};
+
+/** A small button over the end of a row, shown while it's pointed at. */
+function RowAction({
+  label,
+  Icon,
+  onClick,
+}: {
+  label: string;
+  Icon: LucideIcon;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick();
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          // The editor's own Enter (select the first layer inside) isn't
+          // meant for a button.
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onClick();
+        }}
+        className="flex size-5 items-center justify-center rounded text-current opacity-70 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3"
+      >
+        <Icon />
+      </button>
+    </Tooltip>
+  );
+}
 
 const dropLine: Record<Drop["where"], string> = {
   before: "shadow-[inset_0_2px_0_#0099ff]",
@@ -104,10 +179,13 @@ function LayerRow({
   id,
   depth,
   tree,
+  within = false,
 }: {
   id: string;
   depth: number;
   tree: Tree;
+  /** Inside a selected layer: tinted, so the selection's extent reads. */
+  within?: boolean;
 }) {
   // Only what the row shows, so typing in another layer doesn't re-render it.
   const { actions, connectors, query, node, selected, enabled } = useEditor(
@@ -118,7 +196,15 @@ function LayerRow({
         node: data && {
           ...layerLabel(data, state.nodes),
           ...armLabel(state.nodes, id),
+          // The icon and marks follow the breakpoint, so they're made below,
+          // from only what they read (a row re-renders when these change).
           Icon: layerIcon(data),
+          stack:
+            data.name === "Stack" &&
+            Object.values(stackIcons).includes(layerIcon(data)),
+          style: data.props.style as Styles | undefined,
+          href: data.props.href as unknown,
+          motion: data.props.motion as unknown,
           hidden: data.hidden,
           isCanvas: data.isCanvas,
           parent: data.parent,
@@ -147,11 +233,28 @@ function LayerRow({
     },
   );
   const context = useContext(LayerContext);
+  const breakpoint = useContext(BreakpointContext);
+  // Pointed at, or reached with the keyboard: the row's own buttons show.
+  const [over, setOver] = useState(false);
+  const [focused, setFocused] = useState(false);
   if (!node) return null;
-  const { name, hint, Icon } = node;
+  if (tree.shown && !tree.shown.has(id)) return null;
+  const { name, hint } = node;
+  const Icon = node.stack
+    ? stackIcons[stackFlow(node.style, breakpoint)]
+    : node.Icon;
   const badges = node.badges?.(node.props ?? {}, context) ?? [];
-  const open = !tree.collapsed.has(id);
+  // A search shows every match, whatever was folded.
+  const open = tree.shown ? true : !tree.collapsed.has(id);
   const root = id === ROOT_NODE;
+  const marks = root
+    ? []
+    : layerMarks(
+        { style: node.style, href: node.href, motion: node.motion },
+        breakpoint,
+      );
+  const quick = enabled && !root && !node.linked && tree.hide && tree.lock;
+  const hot = Boolean(quick) && (over || focused);
 
   // Where the layers dragged over this row would land, if they can.
   function target(event: DragEvent<HTMLElement>): Drop | null {
@@ -186,7 +289,13 @@ function LayerRow({
   const renamable = enabled && !root && !node.linked;
   const children = open
     ? node.nodes.map((child) => (
-        <LayerRow key={child} id={child} depth={depth + 1} tree={tree} />
+        <LayerRow
+          key={child}
+          id={child}
+          depth={depth + 1}
+          tree={tree}
+          within={within || selected}
+        />
       ))
     : null;
   if (tree.renaming === id && renamable)
@@ -212,162 +321,250 @@ function LayerRow({
     );
   return (
     <>
-      <PanelRow
-        data-layer={id}
-        depth={depth}
-        selected={selected}
-        icon={<Icon />}
-        iconClassName={
-          selected
-            ? undefined
-            : node.instance
-              ? "text-(--fr-component)"
-              : "text-tint"
-        }
-        className={cn(
-          drop && dropLine[drop],
-          tree.dragging?.includes(id) && "opacity-40",
-        )}
-        label={
-          <span className={cn("flex min-w-0", node.hidden && "opacity-50")}>
-            <span className="shrink-0">
-              {node.frame ? "Frame" : root ? tree.rootLabel : name}
-            </span>
-            {hint && <span className="ml-1.5 truncate opacity-60">{hint}</span>}
-          </span>
-        }
-        trailing={
-          (badges.length > 0 || node.locked) && (
-            <span className="flex items-center gap-1">
-              {node.locked && (
-                <Lock
-                  role="img"
-                  aria-label="Locked"
-                  className={cn(
-                    "size-3",
-                    selected ? "text-white" : "opacity-70",
-                  )}
-                />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only watches where the pointer and focus are */}
+      <div
+        className="relative"
+        data-row={id}
+        onPointerEnter={() => setOver(true)}
+        onPointerLeave={() => setOver(false)}
+        onFocus={(event) => {
+          if (event.target.matches(":focus-visible")) setFocused(true);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setFocused(false);
+        }}
+      >
+        <PanelRow
+          data-layer={id}
+          data-within={within && !selected ? true : undefined}
+          depth={depth}
+          selected={selected}
+          icon={<Icon />}
+          iconClassName={
+            selected
+              ? undefined
+              : node.instance
+                ? "text-(--fr-component)"
+                : "text-tint"
+          }
+          className={cn(
+            within && !selected && "rounded-none bg-tint/8",
+            drop && dropLine[drop],
+            tree.dragging?.includes(id) && "opacity-40",
+          )}
+          label={
+            <span className={cn("flex min-w-0", node.hidden && "opacity-50")}>
+              <span className="shrink-0">
+                {node.frame ? "Frame" : root ? tree.rootLabel : name}
+              </span>
+              {hint && (
+                <span className="ml-1.5 truncate opacity-60">{hint}</span>
               )}
-              {badges.map(({ icon: Badge, label, tone }) => (
-                <Badge
-                  key={label}
-                  role="img"
-                  aria-label={label}
-                  className={cn(
-                    "size-3",
-                    selected
-                      ? "text-white"
-                      : tone === "warning"
-                        ? "text-(--fr-warning)"
-                        : tone === "accent"
-                          ? "text-(--fr-component)"
-                          : "opacity-70",
-                  )}
-                >
-                  <title>{label}</title>
-                </Badge>
-              ))}
             </span>
-          )
-        }
-        expandable={node.nodes.length > 0}
-        expanded={open}
-        onToggle={() => tree.toggle(id)}
-        onClick={(event) => tree.click(id, event)}
-        onDoubleClick={(event) => {
-          // The arrow folds the row; a double-click elsewhere renames it.
-          if (!renamable || (event.target as Element).closest("[aria-hidden]"))
-            return;
-          tree.rename(id);
-        }}
-        onPointerDown={() => {
-          tree.pressed.current = id;
-        }}
-        ref={(element: HTMLButtonElement | null) => {
-          if (element) connectors.hover(element, id);
-        }}
-        aria-pressed={selected}
-        // Read-only (a viewer), the tree is for finding layers, not moving
-        // them: Craft's own check ignores whether the editor is enabled.
-        draggable={enabled && !root && query.node(id).isDraggable()}
-        onDragStart={(event) => {
-          if (!enabled) {
-            event.preventDefault();
-            return;
           }
-          // A selected row carries the whole selection; locked layers (and
-          // what's inside them) stay where they are.
-          const layers = treeOf(query);
-          const lockOf = (each: string) => lockedAt((at) => layers[at], each);
-          const locked = lockOf(id);
-          if (locked) {
-            event.preventDefault();
-            const all = query.getNodes();
-            const data = all[locked]?.data;
-            toast.error(lockedStays(data ? layerLabel(data, all).name : name), {
-              id: "layers",
-            });
-            return;
+          trailing={
+            (hot ||
+              badges.length > 0 ||
+              marks.length > 0 ||
+              node.locked ||
+              node.hidden) && (
+              <span
+                className={cn(
+                  "flex items-center gap-1",
+                  // Room for the row's own buttons, so the marks stay in
+                  // view (and their labels on hover) beside them.
+                  hot && "mr-10",
+                )}
+              >
+                {node.hidden && (
+                  <EyeOff
+                    role="img"
+                    aria-label="Hidden"
+                    className={cn(
+                      "size-3",
+                      selected ? "text-white" : "opacity-70",
+                    )}
+                  />
+                )}
+                {marks.map(({ key, label }) => {
+                  const Mark = markIcons[key];
+                  return (
+                    <Mark
+                      key={key}
+                      role="img"
+                      aria-label={label}
+                      data-mark={key}
+                      className={cn(
+                        "size-3",
+                        selected
+                          ? "text-white"
+                          : key === "override"
+                            ? "text-tint"
+                            : "opacity-70",
+                      )}
+                    >
+                      <title>{label}</title>
+                    </Mark>
+                  );
+                })}
+                {node.locked && (
+                  <Lock
+                    role="img"
+                    aria-label="Locked"
+                    className={cn(
+                      "size-3",
+                      selected ? "text-white" : "opacity-70",
+                    )}
+                  />
+                )}
+                {badges.map(({ icon: Badge, label, tone }) => (
+                  <Badge
+                    key={label}
+                    role="img"
+                    aria-label={label}
+                    className={cn(
+                      "size-3",
+                      selected
+                        ? "text-white"
+                        : tone === "warning"
+                          ? "text-(--fr-warning)"
+                          : tone === "accent"
+                            ? "text-(--fr-component)"
+                            : "opacity-70",
+                    )}
+                  >
+                    <title>{label}</title>
+                  </Badge>
+                ))}
+              </span>
+            )
           }
-          const ids = dragSet(
-            layers,
-            id,
-            query.getEvent("selected").all(),
-            (each) =>
-              each === ROOT_NODE ||
-              lockOf(each) !== null ||
-              !query.node(each).isDraggable(),
-          );
-          if (ids.length === 0) {
+          expandable={node.nodes.length > 0}
+          expanded={open}
+          onToggle={() => tree.toggle(id)}
+          onClick={(event) => tree.click(id, event)}
+          onDoubleClick={(event) => {
+            // The arrow folds the row; a double-click elsewhere renames it.
+            if (
+              !renamable ||
+              (event.target as Element).closest("[aria-hidden]")
+            )
+              return;
+            tree.rename(id);
+          }}
+          onPointerDown={() => {
+            tree.pressed.current = id;
+          }}
+          ref={(element: HTMLButtonElement | null) => {
+            if (element) connectors.hover(element, id);
+          }}
+          aria-pressed={selected}
+          // Read-only (a viewer), the tree is for finding layers, not moving
+          // them: Craft's own check ignores whether the editor is enabled.
+          draggable={enabled && !root && query.node(id).isDraggable()}
+          onDragStart={(event) => {
+            if (!enabled) {
+              event.preventDefault();
+              return;
+            }
+            // A selected row carries the whole selection; locked layers (and
+            // what's inside them) stay where they are.
+            const layers = treeOf(query);
+            const lockOf = (each: string) => lockedAt((at) => layers[at], each);
+            const locked = lockOf(id);
+            if (locked) {
+              event.preventDefault();
+              const all = query.getNodes();
+              const data = all[locked]?.data;
+              toast.error(
+                lockedStays(data ? layerLabel(data, all).name : name),
+                {
+                  id: "layers",
+                },
+              );
+              return;
+            }
+            const ids = dragSet(
+              layers,
+              id,
+              query.getEvent("selected").all(),
+              (each) =>
+                each === ROOT_NODE ||
+                lockOf(each) !== null ||
+                !query.node(each).isDraggable(),
+            );
+            if (ids.length === 0) {
+              event.preventDefault();
+              return;
+            }
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData(
+              "text/plain",
+              ids.length > 1 ? `${ids.length} layers` : name,
+            );
+            tree.setDragging(ids);
+          }}
+          onDragEnd={() => {
+            tree.setDragging(null);
+            tree.setDrop(null);
+          }}
+          onDragOver={(event) => {
+            const next = target(event);
+            if (!next) return;
             event.preventDefault();
-            return;
-          }
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData(
-            "text/plain",
-            ids.length > 1 ? `${ids.length} layers` : name,
-          );
-          tree.setDragging(ids);
-        }}
-        onDragEnd={() => {
-          tree.setDragging(null);
-          tree.setDrop(null);
-        }}
-        onDragOver={(event) => {
-          const next = target(event);
-          if (!next) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          if (tree.drop?.id !== next.id || tree.drop.where !== next.where)
-            tree.setDrop(next);
-        }}
-        onDragLeave={(event) => {
-          // Moving onto the row's own icon or label isn't leaving it.
-          if (event.currentTarget.contains(event.relatedTarget as Node | null))
-            return;
-          if (tree.drop?.id === id) tree.setDrop(null);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          const next = target(event);
-          const dragged = tree.dragging;
-          tree.setDrop(null);
-          tree.setDragging(null);
-          if (!next || !dragged) return;
-          // One move, so one undo step: Craft puts them in at the index in
-          // order, counting it before any of them is taken out.
-          if (next.where === "inside") {
-            actions.move(dragged, id, node.childCount);
-          } else if (node.parent) {
-            const siblings = query.node(node.parent).get().data.nodes;
-            const index =
-              siblings.indexOf(id) + (next.where === "after" ? 1 : 0);
-            actions.move(dragged, node.parent, index);
-          } else return;
-          actions.selectNode(dragged);
-        }}
-      />
+            event.dataTransfer.dropEffect = "move";
+            if (tree.drop?.id !== next.id || tree.drop.where !== next.where)
+              tree.setDrop(next);
+          }}
+          onDragLeave={(event) => {
+            // Moving onto the row's own icon or label isn't leaving it.
+            if (
+              event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              return;
+            if (tree.drop?.id === id) tree.setDrop(null);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const next = target(event);
+            const dragged = tree.dragging;
+            tree.setDrop(null);
+            tree.setDragging(null);
+            if (!next || !dragged) return;
+            // One move, so one undo step: Craft puts them in at the index in
+            // order, counting it before any of them is taken out.
+            if (next.where === "inside") {
+              actions.move(dragged, id, node.childCount);
+            } else if (node.parent) {
+              const siblings = query.node(node.parent).get().data.nodes;
+              const index =
+                siblings.indexOf(id) + (next.where === "after" ? 1 : 0);
+              actions.move(dragged, node.parent, index);
+            } else return;
+            actions.selectNode(dragged);
+          }}
+        />
+        {hot && (
+          <span
+            className={cn(
+              "absolute top-0 right-1 flex h-7.5 items-center gap-0.5",
+              selected ? "text-white" : "text-foreground",
+            )}
+          >
+            <RowAction
+              label={node.hidden ? "Show layer" : "Hide layer"}
+              Icon={node.hidden ? EyeOff : Eye}
+              onClick={() => tree.hide?.(id)}
+            />
+            <RowAction
+              label={node.locked ? "Unlock layer" : "Lock layer"}
+              Icon={node.locked ? Lock : LockOpen}
+              onClick={() => tree.lock?.(id)}
+            />
+          </span>
+        )}
+      </div>
       {children}
     </>
   );
@@ -534,8 +731,29 @@ function RevealSelection({
 }
 
 export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
-  const { actions, query, enabled } = useEditor((state) => ({
+  // While a search is on, what it reads of the tree (where each layer is,
+  // its name and its words), so a move, a rename or an undo refreshes it.
+  const searching = useRef(false);
+  const {
+    actions,
+    query,
+    enabled,
+    tree: outline,
+  } = useEditor((state) => ({
     enabled: state.options.enabled,
+    tree: searching.current
+      ? Object.entries(state.nodes)
+          .map(([id, { data }]) =>
+            [
+              id,
+              data.parent,
+              data.custom?.displayName,
+              data.props.text,
+              data.props.label,
+            ].join("\u0001"),
+          )
+          .join("\u0002")
+      : "",
   }));
   // The page editor's tools (PRD 77); the forms editors have none.
   const tools = useLayerTools();
@@ -545,6 +763,26 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragging, setDragging] = useState<string[] | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
+  const [search, setSearch] = useState("");
+  searching.current = search.trim() !== "";
+  // The layers a search shows.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the outline stands for the tree
+  const shown = useMemo(() => {
+    if (!search.trim()) return null;
+    const nodes = query.getNodes();
+    const layers: Parameters<typeof searchLayers>[0] = {};
+    for (const [id, node] of Object.entries(nodes))
+      layers[id] = {
+        ...layerLabel(node.data, nodes),
+        // A Split test's arm is found by its variant's name.
+        ...armLabel(nodes, id),
+        children: [
+          ...Object.values(node.data.linkedNodes ?? {}),
+          ...node.data.nodes,
+        ],
+      };
+    return searchLayers(layers, ROOT_NODE, search);
+  }, [search, outline, query]);
   const toggle = useCallback(
     (id: string) =>
       setCollapsed((current) => {
@@ -567,6 +805,8 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
   // A rename asked for elsewhere (a key, the menu) opens the row first.
   const startRename = useCallback(
     (id: string) => {
+      // The row has to be in the tree to be renamed in it.
+      setSearch("");
       open(ancestorsOf(treeOf(query), id));
       setRenaming(id);
     },
@@ -595,8 +835,10 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
       // The rows between, as they show (a folded row's layers aren't).
       const rows: string[] = [];
       const walk = (at: string) => {
+        // While searching, only what the search shows, all of it open.
+        if (shown && !shown.has(at)) return;
         rows.push(at);
-        if (!collapsed.has(at))
+        if (shown || !collapsed.has(at))
           for (const child of childrenOf(tree, at)) walk(child);
       };
       walk(ROOT_NODE);
@@ -639,6 +881,20 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
       if (id === null || !tools?.refuseFixed()) setRenaming(id);
     },
     pressed,
+    shown,
+    // One undo step each, on the row's layer whatever is selected.
+    hide: tools
+      ? (id: string) => actions.setHidden(id, !query.node(id).get().data.hidden)
+      : null,
+    lock: tools
+      ? (id: string) => {
+          if (tools.refuseFixed()) return;
+          actions.setCustom(id, (custom: Record<string, unknown>) => {
+            if (custom.locked) delete custom.locked;
+            else custom.locked = true;
+          });
+        }
+      : null,
   };
   const nav = (
     // One column no wider than the panel, so a long hint truncates.
@@ -654,11 +910,15 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
         if (event.isPropagationStopped()) return;
         // The row it's for: under the pointer, or focused when the menu key
         // or ⇧F10 opened it.
+        // A row's own buttons sit beside it, inside its `data-row`.
         const at =
           event.target instanceof Element
-            ? event.target.closest("[data-layer]")
+            ? event.target.closest("[data-layer], [data-row]")
             : null;
-        pressed.current = at?.getAttribute("data-layer") ?? null;
+        pressed.current =
+          at?.getAttribute("data-layer") ??
+          at?.getAttribute("data-row") ??
+          null;
       }}
     >
       <LayerRow id={ROOT_NODE} depth={0} tree={tree} />
@@ -667,6 +927,41 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
   return (
     <PanelSection title="Layers">
       {tools && <RevealSelection collapsed={collapsed} open={open} />}
+      <div className="relative mb-1.5">
+        <Search
+          aria-hidden
+          className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-2 size-3 text-(--fr-text-muted)"
+        />
+        <Input
+          type="search"
+          aria-label="Search layers"
+          placeholder="Search…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && search) {
+              event.stopPropagation();
+              setSearch("");
+            }
+          }}
+          className="w-full px-6.5 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {search && (
+          <button
+            type="button"
+            aria-label="Clear the search"
+            onClick={() => setSearch("")}
+            className="-translate-y-1/2 absolute top-1/2 right-1.5 flex size-4.5 items-center justify-center rounded text-(--fr-text-muted) hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        )}
+      </div>
+      {shown && shown.size === 0 && (
+        <p className="px-2.5 py-2 text-(--fr-text-muted)">
+          No layer is called that or says that.
+        </p>
+      )}
       {tools ? (
         <ContextMenu
           onOpenChange={(opened) => {
@@ -689,7 +984,7 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
       ) : (
         nav
       )}
-      {enabled && (
+      {enabled && !shown && (
         <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
           Drag a layer to reorder it or move it into another.
           {tools &&

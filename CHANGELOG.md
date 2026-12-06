@@ -2,6 +2,16 @@
 
 ## 2026-12-06
 
+### Layers that show how the page is built (PRD 130, part B) · Improved
+- A Stack's icon in Layers shows whether it runs down, across or wraps, at the width you're
+  editing.
+- Each row marks what its layer carries: hidden, a link, a motion, a hover or pressed state, or
+  styles of its own on Tablet or Phone.
+- Point at a row to hide or lock that layer without opening a menu. The layers inside your
+  selection are tinted, so you can see where it ends.
+- **Search** above the tree finds layers by name or by what they say.
+- Try it: Admin → Pages → open a page in the editor → Layers.
+
 ### See the padding, gaps and size you're changing, on the canvas (PRD 130, part A) · Improved
 - Point at **Padding**, **Margin** or **Gap** in the page editor's Style panel and the canvas
   shades that space on the selected layer, with its pixels on every side or between each pair

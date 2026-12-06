@@ -2008,7 +2008,9 @@ function EditorChrome({
                     <PagesTab current={page.id} onOpen={open} />
                   </TabsContent>
                   <TabsContent value="layers">
-                    <LayersTab rootLabel={variant?.rootLabel} />
+                    <BreakpointContext.Provider value={viewportId}>
+                      <LayersTab rootLabel={variant?.rootLabel} />
+                    </BreakpointContext.Provider>
                   </TabsContent>
                   <TabsContent value="insert">
                     {variant?.insert ?? <InsertTab hide={hidden} />}

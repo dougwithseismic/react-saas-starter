@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8bff74c19f",
-    "date": "2026-12-06T11:23:30.000Z"
+    "commit": "244a315a9d",
+    "date": "2026-12-06T12:23:26.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -76,8 +76,8 @@
       "commit": "f2c32f67bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "b0e458db640d0362b56406c985e351eab7841c00",
-      "date": "2026-12-06T12:01:05.000Z",
+      "hash": "0c40864c146b136be542843059d32a0cf8816117",
+      "date": "2026-12-06T12:24:11.000Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -142,8 +142,8 @@
     },
     "docs/public/43-overlays.md": {
       "hash": "0c586058cbccac27deeff4968ccb5c809182eaa1",
-      "date": "2026-12-06T12:01:19.101Z",
-      "commit": null
+      "date": "2026-12-06T12:23:26.000Z",
+      "commit": "244a315a9d"
     },
     "docs/public/44-page-history.md": {
       "hash": "c04db527069931c3c0e7eff4b37deda8381fcbcc",
@@ -268,17 +268,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/43-overlays.md",
-      "date": "2026-12-06T12:01:19.101Z",
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T12:24:11.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Layers: layout-aware stack icons, row marks, hide and lock from the row, search",
       "added": false
     },
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T12:01:05.000Z",
-      "commit": null,
-      "line": "Style panel: padding, margin and radius per side, sliders, size modes, and measurements on the canvas",
+      "date": "2026-12-06T12:23:26.000Z",
+      "commit": "244a315a9d",
+      "line": "Style panel: per-side padding, sliders, size modes and measurements on the canvas",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-06T12:23:26.000Z",
+      "commit": "244a315a9d",
+      "line": "Style panel: per-side padding, sliders, size modes and measurements on the canvas",
       "added": false
     },
     {

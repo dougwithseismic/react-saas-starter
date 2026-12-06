@@ -7,7 +7,8 @@ import {
 } from "@repo/contracts";
 
 // The Style panel's spacing and size controls and the canvas's measurements
-// (PRD 130, part A). The API is stubbed, so nothing leaves the machine.
+// (PRD 130, part A), and what Layers shows of the tree (part B). The API is
+// stubbed, so nothing leaves the machine.
 const now = "2026-12-06T10:00:00.000Z";
 
 function content(): PageContent {
@@ -329,4 +330,105 @@ test("a radius takes each corner, and tablet edits override only tablet", async 
   await settled(page);
   expect(saved().tablet?.padding).toBe(12);
   expect(saved().desktop?.padding).toBe(24);
+});
+
+test("Layers shows how a stack runs and what each layer carries", async ({
+  page,
+}) => {
+  await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  const row = (id: string) => layers.locator(`[data-layer="${id}"]`);
+  await row("box").click();
+  await expect(row("box").locator("svg.lucide-rows-3")).toBeVisible();
+  // The selection's own layers are tinted.
+  await expect(row("one")).toHaveAttribute("data-within", "true");
+  await expect(row("cta")).not.toHaveAttribute("data-within", "true");
+
+  await page.getByRole("radio", { name: "Horizontal" }).click();
+  await expect(row("box").locator("svg.lucide-columns-3")).toBeVisible();
+  await page.getByRole("radio", { name: "Wrap", exact: true }).click();
+  await expect(row("box").locator("svg.lucide-grid-2x2")).toBeVisible();
+
+  // A link is marked; a breakpoint's own styles only at that breakpoint.
+  await expect(
+    row("cta").getByRole("img", { name: "Links to /sign-up" }),
+  ).toBeVisible();
+  const own = row("hero").getByRole("img", {
+    name: "Has its own styles on Tablet",
+  });
+  await expect(own).toHaveCount(0);
+  await page.getByRole("button", { name: "Tablet width" }).click();
+  await expect(own).toBeVisible();
+  await row("box").hover();
+  await shot(page, "inspector-layers");
+});
+
+test("a row hides and locks its layer, and the search filters the tree", async ({
+  page,
+}) => {
+  await open(page);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  const row = (id: string) => layers.locator(`[data-layer="${id}"]`);
+  const box = page.locator('[data-block="stack"]').first();
+  await expect(box).toBeVisible();
+
+  await row("box").hover();
+  await layers.getByRole("button", { name: "Hide layer" }).click();
+  await expect(box).toBeHidden();
+  await row("hero").hover();
+  await expect(row("box").getByRole("img", { name: "Hidden" })).toBeVisible();
+  await row("box").hover();
+  await layers.getByRole("button", { name: "Show layer" }).click();
+  await expect(box).toBeVisible();
+
+  await layers.getByRole("button", { name: "Lock layer" }).click();
+  await row("hero").hover();
+  await expect(row("box").getByRole("img", { name: "Locked" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row("box").getByRole("img", { name: "Locked" })).toHaveCount(0);
+
+  // Enter presses a row's button (it doesn't select the layer's first child),
+  // and the selection stays where it was.
+  await row("cta").click();
+  await row("box").hover();
+  const lock = layers.getByRole("button", { name: "Lock layer" });
+  await lock.focus();
+  await page.keyboard.press("Enter");
+  await expect(row("box").getByRole("img", { name: "Locked" })).toBeVisible();
+  await expect(row("cta")).toHaveAttribute("aria-pressed", "true");
+  await layers.getByRole("button", { name: "Unlock layer" }).click();
+
+  // A right-click on a row's button is a right-click on that row.
+  await row("box").hover();
+  await layers
+    .getByRole("button", { name: "Hide layer" })
+    .click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Layer" })).toBeVisible();
+  // The menu hides the page behind it from the tree: look once it's shut.
+  await page.keyboard.press("Escape");
+  await expect(row("box")).toHaveAttribute("aria-pressed", "true");
+  await expect(row("cta")).toHaveAttribute("aria-pressed", "false");
+
+  // A range picked while searching takes only what the search shows.
+  const search = page.getByRole("searchbox", { name: "Search layers" });
+  await search.fill("text");
+  await expect(row("cta")).toHaveCount(0);
+  await row("heading").click();
+  await row("two").click({ modifiers: ["Shift"] });
+  await search.fill("");
+  await expect(row("heading")).toHaveAttribute("aria-pressed", "true");
+  await expect(row("cta")).toHaveAttribute("aria-pressed", "false");
+  await row("hero").click();
+
+  await search.fill("second");
+  await expect(row("two")).toBeVisible();
+  await expect(row("box")).toBeVisible();
+  await expect(row("hero")).toBeVisible();
+  await expect(row("one")).toHaveCount(0);
+  await expect(row("cta")).toHaveCount(0);
+  await search.fill("zzz");
+  await expect(page.getByText("No layer is called that")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(row("one")).toBeVisible();
 });
