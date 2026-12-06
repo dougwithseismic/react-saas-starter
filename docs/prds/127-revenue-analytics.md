@@ -43,7 +43,10 @@ Where things live (handbook 13's "Revenue" has the detail, handbook 20 the chang
 - **Database**: `subscription_changes` (one row per Stripe event that changed a subscription's
   status, plan, price or quantity, with before and after) and `cancellation_feedback` on
   `subscriptions`. Migration `0141_revenue-analytics`, generated with drizzle-kit as 0140 and
-  renamed (file, snapshot and journal entry), because 0140 is an open PR's.
+  renamed (file, snapshot and journal tag), because 0140 is #268's. Its journal entry keeps
+  `idx` 140 while it's the last one here (`tests/unit/migrations.test.ts` wants each `idx` to be
+  its place in the list): once #268's 0140 sits before it, it becomes 141. The new text columns
+  are listed as not searched in `media/usage-sources.ts`, which that file's test requires.
 - **Server**: `analytics/mrr.ts` (the maths, no database), `analytics/revenue.ts` (the report),
   `GET /api/admin/analytics/revenue`, `recordChange` in `billing/webhook.ts`,
   `creditedByMonth` in `newsletter/revenue.ts`, and the `revenue_report` agent tool
