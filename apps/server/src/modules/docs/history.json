@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "3ad3887202",
-    "date": "2026-12-06T17:28:08.000Z"
+    "commit": "29838e2638",
+    "date": "2026-12-06T18:27:48.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -82,8 +82,8 @@
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42"
     },
     "docs/public/32-search-engines-and-assistants.md": {
       "hash": "c30ac6ee8d9972c1373cc1ed33ac4c43eada34bb",
@@ -122,8 +122,8 @@
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
       "hash": "fee6f9f431f99c97818851ec018c0a8ef3c6d176",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
@@ -161,9 +161,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "8805e0d68f50f114b0fa14d08a11b52d79b78564",
-      "date": "2026-12-06T17:23:49.000Z",
-      "commit": "ce1d8c1f80"
+      "hash": "30dc60d481168e93d8090bf2dec8c036ff47abf3",
+      "date": "2026-12-06T18:37:00.000Z",
+      "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -202,8 +202,8 @@
     },
     "docs/public/55-writing-formatted-text.md": {
       "hash": "75e471be61f4334f44d80d26c14ebb4fdf1fdbeb",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "6beaed4c80e1bbc3df869823324346eb5c430fe1",
@@ -262,48 +262,55 @@
     },
     "docs/public/67-the-docs-and-the-handbook.md": {
       "hash": "f4040ca5c76c6b5acdd8f08e23a6e20e1f6ece2e",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42"
     },
     "docs/public/68-video-analytics.md": {
       "hash": "92e1e40a04519321c56446550eff8a5db36ffbbb",
-      "date": "2026-12-06T17:35:23.000Z",
-      "commit": null
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42"
     }
   },
   "changes": [
     {
-      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
-      "date": "2026-12-06T18:21:03.043Z",
+      "file": "docs/public/47-the-media-library.md",
+      "date": "2026-12-06T18:37:00.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Replace everywhere: the preview is the write, run and undone; and Empty the bin says what it couldn't do",
+      "added": false
+    },
+    {
+      "file": "docs/public/31-answers-comparisons-and-free-tools.md",
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42",
+      "line": "Video analytics: measure ::video lines in docs, answers and articles",
       "added": false
     },
     {
       "file": "docs/public/39-embeds-tabs-and-slideshows.md",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42",
+      "line": "Video analytics: measure ::video lines in docs, answers and articles",
       "added": false
     },
     {
       "file": "docs/public/55-writing-formatted-text.md",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42",
+      "line": "Video analytics: measure ::video lines in docs, answers and articles",
       "added": false
     },
     {
       "file": "docs/public/67-the-docs-and-the-handbook.md",
-      "date": "2026-12-06T18:21:03.043Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42",
+      "line": "Video analytics: measure ::video lines in docs, answers and articles",
       "added": false
     },
     {
       "file": "docs/public/68-video-analytics.md",
-      "date": "2026-12-06T17:35:23.000Z",
-      "commit": null,
+      "date": "2026-12-06T18:25:18.000Z",
+      "commit": "79f17bee42",
       "line": "Video analytics: measure ::video lines in docs, answers and articles",
       "added": false
     },

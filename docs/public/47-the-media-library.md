@@ -89,13 +89,33 @@ If the library can't work out where files are used (for instance, the docs can't
 
 Deleted files go to a bin for 30 days and keep working until then. A file in the bin is gone from your library and the editor's picker, but its address still works, so if it was on a page after all, that page still shows it.
 
-**Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. Tick files and choose **Restore** to put them back, or open one and restore it from its details. A video comes back with the poster and captions that went with it.
+**Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. You can search it and filter it by kind. To put a file back, point at its tile and choose **Restore**, open it and restore it from its details, or tick several and choose **Restore** in the bar. A video comes back with the poster and captions that went with it.
 
 After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, with its poster and captions if it's a video, and **Admin → Audit** records that.
 
+**Empty the bin** removes everything in it now instead of waiting. Each file gets the same check: one that something uses isn't removed, and goes back to your library. A big bin is emptied in steps; if a file can't be removed it says which and why, and leaves it in the bin for another try.
+
 **Delete file** in a file's details is different: it removes that one file straight away, and is only offered when nothing uses it.
 
+### Keys
+
+Escape clears your ticks. ⌘A (Ctrl+A on Windows) ticks every file the filters show.
+
 **Move to folder** puts the ticked files in a folder you choose, a new one, or no folder. Folders only sort the library: a file's address and the pages using it don't change.
+
+## Replace a file everywhere
+
+**Replace file** puts new contents at the same address. **Replace everywhere**, in the details of a file that's in use, does the other thing: it points every place that uses this file at another file already in your library, of the same kind.
+
+Choose **Replace everywhere…**, pick the other file, and you'll see:
+
+- **Will change**: every place that will show the other file, each a link to where it's edited. Pages change on their drafts and their published copies at once, so visitors see the other file straight away. The list is worked out by trying the change, so it's exactly what will happen.
+- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs.
+- **Waiting for review**: if an agent's edit or revision is waiting on a place the file is used, approve or dismiss it first. Nothing is replaced until then.
+
+Confirm, and it's done in one step, recorded in **Admin → Audit**. The file you replaced stays in the library; once nothing uses it you can delete it.
+
+Two things to know. Anyone who has one of those pages open in the editor should reload it before saving, or their copy puts the old file back. And there's no undo: replacing the other way round would also move the places that already used the other file. You can't pick a private file (a member's own upload) as the replacement.
 
 ## Set up storage
 

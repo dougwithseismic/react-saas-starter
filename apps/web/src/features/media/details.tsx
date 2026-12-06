@@ -43,6 +43,7 @@ import { formatDate } from "../billing/copy";
 import { purgeDate } from "./bulk";
 import { currentFile } from "./poster";
 import { mediaAssetOptions, mediaKey, refreshMedia } from "./queries";
+import { ReplaceEverywhere } from "./replace-uses";
 import { AssetThumb, FileButton, typeLabel } from "./tiles";
 import { uploadMedia } from "./upload";
 import { UsageLink, usageIcon } from "./usage";
@@ -410,6 +411,27 @@ export function MediaDetails({
               </Button>
             )}
           </div>
+          {data.deletedAt && (
+            <div className="grid gap-2 border-border border-b p-2.5">
+              <p className="font-[550] text-foreground">In the bin</p>
+              <p className="text-[11px] text-muted-foreground">
+                It still works wherever it's used. It will be removed for good
+                on {purgeDate(data.deletedAt)}, unless you restore it first. If
+                something is using it on that day, it isn't removed: it's put
+                back in the library instead.
+              </p>
+              {!readOnly && (
+                <Button
+                  variant="secondary"
+                  loading={restore.isPending}
+                  onClick={() => restore.mutate()}
+                >
+                  <Undo2 />
+                  Restore
+                </Button>
+              )}
+            </div>
+          )}
           <PanelSection title="Details">
             {data.kind === "image" && (
               <SavedText
@@ -518,25 +540,6 @@ export function MediaDetails({
               })
             )}
           </PanelSection>
-          {data.deletedAt && (
-            <div className="grid gap-2 border-border border-t p-2.5">
-              <p className="text-[11px] text-muted-foreground">
-                In the bin. It still works wherever it's used, and is removed on{" "}
-                {purgeDate(data.deletedAt)} unless it's restored or found in
-                use.
-              </p>
-              {!readOnly && (
-                <Button
-                  variant="secondary"
-                  loading={restore.isPending}
-                  onClick={() => restore.mutate()}
-                >
-                  <Undo2 />
-                  Restore
-                </Button>
-              )}
-            </div>
-          )}
           {!readOnly && !data.deletedAt && (
             <div className="grid gap-2 border-border border-t p-2.5">
               {storageReady ? (
@@ -560,6 +563,7 @@ export function MediaDetails({
                   Replacing is off until media storage is set up.
                 </p>
               )}
+              {data.usedOn.length > 0 && <ReplaceEverywhere asset={data} />}
               {data.usedOn.length ? (
                 <p className="text-[11px] text-muted-foreground">
                   To delete it, take it off the{" "}

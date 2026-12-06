@@ -82,3 +82,39 @@ export function UsageLink({
     );
   return <Link to={usage.edit} {...props} />;
 }
+
+/** How many places a list shows before it says how many more there are. */
+const shown = 50;
+
+/** Places a file is used, each a link to where it's changed. */
+export function UsageList({
+  label,
+  usages,
+}: {
+  label: string;
+  usages: MediaUsage[];
+}) {
+  return (
+    <ul aria-label={label} className="grid gap-0.5">
+      {usages.slice(0, shown).map((usage) => {
+        const Icon = usageIcon[usage.type];
+        return (
+          <li key={`${usage.type}-${usage.id}`}>
+            <UsageLink
+              usage={usage}
+              className="flex min-w-0 items-center gap-1.5 rounded-sm text-tint outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{usage.title}</span>
+            </UsageLink>
+          </li>
+        );
+      })}
+      {usages.length > shown && (
+        <li className="text-muted-foreground">
+          And {(usages.length - shown).toLocaleString("en-GB")} more.
+        </li>
+      )}
+    </ul>
+  );
+}

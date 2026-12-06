@@ -8,9 +8,11 @@
  * why each kept file was kept. In the bin, the bar restores.
  */
 import {
+  type MediaBinEmptyResult,
   type MediaBulkDeleteCheck,
   type MediaBulkDeleteResult,
   mediaBinDays,
+  mediaBinEmptyResultSchema,
   mediaBulkDeleteCheckSchema,
   mediaBulkDeleteResultSchema,
   mediaBulkLimit,
@@ -27,6 +29,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Button,
+  ConfirmAction,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -48,11 +51,13 @@ import { type FormEvent, useState } from "react";
 import { post } from "../../lib/api";
 import { count, plural } from "../experiments/queries";
 import { mediaKey, refreshMedia } from "./queries";
-import { UsageLink, usageIcon } from "./usage";
+import { UsageList } from "./usage";
 
 /** The ticked files, by id. */
 export type MediaTicks = ReadonlySet<string>;
 
+/** How many kept files a report names before it counts the rest. */
+const listed = 30;
 const none: MediaBulkDeleteResult = { deleted: [], kept: [], missing: [] };
 
 /** The day a file binned then leaves for good: "5 January". */
@@ -61,6 +66,38 @@ export const purgeDate = (deletedAt: string) =>
     day: "numeric",
     month: "long",
   });
+/**
+ * Under a binned file's name: when it goes, in the future tense ("Removed
+ * 5 Jan" read as already gone) and short enough for a tile.
+ */
+export const purgeNote = (deletedAt: string) =>
+  `Will be removed ${mediaPurgeAt(deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+/** The same, in full, for a hover. */
+export const purgeNoteTitle = (deletedAt: string) =>
+  `It will be removed for good on ${purgeDate(deletedAt)}, 30 days after it was binned, unless you restore it first. If something is using it on that day, it isn't removed: it's put back in the library instead.`;
+
+/** Restores binned files, each with the companions binned with it. */
+export function useRestoreFiles(onRestored?: (ids: string[]) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      inBatches(ids, (batch) =>
+        post("/api/admin/media/bulk/restore", mediaBulkRestoreResultSchema, {
+          ids: batch,
+        }),
+      ),
+    onSuccess: ({ parts, error }) => {
+      const restored = parts.flatMap((part) => part.restored);
+      void queryClient.invalidateQueries({ queryKey: mediaKey });
+      onRestored?.([...restored, ...parts.flatMap((part) => part.missing)]);
+      if (error) toast.error(error.message);
+      // Their companions came back too, and count.
+      if (restored.length)
+        toast.success(`${plural(restored.length, "file")} restored`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
 
 /**
  * What a delete of the ticked files will do, said before it's confirmed,
@@ -257,43 +294,39 @@ function DeleteReport({
           aria-label="Files kept"
           className="-mx-1 grid max-h-[50vh] gap-3 overflow-y-auto px-1"
         >
-          {used.map((file) => (
+          {used.slice(0, listed).map((file) => (
             <li key={file.id} className="grid gap-1">
               <span className="truncate font-[550] text-foreground">
                 {file.filename}
               </span>
-              <ul
-                aria-label={`Where ${file.filename} is used`}
-                className="grid gap-0.5"
-              >
-                {file.usedOn.map((usage) => {
-                  const Icon = usageIcon[usage.type];
-                  return (
-                    <li key={`${usage.type}-${usage.id}`}>
-                      <UsageLink
-                        usage={usage}
-                        className="flex min-w-0 items-center gap-1.5 rounded-sm text-tint outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Icon className="size-3.5 shrink-0" aria-hidden />
-                        <span className="truncate">{usage.title}</span>
-                      </UsageLink>
-                    </li>
-                  );
-                })}
-              </ul>
+              <UsageList
+                label={`Where ${file.filename} is used`}
+                usages={file.usedOn}
+              />
             </li>
           ))}
-          {recent.map((file) => (
-            <li key={file.id} className="grid gap-1">
-              <span className="truncate font-[550] text-foreground">
-                {file.filename}
-              </span>
-              <span className="flex items-center gap-1.5 text-muted-foreground">
+          {used.length > listed && (
+            <li className="text-muted-foreground">
+              And {count(used.length - listed)} more in use. They're still
+              ticked: the In use filter shows them all.
+            </li>
+          )}
+          {recent.length > 0 && (
+            <li className="grid gap-1">
+              <span className="flex items-center gap-1.5 font-[550] text-foreground">
                 <Clock className="size-3.5 shrink-0" aria-hidden />
                 Uploaded in the last day
               </span>
+              <span className="text-muted-foreground">
+                {recent
+                  .slice(0, listed)
+                  .map((file) => file.filename)
+                  .join(", ")}
+                {recent.length > listed &&
+                  ` and ${count(recent.length - listed)} more`}
+              </span>
             </li>
-          ))}
+          )}
         </ul>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
@@ -431,24 +464,9 @@ export function BulkBar({
     },
     onError: (error) => toast.error(error.message),
   });
-  const restore = useMutation({
-    mutationFn: () =>
-      inBatches(ids, (batch) =>
-        post("/api/admin/media/bulk/restore", mediaBulkRestoreResultSchema, {
-          ids: batch,
-        }),
-      ),
-    onSuccess: ({ parts, error }) => {
-      const restored = parts.flatMap((part) => part.restored);
-      void queryClient.invalidateQueries({ queryKey: mediaKey });
-      onTicks(without([...restored, ...parts.flatMap((part) => part.missing)]));
-      onDeleted(restored);
-      if (error) toast.error(error.message);
-      // Their companions came back too, and count.
-      if (restored.length)
-        toast.success(`${plural(restored.length, "file")} restored`);
-    },
-    onError: (error) => toast.error(error.message),
+  const restore = useRestoreFiles((gone) => {
+    onTicks(without(gone));
+    onDeleted(gone);
   });
   return (
     <>
@@ -465,7 +483,7 @@ export function BulkBar({
             size="sm"
             variant="secondary"
             loading={restore.isPending}
-            onClick={() => restore.mutate()}
+            onClick={() => restore.mutate(ids)}
           >
             <Undo2 className="size-3.5" />
             Restore
@@ -543,5 +561,73 @@ export function BulkBar({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Empty the bin now (PRD 131, part B). Each file is checked as the purge
+ * checks it: one that something uses isn't removed, it comes back to the
+ * library. Asked for a hundred at a time until the bin is empty.
+ */
+export function EmptyBin({ binned }: { binned: number }) {
+  const queryClient = useQueryClient();
+  const empty = useMutation({
+    mutationFn: async () => {
+      let purged = 0;
+      const restored: MediaBinEmptyResult["restored"] = [];
+      const failed: NonNullable<MediaBinEmptyResult["failed"]> = [];
+      for (;;) {
+        const part = await post(
+          "/api/admin/media/bin/empty",
+          mediaBinEmptyResultSchema,
+        );
+        purged += part.purged;
+        restored.push(...part.restored);
+        failed.push(...(part.failed ?? []));
+        // Nothing went and nothing came back: stop rather than ask for
+        // ever. What's left is said, and can be tried again.
+        if (!part.left || (!part.purged && !part.restored.length))
+          return { purged, restored, failed, left: part.left };
+      }
+    },
+    onSuccess: ({ purged, restored, failed, left }) => {
+      const names = (files: { filename: string }[]) =>
+        `${files
+          .slice(0, 3)
+          .map((file) => file.filename)
+          .join(", ")}${files.length > 3 ? "…" : ""}`;
+      const said = [
+        `${plural(purged, "file")} removed for good.`,
+        restored.length
+          ? `${plural(restored.length, "file")} ${restored.length === 1 ? "was" : "were"} in use and ${restored.length === 1 ? "is" : "are"} back in the library: ${names(restored)}.`
+          : "",
+        failed.length
+          ? `${plural(failed.length, "file")} couldn't be removed and ${failed.length === 1 ? "is" : "are"} still in the bin: ${names(failed)}. ${failed[0]?.message ?? ""}`
+          : "",
+        // Waiting for a video that holds them, or for another try.
+        left > failed.length
+          ? `${plural(left - failed.length, "file")} still in the bin: empty it again to carry on.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      // Not a success if something is stuck.
+      if (failed.length || left) toast.warning(said);
+      else toast.success(said);
+    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: mediaKey }),
+  });
+  return (
+    <ConfirmAction
+      size="sm"
+      title={`Empty the bin of ${plural(binned, "file")}?`}
+      description="They're removed for good, now rather than 30 days after they were binned, and their addresses stop working. Each is checked first: a file something uses isn't removed, and goes back to the library. This can't be undone."
+      confirmLabel="Empty the bin"
+      disabled={empty.isPending || binned === 0}
+      onConfirm={() => empty.mutate()}
+    >
+      {empty.isPending ? "Emptying…" : "Empty the bin"}
+    </ConfirmAction>
   );
 }

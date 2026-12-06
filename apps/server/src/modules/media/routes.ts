@@ -2,6 +2,8 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   formatBytes,
   mediaAssetSchema,
+  mediaBinEmptyBatch,
+  mediaBinEmptyResultSchema,
   mediaBulkDeleteCheckSchema,
   mediaBulkDeleteResultSchema,
   mediaBulkDeleteSchema,
@@ -15,7 +17,11 @@ import {
   mediaListSchema,
   mediaManifestQuerySchema,
   mediaManifestSchema,
+  mediaReplacePlanSchema,
   mediaReplaceQuerySchema,
+  mediaReplaceUsesQuerySchema,
+  mediaReplaceUsesResultSchema,
+  mediaReplaceUsesSchema,
   mediaSelectionQuerySchema,
   mediaSelectionSchema,
   mediaSizeProblem,
@@ -429,6 +435,118 @@ export function mediaRoutes(auth: Auth, media: Media) {
     .openapi(
       createRoute({
         method: "post",
+        path: "/api/admin/media/bin/empty",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Empty the bin now: removes up to 100 binned files for good in about 20 seconds, each through the single delete's usage check. A file something uses isn't removed: it goes back to the library and is listed with where. One it couldn't handle is listed in `failed` and stays in the bin. `left` is how many are still in the bin; ask again while a request still removes or restores something",
+            content: json(mediaBinEmptyResultSchema),
+          },
+          503: errorResponse(
+            "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN); nothing was removed",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { purged, restored, failed, left } =
+          await media.emptyBin(mediaBinEmptyBatch);
+        if (!purged.length && !restored.length) c.set("auditSkip", true);
+        c.set("auditDetails", {
+          purged,
+          restored: restored.map(({ id, filename }) => ({ id, filename })),
+          failed: failed.map(({ id, filename }) => ({ id, filename })),
+        });
+        return c.json({ purged: purged.length, restored, failed, left }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media/{id}/uses/replace",
+        tags,
+        security: signedIn,
+        request: { params: idParams, query: mediaReplaceUsesQuerySchema },
+        responses: {
+          200: {
+            description:
+              "What Replace everywhere would do, found by doing it and undoing it: the places that would stop using this file, the places that would still use it (to change by hand), and the agents' changes waiting for review that refuse it. Admins only",
+            content: json(mediaReplacePlanSchema),
+          },
+          404: errorResponse("Not in the library"),
+          409: errorResponse(
+            "A different kind of file (MEDIA_KIND_MISMATCH), or one that's private or in the bin",
+          ),
+          503: errorResponse(
+            "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN)",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        // The plan names places a read-only account doesn't see (a member's
+        // draft, a handle), and tries the whole write to find them: the
+        // admin's, like the replace itself.
+        if (c.get("session").user.role !== "admin")
+          throw new HTTPException(403, {
+            message: "Only admins can replace a file everywhere",
+          });
+        return c.json(
+          await media.replacePlan(
+            c.req.valid("param").id,
+            c.req.valid("query").with,
+          ),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media/{id}/uses/replace",
+        tags,
+        security: signedIn,
+        request: {
+          params: idParams,
+          body: { required: true, content: json(mediaReplaceUsesSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Replace everywhere: every place that uses this file by its address shows the other file instead, drafts and published copies alike, in one step. Answers the places changed and the places still using it (ones to change by hand)",
+            content: json(mediaReplaceUsesResultSchema),
+          },
+          404: errorResponse("Not in the library"),
+          409: errorResponse(
+            "A different kind of file (MEDIA_KIND_MISMATCH), one that's private or in the bin, or an agent's edit, call or revision is waiting on a place it's used (MEDIA_REPLACE_BLOCKED)",
+          ),
+          503: errorResponse(
+            "What the docs use couldn't be read (MEDIA_USAGE_UNKNOWN); nothing was changed",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const to = c.req.valid("json").with;
+        const result = await media.replaceUses(
+          c.req.valid("param").id,
+          to,
+          c.get("session").user.id,
+        );
+        c.set("auditDetails", {
+          with: to,
+          places: result.changed.map((usage) => usage.title).slice(0, 100),
+          changed: result.changed.length,
+          left: result.left.length,
+        });
+        return c.json(result, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
         path: "/api/admin/media/bulk/move",
         tags,
         security: signedIn,
@@ -545,7 +663,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
           204: { description: "Deletes the file and its sizes" },
           404: errorResponse("Not in the library"),
           409: errorResponse(
-            "A page, answer or the site settings use it (MEDIA_IN_USE); the message names them",
+            "Something uses it (MEDIA_IN_USE; the message names the places, or the binned video it goes with), or it's in the bin (CONFLICT): a binned file leaves by Restore, the purge or Empty the bin",
           ),
           ...adminErrors,
         },

@@ -7,11 +7,14 @@ import test from "node:test";
 import {
   demoClipId,
   type MediaAsset,
+  type MediaBinEmptyResult,
   type MediaBulkDeleteCheck,
   type MediaBulkDeleteResult,
   type MediaBulkMoveResult,
   type MediaBulkRestoreResult,
   type MediaList,
+  type MediaReplacePlan,
+  type MediaReplaceUsesResult,
   type MediaSelection,
 } from "@repo/contracts";
 import {
@@ -846,6 +849,92 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
     assert.ok(!idsOf(viewed).includes(members));
     assert.ok((await idsFor(viewer.cookie)).includes(posted.id));
 
+    // Replace everywhere and Empty the bin are the admin's too.
+    const replaceWith = (id: string, other: string, cookie = admin.cookie) =>
+      call("POST", `/api/admin/media/${id}/uses/replace`, cookie, {
+        with: other,
+      });
+    for (const cookie of [viewer.cookie, member.cookie]) {
+      assert.equal(
+        (await replaceWith(cover.id, welcome.id, cookie)).status,
+        403,
+      );
+      assert.equal(
+        (await call("POST", "/api/admin/media/bin/empty", cookie)).status,
+        403,
+      );
+      // The plan too: it names places a read-only account doesn't see.
+      assert.equal(
+        (
+          await call(
+            "GET",
+            `/api/admin/media/${cover.id}/uses/replace?with=${welcome.id}`,
+            cookie,
+          )
+        ).status,
+        403,
+      );
+    }
+    const planned = await ok<MediaReplacePlan>(
+      await call(
+        "GET",
+        `/api/admin/media/${cover.id}/uses/replace?with=${welcome.id}`,
+        admin.cookie,
+      ),
+    );
+    assert.deepEqual(
+      planned.rewritten.map((usage) => usage.title),
+      ["Selling well (course)"],
+    );
+    const swapped = await ok<MediaReplaceUsesResult>(
+      await replaceWith(cover.id, welcome.id),
+    );
+    assert.equal(swapped.changed.length, 1);
+    assert.deepEqual(swapped.left, []);
+    assert.deepEqual(await usedOn(cover.id), []);
+    assert.deepEqual(
+      (await usedOn(welcome.id)).map((usage) => usage.type).sort(),
+      ["course", "email"],
+    );
+    assert.equal((await replaceWith(cover.id, cover.id)).status, 400);
+    // Empty the bin now: binned files go for good, stored files and all,
+    // except one that's in use by then, which comes back and is reported.
+    const comeback = await add("comeback.jpg");
+    assert.deepEqual(
+      (await ok<MediaBulkDeleteResult>(await bulkDelete([comeback.id])))
+        .deleted,
+      [comeback.id],
+    );
+    await db
+      .update(schema.courses)
+      .set({ cover: { src: comeback.url, alt: "" } })
+      .where(eq(schema.courses.id, courseId));
+    const binnedNow = idsOf(await list("binned=true"));
+    assert.ok(binnedNow.includes(spare.id));
+    // Asked until nothing is left, as the browser asks: a poster waits for
+    // its video, which goes on the first request.
+    let emptiedCount = 0;
+    const cameBack: MediaBinEmptyResult["restored"] = [];
+    for (let asks = 0; asks < 5; asks += 1) {
+      const emptied = await ok<MediaBinEmptyResult>(
+        await call("POST", "/api/admin/media/bin/empty", admin.cookie),
+      );
+      emptiedCount += emptied.purged;
+      cameBack.push(...emptied.restored);
+      assert.deepEqual(emptied.failed, []);
+      if (!emptied.left) break;
+      assert.ok(emptied.purged + emptied.restored.length > 0);
+    }
+    assert.deepEqual(
+      cameBack.map((file) => [file.id, file.usedOn[0]?.title]),
+      [[comeback.id, "Selling well (course)"]],
+    );
+    assert.ok(idsOf(await list("")).includes(comeback.id));
+    assert.ok(emptiedCount >= binnedNow.length - 1);
+    assert.equal((await list("binned=true")).total, 0);
+    assert.equal((await stored()).has(spare.id), false);
+    assert.equal((await call("GET", spare.url)).status, 404);
+
     // Both are in the audit log, saying which files.
     const log = await db
       .select()
@@ -854,7 +943,7 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
       .orderBy(desc(schema.auditLog.createdAt));
     const deletes = log.filter((row) => row.action === "media.bulk_deleted");
     // A delete that binned nothing isn't recorded.
-    assert.equal(deletes.length, 4);
+    assert.equal(deletes.length, 5);
     const first = deletes.at(-2)?.details as {
       deleted: { id: string; filename: string }[];
       kept: { id: string; filename: string }[];
@@ -870,6 +959,13 @@ test("media library: select all, the Used filter, a bulk delete that bins the un
     assert.deepEqual(
       restores.map((row) => (row.details as { files: string[] }).files.length),
       [2, 2],
+    );
+    assert.equal(
+      log.find((row) => row.action === "media.uses_replaced")?.targetId,
+      cover.id,
+    );
+    assert.ok(
+      log.filter((row) => row.action === "media.bin_emptied").length >= 1,
     );
     const moves = log.filter((row) => row.action === "media.bulk_moved");
     assert.deepEqual(moves.at(-1)?.details, {
@@ -930,13 +1026,23 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
   );
   const sendId = `send-media-bulk-service-${suffix}`;
   const topicId = `topic-media-bulk-service-${suffix}`;
+  const editId = `edit-media-bulk-service-${suffix}`;
+  const postId = `post-media-bulk-service-${suffix}`;
+  const answerId = `answer-media-bulk-service-${suffix}`;
   const base = { storage: diskStorage(dir), secret: env.BETTER_AUTH_SECRET };
   const content = (id: string) => ({
     ROOT: { props: { src: `/media/${id}/original.jpg` } },
   });
   let made = 0;
   // Rows without stored files, three days old: old enough to delete.
-  const rows = async (count: number, change: { posterId?: string } = {}) => {
+  const rows = async (
+    count: number,
+    change: {
+      posterId?: string;
+      captionsId?: string;
+      alternateId?: string;
+    } = {},
+  ) => {
     const values = Array.from({ length: count }, () => {
       made += 1;
       return {
@@ -1232,6 +1338,7 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(await plain.purgeBin(), {
       purged: [],
       restored: [],
+      errors: [],
       left: 0,
       failed: null,
     });
@@ -1331,6 +1438,103 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(together.deleted, []);
     assert.deepEqual(await binnedOf([backPoster, backVideo]), []);
 
+    // A video with all three companions (the other format links one way):
+    // in use, it comes back with every one of them; unused, it goes first
+    // and they follow on the next run.
+    const fullSet = async () => {
+      const [posterOf, captionsOf, webm] = (await rows(3)) as [
+        string,
+        string,
+        string,
+      ];
+      const [video] = (await rows(1, {
+        posterId: posterOf,
+        captionsId: captionsOf,
+        alternateId: webm,
+      })) as [string];
+      const all = [posterOf, captionsOf, webm, video];
+      for (const id of all) await binnedAt(id, 31);
+      return { video, companions: [posterOf, captionsOf, webm], all };
+    };
+    const inUseSet = await fullSet();
+    const unusedSet = await fullSet();
+    await db
+      .update(schema.pages)
+      .set({ content: content(inUseSet.video) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const setRun = await plain.purgeBin();
+    assert.deepEqual(
+      setRun.restored.map((file) => [file.id, [...file.with].sort()]),
+      [[inUseSet.video, [...inUseSet.companions].sort()]],
+    );
+    assert.deepEqual(await binnedOf(inUseSet.all), []);
+    assert.deepEqual(
+      setRun.purged.map((file) => file.id),
+      [unusedSet.video],
+    );
+    assert.deepEqual(
+      (await left(unusedSet.all)).sort(),
+      [...unusedSet.companions].sort(),
+    );
+    assert.deepEqual(
+      (await plain.purgeBin()).purged.map((file) => file.id).sort(),
+      [...unusedSet.companions].sort(),
+    );
+
+    // Two videos that are each other's other format hold each other. They
+    // go as one, or come back as one.
+    const mutual = async () => {
+      const [mp4, webm] = (await rows(2)) as [string, string];
+      for (const [id, other] of [
+        [mp4, webm],
+        [webm, mp4],
+      ] as const)
+        await db
+          .update(schema.mediaAssets)
+          .set({
+            alternateId: other,
+            deletedAt: new Date(Date.now() - 31 * day),
+          })
+          .where(eq(schema.mediaAssets.id, id));
+      return [mp4, webm] as const;
+    };
+    const goes = await mutual();
+    const stays = await mutual();
+    await db
+      .update(schema.pages)
+      .set({ content: content(stays[1]) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const pairs = await plain.purgeBin();
+    assert.deepEqual(
+      pairs.purged.map((file) => file.id).sort(),
+      [...goes].sort(),
+    );
+    assert.deepEqual(await left([...goes]), []);
+    assert.deepEqual(await binnedOf([...stays]), []);
+    assert.equal(pairs.restored.length, 1);
+    assert.deepEqual(
+      [pairs.restored[0]?.id, ...(pairs.restored[0]?.with ?? [])].sort(),
+      [...stays].sort(),
+    );
+
+    // A file whose removal can't be recorded (the audit log refuses) is
+    // still removed, said as that, and the run goes on to the next.
+    const [bad, good] = (await rows(2)) as [string, string];
+    await binnedAt(bad, 33);
+    await binnedAt(good, 32);
+    const skipped = await plain.purgeBin({
+      onPurged: (file) => {
+        if (file.id === bad) throw new Error("The audit log said no");
+      },
+    });
+    assert.deepEqual(
+      skipped.errors.map((error) => [error.id, error.message]),
+      [[bad, "Done, but not recorded: The audit log said no"]],
+    );
+    assert.deepEqual(await left([bad]), []);
+    assert.equal(skipped.failed, null);
+    assert.deepEqual(await left([good]), []);
+
     // A file restored while the purge runs is left: the delete only takes
     // a row still binned before the cutoff.
     const [racer] = (await rows(1)) as [string];
@@ -1423,23 +1627,334 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
     assert.deepEqual(await queued(z), []);
     assert.deepEqual(asked, [`${z}/00000000/original.jpg`]);
 
-    // A list never waits for a new reading: it shows the one it has and
-    // reads again behind it.
+    // Each key is looked at once more just before it goes: a file that
+    // came back while the batch was being removed is left. (Eight go at a
+    // time, so the ninth is reached after the first has gone.)
+    const queue = Array.from({ length: 9 }, () =>
+      randomUUID().replaceAll("-", ""),
+    );
+    await db.insert(schema.mediaRemovals).values(
+      queue.map((id, at) => ({
+        key: `${id}/00000000/original.jpg`,
+        createdAt: new Date(Date.now() - day + at * 1000),
+      })),
+    );
+    let revived: Promise<unknown> | null = null;
+    const taken: string[] = [];
+    const reviving = {
+      ...base.storage,
+      remove: async (keys: string[]) => {
+        taken.push(...keys);
+        // Before any of the first eight is done, the ninth's file is back.
+        // (Run once: a query builder runs again each time it's awaited.)
+        revived ??= (async () => {
+          await db.insert(schema.mediaAssets).values({
+            id: queue[8] as string,
+            kind: "image",
+            filename: "back.jpg",
+            mime: "image/jpeg",
+            bytes: 10,
+            revision: "00000000",
+            folder,
+          });
+        })();
+        await revived;
+        return base.storage.remove(keys);
+      },
+    };
+    await createMedia(db, { ...base, storage: reviving }).sweep();
+    for (const id of queue.slice(0, 8))
+      assert.ok(taken.includes(`${id}/00000000/original.jpg`));
+    assert.ok(!taken.includes(`${queue[8]}/00000000/original.jpg`));
+    for (const id of queue) assert.deepEqual(await queued(id), []);
+
+    // The least tried keys go first, so one the store keeps refusing
+    // doesn't hold up the rest: of 501 queued, the one tried five times
+    // is the one left for the next run.
+    const many501 = Array.from({ length: 500 }, () =>
+      randomUUID().replaceAll("-", ""),
+    );
+    const tried = randomUUID().replaceAll("-", "");
+    await db.insert(schema.mediaRemovals).values([
+      {
+        key: `${tried}/00000000/original.jpg`,
+        attempts: 5,
+        createdAt: new Date(Date.now() - 2 * day),
+      },
+      ...many501.map((id) => ({
+        key: `${id}/00000000/original.jpg`,
+        createdAt: new Date(Date.now() - day),
+      })),
+    ]);
+    await plain.sweep();
+    assert.deepEqual(await queued(tried), [5]);
+    assert.deepEqual(await queued(many501[0] as string), []);
+    assert.deepEqual(await queued(many501[499] as string), []);
+    await plain.sweep();
+    assert.deepEqual(await queued(tried), []);
+
+    // Replace everywhere: one file's uses given to another of the same
+    // kind. A page's draft and published copy, a topic's Markdown and a
+    // video's poster are rewritten; a newsletter being sent is left for the
+    // admin, and named.
+    const [was, now_] = (await rows(2)) as [string, string];
+    const [playing] = (await rows(1, { posterId: was })) as [string];
+    const replacePage = `page-media-bulk-service-replace-${suffix}`;
+    pageIds.push(replacePage);
+    await db.insert(schema.pages).values({
+      id: replacePage,
+      slug: `media-bulk-service-replace-${suffix}`,
+      title: "Replace me",
+      content: {
+        ROOT: { props: { src: `/media/${was}/original.jpg?v=00000000` } },
+      },
+      published: {
+        title: "Replace me",
+        description: "",
+        content: { ROOT: { props: { src: `/media/${was}/640.webp` } } },
+      },
+    });
+    // In prose too, with the full stop that ends the sentence left alone.
+    await db
+      .update(schema.topics)
+      .set({
+        description: `![The team](/media/${was}/original.jpg) and more: see /media/${was}/original.jpg.`,
+      })
+      .where(eq(schema.topics.id, topicId));
+    // By its place in a bucket, in a page's head code.
+    await db
+      .update(schema.pages)
+      .set({
+        headCode: `<link rel="preload" as="image" href="https://cdn.example.com/media/${was}/00000000/1280.webp">`,
+      })
+      .where(eq(schema.pages.id, replacePage));
+    // Kept by id, as a podcast episode's audio: not rewritten, and said so.
+    await db.insert(schema.newsletterPosts).values({
+      id: postId,
+      slug: `media-bulk-service-${suffix}`,
+      title: "Episode one",
+      episode: { audioId: was },
+    } as typeof schema.newsletterPosts.$inferInsert);
+    const pageBefore = (
+      await db
+        .select()
+        .from(schema.pages)
+        .where(eq(schema.pages.id, replacePage))
+    )[0];
+    await db
+      .update(schema.newsletterSends)
+      .set({
+        status: "paused",
+        content: { cover: { src: `/media/${was}/original.jpg` } },
+      })
+      .where(eq(schema.newsletterSends.id, sendId));
+    const plan = await plain.replacePlan(was, now_);
+    assert.deepEqual(
+      plan.rewritten.map((usage) => usage.title).sort(),
+      [
+        "Demos (topic)",
+        "Replace me",
+        "file-" + (made - 0) + ".jpg (its poster)",
+      ].sort(),
+    );
+    assert.deepEqual(plan.manual.map((usage) => usage.title).sort(), [
+      "A newsletter paused part-way",
+      "Episode one",
+    ]);
+    assert.deepEqual(plan.blocked, []);
+    // Tried, and undone: nothing has changed yet.
+    assert.deepEqual(
+      (
+        await db
+          .select()
+          .from(schema.pages)
+          .where(eq(schema.pages.id, replacePage))
+      )[0],
+      pageBefore,
+    );
+    // The replace does exactly what the plan said, place for place.
+    const replaced = await plain.replaceUses(was, now_);
+    const places = (usages: { type: string; id: string }[]) =>
+      usages.map((usage) => `${usage.type}:${usage.id}`).sort();
+    assert.deepEqual(places(replaced.changed), places(plan.rewritten));
+    assert.deepEqual(places(replaced.left), places(plan.manual));
+    assert.equal(replaced.changed.length, 3);
+    const [page] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, replacePage));
+    const address = `/media/${now_}/original.jpg`;
+    assert.deepEqual(page?.content, { ROOT: { props: { src: address } } });
+    assert.equal(
+      page?.headCode,
+      `<link rel="preload" as="image" href="https://cdn.example.com/media/${now_}/00000000/original.jpg">`,
+    );
+    // A page has a published date: "updated since" would read as
+    // unpublished changes, so its date stays where it was.
+    assert.deepEqual(page?.updatedAt, pageBefore?.updatedAt);
+    assert.deepEqual(
+      (page?.published as { content: unknown } | undefined)?.content,
+      { ROOT: { props: { src: address } } },
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.topics)
+          .where(eq(schema.topics.id, topicId))
+      )[0]?.description,
+      `![The team](${address}) and more: see ${address}.`,
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.mediaAssets)
+          .where(eq(schema.mediaAssets.id, playing))
+      )[0]?.posterId,
+      now_,
+    );
+    // The file it replaced is free once the send has gone and the episode
+    // has another file.
+    await db
+      .update(schema.newsletterSends)
+      .set({ status: "sent" })
+      .where(eq(schema.newsletterSends.id, sendId));
+    await db
+      .delete(schema.newsletterPosts)
+      .where(eq(schema.newsletterPosts.id, postId));
+    assert.deepEqual(await plain.replacePlan(was, now_), {
+      rewritten: [],
+      manual: [],
+      blocked: [],
+    });
+    // Refused: itself, another kind, a file in the bin, and while an
+    // agent's edit of a page that uses it waits for review.
+    await assert.rejects(plain.replaceUses(now_, now_), status(400));
+    await assert.rejects(
+      plain.replaceUses(now_, clips[0] as string),
+      status(409),
+    );
+    await assert.rejects(plain.replaceUses(now_, "0".repeat(32)), status(404));
+    const [binnedTarget, privateTarget] = (await rows(2)) as [string, string];
+    await binnedAt(binnedTarget, 1);
+    await assert.rejects(plain.replaceUses(now_, binnedTarget), status(409));
+    // A private file (a member's) can't take its place: pages would hold an
+    // address that doesn't open.
+    await db
+      .update(schema.mediaAssets)
+      .set({ visibility: "private" })
+      .where(eq(schema.mediaAssets.id, privateTarget));
+    await assert.rejects(plain.replaceUses(now_, privateTarget), status(409));
+    await assert.rejects(plain.replacePlan(now_, privateTarget), status(409));
+    // An agent's revision of an answer, kept on the answer, refuses it
+    // like an agent's page edit: rewriting it would strand the revision.
+    await db.insert(schema.answers).values({
+      id: answerId,
+      slug: `media-bulk-service-${suffix}`,
+      question: "What changed?",
+      agentRevision: { body: `![](${address})` },
+    } as typeof schema.answers.$inferInsert);
+    const revised = await plain.replacePlan(now_, was);
+    assert.deepEqual(revised.rewritten, []);
+    assert.equal(revised.blocked.length, 1);
+    await assert.rejects(plain.replaceUses(now_, was), status(409));
+    await db.delete(schema.answers).where(eq(schema.answers.id, answerId));
+    await db.insert(schema.pageEdits).values({
+      id: editId,
+      pageId: replacePage,
+      status: "pending",
+      note: "Swap the picture",
+      fields: [
+        {
+          key: "src",
+          sectionId: "ROOT",
+          sectionLabel: "Page",
+          label: "Image",
+          before: address,
+          text: address,
+          status: "pending",
+        },
+      ],
+      baseUpdatedAt: new Date(),
+    } as typeof schema.pageEdits.$inferInsert);
+    const waiting = await plain.replacePlan(now_, was);
+    assert.equal(waiting.blocked.length, 1);
+    await assert.rejects(plain.replaceUses(now_, was), status(409));
+    assert.deepEqual(
+      (
+        await db
+          .select()
+          .from(schema.pages)
+          .where(eq(schema.pages.id, replacePage))
+      )[0]?.content,
+      { ROOT: { props: { src: address } } },
+    );
+    await db.delete(schema.pageEdits).where(eq(schema.pageEdits.id, editId));
+
+    // Empty the bin now: the same check as the purge, whatever a file's
+    // age. One in use comes back; the rest go for good.
+    // (What this test binned so far is cleared first: it empties the
+    // oldest hundred.)
+    await db
+      .delete(schema.mediaAssets)
+      .where(
+        and(
+          eq(schema.mediaAssets.folder, folder),
+          isNotNull(schema.mediaAssets.deletedAt),
+        ),
+      );
+    const [emptied1, keptBack] = (await rows(2)) as [string, string];
+    await binnedAt(emptied1, 0);
+    await binnedAt(keptBack, 0);
+    await db
+      .update(schema.pages)
+      .set({ content: content(keptBack) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const cleared = await plain.emptyBin(100);
+    assert.ok(cleared.purged.some((file) => file.id === emptied1));
+    assert.deepEqual(
+      cleared.restored.map((file) => [file.id, file.usedOn[0]?.title]),
+      [[keptBack, "Launch"]],
+    );
+    assert.equal(cleared.left, 0);
+    assert.deepEqual(await left([emptied1, keptBack]), [keptBack]);
+    assert.deepEqual(await binnedOf([keptBack]), []);
+
+    // A list whose reading is old waits a moment for a new one, so its
+    // marks are right the first time.
     const [f] = (await rows(1)) as [string];
-    const quick = createMedia(db, { ...base, usageCacheMs: 1 });
-    const marks = async () =>
-      (await quick.list(query)).assets.find((asset) => asset.id === f)?.usedOn
-        .length;
-    assert.equal(await marks(), 0);
+    const marksOf = (media: ReturnType<typeof createMedia>) => async () => {
+      const page = await media.list(query);
+      return [
+        page.assets.find((asset) => asset.id === f)?.usedOn.length,
+        page.usageBehind ?? false,
+      ];
+    };
+    const patient = createMedia(db, { ...base, usageCacheMs: 1 });
+    assert.deepEqual(await marksOf(patient)(), [0, false]);
+    // Given no time to wait, it shows the reading it has, says the marks
+    // are behind, and reads again behind the answer.
+    const hurried = createMedia(db, {
+      ...base,
+      usageCacheMs: 1,
+      usageWaitMs: 0,
+    });
+    assert.deepEqual(await marksOf(hurried)(), [0, false]);
     await db
       .update(schema.pages)
       .set({ content: content(f) })
       .where(eq(schema.pages.id, pageIds[2] as string));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(await marks(), 0, "the reading it had");
-    for (let tries = 0; tries < 50 && (await marks()) === 0; tries += 1)
+    assert.deepEqual(await marksOf(patient)(), [1, false]);
+    assert.deepEqual(await marksOf(hurried)(), [0, true]);
+    for (
+      let tries = 0;
+      tries < 50 && (await marksOf(hurried)())[0] === 0;
+      tries += 1
+    )
       await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(await marks(), 1, "read again behind the list");
+    assert.equal((await marksOf(hurried)())[0], 1, "read again behind it");
 
     // Lists and the Unused filter share one reading of what's used for a
     // while; a delete never does.
@@ -1466,6 +1981,11 @@ test("the bin: a file put to use while it's binned comes back, the docs must be 
       ),
     );
   } finally {
+    await db.delete(schema.pageEdits).where(eq(schema.pageEdits.id, editId));
+    await db.delete(schema.answers).where(eq(schema.answers.id, answerId));
+    await db
+      .delete(schema.newsletterPosts)
+      .where(eq(schema.newsletterPosts.id, postId));
     await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
     await db
       .delete(schema.newsletterSends)

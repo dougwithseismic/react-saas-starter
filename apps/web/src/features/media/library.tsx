@@ -44,15 +44,23 @@ import {
   LayoutGrid,
   List,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { ListToolbar, Pager, SelectableRow, withIds } from "../admin/list";
 import type { MediaSearch } from "../admin/search";
 import { sessionOptions } from "../auth/queries";
 import { count } from "../experiments/queries";
-import { BulkBar, type MediaTicks, purgeDate } from "./bulk";
+import {
+  BulkBar,
+  EmptyBin,
+  type MediaTicks,
+  purgeNote,
+  purgeNoteTitle,
+  useRestoreFiles,
+} from "./bulk";
 import { MediaDetails } from "./details";
 import { type MediaFilters, mediaListOptions, selectAllMedia } from "./queries";
 import {
@@ -70,15 +78,19 @@ import { useUploads } from "./use-uploads";
 const allFolders = "__all";
 const noFolder = "__none";
 
-const filtersOf = (search: MediaSearch): MediaFilters => ({
-  q: search.q,
-  kind: search.kind,
-  folder: search.folder,
-  missingAlt: search.missingAlt,
-  used: search.used,
-  binned: search.bin,
-  page: search.page,
-});
+// The bin is searched and filtered by kind only: a folder, missing alt text
+// and whether a file is in use are the library's questions.
+const filtersOf = (search: MediaSearch): MediaFilters =>
+  search.bin
+    ? { q: search.q, kind: search.kind, binned: true, page: search.page }
+    : {
+        q: search.q,
+        kind: search.kind,
+        folder: search.folder,
+        missingAlt: search.missingAlt,
+        used: search.used,
+        page: search.page,
+      };
 
 export default function AdminMediaPage() {
   const search = useSearch({ from: "/admin/media" });
@@ -86,6 +98,19 @@ export default function AdminMediaPage() {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const list = useQuery(mediaListOptions(filtersOf(search)));
+  // The marks came from a reading of usage that was being replaced: ask
+  // once more, shortly, for the new one.
+  const behind = list.data?.usageBehind === true;
+  const refetchList = list.refetch;
+  useEffect(() => {
+    if (!behind) return;
+    const timer = setTimeout(() => void refetchList(), 1200);
+    return () => clearTimeout(timer);
+  }, [behind, refetchList]);
+  // One binned file restored from its tile, without ticking it.
+  const restoreOne = useRestoreFiles((gone) =>
+    setTicks((current) => withIds(current, gone, false)),
+  );
   // New files go in the folder on screen.
   const uploads = useUploads({ folder: search.folder || undefined });
   const view = search.view ?? "grid";
@@ -144,6 +169,42 @@ export default function AdminMediaPage() {
     },
     onError: (error) => toast.error(error.message),
   });
+  // Escape clears the ticks; ⌘/Ctrl+A ticks what the filters show. Not
+  // while a field, a dialog or a menu has the keys.
+  const keys = useRef({ clear: () => {}, all: () => {} });
+  keys.current = {
+    clear: () => setTicks(new Set()),
+    all: () => selectAll.mutate(),
+  };
+  const ticked = ticks.size > 0;
+  useEffect(() => {
+    if (readOnly) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]",
+        ) ||
+        document.querySelector("[role=dialog], [role=alertdialog]")
+      )
+        return;
+      if (event.key === "Escape" && ticked) {
+        event.preventDefault();
+        keys.current.clear();
+      } else if (
+        event.key.toLowerCase() === "a" &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        keys.current.all();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [readOnly, ticked]);
   const set = (change: Partial<MediaSearch>) =>
     void navigate({
       search: (prev) => ({ ...prev, page: undefined, ...change }),
@@ -222,15 +283,20 @@ export default function AdminMediaPage() {
               className="flex-none whitespace-nowrap px-2.5"
             >
               All
-              <span className="text-(--fr-text-muted) tabular-nums">
-                {data?.counts.all ?? ""}
-              </span>
+              {/* The counts are the library's, so the bin shows none. */}
+              {!search.bin && (
+                <span className="text-(--fr-text-muted) tabular-nums">
+                  {data?.counts.all ?? ""}
+                </span>
+              )}
             </SegmentedItem>
             {mediaKinds
               .filter(
                 (kind) =>
                   kind !== "other" &&
-                  (kind === search.kind || (data?.counts[kind] ?? 0) > 0),
+                  (search.bin ||
+                    kind === search.kind ||
+                    (data?.counts[kind] ?? 0) > 0),
               )
               .map((kind) => (
                 <SegmentedItem
@@ -239,13 +305,15 @@ export default function AdminMediaPage() {
                   className="flex-none whitespace-nowrap px-2.5"
                 >
                   {mediaKindLabels[kind]}
-                  <span className="text-(--fr-text-muted) tabular-nums">
-                    {data?.counts[kind] ?? ""}
-                  </span>
+                  {!search.bin && (
+                    <span className="text-(--fr-text-muted) tabular-nums">
+                      {data?.counts[kind] ?? ""}
+                    </span>
+                  )}
                 </SegmentedItem>
               ))}
           </Segmented>
-          {(data?.counts.missingAlt || search.missingAlt) && (
+          {!search.bin && (data?.counts.missingAlt || search.missingAlt) && (
             <Button
               variant={search.missingAlt ? "tinted" : "ghost"}
               aria-pressed={Boolean(search.missingAlt)}
@@ -257,43 +325,59 @@ export default function AdminMediaPage() {
               <Badge variant="count">{data?.counts.missingAlt ?? 0}</Badge>
             </Button>
           )}
-          <Segmented
-            type="single"
-            aria-label="Used"
-            value={search.used ?? "all"}
-            className="w-auto"
-            onValueChange={(value) =>
-              value &&
-              set({
-                used: value === "all" ? undefined : (value as MediaUsedFilter),
-              })
-            }
-          >
-            <SegmentedItem
-              value="all"
-              className="flex-none whitespace-nowrap px-2.5"
+          {!search.bin && (
+            <Segmented
+              type="single"
+              aria-label="Used"
+              value={search.used ?? "all"}
+              className="w-auto"
+              onValueChange={(value) =>
+                value &&
+                set({
+                  used:
+                    value === "all" ? undefined : (value as MediaUsedFilter),
+                })
+              }
             >
-              Any use
-            </SegmentedItem>
-            <SegmentedItem
-              value="used"
-              className="flex-none whitespace-nowrap px-2.5"
-            >
-              In use
-            </SegmentedItem>
-            <SegmentedItem
-              value="unused"
-              className="flex-none whitespace-nowrap px-2.5"
-            >
-              Unused
-            </SegmentedItem>
-          </Segmented>
+              <SegmentedItem
+                value="all"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                Any use
+              </SegmentedItem>
+              <SegmentedItem
+                value="used"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                In use
+              </SegmentedItem>
+              <SegmentedItem
+                value="unused"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                Unused
+              </SegmentedItem>
+            </Segmented>
+          )}
           <div className="flex-1" />
           {(search.bin || (data?.counts.binned ?? 0) > 0) && (
             <Button
               variant={search.bin ? "tinted" : "ghost"}
               aria-pressed={Boolean(search.bin)}
-              onClick={() => set({ bin: search.bin ? undefined : true })}
+              onClick={() =>
+                // Into the bin with the search and the kind only; back out
+                // to the library as it was left.
+                set(
+                  search.bin
+                    ? { bin: undefined }
+                    : {
+                        bin: true,
+                        used: undefined,
+                        missingAlt: undefined,
+                        folder: undefined,
+                      },
+                )
+              }
             >
               <Trash2 />
               Bin
@@ -312,7 +396,8 @@ export default function AdminMediaPage() {
               ) : null}
             </Button>
           )}
-          {(data?.folders.length ?? 0) > 0 || search.folder !== undefined ? (
+          {!search.bin &&
+          ((data?.folders.length ?? 0) > 0 || search.folder !== undefined) ? (
             <Select
               value={
                 search.folder === undefined
@@ -366,11 +451,14 @@ export default function AdminMediaPage() {
           </Alert>
         )}
         {search.bin && (
-          <p className="shrink-0 border-border border-b px-2.5 py-2 text-muted-foreground">
-            Files in the bin still work wherever they're used. Each is removed{" "}
-            {mediaBinDays} days after it was binned, unless you restore it or
-            something is found using it.
-          </p>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 py-2">
+            <p className="min-w-0 flex-1 basis-64 text-muted-foreground">
+              Files in the bin still work wherever they're used. Each is removed{" "}
+              {mediaBinDays} days after it was binned, unless you restore it or
+              something is found using it.
+            </p>
+            {!readOnly && <EmptyBin binned={data?.counts.binned ?? 0} />}
+          </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (
@@ -397,10 +485,16 @@ export default function AdminMediaPage() {
               {filtered ? (
                 <EmptyState
                   icon={<Images />}
-                  title={search.bin ? "Nothing in the bin" : "No files match"}
+                  title={
+                    !search.bin
+                      ? "No files match"
+                      : search.q || search.kind
+                        ? "Nothing in the bin matches"
+                        : "Nothing in the bin"
+                  }
                   description={
                     search.bin
-                      ? "Files you delete several at a time come here for 30 days."
+                      ? "Files you delete several at a time come here for 30 days, and keep working until then."
                       : search.used === "unused"
                         ? "Every file these filters show is in use."
                         : "Try another search, kind or folder."
@@ -416,7 +510,7 @@ export default function AdminMediaPage() {
                         })
                       }
                     >
-                      Clear filters
+                      {search.bin ? "Back to the library" : "Clear filters"}
                     </Button>
                   }
                 />
@@ -458,8 +552,20 @@ export default function AdminMediaPage() {
                       })
                     }
                     note={
+                      asset.deletedAt ? purgeNote(asset.deletedAt) : undefined
+                    }
+                    noteTitle={
                       asset.deletedAt
-                        ? `Removed ${purgeDate(asset.deletedAt)}`
+                        ? purgeNoteTitle(asset.deletedAt)
+                        : undefined
+                    }
+                    action={
+                      asset.deletedAt && !readOnly
+                        ? {
+                            label: "Restore",
+                            icon: <Undo2 />,
+                            onAction: () => restoreOne.mutate([asset.id]),
+                          }
                         : undefined
                     }
                     ticked={ticks.has(asset.id)}
