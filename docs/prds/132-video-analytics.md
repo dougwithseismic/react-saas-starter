@@ -57,8 +57,13 @@ lock-in.
 
 - Part A LIVE 2026-12-06, 1d8efb32 (#259): migration 0138, template point 73 (site-patched on
   production), verified on starter.withseismic.com.
+- Demo page live 2026-12-06: `/growth-tactics`, made in the editor on production only (it
+  isn't in the template), plays Elena Verna's "10 growth tactics that never work" from Lenny's
+  Podcast (`youtube:IHwS2By9UKM`) through the site's own player, with 10 public markers, one
+  where each tactic starts. Checked there: the site's controls and captions, the ticks on the
+  timeline, the markers in the Stats panel and the public timeline. The first counted view
+  waits for a visitor who accepts the cookie banner (admins' plays aren't counted).
 
 ## Open
 
 - `::video` lines in the public docs aren't measured yet.
-- A demo row: a site page with a video and a few markers, so production shows the player.
