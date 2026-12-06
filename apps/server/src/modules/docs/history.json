@@ -162,7 +162,7 @@
     },
     "docs/public/47-the-media-library.md": {
       "hash": "8805e0d68f50f114b0fa14d08a11b52d79b78564",
-      "date": "2026-12-06T17:02:46.148Z",
+      "date": "2026-12-06T17:02:55.000Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -274,9 +274,9 @@
   "changes": [
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T17:02:46.148Z",
+      "date": "2026-12-06T17:02:55.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Media bin: a binned video holds its companions, and the purge is safe against races and failures",
       "added": false
     },
     {
