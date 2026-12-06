@@ -20,7 +20,7 @@
     height: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    background: var(--primary, #ff5600);
+    background: var(--primary, #2f6bff);
     color: #fff;
     font: 600 11px / 1 var(--font-body, sans-serif);
     font-variant-numeric: tabular-nums;

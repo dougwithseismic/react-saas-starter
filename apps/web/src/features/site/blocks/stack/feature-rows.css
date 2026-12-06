@@ -1,0 +1,146 @@
+/*
+ * The feature rows (feature-rows.tsx), on the plan rows' list (.os-plans
+ * and .os-rates in stack.css, measured from ideogram.ai's video section:
+ * 450px of copy, an 80px gap, rows padded 24px with hairlines between).
+ */
+@layer components {
+  /* The copy and the preview under it stay in view beside the rows. */
+  .os-frows .os-plans-copy {
+    position: sticky;
+    top: calc(var(--nav-space, 80px) + 24px);
+  }
+
+  .os-frows-list li {
+    position: relative;
+    transition: background-color 0.18s;
+  }
+
+  /* The name's link covers its row. */
+  .os-frows-link::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  .os-frows-link:focus-visible {
+    outline: none;
+  }
+
+  .os-frows-list li:has(.os-frows-link:focus-visible) {
+    outline: var(--os-focus) solid 2px;
+    outline-offset: -2px;
+  }
+
+  /* Its group, at the end, as the cards' tags. */
+  .os .os-frows-tag {
+    color: rgb(135, 135, 142);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: 0.25px;
+    text-transform: uppercase;
+  }
+
+  .os-frows-all {
+    margin-top: 24px;
+  }
+
+  .os-frows-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 40px;
+    animation: os-frows-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Square, with a hairline: the screens are mostly white. */
+  .os-frows-film .fc-frame {
+    overflow: hidden;
+    border: 1px solid var(--os-line);
+    background: var(--os-night);
+  }
+
+  .os-frows-preview-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .os .os-frows-preview-copy h3 {
+    font-family: var(--os-sans);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .os .os-frows-preview-copy p {
+    color: var(--os-muted);
+    font-size: 16px;
+    line-height: 24px;
+    text-wrap: pretty;
+  }
+
+  .os .os-frows-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    border-bottom: 1px solid currentColor;
+    padding-bottom: 2px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .os-frows-more svg {
+    transition: transform 0.2s;
+  }
+
+  .os-frows-more:hover svg {
+    transform: translateX(3px);
+  }
+
+  .os-frows-more:focus-visible {
+    outline: var(--os-focus) solid 2px;
+    outline-offset: 2px;
+  }
+
+  /* The row the preview shows. */
+  .os-frows-list li[data-active] h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  @keyframes os-frows-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* One column: the rows alone, as links. */
+  @container page (max-width: 1120px) {
+    .os-frows .os-plans-copy {
+      position: static;
+    }
+
+    .os-frows-preview {
+      display: none;
+    }
+
+    .os-frows-list li[data-active] h3 {
+      text-decoration: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .os-frows-preview {
+      animation: none;
+    }
+
+    .os-frows-more svg {
+      transition: none;
+    }
+  }
+}

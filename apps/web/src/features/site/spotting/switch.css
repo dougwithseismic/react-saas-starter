@@ -33,13 +33,13 @@
     transition: transform 0.2s var(--ease-out-quad, ease);
   }
   .spot-switch[aria-checked="true"] .spot-switch-track {
-    background: var(--primary, #ff5600);
+    background: var(--primary, #2f6bff);
   }
   .spot-switch[aria-checked="true"] .spot-switch-thumb {
     transform: translateX(12px);
   }
   .spot-switch:focus-visible {
-    outline: 2px solid var(--primary, #ff5600);
+    outline: 2px solid var(--primary, #2f6bff);
     outline-offset: 4px;
     border-radius: 4px;
   }

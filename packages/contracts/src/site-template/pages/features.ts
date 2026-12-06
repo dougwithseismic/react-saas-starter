@@ -24,13 +24,13 @@ export const featuresPage: TemplatePage = {
   slug: "features",
   title: "Features",
   description:
-    "Every feature in React SaaS Starter: the site builder, the growth tools, the shop and courses, and the accounts, billing and admin underneath, each with its page, docs and demo.",
+    "Every feature in the Operator Stack: the site builder, the growth tools, the shop and courses, and the accounts, billing and admin underneath, each with its page, docs and demo.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "What You Get\nWhen You Clone",
+        title: "What you get\nwhen you clone",
         text: `Every feature in the starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
         cta: { label: "Start for free", href: sitemap.signUp },
         cta2: { label: "Watch the demos", href: sitemap.demos },
@@ -47,7 +47,7 @@ export const demosPage: TemplatePage = {
   slug: "demos",
   title: "Demos",
   description:
-    "A short clip of every feature in React SaaS Starter, recorded from the product itself, by group, each with a link to its page.",
+    "A short clip of every feature in the Operator Stack, recorded from the product itself, by group, each with a link to its page.",
   nav: "transparent",
   sections: [
     {
@@ -57,7 +57,7 @@ export const demosPage: TemplatePage = {
           { label: "Features", href: sitemap.features },
           { label: "Demos" },
         ],
-        title: "Watch Every\nFeature Work",
+        title: "Watch every\nfeature work",
         text: "A short clip of each feature, recorded from the product on its sample data. Pick a group, press a clip to watch it with captions, or open its page.",
         cta: { label: "Start for free", href: sitemap.signUp },
         cta2: { label: "All features", href: sitemap.features },

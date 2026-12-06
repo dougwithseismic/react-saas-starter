@@ -257,3 +257,60 @@ test("an old address of a renamed page lands on its new one, keeping the query",
     page.getByRole("heading", { level: 1, name: "Not found" }),
   ).toBeVisible();
 });
+
+test("a page stays on screen while the next one loads, not a blank one", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  const sitePage = (slug: string, title: string) => ({
+    page: {
+      slug,
+      title,
+      description: title,
+      content: starterPageContent(title),
+      publishedAt: now,
+    },
+    header: null,
+    footer: null,
+  });
+  // The next page's data waits until the test lets it through.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    async (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      if (path === "/team") {
+        await held;
+        return route.fulfill({ json: sitePage("team", "Team") });
+      }
+      // Its button goes to the next page, as a block's own link would.
+      const pricing = sitePage("pricing", "Pricing");
+      const button = pricing.page.content.cta;
+      if (button)
+        button.props = {
+          ...button.props,
+          label: "Meet the team",
+          href: "/team",
+        };
+      return route.fulfill({ json: pricing });
+    },
+  );
+  await page.goto("/pricing");
+  const pricing = page.getByRole("heading", { level: 1, name: "Pricing" });
+  await expect(pricing).toBeVisible();
+  await page.getByRole("link", { name: "Meet the team" }).click();
+  // The address moves at once; the page on screen stays until the next
+  // one's data is in. It used to blank (the app's dark background) here.
+  await expect(page).toHaveURL(/\/team$/);
+  await page.waitForTimeout(400);
+  await expect(pricing).toBeVisible();
+  release();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Team" }),
+  ).toBeVisible();
+});

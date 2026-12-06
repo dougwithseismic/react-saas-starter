@@ -53,7 +53,11 @@ const instancesIn = (content: PageContent) =>
     (node) => node.type.resolvedName === componentInstanceBlock,
   );
 
-/** A tree from ROOT down as nested layers, without their ids. */
+/**
+ * A tree from ROOT down as nested layers, without their ids, and without
+ * hidden layers: they draw nothing (the page hero's mark, hidden in its
+ * sample's main, is no layer at all on a plain hero).
+ */
 function shape(content: PageContent, id = "ROOT"): unknown {
   const node = content[id];
   if (!node) return null;
@@ -62,7 +66,9 @@ function shape(content: PageContent, id = "ROOT"): unknown {
     props: node.props,
     hidden: node.hidden ?? false,
     name: node.custom?.displayName ?? null,
-    children: node.nodes.map((child) => shape(content, child)),
+    children: node.nodes
+      .filter((child) => !content[child]?.hidden)
+      .map((child) => shape(content, child)),
   };
 }
 
@@ -115,9 +121,11 @@ test("the sample components are valid, published whole, under sample ids", () =>
     hero.data.props.map((prop) => prop.key),
     ["title", "text"],
   );
+  // The mark is hidden in the main: "Mark" shows it, "No mark" is kept for
+  // pages that chose it before.
   assert.deepEqual(
     hero.data.variants.map((variant) => variant.name),
-    ["No mark"],
+    ["No mark", "Mark"],
   );
   // The sections are drawn the page's width; the cards their own.
   for (const section of [letsTalk, hero])

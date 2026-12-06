@@ -351,12 +351,14 @@ words:
   `siteHead` (`page.noindex`), and the files through `SeoEntry.noindex`: `listed(sources)` feeds
   the sitemap and llms files, while `collect` and `pathsOf` (share cards, redirect checks) keep
   every page.
-- `og.ts` draws share cards in the site's look (#111 ground, the orange mark and button, Tanker
-  capitals over Inter): an element tree rendered to SVG by `satori`, then to PNG by
-  `@resvg/resvg-js`. Satori can't read woff2, so the server keeps its own Tanker woff in
-  `apps/server/assets/fonts/` (with its FFL licence; `og.ts` finds the folder from `src` or the
-  built `dist`) and takes Inter from `@fontsource/inter` (Latin, plus Latin Extended registered
-  as a fallback family, since satori reads one file per family name). The admin's link preview
+- `og.ts` draws share cards in the site's look (white warming to yellow and cooling to blue at
+  the foot, the ink mark and name, the title in Tanker, the line in Geist and a yellow "Read
+  more" pill): an element tree rendered to SVG by `satori`, then to PNG by `@resvg/resvg-js`.
+  Satori can't read woff2, so it takes `apps/server/assets/fonts/Tanker-Regular.woff` (under
+  the FFL beside it) and the woff files of `@fontsource/geist` (Latin, plus Latin Extended
+  registered as a fallback family, since satori reads one file per family name); Tanker falls
+  back to Geist for letters it doesn't have. Certificates (`courses/certificates.ts`) set the
+  student's name in the same Tanker. The admin's link preview
   (`SharePreview` in `features/admin/site-settings.tsx`) draws the same card in CSS; change both
   together. A card's words come from the
   same `SeoSource` entries as the sitemap, so any content type with a source gets cards. Cards are

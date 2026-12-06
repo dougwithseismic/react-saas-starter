@@ -22,7 +22,8 @@
     height: 40px;
     border-radius: var(--radius);
     background: var(--card);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 1;
     color: var(--neutral);

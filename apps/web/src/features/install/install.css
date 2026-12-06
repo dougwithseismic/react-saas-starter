@@ -50,7 +50,7 @@
     color: var(--neutral, #111);
   }
   .tab-bar-tab:focus-visible {
-    outline: 2px solid var(--primary, #ff5600);
+    outline: 2px solid var(--primary, #2f6bff);
     outline-offset: -4px;
     border-radius: 8px;
   }
@@ -59,7 +59,7 @@
     display: inline-flex;
   }
   .tab-bar-tab[aria-current="page"] .tab-bar-icon {
-    color: var(--primary, #ff5600);
+    color: var(--primary, #2f6bff);
   }
   .tab-bar-label {
     max-width: 100%;
@@ -78,7 +78,7 @@
     padding: 0 4px;
     border: 2px solid var(--page, #fff);
     border-radius: 999px;
-    background: var(--primary, #ff5600);
+    background: var(--primary, #2f6bff);
     color: #fff;
     font: 600 10px / 1 var(--font-body, sans-serif);
     font-variant-numeric: tabular-nums;
@@ -129,7 +129,7 @@
     padding: 8px 14px;
     border: 0;
     border-radius: 999px;
-    background: var(--primary, #ff5600);
+    background: var(--primary, #2f6bff);
     color: #fff;
     font: 600 14px / 1 var(--font-body, sans-serif);
     cursor: pointer;

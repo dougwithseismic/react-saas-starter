@@ -27,6 +27,21 @@ export const siteBlockNames = [
   "ConsultForm",
   "PostCards",
   "LetsTalk",
+  // The Operator Stack look's home sections (2026-12-05)
+  "PhotoHero",
+  "PathCards",
+  "BadgeMarquee",
+  "CardGroup",
+  "FilmSplit",
+  "PlanRates",
+  "AgentBand",
+  "LaunchBand",
+  "ScreenMosaic",
+  "QuestionStack",
+  // The tour film, the uses picker and the feature rows (2026-12-06)
+  "TourFilm",
+  "UsePicker",
+  "FeatureRows",
   // Inner pages
   "PageHero",
   "PricingPlans",

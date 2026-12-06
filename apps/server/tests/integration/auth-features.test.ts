@@ -182,7 +182,7 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
     assert.ok(enabled.totpURI.startsWith("otpauth://totp/"));
     assert.equal(
       new URL(enabled.totpURI).searchParams.get("issuer"),
-      "React SaaS Starter",
+      "Operator Stack",
     );
     assert.equal(enabled.backupCodes.length, 10);
     await ok(

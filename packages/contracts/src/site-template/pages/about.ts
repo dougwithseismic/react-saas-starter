@@ -11,14 +11,14 @@ export const aboutPage: TemplatePage = {
   slug: "about",
   title: "About",
   description:
-    "Why React SaaS Starter exists, how it is organised and what is still on the list.",
+    "Why the Operator Stack exists, how it is organised and what is still on the list.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "The Story\nBehind The Starter",
-        text: "React SaaS Starter began as the code every product kept rewriting: accounts, teams, billing and an admin panel. Now it is one open, tested starting point you can read from end to end.",
+        title: "The story behind\nthe Operator Stack",
+        text: "The Operator Stack began as the code every product kept rewriting: accounts, teams, billing and an admin panel. Now it is one open, tested starting point you can read from end to end.",
       },
     },
     {
@@ -40,7 +40,7 @@ export const aboutPage: TemplatePage = {
       // Its cards are instances of the sample Stat card (PRD 78, part A2).
       instances: true,
       props: {
-        title: "Counted In The Code",
+        title: "Counted in the code",
         note: "Every figure below is read from the repository, not claimed.",
         items: [
           {
@@ -82,7 +82,7 @@ export const aboutPage: TemplatePage = {
     {
       block: "Careers",
       props: {
-        kicker: "Still On The List",
+        kicker: "Still on the list",
         title:
           "Help close the gaps we know about: each one is written down in the plan and open to anyone.",
         rows: [
@@ -112,7 +112,7 @@ export const aboutPage: TemplatePage = {
       // Its items are instances of the sample Feature card (PRD 78, part A2).
       instances: true,
       props: {
-        kicker: "What Guides The Code",
+        kicker: "What guides the code",
         title:
           "A few rules that keep the starter easy to read, safe to change and ready to ship on the day you clone it.",
         items: [
@@ -157,7 +157,7 @@ export const aboutPage: TemplatePage = {
             text: "The marketing site is edited and published from the admin panel, with tests on any section.",
           },
         ],
-        text: "Read The Code Before You Commit To It",
+        text: "Read the code before you commit to it",
         primary: { label: "Start for free", href: sitemap.signUp },
         secondary: { label: "Pricing", href: sitemap.pricing },
       },

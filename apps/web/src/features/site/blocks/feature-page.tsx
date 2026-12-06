@@ -30,7 +30,7 @@ import { ClipPeek, ClipPlayer } from "../kit/feature-clip";
 import type { Field } from "../kit/fields";
 import { MediaContext } from "../kit/media";
 import { defineBlock } from "../kit/ui";
-import { HeroBadge, Section } from "./pages/shared";
+import { Section } from "./pages/shared";
 import { MarketingHead } from "./solutions";
 import "./marketing.css";
 import "./features.css";
@@ -79,14 +79,13 @@ function FeatureHeroView({ demo = "" }: FeatureHeroProps) {
           </nav>
           <div className="mk-hero-title">
             <EText path="title" as="h1" multiline className="t-hero" />
-            <HeroBadge />
           </div>
           <EText path="text" as="p" multiline className="t-lg mk-hero-text" />
           <div className="mk-hero-actions">
             <ELink path="cta" variant="accent" className="pages-hero-btn" />
             <ELink
               path="docs"
-              variant="outline-light"
+              variant="outline-dark"
               className="pages-hero-btn"
             />
           </div>

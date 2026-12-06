@@ -26,7 +26,6 @@
     font-size: clamp(48px, 8.4cqi, 128px);
     font-weight: 400;
     line-height: 0.95;
-    text-transform: uppercase;
   }
   .vs-name {
     overflow-wrap: anywhere;

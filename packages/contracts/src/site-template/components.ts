@@ -286,8 +286,9 @@ const letsTalkVariants: ComponentVariant[] = [
 
 /** A page hero with a title and an intro, the most the template's plain ones have. */
 const pageHeroMain = pageHero({
-  title: "A Page Title\nOn Two Lines",
+  title: "A page title\non two lines",
   text: "A sentence or two on what this page is for, under the title.",
+  badge: true,
 });
 /** The Page hero main's layers that its props and variant set. */
 export const pageHeroLayers = {
@@ -313,7 +314,10 @@ const pageHeroProps: ComponentProp[] = [
   },
 ];
 
-/** No mark: the title without the project's mark after it. */
+/**
+ * The main keeps the project's mark after the title, hidden: Mark shows it.
+ * No mark (hidden, as the main now is) stays for instances that chose it.
+ */
 const pageHeroVariants: ComponentVariant[] = [
   {
     id: "no-mark",
@@ -321,7 +325,21 @@ const pageHeroVariants: ComponentVariant[] = [
     draft: false,
     overrides: [{ layer: pageHeroLayers.badge, prop: "hidden", value: true }],
   },
+  {
+    id: "mark",
+    name: "Mark",
+    draft: false,
+    overrides: [{ layer: pageHeroLayers.badge, prop: "hidden", value: false }],
+  },
 ];
+
+/** The page hero's tree with its mark hidden (the Mark variant shows it). */
+function pageHeroTree(): PageContent {
+  const tree = treeOf(pageHeroMain);
+  const badge = tree[pageHeroLayers.badge];
+  if (badge) tree[pageHeroLayers.badge] = { ...badge, hidden: true };
+  return tree;
+}
 
 /** The site template's sample components, by name. */
 export const templateComponents: TemplateComponent[] = [
@@ -377,7 +395,7 @@ export const templateComponents: TemplateComponent[] = [
     id: sampleComponentIds.pageHero,
     name: "Page hero",
     data: {
-      tree: treeOf(pageHeroMain),
+      tree: pageHeroTree(),
       props: pageHeroProps,
       variants: pageHeroVariants,
     },

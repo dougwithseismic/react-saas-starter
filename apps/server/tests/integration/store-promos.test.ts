@@ -35,8 +35,12 @@ import { testIp } from "./client-ip.js";
 // them" come from the server; and an overlay with a Discount code is on the
 // site only while its code works, with the code's terms filled in.
 
+// Read when the file loads, so with no test database it takes a stand-in
+// address it never connects to, and the tests skip instead of the file
+// failing.
 const env = readEnvironment({
-  DATABASE_URL: process.env.TEST_DATABASE_URL,
+  DATABASE_URL:
+    process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/unused",
   BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
   BETTER_AUTH_URL: "http://localhost:4300",
   APP_ORIGIN: "http://localhost:4300",

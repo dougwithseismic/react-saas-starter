@@ -123,8 +123,8 @@ build), then `stack.ts`:
    accounts (Avery Chen, an admin, and Jordan Ellis, a viewer, `@northwind.example`, with random
    passwords that are never printed), and the demo organisation's sample data
    (`planSampleData`/`applySampleData`, a month of sample agent activity among it) with Jordan's
-   sessions in it, and the community's
-   sample spaces and posts, posted by Avery. Then
+   sessions in it, the newsletter's first issue (so the montage's `/newsletter` isn't empty),
+   and the community's sample spaces and posts, posted by Avery. Then
    `demos-stage-biz.ts` adds what the Grow, Sell, Teach and Run clips show: the template's
    glossary, sample products and course, Avery in Northwind Studio, subscriptions made by
    feeding sample Stripe events to the webhook's handler (Stripe is never called), single

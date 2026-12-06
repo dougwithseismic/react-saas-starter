@@ -858,8 +858,6 @@
     font-family: var(--font-display);
     font-size: 26px;
     line-height: 1.35;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
     white-space: pre-line;
   }
   .home-review-info {
@@ -883,11 +881,11 @@
     flex-direction: column;
   }
   .home-review-author {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 1.6;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
+    letter-spacing: 0;
   }
   .home-review-source {
     color: var(--dark-text);

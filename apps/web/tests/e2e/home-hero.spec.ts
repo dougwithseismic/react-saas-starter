@@ -1,10 +1,21 @@
 import { expect, test } from "@playwright/test";
-import { homeHeroBadges, siteTemplate, templateContent } from "@repo/contracts";
+import {
+  formerHomePage,
+  homeHeroBadges,
+  siteTemplate,
+  type TemplatePage,
+  templateContent,
+} from "@repo/contracts";
 
 // The home hero's feature badges, from the template. The API is stubbed.
+// HomeHero opens the home page before the Operator Stack, which sites from
+// earlier releases still have, so that's the home served here.
 const now = "2026-11-30T10:00:00.000Z";
 const stored = (slug: string) => {
-  const page = siteTemplate.find((entry) => entry.slug === slug);
+  const page: TemplatePage | undefined =
+    slug === "home"
+      ? formerHomePage
+      : siteTemplate.find((entry) => entry.slug === slug);
   if (!page) throw new Error(`No template page ${slug}`);
   return {
     slug: page.slug,

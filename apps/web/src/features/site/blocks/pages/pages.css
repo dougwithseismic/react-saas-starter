@@ -17,19 +17,13 @@
     --pages-hero-actions-dir: row;
     --pages-hero-actions-width: auto;
     --pages-hero-actions-spacing: 16px;
-    /* The orange badge on the title's last line: its size, how far it
-       overlaps the last letter, and how far it drops below the baseline to
-       sit on the line box's bottom (Tanker: 0.105em at line-height 0.95). */
-    --pages-hero-badge: 48px;
-    --pages-hero-badge-pull: -24px;
-    --pages-hero-badge-drop: -10.5px;
-    /* The hero band: the reference's grid pattern, redrawn from its measured
-       geometry (dashed lines every 320 units of a 3840 x 1606 field, the
-       measured rows and two hatched cells), over the near-black. */
+    /* The mark a hero may set after its title's last line: its size. */
+    --pages-hero-badge: 36px;
+    /* The hero band: white, with a yellow and a blue glow that fade out
+       before its edges, so it runs into the white sections under it. */
     --pages-hero-bg:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3840' height='1606' viewBox='0 0 3840 1606'%3E%3Cdefs%3E%3Cpattern id='h' width='42.2' height='21.1' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 21.1 42.2 0' stroke='%23fff' stroke-opacity='.035' stroke-width='2.5'/%3E%3C/pattern%3E%3C/defs%3E%3Crect x='919' y='667' width='320' height='266' fill='url(%23h)'/%3E%3Crect x='2519' y='447' width='320' height='486' fill='url(%23h)'/%3E%3Cpath d='M279 0V1606M599 0V1606M919 0V1606M1239 0V1606M1559 0V1606M1879 0V1606M2199 0V1606M2519 0V1606M2839 0V1606M3159 0V1606M3479 0V1606M3799 0V1606M0 447H3840M0 667H3840M0 933H3840M0 1042H3840M0 1295H3840M0 1357H3840M0 1533H3840' stroke='%23fff' stroke-opacity='.035' stroke-width='2.5' stroke-dasharray='8 5'/%3E%3C/svg%3E")
-      50% 0 / cover no-repeat,
-      var(--neutral);
+      radial-gradient(38% 42% at 24% 58%, #ffe27066, transparent),
+      radial-gradient(38% 42% at 76% 54%, #8db8ff59, transparent), #ffffff;
     /* The reference's default .button: 12px all round, 16 from 1440, 8 below
        768 (the header's pill is the 8/40 one). */
     --pages-btn-pad: 12px;
@@ -67,9 +61,7 @@
   }
   @container page (min-width: 1440px) {
     .site > * {
-      --pages-hero-badge: 64px;
-      --pages-hero-badge-pull: -32px;
-      --pages-hero-badge-drop: -13.65px;
+      --pages-hero-badge: 44px;
       --pages-btn-pad: 16px;
       --pages-head-gap: 56px;
       --pages-include-pad: 48px;
@@ -78,9 +70,7 @@
   }
   @container page (min-width: 1920px) {
     .site > * {
-      --pages-hero-badge: 80px;
-      --pages-hero-badge-pull: -40px;
-      --pages-hero-badge-drop: -16.8px;
+      --pages-hero-badge: 52px;
       --pages-head-gap: 64px;
       --pages-case-name-gap: 12px;
       --pages-contact-gap: 64px;
@@ -90,9 +80,7 @@
     .site > * {
       --pages-hero-pad-top: 48px;
       --pages-hero-pad-bottom: 64px;
-      --pages-hero-badge: 40px;
-      --pages-hero-badge-pull: -16px;
-      --pages-hero-badge-drop: -15.35px;
+      --pages-hero-badge: 30px;
       --pages-cols-3: repeat(2, minmax(0, 1fr));
       --pages-cols-4: repeat(2, minmax(0, 1fr));
       --pages-card-pad: 24px;
@@ -117,9 +105,7 @@
       --pages-hero-actions-dir: column;
       --pages-hero-actions-width: 100%;
       --pages-hero-actions-spacing: 8px;
-      --pages-hero-badge: 32px;
-      --pages-hero-badge-pull: -8px;
-      --pages-hero-badge-drop: -12.6px;
+      --pages-hero-badge: 24px;
       --pages-btn-pad: 8px;
       --pages-cols-3: minmax(0, 1fr);
       --pages-price-pad: 24px;
@@ -133,7 +119,6 @@
   @container page (max-width: 479.98px) {
     .site > * {
       --pages-hero-actions-gap: 24px;
-      --pages-hero-badge-drop: -11.6px;
       --pages-cols-4: minmax(0, 1fr);
       --pages-card-pad: 16px;
       --pages-cta-pad-y: 40px;
@@ -147,35 +132,47 @@
     }
   }
 
-  /* The badge: the project's mark (an orange disc with a dark square at a
+  /* The badge: the project's mark (an ink disc with a white square at a
      third of its width, as in the header's logo), set inline after the
-     title so it follows the last line wherever the title wraps. Its negative
-     side margins overlap the last letter as the reference's does, while
-     keeping the line centred on the words alone. */
+     title so it follows the last line wherever the title wraps. */
   .pages-hero-badge {
     display: inline-block;
     position: relative;
     width: var(--pages-hero-badge);
     height: var(--pages-hero-badge);
-    margin-inline: var(--pages-hero-badge-pull);
-    margin-bottom: var(--pages-hero-badge-drop);
+    margin-left: 0.3em;
     border-radius: 50%;
-    background: var(--primary);
+    background: var(--neutral);
   }
   .pages-hero-badge::after {
     content: "";
     position: absolute;
     inset: 33.333%;
-    background: var(--secondary);
+    background: #ffffff;
   }
 
-  /* The React hero (pages saved with the whole block): the same band. */
+  /* The React heroes' band. It was a dark band, and the blocks drawn on it
+     name the light-on-dark tokens for their words; on the light band those
+     read in ink and grey, and the outline buttons take the ink outline. */
+  .pages-hero,
+  .pages-band {
+    --off-white: var(--neutral);
+    --light-text: var(--grey);
+  }
   .pages-hero {
     background: var(--pages-hero-bg);
-    color: var(--off-white);
+    color: var(--neutral);
     padding-top: calc(var(--nav-space) + var(--pages-hero-pad-top));
     padding-bottom: var(--pages-hero-pad-bottom);
     text-align: center;
+  }
+  .pages-band .site-btn[data-variant="outline-light"],
+  .pages-hero .site-btn[data-variant="outline-light"] {
+    --btn-border: var(--stroke);
+  }
+  .pages-band .site-btn[data-variant="outline-light"]:hover,
+  .pages-hero .site-btn[data-variant="outline-light"]:hover {
+    --btn-border: var(--neutral);
   }
   .site-btn.pages-hero-btn {
     width: var(--pages-hero-actions-width);
@@ -502,11 +499,10 @@
     border-radius: 8px;
     background: var(--card);
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: var(--pages-tab-size);
-    font-weight: 400;
+    font-weight: 500;
     line-height: 21.6px;
-    text-transform: uppercase;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -543,7 +539,8 @@
     padding-left: 28px;
     overflow: hidden;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 1.6;
   }

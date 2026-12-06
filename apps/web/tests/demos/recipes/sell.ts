@@ -60,8 +60,8 @@ export const sellRecipes: Recipe[] = [
         "The pixel waits for a yes, and the server sends the same events with the same ids.",
       );
       await d.click(page.getByRole("link", { name: "All feeds" }));
-      await d.click(page.getByRole("link", { name: "Meta's events" }));
-      await d.waitFor(page.getByRole("heading", { name: "Connection" }));
+      await d.click(page.getByRole("link", { name: "Ad platforms' events" }));
+      await d.waitFor(page.getByRole("heading", { name: "Meta", exact: true }));
       await d.hold(1600);
     },
   },
@@ -80,7 +80,8 @@ export const sellRecipes: Recipe[] = [
       d.caption(
         "A paywall is an overlay. Start from one of the paywall starters.",
       );
-      await d.click(page.getByRole("link", { name: /^Paywall/ }));
+      // The category with its count, not the sidebar's Paywalls.
+      await d.click(page.getByRole("link", { name: /^Paywall\s*\d/ }));
       await d.hold(1300);
       await d.point(
         page.getByText("Subscribe to keep reading", { exact: true }),

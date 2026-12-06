@@ -109,7 +109,7 @@ function SiteFooterView({
                 className="site-footer-name t-h5"
               />
               <EmailForm
-                tone="dark"
+                tone="light"
                 layout="underline"
                 editing={editing}
                 placeholder="Email"
@@ -120,7 +120,7 @@ function SiteFooterView({
                   <EText
                     path="newsletterNote"
                     as="p"
-                    className="t-sm mt-4 text-(--light-text)"
+                    className="t-sm mt-4 text-(--dark-text)"
                   />
                 }
               />
@@ -135,7 +135,7 @@ function SiteFooterView({
                       aria-label={social.label}
                       className="site-footer-social"
                     >
-                      <SocialMark icon={social.icon} size={32} />
+                      <SocialMark icon={social.icon} size={18} />
                     </SiteLink>
                   </li>
                 ))}
@@ -143,7 +143,6 @@ function SiteFooterView({
             )}
           </div>
         </div>
-        <Wordmark text={ticker} className="site-footer-mark" />
         <div className="site-footer-legal">
           <EText path="copyright" />
           {(credit || editing) && (
@@ -155,6 +154,7 @@ function SiteFooterView({
           <LanguageSwitcher className="site-footer-languages" />
           {spotting && <SpotSwitch className="site-footer-spot" />}
         </div>
+        <Wordmark text={ticker} className="site-footer-mark" />
       </div>
     </Block>
   );

@@ -182,7 +182,7 @@ test("admins edit the site's styles as a draft, publish them to every page and a
       await call("PUT", "/api/admin/site/styles", admin.cookie, draft),
     );
     assert.equal(primary(saved.draft), "#0055ff");
-    assert.equal(primary(saved.published), "#ff5600");
+    assert.equal(primary(saved.published), "#2f6bff");
     assert.equal(saved.changed, true);
     assert.equal(await live(), undefined, "the draft isn't on the live site");
     assert.deepEqual(

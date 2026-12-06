@@ -1131,9 +1131,6 @@
   .mk-book-btn {
     min-width: 210px;
   }
-  .site:not([data-editor]) .mk-book-btn:hover > .site-roll .site-roll-inner {
-    transform: translateY(-100%);
-  }
   .mk-book-note {
     max-width: 300px;
     text-align: right;

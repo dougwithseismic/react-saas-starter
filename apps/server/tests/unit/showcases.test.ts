@@ -241,15 +241,15 @@ const marks = (slug: string) =>
     .map((node) => node.props.feature);
 
 test("the home page shows the community, and the newsletter's archive says what it's built with", () => {
-  assert.ok(marks("home").includes("community"));
-  const join = templatePage("home").find(
-    (node) =>
-      node.type.resolvedName === "Button" &&
-      node.props.label === "Join with a free account",
+  // The community follows the free lesson, in the film's second half.
+  const film = templatePage("home").find(
+    (node) => node.type.resolvedName === "FilmSplit",
   );
+  const join = film?.props.afterPrimary as { label?: string; href?: string };
+  assert.equal(join?.label, "Join with a free account");
   // Sign-up comes back to the community.
   assert.equal(
-    join?.props.href,
+    join?.href,
     `${sitemap.signUp}?redirect=${encodeURIComponent(sitemap.community)}`,
   );
   assert.deepEqual(marks("newsletter/archive"), ["newsletter"]);

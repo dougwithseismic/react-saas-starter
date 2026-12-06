@@ -2,7 +2,7 @@ import { buildContent, type TemplatePage } from "./build.js";
 import { withSampleSections } from "./components.js";
 import { withFeatureClips } from "./features.js";
 import { globalParts } from "./global.js";
-import { homePage } from "./home.js";
+import { formerHome, homePage } from "./home.js";
 import { innerPages } from "./inner.js";
 
 export { templateAnswers } from "./answers.js";
@@ -109,6 +109,9 @@ export const siteTemplate: TemplatePage[] = withFeatureClips([
   homePage,
   ...innerPages,
 ]);
+/** The home page before the Operator Stack, with its clips (home.ts). */
+export const formerHomePage: TemplatePage =
+  withFeatureClips([formerHome])[0] ?? formerHome;
 /**
  * A template page's node tree. With `sampleSections`, as the site patch,
  * Install site template and site:reset write it: its stock Let's talk

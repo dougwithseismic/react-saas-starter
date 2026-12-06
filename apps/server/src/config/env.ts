@@ -110,7 +110,7 @@ export const environmentSchema = z.object({
   // The product's name, shown in authenticator apps (2FA) and passkey prompts.
   APP_NAME: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.string().min(1).default("React SaaS Starter"),
+    z.string().min(1).default("Operator Stack"),
   ),
   // Refuse new passwords found in Have I Been Pwned's breach corpus. Unset, it
   // is on in production and off elsewhere, so tests and offline development

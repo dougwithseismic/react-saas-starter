@@ -28,14 +28,12 @@ test("templates find their target on the template's pages", () => {
   assert.ok(headline);
   assert.match(home[headline.id]?.type.resolvedName ?? "", /Hero$/);
   assert.equal(headline.key, "title");
-  // The home hero is a search box with no button, so the page's main button
-  // is the "Let's talk" under the stack's logos. The sample course's
-  // call-out comes first, but it shows the courses off under a "Built
-  // with" band (PRD 106): not the page's main button.
+  // The page's main button is the photo hero's "Get started", not the free
+  // lesson's call-out further down.
   const cta = findPrimaryCta(home);
   assert.ok(cta);
-  assert.equal(cta.href, "/contact");
-  assert.equal(home[cta.id]?.type.resolvedName, "LogoWall");
+  assert.equal(cta.href, "/get-started");
+  assert.equal(home[cta.id]?.type.resolvedName, "PhotoHero");
   const lesson = Object.entries(home).find(
     ([, node]) =>
       (node.props as { href?: unknown }).href === freeLessonPath ||
@@ -77,7 +75,7 @@ test("applying a template changes only Variant B's target", () => {
     label: string;
     href: string;
   };
-  assert.deepEqual(link, { label: "Try it free", href: "/contact" });
+  assert.deepEqual(link, { label: "Try it free", href: "/get-started" });
 
   const pricing = page("pricing");
   const plans = applyExperimentTemplate(pricing, {

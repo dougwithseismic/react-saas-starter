@@ -1,9 +1,9 @@
 /*
- * LegalText: the inner pages' dark band (as PageHero: a breadcrumb, the
- * title with the project's mark and the date under it), then the text in
+ * LegalText: the inner pages' band (as PageHero: a breadcrumb, the
+ * title and the date under it), then the text in
  * the reference's article language (its blog detail): a 1060px column,
  * Tanker headings, grey paragraphs and Tanker bullet lists. NotFound, from
- * the reference's 404: the dark band under the floating header, a giant
+ * the reference's 404: the light band under the floating header, a giant
  * "404", a grey line with a link in it, and image cards three to a row
  * whose mint arrow disc fades in on hover. The section presets
  * (presets/legal-text.ts, not-found.ts) build the same from primitives.
@@ -22,7 +22,6 @@ import { Glyph } from "../../kit/glyph";
 import { defineBlock } from "../../kit/ui";
 import {
   checksField,
-  HeroBadge,
   imageField,
   PAD_Y,
   paragraphsField,
@@ -108,7 +107,6 @@ function LegalTextView({ intro = [], sections = [] }: LegalTextProps) {
                 className="t-hero inline"
                 style={{ color: "var(--off-white)" }}
               />
-              <HeroBadge />
             </div>
             <EText
               path="updated"
@@ -222,8 +220,8 @@ function NotFoundView({ link, cta, cards = [] }: NotFoundProps) {
   const linkPath = link?.label || !cta?.label ? "link" : "cta";
   return (
     <Section
-      className="min-h-screen overflow-hidden pt-(--nav-space)"
-      style={{ background: "var(--pages-hero-bg)", color: "var(--off-white)" }}
+      className="pages-band min-h-screen overflow-hidden pt-(--nav-space)"
+      style={{ background: "var(--pages-hero-bg)" }}
     >
       <div className={WRAP}>
         <Reveal

@@ -1,9 +1,8 @@
 /*
- * The inner pages' hero, measured from the reference's inner pages (pricing,
- * contact, blog, team, case studies): a near-black band with the grid
- * pattern under the floating header, an optional breadcrumb, the title in
- * the hero size with the project's mark on its last line, a grey intro and
- * up to two buttons, all centred. The content grows in from 0.75 over 1s on
+ * The inner pages' hero: a white band with a soft yellow and blue glow
+ * under the floating header, an optional breadcrumb, the title in the hero
+ * size in ink (the project's mark after its last line when asked for), a
+ * grey intro and up to two buttons, all centred. The content grows in from 0.75 over 1s on
  * first paint. Pages saved with the earlier layouts (variant, image, label,
  * note) keep their props and draw in this design. The section preset
  * (presets/page-hero.ts) builds the same band from primitives.
@@ -28,7 +27,7 @@ export type PageHeroProps = {
   text?: string;
   cta?: Link;
   cta2?: Link;
-  /** The project's mark after the title (on by default). */
+  /** The project's mark after the title (off unless set). */
   badge?: boolean;
   // Earlier layouts' props, kept so saved pages still open.
   variant?: string;
@@ -79,7 +78,7 @@ function Crumbs() {
   );
 }
 
-function PageHeroView({ cta, cta2, badge = true }: PageHeroProps) {
+function PageHeroView({ cta, cta2, badge = false }: PageHeroProps) {
   const enabled = useEditing();
   const showCta = enabled || Boolean(cta?.label);
   const showCta2 = enabled || Boolean(cta2?.label);
@@ -113,7 +112,7 @@ function PageHeroView({ cta, cta2, badge = true }: PageHeroProps) {
               {showCta2 && (
                 <ELink
                   path="cta2"
-                  variant="outline-light"
+                  variant="outline-dark"
                   className="pages-hero-btn"
                 />
               )}

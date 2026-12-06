@@ -28,7 +28,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useMatch, useRouterState } from "@tanstack/react-router";
 import {
   lazy,
   type ReactNode,
@@ -127,11 +127,20 @@ function NoSite() {
 }
 
 export default function SiteView(): ReactNode {
-  const pathname: string = useRouterState({
-    select: (state) => state.location.pathname,
+  // The page this route shows, from its own match: the address changes as
+  // soon as a navigation starts, while this page is still on screen. Read
+  // from the address, this page asked for the next one's data before its
+  // loader had it, suspended, and blanked the screen (the app's own
+  // background, black in dark mode) until the next page arrived.
+  const pathname = useMatch({
+    strict: false,
+    select: (match) => match.pathname,
   });
   const search: string = useRouterState({
-    select: (state) => state.location.searchStr,
+    select: (state) =>
+      state.location.pathname === pathname
+        ? state.location.searchStr
+        : (state.resolvedLocation?.searchStr ?? ""),
   });
   const { data } = useSuspenseQuery(siteOptions(pathname));
   // The loader has already fetched the visitor's variants.

@@ -74,11 +74,10 @@
     align-items: center;
     gap: 10px;
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 24px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.2;
-    text-transform: uppercase;
   }
   .ct-count {
     display: grid;
@@ -475,7 +474,6 @@
     font-size: clamp(32px, 5vw, 48px);
     font-weight: 400;
     line-height: 1.05;
-    text-transform: uppercase;
   }
   /* Focused on arrival so a screen reader starts here; not a control. */
   .ck-title:focus {
@@ -561,10 +559,9 @@
   }
   .ck-heading {
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
-    text-transform: uppercase;
+    font-weight: 500;
   }
   .ck-step {
     display: grid;

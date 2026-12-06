@@ -74,7 +74,7 @@ function VersusHeroView({ stats = [] }: VersusHeroProps) {
             <ELink path="primary" variant="accent" className="pages-hero-btn" />
             <ELink
               path="secondary"
-              variant="outline-light"
+              variant="outline-dark"
               className="pages-hero-btn"
             />
           </div>

@@ -46,7 +46,7 @@ export const contactPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        title: "Ask Us\nAnything",
+        title: "Ask us\nanything",
         text: "Questions about a module, a setting or a plan? Write to the people who build the starter.",
       },
     },

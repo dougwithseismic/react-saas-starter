@@ -20,7 +20,7 @@ export function Logo({ className }: { className?: string }) {
           <path d="M8 1.5 14 5v6l-6 3.5L2 11V5l6-3.5Zm0 2.3L4 6.1v3.8l4 2.3 4-2.3V6.1L8 3.8Z" />
         </svg>
       </span>
-      React SaaS Starter
+      Operator Stack
     </Link>
   );
 }

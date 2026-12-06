@@ -467,9 +467,9 @@
   .site .cm-card-title {
     margin: 0;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
@@ -755,9 +755,9 @@
   .site .cm-section-title {
     margin: 0;
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
   }
   .cm-replies-section {
     display: grid;
@@ -1243,9 +1243,9 @@
   }
   .site .cm-event-date strong {
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 22px;
-    font-weight: 400;
+    font-weight: 500;
   }
   .cm-event-card-body {
     display: grid;

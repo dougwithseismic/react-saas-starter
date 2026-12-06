@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "9ff3f40532",
-    "date": "2026-12-06T14:00:34.000Z"
+    "commit": "c92a26cb30",
+    "date": "2026-12-06T14:39:42.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "3815d0c756d2d7e8c01e5579bf339d4a20b409d0",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "67b55bea71b34bbc9db28d3823e215b740ab32a2",
+      "date": "2026-12-06T14:58:37.000Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "f2426912f97371e97de352acea25fe05173d5250",
@@ -77,8 +77,8 @@
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1fcce5eb0ac5e569eacd77a17e75ea340f79cdb0",
-      "date": "2026-12-06T14:10:50.000Z",
-      "commit": null
+      "date": "2026-12-06T14:12:55.000Z",
+      "commit": "472633a49d"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "a5f5a181ea1c845a176713ac46403fc27e12b7be",
@@ -268,10 +268,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T14:10:50.000Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-06T14:58:37.000Z",
       "commit": null,
-      "line": "Insert tab: the template's images as tiles to click or drag in, with a menu",
+      "line": "Operator Stack home: the measured ideogram.ai layout, feature rows and Tanker headings",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T14:12:55.000Z",
+      "commit": "472633a49d",
+      "line": "Insert tab: the template's images as tiles to click or drag in",
       "added": false
     },
     {

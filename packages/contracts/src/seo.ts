@@ -39,7 +39,7 @@ export type Head = { meta: HeadMeta[]; links: HeadLink[] };
 
 /** The site's own name and summary, until Admin → Site settings sets them. */
 export const siteDefaults = {
-  name: "SaaS Starter",
+  name: "Operator Stack",
   summary:
     "A React SaaS starter with accounts, billing, affiliates, an admin panel, a page editor and A/B tests.",
 } as const;

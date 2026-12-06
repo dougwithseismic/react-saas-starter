@@ -2,10 +2,18 @@
 /*
  * The home hero lists the features as badges, each linking to its page, in
  * place of the old answers search. Rendered through the real server bundle,
- * as the template writes the home page now and as a page installed before
- * the badges, which keeps its words but no longer draws a search box.
+ * on a page made of the hero as the template writes it (the home page now
+ * opens with the photo hero; this one is in the block library), and as a
+ * page installed before the badges, which keeps its words but no longer
+ * draws a search box.
  */
-import { homeHeroBadges, siteTemplate, templateContent } from "@repo/contracts";
+import {
+  buildContent,
+  homeHeroBadges,
+  homeProps,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
 
@@ -14,10 +22,18 @@ type Content = Record<
   { type: { resolvedName: string }; props: Record<string, unknown> }
 >;
 
+/** A home page of the hero alone, as the template's library writes it. */
+const heroHome = () =>
+  buildContent([{ block: "HomeHero", props: homeProps("HomeHero") }], {
+    nav: "transparent",
+  });
+
 function stored(slug: string, change?: (content: Content) => void) {
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) throw new Error(`No template page ${slug}`);
-  const content = structuredClone(templateContent(page)) as Content;
+  const content = structuredClone(
+    slug === "home" ? heroHome() : templateContent(page),
+  ) as Content;
   change?.(content);
   return {
     slug: page.slug,

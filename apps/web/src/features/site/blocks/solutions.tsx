@@ -26,7 +26,7 @@ import type { Field } from "../kit/fields";
 import { FeatureIconView } from "../kit/glyph";
 import { prefersReducedMotion, useStill } from "../kit/motion";
 import { defineBlock, Kicker } from "../kit/ui";
-import { HeroBadge, Section } from "./pages/shared";
+import { Section } from "./pages/shared";
 import "./marketing.css";
 
 type Link = { label?: string; href?: string };
@@ -125,14 +125,13 @@ function SolutionHeroView({
           )}
           <div className="mk-hero-title">
             <EText path="title" as="h1" multiline className="t-hero" />
-            <HeroBadge />
           </div>
           <EText path="text" as="p" multiline className="t-lg mk-hero-text" />
           <div className="mk-hero-actions">
             <ELink path="cta" variant="accent" className="pages-hero-btn" />
             <ELink
               path="docs"
-              variant="outline-light"
+              variant="outline-dark"
               className="pages-hero-btn"
             />
           </div>

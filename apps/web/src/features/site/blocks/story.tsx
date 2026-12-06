@@ -9,7 +9,7 @@
 import { ShieldAlert } from "lucide-react";
 import { EImage, EText, Reveal, useEditing } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
-import { HeroBadge, Section } from "./pages/shared";
+import { Section } from "./pages/shared";
 import "./marketing.css";
 
 export type CustomerStoryProps = {
@@ -63,7 +63,6 @@ function CustomerStoryView({
             <EText path="client" as="p" className="mk-crumbs" />
             <div className="mk-hero-title">
               <EText path="title" as="h1" multiline className="t-hero" />
-              <HeroBadge />
             </div>
             <EText
               path="summary"

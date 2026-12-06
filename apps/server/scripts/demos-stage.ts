@@ -41,6 +41,7 @@ import {
   planSampleData,
 } from "../src/modules/demo/sample-data.js";
 import { installShowcaseForms } from "../src/modules/forms/showcases.js";
+import { installNewsletterSamples } from "../src/modules/newsletter/samples.js";
 import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
@@ -192,6 +193,9 @@ try {
       actorEmail: demoAccounts.admin.email,
     },
   });
+  // The template's newsletter issue, published on the web as site:reset
+  // adds it, so /newsletter isn't empty in the montage.
+  await installNewsletterSamples(db);
   // The sample events (PRD 102, part E), hosted by the admin, for the
   // events clip.
   await installEventSamples(db, {

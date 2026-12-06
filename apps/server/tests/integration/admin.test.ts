@@ -427,7 +427,7 @@ test("admins manage users and pages; everyone else is refused", {
     for (const words of [
       "Checked on the server",
       "Pages without a deploy",
-      "The Story\nBehind The Starter",
+      "The story behind\nthe Operator Stack",
       "Ready to build your product\non the starter?",
     ])
       assert.equal(

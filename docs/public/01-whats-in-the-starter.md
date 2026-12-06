@@ -7,7 +7,7 @@ sources: package.json, deploy/.env.example, deploy/RAILWAY.md, deploy/compose.ya
 
 The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests, an affiliate programme, a store, courses, a newsletter and a community are already built.
 
-::video{demo="montage" title="A tour of the starter"}
+::video{demo="montage" title="A tour of the Operator Stack"}
 
 ## What you get
 

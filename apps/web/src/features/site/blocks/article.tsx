@@ -46,7 +46,7 @@ import {
   useEditing,
 } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
-import { HeroBadge, Section } from "./pages/shared";
+import { Section } from "./pages/shared";
 import "./marketing.css";
 
 export type ArticleProps = {
@@ -149,7 +149,6 @@ function ArticleView({
                   placeholder="Title"
                   className="t-hero"
                 />
-                <HeroBadge />
               </div>
               <EText
                 path="lead"

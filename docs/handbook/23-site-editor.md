@@ -910,17 +910,21 @@ time and "On this page" are memoised too. With two or more headings, "On this pa
 
 **Shared header and footer.** The pages `site-header` and `site-footer` (`siteParts`) are
 drawn around every public page. They are edited like other pages but have no address of their
-own. The header is a fixed dark bar floating inside the container, so every page either leaves
-room for it or puts it over a dark hero: the page's root `Page` block has a `nav` prop, `light`
-(a `--nav-space` spacer under the header) or `transparent` (the hero leaves
-`padding-top: var(--nav-space)` itself). The footer (`SiteFooter` in `blocks/global.tsx`,
-`blocks/footer.css`) is four dark cards (three link columns, then the release-notes signup over
-the social tiles), the `ticker` text as a watermark (`Wordmark` in `kit/brand.tsx`, fitted to
-the width from Tanker's metrics), and the copyright, credit and language switcher.
+own. The header is a fixed 80px bar of frosted white with a hairline under it, so every page
+either leaves room for it or puts it over its hero: the page's root `Page` block has a `nav`
+prop, `light` (a `--nav-space` spacer under the header) or `transparent` (the hero leaves
+`padding-top: var(--nav-space)` itself). On a `transparent` page whose hero is the home page's
+`PhotoHero`, the bar is clear with white words until the page scrolls or a menu opens
+(`nav-header-top`, `:root:has(.os-hero)` in `nav.css`). The footer (`SiteFooter` in
+`blocks/global.tsx`, `blocks/footer.css`) is ink on white that warms to yellow and cools to
+blue at its foot: link columns, the release-notes signup and social links beside them, a
+hairline, the copyright, credit and language switcher, then the `ticker` text in Tanker
+capitals across the full width (`Wordmark` in `kit/brand.tsx`, fitted to the width from
+Tanker's glyph metrics), its foot cropped.
 
 **Header mega menu** (`SiteNav` in `features/site/blocks/nav.tsx`, bar and motion in
-`blocks/nav.css`). The bar is #1e1e1e with 8px corners, its links Tanker in grey that turn
-off-white on hover (the current page's link is white), the orange button on the right; it
+`blocks/nav.css`). The bar's links are Geist in ink, 34px pills with a faint ink pill on
+hover, the round search button and the yellow button on the right; it
 slides away while scrolling down and returns while scrolling up or on a new page (a page too
 short to scroll has no scroll up to bring it back). Each entry in the header's
 `links` is a plain link unless it has `items` or `features`; then it opens a mega menu, a white
@@ -946,8 +950,8 @@ menu opens on hover after 70ms, moves instantly to the next menu, slides between
 direction of travel, and closes 200ms after the pointer leaves the header, on Escape, on a
 click on the dimmed page and on navigation. Click and ArrowDown open it from the keyboard. In
 the full editor a click toggles a menu and it opens in the canvas, so its text edits in place;
-every field is also in the Style panel. Below 1280px the links fold into a dark card under the
-bar, opened by the orange menu button, where each menu folds open with its items, card and a
+every field is also in the Style panel. Below 1280px the links fold into a white drawer under
+the bar, opened by the round menu button, where each menu folds open with its items, card and a
 44px See all link; the
 Features entry folds open into one fold per group (48px rows with the count, 44px links, two
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
@@ -1553,7 +1557,7 @@ render.
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
 | Embeds and interactive (7) | `VideoEmbed`, `MapEmbed`, `HtmlEmbed`, `Tabs`, `Accordion`, `Slideshow` and their `Item` (PRD 79) | `primitives/embeds.tsx`, `interactive.tsx`; the Image lightbox in `lightbox.tsx` |
-| Site sections (54) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections`, `FeatureClip`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` (the features, their pages and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
+| Site sections (67) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), the Operator Stack home's 13 (`PhotoHero`, `TourFilm`, `UsePicker`, `FeatureRows`, `PathCards`, `BadgeMarquee`, `CardGroup`, `FilmSplit`, `PlanRates`, `AgentBand`, `LaunchBand`, `ScreenMosaic`, `QuestionStack`; `blocks/stack/`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections`, `FeatureClip`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` (the features, their pages and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
@@ -1576,7 +1580,7 @@ shared by the web and the server:
   still full-bleed.
 - `primitiveTags`: the tags each type may render as, the first being the default.
 - `typePresets` (the site's type scale, `display` … `tag`, plus `btn` and `kicker`),
-  `buttonVariants` (`accent`, the orange default, `light`, `dark`, `outline-light`,
+  `buttonVariants` (`accent`, the yellow default, `light`, `dark`, `outline-light`,
   `outline-dark`, `link`), `motionTypes` (`appear`, `appear-zoom` and `appear-grow` on load;
   `reveal`, `grow`, `fade` and `wipe` into view; `line`, `zoom`, `zoom-out`) and `textEffects`
   (`fill`, `chars`, `count`). Motion never runs in the editor, and reduced motion turns it off.
@@ -1700,7 +1704,9 @@ and nothing changes on hydration:
   from the page's media manifest (its `video` entry: sources, poster, captions) and renders the
   poster (`useMediaImage`, lazy, with `srcset`), a play button and a `<video preload="none"
   playsinline>` with no sources. Within 200px of the screen (`IntersectionObserver`) it adds the
-  sources (WebM first) and a default captions `<track>`; the file itself loads when it plays.
+  sources (WebM first) and a default captions `<track>` (not on a clip: it has no controls to
+  turn them off and the cues covered a small card's buttons; a demo clip's Watch player shows
+  them); the file itself loads when it plays.
   Pressed, it plays with the browser's own controls and takes focus. As a clip it plays while a
   quarter of it is on screen and pauses off it, with a small pause button, and a clip the visitor
   paused stays paused; with `prefers-reduced-motion`, or when the browser refuses to autoplay,
@@ -2178,52 +2184,95 @@ in the editor each card shows the `drawing` label instead of a frame. How the fr
 what keeps the public frame to the UI kit, is in
 [the design workspace's handbook page](45-design-workspace.md).
 
-**Theme.** The site's design system is measured from the Brandfluencer Webflow template (its
-layout, type scale, colours and motion; none of its photos, logos or copy) and lives in
-`features/site/kit/site.css`, scoped to `.site`:
+**Theme.** The site's design system is the Operator Stack look, measured from ideogram.ai's
+home page (its layout, type scale, colours and motion; none of its images, logos or copy), and
+lives in `features/site/kit/site.css`, scoped to `.site`:
 
-- Colours: `--primary` (#ff5600, `--primary-2` on hover), `--neutral` (#111), `--secondary`
-  (#1e1e1e), `--off-white`, `--dark-text`, `--light-text`, `--grey`, `--stroke`, `--card`, and
-  the pastel card fills (`--sky`, `--mint`, `--rose`, `--lemon`, `--peach`, `--pink`, `--leaf`,
-  `--ice`, `--apricot`, `--pistachio`, `--lilac`, `--sand`, `--cyan`). The old names (`--ink`,
-  `--deep`, `--lime`, `--paper`…) are aliases, so older pages still resolve.
-- Type: Tanker (headings, buttons, labels; uppercase) and Inter (text). Tanker is self-hosted
-  from `kit/fonts/` under the Free Font License (`Tanker-FFL.txt`); Inter comes with the app's
-  base styles. The `.t-*` classes are the scale: `.t-h1` 100px (130 from 1440, 160 from 1920,
-  70/44/34 below 992/768/480), `.t-h2` 80, `.t-h3` 50, `.t-h4` 32, `.t-h5` 26, `.t-h6` 18,
-  `.t-lg` 18, `.t-body` 16, `.t-sm` 14, `.t-display` 400 for the 404.
-- Tiers: the type scale, `--container` (1172; 1352 from 1440, 1632 from 1920; 768, 630 and 430
-  below), `--gutter` (16, 0 from 1280), `--section-gap`, `--global-gap`, `--title-gap`,
-  `--nav-pad` and `--nav-space` change at the reference's widths (1920, 1440, 991, 767, 479),
-  as container queries on the page, so the editor's frames show the real layouts. The Style
+- Colours: `--primary` (#2f6bff, `--primary-2` on hover), `--accent` (#ffe270, the main
+  buttons' yellow, `--accent-2` on hover), `--blue`, `--neutral` (ink, #141b33), `--secondary`,
+  `--night`, `--off-white`, `--dark-text`, `--light-text`, `--grey`, `--stroke`, `--card`, and
+  the pastel card fills, all yellows and blues (`--sky`, `--lemon`, `--ice`, `--cyan`, `--sand`;
+  the earlier palette's `--mint`, `--rose`, `--peach`, `--pink`, `--leaf`, `--apricot`,
+  `--pistachio` and `--lilac` keep their names and draw in the same two families). The old
+  names (`--ink`, `--deep`, `--lime`, `--paper`…) are aliases, so older pages still resolve, and
+  a saved site still holding a colour of the orange look reads as today's (`formerColors` in
+  `packages/contracts/src/site-styles.ts`).
+- Type: Tanker (display and headings: `.t-display`, `.t-hero`, `.t-h1`, `.t-h2`, `.t-h3`, the
+  stats; one weight, no tracking; its lowercase letters are capital forms, so headings read as
+  capitals whatever their case), Geist (`.t-h4` down, medium; text and buttons) and Geist Mono
+  for code. Tanker is the site's face from before the port (the user, 2026-12-06), self-hosted
+  from `kit/fonts/` under the ITF Free Font License; Geist is from Fontsource under the OFL.
+  Headings are written in sentence case; the small labels (`.t-tag`, `.t-kicker`) are set in
+  capitals. `.t-hero`/`.t-h1` is 64px,
+  `.t-h2` 40, `.t-h3` 24, `.t-h4` 20, stepping down at 992, 768 and 480; `.t-display` is 240
+  for the 404.
+- Tiers: `--container` (1440 of content), `--gutter` (80; 40 from 1120 down, 24 from 700 down),
+  `--section-gap`, `--global-gap`, `--title-gap`, `--nav-pad` and `--nav-space` change as
+  container queries on the page, so the editor's frames show the real layouts. The Style
   panel's Tablet and Phone buckets stay at 1280 and 810.
-- Buttons: `.site-btn` with `data-variant`, 8px corners, Tanker 18px; the label rolls up on
-  hover (`RollLabel` in `kit/editable.tsx`).
-- Motion: the reference's curves (`--ease-out-quad`, `--ease-in-out`, `--ease-out`,
-  `--ease-out-expo`); slide (30px, 0.75s), grow (from 0.75, 1s), fade and the title wipe
-  (`.site-wipe`, a band of the section's colour sliding off over 1.5s). Shared pieces are in
+- Buttons: `.site-btn` with `data-variant` (`accent`, `dark`, `light`, `outline-dark`,
+  `outline-light`, `link`), 40px pills in Geist 13 medium; on hover the label slides up to a
+  copy of itself (`RollLabel` in `kit/editable.tsx`).
+- Motion: `--ease-out-quad`, `--ease-in-out`, `--ease-out`, `--ease-out-expo`; slide (30px,
+  0.75s), grow (from 0.75, 1s), fade and the title wipe (`.site-wipe`). Shared pieces are in
   `kit/brand.tsx`: `SectionHead`, `Wipe`, `ExploreStamp`, `Wordmark`, and `tones`/`toneField`
-  for a card's pastel fill. `ExploreStamp` is the round "Explore" disc: on hover or focus it
-  turns orange and its label gives way to an arrow; from 991px down it shrinks to 64px (48 from
-  767) and shows only the arrow.
+  for a card's pastel fill. `ExploreStamp` is the round "Explore" disc: on hover or focus its
+  label gives way to an arrow; from 991px down it shrinks to 64px (48 from 767) and shows only
+  the arrow.
 - Line breaks: a multiline `EText` keeps the author's line breaks on the published page as in
   the editor (the zero-specificity `.site-lines` class, `white-space: pre-line`), so a title
   typed over two lines breaks there.
 - Forms: the contact and signup forms share `features/audience/contact-form.css`
-  (`.site .aud-form`): grey underlined fields, Tanker labels, the orange button.
+  (`.site .aud-form`): grey fields, Geist labels, the yellow button.
 
 Site resets use `:where(.site)`, so any component class overrides them. The admin and editor
 chrome use separate tokens in `packages/ui/src/tokens.css`.
 
 **Template.** `packages/contracts/src/site-template/` holds the template pages (the header and footer included) as data:
 `global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
-list sections by name with their content. The home page follows the reference's seven bands
-(`HomeHero`, `ProcessSteps`, `TeamList`, `ValueMosaic`, `LogoWall`, `PostCards`,
-`Testimonials`); the home blocks it no longer shows sit in `home.ts`'s `library`, which
+list sections by name with their content. The home page is `stack-home.ts`'s
+`stackHomeSections`, the Operator Stack blocks (`blocks/stack/`, `stack.css`): `PhotoHero`
+(landscape photos cross-fading every 3.5s behind the title, two buttons, a card linking the
+demos that opens the montage clip full screen once it's published, and the stack's logos from
+simple-icons running along its foot), `TourFilm` (`uses.tsx`, `uses.css`: the montage at full
+width, playing muted while it's on screen with Watch for sound, and the counters under it),
+`UsePicker` ("The Operator Stack is for…", then Everything and the uses as badges like the
+features' that tick on and off like checkboxes (an empty box on hover, a filled tick when on),
+several at once: newsletters, communities, courses, stores, websites and SaaS apps. Each ticked
+use shows its row with what it replaces, linked to the comparison pages, its line, its features
+as badges, a button to try it on this site and its clip (once published; until then the words
+take the row). A feature's badge opens it on the row's right in place of that clip: its own
+clip, with what it does, its points and a link to its page under it at the clip's width (its
+badge again, or Escape, closes it); the template fills those from the feature catalogue. With none ticked, or Everything pressed,
+every row shows; the template opens on Everything. Uses marked "Ticked at first" show before anyone presses, so the server render
+and hydration agree; in the editor the badges are text and those rows show), `FeatureRows`
+(`feature-rows.tsx`, at `/#features`: every live feature as a row, biggest first by
+`stackFeatureRanking` (the newsletter, community, courses and store, then the editor, teams and
+billing, down to the headers file), with its line and its group at the row's end, in the
+reference's list: the copy on the left, hairline rows on the right. Ten show, and a button
+shows the rest. Hovering a row with a mouse, or focusing its link, shows that feature under the
+copy, held in view while the rows scroll: its clip once published, what it does and a link to
+its page. Narrower than 1120px the rows are links alone), a `CardGroup` of the shop's products
+(`/#shop`), `FilmSplit` (the free lesson), `PlanRates` (the plans as plan tokens),
+`AgentBand`, `LaunchBand`, three more `CardGroup`s (why, solutions, notes), `ScreenMosaic` and
+`QuestionStack`. `BadgeMarquee`, `PathCards` and the groups' card bands are no longer on it
+(they stay in the Insert tab). Its sizes and spacing are measured from ideogram.ai: headings
+32/36, card and use headings 24/28, list headings 16/20, body 18/26 and 16/24 at weight 400,
+sections padded 112, 80 or 40px. Headings from h1 to the 24px ones, the counters and a
+feature's title in the uses picker are in Tanker (`.os :is(h1, h2, h3)`); the 16px headings
+of lists and cards stay Geist 500. Every video on it is square, with a hairline where the
+screen is white: `.site .lp-embed` has no radius, so no `ClipPlayer` or video embed on any site
+page is rounded (the user, 2026-12-06). Its photos are in `public/site/home/` (Unsplash,
+credited in `stack-home.ts`), with a 1200px copy of each hero photo for narrow screens. The
+earlier home page's sections lead `home.ts`'s `library`, with the other home blocks, which
 `homeProps` reads for inner pages that reuse them and `templateProps` reads for the Insert
-tab. Inner pages open with `PageHero`, always the dark band (its old `variant`s are kept but
-draw the same thing), with an optional kicker and an image behind it under a dark shade, so
-every page sets `nav: "transparent"` (an imported page gets it from `importNav` too). `buildContent` (`build.ts`) runs each through `expand`
+tab. That earlier page is also `formerHomePage`, which the site patch's tests use as an
+installed home with a band per group and a `HomeHero`. An installed site whose home is still
+that page and was edited keeps it: the patch adds no sections to it, so `site-patch --replace
+home` is how it takes the new home (its old copy stays in page history). Inner pages open with `PageHero`: a white band with a soft yellow and blue glow, the title
+in ink (its old `variant`s are kept but draw the same thing), with an optional kicker and an
+image behind it under a dark shade (the words then turn white), so every page sets
+`nav: "transparent"` (an imported page gets it from `importNav` too). `buildContent` (`build.ts`) runs each through `expand`
 and turns the result into a node tree, so converted sections are stored as primitives. `sitemap.ts` lists every address
 so links point at real pages. Two ways to load it:
 
@@ -2375,13 +2424,14 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
 `billing.ts`, deploy, and every page says the new figure with no page edit.
 
 - **Tokens in text.** Any text prop (and an Article's Markdown) can hold
-  `{plan.<id>.<field>}`, with `name`, `price` (the label, "£8 a seat a month"), `amount`
-  ("£8"), `unit` ("/seat/month"), `seats` and `projects` (a number, or "unlimited") and
-  `trialDays`; `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
+  `{plan.<id>.<field>}`, with `name`, `description`, `price` (the label, "£8 a seat a month"),
+  `amount` ("£8"), `unit` ("/seat/month"), `yearly` (the yearly price's label, empty on a plan
+  without one), `seats` and `projects` (a number, or "unlimited") and `trialDays`;
+  `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
   unknown tokens show as typed. `EText` shows them filled in, and as typed once you
   double-click to edit; the Style panel shows the token with a note. The template uses them for
-  the FAQ's prices (pricing, features, partners, contact), the trial-day stats and the plan
-  counts. Translators keep them (`translationInstructions` says so).
+  the FAQ's prices (pricing, features, partners, contact), the trial-day stats, the plan
+  counts and the home page's `PlanRates` rows. Translators keep them (`translationInstructions` says so).
 - **Pricing cards.** A `PricingPlans` card has a `plan` prop (`free`, `pro`, `team`). The
   card's price, unit, seat and project lines and trial line then come from billing
   (`pricingBindings`): the stored values are ignored, and a trial line on a plan without a
@@ -2438,8 +2488,14 @@ integration or comparison page, fails the catalogue test until a feature claims 
 on that test's short list of pages that sell nothing). `montageClip` is the whole product in one clip, for the hero and the
 pages about the product as a whole. The template builds from the list (`site-template/features.ts`):
 
-- **`FeatureBand`** (`blocks/features.tsx`): the home page's band per live group, each at
-  its group's anchor (`/#build`), light and dark in turn. Leads are big cards with their clip playing; the rest are tiles
+- **Feature cards on the home page** (`CardGroup`, `blocks/stack/shared.tsx`): a card or entry
+  with a `demo` (the clip's key, the Demo clip field) and a `docs` link. A lead feature's card
+  plays its published clip in place of its picture, with Watch for the full-screen player; an
+  entry shows the clip's poster, which plays on hover. Until a clip is published visitors see the
+  picture, or nothing; the editor shows a "No clip yet" chip. The feature's name is the card's
+  link, stretched over it, so Watch and the docs link aren't inside another link.
+- **`FeatureBand`** (`blocks/features.tsx`): a band per live group (the earlier home page's,
+  now in the block library), each at its group's anchor, light and dark in turn. Leads are big cards with their clip playing; the rest are tiles
   whose published clip peeks in and opens in a dialog with sound ("Watch", `kit/clip-dialog.tsx`).
   The dialog's video is made and started in the Watch press itself (`useClipDialog` in
   `kit/feature-clip.tsx`), as iOS refuses `play()` with sound anywhere else, such as an effect
@@ -3141,8 +3197,9 @@ about page holds the cards' instances, not the shared feature-page template.
 components, so changing the closing section once changes it on every page. **Let's talk** is
 the home page's `LetsTalk` block as `homeProps("LetsTalk")` gives it (props Heading, Button,
 Button link and Join the section above; variant Sky for the pale card). **Page hero** is
-`pageHero({ title, text })` (props Title and Intro; variant No mark, which hides the mark after
-the title). Their mains have no width (ROOT's `custom` is empty), so they take the page's, on
+`pageHero({ title, text })` (props Title and Intro; the main's mark after the title is hidden,
+variant Mark shows it, and No mark, kept for instances that chose it, hides it as the main
+does). Their mains have no width (ROOT's `custom` is empty), so they take the page's, on
 their canvas and in Insert's thumbnail. `withSampleSections` in `site-template/components.ts`
 turns a page's sections into instances: a top-level `LetsTalk` whose props are the main's exactly
 (no other words, not `joined`), and a `PageHero` with only a non-empty `title` and `text` (those

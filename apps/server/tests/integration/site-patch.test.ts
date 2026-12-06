@@ -3,12 +3,14 @@ import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
   competitors,
+  formerHomePage,
   pagePath,
   showcaseFormIds,
   showcaseForms,
   showcaseOverlayIds,
   storePageSlugs,
   templateAnswers,
+  templateContent,
   templateDownload,
   templateGlossary,
   termKey,
@@ -1716,7 +1718,14 @@ test("the comparison pages come to a site from the release before, and an edited
     "compare",
     ...competitors.map((entry) => versusPath(entry.key).slice(1)),
   ];
-  const home = pick("home");
+  // The home page before the Operator Stack, whose hero (HomeHero) is the
+  // section that takes new words; today's home has none.
+  const home: TemplatePageRow = {
+    slug: formerHomePage.slug,
+    title: formerHomePage.title,
+    description: formerHomePage.description,
+    content: templateContent(formerHomePage, { sampleSections: true }),
+  };
   const footer = pick("site-footer");
   /** A copy of the page with its first `block` changed by `change`. */
   const changed = (

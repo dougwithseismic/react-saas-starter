@@ -55,11 +55,10 @@
     padding: 8px 14px;
     background: var(--card);
     color: var(--neutral);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 14px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 18px;
-    text-transform: uppercase;
     white-space: nowrap;
     transition:
       background-color 0.3s,

@@ -151,7 +151,7 @@ test("changing Primary in the Styles tab changes every layer that uses it", asyn
     site.evaluate((element) =>
       getComputedStyle(element).getPropertyValue("--primary").trim(),
     );
-  expect(await primary()).toBe("#ff5600");
+  expect(await primary()).toBe("#2f6bff");
 
   await page.getByRole("tab", { name: "Styles" }).click();
   await page.getByRole("button", { name: "Primary", exact: true }).click();

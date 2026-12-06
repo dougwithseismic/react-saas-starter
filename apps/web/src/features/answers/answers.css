@@ -105,10 +105,10 @@
     padding: 12px 20px;
     border-radius: var(--radius);
     background: var(--card);
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 21.6px;
-    text-transform: uppercase;
     color: var(--neutral);
     white-space: nowrap;
     transition:
@@ -199,9 +199,8 @@
   .site .answer-body h2,
   .site .answer-body h3 {
     position: relative;
-    font-family: var(--font-display);
-    font-weight: 400;
-    text-transform: uppercase;
+    font-family: var(--font-body);
+    font-weight: 500;
     color: var(--neutral);
     scroll-margin-top: calc(var(--nav-space, 118px) + 16px);
   }
@@ -269,7 +268,6 @@
     font-family: var(--font-display);
     font-size: 26px;
     line-height: 35.1px;
-    text-transform: uppercase;
     color: var(--neutral);
   }
   .site .answer-body code {
@@ -320,11 +318,10 @@
     vertical-align: top;
   }
   .site .answer-body th {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-size: 18px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 28.8px;
-    text-transform: uppercase;
     color: var(--neutral);
   }
 
@@ -365,10 +362,10 @@
     justify-content: space-between;
     gap: 16px;
     padding: 14px 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 500;
     font-size: 18px;
     line-height: 28.8px;
-    text-transform: uppercase;
     color: var(--neutral);
     list-style: none;
     cursor: pointer;
