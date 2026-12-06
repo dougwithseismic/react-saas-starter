@@ -515,6 +515,10 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - Shared files: billing (125, 126, 127 read it; only 125 and 126 change the webhook, in separate
   cases), checkout (125, 126), and the add-only lists.
 
+### Wave: an inspector you can see (planned 2026-12-06, user's brief after clicking through Framer: "the UX and the UI could be far, far better, more detailed… we should be able to see the padding change. It should know what pixels we're doing")
+
+- [~] PRD 130 (part A building since 2026-12-06, lead, branch `autopilot/130-inspector`, no migration, ports 4340/4341, db `starter_dev_inspector`) — An inspector and layers you can read at a glance: part A, padding, margin and radius as one value or four, sliders on gap and opacity, width and height modes with measured pixels, icon alignment, and the selection's size, padding and gaps drawn on the canvas with their pixels; part B, Layers with layout-aware icons, row marks, quick hide and lock, and search; part C, border, shadow and type as controls
+
 ## UX
 
 - [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); parent routes' links also claimed `aria-current` (TanStack marks every active parent): fixed in 8ce18f9 (PR #75, verified 2026-11-30: one current link on `/admin/site/redirects`)
