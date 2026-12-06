@@ -2,6 +2,23 @@
 
 ## 2026-12-06
 
+### Video analytics: see how every video is watched (PRD 132) · New
+- Videos on your pages, from your library, YouTube or Vimeo, play through the site's own player:
+  play, the time, a timeline, mute, captions, full screen and keys.
+- Each view is measured: plays, pauses, seeks and skips, time watched, how far people get and
+  the parts they watch again. It follows the cookie banner, and admins and bots aren't counted.
+- Admins get a **Stats** switch on each video. Under it: this page's last 30 days, where
+  viewers drop off, what they rewatch and skip, and the most-replayed part, with a switch to
+  every page's views.
+- Add markers to a video's timeline; the ones you make public show to visitors too.
+- **Admin → Analytics → Videos** lists every video played, with the video above its curves.
+  Click a marker or a point on a curve to jump there.
+- Try it: as an admin, play a video on one of your pages and turn on **Stats**.
+
+### Editing an article in place keeps its lines where they were · Fixed
+- On a phone, opening an article to edit it no longer rewraps its text. The editor had dropped
+  the font's ligatures, so a word like "field" got wider and pushed a line over.
+
 ### A new home page: Operator Stack · New
 - The home page is rebuilt: a photo hero, a tour film, a picker of what you'd use it for, and
   every feature as a row, biggest first. Point at a row and its clip plays beside the list.

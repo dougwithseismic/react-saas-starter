@@ -53,6 +53,11 @@ lock-in.
   /features/analytics change (template point 73, numbered at merge); the public docs page is
   the analytics feature's second page.
 
+## Status
+
+- Part A LIVE 2026-12-06, 1d8efb32 (#259): migration 0138, template point 73 (site-patched on
+  production), verified on starter.withseismic.com.
+
 ## Open
 
 - `::video` lines in the public docs aren't measured yet.
