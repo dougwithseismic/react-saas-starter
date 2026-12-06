@@ -310,7 +310,7 @@ test("Admin → Analytics → Revenue shows MRR, its movements by month and plan
   await page.goto("/admin/analytics");
   await page.getByRole("radio", { name: "Revenue" }).click();
   await expect(page).toHaveURL(/view=revenue/);
-  expect(asked.at(-1)).toBe("months=12");
+  await expect.poll(() => asked.at(-1)).toBe("months=12");
 
   // The headline: MRR, ARR, customers and last month's churn.
   await expect(page.getByText("£61.00", { exact: true }).first()).toBeVisible();
