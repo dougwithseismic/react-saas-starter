@@ -687,3 +687,42 @@ test("a style row's menu resets it and carries a value to another row", async ({
   await label("Radius").click({ button: "right" });
   await expect(menu.getByRole("menuitem", { name: "Reset" })).toBeDisabled();
 });
+
+test("Insert has the template's images as tiles to add, and a tile's menu", async ({
+  page,
+}) => {
+  const { props } = await open(page);
+  await page.getByRole("tab", { name: "Insert" }).click();
+  const tiles = page.locator("[data-image]");
+  await expect(tiles).toHaveCount(6);
+  await page.getByRole("button", { name: /^Show all \d+$/ }).click();
+  expect(await tiles.count()).toBeGreaterThan(6);
+  await shot(page, "inspector-insert-images");
+
+  // A click adds an Image layer showing that picture.
+  const canvas = page.locator('[data-block="image"]');
+  await expect(canvas).toHaveCount(1);
+  await page.getByRole("button", { name: "Add lounge as an image" }).click();
+  await expect(canvas).toHaveCount(2);
+  await expect(
+    page.locator('img[src="/site/lounge.webp"]').last(),
+  ).toBeVisible();
+
+  // With an Image selected, a tile's menu gives it another picture.
+  await page.getByRole("tab", { name: "Layers" }).click();
+  await page
+    .getByRole("navigation", { name: "Layers" })
+    .locator('[data-layer="pic"]')
+    .click();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await page
+    .getByRole("button", { name: "Add facade as an image" })
+    .click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Image" })
+    .getByRole("menuitem", { name: "Replace the selected image" })
+    .click();
+  await settled(page);
+  expect(props("pic").src).toBe("/site/facade.webp");
+  await expect(canvas).toHaveCount(2);
+});

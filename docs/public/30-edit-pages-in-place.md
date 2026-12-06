@@ -65,6 +65,8 @@ Spacing and size are controls, not typed CSS:
 
 The canvas shows what you're changing. The selected layer has its size under its outline, in real pixels whatever the zoom. Point at Padding, Margin or Gap (or edit one) and that space is shaded on the canvas with its pixels on each side or between each pair of layers.
 
+The Insert tab opens with **Images**: the template's art as pictures. Click one to add it as an Image layer, or drag it onto the page; **Library…** adds one of your own. Right-click a picture to give it to the Image you have selected, or to copy its address.
+
 The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email sign-up, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
 
 The header's links can open a mega menu with an intro, items and a featured card. Below tablet width they fold into a drawer.

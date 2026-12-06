@@ -1883,6 +1883,14 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   container takes it (`isDroppable`); otherwise it goes after it. `Row` is a `Stack` named Row that runs
   horizontally and stacks on phones. Sections with a preset arrive as primitive trees with the
   template's content;
+- Insert's Images (PRD 130, part D2; `InsertImages` in `features/editor/insert-images.tsx`,
+  above the block groups in the page editor (`InsertTab`'s `images`; the form editors' Insert has none): the template's art
+  (`siteImages`) as tiles, six until "Show all". A click adds an Image layer with that picture
+  where Insert's own Image would go (`useInsertBlock` with Insert's Image element and its `src`
+  changed), a drag drops one on the canvas, and "Library…" opens `MediaPicker` to add one of the
+  site's own. A right-click on a tile (one menu on the grid, the tile found by `data-image`)
+  offers Add to the page, Replace the selected image (with exactly one Image selected) and Copy
+  address;
 - canvas: Desktop 1440, Tablet 810 and Phone 390 widths, and zoom from 10% to 400%: the
   toolbar's zoom menu (it names the level, and "fit"), ⌘+ / ⌘- in steps, ⌘0 to fit, ⌘1 for
   100%, ⌘/Ctrl and the wheel or a pinch around the pointer; Space-drag or a middle-drag pans;
