@@ -172,6 +172,7 @@ import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
 import { blockLabel, pageLevel, useInsertBlock } from "./insert";
+import { InsertImages } from "./insert-images";
 import {
   controls,
   inLayers,
@@ -317,7 +318,14 @@ export type TranslationMode = {
  * The blocks to add, and the site's components (PRD 78); `hide` leaves
  * some out (a form's screens, PRD 87).
  */
-export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
+export function InsertTab({
+  hide,
+  images = false,
+}: {
+  hide?: ReadonlySet<string>;
+  /** The template's images as tiles: the page editor's, not a form's. */
+  images?: boolean;
+} = {}) {
   const { connectors } = useEditor();
   const groups = insertGroups
     .map(
@@ -333,6 +341,8 @@ export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
   return (
     <>
       <ComponentsGroup />
+      {/* Images you can see, where this editor's blocks include an Image. */}
+      {images && !hide?.has("Image") && <InsertImages />}
       {groups.map(([title, names]) => (
         <PanelSection key={title} title={title}>
           {names.map((name) => {
@@ -2026,7 +2036,7 @@ function EditorChrome({
                     </BreakpointContext.Provider>
                   </TabsContent>
                   <TabsContent value="insert">
-                    {variant?.insert ?? <InsertTab hide={hidden} />}
+                    {variant?.insert ?? <InsertTab hide={hidden} images />}
                   </TabsContent>
                   <TabsContent value="styles">
                     <StylesTab />

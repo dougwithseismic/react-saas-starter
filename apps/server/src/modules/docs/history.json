@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "76281f121f",
-    "date": "2026-12-06T13:28:50.000Z"
+    "commit": "9ff3f40532",
+    "date": "2026-12-06T14:00:34.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -76,8 +76,8 @@
       "commit": "f2c32f67bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "6ae0ed88202242f5e37b288cc4d2cef7b050d77d",
-      "date": "2026-12-06T13:29:02.000Z",
+      "hash": "1fcce5eb0ac5e569eacd77a17e75ea340f79cdb0",
+      "date": "2026-12-06T14:10:50.000Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -269,8 +269,15 @@
   "changes": [
     {
       "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T13:29:02.000Z",
+      "date": "2026-12-06T14:10:50.000Z",
       "commit": null,
+      "line": "Insert tab: the template's images as tiles to click or drag in, with a menu",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T13:48:31.000Z",
+      "commit": "af728c936c",
       "line": "Layer menu: copy and paste style, select, move and hide; a menu on Style rows",
       "added": false
     },

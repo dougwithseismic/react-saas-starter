@@ -177,7 +177,19 @@ Part E1 (the layer menu and the Style row menu; an asset's menu comes with D2)
   in six groups. "Wrap in a Grid" and "Hide on this breakpoint" are not in the menu (the Style
   panel's Visibility row does the second).
 
-Part D2: written in full when reached.
+Part D2 (images in the Insert tab)
+
+- The left panel has no room for a fifth tab beside Pages, Layers, Insert and Styles, and the
+  site's colours and text styles already have the Styles tab, so the assets are images, in
+  Insert.
+- WHEN the Insert tab is open, it SHALL show the template's images as tiles; a click SHALL add
+  an Image layer with that picture where Insert's own Image would go, and a drag SHALL drop one
+  on the canvas.
+- WHEN a tile is right-clicked, a menu SHALL offer Add to the page, Replace the selected image
+  (with one Image selected) and Copy address.
+- "Library…" SHALL open the media picker and add the chosen image.
+- Not built: the media library's own images as tiles in the panel (they're in the picker), and
+  dropping a tile onto a layer to fill it.
 
 ## Tasks
 

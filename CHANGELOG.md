@@ -11,6 +11,12 @@
   into another row.
 - Try it: Admin → Pages → open a page in the editor and right-click a layer.
 
+### Images to click or drag in, in the Insert tab (PRD 130, part D) · New
+- The Insert tab shows the template's images as pictures. Click one to add it to the page, or
+  drag it where you want it. **Library…** adds one from your media library.
+- Right-click a picture to swap it into the Image you have selected, or to copy its address.
+- Try it: Admin → Pages → open a page in the editor → Insert.
+
 ### Choose images by looking at them (PRD 130, part D) · Improved
 - An image field in the page editor shows the image it holds, not a menu of file names. Click
   it and the template's art and your media library open as pictures to pick from.
