@@ -247,9 +247,13 @@ test("embeds, tabs, an accordion, a slideshow and a lightbox work by mouse and k
   expect(players).toEqual([]);
   await play.click();
   const player = page.locator("iframe[title='Product tour']");
+  // Its message API on and its own controls off: the site's player draws
+  // them and measures the view (PRD 132).
   await expect(player).toHaveAttribute(
     "src",
-    `https://www.youtube-nocookie.com/embed/${video}?autoplay=1&rel=0&playsinline=1`,
+    new RegExp(
+      `^https://www\\.youtube-nocookie\\.com/embed/${video}\\?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=http[^&]+&controls=0&disablekb=1&iv_load_policy=3&fs=0$`,
+    ),
   );
   await expect(play).toHaveCount(0);
 
@@ -638,4 +642,123 @@ test("an admin inserts tabs and a video, adds a tab, and hears when a link won't
   await expect(video.locator("iframe")).toHaveCount(0);
   expect(requests.filter((url) => !url.includes("i.ytimg.com"))).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("an admin turns a video's stats on, sees this page's views or every page's, and hides them", async ({
+  page,
+}) => {
+  const key = `youtube:${video}`;
+  const asked: (string | null)[] = [];
+  const stats = (path: string | null) => {
+    const views = path ? 30 : 38;
+    const flat = new Array(100).fill(0);
+    return {
+      days: 30,
+      path,
+      summary: {
+        video: key,
+        provider: "youtube",
+        title: "Product tour",
+        path: "/embeds",
+        duration: 300,
+        views,
+        viewers: views,
+        averageWatched: 120,
+        averageCoverage: 0.4,
+        averageDepth: 0.45,
+        completion: 0.2,
+        skipRate: 0.3,
+        lastViewedAt: now,
+      },
+      retention: flat.map((_, slice) => 1 - slice / 100),
+      replays: flat,
+      skipped: flat,
+      milestones: [25, 50, 75, 90, 95].map((percent) => ({
+        percent,
+        share: 1 - percent / 100,
+      })),
+      drops: [],
+      peak: null,
+      pages: [
+        { path: "/embeds", views: 30 },
+        { path: "/pricing", views: 8 },
+      ],
+      markers: [],
+    };
+  };
+  await stub(page);
+  await page.route(
+    `**/api/videos/${encodeURIComponent(key)}/timeline`,
+    (route) => route.fulfill({ json: { markers: [] } }),
+  );
+
+  // A visitor has no switch.
+  await page.goto("/embeds");
+  const box = page.locator(".lp-video").first();
+  await expect(box).toBeVisible();
+  await expect(box.getByRole("button", { name: "Stats" })).toHaveCount(0);
+
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route(
+    `**/api/admin/videos/${encodeURIComponent(key)}?*`,
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      asked.push(path);
+      return route.fulfill({ json: stats(path) });
+    },
+  );
+  await page.reload();
+
+  // An admin's stats stay hidden until the switch on the video turns them on.
+  const toggle = box.getByRole("button", { name: "Stats" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  const panel = page.getByRole("region", { name: "Stats: Product tour" });
+  await expect(panel).toHaveCount(0);
+  expect(asked).toEqual([]);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toContainText("30 views");
+  await expect(panel).toContainText("on this page");
+  // Development's strict mode mounts the panel twice, so count pages, not
+  // requests.
+  expect(new Set(asked)).toEqual(new Set(["/embeds"]));
+
+  // Every page it plays on.
+  const scope = panel.getByRole("group", { name: "Whose views" });
+  await expect(
+    scope.getByRole("button", { name: "This page" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await scope.getByRole("button", { name: "All pages" }).click();
+  await expect(panel).toContainText("38 views");
+  await expect(panel).toContainText("on every page");
+  expect(asked.at(-1)).toBeNull();
+
+  // Hidden again, from the panel, and the focus goes back to the switch.
+  await panel.getByRole("button", { name: "Hide video stats" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toBeFocused();
 });

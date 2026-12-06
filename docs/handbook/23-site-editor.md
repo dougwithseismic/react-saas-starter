@@ -1693,7 +1693,10 @@ and nothing changes on hydration:
   says "Plays from YouTube" (Vimeo, Loom) and no YouTube image loads; the 1280px frame is probed
   only when the poster is near the screen and consent allows. The press is the visitor's
   consent for that video: it swaps in the player, focused, from `youtube-nocookie.com` or Vimeo
-  with `dnt=1`. The editor shows the poster and never the player. `ratio` is one of
+  with `dnt=1`. On a live page a YouTube or Vimeo player loads with its message API on and its
+  own controls off, under the site's player, which measures the view (PRD 132, see
+  [Video analytics](video-analytics)); a Loom video keeps Loom's player. The editor shows the
+  poster and never the player. `ratio` is one of
   `embedRatios` (16:9 by default), as `--embed-ratio`, so the box is reserved in the server's
   HTML.
 - **A library video** (PRD 89): `VideoEmbed` with `src`, a media-library video's canonical
@@ -1707,7 +1710,9 @@ and nothing changes on hydration:
   sources (WebM first) and a default captions `<track>` (not on a clip: it has no controls to
   turn them off and the cues covered a small card's buttons; a demo clip's Watch player shows
   them); the file itself loads when it plays.
-  Pressed, it plays with the browser's own controls and takes focus. As a clip it plays while a
+  Pressed, it plays with the site's own controls (`chrome`, PRD 132: see
+  [Video analytics](video-analytics)) and their Pause button takes focus; the docs' `::video`
+  lines and other `LibraryVideo`s still use the browser's own. As a clip it plays while a
   quarter of it is on screen and pauses off it, with a small pause button, and a clip the visitor
   paused stays paused; with `prefers-reduced-motion`, or when the browser refuses to autoplay,
   it waits on its poster and play button. A source that fails says "This video can't play in

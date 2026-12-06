@@ -583,8 +583,8 @@
   /* On the canvas (PRD 97 part B): the text exactly as published. The
      surface has no frame, padding or type of its own; the page's
      .site .answer-body styles the writing area. ProseMirror's own sheet
-     turns ligatures off and keeps trailing spaces, which would reflow the
-     text on entering: both go back to the page's. */
+     turns ligatures off and keeps trailing spaces: both go back to the
+     page's, below this layer. */
   .rich-text-canvas {
     position: relative;
   }
@@ -593,9 +593,6 @@
   }
   .rich-text-canvas .ProseMirror {
     outline: none;
-    white-space: pre-wrap;
-    font-variant-ligatures: normal;
-    font-feature-settings: normal;
     cursor: text;
   }
   .rich-text-canvas .ProseMirror li > p {
@@ -680,4 +677,14 @@
     outline: 2px solid var(--fr-title);
     outline-offset: 2px;
   }
+}
+
+/* Outside the layer on purpose: Tiptap injects ProseMirror's sheet
+   (ligatures off, trailing spaces kept) unlayered, and an unlayered rule
+   beats any layered one. With them on, a canvas article rewraps as it
+   opens: a word with a ligature, like "field" in Geist, gets wider. */
+.rich-text-canvas .ProseMirror {
+  white-space: pre-wrap;
+  font-variant-ligatures: inherit;
+  font-feature-settings: inherit;
 }

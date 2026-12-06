@@ -26,6 +26,13 @@
  * YouTube or Vimeo, and isn't a clip, has the lesson player's controls and
  * chapters under it (kit/lesson-media.ts). Its YouTube or Vimeo player
  * loads with their message API on and starts where the lesson player says.
+ *
+ * Every Video block on a live page that plays a library video, YouTube or
+ * Vimeo (not a muted clip) plays through the site's own controls and is
+ * measured (PRD 132, features/video): starts, pauses, seeks, depth and the
+ * parts watched again. YouTube and Vimeo load with their message API on and
+ * their own controls off. An admin gets a Stats switch on the video, which
+ * shows its insights under it.
  */
 import type { UserComponent } from "@craftjs/core";
 import {
@@ -46,15 +53,18 @@ import {
   type Styles,
   type VideoSource,
   videoEmbedSrc,
+  videoKeyOf,
   videoOwnRatio,
   videoPoster,
   videoProviders,
 } from "@repo/contracts";
-import { CodeXml, MapPin, SquarePlay } from "lucide-react";
+import { ChartNoAxesColumn, CodeXml, MapPin, SquarePlay } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
+  Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -62,10 +72,17 @@ import {
   useState,
 } from "react";
 import { useConsent } from "../../../lib/consent";
+import { PlayerChrome } from "../../video/chrome";
+import { VideoInsightsContext } from "../../video/context";
+import { trackMedia } from "../../video/track";
 import { cookieSettingsHref } from "../consent/banner";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import { ClipHint } from "../kit/feature-clip";
-import { EmbedMedia, useLessonVideo } from "../kit/lesson-media";
+import {
+  EmbedMedia,
+  type LessonMediaLike,
+  useLessonVideo,
+} from "../kit/lesson-media";
 import { useMediaImage } from "../kit/media";
 import { mergeRefs } from "../kit/refs";
 import { LibraryVideo, useLibraryVideo, videoShape } from "../kit/video";
@@ -206,7 +223,6 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   // The player that was pressed: a new video waits for its own press.
   const [played, setPlayed] = useState<string | null>(null);
   const playing = played !== null && played === source;
-  const frame = useFocusOnLoad({ clicked: playing });
   const { allowed } = useConsent();
   // A lesson's video (PRD 128): the player's controls go under it.
   const lesson = useLessonVideo(
@@ -216,10 +232,20 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
         ? !!library.entry?.video
         : !!video && video.provider !== "loom"),
   );
+  // Measured, through the site's own controls (PRD 132): a library video,
+  // YouTube or Vimeo on a live page, not a muted clip.
+  const measured = !enabled && !clip;
+  const key = libraryId
+    ? videoKeyOf({ provider: "media", id: libraryId })
+    : video
+      ? videoKeyOf(video)
+      : null;
+  const label = textOf(title);
+  const Insights = useContext(VideoInsightsContext);
   const [startAt, setStartAt] = useState<number>();
   const embed = useMemo(
     () =>
-      lesson && !libraryId && video && video.provider !== "loom"
+      measured && !libraryId && video && video.provider !== "loom"
         ? new EmbedMedia(
             video.provider,
             (at) => {
@@ -229,8 +255,11 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
             video.provider === "youtube" ? (video.start ?? 0) : 0,
           )
         : null,
-    [lesson, libraryId, video, source],
+    [measured, libraryId, video, source],
   );
+  // A measured player's own controls take focus once it plays (PRD 132):
+  // its frame has the provider's controls and keys off.
+  const frame = useFocusOnLoad({ clicked: playing && !embed });
   // The block's element, where the lesson player hears the player's events.
   const nodeRef = useCallback(
     (element: HTMLDivElement | null) => {
@@ -249,6 +278,52 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
     element: HTMLVideoElement;
     start: () => void;
   } | null>(null);
+  const media: LessonMediaLike | null = libraryId
+    ? (file?.element ?? null)
+    : embed;
+  const box = useRef<HTMLDivElement | null>(null);
+  // What the video is called: the block's title, else the file's alt text.
+  const named = label || library.entry?.alt || "";
+  const shown = named || "Video";
+  useEffect(() => {
+    if (!media || !key || !measured) return;
+    return trackMedia(media, { video: key, title: named || undefined });
+  }, [media, key, measured, named]);
+  // An admin's stats are off until the switch on the video turns them on.
+  const [stats, setStats] = useState(false);
+  const statsId = useId();
+  const statsButton = useRef<HTMLButtonElement | null>(null);
+  const canStat = !!Insights && !!key && measured;
+  const statsSwitch = canStat ? (
+    <button
+      ref={statsButton}
+      type="button"
+      className="lp-video-stats"
+      aria-pressed={stats}
+      aria-controls={stats ? statsId : undefined}
+      title={stats ? "Hide this video's stats" : "Show this video's stats"}
+      onClick={() => setStats((on) => !on)}
+    >
+      <ChartNoAxesColumn aria-hidden="true" size={14} strokeWidth={2.25} />
+      Stats
+    </button>
+  ) : null;
+  const insights =
+    Insights && key && canStat && stats ? (
+      <Suspense fallback={null}>
+        <Insights
+          id={statsId}
+          video={key}
+          title={shown}
+          media={media}
+          box={box}
+          onClose={() => {
+            setStats(false);
+            statsButton.current?.focus();
+          }}
+        />
+      </Suspense>
+    ) : null;
   if (libraryId) {
     if (!library.entry?.video && !enabled) {
       // Until its clip is published, a demo's own poster stands in for it
@@ -295,9 +370,9 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
     const player = library.entry?.video;
     // A demo's poster stood in for its clip; the published clip has its own.
     const cover = demo ? undefined : poster?.src;
-    const box = (
+    const view = (
       <div
-        ref={mergeRefs(connect, move.ref)}
+        ref={mergeRefs(connect, move.ref, box)}
         className={cx("lp-embed", "lp-video", className, move.className)}
         data-provider="library"
         style={{ ...move.style, "--embed-ratio": shape } as CSSProperties}
@@ -305,33 +380,45 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
       >
         <LibraryVideo
           id={libraryId}
-          title={textOf(title)}
+          title={label}
           clip={clip}
           poster={cover}
           editing={enabled}
-          onPlayer={lesson ? setFile : undefined}
+          onPlayer={measured ? setFile : undefined}
+          chrome={measured}
         />
+        {measured && key && (
+          <PlayerChrome media={media} box={box} video={key} title={shown} />
+        )}
+        {statsSwitch}
       </div>
     );
-    if (!lesson || !player) return box;
-    const still =
-      typeof cover === "string" && isSafeUrl(cover) ? cover : player.poster;
-    return (
-      <>
-        {box}
+    const deck =
+      lesson && player ? (
         <lesson.Deck
           media={file?.element ?? null}
           start={file?.start}
-          file={{ sources: player.sources, poster: still }}
+          file={{
+            sources: player.sources,
+            poster:
+              typeof cover === "string" && isSafeUrl(cover)
+                ? cover
+                : player.poster,
+          }}
         />
+      ) : null;
+    return (
+      <>
+        {view}
+        {deck}
+        {insights}
       </>
     );
   }
   if (!video && !enabled) return null;
-  const name = textOf(title) || "Video";
-  const box = (
+  const view = (
     <div
-      ref={mergeRefs(connect, move.ref, nodeRef)}
+      ref={mergeRefs(connect, move.ref, nodeRef, box)}
       className={cx("lp-embed", "lp-video", className, move.className)}
       data-provider={video?.provider}
       style={
@@ -358,10 +445,11 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
               ? videoEmbedSrc(video, {
                   api: window.location.origin,
                   start: startAt,
+                  bare: true,
                 })
               : source
           }
-          title={name}
+          title={shown}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
@@ -369,7 +457,7 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
       ) : (
         <VideoPoster
           video={video}
-          name={name}
+          name={shown}
           poster={poster}
           allowed={allowed}
           onPlay={
@@ -379,15 +467,18 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
           }
         />
       )}
+      {embed && key && playing && (
+        <PlayerChrome media={embed} box={box} video={key} title={shown} />
+      )}
+      {statsSwitch}
     </div>
   );
-  return lesson ? (
+  return (
     <>
-      {box}
-      <lesson.Deck media={embed} />
+      {view}
+      {lesson && <lesson.Deck media={embed} />}
+      {insights}
     </>
-  ) : (
-    box
   );
 };
 VideoEmbed.craft = {

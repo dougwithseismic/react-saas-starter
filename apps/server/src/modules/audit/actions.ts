@@ -2435,6 +2435,25 @@ export const auditRules: AuditRule[] = [
     action: "community.point_flag_dismissed",
     target: { type: "user", body: "a" },
   },
+  // Markers on a video's timeline (PRD 132).
+  {
+    method: "POST",
+    path: "/api/admin/videos/{key}/markers",
+    action: "video.marker_added",
+    target: { type: "video_marker", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/videos/markers/{id}",
+    action: "video.marker_updated",
+    target: { type: "video_marker", param: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/videos/markers/{id}",
+    action: "video.marker_deleted",
+    target: { type: "video_marker", param: "id" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

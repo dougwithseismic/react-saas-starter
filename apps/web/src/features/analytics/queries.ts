@@ -13,6 +13,7 @@ import {
   speedSummarySchema,
   speedWindows,
   type VitalsDevice,
+  videoKeySchema,
   vitalsDevices,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
@@ -28,7 +29,15 @@ export const analyticsSearch = z.object({
   days: analyticsWindowSchema.optional(),
   // Traffic is the default view.
   view: z
-    .enum(["content", "speed", "store", "ads", "newsletter", "community"])
+    .enum([
+      "content",
+      "speed",
+      "store",
+      "ads",
+      "newsletter",
+      "community",
+      "videos",
+    ])
     .optional()
     .catch(undefined),
   // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
@@ -47,6 +56,10 @@ export const analyticsSearch = z.object({
   // The ads view's open campaign (PRD 103, part B): Meta's campaign id, or
   // "none" for the visits matched to no campaign.
   campaign: z.string().max(100).optional().catch(undefined),
+  // The videos view's open video (PRD 132): its key, `youtube:<id>` etc.
+  video: videoKeySchema.optional().catch(undefined),
+  // That video's curves from one page's views: the page's path.
+  videoPage: z.string().max(300).startsWith("/").optional().catch(undefined),
 });
 
 /** Ad spend beside Stripe revenue (PRD 103, part B). */

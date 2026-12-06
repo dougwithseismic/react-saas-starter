@@ -10,6 +10,7 @@ import {
   utmKeys,
 } from "@repo/contracts";
 import type { ClientAnalyticsPlugin, EventProperties } from "./analytics-core";
+import { postJson } from "./beacon";
 
 type Queued = {
   name: string;
@@ -58,16 +59,7 @@ type Sent = Omit<Queued, "at"> & { age: number };
 
 export function send(events: Sent[], endpoint = "/api/events") {
   if (!events.length) return;
-  const body = JSON.stringify({ events });
-  const blob = new Blob([body], { type: "application/json" });
-  if (navigator.sendBeacon?.(endpoint, blob)) return;
-  void fetch(endpoint, {
-    method: "POST",
-    body,
-    keepalive: true,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  }).catch(() => {});
+  postJson(endpoint, { events });
 }
 
 /**

@@ -28,7 +28,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 ### Grow
 
 - **A/B and multi-armed bandit tests** on site pages, with audiences that keep seeing what won for them. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
-- **First-party analytics** stored in your own database, real visitors' page speed, and email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience).
+- **First-party analytics** stored in your own database, real visitors' page speed, and email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience). Every video plays through the site's own player and is measured: how far people watch, what they skip and the parts they replay. See [Video analytics](/docs/video-analytics).
 - **Sitemap, robots, llms files and share cards** for search engines and AI assistants. See [Search engines and assistants](/docs/search-engines-and-assistants).
 - **An answers library, comparison pages and free tools** for the questions buyers ask before they pay, and **a glossary** that links every mention of a term to its definition. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools) and [The glossary](/docs/the-glossary).
 - **An affiliate programme** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate programme](/docs/the-affiliate-program).

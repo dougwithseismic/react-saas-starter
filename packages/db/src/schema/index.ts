@@ -38,4 +38,5 @@ export * from "./site-status.js";
 export * from "./sso.js";
 export * from "./status.js";
 export * from "./store.js";
+export * from "./videos.js";
 export * from "./webhooks.js";

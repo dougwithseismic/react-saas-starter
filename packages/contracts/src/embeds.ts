@@ -208,15 +208,23 @@ export const videoPlayerOrigins = {
  */
 export function videoEmbedSrc(
   video: VideoSource,
-  options: { api?: string; start?: number } = {},
+  options: {
+    api?: string;
+    start?: number;
+    /**
+     * The site's own player draws the controls (PRD 132): the provider's
+     * are hidden. Vimeo hides its own only on a paid Vimeo plan.
+     */
+    bare?: boolean;
+  } = {},
 ) {
   const own = video.provider === "youtube" ? video.start : undefined;
   const start = Math.max(0, Math.floor(options.start ?? own ?? 0));
   switch (video.provider) {
     case "youtube":
-      return `${videoPlayerOrigins.youtube}/embed/${video.id}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ""}${options.api ? `&enablejsapi=1&origin=${encodeURIComponent(options.api)}` : ""}`;
+      return `${videoPlayerOrigins.youtube}/embed/${video.id}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ""}${options.api ? `&enablejsapi=1&origin=${encodeURIComponent(options.api)}` : ""}${options.bare ? "&controls=0&disablekb=1&iv_load_policy=3&fs=0" : ""}`;
     case "vimeo":
-      return `${videoPlayerOrigins.vimeo}/video/${video.id}?dnt=1&autoplay=1${video.hash ? `&h=${video.hash}` : ""}${start ? `#t=${start}s` : ""}`;
+      return `${videoPlayerOrigins.vimeo}/video/${video.id}?dnt=1&autoplay=1${video.hash ? `&h=${video.hash}` : ""}${options.bare ? "&controls=0&keyboard=0" : ""}${start ? `#t=${start}s` : ""}`;
     case "loom":
       return `https://www.loom.com/embed/${video.id}?autoplay=1`;
   }

@@ -1,13 +1,13 @@
 {
   "version": 1,
   "base": {
-    "commit": "c92a26cb30",
-    "date": "2026-12-06T14:39:42.000Z"
+    "commit": "82d0f71e3a",
+    "date": "2026-12-06T15:33:43.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "67b55bea71b34bbc9db28d3823e215b740ab32a2",
-      "date": "2026-12-06T14:58:37.000Z",
+      "hash": "aef2775017bad0233a4ae12d6792bb297f028423",
+      "date": "2026-12-06T15:53:39.000Z",
       "commit": null
     },
     "docs/public/02-run-it-locally.md": {
@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "f569387c9f2dfaceec7de64d69917ac1f890252d",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "b659308ecb9c1b89ae6dacabb0cfd2fc7a0f08f1",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "7887b53f033c3813659a8cafa2ee7dc215c69714",
@@ -121,9 +121,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/39-embeds-tabs-and-slideshows.md": {
-      "hash": "8f8755947bc8b7e85f5c0a43daf3a08a2c2acd1d",
-      "date": "2026-12-05T12:50:13.000Z",
-      "commit": "e11c9fe4e6"
+      "hash": "ac16a23d4ef493945b1a2b92d45ffd63d73f54e5",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
@@ -131,9 +131,9 @@
       "commit": "7d54b94f29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "6b855e162052ef0d0387d04607a489311e3c5951",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "eb05252c08d9903f7515148255350de937efecc4",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -264,14 +264,54 @@
       "hash": "334098895a228ee060ab56c014c4644b1b7018c0",
       "date": "2026-12-04T23:37:13.000Z",
       "commit": "2c3dc46af1"
+    },
+    "docs/public/68-video-analytics.md": {
+      "hash": "d1117be19c853b6aebff5f9088425ee93d9ac00d",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-06T14:58:37.000Z",
+      "date": "2026-12-06T15:53:39.000Z",
       "commit": null,
-      "line": "Operator Stack home: the measured ideogram.ai layout, feature rows and Tanker headings",
+      "line": "Video analytics: the site's own player, inline stats and Analytics → Videos",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null,
+      "line": "Video analytics: the site's own player, inline stats and Analytics → Videos",
+      "added": false
+    },
+    {
+      "file": "docs/public/39-embeds-tabs-and-slideshows.md",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null,
+      "line": "Video analytics: the site's own player, inline stats and Analytics → Videos",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null,
+      "line": "Video analytics: the site's own player, inline stats and Analytics → Videos",
+      "added": false
+    },
+    {
+      "file": "docs/public/68-video-analytics.md",
+      "date": "2026-12-06T15:53:39.000Z",
+      "commit": null,
+      "line": "Video analytics: the site's own player, inline stats and Analytics → Videos",
+      "added": true
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-06T14:59:51.000Z",
+      "commit": "e20a72d192",
+      "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
       "added": false
     },
     {
@@ -2305,5 +2345,138 @@
       "added": true
     }
   ],
-  "stale": {}
+  "stale": {
+    "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/web/src/features/auth/layout.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/12-email.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["packages/emails/src/template.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/22-members-only-content.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/web/src/features/site/paywall/paywall.css"],
+        "more": 0
+      }
+    ],
+    "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "82d0f71e3a",
+        "date": "2026-12-06T15:33:43.000Z",
+        "line": "Editor: guard matchMedia so the web unit tests load the Style panel",
+        "files": [
+          "apps/web/src/features/editor/insert-images.tsx",
+          "apps/web/src/features/editor/layout-panel.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": [
+          "apps/web/src/features/site-styles/styles-tab.tsx",
+          "packages/contracts/src/site-styles.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/31-answers-comparisons-and-free-tools.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": [
+          "apps/web/src/features/answers/answers.css",
+          "apps/web/src/features/site/blocks/story.tsx",
+          "apps/web/src/features/tools/tools.css"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": [
+          "apps/server/src/modules/seo/og.ts",
+          "apps/web/src/features/admin/site-settings.tsx",
+          "packages/contracts/src/seo.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/38-site-search.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/web/src/features/site/search/search.css"],
+        "more": 0
+      }
+    ],
+    "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/server/src/modules/agent-tools/mcp.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/54-the-glossary.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": [
+          "apps/web/src/features/glossary/glossary.css",
+          "apps/web/src/features/glossary/links.css"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "e20a72d192",
+        "date": "2026-12-06T14:59:51.000Z",
+        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
+        "files": ["apps/web/src/features/newsletter/blocks/newsletter.css"],
+        "more": 0
+      }
+    ]
+  }
 }

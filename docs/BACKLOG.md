@@ -506,6 +506,10 @@ cohorts and events), public events (waiting on the user's call).
   triggers, segments by tag, plan or purchase for sends and automations (after 123 A)
 - [ ] PRD 129 — Verified reviews: asked once of buyers, students and members, shown with a
   Verified reason and the real count, a Reviews block, hide but never edit (after 126)
+- [ ] PRD 132 (built 2026-12-06, not merged; migration 0138_video-analytics, template point 73: /features and /features/analytics get the video point, numbered at merge) — Video analytics:
+  the site's own player over library, YouTube and Vimeo videos, each view measured (seeks, skips, depth,
+  milestones, completion, the parts watched again), admins' insights under each video, markers on the
+  timeline and Admin → Analytics → Videos
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
 - **Money** (design lane, ports 8590/8591, `_l3`): 125 → 127.
@@ -522,7 +526,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 
 ## UX
 
-- [ ] `community-run.test.ts` "Dee's is daily" fails on some dates (seen 2026-12-06, a Sunday, on main and with no change to the server): the weekly digest's tick also sends Dee's daily one, whose subject the test counts. Make the test's clock or its subject match exact, so `pnpm verify` passes every day
+- [x] `community-run.test.ts` "Dee's is daily" fails on some dates (seen 2026-12-06, a Sunday, on main and with no change to the server): the weekly digest's tick also sends Dee's daily one, whose subject the test counts. Make the test's clock or its subject match exact, so `pnpm verify` passes every day: fixed with PRD 132 (2026-12-06): the test backdates its posts into the digest week, so the weekly tick has nothing new for Dee's daily one, and the strict "Dee's is daily" count stays
 - [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); parent routes' links also claimed `aria-current` (TanStack marks every active parent): fixed in 8ce18f9 (PR #75, verified 2026-11-30: one current link on `/admin/site/redirects`)
 - [x] Home hero: a linked badge for each feature in place of the answers search (user ask 2026-11-30): live 105a50c (PR #74, migration 0054 data only, verified 2026-11-30: 20 badges in the live home's draft and published copy, `updated_at` kept; a completed test's variant had no search and was left alone)
 - [x] UX: the editor's "Unpublished changes" pill now compares the draft with the live copy (#89, live 2026-11-30: all 41 production pages read published with no changes, home included)

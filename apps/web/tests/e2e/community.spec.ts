@@ -705,7 +705,12 @@ const errorsOf = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   errorsOf.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    // WebKit reports a fetch cut short by a navigation (the realtime
+    // stream's, say) as an access-control failure; it isn't one.
+    if (!error.message.endsWith("due to access control checks."))
+      errors.push(error.message);
+  });
 });
 test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);

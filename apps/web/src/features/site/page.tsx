@@ -57,6 +57,7 @@ import { rememberLesson } from "../install/device";
 import { useFetchedMedia } from "../media/editor-media";
 import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
+import { VideoInsightsContext } from "../video/context";
 import { useSiteCode } from "./code";
 import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
@@ -86,6 +87,8 @@ const ExperimentPreviewBar = lazy(() => import("../experiments/preview-bar"));
 // The site's status for admins while it isn't live (PRD 92). Not for the
 // read-only demo, which sees what visitors see.
 const SiteStatusPill = lazy(() => import("../site-status/site-pill"));
+// A video's numbers under it, for admins (PRD 132).
+const VideoInsights = lazy(() => import("../video/insights"));
 
 /** A course's lesson plays inside the lesson player (PRD 99); any other page is itself. */
 function InPlayer({
@@ -391,57 +394,61 @@ export default function SiteView(): ReactNode {
             <MediaContext.Provider value={media}>
               <ExperimentContext.Provider value={variants}>
                 <PreviewMarks.Provider value={admin ? previewMarks : null}>
-                  {data.header && (
-                    <SiteContext.Provider
-                      value={{ nav, part: true, languages, language }}
-                    >
-                      <Content
-                        key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
-                        content={data.header.content}
-                      />
-                    </SiteContext.Provider>
-                  )}
-                  <SiteContext.Provider
-                    value={{
-                      nav,
-                      part: false,
-                      languages,
-                      language,
-                      siteStatus: data.siteStatus,
-                      store: data.store,
-                      course: data.course,
-                      newsletter: data.newsletter,
-                    }}
+                  <VideoInsightsContext.Provider
+                    value={hydrated && admin && !editing ? VideoInsights : null}
                   >
-                    <main id="main-content">
-                      {data.locked ? (
-                        <PasswordGate path={pathname} page={data.page} />
-                      ) : (
-                        <InPlayer
-                          course={data.course}
-                          sealed={sealed.some((lock) => lock.page)}
-                        >
-                          <Content
-                            key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                            content={
-                              mainContent ??
-                              withoutSitePartBlocks(data.page.content)
-                            }
-                          />
-                        </InPlayer>
-                      )}
-                    </main>
-                  </SiteContext.Provider>
-                  {data.footer && (
+                    {data.header && (
+                      <SiteContext.Provider
+                        value={{ nav, part: true, languages, language }}
+                      >
+                        <Content
+                          key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
+                          content={data.header.content}
+                        />
+                      </SiteContext.Provider>
+                    )}
                     <SiteContext.Provider
-                      value={{ nav, part: true, languages, language }}
+                      value={{
+                        nav,
+                        part: false,
+                        languages,
+                        language,
+                        siteStatus: data.siteStatus,
+                        store: data.store,
+                        course: data.course,
+                        newsletter: data.newsletter,
+                      }}
                     >
-                      <Content
-                        key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
-                        content={data.footer.content}
-                      />
+                      <main id="main-content">
+                        {data.locked ? (
+                          <PasswordGate path={pathname} page={data.page} />
+                        ) : (
+                          <InPlayer
+                            course={data.course}
+                            sealed={sealed.some((lock) => lock.page)}
+                          >
+                            <Content
+                              key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                              content={
+                                mainContent ??
+                                withoutSitePartBlocks(data.page.content)
+                              }
+                            />
+                          </InPlayer>
+                        )}
+                      </main>
                     </SiteContext.Provider>
-                  )}
+                    {data.footer && (
+                      <SiteContext.Provider
+                        value={{ nav, part: true, languages, language }}
+                      >
+                        <Content
+                          key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
+                          content={data.footer.content}
+                        />
+                      </SiteContext.Provider>
+                    )}
+                  </VideoInsightsContext.Provider>
                 </PreviewMarks.Provider>
               </ExperimentContext.Provider>
             </MediaContext.Provider>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mentionMarkdown } from "@repo/contracts";
-import { and, createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, gt, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
@@ -345,6 +345,13 @@ test("the community's part A2: email, the digest, reports and moderation", {
       .update(schema.communityVisits)
       .set({ seenAt: new Date(week.since.getTime() + minute) })
       .where(eq(schema.communityVisits.userId, cy.id));
+    // The posts so far were active early in the digest's week: in the
+    // weekly one, and before Monday's daily one, whatever day this runs.
+    const earlyInWeek = new Date(week.since.getTime() + minute);
+    await db
+      .update(schema.communityPosts)
+      .set({ createdAt: earlyInWeek, activityAt: earlyInWeek })
+      .where(gt(schema.communityPosts.activityAt, earlyInWeek));
     // Dee chose daily, so the weekly one isn't hers.
     await ok(
       await call("PUT", "/api/community/preferences", dee.cookie, {

@@ -160,6 +160,16 @@ async function stub(page: Page, doc?: DocPage) {
         return route.fulfill({ json: doc });
       },
     );
+  // A video's public markers (PRD 132).
+  await page.route(
+    (url) =>
+      url.pathname.startsWith("/api/videos/") &&
+      url.pathname.endsWith("/timeline"),
+    (route) =>
+      route.fulfill({
+        json: { markers: [{ id: "m1", at: 3, label: "Your link" }] },
+      }),
+  );
   await page.route(
     (url) => url.pathname.startsWith("/media/"),
     (route) => {
@@ -232,18 +242,33 @@ test("a library video waits on its poster, loads near the screen and plays when 
   await expect(tour.locator("img.lp-libvideo-poster")).toBeVisible();
   await shot(tour, "video-poster");
 
-  // Pressed: it plays with the browser's own controls, focused.
+  // Pressed: it plays with the site's own controls (PRD 132), not the
+  // browser's, and focus moves to their Pause button.
   const play = tour.getByRole("button", { name: "Play video: Refer and earn" });
   await expect(play).toBeVisible();
   await play.click();
   await expect(play).toHaveCount(0);
   const video = tour.locator("video");
-  await expect(video).toHaveAttribute("controls", "");
-  await expect(video).toBeFocused();
+  await expect(video).not.toHaveAttribute("controls", "");
+  // The controls sit in the block's box, around the player.
+  const block = page.locator(".lp-video", { has: tour });
+  const controls = block.getByRole("group", {
+    name: "Video controls: Refer and earn",
+  });
+  await expect(controls.getByRole("button", { name: "Pause" })).toBeFocused();
   expect(await callsFor(page, "Refer and earn")).toContainEqual({
     call: "play",
     video: "Refer and earn",
     muted: false,
+  });
+  // Its public marker is a tick on the timeline.
+  await expect(block.locator(".lp-player-tick")).toHaveCount(1);
+  // K pauses it from the keyboard, and the button follows.
+  await page.keyboard.press("k");
+  await expect(controls.getByRole("button", { name: "Play" })).toBeVisible();
+  expect((await callsFor(page, "Refer and earn")).at(-1)).toEqual({
+    call: "pause",
+    video: "Refer and earn",
   });
   await expect(tour).toHaveAttribute("data-shown", "true");
   expect(errors).toEqual([]);

@@ -967,6 +967,13 @@
       "when": 1796477874486,
       "tag": "0137_payment-plans",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796553045416,
+      "tag": "0138_video-analytics",
+      "breakpoints": true
     }
   ]
 }

@@ -286,11 +286,18 @@ async function dropImage(page: BrowserPage) {
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  // WebKit reports a fetch cut short by a navigation as an access-control
+  // failure; it isn't one.
+  const cutShort = (text: string) =>
+    text.endsWith("due to access control checks.");
+  page.on("pageerror", (error) => {
+    if (!cutShort(error.message)) errors.push(error.message);
+  });
   page.on("console", (message) => {
     if (
       message.type() === "error" &&
-      !message.text().startsWith("Failed to load resource:")
+      !message.text().startsWith("Failed to load resource:") &&
+      !cutShort(message.text())
     )
       errors.push(message.text());
   });

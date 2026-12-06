@@ -57,6 +57,7 @@ Product
 - [Admin panel](admin-panel): the `/admin` screens and the server-side admin check.
 - [Site editor](site-editor): site pages, blocks, the page editor and on-page editing, members-only pages, paywalls and their lead-ins, and coming soon and maintenance mode.
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
+- [Video analytics](video-analytics): the site's own player over library, YouTube and Vimeo videos, each view measured (seeks, skips, depth, milestones, the parts watched again), and admins' numbers, most-replayed curve and markers under each video and in Admin → Analytics → Videos.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 - [Public docs](public-docs): each doc's last change on main, `/docs/changes` and its feed, and coverage: what each doc declares it covers of the features, screens, settings, agent tools, API areas and server settings, what no doc covers, and the docs behind their code, in Admin → Docs → Coverage, `pnpm docs:coverage` and the `docs_coverage` tool.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.

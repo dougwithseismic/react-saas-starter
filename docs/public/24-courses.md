@@ -73,7 +73,7 @@ On a computer, the syllabus sits beside the lesson with a tick for each lesson d
 
 Under the lesson's video are its controls, sized for a thumb: back and forward 15 seconds, play and pause, the speed from 0.75× to 2× (kept for every lesson), and the lesson's chapters, where a press jumps there. On a computer, K plays and pauses, J and L skip 15 seconds, and < and > change the speed. A link to a lesson with `?t=2m15s` or `?t=135` on the end starts it there.
 
-**Listen** plays a video you uploaded to Media as audio, from the same second. It keeps going with the screen off, and the lock screen shows the lesson with play, pause, skips, and the chapters as its tracks. The player wraps the video you added, from Media, YouTube or Vimeo, so there's nothing else to host. YouTube and Vimeo videos get the speed, skips and chapters, but not Listen or the lock screen.
+**Listen** plays a video you uploaded to Media as audio, from the same second. It keeps going with the screen off, and the lock screen shows the lesson with play, pause, skips, and the chapters as its tracks. The player wraps the video you added, from Media, YouTube or Vimeo, so there's nothing else to host. YouTube and Vimeo videos get the speed, skips and chapters, but not Listen or the lock screen. The video itself plays with your site's own controls and each view is measured, so you see where students drop off or rewatch. See [Video analytics](/docs/video-analytics).
 
 The player saves the place in a video every ten seconds and when they leave, and watching 90% of it completes the lesson. The place follows them: stop on a phone, open the lesson on a laptop, and it starts where they stopped. Finishing the last lesson shows the completion screen with what you offer next.
 
