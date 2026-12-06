@@ -54,6 +54,7 @@ import { courseOrderGrants } from "./modules/courses/service.js";
 import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
+import { createPublicDocs } from "./modules/docs/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
@@ -74,6 +75,7 @@ import {
   signFileLinks,
   signHookFileLinks,
 } from "./modules/forms/files.js";
+import { type Job, withStarterJobs } from "./modules/hooks/define.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { createMedia } from "./modules/media/service.js";
@@ -191,10 +193,76 @@ const automationFlows = createAutomationFlows(db, env, {
   block: () => newsletter.sending.block(),
   logger,
 });
+// The media bin (PRD 131): a bulk delete puts files there, still served.
+// Every hour, the ones binned over 30 days ago are removed for good, one at
+// a time through the single delete, which reads usage first: a file found
+// in use goes back to the library instead, and that's logged and audited
+// as it happens. It runs on the jobs runner, so one server does it and
+// Admin → Developers shows its runs. Each file costs a read of every
+// source, so a run takes 100 files and has the longest time a job may;
+// a large bin drains over the next runs. In production only, like the
+// sweep below: a development MEDIA_DIR can be shared by several databases,
+// and a demo clip has the same id (and files) in each of them.
+const binDocs = createPublicDocs({ logger });
+const binFiles = createMedia(db, {
+  ...storageFromEnv(env),
+  secret: env.BETTER_AUTH_SECRET,
+  logger,
+  docVideos: (how) => binDocs.videoUses(how),
+});
+const binAudit = createAudit(db, { logger });
+const purgeMediaBin: Job = {
+  cron: "17 * * * *",
+  timeoutMs: jobLimits.maxTimeoutMs,
+  async run({ logger: log, signal }) {
+    const by = { actorId: "media-bin", actorEmail: "Media bin" };
+    const { purged, restored, left, failed } = await binFiles.purgeBin({
+      limit: 100,
+      signal,
+      onPurged: (file) =>
+        binAudit.record({
+          ...by,
+          action: "media.purged",
+          targetType: "media",
+          targetId: file.id,
+          targetLabel: file.filename,
+          details: { filename: file.filename },
+        }),
+      onRestored: (file) => {
+        log.warn(
+          { id: file.id, places: file.usedOn.length, with: file.with.length },
+          "A binned file was in use when its 30 days were up; it's back in the library",
+        );
+        return binAudit.record({
+          ...by,
+          action: "media.restored",
+          targetType: "media",
+          targetId: file.id,
+          targetLabel: file.filename,
+          details: {
+            filename: file.filename,
+            usedOn: file.usedOn.map((usage) => usage.title),
+            with: file.with,
+          },
+        });
+      },
+    });
+    if (purged.length || restored.length || left)
+      log.info(
+        { purged: purged.length, restored: restored.length, left },
+        "Emptied the media bin of files binned over 30 days ago",
+      );
+    // What was done is recorded; the run itself is marked as failed.
+    if (failed) throw failed;
+  },
+};
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
-  app: buyerApp,
+  app: withStarterJobs(
+    buyerApp,
+    env.NODE_ENV === "production" ? { "media.purge-bin": purgeMediaBin } : {},
+  ),
   logger,
   events,
   email: createTemplateEmail(env),

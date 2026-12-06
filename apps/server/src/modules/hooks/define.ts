@@ -365,6 +365,24 @@ function describe(cron: string, timeZone: string) {
   return `${words} (${timeZone})`;
 }
 
+/**
+ * The app with the starter's own jobs beside the buyer's (the media bin's
+ * purge, PRD 131): they run on the same runner, once across servers, and
+ * show in Admin → Developers. A buyer's job of the same name wins.
+ */
+export function withStarterJobs(app: App, jobs: Record<string, Job>): App {
+  const added = Object.entries(jobs)
+    .filter(([name]) => !app.job(name))
+    .map(([name, job]) => registerJob(name, job));
+  if (!added.length) return app;
+  const all = [...app.jobs, ...added];
+  return {
+    ...app,
+    jobs: all,
+    job: (name) => all.find((job) => job.name === name),
+  };
+}
+
 /** Checks one job and works out its schedule. */
 function registerJob(name: string, job: Job): RegisteredJob {
   if (!hookName.test(name))

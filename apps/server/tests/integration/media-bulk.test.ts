@@ -1,0 +1,1483 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  demoClipId,
+  type MediaAsset,
+  type MediaBulkDeleteCheck,
+  type MediaBulkDeleteResult,
+  type MediaBulkMoveResult,
+  type MediaBulkRestoreResult,
+  type MediaList,
+  type MediaSelection,
+} from "@repo/contracts";
+import {
+  and,
+  createDatabase,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  schema,
+} from "@repo/db";
+import sharp from "sharp";
+import { createApp } from "../../src/app.js";
+import { readEnvironment } from "../../src/config/env.js";
+import { createAuth } from "../../src/modules/auth/auth.js";
+import { mediaRoutes } from "../../src/modules/media/routes.js";
+import { createMedia } from "../../src/modules/media/service.js";
+import { diskStorage } from "../../src/modules/media/storage.js";
+import { describeSource } from "../../src/modules/media/usage-index.js";
+import { mediaSources } from "../../src/modules/media/usage-sources.js";
+
+// PRD 131, part A: many files at once. A bulk delete moves what nothing
+// uses to the bin and keeps the rest, checked on the server at the time and
+// again once they're in it; a binned file is still served, can be restored,
+// and is removed 30 days on unless it's in use. The Used filter is worked
+// out on the server too. Files are kept in a temporary folder.
+const day = 24 * 60 * 60 * 1000;
+
+const photo = (background: string) =>
+  sharp({ create: { width: 40, height: 30, channels: 3, background } })
+    .jpeg()
+    .toBuffer();
+
+test("media library: select all, the Used filter, a bulk delete that bins the unused and keeps what's in use, the bin and restore, and bulk move", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "media-bulk-"));
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    MEDIA_DIR: dir,
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const auth = createAuth(db, env);
+  const app = createApp(db, auth, env);
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  const users: string[] = [];
+  const assets: string[] = [];
+  const pageId = `page-media-bulk-${suffix}`;
+  const courseId = `course-media-bulk-${suffix}`;
+  const postId = `post-media-bulk-${suffix}`;
+  const spaceId = `space-media-bulk-${suffix}`;
+  const welcomeId = `welcome-media-bulk-${suffix}`;
+  const flowId = `flow-media-bulk-${suffix}`;
+  const termId = `term-media-bulk-${suffix}`;
+  const topicId = `topic-media-bulk-${suffix}`;
+  const templateId = `template-media-bulk-${suffix}`;
+  // The test database holds other tests' files: this folder is ours.
+  const folder = `Bulk ${suffix}`;
+  const inFolder = `folder=${encodeURIComponent(folder)}`;
+
+  async function account(name: string, role?: "admin" | "viewer") {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `${name}-${suffix}@example.com`,
+        name,
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    users.push(result.user.id);
+    if (role)
+      await db
+        .update(schema.user)
+        .set({ role })
+        .where(eq(schema.user.id, result.user.id));
+    if (role === "admin")
+      await db
+        .update(schema.session)
+        .set({ passkeyVerifiedAt: new Date() })
+        .where(eq(schema.session.userId, result.user.id));
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { cookie, id: result.user.id as string };
+  }
+  const call = (
+    method: string,
+    path: string,
+    cookie?: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    app.request(path, {
+      method,
+      headers: {
+        origin: env.APP_ORIGIN,
+        ...(body !== undefined && !(body instanceof Uint8Array)
+          ? { "content-type": "application/json" }
+          : {}),
+        ...(cookie ? { cookie } : {}),
+        ...headers,
+      },
+      ...(body === undefined
+        ? {}
+        : {
+            body:
+              body instanceof Uint8Array
+                ? (body as Uint8Array<ArrayBuffer>)
+                : JSON.stringify(body),
+          }),
+    });
+  const errorOf = async (response: Response) =>
+    ((await response.json()) as { error: { code: string; message: string } })
+      .error;
+  async function ok<T>(response: Response, status = 200): Promise<T> {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json() as Promise<T>;
+  }
+  const stored = async () =>
+    new Set(
+      (await readdir(dir, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+          join(entry.parentPath, entry.name)
+            .slice(dir.length + 1)
+            .slice(0, 32),
+        ),
+    );
+  const tree = (src: string) => ({
+    ROOT: {
+      type: { resolvedName: "Page" },
+      isCanvas: true,
+      props: {},
+      displayName: "Page",
+      custom: {},
+      hidden: false,
+      nodes: ["image"],
+      linkedNodes: {},
+    },
+    image: {
+      type: { resolvedName: "Image" },
+      isCanvas: false,
+      props: { src, alt: "" },
+      displayName: "Image",
+      custom: {},
+      parent: "ROOT",
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+    },
+  });
+
+  try {
+    const admin = await account("bulk-admin", "admin");
+    const viewer = await account("bulk-viewer", "viewer");
+    const member = await account("bulk-member");
+    let shade = 0;
+    const add = async (filename: string, fresh = false) => {
+      shade += 1;
+      const file = new Uint8Array(
+        await photo(`#${(shade * 0x0c0c0c).toString(16).padStart(6, "0")}`),
+      );
+      const asset = await ok<MediaAsset>(
+        await call(
+          "POST",
+          `/api/admin/media?filename=${encodeURIComponent(filename)}&${inFolder}`,
+          admin.cookie,
+          file,
+          {
+            "content-type": "application/octet-stream",
+            "content-length": String(file.length),
+          },
+        ),
+        201,
+      );
+      assets.push(asset.id);
+      // A bulk delete keeps a file under a day old, so these are older:
+      // each a second after the last, to keep the order they came in.
+      if (!fresh)
+        await db
+          .update(schema.mediaAssets)
+          .set({ createdAt: new Date(Date.now() - 3 * day + shade * 1000) })
+          .where(eq(schema.mediaAssets.id, asset.id));
+      return asset;
+    };
+    // Oldest first; lists come back newest first.
+    const onPage = await add("on-page.jpg");
+    const cover = await add("course-cover.jpg");
+    const face = await add("profile.jpg");
+    const posted = await add("community.jpg");
+    const clip = await add("clip.jpg");
+    const poster = await add("poster.jpg");
+    const spare = await add("spare.jpg");
+    const loose = await add("loose.jpg");
+    const late = await add("late.jpg");
+    const welcome = await add("welcome.jpg");
+    const inFlow = await add("in-flow.jpg");
+    const inTerm = await add("in-term.jpg");
+    const inTopic = await add("in-topic.jpg");
+    const inTemplate = await add("in-template.jpg");
+    const others = [welcome, inFlow, inTerm, inTopic, inTemplate];
+
+    await db.insert(schema.pages).values({
+      id: pageId,
+      slug: `media-bulk-${suffix}`,
+      title: "About us",
+      content: tree(onPage.url),
+    });
+    // Places the site's pages don't cover: a course's cover, a member's
+    // profile photo (kept by id) and a picture in a community post.
+    await db.insert(schema.courses).values({
+      id: courseId,
+      slug: `media-bulk-${suffix}`,
+      title: "Selling well",
+      cover: { src: cover.url, alt: "" },
+    });
+    await db.insert(schema.memberProfiles).values({
+      userId: member.id,
+      handle: `bulk-${suffix}`,
+      avatarId: face.id,
+    });
+    await db.insert(schema.communitySpaces).values({
+      id: spaceId,
+      slug: `media-bulk-${suffix}`,
+      name: "General",
+      type: "discussion",
+      access: {},
+    });
+    await db.insert(schema.communityPosts).values({
+      id: postId,
+      spaceId,
+      authorId: member.id,
+      title: "Look at this",
+      body: `![](${posted.url})`,
+    });
+    // Markdown an admin writes outside pages: a welcome email, an
+    // automation's email step, a glossary term, a topic, and a saved
+    // page template.
+    await db.insert(schema.newsletterWelcomeEmails).values({
+      id: welcomeId,
+      sequence: "welcome",
+      step: 900 + Math.floor(Math.random() * 1_000_000),
+      subject: "Welcome aboard",
+      body: `Hello!\n\n![The team](${welcome.url})`,
+    });
+    await db.insert(schema.automationFlows).values({
+      id: flowId,
+      name: "Win back",
+      trigger: { kind: "tag_added", tag: "lapsed" },
+      conditions: [],
+      steps: [
+        {
+          id: "s1",
+          kind: "email",
+          subject: "We miss you",
+          body: `![](${inFlow.url})`,
+        },
+      ],
+    } as typeof schema.automationFlows.$inferInsert);
+    await db.insert(schema.glossaryTerms).values({
+      id: termId,
+      slug: `media-bulk-${suffix}`,
+      name: "Churn",
+      body: `![](${inTerm.url})`,
+    } as typeof schema.glossaryTerms.$inferInsert);
+    await db.insert(schema.topics).values({
+      id: topicId,
+      slug: `media-bulk-${suffix}`,
+      name: "Pricing",
+      description: `![](${inTopic.url})`,
+    });
+    await db.insert(schema.pageTemplates).values({
+      id: templateId,
+      name: "Landing",
+      content: tree(inTemplate.url),
+      sections: [],
+      settings: {},
+    } as unknown as typeof schema.pageTemplates.$inferInsert);
+    // A file another file uses: clip.jpg stands in for a video with a poster.
+    await db
+      .update(schema.mediaAssets)
+      .set({ posterId: poster.id })
+      .where(eq(schema.mediaAssets.id, clip.id));
+
+    const used = [onPage, cover, face, posted, poster, ...others].map(
+      (each) => each.id,
+    );
+    const unused = [late, loose, spare, clip].map((each) => each.id);
+    const bulkDelete = (ids: string[], cookie = admin.cookie) =>
+      call("POST", "/api/admin/media/bulk/delete", cookie, { ids });
+    const bulkMove = (ids: string[], to: string, cookie = admin.cookie) =>
+      call("POST", "/api/admin/media/bulk/move", cookie, { ids, folder: to });
+    const list = async (query: string) =>
+      ok<MediaList>(
+        await call(
+          "GET",
+          `/api/admin/media?${inFolder}&${query}`,
+          admin.cookie,
+        ),
+      );
+    const idsOf = (page: MediaList) => page.assets.map((asset) => asset.id);
+
+    // Signed in as an admin, or refused: a viewer reads but changes nothing.
+    assert.equal((await bulkDelete([spare.id], "")).status, 401);
+    assert.equal((await bulkMove([spare.id], "x", "")).status, 401);
+    for (const cookie of [viewer.cookie, member.cookie]) {
+      assert.equal((await bulkDelete([spare.id], cookie)).status, 403);
+      assert.equal((await bulkMove([spare.id], "x", cookie)).status, 403);
+    }
+    assert.equal(
+      (await call("GET", `/api/admin/media/ids?${inFolder}`, member.cookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await call("GET", `/api/admin/media/ids?${inFolder}`, viewer.cookie))
+        .status,
+      200,
+    );
+    assert.equal((await stored()).has(spare.id), true);
+
+    // What each place says uses the file, with where to edit it.
+    const usedOn = async (id: string) =>
+      (
+        await ok<MediaAsset>(
+          await call("GET", `/api/admin/media/${id}`, admin.cookie),
+        )
+      ).usedOn;
+    assert.deepEqual(await usedOn(cover.id), [
+      {
+        type: "course",
+        id: courseId,
+        title: "Selling well (course)",
+        path: "",
+        edit: `/admin/courses/${courseId}`,
+      },
+    ]);
+    assert.deepEqual(
+      (await usedOn(face.id)).map((each) => [each.type, each.title]),
+      [["member", `@bulk-${suffix}'s profile`]],
+    );
+    assert.deepEqual(
+      (await usedOn(posted.id)).map((each) => [each.type, each.title]),
+      [["community", "Look at this (community)"]],
+    );
+    // Each place names its row and where to change it.
+    assert.deepEqual(await usedOn(welcome.id), [
+      {
+        type: "email",
+        id: welcomeId,
+        title: "Welcome aboard (newsletter welcome email)",
+        path: "",
+        edit: "/admin/newsletter/grow",
+      },
+    ]);
+    assert.deepEqual(await usedOn(inFlow.id), [
+      {
+        type: "email",
+        id: flowId,
+        title: "Win back (automation)",
+        path: "",
+        edit: `/admin/automations/people/${flowId}`,
+      },
+    ]);
+    assert.deepEqual(await usedOn(inTerm.id), [
+      {
+        type: "term",
+        id: termId,
+        title: "Churn (glossary)",
+        path: "",
+        edit: `/admin/glossary/${termId}/edit`,
+      },
+    ]);
+    assert.deepEqual(
+      (await usedOn(inTopic.id)).map((each) => each.title),
+      ["Pricing (topic)"],
+    );
+    assert.deepEqual(
+      (await usedOn(inTemplate.id)).map((each) => each.title),
+      ["Landing (saved page template)"],
+    );
+    // Every source's own query runs: none has a column or a condition the
+    // database refuses.
+    for (const source of mediaSources(30).elsewhere)
+      await describeSource(db, source, [spare.id], new Date());
+    // A single delete refuses them too.
+    assert.equal(
+      (await call("DELETE", `/api/admin/media/${cover.id}`, admin.cookie))
+        .status,
+      409,
+    );
+
+    // The Used filter, worked out on the server and across pages.
+    assert.deepEqual(idsOf(await list("used=unused")), unused);
+    assert.deepEqual(idsOf(await list("used=used")).sort(), [...used].sort());
+    const second = await list("used=unused&pageSize=2&page=2");
+    assert.deepEqual(idsOf(second), unused.slice(2));
+    assert.equal(second.total, unused.length);
+    assert.equal((await list("used=unused&pageSize=2&page=9")).total, 4);
+    assert.deepEqual(idsOf(await list("used=unused&q=loose")), [loose.id]);
+    assert.equal((await list("")).total, 14);
+    assert.equal(
+      (await call("GET", `/api/admin/media?used=some`, admin.cookie)).status,
+      400,
+    );
+
+    // Select all: every file the filters show, with whether it's in use.
+    const everything = await ok<MediaSelection>(
+      await call("GET", `/api/admin/media/ids?${inFolder}`, admin.cookie),
+    );
+    assert.equal(everything.total, 14);
+    assert.deepEqual(
+      everything.files
+        .filter((file) => file.inUse)
+        .map((file) => file.id)
+        .sort(),
+      [...used].sort(),
+    );
+    const selection = await ok<MediaSelection>(
+      await call(
+        "GET",
+        `/api/admin/media/ids?${inFolder}&used=unused`,
+        admin.cookie,
+      ),
+    );
+    assert.deepEqual(selection, {
+      files: unused.map((id) => ({ id, inUse: false })),
+      total: 4,
+    });
+
+    // A request the routes don't take.
+    assert.equal((await bulkDelete([])).status, 400);
+    assert.equal((await bulkDelete(["../etc/passwd"])).status, 400);
+    assert.equal(
+      (
+        await bulkDelete(
+          Array.from({ length: 2001 }, (_, at) =>
+            at.toString(16).padStart(32, "0"),
+          ),
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await bulkMove([spare.id], "a/b")).status, 400);
+    assert.equal(
+      (
+        await call("POST", "/api/admin/media/bulk/delete", admin.cookie, {
+          ids: [cover.id],
+          force: true,
+        })
+      ).status,
+      400,
+      "there is no delete anyway",
+    );
+
+    // A redirect that sends an address to a file keeps the file.
+    const brochure = await add("brochure.jpg");
+    const redirectId = `redirect-media-bulk-${suffix}`;
+    await db.insert(schema.siteRedirects).values({
+      id: redirectId,
+      fromPath: `/brochure-${suffix}`,
+      toPath: brochure.url,
+    });
+    assert.deepEqual(await usedOn(brochure.id), [
+      {
+        type: "site",
+        id: `redirect:${redirectId}`,
+        title: `The redirect from /brochure-${suffix}`,
+        path: "",
+        edit: "/admin/site/redirects",
+      },
+    ]);
+    assert.deepEqual(
+      (
+        await ok<MediaBulkDeleteResult>(await bulkDelete([brochure.id]))
+      ).kept.map((file) => file.why),
+      ["used"],
+    );
+    await db
+      .delete(schema.siteRedirects)
+      .where(eq(schema.siteRedirects.id, redirectId));
+    assert.deepEqual(
+      (await ok<MediaBulkDeleteResult>(await bulkDelete([brochure.id])))
+        .deleted,
+      [brochure.id],
+    );
+
+    // When what the docs use can't be read, the routes answer 503 and
+    // delete nothing.
+    const blind = mediaRoutes(
+      auth,
+      createMedia(db, {
+        storage: diskStorage(dir),
+        secret: env.BETTER_AUTH_SECRET,
+        usageCacheMs: 0,
+        docVideos: () => {
+          throw new Error("The docs can't be read");
+        },
+      }),
+    );
+    const blindly = (method: string, path: string, body?: unknown) =>
+      blind.request(path, {
+        method,
+        headers: {
+          origin: env.APP_ORIGIN,
+          cookie: admin.cookie,
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    for (const response of [
+      await blindly("POST", "/api/admin/media/bulk/delete", {
+        ids: [spare.id],
+      }),
+      await blindly("POST", "/api/admin/media/bulk/delete/check", {
+        ids: [spare.id],
+      }),
+      await blindly("DELETE", `/api/admin/media/${spare.id}`),
+      await blindly("GET", `/api/admin/media?${inFolder}&used=unused`),
+      await blindly("GET", `/api/admin/media/ids?${inFolder}&used=unused`),
+    ])
+      assert.equal(response.status, 503, await response.clone().text());
+    assert.equal(
+      (await blindly("GET", `/api/admin/media?${inFolder}`)).status,
+      200,
+    );
+    assert.equal((await stored()).has(spare.id), true);
+
+    // Asked first, the server says what a delete would do: the poster
+    // goes with its file, so neither counts as in use.
+    const check = (ids: string[], cookie = admin.cookie) =>
+      call("POST", "/api/admin/media/bulk/delete/check", cookie, { ids });
+    assert.equal((await check([spare.id], viewer.cookie)).status, 403);
+    assert.deepEqual(
+      await ok<MediaBulkDeleteCheck>(
+        await check([clip.id, poster.id, spare.id, onPage.id]),
+      ),
+      { deletable: 3, inUse: 1, recent: 0, missing: 0 },
+    );
+    assert.deepEqual(await ok<MediaBulkDeleteCheck>(await check([poster.id])), {
+      deletable: 0,
+      inUse: 1,
+      recent: 0,
+      missing: 0,
+    });
+    // A file uploaded in the last day is kept, used or not.
+    const fresh = await add("fresh.jpg", true);
+    const gone = "0123456789abcdef0123456789abcdef";
+    assert.deepEqual(
+      await ok<MediaBulkDeleteCheck>(await check([fresh.id, spare.id, gone])),
+      { deletable: 1, inUse: 0, recent: 1, missing: 1 },
+    );
+    assert.deepEqual(
+      await ok<MediaBulkDeleteResult>(await bulkDelete([fresh.id])),
+      {
+        deleted: [],
+        kept: [
+          { id: fresh.id, filename: "fresh.jpg", why: "recent", usedOn: [] },
+        ],
+        missing: [],
+      },
+    );
+    assert.equal((await stored()).has(fresh.id), true);
+    await db
+      .delete(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.id, fresh.id));
+
+    // A file that becomes used between the selection and the delete is
+    // kept: the page took late.jpg after the browser listed it as unused.
+    await db
+      .update(schema.pages)
+      .set({
+        published: { title: "", description: "", content: tree(late.url) },
+      })
+      .where(eq(schema.pages.id, pageId));
+    const result = await ok<MediaBulkDeleteResult>(
+      await bulkDelete([
+        ...selection.files.map((file) => file.id),
+        ...used,
+        gone,
+      ]),
+    );
+    // Unused files go; so does the poster, used only by a file that goes.
+    assert.deepEqual(
+      [...result.deleted].sort(),
+      [loose.id, spare.id, clip.id, poster.id].sort(),
+    );
+    assert.deepEqual(result.missing, [gone]);
+    assert.deepEqual(result.kept.map((file) => file.filename).sort(), [
+      "community.jpg",
+      "course-cover.jpg",
+      "in-flow.jpg",
+      "in-template.jpg",
+      "in-term.jpg",
+      "in-topic.jpg",
+      "late.jpg",
+      "on-page.jpg",
+      "profile.jpg",
+      "welcome.jpg",
+    ]);
+    assert.ok(result.kept.every((file) => file.why === "used"));
+    const keptOnPage = result.kept.find((file) => file.id === onPage.id);
+    assert.deepEqual(keptOnPage?.usedOn, [
+      {
+        type: "page",
+        id: pageId,
+        title: "About us",
+        path: `/media-bulk-${suffix}`,
+        edit: `/admin/pages/${pageId}/edit`,
+      },
+    ]);
+    assert.equal(
+      result.kept.find((file) => file.id === late.id)?.usedOn[0]?.edit,
+      `/admin/pages/${pageId}/edit`,
+    );
+    // Nothing was removed: every row is there, the binned ones marked, and
+    // every stored file with them.
+    const rows = await db
+      .select({
+        id: schema.mediaAssets.id,
+        deletedAt: schema.mediaAssets.deletedAt,
+      })
+      .from(schema.mediaAssets)
+      .where(inArray(schema.mediaAssets.id, [...used, ...unused]));
+    assert.equal(rows.length, used.length + unused.length);
+    assert.deepEqual(
+      rows
+        .filter((row) => row.deletedAt)
+        .map((row) => row.id)
+        .sort(),
+      [...result.deleted].sort(),
+    );
+    const files = await stored();
+    for (const id of result.deleted) assert.equal(files.has(id), true);
+    // A binned file still answers at every address it had: the one pages
+    // keep, its current file and its sizes.
+    const binnedSpare = await ok<MediaAsset>(
+      await call("GET", `/api/admin/media/${spare.id}`, admin.cookie),
+    );
+    assert.ok(binnedSpare.deletedAt);
+    for (const address of [spare.url, spare.src, spare.thumb, poster.url])
+      assert.equal((await call("GET", address)).status, 200, address);
+    assert.equal((await call("GET", `/media/${spare.id}/40.webp`)).status, 200);
+    // It's gone from the library, the picker's list (images, as the editor
+    // asks) and the Unused filter, and it's in the bin.
+    for (const query of ["", "kind=image&pageSize=24", "used=unused"])
+      for (const id of result.deleted)
+        assert.ok(!idsOf(await list(query)).includes(id), query);
+    assert.ok(
+      !(
+        await ok<MediaSelection>(
+          await call("GET", `/api/admin/media/ids?${inFolder}`, admin.cookie),
+        )
+      ).files.some((file) => result.deleted.includes(file.id)),
+    );
+    // (brochure.jpg went there earlier.)
+    const bin = await list("binned=true");
+    assert.deepEqual(
+      idsOf(bin).sort(),
+      [...result.deleted, brochure.id].sort(),
+    );
+    assert.ok(bin.assets.every((asset) => asset.deletedAt));
+    assert.equal(bin.total, 5);
+    assert.ok((bin.counts.binned ?? 0) >= 5);
+    // Binned again, a file isn't in the library to bin.
+    assert.deepEqual(await ok(await bulkDelete([spare.id])), {
+      deleted: [],
+      kept: [],
+      missing: [spare.id],
+    });
+
+    // A binned file isn't deleted one at a time: it leaves the bin by
+    // Restore or when its 30 days are up.
+    const refused = await call(
+      "DELETE",
+      `/api/admin/media/${spare.id}`,
+      admin.cookie,
+    );
+    assert.equal(refused.status, 409);
+    assert.match((await errorOf(refused)).message, /is in the bin/);
+    assert.equal((await stored()).has(spare.id), true);
+
+    // The bin and Restore are the admin's: a member is refused both, and a
+    // viewer can look and not restore.
+    const restore = (ids: string[], cookie = admin.cookie) =>
+      call("POST", "/api/admin/media/bulk/restore", cookie, { ids });
+    assert.equal((await restore([spare.id], "")).status, 401);
+    for (const cookie of [viewer.cookie, member.cookie])
+      assert.equal((await restore([spare.id], cookie)).status, 403);
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `/api/admin/media?${inFolder}&binned=true`,
+          member.cookie,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `/api/admin/media?${inFolder}&binned=true`,
+          viewer.cookie,
+        )
+      ).status,
+      200,
+    );
+    // Restoring a file brings its companions back with it: clip.jpg and
+    // the poster that went to the bin beside it.
+    assert.deepEqual(
+      await ok<MediaBulkRestoreResult>(await restore([clip.id, gone])),
+      { restored: [clip.id, poster.id], missing: [gone] },
+    );
+    assert.deepEqual(
+      idsOf(await list("binned=true")).sort(),
+      [loose.id, spare.id, brochure.id].sort(),
+    );
+    assert.ok(idsOf(await list("")).includes(clip.id));
+    assert.ok(idsOf(await list("")).includes(poster.id));
+    assert.equal((await restore([clip.id])).status, 200);
+    await ok(await restore([loose.id, spare.id]));
+    assert.equal((await list("binned=true")).total, 1);
+    // Back in the bin, for what follows.
+    assert.deepEqual(
+      (
+        await ok<MediaBulkDeleteResult>(
+          await bulkDelete([loose.id, spare.id, clip.id, poster.id]),
+        )
+      ).deleted.sort(),
+      [loose.id, spare.id, clip.id, poster.id].sort(),
+    );
+    assert.equal((await call("GET", onPage.url)).status, 200);
+
+    // A poster on its own is kept while its video stays.
+    const still = await add("still.jpg");
+    await db
+      .update(schema.mediaAssets)
+      .set({ posterId: still.id })
+      .where(eq(schema.mediaAssets.id, onPage.id));
+    const alone = await ok<MediaBulkDeleteResult>(
+      await bulkDelete([still.id, onPage.id]),
+    );
+    assert.deepEqual(alone.deleted, []);
+    assert.deepEqual(alone.kept.find((file) => file.id === still.id)?.usedOn, [
+      {
+        type: "media",
+        id: onPage.id,
+        title: "on-page.jpg (its poster)",
+        path: "",
+        edit: `/admin/media?selected=${onPage.id}`,
+      },
+    ]);
+
+    // Move to a folder, and out of one.
+    const elsewhere = `Moved ${suffix}`;
+    assert.deepEqual(
+      await ok<MediaBulkMoveResult>(
+        await bulkMove([onPage.id, cover.id, gone], elsewhere),
+      ),
+      { moved: [onPage.id, cover.id], missing: [gone] },
+    );
+    const moved = await ok<MediaList>(
+      await call(
+        "GET",
+        `/api/admin/media?folder=${encodeURIComponent(elsewhere)}`,
+        admin.cookie,
+      ),
+    );
+    assert.deepEqual(idsOf(moved).sort(), [onPage.id, cover.id].sort());
+    assert.equal(
+      moved.folders.find((each) => each.name === elsewhere)?.count,
+      2,
+    );
+    await ok(await bulkMove([cover.id], ""));
+    assert.equal(
+      (
+        await ok<MediaAsset>(
+          await call("GET", `/api/admin/media/${cover.id}`, admin.cookie),
+        )
+      ).folder,
+      "",
+    );
+
+    // Taken off the page, the file goes on the next try.
+    await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
+    assert.deepEqual(
+      (await ok<MediaBulkDeleteResult>(await bulkDelete([late.id]))).deleted,
+      [late.id],
+    );
+
+    // A read-only account's library leaves out members' files (PRD 114),
+    // in Select all and under the Used filter too.
+    const members = `${"f".repeat(20)}${suffix}`;
+    await db.insert(schema.mediaAssets).values({
+      id: members,
+      kind: "image",
+      filename: "members.jpg",
+      mime: "image/jpeg",
+      bytes: 10,
+      revision: "00000000",
+      folder,
+      uploadedBy: member.id,
+      createdAt: new Date(Date.now() - 3 * day),
+    });
+    assets.push(members);
+    const idsFor = async (cookie: string, query = "") =>
+      (
+        await ok<MediaSelection>(
+          await call("GET", `/api/admin/media/ids?${inFolder}${query}`, cookie),
+        )
+      ).files.map((file) => file.id);
+    assert.ok((await idsFor(admin.cookie)).includes(members));
+    assert.ok((await idsFor(admin.cookie, "&used=unused")).includes(members));
+    assert.ok(!(await idsFor(viewer.cookie)).includes(members));
+    assert.ok(!(await idsFor(viewer.cookie, "&used=unused")).includes(members));
+    const viewed = await ok<MediaList>(
+      await call(
+        "GET",
+        `/api/admin/media?${inFolder}&used=unused`,
+        viewer.cookie,
+      ),
+    );
+    assert.ok(!idsOf(viewed).includes(members));
+    assert.ok((await idsFor(viewer.cookie)).includes(posted.id));
+
+    // Both are in the audit log, saying which files.
+    const log = await db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.actorId, admin.id))
+      .orderBy(desc(schema.auditLog.createdAt));
+    const deletes = log.filter((row) => row.action === "media.bulk_deleted");
+    // A delete that binned nothing isn't recorded.
+    assert.equal(deletes.length, 4);
+    const first = deletes.at(-2)?.details as {
+      deleted: { id: string; filename: string }[];
+      kept: { id: string; filename: string }[];
+    };
+    assert.deepEqual(first.deleted.map((file) => file.filename).sort(), [
+      "clip.jpg",
+      "loose.jpg",
+      "poster.jpg",
+      "spare.jpg",
+    ]);
+    assert.equal(first.kept.length, 10);
+    const restores = log.filter((row) => row.action === "media.bulk_restored");
+    assert.deepEqual(
+      restores.map((row) => (row.details as { files: string[] }).files.length),
+      [2, 2],
+    );
+    const moves = log.filter((row) => row.action === "media.bulk_moved");
+    assert.deepEqual(moves.at(-1)?.details, {
+      folder: elsewhere,
+      files: [onPage.id, cover.id],
+    });
+  } finally {
+    await db
+      .delete(schema.newsletterWelcomeEmails)
+      .where(eq(schema.newsletterWelcomeEmails.id, welcomeId));
+    await db
+      .delete(schema.automationFlows)
+      .where(eq(schema.automationFlows.id, flowId));
+    await db
+      .delete(schema.glossaryTerms)
+      .where(eq(schema.glossaryTerms.id, termId));
+    await db.delete(schema.topics).where(eq(schema.topics.id, topicId));
+    await db
+      .delete(schema.pageTemplates)
+      .where(eq(schema.pageTemplates.id, templateId));
+    await db
+      .delete(schema.communityPosts)
+      .where(eq(schema.communityPosts.id, postId));
+    await db
+      .delete(schema.communitySpaces)
+      .where(eq(schema.communitySpaces.id, spaceId));
+    await db.delete(schema.courses).where(eq(schema.courses.id, courseId));
+    await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
+    if (assets.length)
+      await db
+        .delete(schema.mediaAssets)
+        .where(inArray(schema.mediaAssets.id, assets));
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the bin: a file put to use while it's binned comes back, the docs must be readable, demo clips by key, the purge, and the queue of stored files", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "media-bulk-service-"));
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    MEDIA_DIR: dir,
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  const folder = `Bulk service ${suffix}`;
+  const pageIds = [1, 2, 3, 4].map(
+    (n) => `page-media-bulk-service-${n}-${suffix}`,
+  );
+  const sendId = `send-media-bulk-service-${suffix}`;
+  const topicId = `topic-media-bulk-service-${suffix}`;
+  const base = { storage: diskStorage(dir), secret: env.BETTER_AUTH_SECRET };
+  const content = (id: string) => ({
+    ROOT: { props: { src: `/media/${id}/original.jpg` } },
+  });
+  let made = 0;
+  // Rows without stored files, three days old: old enough to delete.
+  const rows = async (count: number, change: { posterId?: string } = {}) => {
+    const values = Array.from({ length: count }, () => {
+      made += 1;
+      return {
+        id: randomUUID().replaceAll("-", ""),
+        kind: "image",
+        filename: `file-${made}.jpg`,
+        mime: "image/jpeg",
+        bytes: 10,
+        revision: "00000000",
+        folder,
+        createdAt: new Date(Date.now() - 3 * day + made * 1000),
+        ...change,
+      };
+    });
+    await db.insert(schema.mediaAssets).values(values);
+    return values.map((value) => value.id);
+  };
+  const left = async (ids: string[]) =>
+    (
+      await db
+        .select({ id: schema.mediaAssets.id })
+        .from(schema.mediaAssets)
+        .where(inArray(schema.mediaAssets.id, ids))
+    ).map((row) => row.id);
+  const binnedOf = async (ids: string[]) =>
+    (
+      await db
+        .select({ id: schema.mediaAssets.id })
+        .from(schema.mediaAssets)
+        .where(
+          and(
+            inArray(schema.mediaAssets.id, ids),
+            isNotNull(schema.mediaAssets.deletedAt),
+          ),
+        )
+    )
+      .map((row) => row.id)
+      .sort();
+  const status = (code: number) => (error: unknown) =>
+    (error as { status?: number }).status === code;
+  const query = { folder, missingAlt: false, page: 1, pageSize: 200 };
+
+  try {
+    // Put on a page after the delete looked and while its files went to
+    // the bin: it looks again, and that file comes straight back out.
+    const [a, b, c] = (await rows(3)) as [string, string, string];
+    let looks = 0;
+    const racing = createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      afterBulkBin: async (ids) => {
+        looks += 1;
+        assert.deepEqual([...ids].sort(), [a, b, c].sort());
+        assert.deepEqual(await binnedOf([a, b, c]), [a, b, c].sort());
+        await db.insert(schema.pages).values({
+          id: pageIds[0] as string,
+          slug: `media-bulk-service-1-${suffix}`,
+          title: "Launch",
+          content: content(b),
+        });
+      },
+    });
+    const raced = await racing.removeMany([a, b, c]);
+    assert.equal(looks, 1);
+    assert.deepEqual(raced.deleted, [a, c]);
+    assert.deepEqual(
+      raced.kept.map((file) => [file.id, file.why, file.usedOn[0]?.title]),
+      [[b, "used", "Launch"]],
+    );
+    assert.deepEqual((await left([a, b, c])).sort(), [a, b, c].sort());
+    assert.deepEqual(await binnedOf([a, b, c]), [a, c].sort());
+
+    // What the docs use can't be read: deletes and the Unused filter refuse
+    // (503) rather than count the docs' files as unused. A plain list works.
+    const [d, inDocs] = (await rows(2)) as [string, string];
+    const blind = createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      docVideos: () => {
+        throw new Error("The docs can't be read");
+      },
+    });
+    await assert.rejects(blind.removeMany([d]), status(503));
+    await assert.rejects(blind.remove(d), status(503));
+    await assert.rejects(blind.checkMany([d]), status(503));
+    await assert.rejects(blind.list({ ...query, used: "unused" }), status(503));
+    await assert.rejects(
+      blind.selection({ folder, missingAlt: false, used: "unused" }),
+      status(503),
+    );
+    assert.deepEqual(await left([d]), [d]);
+    assert.equal((await blind.list(query)).total, 3);
+    // Readable, a doc's video is in use.
+    const reading = createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      docVideos: () => [
+        { slug: "media", title: "Media", path: "/docs/media", ids: [inDocs] },
+      ],
+    });
+    const docs = await reading.removeMany([d, inDocs]);
+    assert.deepEqual(docs.deleted, [d]);
+    assert.deepEqual(
+      docs.kept.map((file) => [file.id, file.usedOn[0]?.type]),
+      [[inDocs, "doc"]],
+    );
+
+    // Well over 200 files in one request, a poster first and its video
+    // last: both go, whatever the order.
+    const [poster] = (await rows(1)) as [string];
+    const many = await rows(450);
+    const [video] = (await rows(1, { posterId: poster })) as [string];
+    const all = [poster, ...many, video];
+    const plain = createMedia(db, { ...base, usageCacheMs: 0 });
+    assert.deepEqual(await plain.checkMany(all), {
+      deletable: 452,
+      inUse: 0,
+      recent: 0,
+      missing: 0,
+    });
+    const big = await plain.removeMany(all);
+    assert.equal(big.deleted.length, 452);
+    assert.deepEqual(big.kept, []);
+    assert.equal((await binnedOf(all)).length, 452);
+
+    // A poster that's also in a page's head code: its video hides nothing,
+    // so the video goes and the poster stays, under the page's name.
+    const [inHead] = (await rows(1)) as [string];
+    const [clip] = (await rows(1, { posterId: inHead })) as [string];
+    await db.insert(schema.pages).values({
+      id: pageIds[2] as string,
+      slug: `media-bulk-service-3-${suffix}`,
+      title: "Head code",
+      content: {},
+      headCode: `<link rel="preload" as="image" href="/media/${inHead}/original.jpg">`,
+    });
+    assert.deepEqual(await plain.checkMany([clip, inHead]), {
+      deletable: 1,
+      inUse: 1,
+      recent: 0,
+      missing: 0,
+    });
+    const headed = await plain.removeMany([clip, inHead]);
+    assert.deepEqual(headed.deleted, [clip]);
+    assert.deepEqual(
+      headed.kept.map((file) => [file.id, file.why, file.usedOn]),
+      [
+        [
+          inHead,
+          "used",
+          [
+            {
+              type: "other",
+              id: "pages",
+              title: "A page",
+              path: "",
+              edit: "/admin/pages",
+            },
+          ],
+        ],
+      ],
+    );
+
+    // A bucket's public address, pasted into a page: the file's place in
+    // storage names it, whatever the host.
+    const [inBucket] = (await rows(1)) as [string];
+    await db
+      .update(schema.pages)
+      .set({
+        content: {
+          ROOT: {
+            props: {
+              html: `<img src="https://cdn.example.com/${inBucket}/00000000/1280.webp">`,
+            },
+          },
+        },
+      })
+      .where(eq(schema.pages.id, pageIds[2] as string));
+    const bucket = await plain.removeMany([inBucket]);
+    assert.deepEqual(bucket.deleted, []);
+    assert.equal(bucket.kept[0]?.usedOn[0]?.title, "A page");
+    assert.ok(
+      !(await plain.list({ ...query, used: "unused" })).assets.some(
+        (asset) => asset.id === inBucket,
+      ),
+    );
+
+    // A newsletter still being sent renders from its own copy of the post;
+    // one that has gone is history.
+    const [inSend] = (await rows(1)) as [string];
+    await db.insert(schema.newsletterSends).values({
+      id: sendId,
+      status: "paused",
+      segment: {},
+      content: { cover: { src: `/media/${inSend}/original.jpg` } },
+    } as typeof schema.newsletterSends.$inferInsert);
+    const sending = await plain.removeMany([inSend]);
+    assert.deepEqual(
+      sending.kept.map((file) => file.usedOn[0]?.title),
+      ["A newsletter paused part-way"],
+    );
+    await db
+      .update(schema.newsletterSends)
+      .set({ status: "sent" })
+      .where(eq(schema.newsletterSends.id, sendId));
+    assert.deepEqual((await plain.removeMany([inSend])).deleted, [inSend]);
+
+    // A demo clip is named by its feature's key, never by its file: on a
+    // block ("demo": "key") and in Markdown (::video{demo="key"}). The clip
+    // and its poster are in use either way.
+    const keys = [`bulk${suffix}a`, `bulk${suffix}b`];
+    const clips = keys.map((key) => demoClipId(key));
+    const [still] = (await rows(1)) as [string];
+    await db.insert(schema.mediaAssets).values(
+      clips.map((id, at) => ({
+        id,
+        kind: "video",
+        filename: `${keys[at]}.mp4`,
+        mime: "video/mp4",
+        bytes: 10,
+        revision: "00000000",
+        folder,
+        createdAt: new Date(Date.now() - 3 * day),
+        posterId: at === 0 ? still : null,
+      })),
+    );
+    await db.insert(schema.pages).values({
+      id: pageIds[3] as string,
+      slug: `media-bulk-service-4-${suffix}`,
+      title: "Features",
+      content: { ROOT: { props: { demo: keys[0] } } },
+    });
+    await db.insert(schema.topics).values({
+      id: topicId,
+      slug: `media-bulk-service-${suffix}`,
+      name: "Demos",
+      description: `Watch it:\n\n::video{demo="${keys[1]}"}`,
+    });
+    assert.deepEqual(await plain.checkMany([...clips, still]), {
+      deletable: 0,
+      inUse: 3,
+      recent: 0,
+      missing: 0,
+    });
+    const demos = await plain.removeMany([...clips, still]);
+    assert.deepEqual(demos.deleted, []);
+    assert.deepEqual(
+      demos.kept.map((file) => file.usedOn.map((usage) => usage.title)),
+      [["A page"], ["Demos (topic)"], [`${keys[0]}.mp4 (its poster)`]],
+    );
+    const unusedNow = (await plain.list({ ...query, used: "unused" })).assets;
+    for (const id of [...clips, still])
+      assert.ok(!unusedNow.some((asset) => asset.id === id));
+    // The single delete reads only what could name the file, demo keys
+    // included.
+    await assert.rejects(plain.remove(clips[1] as string), status(409));
+
+    // The purge: 30 days in the bin and a file goes for good, unless it's
+    // in use by then, when it comes back to the library instead. A file
+    // binned more recently is left alone.
+    const [old, usedSince, recent] = (await rows(3)) as [
+      string,
+      string,
+      string,
+    ];
+    const binnedAt = (id: string, days: number) =>
+      db
+        .update(schema.mediaAssets)
+        .set({ deletedAt: new Date(Date.now() - days * day) })
+        .where(eq(schema.mediaAssets.id, id));
+    await binnedAt(old, 31);
+    await binnedAt(usedSince, 31);
+    await binnedAt(recent, 5);
+    await db
+      .update(schema.pages)
+      .set({ content: content(usedSince) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const emptied = await plain.purgeBin();
+    assert.deepEqual(
+      emptied.purged.map((file) => file.id),
+      [old],
+    );
+    assert.deepEqual(
+      emptied.restored.map((file) => [file.id, file.usedOn[0]?.title]),
+      [[usedSince, "Launch"]],
+    );
+    assert.deepEqual(
+      (await left([old, usedSince, recent])).sort(),
+      [usedSince, recent].sort(),
+    );
+    assert.deepEqual(await binnedOf([old, usedSince, recent]), [recent]);
+    // Nothing left that's due.
+    assert.deepEqual(await plain.purgeBin(), {
+      purged: [],
+      restored: [],
+      left: 0,
+      failed: null,
+    });
+
+    // A video in the bin still holds its poster. Binned together 31 days
+    // ago: a video a page uses comes back with its poster; a video nothing
+    // uses goes, and its poster waits for the run after.
+    const [heldPoster, freePoster] = (await rows(2)) as [string, string];
+    const [usedVideo] = (await rows(1, { posterId: heldPoster })) as [string];
+    const [freeVideo] = (await rows(1, { posterId: freePoster })) as [string];
+    for (const id of [heldPoster, freePoster, usedVideo, freeVideo])
+      await binnedAt(id, 31);
+    await db
+      .update(schema.pages)
+      .set({ content: content(usedVideo) })
+      .where(eq(schema.pages.id, pageIds[0] as string));
+    const firstRun = await plain.purgeBin();
+    assert.deepEqual(
+      firstRun.purged.map((file) => file.id),
+      [freeVideo],
+    );
+    assert.deepEqual(
+      firstRun.restored.map((file) => [file.id, file.with]),
+      [[usedVideo, [heldPoster]]],
+    );
+    assert.deepEqual(
+      (await left([heldPoster, freePoster, usedVideo, freeVideo])).sort(),
+      [heldPoster, freePoster, usedVideo].sort(),
+    );
+    assert.deepEqual(await binnedOf([heldPoster, usedVideo, freePoster]), [
+      freePoster,
+    ]);
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.mediaAssets)
+          .where(eq(schema.mediaAssets.id, usedVideo))
+      )[0]?.posterId,
+      heldPoster,
+    );
+    assert.deepEqual(
+      (await plain.purgeBin()).purged.map((file) => file.id),
+      [freePoster],
+    );
+
+    // The same hold, straight away: a poster whose video is in the bin
+    // can't be deleted on its own, binned or not, and Restore brings the
+    // pair back whole.
+    const [binnedPoster, libraryPoster] = (await rows(2)) as [string, string];
+    const [pairVideo] = (await rows(1, { posterId: binnedPoster })) as [string];
+    const [loneVideo] = (await rows(1, { posterId: libraryPoster })) as [
+      string,
+    ];
+    assert.deepEqual(
+      (await plain.removeMany([pairVideo, binnedPoster, loneVideo])).deleted,
+      [pairVideo, binnedPoster, loneVideo],
+    );
+    await assert.rejects(plain.remove(binnedPoster), status(409));
+    await assert.rejects(plain.remove(libraryPoster), status(409));
+    assert.deepEqual(
+      (await left([binnedPoster, libraryPoster])).sort(),
+      [binnedPoster, libraryPoster].sort(),
+    );
+    // A poster in the library can follow its binned video to the bin.
+    assert.deepEqual(await plain.checkMany([libraryPoster]), {
+      deletable: 1,
+      inUse: 0,
+      recent: 0,
+      missing: 0,
+    });
+    assert.deepEqual((await plain.restoreMany([pairVideo])).restored, [
+      pairVideo,
+      binnedPoster,
+    ]);
+    // Binned files aren't moved, or deleted one at a time.
+    assert.deepEqual(await plain.moveMany([loneVideo], "Elsewhere"), {
+      moved: [],
+      missing: [loneVideo],
+    });
+    await assert.rejects(plain.remove(loneVideo), status(409));
+
+    // The bulk re-check: a video put on a page while it and its poster
+    // went to the bin comes back, and its poster with it.
+    const [backPoster] = (await rows(1)) as [string];
+    const [backVideo] = (await rows(1, { posterId: backPoster })) as [string];
+    const together = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      afterBulkBin: async () => {
+        await db
+          .update(schema.pages)
+          .set({ content: content(backVideo) })
+          .where(eq(schema.pages.id, pageIds[0] as string));
+      },
+    }).removeMany([backPoster, backVideo]);
+    assert.deepEqual(together.deleted, []);
+    assert.deepEqual(await binnedOf([backPoster, backVideo]), []);
+
+    // A file restored while the purge runs is left: the delete only takes
+    // a row still binned before the cutoff.
+    const [racer] = (await rows(1)) as [string];
+    await binnedAt(racer, 31);
+    const racingPurge = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      // The purge reads usage, and the docs with it, just before it deletes.
+      docVideos: async () => {
+        await db
+          .update(schema.mediaAssets)
+          .set({ deletedAt: null })
+          .where(eq(schema.mediaAssets.id, racer));
+        return [];
+      },
+    }).purgeBin();
+    assert.deepEqual(racingPurge.purged, []);
+    assert.deepEqual(await left([racer]), [racer]);
+    assert.deepEqual(await binnedOf([racer]), []);
+
+    // A usage read that fails part-way stops the run; what went before it
+    // is already recorded.
+    const [firstDue, secondDue] = (await rows(2)) as [string, string];
+    await binnedAt(firstDue, 33);
+    await binnedAt(secondDue, 32);
+    let reads = 0;
+    const recorded: string[] = [];
+    const halted = await createMedia(db, {
+      ...base,
+      usageCacheMs: 0,
+      docVideos: () => {
+        reads += 1;
+        if (reads > 1) throw new Error("The docs can't be read");
+        return [];
+      },
+    }).purgeBin({ onPurged: (file) => void recorded.push(file.id) });
+    assert.deepEqual(recorded, [firstDue]);
+    assert.deepEqual(
+      halted.purged.map((file) => file.id),
+      [firstDue],
+    );
+    assert.ok(halted.failed);
+    assert.deepEqual(await binnedOf([secondDue]), [secondDue]);
+    await plain.purgeBin();
+
+    const queued = async (id: string) =>
+      (
+        await db
+          .select()
+          .from(schema.mediaRemovals)
+          .where(eq(schema.mediaRemovals.key, `${id}/00000000/original.jpg`))
+      ).map((row) => row.attempts);
+    assert.deepEqual(await queued(old), []);
+
+    // A store that refuses: the row still goes, and its files wait in a
+    // queue the sweep empties, a quarter of an hour on.
+    const [z, alive] = (await rows(2)) as [string, string];
+    let refusing = true;
+    const asked: string[] = [];
+    const storage = {
+      ...base.storage,
+      remove: async (keys: string[]) => {
+        asked.push(...keys);
+        if (refusing) throw new Error("The bucket said no");
+        return base.storage.remove(keys);
+      },
+    };
+    const flaky = createMedia(db, { ...base, storage, usageCacheMs: 0 });
+    await flaky.remove(z);
+    assert.deepEqual(await left([z]), []);
+    assert.deepEqual(await queued(z), [1]);
+    // A queued key whose file and revision have a row is live (a demo clip
+    // published again gets the same ones): it's never removed.
+    await db.insert(schema.mediaRemovals).values({
+      key: `${alive}/00000000/original.jpg`,
+      createdAt: new Date(Date.now() - day),
+    });
+    // Under a quarter of an hour old, a queued file is a delete in flight.
+    refusing = false;
+    asked.length = 0;
+    await flaky.sweep();
+    assert.deepEqual(await queued(z), [1]);
+    assert.deepEqual(await queued(alive), []);
+    assert.deepEqual(asked, []);
+    await createMedia(db, {
+      ...base,
+      storage,
+      now: () => new Date(Date.now() + 20 * 60 * 1000),
+    }).sweep();
+    assert.deepEqual(await queued(z), []);
+    assert.deepEqual(asked, [`${z}/00000000/original.jpg`]);
+
+    // A list never waits for a new reading: it shows the one it has and
+    // reads again behind it.
+    const [f] = (await rows(1)) as [string];
+    const quick = createMedia(db, { ...base, usageCacheMs: 1 });
+    const marks = async () =>
+      (await quick.list(query)).assets.find((asset) => asset.id === f)?.usedOn
+        .length;
+    assert.equal(await marks(), 0);
+    await db
+      .update(schema.pages)
+      .set({ content: content(f) })
+      .where(eq(schema.pages.id, pageIds[2] as string));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await marks(), 0, "the reading it had");
+    for (let tries = 0; tries < 50 && (await marks()) === 0; tries += 1)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(await marks(), 1, "read again behind the list");
+
+    // Lists and the Unused filter share one reading of what's used for a
+    // while; a delete never does.
+    const [e] = (await rows(1)) as [string];
+    const keeping = createMedia(db, { ...base, usageCacheMs: 60_000 });
+    const unused = async () =>
+      (await keeping.list({ ...query, used: "unused" })).assets.map(
+        (asset) => asset.id,
+      );
+    assert.ok((await unused()).includes(e));
+    await db.insert(schema.pages).values({
+      id: pageIds[1] as string,
+      slug: `media-bulk-service-2-${suffix}`,
+      title: "Pricing",
+      content: content(e),
+    });
+    assert.ok((await unused()).includes(e), "the kept reading is behind");
+    const late = await keeping.removeMany([e]);
+    assert.deepEqual(late.deleted, []);
+    assert.equal(late.kept[0]?.usedOn[0]?.title, "Pricing");
+    assert.ok(
+      !(await plain.list({ ...query, used: "unused" })).assets.some(
+        (asset) => asset.id === e,
+      ),
+    );
+  } finally {
+    await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    await db
+      .delete(schema.newsletterSends)
+      .where(eq(schema.newsletterSends.id, sendId));
+    await db.delete(schema.topics).where(eq(schema.topics.id, topicId));
+    await db
+      .delete(schema.mediaRemovals)
+      .where(like(schema.mediaRemovals.key, "%/00000000/original.jpg"));
+    await db
+      .delete(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.folder, folder));
+    await pool.end();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

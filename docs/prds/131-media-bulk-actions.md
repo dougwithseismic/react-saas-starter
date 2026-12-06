@@ -12,37 +12,57 @@ Admin → Media handles one file at a time. Each file already knows where it's u
 
 ## Locked decisions
 
-- **Usage decides, in bulk as it does singly.** A bulk delete removes the files nothing uses and
-  holds back every file in use. No "delete anyway" in the first part.
-- **Say what was held back, and where.** The result lists each held file with the places it's
-  used, each linking to its editor, so the admin can take it off those pages and try again.
-- **Checked on the server, per file, at delete time.** The list a browser sent may be stale;
-  the server re-checks each file's usage inside the delete, as the single delete does.
-- **Undo is the bin, not a toast.** Deleting files is permanent in the bucket. Part B looks at a
-  30-day bin before bulk delete takes "delete anyway".
+- **A bulk delete moves files to a bin. It removes nothing.** (2026-12-06, after three reviews
+  each found another way for a file in use to be deleted.) A binned file's row and stored files
+  stay, and it's still served at every address it had, so a use the search missed keeps
+  working. With a bin, a miss costs nothing.
+- **Usage still decides what goes to the bin.** Files in use stay in the library. So do files
+  uploaded in the last 24 hours, which may be on a page nobody has saved yet. No "delete
+  anyway".
+- **Say what was kept, and why.** The result lists each kept file with the places it's used,
+  each linking to its editor, or that it was uploaded in the last day.
+- **Checked on the server, at the time.** The list a browser sent may be stale; the server reads
+  usage itself before binning, and again once the files are in the bin.
+- **Thirty days, then a purge that checks again.** A job removes files binned over 30 days ago,
+  one at a time through the single delete, which reads usage first. A file found in use is put
+  back in the library instead, and that's logged and audited.
+- **The single Delete in a file's details is unchanged**: immediate, and refused while the file
+  is in use.
+- **Every place a file can be kept is listed.** A test reads the schema and fails for a column
+  that is neither searched nor listed as not searched, with why.
 
-### Part A: select, filter, delete the unused
+### Part A: select, filter, bin the unused, restore
 
 - Tiles take ⌘/Ctrl-click and ⇧-click, "Select all" selects what the filter shows, and a bar
   says how many are selected with Delete, Move to folder and Clear.
-- A **Used** filter: All, In use, Unused. Unused is computed on the server.
-- Bulk delete asks once ("Delete 14 files? 3 are in use and will be kept"), then reports what
-  was deleted and what was kept, with where each kept file is used.
-- The editor's picker and the Insert tab's images show the same In use mark.
+- A **Used** filter: Any use, In use, Unused. Unused is computed on the server.
+- Bulk delete asks once ("Move 14 files to the bin? 3 are in use and will be kept"), then
+  reports what went to the bin and what was kept, with why.
+- A **Bin** view: the binned files, the day each is removed, **Restore** for one or many, and
+  what each is used on, if anything. Restoring a file brings back the companions binned with it.
+  No "empty the bin now".
+- The editor's picker shows the same In use mark, and never shows a binned file.
 
-### Part B: the bin, and replacing in bulk
+### Part B: replacing in bulk
 
-- Deleted files go to a bin for 30 days, restorable, their addresses kept.
 - "Replace everywhere" for one file's uses with another file, in one step with a preview.
+- "Empty the bin now", if it's asked for.
 
 ## Acceptance criteria (part A)
 
-- WHEN several files are selected and Delete is confirmed, the system SHALL delete those no page,
-  answer, form, setting or pending agent edit uses, keep the rest, and list each kept file with
-  its uses.
-- WHEN a file becomes used between the selection and the delete, the system SHALL keep it.
+- WHEN several files are selected and Delete is confirmed, the system SHALL move to the bin
+  those nothing uses that are over a day old, keep the rest, and list each kept file with why.
+- WHEN a file becomes used between the selection and the delete, the system SHALL keep it in
+  the library.
+- WHILE a file is in the bin, the system SHALL serve it at every address it had (`/media/…`,
+  its sizes, and as a video's poster, captions or other format), and SHALL leave it out of the
+  library, the pickers, the Unused filter and the agent tools' listings.
+- WHEN a binned file is restored, the system SHALL put it and its binned companions back in
+  the library.
+- WHEN a file has been in the bin 30 days, the purge SHALL remove it if nothing uses it, and
+  SHALL put it back in the library, and log and audit that, if something does.
 - WHEN the Unused filter is on, the list SHALL hold only files with no use, across pages.
-- WHEN a viewer (not an admin) calls the bulk routes, the system SHALL answer 403.
+- WHEN a non-admin calls the bulk, bin or restore routes, the system SHALL answer 403.
 
 ## Tasks
 
@@ -50,4 +70,34 @@ Written in full when reached.
 
 ## Implementation Notes
 
-(filled in after shipping)
+### Part A (branch `autopilot/131-media-bulk`, migration `0139_media-bin`)
+
+- Migration `0139_media-bin`: `media_assets.deleted_at` (the bin), `media_removals` (stored
+  files waiting to be removed after a hard delete) and an index on `member_profiles.avatar_id`.
+- Routes: `GET /api/admin/media?used=used|unused`, `?binned=true` (the bin),
+  `GET /api/admin/media/ids` (Select all, up to 2,000 ids with `inUse`),
+  `POST /api/admin/media/bulk/delete` (to the bin), `/bulk/delete/check`, `/bulk/restore` and
+  `/bulk/move` (2,000 ids a request, so a selection is decided as a whole). Details in
+  `docs/handbook/37-media.md`, "Every place, in one list" to "The bin".
+- Found while building: `usages()` didn't search courses, the community, the glossary,
+  newsletter posts' covers and words, welcome emails, automations, email templates, redirects,
+  saved page templates, topics, orders or members' profile photos, and never counted a demo
+  clip named by its key. Every column of text or JSON is now in a searched table
+  (`usage-sources.ts`) or listed there as not searched, with why, and a test reads the schema
+  and fails for one in neither. The single delete refuses those files too.
+- Usage isn't a column. An index reads every source once (one query per table, four at a time)
+  and is kept for 15 seconds for lists, marks and the Unused filter; a bulk delete reads its
+  own, and the single delete reads only what could name its file.
+- Three reviews (2026-12-06) each found another way a hard delete could take a file in use,
+  which is why the bulk path now bins. What the bin made unnecessary was taken out: the read
+  after commit with its row restore, and queuing a bulk delete's stored files.
+- The purge runs hourly on the jobs runner (`media.purge-bin` in Admin → Developers), 100 files
+  a run with a five-minute budget, in production only. A binned video holds its companions:
+  they wait for it, and come back with it if it's found in use. A binned file can't be deleted
+  one at a time (409) or moved.
+- The editor's picker shows the In use mark (it shares `Tile`). The Insert tab's own tiles are
+  the template's art, which isn't in the library; its **Library…** opens the picker.
+- The list view has tick boxes with ⇧-click; ⌘/Ctrl-click is on tiles only.
+- Open: the new Used on entries for the community and profiles link to the area, not the row.
+  Page history, sent emails, messages and comments aren't searched (see `unsearched`); a file
+  only they name goes to the bin and, 30 days on, for good.

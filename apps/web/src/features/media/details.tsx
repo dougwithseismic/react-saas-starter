@@ -10,9 +10,9 @@ import {
   type MediaAsset,
   type MediaFocus,
   type MediaUpdate,
-  type MediaUsage,
   mediaAcceptFor,
   mediaAssetSchema,
+  mediaBulkRestoreResultSchema,
   mediaLimits,
 } from "@repo/contracts";
 import {
@@ -27,23 +27,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  BookOpen,
-  Bot,
-  ClipboardList,
-  Copy,
-  Download,
-  ExternalLink,
-  FileText,
-  Film,
-  FolderTree,
-  Globe,
-  MessageCircleQuestion,
-  Podcast,
-  RefreshCw,
-  ShoppingBag,
-  UserRound,
-} from "lucide-react";
+import { Copy, Download, ExternalLink, RefreshCw, Undo2 } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -56,10 +40,12 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { Fact, Inspector } from "../admin/list";
 import { formatDate } from "../billing/copy";
+import { purgeDate } from "./bulk";
 import { currentFile } from "./poster";
-import { mediaAssetOptions, refreshMedia } from "./queries";
+import { mediaAssetOptions, mediaKey, refreshMedia } from "./queries";
 import { AssetThumb, FileButton, typeLabel } from "./tiles";
 import { uploadMedia } from "./upload";
+import { UsageLink, usageIcon } from "./usage";
 import { VideoCompanions } from "./video-details";
 
 /** Copies the full address, for pasting anywhere. */
@@ -243,21 +229,6 @@ function SavedText({
   );
 }
 
-const usageIcon = {
-  page: FileText,
-  answer: MessageCircleQuestion,
-  site: Globe,
-  download: Download,
-  form: ClipboardList,
-  author: UserRound,
-  proposal: Bot,
-  media: Film,
-  doc: BookOpen,
-  product: ShoppingBag,
-  category: FolderTree,
-  post: Podcast,
-} satisfies Record<MediaUsage["type"], unknown>;
-
 export function MediaDetails({
   id,
   placeholder,
@@ -311,6 +282,22 @@ export function MediaDetails({
     },
     onError: (error) => toast.error(error.message),
     onSettled: () => setReplacing(null),
+  });
+  const restore = useMutation({
+    mutationFn: () =>
+      post("/api/admin/media/bulk/restore", mediaBulkRestoreResultSchema, {
+        ids: [id],
+      }),
+    onSuccess: ({ restored }) => {
+      toast.success(
+        restored.length > 1
+          ? `Restored, with ${restored.length - 1} that ${restored.length === 2 ? "goes" : "go"} with it`
+          : "Restored",
+      );
+      onClose();
+      void queryClient.invalidateQueries({ queryKey: mediaKey });
+    },
+    onError: (error) => toast.error(error.message),
   });
   const destroy = useMutation({
     mutationFn: () => remove(`/api/admin/media/${encodeURIComponent(id)}`),
@@ -525,26 +512,32 @@ export function MediaDetails({
                     label={usage.title}
                     trailing={usage.path}
                   >
-                    {usage.type === "media" ? (
-                      // The video it goes with, in this library.
-                      <Link
-                        to="/admin/media"
-                        search={(prev) => ({ ...prev, selected: usage.id })}
-                      />
-                    ) : usage.type === "category" ? (
-                      <Link
-                        to="/admin/store/categories"
-                        search={{ category: usage.id }}
-                      />
-                    ) : (
-                      <Link to={usage.edit} />
-                    )}
+                    <UsageLink usage={usage} />
                   </PanelRow>
                 );
               })
             )}
           </PanelSection>
-          {!readOnly && (
+          {data.deletedAt && (
+            <div className="grid gap-2 border-border border-t p-2.5">
+              <p className="text-[11px] text-muted-foreground">
+                In the bin. It still works wherever it's used, and is removed on{" "}
+                {purgeDate(data.deletedAt)} unless it's restored or found in
+                use.
+              </p>
+              {!readOnly && (
+                <Button
+                  variant="secondary"
+                  loading={restore.isPending}
+                  onClick={() => restore.mutate()}
+                >
+                  <Undo2 />
+                  Restore
+                </Button>
+              )}
+            </div>
+          )}
+          {!readOnly && !data.deletedAt && (
             <div className="grid gap-2 border-border border-t p-2.5">
               {storageReady ? (
                 <>

@@ -1,8 +1,10 @@
 import {
   type MediaKind,
+  type MediaUsedFilter,
   mediaAssetSchema,
   mediaListSchema,
   mediaManifestSchema,
+  mediaSelectionSchema,
 } from "@repo/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -29,18 +31,33 @@ export type MediaFilters = {
   /** One folder; "" is the files in no folder. Unset, every folder. */
   folder?: string;
   missingAlt?: boolean;
+  /** Files something uses, or files nothing does (PRD 131). */
+  used?: MediaUsedFilter;
+  /** The bin instead of the library. */
+  binned?: boolean;
   page?: number;
 };
+
+const filterParams = (filters: MediaFilters) => {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.kind) params.set("kind", filters.kind);
+  if (filters.folder !== undefined) params.set("folder", filters.folder);
+  if (filters.missingAlt) params.set("missingAlt", "true");
+  if (filters.used) params.set("used", filters.used);
+  if (filters.binned) params.set("binned", "true");
+  return params;
+};
+
+/** Every file the filters show, across pages, for "Select all". */
+export const selectAllMedia = ({ page: _, ...filters }: MediaFilters) =>
+  api(`/api/admin/media/ids?${filterParams(filters)}`, mediaSelectionSchema);
 
 export const mediaListOptions = (filters: MediaFilters, pageSize?: number) =>
   queryOptions({
     queryKey: [...mediaListsKey, filters, pageSize ?? null],
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams();
-      if (filters.q) params.set("q", filters.q);
-      if (filters.kind) params.set("kind", filters.kind);
-      if (filters.folder !== undefined) params.set("folder", filters.folder);
-      if (filters.missingAlt) params.set("missingAlt", "true");
+      const params = filterParams(filters);
       if (filters.page) params.set("page", String(filters.page));
       if (pageSize) params.set("pageSize", String(pageSize));
       return api(`/api/admin/media?${params}`, mediaListSchema, signal);

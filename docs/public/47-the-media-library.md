@@ -28,7 +28,7 @@ Drop files anywhere on **Admin → Media**, or choose **Upload**. Each file show
 
 A file is judged by what's in it, not by its name. Anything else, like a HEIC photo, a WAV recording or a ZIP or Office file, is refused with what to upload instead. An SRT captions file is refused with a note to export WebVTT. An SVG that could run code or load other files is refused rather than cleaned up, and a captions file a browser couldn't show is refused with the line that's wrong.
 
-Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents**, **Captions**, **Fonts** and **Audio** filters (each shows once there's a file of that kind), and folders. Switch between a grid and a list at the top.
+Find files with the search (it matches names and alt text), the **All**, **Images**, **Videos**, **Documents**, **Captions**, **Fonts** and **Audio** filters (each shows once there's a file of that kind), **In use** or **Unused**, and folders. Switch between a grid and a list at the top. A file something uses carries an **In use** mark, in the library and in the editor's picker.
 
 Audio is for podcast episodes (see [The newsletter](/docs/the-newsletter#podcasts)). It has no public address of its own: it plays on the episode's page and in podcast apps, only for the listeners the episode is for.
 
@@ -66,7 +66,36 @@ Each of these is a library file of its own, with its own details. Videos play fr
 
 **Replace file** swaps in a new file of the same kind at the same address, so every page shows the new one straight away. The old file is removed 10 minutes later, so pages already open keep working.
 
-**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, and agents' edits waiting for approval. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
+**Used on** lists everywhere a file appears: pages and their translations, answers, downloads, forms, authors, site settings, these docs, the video it's the poster or captions for, agents' edits waiting for approval, courses, community posts, events and spaces, glossary terms, newsletter posts and welcome emails, a newsletter still being sent, automations' emails, email templates, redirects, saved page templates, orders and members' profile photos. A file counts as used however it's named: by its address on your site or, if you serve files from a bucket, by its address there. Each one links to where you'd change it. **Delete file** is only offered when nothing uses the file; until then, take it off those places first. Deleting can't be undone, and the file's address stops working.
+
+## Work on several files at once
+
+Tick a file with the box on its tile, or ⌘-click it (Ctrl-click on Windows). ⇧-click ticks every file from the last one you ticked to this one. **Select all** ticks every file the filters show, on every page of the list, up to 2,000. A bar at the bottom says how many are ticked, with **Move to folder**, **Delete** and a button to clear the selection.
+
+To clear out what you no longer need, choose **Unused**, then **Select all**, then **Delete**. **Unused** lists only the files nothing uses.
+
+**Delete** asks once, and says how many of the ticked files will be kept. It moves the files nothing uses to the bin and keeps the rest in the library:
+
+- every file that's **in use**. There's no way to bin a file in use from here;
+- every file **uploaded in the last day**, in use or not, in case it's on a page that hasn't been saved yet.
+
+Afterwards it lists each file it kept with why: the places that use it, each a link to where you'd take it off, or "Uploaded in the last day". The kept files stay ticked, so you can try again once they're free.
+
+Each file is checked again at the moment of deleting, so a file someone put on a page a minute ago is kept even if your list still showed it as unused. A video's poster or captions go with the video when you delete both together. Changing a filter clears your ticks, so a delete only ever takes files you can see in the list.
+
+If the library can't work out where files are used (for instance, the docs can't be read), it changes nothing and says so. Try again in a moment.
+
+### The bin
+
+Deleted files go to a bin for 30 days and keep working until then. A file in the bin is gone from your library and the editor's picker, but its address still works, so if it was on a page after all, that page still shows it.
+
+**Bin**, at the top of the library once something is in it, lists the binned files with the day each will be removed and what uses it, if anything. Tick files and choose **Restore** to put them back, or open one and restore it from its details. A video comes back with the poster and captions that went with it.
+
+After 30 days a file is removed for good. It's checked once more first: if something is using it by then, it goes back to your library instead, with its poster and captions if it's a video, and **Admin → Audit** records that.
+
+**Delete file** in a file's details is different: it removes that one file straight away, and is only offered when nothing uses it.
+
+**Move to folder** puts the ticked files in a folder you choose, a new one, or no folder. Folders only sort the library: a file's address and the pages using it don't change.
 
 ## Set up storage
 
@@ -99,7 +128,11 @@ With `S3_PUBLIC_URL` set, pages load the WebP sizes and videos straight from tha
 ## Good to know
 
 - Admins upload, change and delete files. Viewers can look through the library but can't change anything or download originals.
-- Uploads, changes, replacements and deletions are recorded in **Admin → Audit**, with the file's name, type and size, never the file itself.
+- Uploads, changes, replacements and deletions are recorded in **Admin → Audit**, with the file's name, type and size, never the file itself. Deleting or moving several files at once is one entry that names them.
+- Deleting several files at once sends them to the bin for 30 days. **Delete file** on one file removes it at once.
+- Page history, emails already sent, and people's own messages and comments aren't counted as uses. Restoring an old version of a page can point at an image you've since deleted.
+- Lists and the **In use** marks can be a little behind a change made elsewhere; the next look catches up. Deleting always checks afresh.
+- When a file is removed for good, your site stops serving it at once. If you serve files from a bucket with a public address, the file itself can stay readable at that address for a while, until the library has finished removing it from storage (it retries if your storage refuses).
 - PDFs, SVGs and videos are served as you uploaded them, so they keep any data inside them, such as a PDF's author or the place a phone video was shot. Remove it before uploading if that matters.
 - Images can be up to 100 million pixels.
 - Files people send with a form aren't public: they open from the form's inbox for admins only. See [Forms](/docs/forms).

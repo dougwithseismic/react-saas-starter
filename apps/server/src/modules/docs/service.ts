@@ -49,6 +49,7 @@ import {
   parseFrontmatter,
   rankMatches,
 } from "../handbook/service.js";
+import { idsNamedIn } from "../media/usage-index.js";
 import { type DocsHistory, docsHistory } from "./history.js";
 
 /** A doc's file name: its place in the order, then its slug. */
@@ -145,6 +146,8 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
     options.dir === null
       ? null
       : findDocsFolder("public", options.dir ?? undefined);
+  // Whether this install has public docs, decided once, at start.
+  const hadDocs = Boolean(dir && existsSync(dir));
   const languages = options.languages ?? (async () => defaultSiteLanguages);
   const history = options.history ?? docsHistory;
   let cache: Promise<Library> | null = null;
@@ -325,11 +328,25 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
      * The library videos each doc and translation plays (PRD 89), for the
      * media library's "Used on".
      */
-    async videoUses() {
+    /**
+     * `strict` is the media library about to delete: if the docs folder
+     * was here when the server started and can't be found now, that's an
+     * error, not "no docs". An install that never had one (the buyer
+     * removed `docs/public`, or `dir` is null) has no docs to ask.
+     */
+    async videoUses({ strict = false }: { strict?: boolean } = {}) {
+      if (strict && hadDocs && !(dir && existsSync(dir)))
+        throw new Error("The public docs folder was here and can't be found");
       const { docs, translations } = await library();
       const uses = (doc: Doc, path: string) => {
+        // The videos it plays, and any library file its Markdown names,
+        // read as the database's sources are (idsNamedIn): an image or a
+        // PDF by its /media address, or by its place in a bucket.
         const ids = [
-          ...new Set(docVideosIn(doc.markdown).videos.map(docVideoId)),
+          ...new Set([
+            ...docVideosIn(doc.markdown).videos.map(docVideoId),
+            ...idsNamedIn(doc.markdown),
+          ]),
         ];
         return ids.length ? [{ slug: path, title: doc.title, path, ids }] : [];
       };

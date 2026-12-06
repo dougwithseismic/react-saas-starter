@@ -961,11 +961,12 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       "Team photo 2.jpg",
     );
 
-    // A replaced revision's files go once the delay is up.
+    // A replaced revision's files go once the delay is up. (The delay
+    // outlasts the answer, which reads where the file is used.)
     const quick = createMedia(db, {
       storage: diskStorage(dir),
       secret: env.BETTER_AUTH_SECRET,
-      retireAfterMs: 30,
+      retireAfterMs: 1500,
     });
     const first = await quick.upload(
       admin.id,
@@ -981,7 +982,7 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     const revisionFiles = async (revision: string) =>
       (await files()).filter((file) => file.includes(`/${revision}/`));
     assert.ok((await revisionFiles(first.revision)).length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 1800));
     assert.deepEqual(await revisionFiles(first.revision), []);
     assert.ok((await revisionFiles(second.revision)).length > 0);
 

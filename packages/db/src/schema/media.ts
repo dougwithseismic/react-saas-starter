@@ -67,6 +67,12 @@ export const mediaAssets = pgTable(
     ),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
+    // In the bin since (PRD 131): a bulk delete sets it instead of removing
+    // the row. The file is hidden from the library and the pickers and is
+    // still served at every address it had, so a use nobody found keeps
+    // working; 30 days on, the purge removes it, or restores it if it's in
+    // use. Null: in the library.
+    deletedAt: at("deleted_at"),
   },
   (table) => [
     index("media_assets_created_idx").on(table.createdAt),
@@ -76,5 +82,23 @@ export const mediaAssets = pgTable(
     index("media_assets_poster_idx").on(table.posterId),
     index("media_assets_captions_idx").on(table.captionsId),
     index("media_assets_alternate_idx").on(table.alternateId),
+    // The bin, oldest first, for its view and the purge.
+    index("media_assets_deleted_idx").on(table.deletedAt),
   ],
+);
+
+// Stored files waiting to be removed (PRD 131): a deleted file's keys are
+// written here in the same transaction as its row, and each leaves once the
+// store has let it go. One that's still here (the store refused, or the
+// server stopped part-way) is removed by the next sweep, so a deleted file
+// never stays in the bucket for good.
+export const mediaRemovals = pgTable(
+  "media_removals",
+  {
+    // `<id>/<revision>/<file>`, as the store keeps it.
+    key: text("key").primaryKey(),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("media_removals_created_idx").on(table.createdAt)],
 );
