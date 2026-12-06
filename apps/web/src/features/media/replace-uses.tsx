@@ -61,6 +61,14 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
   const data = plan.data;
   const blocked = (data?.blocked.length ?? 0) > 0;
   const changes = data?.rewritten.length ?? 0;
+  // Changed, and still naming the file another way: in both lists.
+  const partly = new Set(
+    (data?.rewritten ?? [])
+      .map((usage) => `${usage.type}:${usage.id}`)
+      .filter((key) =>
+        data?.manual.some((usage) => `${usage.type}:${usage.id}` === key),
+      ),
+  );
   return (
     <>
       <Button variant="secondary" onClick={() => setPicking(true)}>
@@ -135,7 +143,11 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
                     {changes ? (
                       <UsageList
                         label="Places that will change"
-                        usages={data.rewritten}
+                        usages={data.rewritten.map((usage) =>
+                          partly.has(`${usage.type}:${usage.id}`)
+                            ? { ...usage, title: `${usage.title} (in part)` }
+                            : usage,
+                        )}
                       />
                     ) : (
                       <p className="text-muted-foreground">
@@ -152,7 +164,8 @@ export function ReplaceEverywhere({ asset }: { asset: MediaAsset }) {
                       <p className="text-muted-foreground">
                         These keep the file in a way that isn't replaced for
                         you: someone's own post, a record of an order or a send,
-                        or the docs.
+                        a file kept by id, or the docs. A place that changes in
+                        part is in both lists, for what's left.
                       </p>
                       <UsageList
                         label="Places to change by hand"

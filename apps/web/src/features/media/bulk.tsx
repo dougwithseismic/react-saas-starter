@@ -583,7 +583,9 @@ export function EmptyBin({ binned }: { binned: number }) {
         );
         purged += part.purged;
         restored.push(...part.restored);
-        failed.push(...(part.failed ?? []));
+        // A file that fails is met again on the next request: say it once.
+        for (const file of part.failed ?? [])
+          if (!failed.some((each) => each.id === file.id)) failed.push(file);
         // Nothing went and nothing came back: stop rather than ask for
         // ever. What's left is said, and can be tried again.
         if (!part.left || (!part.purged && !part.restored.length))

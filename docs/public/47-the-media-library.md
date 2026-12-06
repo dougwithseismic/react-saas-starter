@@ -110,7 +110,7 @@ Escape clears your ticks. ⌘A (Ctrl+A on Windows) ticks every file the filters 
 Choose **Replace everywhere…**, pick the other file, and you'll see:
 
 - **Will change**: every place that will show the other file, each a link to where it's edited. Pages change on their drafts and their published copies at once, so visitors see the other file straight away. The list is worked out by trying the change, so it's exactly what will happen.
-- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs.
+- **Change these by hand**: places that aren't rewritten for you, such as a member's own community post, an order's record, a newsletter that's being sent, a podcast episode's audio, or these docs. A place that changes only in part is in both lists, marked **(in part)** under Will change: its pictures change, and something else on it (an address pasted into its head code, say) is left for you.
 - **Waiting for review**: if an agent's edit or revision is waiting on a place the file is used, approve or dismiss it first. Nothing is replaced until then.
 
 Confirm, and it's done in one step, recorded in **Admin → Audit**. The file you replaced stays in the library; once nothing uses it you can delete it.
