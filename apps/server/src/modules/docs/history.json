@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "82a6aeae0f",
-    "date": "2026-12-06T19:29:50.000Z"
+    "commit": "1027da8fb5",
+    "date": "2026-12-06T20:06:06.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -72,13 +72,13 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "ed70ed1ac270cabd4188c8e00f01c3ee9f4907dc",
-      "date": "2026-12-06T19:28:32.000Z",
-      "commit": null
+      "date": "2026-12-06T20:03:33.000Z",
+      "commit": "785b282986"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "1fcce5eb0ac5e569eacd77a17e75ea340f79cdb0",
-      "date": "2026-12-06T14:12:55.000Z",
-      "commit": "472633a49d"
+      "hash": "3a35be8d287192a94d4683f276ddd49b4a98ff4c",
+      "date": "2026-12-06T20:22:50.000Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "a43a1b4ef6823a8316167c57a896a3fa91451b06",
-      "date": "2026-12-06T19:28:32.000Z",
-      "commit": null
+      "date": "2026-12-06T20:03:33.000Z",
+      "commit": "785b282986"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -273,17 +273,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-06T19:28:32.000Z",
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T20:22:50.000Z",
       "commit": null,
-      "line": "Events: On now leads the feed and the events page, the live page stops asking, the stream stays in view on a phone; PRD 89 part C closed with the montage",
+      "line": "Editor: units on type sizes, a border on chosen sides, and the library's images in Insert",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-06T20:03:33.000Z",
+      "commit": "785b282986",
+      "line": "Events: On now leads the feed, the live page stops asking, the stream stays in view on a phone; PRD 89 C closed",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-06T19:28:32.000Z",
-      "commit": null,
-      "line": "Events: On now leads the feed and the events page, the live page stops asking, the stream stays in view on a phone; PRD 89 part C closed with the montage",
+      "date": "2026-12-06T20:03:33.000Z",
+      "commit": "785b282986",
+      "line": "Events: On now leads the feed, the live page stops asking, the stream stays in view on a phone; PRD 89 C closed",
       "added": false
     },
     {
@@ -2472,28 +2479,6 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/web/src/features/site/paywall/paywall.css"],
-        "more": 0
-      }
-    ],
-    "docs/public/30-edit-pages-in-place.md": [
-      {
-        "commit": "82d0f71e3a",
-        "date": "2026-12-06T15:33:43.000Z",
-        "line": "Editor: guard matchMedia so the web unit tests load the Style panel",
-        "files": [
-          "apps/web/src/features/editor/insert-images.tsx",
-          "apps/web/src/features/editor/layout-panel.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": [
-          "apps/web/src/features/site-styles/styles-tab.tsx",
-          "packages/contracts/src/site-styles.ts"
-        ],
         "more": 0
       }
     ],
