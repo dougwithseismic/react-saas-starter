@@ -161,8 +161,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/47-the-media-library.md": {
-      "hash": "f5fa59d7b50ebd3fe1e24895ef8eab5ab7f20d09",
-      "date": "2026-12-06T18:57:22.000Z",
+      "hash": "45bfd655e0877a35d0ba3e426fb638fea77ea516",
+      "date": "2026-12-06T19:02:16.000Z",
       "commit": null
     },
     "docs/public/48-languages-and-translations.md": {
@@ -274,9 +274,9 @@
   "changes": [
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T18:57:22.000Z",
+      "date": "2026-12-06T19:02:16.000Z",
       "commit": null,
-      "line": "Media follow-ups: a transaction reads one query at a time, a stale usage reading isn't kept, and Replace keeps widths and lists a place changed in part",
+      "line": "Media: a file in a page's head code is named for the page, and a place changed in part is never dropped from what's left",
       "added": false
     },
     {
