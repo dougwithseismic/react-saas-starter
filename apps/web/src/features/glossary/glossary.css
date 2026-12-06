@@ -59,7 +59,6 @@
   .site .glossary-letter {
     padding-top: 22px;
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: 56px;
     line-height: 1;
     color: var(--primary);

@@ -266,7 +266,6 @@
     background: var(--card);
     padding: 24px 32px;
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: 26px;
     line-height: 35.1px;
     color: var(--neutral);

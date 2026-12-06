@@ -106,7 +106,6 @@
   }
   .tools-example-value {
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: var(--tools-example);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
@@ -332,7 +331,6 @@
   .tools-headline {
     color: var(--neutral);
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: var(--tools-headline);
     line-height: 0.95;
     font-variant-numeric: tabular-nums;

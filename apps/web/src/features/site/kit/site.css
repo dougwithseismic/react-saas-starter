@@ -406,20 +406,29 @@
     --btn-fg: var(--primary);
     padding-inline: 0;
   }
-  .site-btn[data-variant="accent"]:hover,
-  .site-btn:not([data-variant]):hover {
+  /* Hover fills, live only: on the editor's canvas a pointer changes nothing. */
+  :where(.site:not([data-editor])) .site-btn[data-variant="accent"]:hover,
+  :where(.site:not([data-editor])) .site-btn:not([data-variant]):hover {
     --btn-bg: var(--accent-2);
     --btn-border: var(--accent-2);
   }
-  .site-btn[data-variant="dark"]:hover {
+  :where(.site:not([data-editor])) .site-btn[data-variant="dark"]:hover {
     --btn-bg: var(--secondary);
     --btn-border: var(--secondary);
   }
-  .site-btn[data-variant="outline-dark"]:hover {
+  :where(.site:not([data-editor]))
+    .site-btn[data-variant="outline-dark"]:hover {
     --btn-border: var(--neutral);
   }
-  .site-btn[data-variant="outline-light"]:hover {
+  :where(.site:not([data-editor]))
+    .site-btn[data-variant="outline-light"]:hover {
     --btn-border: var(--off-white);
+  }
+  /* Phones: 44px to touch. */
+  @media (max-width: 480px), (pointer: coarse) {
+    .site-btn {
+      min-height: 44px;
+    }
   }
   /* The sliding label: a window one line tall over the label and its copy. */
   .site-roll {

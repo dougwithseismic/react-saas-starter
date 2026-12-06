@@ -61,10 +61,6 @@ test("the home page shows the community, and a free account comes back to it", a
   await expect(
     section.getByRole("link", { name: "How it works" }),
   ).toHaveAttribute("href", "/features/community");
-  // Its mark is the band under it.
-  await expect(
-    page.getByRole("link", { name: /Built with Community/ }),
-  ).toHaveAttribute("href", "/features/community");
   expect(errors).toEqual([]);
 });
 

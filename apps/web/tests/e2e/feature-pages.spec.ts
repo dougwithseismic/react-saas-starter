@@ -141,7 +141,7 @@ test("/demos says the clips are coming while none is published", async ({
   await stub(page);
   await page.goto("/demos");
   await expect(
-    page.getByRole("heading", { level: 1, name: /Watch Every\s*Feature Work/ }),
+    page.getByRole("heading", { level: 1, name: /Watch every\s*feature work/ }),
   ).toBeVisible();
   await expect(page.getByText(/The clips are being recorded/)).toBeVisible();
   await expect(page.locator(".dl-chip")).toHaveCount(0);

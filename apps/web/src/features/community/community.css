@@ -694,7 +694,6 @@
     margin: 0;
     color: var(--neutral);
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: clamp(26px, 4cqi, 36px);
     font-weight: 400;
     line-height: 1.15;
@@ -711,7 +710,6 @@
     margin: 0;
     color: var(--neutral);
     font-family: var(--font-display);
-    letter-spacing: -0.03em;
     font-size: clamp(28px, 4cqi, 40px);
     font-weight: 400;
     line-height: 1.1;

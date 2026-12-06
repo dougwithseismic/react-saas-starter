@@ -106,7 +106,10 @@ test("a row shows its feature beside the rows, and its clip plays there with Wat
   // Square, like every video on the site.
   await expect(clip.locator(".fc-frame")).toHaveCSS("border-radius", "0px");
 
-  // Focus moves it too, as the keyboard reaches a row's link.
+  // Focus moves it too, as the keyboard reaches a row's link. The pointer
+  // leaves the rows first: focus scrolls them, and a row that comes under a
+  // resting pointer takes the preview, as it does for a visitor.
+  await page.mouse.move(0, 0);
   await row("billing").getByRole("link").focus();
   await expect(preview.locator("h3")).toHaveText(nameOf("billing"));
   const inline = preview.locator('[data-clip-slot="billing"] .lp-libvideo');

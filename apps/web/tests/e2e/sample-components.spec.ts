@@ -178,7 +178,9 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   // The about page's cards, hero and Let's talk, drawn from the components.
   await expect(canvas.getByText("Typed end to end")).toBeVisible();
   await expect(canvas.getByText("Pages without a deploy")).toBeVisible();
-  await expect(canvas.getByText("Behind The Starter")).toBeVisible();
+  await expect(
+    canvas.getByText(/The story behind\s*the Operator Stack/),
+  ).toBeVisible();
   await expect(canvas.getByText("Ready to build your product")).toBeVisible();
 
   // Insert → Components: both, each with its main drawn as a thumbnail.
@@ -192,10 +194,14 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await expect(feature).toContainText("2 variants · On 1 page");
   await expect(stat.getByText("Commission an affiliate earns")).toBeVisible();
   await expect(stat).toContainText("5 variants · On 1 page");
-  for (const name of ["Let's talk", "Page hero"])
+  // Page hero has No mark and Mark: its main hides the mark.
+  for (const [name, variants] of [
+    ["Let's talk", 2],
+    ["Page hero", 3],
+  ] as const)
     await expect(
       page.getByRole("button", { name: `Add ${name}` }),
-    ).toContainText("2 variants · On 1 page");
+    ).toContainText(`${variants} variants · On 1 page`);
   await feature.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath("sample-components-insert.png"),
@@ -223,7 +229,7 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
 
   // The hero is an instance too, and its two-line title shows with its
   // line break, in a box a blur can't flatten.
-  await canvas.getByText("Behind The Starter").click();
+  await canvas.getByText(/The story behind\s*the Operator Stack/).click();
   await expect(panel.getByText("Page hero")).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue(
     "The story behind\nthe Operator Stack",

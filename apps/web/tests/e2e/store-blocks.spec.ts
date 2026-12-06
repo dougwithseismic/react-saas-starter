@@ -1,5 +1,6 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
+  formerHomePage,
   liveSummary,
   type ProductList,
   type ProductSummary,
@@ -37,8 +38,14 @@ test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);
 });
 
+// The home page is the one before the Operator Stack, which sites from
+// earlier releases still have: its ProductGrid shows the shop's newest
+// products (today's home links the shop with fixed cards).
 function stored(slug: string) {
-  const page = siteTemplate.find((entry) => entry.slug === slug);
+  const page =
+    slug === "home"
+      ? formerHomePage
+      : siteTemplate.find((entry) => entry.slug === slug);
   if (!page) throw new Error(`No template page ${slug}`);
   return {
     slug: page.slug,
