@@ -1728,6 +1728,20 @@ export const auditRules: AuditRule[] = [
     action: "media.bulk_deleted",
     routeDetails: true,
   },
+  // Part B: emptying the bin, and one file's uses given to another.
+  {
+    method: "POST",
+    path: "/api/admin/media/bin/empty",
+    action: "media.bin_emptied",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/media/{id}/uses/replace",
+    action: "media.uses_replaced",
+    target: { type: "media", param: "id" },
+    routeDetails: true,
+  },
   // Asks what a bulk delete would do; the route records nothing.
   {
     method: "POST",

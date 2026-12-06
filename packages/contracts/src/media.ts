@@ -445,6 +445,59 @@ export type MediaBulkRestoreResult = z.infer<
   typeof mediaBulkRestoreResultSchema
 >;
 
+/**
+ * Empty the bin now (PRD 131, part B): each binned file is removed for good
+ * through the same usage check as the purge. One that something uses isn't
+ * removed: it goes back to the library, with where.
+ */
+export const mediaBinEmptyResultSchema = z.object({
+  /** How many files were removed for good. */
+  purged: z.number().int(),
+  /** Files found in use, now back in the library. */
+  restored: z.array(
+    z.object({
+      id: z.string(),
+      filename: z.string(),
+      usedOn: z.array(mediaUsageSchema),
+    }),
+  ),
+  /** Still in the bin: ask again (a request takes mediaBinEmptyBatch). */
+  left: z.number().int(),
+});
+export type MediaBinEmptyResult = z.infer<typeof mediaBinEmptyResultSchema>;
+/** How many files one "empty the bin" request removes. */
+export const mediaBinEmptyBatch = 100;
+
+/**
+ * Replace everywhere (PRD 131, part B): one file's uses given to another
+ * file of the same kind. `rewritten` are the places changed in the same
+ * step; `manual` name the file in a way that can't be rewritten (a demo
+ * clip's key, a member's own post, an order's record, the docs) and are
+ * for the admin to change by hand; `blocked` are agents' edits and calls
+ * waiting for review, which refuse the whole replace until they're decided.
+ */
+export const mediaReplaceUsesQuerySchema = z.object({
+  with: z.string().regex(mediaIdPattern, "Pick a file from the library"),
+});
+export const mediaReplaceUsesSchema = z.strictObject({
+  with: z.string().regex(mediaIdPattern, "Pick a file from the library"),
+});
+export const mediaReplacePlanSchema = z.object({
+  rewritten: z.array(mediaUsageSchema),
+  manual: z.array(mediaUsageSchema),
+  blocked: z.array(mediaUsageSchema),
+});
+export type MediaReplacePlan = z.infer<typeof mediaReplacePlanSchema>;
+export const mediaReplaceUsesResultSchema = z.object({
+  /** The places that now show the other file. */
+  changed: z.array(mediaUsageSchema),
+  /** The places that still use the first file. */
+  left: z.array(mediaUsageSchema),
+});
+export type MediaReplaceUsesResult = z.infer<
+  typeof mediaReplaceUsesResultSchema
+>;
+
 /** Puts several files in one folder; "" takes them out of theirs. */
 export const mediaBulkMoveSchema = z.strictObject({
   ids: mediaBulkIds,
@@ -539,6 +592,8 @@ export const mediaErrorCodes = {
   kindMismatch: "MEDIA_KIND_MISMATCH",
   unreadable: "MEDIA_UNREADABLE",
   storageUnset: "MEDIA_STORAGE_NOT_SET_UP",
+  /** An agent's edit or call is waiting on a place the file is used. */
+  replaceBlocked: "MEDIA_REPLACE_BLOCKED",
   /** What the docs use couldn't be read, so nothing was deleted or filtered. */
   usageUnknown: "MEDIA_USAGE_UNKNOWN",
   /** A published demo file points at a revision whose files aren't in storage. */

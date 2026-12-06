@@ -48,6 +48,14 @@ export type MediaSource = {
    * usages() doesn't read) is listed under `label` instead.
    */
   yields?: MediaUsage["type"];
+  /**
+   * Replace everywhere (part B) leaves this source's rows alone and lists
+   * them for the admin to change by hand: a member's own words, a record of
+   * what was bought or is being sent, or a file kept by id.
+   */
+  manual?: true;
+  /** An agent's edit or call waiting for review: it refuses a replace. */
+  blocks?: true;
   /** What Used on says when the row can't be named more exactly. */
   label: string;
   edit: string;
@@ -165,6 +173,7 @@ const core = (proposalsFor: number): MediaSource[] => [
     edit: "/admin/pages",
   }),
   source(pageEdits, {
+    blocks: true,
     yields: "page",
     where: () => eq(pageEdits.status, "pending"),
     label: "An agent's page edit waiting for review",
@@ -201,6 +210,7 @@ const core = (proposalsFor: number): MediaSource[] => [
     edit: "/admin/answers",
   }),
   source(agentToolProposals, {
+    blocks: true,
     yields: "proposal",
     where: (now) =>
       and(
@@ -214,6 +224,7 @@ const core = (proposalsFor: number): MediaSource[] => [
   // still holds them: they can follow it there (see goingAmong), and are
   // never removed for good while it might come back.
   source(mediaAssets, {
+    manual: true,
     yields: "media",
     addresses: false,
     ids: [
@@ -263,6 +274,7 @@ const core = (proposalsFor: number): MediaSource[] => [
     edit: "/admin/pages",
   }),
   source(newsletterPodcast, {
+    manual: true,
     yields: "site",
     ids: [
       {
@@ -329,6 +341,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(communityPosts, {
+    manual: true,
     label: "A community post",
     edit: community,
     describe: (row) => ({
@@ -339,6 +352,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(communityDrafts, {
+    manual: true,
     label: "A community draft",
     edit: community,
     describe: (row) => ({
@@ -541,6 +555,7 @@ const elsewhere: MediaSource[] = [
   }),
   // The picture an order shows for what was bought.
   source(storeOrderItems, {
+    manual: true,
     label: "An order's item",
     edit: "/admin/store/orders",
     describe: (row) => ({
@@ -563,6 +578,7 @@ const elsewhere: MediaSource[] = [
   }),
   // A send still going renders from the copy it took of the post.
   source(newsletterSends, {
+    manual: true,
     where: () =>
       inArray(newsletterSends.status, ["queued", "sending", "paused"]),
     label: "A newsletter being sent",
@@ -629,6 +645,7 @@ const elsewhere: MediaSource[] = [
   }),
   // A profile photo is a private library file, kept by id.
   source(memberProfiles, {
+    manual: true,
     ids: [
       {
         name: "avatar_id",
@@ -646,6 +663,7 @@ const elsewhere: MediaSource[] = [
     }),
   }),
   source(memberProfileValues, {
+    manual: true,
     label: "A member's profile",
     edit: "/admin/users",
     describe: (row) => ({
