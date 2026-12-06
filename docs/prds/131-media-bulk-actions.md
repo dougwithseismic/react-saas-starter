@@ -190,3 +190,21 @@ Written in full when reached.
     told by the dialog to reload. An agent's waiting change refuses the replace outright.
 - Open: page history isn't rewritten, so restoring an old version can bring the first file's
   address back. A demo clip named by key and an episode's audio are for the admin to change.
+
+### Production (2026-12-06)
+
+- Part A live in ce1d8c1f (#262, migration 0139) at 17:25Z, part B in 2fade29f (#263) at 18:58Z,
+  part C in 32148c6d (#265) at 19:16Z. After each: migrations up to date in the server's log, a
+  media file still served, the new routes answering 401 signed out, the changelog showing the
+  entry. Not clicked through signed in on production; the demo account is a viewer.
+- By hand on a local build with eight uploaded files: Unused → Select all → Delete kept the two
+  uploaded that day and binned five, a binned file was still served, the library hid them, and
+  Restore brought them back; Replace everywhere previewed one place, rewrote it, and the first
+  file became deletable; with one binned file in use and one not, Empty the bin removed the
+  unused one (404 afterwards) and restored the used one; a Replace preview left the page byte
+  for byte as it was.
+- Eight independent reviews across the three parts. The first three each found another way a
+  hard delete could remove a file in use, which is why the bulk delete became a bin.
+- Still open: the row under UX in the backlog (an answer open elsewhere saving the old address
+  back after a replace, the lock-timeout path untested, bucket-form addresses becoming the
+  largest size, page history not rewritten).
