@@ -216,3 +216,20 @@ Part A
   desktop tests (rich text, workshop) failed under load and passed on a rerun.
 - Production: web and server deployed 3650fd24 at 13:01Z; `/changelog` shows it and the
   editor's `layers` chunk carries the search box.
+
+### Part C (live 2026-12-06, 8604c776, #255) and part D1 (live 2026-12-06, 54f9fd81, #256)
+
+- Part C built `shorthand.ts` (a border and a shadow read into parts and written back) and, in
+  `layout-panel.tsx`, `BorderRows`, `ShadowRows`, `FontRow` and `useOptional`. A review before
+  merge found, and the merge includes fixes for: removing a border or shadow doing nothing below
+  desktop over a wider value (it writes `none` there now); widths typed with `px` being dropped;
+  an emptied part staying empty on screen; optional rows following to the next layer or
+  vanishing when cleared; a colour typed as digits saving as a number.
+- Part D1 changed `ImageField` in `kit/fields.tsx`: a thumbnail and name that open the media
+  picker with the template's art as tiles. A review found "Use an address…" emptying an address
+  already typed; it is off then.
+- Gates: one full e2e on C and D1 together, 1687 passed, 1 desktop test (the UI kit page)
+  failed under load and passed on a rerun; D1's one-line review fix after it was covered by
+  `inspector.spec.ts` and `media.spec.ts`.
+- Production: 8604c776 deployed 13:21Z and 54f9fd81 at 13:23Z; `/changelog` shows both, the
+  `panels` chunk carries the border controls and the image field's menu is in the bundle.
