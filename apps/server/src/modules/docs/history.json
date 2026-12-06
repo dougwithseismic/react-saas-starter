@@ -211,9 +211,9 @@
       "commit": "d6cf0ada51"
     },
     "docs/public/57-hooks.md": {
-      "hash": "847629fe273e44812c6dd474b45051a4e437028c",
-      "date": "2026-12-04T04:48:20.000Z",
-      "commit": "fe7b11332a"
+      "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
+      "date": "2026-12-06T17:12:03.000Z",
+      "commit": null
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
@@ -261,9 +261,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/67-the-docs-and-the-handbook.md": {
-      "hash": "334098895a228ee060ab56c014c4644b1b7018c0",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "7a7eac6c96f656fe2048b0a0a9a69bb378530f05",
+      "date": "2026-12-06T17:12:03.000Z",
+      "commit": null
     },
     "docs/public/68-video-analytics.md": {
       "hash": "d1117be19c853b6aebff5f9088425ee93d9ac00d",
@@ -272,6 +272,20 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-06T17:12:03.000Z",
+      "commit": null,
+      "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
+      "added": false
+    },
+    {
+      "file": "docs/public/67-the-docs-and-the-handbook.md",
+      "date": "2026-12-06T17:12:03.000Z",
+      "commit": null,
+      "line": "The starter's purge job among the jobs, and a doc's images and file links as uses of library files",
+      "added": false
+    },
     {
       "file": "docs/public/47-the-media-library.md",
       "date": "2026-12-06T17:02:55.000Z",
