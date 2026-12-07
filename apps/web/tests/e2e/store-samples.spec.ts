@@ -1,6 +1,11 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
   type AdminProductRow,
+  type Cart,
+  type CartBump,
+  type CartLine,
+  type CheckoutInfo,
+  checkoutPreviewLabel,
   fitForBusinessChapters,
   type ProductList,
   type PublicProduct,
@@ -24,7 +29,11 @@ import { stubShell } from "./shell";
 // The site template's sample store (PRD 98, part A), as a visitor and an
 // admin see it: /shop with the samples in it, Fit for Business with its
 // three editions, their prices and contents, the tee's sold-out Bone XXL,
-// and Admin → Store's Sample badges and Remove sample products. The data is
+// and Admin → Store's Sample badges and Remove sample products. Two samples
+// show PRD 126 as a site without Stripe's keys has them: Investor Update
+// Templates' page offers three monthly payments, and checkout's preview
+// offers The Retention Field Manual, as one tick box, to a cart with The
+// Pricing Playbook in it. The data is
 // the template's own, shaped as the server would send it; the API is
 // stubbed. Installing, the site patch and removal are tested against a
 // database in apps/server.
@@ -83,6 +92,8 @@ function publicSample(found: SampleProduct): PublicProduct {
     seoDescription: input.seoDescription,
     shareImage: input.shareImage,
     sellWhenOut: input.sellWhenOut,
+    // Its payment plan (PRD 126), while it has one.
+    ...(input.instalments ? { instalments: input.instalments } : {}),
     // Under a parent first, as the server sorts them for the trail.
     categories: inCategories
       .sort((a, b) => Number(!!b.input.parentId) - Number(!!a.input.parentId))
@@ -119,8 +130,12 @@ function stored(slug: string) {
   };
 }
 
-/** A visitor's stubbed site, its store pages and the store's lists. */
-async function visit(page: BrowserPage) {
+/**
+ * A visitor's stubbed site, its store pages and the store's lists. With
+ * `preview`, the cart works and checkout is a labelled preview, as on a
+ * site without Stripe's keys that left the preview on.
+ */
+async function visit(page: BrowserPage, { preview = false } = {}) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
@@ -138,7 +153,13 @@ async function visit(page: BrowserPage) {
         currency: "GBP",
         pricesIncludeTax: true,
         checkout: false,
+        ...(preview ? { checkoutPreview: true } : {}),
       };
+      // The cart and checkout pages borrow the home page's header.
+      if (path === "/")
+        return route.fulfill({
+          json: { ...base, page: stored("home"), path },
+        });
       if (path === "/shop")
         return route.fulfill({
           json: {
@@ -302,6 +323,245 @@ test("a visitor shops the samples: Fit for Business's editions and contents, and
   await expect(page).toHaveURL(/variant=sample_variant_default_alive_tee_12/);
   await expect(page.locator(".st-stock")).toHaveText("Sold out");
   expect(await noSideScroll(page)).toBe(true);
+});
+
+/** A sample by its key, as the template has it. */
+function sampleOf(key: string) {
+  const found = templateStore.products.find(
+    (product) => product.id === `sample_product_${key}`,
+  );
+  if (!found) throw new Error(`No sample product ${key}`);
+  return found;
+}
+
+/**
+ * The cart and checkout of a site without Stripe's keys, as the server
+ * answers them: a cart with a product that offers an order bump offers it,
+ * and ticking it adds one line at the bump price.
+ */
+async function previewCart(page: BrowserPage) {
+  const sent: { method: string; path: string; body: unknown }[] = [];
+  const line = (
+    product: PublicProduct,
+    variantId: string,
+    changes: Partial<CartLine> = {},
+  ): CartLine => {
+    const variant = product.variants.find((each) => each.id === variantId);
+    const unitPrice = variant?.price ?? product.price ?? 0;
+    return {
+      variantId,
+      productId: product.id,
+      slug: product.slug,
+      title: product.title,
+      variantTitle: variant?.options.join(" / ") ?? "",
+      image: product.media[0]?.src ?? null,
+      kind: product.kind,
+      unitPrice,
+      quantity: 1,
+      total: unitPrice,
+      wasPrice: null,
+      available: 1,
+      issue: null,
+      ...changes,
+    };
+  };
+  // The bump the template gives a product, as the cart offers it.
+  const bumpOf = (lines: CartLine[]): CartBump | null => {
+    for (const each of lines) {
+      const offer = templateStore.products.find(
+        (product) => product.id === each.productId,
+      )?.input.bump;
+      const offered = active.find((product) => product.id === offer?.productId);
+      const variant = offered?.variants[0];
+      if (each.bump || !offer || !offered || !variant) continue;
+      return {
+        variantId: variant.id,
+        productId: offered.id,
+        title: offered.title,
+        image: offered.media[0]?.src ?? null,
+        kind: offered.kind as CartBump["kind"],
+        price: offer.price ?? offered.price ?? 0,
+        regularPrice: offered.price ?? 0,
+        text: offer.text ?? "",
+        added: lines.some((other) => other.variantId === variant.id),
+      };
+    }
+    return null;
+  };
+  // The plan of a cart that's one product with one, alone and once.
+  const planOf = (lines: CartLine[]): Cart["instalments"] => {
+    const plan =
+      lines.length === 1 && lines[0]?.quantity === 1
+        ? active.find((product) => product.id === lines[0]?.productId)
+            ?.instalments
+        : null;
+    return plan
+      ? { ...plan, total: plan.payments * plan.price, chosen: false }
+      : null;
+  };
+  const remake = (lines: CartLine[]): Cart => ({
+    lines,
+    count: lines.reduce((sum, each) => sum + each.quantity, 0),
+    subtotal: lines.reduce((sum, each) => sum + each.total, 0),
+    currency: "GBP",
+    pricesIncludeTax: true,
+    note: "",
+    checkout: false,
+    checkoutPreview: true,
+    shipping: false,
+    codes: true,
+    discount: null,
+    bump: bumpOf(lines),
+    instalments: planOf(lines),
+  });
+  let cart = remake([]);
+  await page.route(
+    (url) => url.pathname.startsWith("/api/store/cart"),
+    (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      const body = request.postDataJSON() as Record<string, unknown> | null;
+      if (request.method() === "GET") return route.fulfill({ json: cart });
+      sent.push({ method: request.method(), path, body });
+      if (path === "/api/store/cart/items") {
+        const variantId = String(body?.variantId);
+        const product = active.find((each) =>
+          each.variants.some((variant) => variant.id === variantId),
+        );
+        if (!product) return route.fulfill({ status: 409, json: {} });
+        cart = remake([...cart.lines, line(product, variantId)]);
+        return route.fulfill({ json: { cart, notice: null } });
+      }
+      if (path === "/api/store/cart/bump" && cart.bump) {
+        const offer = cart.bump;
+        const rest = cart.lines.filter(
+          (each) => each.variantId !== offer.variantId,
+        );
+        const offered = active.find((each) => each.id === offer.productId);
+        cart = remake(
+          body?.added && offered
+            ? [
+                ...rest,
+                line(offered, offer.variantId, {
+                  slug: null,
+                  unitPrice: offer.price,
+                  total: offer.price,
+                  bump: true,
+                }),
+              ]
+            : rest,
+        );
+        return route.fulfill({ json: cart });
+      }
+      return route.fulfill({ status: 404, json: { error: "Not found" } });
+    },
+  );
+  await page.route("**/api/store/checkout", (route) => {
+    if (route.request().method() !== "GET") {
+      sent.push({
+        method: route.request().method(),
+        path: "/api/store/checkout",
+        body: route.request().postDataJSON(),
+      });
+      return route.fulfill({ status: 409, json: {} });
+    }
+    const info: CheckoutInfo = {
+      enabled: false,
+      publishableKey: null,
+      countries: null,
+      country: "GB",
+      checkoutPreview: true,
+      missing: null,
+    };
+    return route.fulfill({ json: info });
+  });
+  return sent;
+}
+
+test("two samples show a payment plan on the product's page and an order bump at checkout, on a site without Stripe's keys", async ({
+  page,
+}) => {
+  await visit(page, { preview: true });
+  const sent = await previewCart(page);
+  const templates = sampleOf("investor_update_templates");
+  const guide = sampleOf("pricing_playbook");
+  const manual = sampleOf("retention_field_manual");
+
+  // Investor Update Templates: its plan under its price, and the same
+  // choice in the cart once it's there alone.
+  await page.goto(`/products/${templates.input.slug}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: templates.input.title }),
+  ).toBeVisible();
+  await expect(page.locator(".st-info .st-price").first()).toContainText(
+    "£9.00",
+  );
+  await expect(page.locator(".st-plan")).toHaveText(
+    "or 3 monthly payments of £3.00 (£9.00 in all)",
+  );
+  expect(await noSideScroll(page)).toBe(true);
+  // A sample without a plan says nothing of one.
+  await page.goto(`/products/${manual.input.slug}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: manual.input.title }),
+  ).toBeVisible();
+  await expect(page.locator(".st-plan")).toHaveCount(0);
+
+  // The Pricing Playbook into the cart, and on to checkout's preview.
+  await page.goto(`/products/${guide.input.slug}`);
+  await expect(page.getByText(checkoutPreviewLabel)).toBeVisible();
+  await expect(page.locator(".st-plan")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  const drawer = page.getByRole("dialog", { name: /Your cart/ });
+  await expect(
+    drawer.getByRole("link", { name: guide.input.title }),
+  ).toBeVisible();
+  await drawer.getByRole("button", { name: "Checkout" }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(
+    page.getByRole("region", { name: checkoutPreviewLabel }),
+  ).toBeVisible();
+
+  // The bump: one tick box under the order, with its price and what the
+  // manual costs on its own.
+  const order = page.getByRole("complementary", { name: "Your order" });
+  const subtotal = order.locator(".ck-subtotal");
+  const box = order.getByRole("checkbox", {
+    name: "Add The Retention Field Manual: why customers leave, and what to do before they do",
+  });
+  await expect(box).not.toBeChecked();
+  await expect(box).toHaveAccessibleDescription(
+    "£12.00 (was £19.00) · in the same payment",
+  );
+  await expect(order.locator(".ck-bump img")).toHaveAttribute(
+    "src",
+    "/site/store/retention-field-manual-cover.webp",
+  );
+  await expect(subtotal).toContainText("£19.00");
+  expect(await noSideScroll(page)).toBe(true);
+
+  // Ticked, it's in the order at the bump price; unticked, it's out.
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(order.getByText("The Retention Field Manual × 1")).toBeVisible();
+  await expect(subtotal).toContainText("£31.00");
+  expect(await noSideScroll(page)).toBe(true);
+  await box.click();
+  await expect(box).not.toBeChecked();
+  await expect(order.getByText("The Retention Field Manual × 1")).toHaveCount(
+    0,
+  );
+  await expect(subtotal).toContainText("£19.00");
+  // The preview starts no payment.
+  expect(sent.map((each) => [each.method, each.path, each.body])).toEqual([
+    [
+      "POST",
+      "/api/store/cart/items",
+      { variantId: "sample_variant_pricing_playbook_1", quantity: 1 },
+    ],
+    ["PUT", "/api/store/cart/bump", { added: true }],
+    ["PUT", "/api/store/cart/bump", { added: false }],
+  ]);
 });
 
 async function signedIn(page: BrowserPage, role: "admin" | "viewer") {

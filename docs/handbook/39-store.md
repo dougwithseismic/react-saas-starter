@@ -114,7 +114,10 @@ and its ten chapters, plus The Fit for Business bundle (part D1, see Bundles bel
 sample course sold alone (PRD 99 part C1, see Courses sold alone below). Between
 them they show every state a shop has: a bundle with a "was"
 price, a sold-out combination (the tee in Bone, XXL), a sold-out product (the mug), low stock
-(the lined notebook) and a draft (The Hiring Handbook). Admin → Store and Categories
+(the lined notebook) and a draft (The Hiring Handbook). Two show PRD 126: Investor Update
+Templates (£9.00) can be paid for in three monthly payments of £3.00, and The Pricing Playbook
+offers The Retention Field Manual at checkout for £12.00 instead of £19.00 (see Order bumps and
+Payment plans below). Admin → Store and Categories
 badge each untouched sample "Sample", with a note at the top; an admin's **Remove sample
 products** deletes them after a confirmation, and a viewer sees the note without the button.
 A sample an admin has changed loses its badge and stays when the samples are removed.
@@ -367,7 +370,9 @@ product a `daysAgo`, so Newest has an order to show.
 - **Adding them.** `install` adds them in one transaction under an advisory lock, and writes one
   `store.samples_added` audit entry. It refuses, saying why, when the store has any product or
   category, or when the audit log holds a `store.samples_added` or `store.samples_removed`
-  entry. So the samples land once, on an empty store, and never come back after removal. Three
+  entry. So the samples land once, on an empty store, and never come back after removal. A
+  sample's order bump is set once every product is in, since it names another sample. The audit
+  entry's `offers` lists the samples that came with a payment plan or an order bump. Three
   places call it:
   - installing the site template (`onTemplateInstall` in `routes/index.ts`, as the admin who
     installed it, after the template's own transaction);
@@ -376,10 +381,32 @@ product a `daysAgo`, so Newest has an order to show.
     categories. Admin → Store can remove them.", or why it adds none. `--skip store-samples`
     leaves them out;
   - `site:reset`.
+- **The payment plan and the order bump on a store that had the samples before** (`addOffers`,
+  the PRD 126 demo). Two samples gained a plan and a bump after stores had them, so the site
+  patch's `store` hook gives each its own, in the patch's transaction, once. It gives one only
+  where all of this holds: the samples were added and never removed; the audit log doesn't say
+  the product has had it (`offers` on `store.samples_added`, or a `store.sample_offers_added`
+  entry naming it); and the product's own row is still as it was added, in its fields, its
+  variants and its categories (`sampleState` answers `added`). A bump also needs the product
+  it offers to be in the store, unedited. An edit to something else, like the sample bundle
+  that holds the product, doesn't hold it back. It sets the bump and plan columns and
+  `updated_at` (so an editor holding the old copy reloads), nothing else, and writes one
+  `store.sample_offers_added` entry for the product, as "Site patch", with what it set. The
+  store's line gains a sentence for each: "Gives the sample product The Pricing Playbook an
+  order bump offering The Retention Field Manual." on a dry run, "Gave …" when applied, or
+  "Left the sample product … without …, because it was edited." (or "because The Retention
+  Field Manual was edited", or "isn't in the store"). A product that has had its own, or that
+  was deleted, isn't mentioned, so a second run says nothing more. An admin who takes the plan
+  or the bump off keeps it off: the log says the product had it, so the patch never puts it
+  back. `--skip store-samples` leaves this out too.
 - **What counts as untouched.** `untouchedSamples` compares each row with the template, never
   timestamps (store writes move other rows' `updatedAt`). A product is untouched while its
   fields and variants (stock included) match, and it's in the template's categories, less any
-  deleted since. A category is untouched while its own fields match, it holds the template's
+  deleted since (`sampleState`: `template`). A sample from before the template gave it a plan
+  or a bump is untouched as it was added, too (`added`), until the audit log says it has had
+  them: after that, one without them is one an admin took them off, and theirs. The bump
+  product deleted takes the offer with it, which isn't an edit of the product that offered it.
+  A category is untouched while its own fields match, it holds the template's
   products in the template's order (less any deleted since), and everything in it, products
   and the categories under it, is an untouched sample too. So taking a product out of a
   category, adding one or reordering them makes the category the admin's. Deleting a sample, or
@@ -1115,6 +1142,15 @@ product's deleted, indexed for it), `bump_price` and `bump_text`; `store_cart_it
 `store_order_items.bump`. The sample fingerprint counts the bump columns, so a sample an admin
 gives a bump becomes theirs.
 
+**Samples.** The Pricing Playbook offers The Retention Field Manual (`bump` on its entry in
+`templateStore.products`): "Add The Retention Field Manual: why customers leave, and what to do
+before they do", £12.00 instead of £19.00. A new store's samples come with it; a store that had
+them before gets it from the site patch while the playbook and the manual are both as they were
+added (`addOffers`, under Sample products above). Nothing about the offer waits for Stripe:
+the cart carries `bump` whatever `checkout` says, so a site without Stripe's keys shows the tick
+box in checkout's preview (`CheckoutBump` in the order summary beside `PreviewForm`), where
+ticking it changes the cart and starts no payment.
+
 ## Payment plans
 
 PRD 126 lets a buyer pay for a digital product or a course in a few monthly payments. A plan is
@@ -1141,6 +1177,15 @@ null removes it. While the plan passes those checks at what the product sells fo
 says "or 3 monthly payments of £8.00 (£24.00 in all)" under the price, and so does a course's
 offer (`PublicCourseSale.instalments`). A price that rises past the plan by another way (a
 course's price in its sale settings) takes the plan off sale until it fits again.
+
+**Samples.** Investor Update Templates (£9.00) has a plan of three payments of £3.00, which
+add up to its price (`instalments` on its entry in `templateStore.products`), so its page says
+"or 3 monthly payments of £3.00 (£9.00 in all)". A new store's samples come with it; a store
+that had them before gets it from the site patch while the product is as it was added
+(`addOffers`, under Sample products above). The page's line and the cart's **How to pay** come
+from the product and the cart, not from `checkout`, so a site without Stripe's keys shows
+both; choosing the plan there saves the choice, and checkout stays the preview that takes no
+payment.
 
 **The cart.** A cart that is that product alone, once, not a bundle, offers **How to pay**:
 Pay in full, or the monthly payments (`cart.instalments`: `payments`, `price`, `total`,
@@ -1357,7 +1402,7 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   (the pages API hook), `storeOpens` (the renderer's hook).
 - `apps/server/src/modules/store/sources.ts`: `storeSources`.
 - `apps/server/src/modules/store/samples.ts`: `createStoreSamples` (install, untouched,
-  remove, the patch's line) and `untouchedSamples`. The site patch's `store` hook is in
+  remove, `addMissing`, `addOffers`, the patch's line), `sampleState` and `untouchedSamples`. The site patch's `store` hook is in
   `site-patch.ts` and `modules/pages/template-patch.ts`; `scripts/site-reset.ts` adds them too.
 - `packages/contracts/src/store-orders.ts` (part C): `orderLimits`, `orderFilters`,
   `orderStages`, `orderStage`, `orderActions`, `orderActionRules`, the admin and account order
@@ -1719,7 +1764,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-payment-plans.spec.ts
   stock, a draft); copy with no ratings, reviews or sales counts; what counts as an edit (a
   title, new stock, a product taken out of a category or put in another, a category's order)
   and what it takes with it (the categories holding it, a parent kept), and what doesn't (a
-  sample or a parent deleted); the patch's line.
+  sample or a parent deleted); the patch's line, with a sentence for a plan or a bump given or
+  left; the two samples that show PRD 126 (a plan of three payments that add up to the price, a
+  bump on a one-variant download for less than its own price, in no bundle); and `sampleState`:
+  a sample from before its plan or bump is one as it was added, an edit or the audit log saying
+  it has had them makes it the admin's, and the bump product deleted isn't an edit.
 - `apps/server/tests/integration/store-samples.test.ts` (makes its own database): none added
   to a store with a product or a category; the dry run's line, writing nothing; installing the
   template adds them as the admin, Fit for Business first in Guides; again, or the site patch,
@@ -1728,12 +1777,23 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-payment-plans.spec.ts
   viewers, then the counts removed and kept, one `store.samples_removed` entry with them, the
   edited hardback kept in its categories without the badge; removing again removes nothing,
   and an emptied store never gets them back; the sample bundle from the site patch on sale
-  when what it holds is untouched, and a draft when a guide or the course was edited.
+  when what it holds is untouched, and a draft when a guide or the course was edited. Then, on
+  two more databases without Stripe's keys: a new store's samples come with the plan and the
+  bump, listed in the audit entry, with nothing for the patch to give, the plan on the
+  product's page and in the cart and the bump in a cart whose checkout is the preview, and a
+  plan an admin takes off stays off; and a store that had the samples before gets both from the
+  site patch (the dry run writing nothing, the apply changing only those columns and
+  `updated_at`, one audit entry each), never on an edited product, one with a bump of the
+  admin's own, one out of its category, or one whose bump product was edited or deleted, not
+  once the samples were removed, and a second run changes nothing.
 - `apps/web/tests/e2e/store-samples.spec.ts`: `/shop` with the samples (cards the same width,
   no "Sample" for visitors), Fit for Business's editions with their prices, its chapters and no
   quantity, the tee's sold-out Bone XXL; an admin's badges, the notice and Remove sample
-  products with Cancel and confirm; a viewer's note without the button; on desktop and at
-  375px, with no side scroll.
+  products with Cancel and confirm; a viewer's note without the button; on a site without
+  Stripe's keys, Investor Update Templates' "or 3 monthly payments of £3.00 (£9.00 in all)" and,
+  from The Pricing Playbook's page through the cart to checkout's preview, the tick box for The
+  Retention Field Manual at £12.00 (was £19.00), ticked and unticked with no payment started;
+  on desktop and at 375px, with no side scroll.
 - `apps/server/tests/unit/store-orders.test.ts`: a download token's round trip, a tampered
   claim or signature, another secret and an expired one refused; the link's address; the
   shipped and refunded emails (escaped, with tracking); the confirmation's downloads part with

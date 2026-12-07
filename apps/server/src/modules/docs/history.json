@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "6a6615b9f1",
-    "date": "2026-12-06T23:39:56.000Z"
+    "commit": "c602694333",
+    "date": "2026-12-07T03:47:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "68a50f8f10f1c538de86e9f5563a03aff0a2af2b",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "aaeb781b2c0258c0d9eec6154d895a1b0d9a5b49",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -47,8 +47,8 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "6ec0bed2434a4393cec231d814ef6bc92575aa1f",
-      "date": "2026-12-06T23:11:25.000Z",
-      "commit": null
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "6ebe5c3524aa2f20d51c99057afd6388022da28d",
-      "date": "2026-12-07T00:14:19.000Z",
-      "commit": null
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333"
     },
     "docs/public/52-automations.md": {
       "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
@@ -207,8 +207,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "5a1e19bcee4615b8456c26fdd5b2edb2e2e8f0dd",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333"
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "2154edec47ab0e220473177149c0e5d6ad3ebd62",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "986967edbda083d9c764146f9289ac3039194e88",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -273,10 +273,45 @@
   },
   "changes": [
     {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333",
+      "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
+      "added": false
+    },
+    {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-07T00:14:19.000Z",
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333",
+      "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333",
+      "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-07T03:47:19.000Z",
+      "commit": "c602694333",
+      "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-07T03:32:12.000Z",
       "commit": null,
-      "line": "Revenue: count subscribers from before prices were kept, keep closed months as they read, list a viewer no customer's movements",
+      "line": "A sample product with a payment plan and one with an order bump",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null,
+      "line": "A sample product with a payment plan and one with an order bump",
       "added": false
     },
     {
@@ -305,27 +340,6 @@
       "date": "2026-12-06T23:37:12.000Z",
       "commit": "c06c269880",
       "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
-      "added": false
-    },
-    {
-      "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null,
-      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
-      "added": false
-    },
-    {
-      "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-06T23:35:05.000Z",
-      "commit": null,
-      "line": "Docs: the revenue_report tool and the newsletter's revenue less refunds",
-      "added": false
-    },
-    {
-      "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-06T23:11:25.000Z",
-      "commit": null,
-      "line": "Analytics: Revenue shows MRR, its movements by month and plan, takings less refunds and cancellation reasons",
       "added": false
     },
     {
@@ -2502,15 +2516,6 @@
         "more": 0
       }
     ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/server/src/config/env.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
         "commit": "e20a72d192",
@@ -2557,6 +2562,15 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/web/src/features/site/search/search.css"],
+        "more": 0
+      }
+    ],
+    "docs/public/47-the-media-library.md": [
+      {
+        "commit": "c602694333",
+        "date": "2026-12-07T03:47:19.000Z",
+        "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
         "more": 0
       }
     ],

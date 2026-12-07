@@ -109,7 +109,7 @@ It also adds samples, so each feature has something to show. It adds each one on
 | What it adds | When | Leave it out with |
 | --- | --- | --- |
 | The template's glossary terms | Terms whose address and names aren't taken, unless you deleted or renamed them | `--skip glossary` |
-| Sample products | A store with nothing in it yet. On one that had them before, the sample bundle and the course sold on its own, if they're missing | `--skip store-samples` |
+| Sample products | A store with nothing in it yet. On one that had them before, the sample bundle and the course sold on its own, if they're missing, and the payment plan and the order bump two samples show, each on a sample you haven't changed | `--skip store-samples` |
 | The sample course | A site with no courses, unless you deleted the sample course before. On a site that already has it, its first lesson's video and chapters, if that lesson is still as it was added | |
 | Sample spaces and posts | A community with no spaces | `--skip community-samples` |
 | Sample events: weekly office hours and a past live lesson, with no meeting link until you add one | A calendar with no events | `--skip event-samples` |

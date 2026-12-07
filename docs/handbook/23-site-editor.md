@@ -2436,6 +2436,10 @@ posts, once (`installNewsletterSamples`; see [Newsletter](newsletter)), with one
 report. Then the sample polls, once each (`polls/samples.ts`): a post in the sample
 Announcements space, and a poll at the end of a first issue nobody has edited;
 `--skip poll-samples` leaves them out.
+A store that had the sample products before two of them showed PRD 126 gets the payment plan
+and the order bump, each once and only on a product that's still as it was added (`addOffers`;
+see [Store](store), Sample products); `--skip store-samples` leaves them out with the rest of
+the store's step.
 Before the pages, it adds the sample components the template's pages are made of (the about
 page's cards, and the Let's talk section and plain hero most pages hold), and never one an admin
 changed or deleted (see "Sample components" under Reusable components below);

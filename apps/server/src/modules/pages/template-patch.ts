@@ -46,7 +46,10 @@
  * A site without courses also gets the sample course (PRD 99), its lessons
  * published, unless an admin deleted it before; a site that has had it
  * since before gets its first lesson's video and chapters (PRD 128), once,
- * where that lesson is still as it was added. A community with no spaces
+ * where that lesson is still as it was added. A store that has had the
+ * sample products since before gets the payment plan and the order bump
+ * two of them show (PRD 126), once, on each that is still as it was
+ * added. A community with no spaces
  * gets the sample spaces and posts (PRD 102, part A1 follow-up), once, a
  * newsletter with no posts the template's first issue, on the web only
  * (PRD 106, part B), once, and MCP analytics the sample agent activity

@@ -68,5 +68,35 @@ stakes for creators selling high-ticket products.
 - Gates at merge: 138 server tests (store, billing, affiliates, paywalls), 1194 web unit tests,
   110 targeted e2e (store payment plans, checkout, orders, bundles, course sales, affiliate
   commissions, store admin) on the merged tree.
-- Open: no sample product has a plan or a bump (demo row in the backlog); the Stripe schedule,
-  cancel and void calls are covered by the faked gateway only; four review nits left.
+- Open: the Stripe schedule, cancel and void calls are covered by the faked gateway only; four
+  review nits left. (No sample product had a plan or a bump: closed by the demo below.)
+
+## The demo: a sample with a plan, a sample with a bump (2026-12-07)
+
+- **What's there.** Investor Update Templates (£9.00) has a payment plan of three monthly
+  payments of £3.00, which add up to its price, so its page says "or 3 monthly payments of £3.00
+  (£9.00 in all)". The Pricing Playbook (£19.00) offers The Retention Field Manual as its order
+  bump, at £12.00 instead of £19.00: "Add The Retention Field Manual: why customers leave, and
+  what to do before they do". Both are data on the samples in `site-template/store.ts`; no page
+  of the template changed, so there's no new template point, and no migration.
+- **New stores** get them with the samples (`install`; the bump is set once every product is
+  in, as it names another sample). The `store.samples_added` entry lists them in `offers`.
+- **Stores that had the samples** get them from the site patch's store step (`addOffers` in
+  `modules/store/samples.ts`), each once, with a `store.sample_offers_added` audit entry by
+  "Site patch". A product gets its own only while its row is as it was added (fields, variants,
+  categories), the audit log doesn't say it has had it, and, for the bump, the product it
+  offers is in the store and unedited. An admin who takes one off keeps it off. The patch says
+  what it gave, or what it left and why, in the store's line.
+- **A sample from before** its plan or bump still counts as a sample (`sampleState`: `added`),
+  so a site that updates and hasn't run the patch keeps its Sample badges, and Remove sample
+  products still removes them.
+- **Without Stripe's keys**, as production is: the plan's line is on the product's page and
+  **How to pay** in the cart, and the bump's tick box is in checkout's preview. Neither waits
+  for `checkout`. What stays dormant is paying: the preview starts no session, so no plan can be
+  bought and no bump charged until the keys are set.
+- **Why The Pricing Playbook and not Fit for Business.** Production's Fit for Business has an
+  edit (its description ends a paragraph with " :0", saved 2026-12-01), so the patch would
+  leave it alone, as it should. Every other sample there matches the template in what the
+  pages API shows, the playbook and the manual included.
+- Tests: `store-samples.test.ts` (unit and integration, three databases of its own) and
+  `store-samples.spec.ts`; see the handbook's Store page, Tests.

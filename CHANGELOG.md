@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-07
+
+### See a payment plan and an order bump on the sample products (PRD 126) · Improved
+- The sample product Investor Update Templates can be paid for in three monthly payments. Its
+  page says "or 3 monthly payments of £3.00 (£9.00 in all)" under the price, and the cart
+  offers **How to pay** when it's the only thing in it.
+- The sample product The Pricing Playbook has an order bump. With it in your cart, checkout
+  offers The Retention Field Manual for £12.00 instead of £19.00, with one tick box.
+- Both show before Stripe is connected, when checkout is still a preview. Nothing can be paid
+  for until it is.
+- A store that already had the sample products gets both on its next update, each only on a
+  sample you never changed. A sample you edited stays as you left it, and if you take the plan
+  or the bump off afterwards, it stays off.
+- Try it: open `/products/investor-update-templates` for the payment plan. For the bump, open
+  `/products/pricing-playbook`, choose **Add to cart**, then **Checkout**, and tick the box
+  under your order.
+
 ## 2026-12-06
 
 ### See your MRR, churn and revenue by plan (PRD 127) · New

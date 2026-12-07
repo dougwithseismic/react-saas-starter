@@ -5,6 +5,9 @@
 // products and remove the ones nobody has edited. Prices are in minor units
 // of the store's currency (GBP by default). The copy claims nothing the
 // store couldn't back up: no reviews, ratings, sales counts or testimonials.
+// Two of them show what PRD 126 added: Investor Update Templates can be paid
+// for in three monthly payments, and The Pricing Playbook offers The
+// Retention Field Manual as checkout's order bump.
 import type { z } from "zod";
 import { sampleCourseId } from "../courses.js";
 import type {
@@ -257,6 +260,13 @@ A PDF of about 30 pages.`,
       trackStock: false,
       sellWhenOut: false,
       categoryIds: [],
+      // Checkout's order bump (PRD 126): the guide beside it in Guides, for
+      // less than it costs on its own.
+      bump: {
+        productId: productId("retention_field_manual"),
+        price: 1200,
+        text: "Add The Retention Field Manual: why customers leave, and what to do before they do",
+      },
     },
   },
   {
@@ -497,6 +507,9 @@ Each has a short note on what to put in it and what to leave out. They come as o
       trackStock: false,
       sellWhenOut: false,
       categoryIds: [],
+      // A payment plan (PRD 126): three monthly payments that add up to
+      // its price.
+      instalments: { payments: 3, price: 300 },
     },
   },
   {
