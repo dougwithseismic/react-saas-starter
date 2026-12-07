@@ -17,6 +17,19 @@ export function linkLifetime(minutes: number) {
   return minutes === 1 ? "a minute" : `${minutes} minutes`;
 }
 
+/*
+ * "Someone is signed in on this browser", for a page's first paint. Site
+ * pages are rendered without cookies and shared by every visitor, so the
+ * header draws both of its buttons and `<html data-signed-in>` picks one:
+ * the web app's index.html sets it before anything paints from the hint it
+ * keeps in localStorage under this key, the server sets it on a page it
+ * rendered for a signed-in visitor, and the browser keeps both in step
+ * with the session (apps/web/src/lib/signed-in-hint.ts). A boolean only,
+ * and it grants nothing.
+ */
+export const signedInAttribute = "data-signed-in";
+export const signedInHintKey = "signed-in";
+
 // GET /api/auth-methods: which sign-in methods this deployment offers, so the
 // sign-in page shows only what works. Public; holds no secrets.
 export const authMethodsResponseSchema = z.object({

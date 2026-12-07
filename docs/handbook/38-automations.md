@@ -233,9 +233,22 @@ model.
 PRD 123, parts A and B. An automation is a trigger, up to 5 conditions and up to 20 steps, a
 branch's paths included in a limit of 40 in all (`flowInputSchema` in
 `packages/contracts/src/automation-flows.ts`), saved as a draft by an admin or an agent and
-turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Five starters (`flowStarters`:
-welcome to Pro, welcome to Team, win-back, unfinished course, recover a failed payment) make
-drafts.
+turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Six starters (`flowStarters`:
+welcome a new member, welcome to Pro, welcome to Team, win-back, unfinished course, recover a
+failed payment) make drafts. Welcome a new member comes first: two emails to everyone who signs
+up (a welcome, then a check-in three days later), so it works on any site, with no billing or
+courses.
+
+- **Can't fire yet** (`triggerCantFire` in `apps/server/src/modules/automations/can-fire.ts`).
+  The server says, in a sentence, when nothing on the site can set a trigger off as it is now:
+  plan, payment and store-purchase triggers while billing is off (no Stripe keys,
+  `missingBillingSettings`; the store's checkout runs on billing's keys), a
+  course trigger when there are no courses or its own course is gone. It's `cantFire` on each
+  automation, each list row and each starter (null when it can fire). It's a warning, never a
+  refusal: the starter says it under its description, the editor shows it above the steps and
+  Turn on asks first ("Turn on anyway"), and an automation that's on with it shows "Can't start
+  anyone yet" in the list. It starts people once the site changes. `get_automation` returns it
+  and `draft_automation`'s message repeats it for agents.
 
 - **Triggers** come from what the product already records, each read through a cursor in
   `job_runs` (`flowJobs`): the app event outbox (`user.signed_up`, `user.email_verified`,
@@ -401,7 +414,8 @@ Automations for people:
 - `apps/server/src/modules/automations/flow-engine.ts`: triggers, conditions, branches, steps
   and the scheduler; `flow-mail.ts`: the email, its unsubscribe token and its open pixel;
   `flows.ts`: the service (list, detail and numbers, drafts, saves and `rehome`, turning on and
-  off, tests, people, activity, unsubscribes, opens); `flow-routes.ts`:
+  off, tests, people, activity, unsubscribes, opens); `can-fire.ts`: `triggerCantFire`, what a
+  trigger waits for on this site; `flow-routes.ts`:
   `GET`/`POST /api/admin/automations/flows`,
   `GET`/`PUT`/`DELETE /api/admin/automations/flows/{flowId}`, `POST …/turn`, `POST …/test`,
   `GET …/people`, `GET …/activity` (behind `requireAdmin`, people masked for read-only

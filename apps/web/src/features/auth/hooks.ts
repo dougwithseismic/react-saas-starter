@@ -3,6 +3,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { analytics } from "../../lib/analytics";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { publishAuthChange } from "../../lib/auth-events";
+import { noteSignedIn } from "../../lib/signed-in-hint";
 import { forgetThisDevice } from "../install/device";
 import { tabOf } from "../organisations/tabs";
 
@@ -33,6 +34,8 @@ export function useSignOut() {
     onSuccess: async () => {
       analytics.track("signed_out");
       analytics.reset();
+      // The site's header goes back to the visitor's button at once.
+      noteSignedIn(false);
       await reset();
       await navigate({ to: "/sign-in" });
     },

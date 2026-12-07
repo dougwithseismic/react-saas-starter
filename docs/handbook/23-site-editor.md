@@ -972,6 +972,23 @@ and marked taken (`preventDefault`), so the same press doesn't also end Feature 
 into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
+**The header's button when signed in.** Someone signed in doesn't see the visitor's button
+(`cta`, "Get started"): they see `member` ("Button when signed in" in the Style panel, "Your
+account" when empty), on the bar and in the drawer. Site pages are rendered without cookies and
+shared by every visitor, so both buttons are in the HTML (`.nav-cta`, `.nav-member`) and
+`<html data-signed-in>` picks one in `nav.css`, before the first paint: `index.html`'s inline
+script sets it from a boolean hint in localStorage (`signedInHintKey`), every read of the session
+in the browser keeps the hint and the attribute in step with it (`noteSignedIn` in
+`lib/signed-in-hint.ts`, from the session query in `features/auth/queries.ts`; signing out clears
+it at once), and a page the server renders for one signed-in visitor (a locked page, see
+[SEO and crawlers](seo-and-crawlers)) carries it itself (`markSignedIn` in
+`modules/seo/renderer.ts`). Without the attribute, or without scripts, it's the visitor's. The
+hint holds no name or id and grants nothing. Neither is done in a frame (Admin → Design draws the
+site as a visitor sees it), and the editor shows the visitor's button alone, to edit. "Your
+account" goes to `/dashboard` until the session is read, then, for a member, where a sign-in from
+the site lands (Site settings → Members' home, `membersLandingPath`); staff stay on `/dashboard`.
+Only its address changes, never its words.
+
 **Overlays (PRD 79, part C; PRD 88, parts A, B and C).** A modal, slide-in (`drawer`), banner, full
 screen or corner is a page under `overlays/` (`overlayFolder`, in `reservedPaths`), built in the
 same editor and published, unpublished and deleted through the page routes. Like the header it

@@ -15,6 +15,7 @@ import {
   waitText,
 } from "@repo/contracts";
 import { Alert, Badge } from "@repo/ui";
+import { TriangleAlert } from "lucide-react";
 
 export const emptyOptions: FlowOptions = {
   plans: [],
@@ -100,6 +101,20 @@ export function stepName({ step, name }: Pick<FlowPlace, "step" | "name">) {
   if (step.type === "tag" && step.tag)
     return `${base} (${step.action === "add" ? "add" : "remove"} ${step.tag})`;
   return base;
+}
+
+/**
+ * Nothing on the site can set the trigger off as it is now (billing is
+ * off, there's no course): the server's sentence (`cantFire`), on a
+ * starter before it's used and on an automation in the list.
+ */
+export function CantFireNote({ reason }: { reason: string }) {
+  return (
+    <p className="flex items-start gap-1.5 text-(--fr-warning) leading-[1.5]">
+      <TriangleAlert aria-hidden className="mt-[3px] size-3 shrink-0" />
+      <span>{reason}</span>
+    </p>
+  );
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   lendSession,
 } from "../../lib/frame-session";
 import { queryClient } from "../../lib/query-client";
+import { noteSignedIn } from "../../lib/signed-in-hint";
 export const sessionKey = ["auth", "session"] as const;
 const fetchSession = async (signal: AbortSignal) =>
   unwrap(await authClient.getSession({ fetchOptions: { signal } }));
@@ -26,6 +27,18 @@ export const sessionOptions = queryOptions({
   retry: false,
 });
 lendSession(() => queryClient.getQueryData(sessionKey));
+// Each read of the session keeps the first paint's hint in step with it
+// (lib/signed-in-hint.ts): the site's header shows "Your account" or the
+// visitor's button from it. Not in a frame, which draws the site as a
+// visitor sees it.
+if (typeof window !== "undefined" && window.self === window.top)
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "success") return;
+    const [area, what, ...rest] = event.query.queryKey;
+    if (area !== sessionKey[0] || what !== sessionKey[1] || rest.length) return;
+    const session = event.query.state.data as { user?: unknown } | null;
+    noteSignedIn(Boolean(session?.user));
+  });
 
 /** Which sign-in methods this deployment has configured (public). */
 export const authMethodsOptions = queryOptions({

@@ -441,7 +441,7 @@ test("a reader meets the paywall in place, signs up, pays, and the page opens wh
   await expect(page).toHaveURL(/\/sign-up\?/);
 
   await page.getByLabel("Name").fill("Ada");
-  await page.getByLabel("Work email").fill("ada@example.com");
+  await page.getByLabel("Email", { exact: true }).fill("ada@example.com");
   await page
     .getByLabel("Password", { exact: true })
     .fill("a long passphrase of words");

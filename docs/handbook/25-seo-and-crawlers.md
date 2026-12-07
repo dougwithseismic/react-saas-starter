@@ -252,7 +252,10 @@ words:
   and cached like any page (`public, max-age=0, must-revalidate`). A signed-in visitor on a page
   with a lock (`personal` in `app.ts`, given to the catch-all) gets a render made with their
   cookie, showing what they may see, `private, no-store`, never put in the render cache
-  (`renderer.page(url, { cookie })` skips it). The render says whether the page has a lock
+  (`renderer.page(url, { cookie })` skips it). When the cookie is a session's (`signedIn` in
+  `app.ts`), that render's `<html>` gets `data-signed-in` (`markSignedIn`), so the header shows
+  "Your account" from the first paint (see [Site editor](site-editor)); a shared render never
+  has it, and nobody is asked who they are for one. The render says whether the page has a lock
   (`locks`: a site page with one, a paywalled answer, or a coded page whose loader asked
   `lock-check`), so a coded
   `<Locked>` gets the same treatment, and every answer for such a page carries

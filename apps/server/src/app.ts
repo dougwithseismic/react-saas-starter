@@ -998,6 +998,8 @@ export function createApp(
         const session = await requestSession(c, auth);
         return session !== null && personalRenders.take(session.user.id).ok;
       },
+      // A page rendered for a signed-in visitor says so, for its header.
+      signedIn: async (c) => (await requestSession(c, auth)) !== null,
       // When an early-access lock on the page or answer lifts (part B): its
       // shared render is kept no longer.
       lifts: async (path, c) => {

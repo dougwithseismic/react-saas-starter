@@ -300,7 +300,17 @@ test("the show: Apple's categories only, https listing links, a language code", 
 });
 
 test("an episode's length and clock, and the apps' subscribe links", () => {
-  assert.equal(episodeLength(20), "1 min");
+  // Under a minute reads in seconds: a 4-second clip isn't "1 min".
+  assert.equal(episodeLength(4), "4 sec");
+  assert.equal(episodeLength(20), "20 sec");
+  assert.equal(episodeLength(59), "59 sec");
+  assert.equal(episodeLength(0.2), "1 sec");
+  // From a minute up it rounds to the nearest minute, as before.
+  assert.equal(episodeLength(59.6), "1 min");
+  assert.equal(episodeLength(60), "1 min");
+  assert.equal(episodeLength(61), "1 min");
+  assert.equal(episodeLength(90), "2 min");
+  assert.equal(episodeLength(60 * 60), "1 h");
   assert.equal(episodeLength(45 * 60), "45 min");
   assert.equal(episodeLength(65 * 60), "1 h 5 min");
   assert.equal(episodeLength(120 * 60), "2 h");

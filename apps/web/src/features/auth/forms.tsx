@@ -46,6 +46,7 @@ import {
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
+import { authIntent, signInLine, signUpCopy } from "./intent";
 import { AuthLayout } from "./layout";
 import {
   authMethodsOptions,
@@ -539,7 +540,7 @@ function SignIn() {
           ? "Enter your work email. We'll send you to your organisation's sign-in page, then bring you back."
           : adding
             ? "Sign in to a second account. You can switch between them from your avatar."
-            : "Sign in to pick up where you left off."
+            : signInLine(authIntent(readSearch().redirect))
       }
       footer={
         <>
@@ -622,7 +623,7 @@ function SignIn() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="username webauthn"
-                placeholder="you@company.com"
+                placeholder="you@example.com"
                 required
               />
             </Field>
@@ -770,10 +771,13 @@ function SignUp() {
       await navigate({ to: "/onboarding", search: { redirect: back } });
     },
   });
+  // What they're on the way to (the community, a course, a paid plan's
+  // checkout) words the page; anything else gets words that fit any site.
+  const copy = signUpCopy(authIntent(readSearch().redirect));
   return (
     <AuthLayout
-      title="Create your account"
-      description="Free to start. No credit card needed."
+      title={copy.title}
+      description={copy.description}
       footer={
         <>
           Already have an account?{" "}
@@ -838,7 +842,7 @@ function SignUp() {
             />
           </Field>
           <Field
-            label="Work email"
+            label="Email"
             htmlFor={emailId}
             error={touched ? errors.email : null}
           >
@@ -849,7 +853,7 @@ function SignUp() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
-              placeholder="you@company.com"
+              placeholder="you@example.com"
               aria-invalid={(touched && !!errors.email) || undefined}
             />
           </Field>
@@ -883,18 +887,19 @@ function SignUp() {
             .
           </p>
         </form>
-        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12px] text-muted-foreground">
-          {[
-            "Free plan forever",
-            "Set up in two minutes",
-            "Cancel any time",
-          ].map((item) => (
-            <li key={item} className="flex items-center gap-1.5">
-              <Check className="size-3 text-success" strokeWidth={3} />
-              {item}
-            </li>
-          ))}
-        </ul>
+        {copy.points.length > 0 && (
+          <ul
+            aria-label="Good to know"
+            className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12px] text-muted-foreground"
+          >
+            {copy.points.map((item) => (
+              <li key={item} className="flex items-center gap-1.5">
+                <Check className="size-3 text-success" strokeWidth={3} />
+                {item}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </AuthLayout>
   );

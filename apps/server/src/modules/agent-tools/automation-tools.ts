@@ -139,7 +139,7 @@ export function automationTools({
       name: "get_automation",
       title: "Get an automation",
       description:
-        "Reads one automation for people in full (trigger, conditions, steps) with its numbers: how many people are in it, finished and left early, and for each step how many are on it now, done, skipped and failed, and for emails how many were sent, unsubscribes and what they earned in the 7 days after. Also its latest activity, what stops it being turned on (`problem`), and whether emails can be sent now.",
+        "Reads one automation for people in full (trigger, conditions, steps) with its numbers: how many people are in it, finished and left early, and for each step how many are on it now, done, skipped and failed, and for emails how many were sent, unsubscribes and what they earned in the 7 days after. Also its latest activity, what stops it being turned on (`problem`), why nothing on the site can set its trigger off yet, such as billing being off (`cantFire`, null when it can), and whether emails can be sent now.",
       audience: "admin",
       input: z.object({ flowId }).strict(),
       annotations: readOnly,
@@ -179,7 +179,7 @@ export function automationTools({
         return {
           automation: flow,
           editor: editor(flow.id),
-          message: `Drafted "${flow.name}". Nothing happens until an admin turns it on in Admin → Automations.${flow.problem ? ` Before it can be turned on: ${flow.problem}` : ""}`,
+          message: `Drafted "${flow.name}". Nothing happens until an admin turns it on in Admin → Automations.${flow.problem ? ` Before it can be turned on: ${flow.problem}` : ""}${flow.cantFire ? ` Even on, it starts nobody yet: ${flow.cantFire}` : ""}`,
         };
       },
     }),

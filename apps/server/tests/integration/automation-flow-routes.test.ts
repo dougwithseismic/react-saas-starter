@@ -189,6 +189,7 @@ test("automations for people: admins change them, read-only accounts read them m
     assert.deepEqual(
       empty.starters.map((starter) => [starter.id, starter.usedBy]),
       [
+        ["welcome-member", null],
         ["welcome-pro", null],
         ["welcome-team", null],
         ["win-back", null],
@@ -196,6 +197,30 @@ test("automations for people: admins change them, read-only accounts read them m
         ["failed-payment", null],
       ],
     );
+    // This server has no Stripe keys: the starters whose trigger billing
+    // sets off say so before they're used, and the welcome for everyone
+    // who signs up doesn't. (Courses may exist in a shared database, so
+    // the course starter isn't read here: tests/unit/automation-can-fire.)
+    const waits = new Map(
+      empty.starters.map((starter) => [starter.id, starter.cantFire]),
+    );
+    assert.equal(waits.get("welcome-member"), null);
+    for (const id of ["welcome-pro", "welcome-team", "win-back"])
+      assert.match(waits.get(id) ?? "", /^Billing is switched off/, id);
+    assert.match(waits.get("failed-payment") ?? "", /no payments are taken/);
+    // With billing on, none of them wait on it.
+    const billed = await createAutomationFlows(db, env, {
+      transport: () => transport,
+      block: async () => null,
+      sendEmail: null,
+      billing: () => true,
+    }).list();
+    for (const id of ["welcome-pro", "welcome-team", "win-back"])
+      assert.equal(
+        billed.starters.find((starter) => starter.id === id)?.cantFire,
+        null,
+        id,
+      );
     assert.deepEqual(empty.email, { ready: true, reason: null });
     const refused = await call("POST", base, viewer.cookie, {
       starter: "win-back",
@@ -211,6 +236,8 @@ test("automations for people: admins change them, read-only accounts read them m
     );
     assert.equal(winBack.status, "draft");
     assert.equal(winBack.starter, "win-back");
+    // The draft carries the warning too, for the editor's Turn on.
+    assert.match(winBack.cantFire ?? "", /nobody has a paid plan to cancel/);
     assert.equal(winBack.createdBy?.agent, false);
     assert.equal(
       (await call("POST", base, admin.cookie, { starter: "nope" })).status,
@@ -296,6 +323,33 @@ test("automations for people: admins change them, read-only accounts read them m
     );
     assert.equal(on.status, "on");
     assert.ok(on.enabledAt);
+    assert.equal(on.cantFire, null, "anyone can sign up");
+    // One that's on with a trigger nothing can set off says so in the
+    // list: turning it on is allowed (billing may come later), not hidden.
+    const waiting = await ok<Flow>(
+      await call("POST", `${base}/${winBack.id}/turn`, admin.cookie, {
+        on: true,
+      }),
+    );
+    assert.equal(waiting.status, "on");
+    assert.match(waiting.cantFire ?? "", /^Billing is switched off/);
+    const turnedOn = await ok<FlowList>(await call("GET", base, admin.cookie));
+    assert.deepEqual(
+      turnedOn.flows
+        .filter((flow) => ours.has(flow.id))
+        .map((flow) => [flow.name, flow.status, Boolean(flow.cantFire)])
+        .sort(),
+      [
+        ["Say hello", "on", false],
+        ["Win back a cancelled customer", "on", true],
+      ],
+    );
+    await ok<Flow>(
+      await call("POST", `${base}/${winBack.id}/turn`, admin.cookie, {
+        on: false,
+        people: "finish",
+      }),
+    );
     // While it's on, a save that couldn't be turned on is refused.
     const liveBlank = await call(
       "PUT",

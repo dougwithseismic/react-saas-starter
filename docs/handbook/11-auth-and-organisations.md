@@ -362,12 +362,29 @@ The screens, in `apps/web/src/features/`:
   account" for multi-session. "Sign in with SSO" (`?method=sso`) asks only for the work email
   and calls `authClient.signIn.sso`; a password refused with `SSO_REQUIRED` offers it in the
   error. Errors go through `friendlyAuthError` in `auth/errors.ts`.
-- **Sign-up** asks for name, work email and password, with a strength meter that counts the
+- **Sign-up** asks for name, email and password, with a strength meter that counts the
   characters still needed. An existing email offers "Sign in instead". It ends at `/onboarding`,
   unless its `redirect` joins the community (`joinsCommunity` in `members/landing.ts`: a page
   under `/community` that isn't resuming a paywall's checkout). Those go straight to that page,
   and the verification email links back to it; onboarding waits until they open the app, where
   the protected routes ask for it.
+- **Their words** (`auth/intent.ts`) come from what the `redirect` leads to, and only a redirect
+  that would be followed (`safeRedirect`) counts: a paid plan's checkout (`?paywall-plan=`, from a
+  paywall) gets "Create your account to start Pro", with "Checkout is the next step" and "Cancel
+  any time" under the form; a page under `/community` gets "Join the community"; a page under
+  `/courses` gets "Create your account to start learning"; anything else gets "Create your
+  account" and "It's free and takes a minute.", with nothing under the form. The sign-in page's
+  line follows the same way ("Sign in to get back to the community."). Nothing promises a free
+  plan, asks for a work email or links the design system.
+- **Their brand** (`auth/brand.tsx`, `auth/layout.tsx`). Sign-in, sign-up, the password pages,
+  the two-factor step and onboarding show the site's own mark (`SiteMark`, the header's, in
+  `site/kit/mark.tsx`) and the name its published header shows (the `SiteNav` block's `brand`,
+  else Site settings' name), linking home. Beside the form on wide screens is that name with the
+  home page's description, and nothing else: no sample quote, customer count or feature list.
+  The header comes with the home page (`ensureSiteChrome`, without the paywall meter), and each
+  route's loader waits for it (`loadSiteBrand`, 3 seconds at most, no retry), so no other logo
+  draws first; if it can't be read, the mark shows alone. The UI kit's own logo is only on
+  `/design-system`.
 - **Two-factor** (`auth/two-factor.tsx`, `/two-factor`). A sign-in answered with
   `twoFactorRedirect` lands here (`onTwoFactorRequired` in `lib/auth-client.ts`). Six digits
   submit themselves; "Use a backup code instead" switches to a backup code. "Trust this browser
@@ -508,7 +525,11 @@ the form shows.
 - `apps/web/src/lib/auth-client.ts`: `authClient`, `unwrap`, `ApiError`.
 - `apps/web/src/features/auth/`: `forms.tsx` (sign-in, sign-up, forgot and reset),
   `two-factor.tsx`, `errors.ts` (`friendlyAuthError`), `search.ts` and `queries.ts` (session,
-  auth methods, device sessions, organisations, passkeys, linked accounts).
+  auth methods, device sessions, organisations, passkeys, linked accounts), `layout.tsx`
+  (`AuthLayout`), `brand.tsx` (the site's brand: `loadSiteBrand`, `useSiteBrand`, `Logo`) and
+  `intent.ts` (`authIntent`, `signUpCopy`, `signInLine`).
+- `apps/web/src/lib/signed-in-hint.ts`: `noteSignedIn`, the first paint's signed-in hint for the
+  site header's button (see [Site editor](site-editor)).
 - `apps/web/src/features/account/`: `page.tsx` (tabs), `profile.tsx`, `security.tsx`,
   `two-factor.tsx` (setup dialog, backup codes), `sessions.tsx` and `shared.tsx`
   (`useAccountAction`, `PasswordPrompt`), `privacy.tsx`.

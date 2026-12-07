@@ -25,7 +25,7 @@ import {
 import type { WebManifest } from "./manifest.js";
 import { cardPath, createShareCards, type ShareCards } from "./og.js";
 import type { Redirect } from "./redirects.js";
-import type { Renderer } from "./renderer.js";
+import { markSignedIn, type Renderer } from "./renderer.js";
 import type { ServedFile } from "./site-files.js";
 
 /** What a request at a page's address gets while the site isn't live (PRD 92). */
@@ -75,6 +75,12 @@ type Deps = {
     c: Context<AppEnv>,
     options?: { coded?: boolean },
   ) => Promise<boolean | { cookie: string }>;
+  /**
+   * Whether this request is a signed-in visitor's. Asked only for a page
+   * rendered for them alone, which then says so on `<html>` so the header
+   * shows their button from the first paint. A shared render never does.
+   */
+  signedIn?: (c: Context<AppEnv>) => Promise<boolean>;
   /**
    * When what's drawn at this address next changes on its own: an
    * early-access lock lifting (PRD 94, part B). Its shared render is kept
@@ -401,13 +407,19 @@ export function seoRoutes(deps: Deps) {
         clientIp,
         userAgent: c.req.header("user-agent"),
       });
-      return page
-        ? c.body(page.html, page.status as 200, {
-            ...headers,
-            "Cache-Control": "private, no-store",
-            Vary: "Cookie",
-          })
-        : null;
+      if (!page) return null;
+      // Theirs alone and kept by no one, so it can say who's reading.
+      const theirs =
+        c.req.header("cookie") && (await deps.signedIn?.(c).catch(() => false));
+      return c.body(
+        theirs ? markSignedIn(page.html) : page.html,
+        page.status as 200,
+        {
+          ...headers,
+          "Cache-Control": "private, no-store",
+          Vary: "Cookie",
+        },
+      );
     };
     const tried = await deps.personal?.(clean, c);
     if (tried) {

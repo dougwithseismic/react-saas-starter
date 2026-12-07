@@ -333,6 +333,9 @@ function Editor({
   };
 
   const on = flow.status === "on";
+  // Turn on asks first when nothing on the site can set the trigger off.
+  const [confirmingOn, setConfirmingOn] = useState(false);
+  const turnOn = () => turn.mutate({ on: true, updatedAt: flow.updatedAt });
   const emailReason = detail.email.reason?.trim().replace(/[.\s]+$/, "");
   const blockedTest = (stepId: string) => {
     if (dirty) return "Save your changes first: a test sends the saved email.";
@@ -412,7 +415,7 @@ function Editor({
                   }
                   loading={turn.isPending}
                   onClick={() =>
-                    turn.mutate({ on: true, updatedAt: flow.updatedAt })
+                    flow.cantFire ? setConfirmingOn(true) : turnOn()
                   }
                 >
                   <Power /> Turn on
@@ -439,6 +442,18 @@ function Editor({
           {!on && flow.problem && (
             <Alert tone="warning" title="Before it can be turned on">
               {flow.problem}
+            </Alert>
+          )}
+          {flow.cantFire && (
+            <Alert
+              tone="warning"
+              title={
+                on
+                  ? "It's on, but nothing can set it off yet"
+                  : "Nothing can set it off yet"
+              }
+            >
+              {flow.cantFire}
             </Alert>
           )}
           {on && flow.enabledAt && (
@@ -545,6 +560,21 @@ function Editor({
           onTurnOff={(people) => turn.mutate({ on: false, people })}
         />
       )}
+      <AlertDialog open={confirmingOn} onOpenChange={setConfirmingOn}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Turn on “{flow.name}” anyway?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {flow.cantFire} It can be on meanwhile: it starts people once that
+            changes.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel>Not yet</AlertDialogCancel>
+            <AlertDialogAction onClick={turnOn}>
+              Turn on anyway
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent>
           <AlertDialogTitle>Delete “{flow.name}”?</AlertDialogTitle>

@@ -39,6 +39,14 @@
   .nav-header-hidden {
     transform: translateY(-100%);
   }
+  /* The header holds the visitor's button and the signed-in one; the page
+     shows one. `data-signed-in` is on <html> before the first paint (see
+     lib/signed-in-hint.ts), so neither flashes. Without it (and without
+     scripts) it's the visitor's. */
+  :root:not([data-signed-in]) .nav-member,
+  :root[data-signed-in] .nav-cta {
+    display: none;
+  }
   .nav-brand {
     color: var(--neutral);
     transition: color 0.3s;
