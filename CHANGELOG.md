@@ -2,6 +2,24 @@
 
 ## 2026-12-07
 
+### Take one feature from the starter into your copy (PRD 136) · New
+- Once you've customised your copy, `pnpm starter:take` lists what the starter has shipped
+  since your copy started, grouped by PRD, oldest first, with each one's title, which ones
+  change the database and what you've already taken.
+- `pnpm starter:take <PRD>` brings that one feature across onto a new branch, commit by commit
+  in the starter's order, and leaves everything else alone. Your current branch doesn't move.
+- Database changes are written again in your copy, so the starter's new migration comes after
+  your own instead of clashing with it. SQL the starter wrote by hand is copied in and marked
+  for you to review.
+- The starter's own changelog, backlog and plans stay out of your copy. New packages are
+  installed, then `pnpm verify` runs and says whether it passed.
+- `--dry-run` shows the commits, files and migrations first and changes nothing.
+- When a commit clashes with your changes it stops and names the files: resolve them, then
+  `--continue`, or `--abort` to go back to your branch as it was.
+- It won't start with uncommitted work, never pushes or merges, and remembers what you've taken
+  so it isn't taken twice, even a fix you cherry-picked yourself.
+- Try it: in your copy, run `pnpm starter:take`, then `pnpm starter:take <PRD> --dry-run`.
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

@@ -86,6 +86,7 @@ Operate
 - [Agent tools](agent-tools): tools that let agents drive the app, the buyer's own included.
 - [Status page](status): `/status`. The server checks every part each minute, keeps 90 days of uptime bars, and lists incidents that admins post or agents draft for approval. Incidents also go out in an RSS feed, and the footer shows a dot while something is wrong.
 - [Running the content roadmap](content-roadmap): where each step of the content roadmap lives in Admin, and the monthly Search Console and assistant checks.
+- [Taking features from the starter](taking-updates): `pnpm starter:take` lists what the starter shipped since a copy started, by PRD, and brings one PRD across onto a new branch with its migrations regenerated after the copy's own, stopping on a conflict with `--continue` and `--abort`, recording it in `.starter/taken.json` and never pushing.
 
 Reference
 

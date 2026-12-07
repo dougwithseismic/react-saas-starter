@@ -322,6 +322,12 @@ Compose file and Caddyfile in `deploy/`.
 **How do I change the plans?** Edit `packages/contracts/src/billing.ts`, then set each paid plan's
 Stripe price id. See [Billing](docs/handbook/20-billing.md).
 
+**How do I get new features once I've customised my copy?** Run `pnpm starter:take` to list
+what the starter has shipped since your copy started, by PRD, then `pnpm starter:take <PRD>` to
+bring one feature across onto a new branch, with its migrations written again after your own and
+`pnpm verify` run at the end. It never pushes or merges. See
+[Taking features from the starter](docs/handbook/50-taking-updates.md).
+
 **Is the marketing site separate from the app?** It's the same app and origin, so sign-ups,
 experiments and affiliate referrals share one database. Pages are data, edited in the browser.
 
