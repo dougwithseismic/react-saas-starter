@@ -937,11 +937,16 @@ wrapped in `AdminGate`.
 
 **The command bar (PRD 139).** One `CommandMenu` (`features/shell/command-menu.tsx`, cmdk
 through `@repo/ui`'s `CommandDialog`) is mounted in both the app shell and `AdminShell`.
-⌘K / Ctrl+K opens it, and so does the admin header's **Search** button (just the magnifier on a
-phone). Its window listener runs in the capture phase and decides a moment later, so a view
-with its own ⌘K (a design canvas's find, an editor's link) takes the keys when it calls
-`preventDefault()`. The page editor and the variant editor sit outside both shells and keep
-their own palette. On a phone the bar fills the screen, with **Cancel** at the top.
+Plain ⌘K on a Mac, Ctrl+K elsewhere, opens it (`opensBar`: not with Shift or Alt held), and so
+does the admin header's **Search** button (just the magnifier on a phone). Its window listener
+runs in the bubble phase and leaves a key someone already took (`defaultPrevented`), so a rich
+text field's ⌘K opens its link box. It also waits a moment before opening, and doesn't if a
+later listener takes the key, because the design canvas's find listens on the window as well.
+The full-screen editors outside the shell (the page and variant editors, the form editor,
+answers and glossary with their translations, design compare) mount the bar and the landing
+hook through `<AdminGate search>`. The page editor keeps ⌘K for its quick actions, even while
+someone types; **Search the admin** there opens the bar. On a phone the bar fills the screen,
+with **Cancel** at the top.
 
 - **Places**, searched in the browser: `features/admin-search/registry.ts` lists every admin
   screen without a parameter (`screens`, by address), the tabs and views kept in an address
@@ -952,7 +957,9 @@ their own palette. On a phone the bar fills the screen, with **Cancel** at the t
   keeps the rows whose sidebar section the role opens (`sectionsFor`: every section for an
   admin or a viewer, none for anyone else) and drops actions for a read-only account. The app's
   own places (Dashboard, Account, Security, the organisation switcher, themes, Sign out, Invite
-  someone) are ranked with them.
+  someone) are ranked with them; a read-only account gets no Invite someone or Create
+  organisation anywhere. With the box empty, Go to lists the sidebar's screens in its order
+  inside the admin (`adminIndex(role).sections`) and the app's pages in the app.
 - **Matching** (`fuzzy.ts`): every word typed must match a word of the row's label, its other
   words or its trail, whole, at its start, inside it (three letters or more), or with slips (one
   for four to seven letters, two from eight; a swapped pair is one). The label counts most,
@@ -961,21 +968,28 @@ their own palette. On a phone the bar fills the screen, with **Cancel** at the t
   the group with the best match leads: Go to (screens, tabs, settings, ten), Actions (five),
   Switch organisation (five), then the records.
 - **Landing on a setting.** A setting's address is its page with `?find=<key>` (and its tab,
-  as `search`). `useLandOnSetting()` (`land.ts`), mounted in `AdminShell`, reads `find` whenever
-  the page or the key changes, waits up to 5 s for the element with `data-find="<key>"`, and
-  after 1.2 s settles for the nearest key it falls under (`consent.text` on `consent`). It
-  scrolls it to the middle (no smooth scroll with reduced motion), focuses its checked radio,
-  then its first input, switch or select, then its first button, and sets `data-found` for 2 s,
-  which glows (`[data-found]` in `app/styles.css`). Choosing the place already open lands again
-  (`landAgain`). A `new.*` key presses that button instead (New page, New product, New post) and
-  takes `find` out of the address with a replace, so a reload doesn't press it again. The bar
-  stops its dialog from handing focus back when it closes after a pick, so the field keeps it.
+  as `search`). `useLandOnSetting()` (`land.ts`), mounted in `AdminShell` and the full-screen
+  editors, reads `find` whenever the page or the key changes and looks for the element with
+  `data-find="<key>"` for up to 5 s. Meanwhile it scrolls the nearest key it falls under into
+  view once (`consent.text` under `consent`), and only after the 5 s settles for that one. It
+  scrolls the field to the middle (no smooth scroll with reduced motion), focuses its checked
+  radio, then its first input, switch or select, then its first button (waiting for a card
+  that draws its fields late), and sets `data-found` for 2 s, which glows (`[data-found]` in
+  `app/styles.css`). A key pressed or a click anywhere stops it: the page is the person's
+  again. Choosing the place already open lands again (`landAgain`), judged by its path and
+  `find` alone, so another parameter in the address doesn't stop it. A `new.*` key presses that
+  button instead (New page, New product, New post) and takes `find` out of the address with a
+  replace, so a reload doesn't press it again. The bar stops its dialog from handing focus back
+  when it closes after a pick, so the field keeps it.
 - **Records** come from `GET /api/admin/search?q=` (`apps/server/src/modules/admin-search`,
   DTOs in `packages/contracts/src/admin-search.ts`), behind `requireAdmin`, so admins and
   viewers only. `q` is 2 to 100 characters after trimming. Each kind is asked at once
   (`Promise.allSettled`); one that fails is logged and left out, and only kinds with a match
   come back, in `adminSearchKinds` order, each with up to five hits, `more`, and `seeAll` (its
-  list, filtered by `q` where the list takes one). People (`admin.users`), products
+  list, filtered by `q`: Courses and the Affiliates tab filter by it in the browser, and
+  community posts, which no admin screen lists, go to the community's own search at its
+  address). Community hits open the post on the site, as there's no admin view of one post.
+  People (`admin.users`), products
   (`store.listProducts`), orders (`orders.list`, `sampleOnly` for a viewer, `orderRowShown`) and
   community posts (`community.search` in the request's scope, through `communityView`) use their
   module's own query and its privacy; pages, newsletter posts, courses, forms, experiments and
@@ -987,8 +1001,9 @@ their own palette. On a phone the bar fills the screen, with **Cancel** at the t
   `ILIKE` without a trigram index, which a much larger site would want.
 - **In the browser** (`records.tsx`, its own chunk, loaded when someone who opens the admin
   first types): asked 150 ms after typing pauses, with the query's `signal`, so the next key
-  cancels a question on its way; the earlier answer stays while the next loads. Each hit links
-  to its own admin page; **See all in …** shows when there are more than five.
+  cancels a question on its way. The earlier answer stays while the next loads, dimmed, and
+  none of it can be chosen until the answer for what's typed comes. Each hit links to its own
+  admin page; **See all in …** shows when there are more than five.
 - **Recent places** (`recent.ts`): the last eight picked, newest first, kept in this browser
   with Zustand (`admin-search-recent`) for the account that picked them (another sign-in starts
   afresh), shown first while the box is empty. People, affiliates, orders and community posts
@@ -1102,8 +1117,11 @@ their own palette. On a phone the bar fills the screen, with **Cancel** at the t
    `data-find="…"` on any element, and add it to `settings` with the same `key`, its `page` (and
    `search` for its tab), a `trail` from the page down (the card it's in) and its words. Name
    keys `<area>.<field>`: a key that isn't on the page lands on the one it falls under.
-3. A new settings schema in `packages/contracts` (`<name>SettingsSchema`): add its key to
-   `settingsHomes` with the setting keys that edit it, or `elsewhere` saying where it's set.
+3. A new settings schema in `packages/contracts` (`<name>SettingsSchema`, or its `…Input…`
+   schema where it has one): add its key to `settingsHomes` with `fields`, each field name with
+   the setting key (or keys) that edits it, and `reported` for a field the server only reports
+   (with why); or `elsewhere` saying where it's set. A field added to the schema later fails
+   the test until it has a key or a reason.
 4. A new kind of record: add it to `adminSearchKinds` and `adminSearchKindInfo` in
    `packages/contracts/src/admin-search.ts`, a source in `createAdminSearch`
    (`modules/admin-search/service.ts`) that uses the module's own query and privacy where it has
@@ -1113,8 +1131,8 @@ their own palette. On a phone the bar fills the screen, with **Cancel** at the t
 5. An action: add it to `actions` with an address that does it, either its own screen
    (`/admin/forms/new`) or the page with `?find=new.<thing>` on its button. Never a delete.
 6. Run `pnpm --filter @repo/web exec vitest run tests/admin-search.test.tsx`: it names any admin
-   route, settings schema or `find` key without an entry, and any registered key no field
-   carries.
+   route (read from the router's built route tree), settings schema, schema field or `find` key
+   without an entry, and any registered key no field carries.
 
 ### Give a field the formatted text editor
 

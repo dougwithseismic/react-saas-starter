@@ -27,7 +27,8 @@ nothing is hosted for it.
 Admins can, in Admin → Courses (`/admin/courses`):
 
 - see every course with its lessons (published of all), how many people are enrolled, the
-  share who finished, and how it opens;
+  share who finished, and how it opens, and search them by title or address (`?q=`, which
+  ⌘K's **See all in Courses** fills in);
 - add a course with a title and an address. It starts as a draft with one module;
 - on **Outline**, rename modules and lessons inline, drag lessons (or use Move up and Move
   down), set a lesson as a free preview, set its length in minutes, and add a module or a

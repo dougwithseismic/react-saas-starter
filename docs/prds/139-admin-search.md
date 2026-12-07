@@ -89,6 +89,14 @@ indexes that exist, or reserves the next migration number at merge.
 
 - [x] Built (2026-12-07): builder agent, branch `autopilot/139-admin-search`, ports
   4386/4387, test databases `starter_as_*`. In review.
+- [x] Review fixes (2026-12-07): ⌘K in rich text opens the link box again; the registry test
+  walks each settings schema's fields and reads admin routes from the built route tree;
+  landing waits the whole 5 s for the exact field and stops when the person types or clicks;
+  the same setting lands again with other parameters in the address; an older records answer
+  is dimmed and can't be chosen; the full-screen editors have the bar; See all carries the
+  search for courses, affiliates and community posts; only plain ⌘K opens the bar; a
+  read-only account gets no Invite someone in the app's bar; the admin's empty box lists its
+  screens.
 - [ ] After #279 (the content editor) merges: rebase, let `sectionsFor` give a content editor
   Pages and Media only, and allow `GET /api/admin/search` for them with the pages kind only.
 
@@ -96,18 +104,28 @@ indexes that exist, or reserves the next migration number at merge.
 
 - **One bar.** `features/shell/command-menu.tsx` is rewritten around `shouldFilter={false}` and
   its own ranking, and mounted in `AdminShell` as well as the app shell, with a **Search** button
-  in the admin header. ⌘K listens in the capture phase and waits a tick, so a view's own ⌘K (the
-  design canvases' find) wins when it calls `preventDefault()`. On a phone the dialog fills the
-  screen (`className` on `CommandDialog`) with a **Cancel** button.
+  in the admin header. ⌘K listens on the window in the bubble phase and leaves a key already
+  taken (`defaultPrevented`), so ProseMirror's link box keeps it. A capture-phase listener that
+  called `preventDefault()` first made ProseMirror ignore the key, which is why ⌘K in every rich
+  text field opened the bar. It also waits a tick and stands down if a later listener takes the
+  key, as the design canvases' find listens on the window too. On a phone the dialog fills the
+  screen (`className` on `CommandDialog`) with a **Cancel** button. The full-screen editors
+  mount it with `<AdminGate search>`; the page editor keeps ⌘K for quick actions and offers
+  **Search the admin** there.
 - **Registries.** The design manifest and the sidebar don't carry labels, trails and synonyms
   per setting, so `features/admin-search/registry.ts` holds them, checked by tests against the
-  router's source (every `/admin` route), the contracts' settings schemas (the docs coverage
-  keys, each mapped to its setting keys or to where it's set elsewhere) and the `find` keys in
-  the code, both ways. 200 places at the time of writing: screens, tabs, settings, emails and
-  actions.
+  router's built route tree (every `/admin` route), the contracts' settings schemas field by
+  field (each field mapped to its setting keys, reported only, or the schema set elsewhere) and
+  the `find` keys in the code, both ways. 200 places at the time of writing: screens, tabs,
+  settings, emails and actions.
 - **Landing** uses `?find=<key>` and `data-find`, added as a `find` prop on `Field` and
   `SettingsCard` and a `data-find` attribute elsewhere: one-line edits across the settings
-  pages. Keys fall back to the nearest one they fall under.
+  pages. Keys fall back to the nearest one they fall under, only once the exact one hasn't come
+  in 5 s; a key or a click stops the landing.
+- **See all.** Courses and the Affiliates tab gained a search kept in the address (`q`, filtered
+  in the browser as their lists load whole). Community posts have no admin list, so their See
+  all is the community's own search, sent by the server, and a hit opens the post on the site:
+  there's no admin view of one post.
 - **Records** are a new module, `modules/admin-search`, behind `requireAdmin`. People, products,
   orders and community posts reuse their module's query and privacy. Pages, newsletter posts,
   courses, forms, experiments and affiliates use a light `ILIKE`, because their list functions

@@ -2251,7 +2251,10 @@ pick them up.
 - Quick actions (`features/editor/command-palette.tsx`, ⌘K): add any block the Insert tab offers, Publish, Preview,
   page or overlay settings, save, viewports, zoom, the shortcuts sheet, every edit above, jump to
   another page, and (once something is typed) select a layer by its name or text. It's
-  fuzzy-searched with cmdk and every action shows its keys.
+  fuzzy-searched with cmdk and every action shows its keys. ⌘K stays the editor's while someone
+  types too (it does nothing there), so "Search the admin" in quick actions is how the editor
+  opens the admin's search (PRD 139), which the full-screen editors mount through
+  `<AdminGate search>`.
 - The shortcuts sheet (`features/editor/shortcuts-sheet.tsx`, from `shortcutGroups` in
   `shortcuts.ts`) opens from `?`, the toolbar's keyboard button (with a dot until it's been
   seen, `shortcutsSeen`) and quick actions. Off a Mac the labels say Ctrl and Alt, joined with

@@ -84,7 +84,11 @@
   people, never real ones.
 - **New page**, **New product**, **New post**, **New experiment** and **Invite someone** start
   from the bar, for accounts that can make changes.
-- An empty box lists the last eight places you opened. **⌘Enter** opens a result in a new tab.
+- An empty box lists the last eight places you opened, then the admin's screens. **⌘Enter**
+  opens a result in a new tab.
+- In a formatted text field ⌘K still makes a link. The full-screen editors have the bar too;
+  in the page editor ⌘K stays quick actions, where **Search the admin** opens it.
+- Courses and the Affiliates tab gained a search box, which **See all** fills in.
 - On a phone the bar fills the screen, with **Cancel** at the top.
 - Try it: open the admin, press ⌘K and type "cookie".
 
