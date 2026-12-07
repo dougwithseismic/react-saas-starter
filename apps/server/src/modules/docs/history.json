@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "c602694333",
-    "date": "2026-12-07T03:47:19.000Z"
+    "commit": "aae22f6ded",
+    "date": "2026-12-07T04:26:34.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "aaeb781b2c0258c0d9eec6154d895a1b0d9a5b49",
-      "date": "2026-12-07T03:32:12.000Z",
-      "commit": null
+      "date": "2026-12-07T04:23:48.000Z",
+      "commit": "f53dd22489"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -222,8 +222,8 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "986967edbda083d9c764146f9289ac3039194e88",
-      "date": "2026-12-07T03:32:12.000Z",
-      "commit": null
+      "date": "2026-12-07T04:23:48.000Z",
+      "commit": "f53dd22489"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -273,6 +273,20 @@
   },
   "changes": [
     {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-07T04:23:48.000Z",
+      "commit": "f53dd22489",
+      "line": "A sample download with a payment plan and a sample product with an order bump",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-07T04:23:48.000Z",
+      "commit": "f53dd22489",
+      "line": "A sample download with a payment plan and a sample product with an order bump",
+      "added": false
+    },
+    {
       "file": "docs/public/20-plans-and-billing.md",
       "date": "2026-12-07T03:47:19.000Z",
       "commit": "c602694333",
@@ -298,20 +312,6 @@
       "date": "2026-12-07T03:47:19.000Z",
       "commit": "c602694333",
       "line": "See MRR, churn and revenue by plan in Admin → Analytics → Revenue",
-      "added": false
-    },
-    {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-07T03:32:12.000Z",
-      "commit": null,
-      "line": "A sample product with a payment plan and one with an order bump",
-      "added": false
-    },
-    {
-      "file": "docs/public/59-the-store.md",
-      "date": "2026-12-07T03:32:12.000Z",
-      "commit": null,
-      "line": "A sample product with a payment plan and one with an order bump",
       "added": false
     },
     {

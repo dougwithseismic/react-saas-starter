@@ -185,6 +185,27 @@ function niceMax(value: number) {
   return 10 * step;
 }
 
+/**
+ * The y axis's ticks for a chart whose axis ends at `max` and whose largest
+ * value is `top`: nothing, half and all of it. With nothing to plot it's the
+ * zero line alone, and a tick that would read the same as the one above it
+ * is left out (half of a top of 1 under a format that rounds), so the axis
+ * never says the same amount twice.
+ */
+export function axisTicks(
+  max: number,
+  top: number,
+  format: (value: number) => string,
+) {
+  if (top <= 0) return [0];
+  return [0, max / 2, max].filter(
+    (tick, index, all) =>
+      index === 0 ||
+      index === all.length - 1 ||
+      format(tick) !== format(all[index + 1] as number),
+  );
+}
+
 /** What the readout says after the last point's label when it's `partial`. */
 const soFar = "so far";
 /** A sparkline readout's lead: "3 Dec: ", "3 Dec so far: " or "So far: ". */
@@ -235,7 +256,8 @@ export function TrendChart({
   const values = series.flatMap((line) =>
     line.points.flatMap((point) => (point.y === null ? [] : [point.y])),
   );
-  const max = niceMax(Math.max(0, ...values));
+  const top = Math.max(0, ...values);
+  const max = niceMax(top);
   const plotWidth = Math.max(0, width - pad.left - pad.right);
   const plotHeight = height - pad.top - pad.bottom;
   const x = (i: number) =>
@@ -243,7 +265,7 @@ export function TrendChart({
     (xs.length <= 1 ? plotWidth / 2 : (i / (xs.length - 1)) * plotWidth);
   const y = (value: number) =>
     pad.top + plotHeight - (value / max) * plotHeight;
-  const ticks = [0, max / 2, max];
+  const ticks = axisTicks(max, top, format);
   const labelEvery = Math.max(
     1,
     Math.ceil(xs.length / Math.max(1, plotWidth / 90)),
