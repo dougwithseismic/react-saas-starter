@@ -27,6 +27,7 @@ import {
   composePage,
   composeShell,
   createRenderer,
+  markSignedIn,
   type RenderFunction,
   type RenderResult,
   stylesFor,
@@ -880,4 +881,63 @@ test("while the site isn't live, cards and lists show nothing of closed pages an
   assert.equal(live.status, 200);
   assert.equal(await live.text(), "Pricing & plans");
   assert.match(live.headers.get("Cache-Control") ?? "", /^public/);
+});
+
+test("a page rendered for a signed-in visitor says so on <html>; the shared render never does", async () => {
+  // The mark itself: once, beside what the tag already has.
+  assert.equal(
+    markSignedIn('<!doctype html><html lang="fr"><head></head></html>'),
+    '<!doctype html><html lang="fr" data-signed-in=""><head></head></html>',
+  );
+  const marked = markSignedIn("<html><body></body></html>");
+  assert.equal(marked, '<html data-signed-in=""><body></body></html>');
+  assert.equal(markSignedIn(marked), marked);
+
+  const asked: string[] = [];
+  let locked = true;
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [{ name: "test", entries: async () => entries }],
+      identity: async () => identity,
+      renderer: renderer(async () => result()),
+      // /members is members-only: rendered for whoever sends a cookie.
+      personal: async (path, c) =>
+        locked && path === "/members" && Boolean(c.req.header("cookie")),
+      signedIn: async (c) => {
+        asked.push(new URL(c.req.url).pathname);
+        return c.req.header("cookie") === "session=ada";
+      },
+    }),
+  );
+  const get = (path: string, cookie?: string) =>
+    root.request(path, {
+      headers: { ...page.headers, ...(cookie ? { cookie } : {}) },
+    });
+
+  // Theirs alone: marked, private and never kept.
+  const theirs = await get("/members", "session=ada");
+  assert.equal(theirs.status, 200);
+  assert.match(await theirs.text(), /<html data-signed-in="">/);
+  assert.equal(theirs.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(theirs.headers.get("Vary"), "Cookie");
+  // A personal render for a browser that isn't signed in (a reader's
+  // cookie) isn't marked.
+  const reader = await get("/members", "reader=1");
+  assert.doesNotMatch(await reader.text(), /data-signed-in/);
+  assert.deepEqual(asked, ["/members", "/members"]);
+
+  // The shared render: the same HTML for everyone, a session cookie or
+  // not, and nobody is asked who they are.
+  locked = false;
+  const signedOut = await get("/pricing");
+  const signedIn = await get("/pricing", "session=ada");
+  const shared = await signedOut.text();
+  assert.equal(await signedIn.text(), shared);
+  assert.doesNotMatch(shared, /data-signed-in/);
+  assert.match(signedIn.headers.get("Cache-Control") ?? "", /^public/);
+  assert.equal(signedIn.headers.get("Vary"), null);
+  assert.deepEqual(asked, ["/members", "/members"]);
 });

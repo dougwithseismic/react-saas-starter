@@ -14,6 +14,7 @@ import {
   headHtml,
   type SiteCodeInput,
   type SiteConsentInput,
+  signedInAttribute,
   siteCodeMarkers,
 } from "@repo/contracts";
 import type { Logger } from "../../lib/logger.js";
@@ -253,6 +254,19 @@ export function composePage(
       () =>
         `<script id="__SSR__" type="application/json">${json(result.state)}</script>${held ? "" : marked(siteCodeMarkers.siteBodyEnd, code?.bodyEndCode)}</body>`,
     );
+}
+
+/**
+ * A page rendered for a signed-in visitor says so on `<html>`, so its
+ * header shows their button from the first paint (`signedInAttribute`).
+ * Never on a shared render: that HTML is everyone's.
+ */
+export function markSignedIn(html: string) {
+  return html.replace(/<html\b([^>]*)>/, (whole, attributes: string) =>
+    attributes.includes(signedInAttribute)
+      ? whole
+      : `<html${attributes} ${signedInAttribute}="">`,
+  );
 }
 
 /** The plain app shell, for app paths and as the fallback. */

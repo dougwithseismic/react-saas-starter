@@ -10,7 +10,6 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useUiStore } from "../../stores/ui-store";
-import { Logo } from "../auth/layout";
 import { sessionOptions } from "../auth/queries";
 import {
   Buttons,
@@ -35,6 +34,31 @@ const sections = [
   { id: "data", label: "Data display" },
   { id: "patterns", label: "Patterns" },
 ];
+
+/**
+ * The UI kit's own mark, for this page only. The sign-in pages and
+ * onboarding carry the site's brand instead (features/auth/brand.tsx).
+ */
+function Logo() {
+  return (
+    <Link
+      to="/"
+      className="inline-flex items-center gap-2 font-[600] text-[14px] text-foreground no-underline hover:no-underline"
+    >
+      <span className="flex size-6 items-center justify-center rounded-[7px] bg-[linear-gradient(135deg,var(--fr-tint),var(--fr-component))] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]">
+        <svg
+          viewBox="0 0 16 16"
+          className="size-3.5"
+          fill="currentColor"
+          aria-hidden
+        >
+          <path d="M8 1.5 14 5v6l-6 3.5L2 11V5l6-3.5Zm0 2.3L4 6.1v3.8l4 2.3 4-2.3V6.1L8 3.8Z" />
+        </svg>
+      </span>
+      Operator Stack
+    </Link>
+  );
+}
 
 /** Highlights the section in view in the side nav. */
 function useActiveSection() {

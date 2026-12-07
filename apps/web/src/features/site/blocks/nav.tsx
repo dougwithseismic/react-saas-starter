@@ -28,9 +28,12 @@ import {
   featureHref,
   liveGroups,
   liveSummary,
+  membersLandingPath,
+  opensAdmin,
   sitemap,
   summariesIn,
 } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Play, Plus } from "lucide-react";
 import {
@@ -42,8 +45,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useHydrated } from "../../../lib/ssr";
+import { safeRedirect, sessionOptions } from "../../auth/queries";
 import { useChangelogNews } from "../../changelog/queries";
 import { NavBellButton } from "../../community/bell";
+import { membersLandingOptions } from "../../members/queries";
 import { NavCartButton } from "../../store/cart/nav-button";
 import {
   EImage,
@@ -57,6 +63,7 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { FeatureIconView, Glyph } from "../kit/glyph";
+import { SiteMark } from "../kit/mark";
 import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
 import { useScrollLock } from "../scroll-lock";
@@ -92,6 +99,8 @@ type NavProps = {
   brand?: string;
   links?: NavLink[];
   cta?: LinkValue;
+  /** The button's label for someone signed in; "Your account" when empty. */
+  member?: string;
   /** A search button beside the menu (PRD 80, part F). */
   search?: boolean;
 };
@@ -161,17 +170,69 @@ const CLOSE_DELAY = 200;
 function Brand() {
   return (
     <span className="nav-brand flex h-[34px] items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="grid size-[22px] place-items-center rounded-full bg-current"
-      >
-        <span className="nav-brand-hole size-2 rounded-[2px]" />
-      </span>
+      <SiteMark hole="nav-brand-hole size-2 rounded-[2px]" />
       <EText
         path="brand"
         className="whitespace-nowrap font-semibold text-[17px] leading-[26px] tracking-[-0.02em]"
       />
     </span>
+  );
+}
+
+const memberLabel = "Your account";
+
+/**
+ * The header's button for someone signed in, in place of the visitor's
+ * ("Get started"): a way to where they belong. Both buttons are in the
+ * page's HTML, which the server renders without cookies and every visitor
+ * shares, and `<html data-signed-in>` shows one (nav.css; set before the
+ * first paint, see lib/signed-in-hint.ts), so nothing swaps as the page
+ * loads. It goes to the app until the browser knows who's reading, then
+ * where a sign-in from the site would land them (the owner's choice in
+ * Site settings → Members' home; staff open the app): only its address
+ * changes, never what it says.
+ */
+function MemberButton({ label }: { label?: string }) {
+  // Only in the browser: the server render doesn't know who's reading.
+  const hydrated = useHydrated();
+  const session = useQuery({ ...sessionOptions, enabled: hydrated });
+  const user = hydrated ? session.data?.user : undefined;
+  const member = !!user && !opensAdmin((user as { role?: string | null }).role);
+  const landing = useQuery({ ...membersLandingOptions, enabled: member });
+  const href =
+    member && landing.data
+      ? safeRedirect(membersLandingPath(landing.data, null))
+      : "/dashboard";
+  const text = label?.trim() || memberLabel;
+  return (
+    <SiteLink href={href} className="site-btn" data-variant="accent">
+      <span className="site-roll">
+        <span className="site-roll-inner">
+          <span>{text}</span>
+          <span aria-hidden="true">{text}</span>
+        </span>
+      </span>
+    </SiteLink>
+  );
+}
+
+/**
+ * The visitor's button and the signed-in one, side by side in the HTML;
+ * the page shows one (see MemberButton). In the editor it's the visitor's
+ * button alone, to edit.
+ */
+function NavButton({ member }: { member?: string }) {
+  const editing = useEditing();
+  if (editing) return <ELink path="cta" variant="accent" />;
+  return (
+    <>
+      <span className="nav-cta">
+        <ELink path="cta" variant="accent" />
+      </span>
+      <span className="nav-member">
+        <MemberButton label={member} />
+      </span>
+    </>
   );
 }
 
@@ -524,7 +585,7 @@ function FeaturesFold({
   );
 }
 
-function SiteNavView({ links = [], search = false }: NavProps) {
+function SiteNavView({ links = [], search = false, member }: NavProps) {
   const editing = useEditing();
   // A link waiting for its feature is hidden, but the editor still shows it.
   const offMenu = (link: NavLink) => !editing && waiting(link);
@@ -842,7 +903,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                 <NavBellButton />
                 <NavCartButton />
                 <span className="@max-[992px]/page:hidden">
-                  <ELink path="cta" variant="accent" />
+                  <NavButton member={member} />
                 </span>
                 <button
                   ref={burgerRef}
@@ -1085,10 +1146,10 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                   </ul>
                   {/* The bar shows the button from 992px up. */}
                   <div
-                    className="nav-drawer-row mt-6 @min-[992px]/page:hidden [&>a]:w-full [&>a]:justify-center"
+                    className="nav-drawer-row mt-6 @min-[992px]/page:hidden [&_a]:w-full [&_a]:justify-center"
                     style={{ "--i": links.length } as never}
                   >
-                    <ELink path="cta" variant="accent" />
+                    <NavButton member={member} />
                   </div>
                 </div>
               </div>
@@ -1120,6 +1181,12 @@ export const SiteNav = defineBlock(SiteNavView, {
   fields: [
     { type: "text", key: "brand", label: "Brand" },
     { type: "link", key: "cta", label: "Button" },
+    {
+      type: "text",
+      key: "member",
+      label: "Button when signed in",
+      placeholder: memberLabel,
+    },
     { type: "toggle", key: "search", label: "Search", fallback: false },
     {
       type: "list",

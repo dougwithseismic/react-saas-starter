@@ -347,6 +347,7 @@ import {
 import { answersSearch } from "../features/answers/search";
 import { rememberFriend } from "../features/audience/api";
 import { audienceSearch, emailLinkSearch } from "../features/audience/search";
+import { loadSiteBrand } from "../features/auth/brand";
 import { sessionOptions } from "../features/auth/queries";
 import {
   accountSearch,
@@ -996,9 +997,12 @@ const authRoutes = (
     path: `/${mode}`,
     component: () => <AuthForm mode={mode} />,
     validateSearch: (search) => authSearch.parse(search),
-    // Where a sign-in from the site lands (PRD 101), ready before it's done.
-    loader: () => {
-      if (isBrowser) void queryClient.prefetchQuery(membersLandingOptions);
+    // Where a sign-in from the site lands (PRD 101), ready before it's
+    // done; and the site's brand, known before the page first draws.
+    loader: async () => {
+      if (!isBrowser) return;
+      void queryClient.prefetchQuery(membersLandingOptions);
+      await loadSiteBrand();
     },
   }),
 );
@@ -1007,6 +1011,7 @@ const twoFactor = createRoute({
   path: "/two-factor",
   component: () => <TwoFactorPage redirect={twoFactor.useSearch().redirect} />,
   validateSearch: (search) => redirectSearch.parse(search),
+  loader: () => (isBrowser ? loadSiteBrand() : undefined),
 });
 // A password sign-in that needs a second factor moves on without a reload.
 onTwoFactorRequired(() => {
@@ -1078,6 +1083,8 @@ const onboarding = createRoute({
   beforeLoad: async ({ location }) => {
     await requireSession(location);
   },
+  // The site's brand in its header, as on the sign-up page before it.
+  loader: () => (isBrowser ? loadSiteBrand() : undefined),
 });
 // Every component and pattern, with usage notes. Public, so designers and
 // agents can open it without an account.

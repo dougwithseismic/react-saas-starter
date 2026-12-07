@@ -143,10 +143,15 @@ export const siteOptions = (path: string) =>
  * fetched without the meter, so reading one page never uses a free read on
  * another. If that page is opened later, it asks the meter then.
  */
-export const ensureSiteChrome = (path: string) =>
+export const ensureSiteChrome = (
+  path: string,
+  /** `retry: false` for a page that would rather draw than wait. */
+  { retry }: { retry?: false } = {},
+) =>
   queryClient.ensureQueryData({
     ...siteOptions(path),
     queryFn: ({ signal }) => fetchSite(path, signal, true),
+    ...(retry === false ? { retry } : {}),
   });
 
 /** A copy of a page sealed for a lock a free read could open, unasked. */
