@@ -37,6 +37,8 @@ import {
 } from "./record.ts";
 import {
   type Change,
+  isAncestor,
+  isPlanningNote,
   migrationChanges,
   readChanges,
   takenShas,
@@ -65,7 +67,16 @@ export type Context = {
   today: () => string;
 };
 
-const short = (sha: string) => sha.slice(0, 7);
+export const short = (sha: string) => sha.slice(0, 7);
+
+/** A take's label, with its title in brackets when it has one. */
+export const titled = ({
+  label,
+  title,
+}: {
+  label: string;
+  title?: string | null;
+}) => (title ? `${label} (${title})` : label);
 
 /**
  * The upstream commit without the files a take leaves out: a commit on the
@@ -113,7 +124,7 @@ export function withoutLeftOut(git: Git, change: Change) {
 }
 
 /** Whether every file a change touches is one a take leaves out. */
-function onlyLeftOut(change: Change) {
+export function onlyLeftOut(change: Change) {
   return change.files.every((path) => leftOut(path));
 }
 
@@ -129,7 +140,7 @@ function changesOf(git: Git, state: TakeState) {
 function stopLines(state: TakeState) {
   return [
     "Or give up on this take: pnpm starter:take --abort",
-    `  (back to ${state.original.branch ?? short(state.original.sha)}, and ${state.branch} is deleted).`,
+    `  (back to ${backTo(state)}, and ${state.branch} is deleted).`,
     "Don't run git cherry-pick --continue or git commit yourself: --continue commits it.",
   ];
 }
@@ -172,10 +183,7 @@ function earlierUntaken(
     .split("\n")
     .filter(Boolean)
     .map((line) => ({ sha: line.slice(0, 40), subject: line.slice(41) }))
-    .filter(
-      (entry) =>
-        !taken.has(entry.sha) && !/^docs(\([^)]*\))?:/.test(entry.subject),
-    );
+    .filter((entry) => !taken.has(entry.sha) && !isPlanningNote(entry.subject));
 }
 
 function printConflict(
@@ -401,6 +409,17 @@ function backTo(state: TakeState) {
   return state.original.branch ?? short(state.original.sha);
 }
 
+/** Switches back to the branch, or the detached commit, the take began on. */
+function switchBack(git: Git, state: TakeState) {
+  git.out([
+    "switch",
+    "--quiet",
+    ...(state.original.branch
+      ? [state.original.branch]
+      : ["--detach", state.original.sha]),
+  ]);
+}
+
 /** After the last change: regenerated files, dependencies, the record and verify. */
 function finishTake(
   context: Context,
@@ -412,13 +431,7 @@ function finishTake(
   const root = git.root;
   const taken = state.results.filter((result) => result.outcome === "taken");
   if (taken.length === 0) {
-    git.out([
-      "switch",
-      "--quiet",
-      ...(state.original.branch
-        ? [state.original.branch]
-        : ["--detach", state.original.sha]),
-    ]);
+    switchBack(git, state);
     git.out(["branch", "--quiet", "-D", state.branch]);
     clearState(git);
     io.out("");
@@ -499,9 +512,7 @@ function finishTake(
   }
 
   io.out("");
-  io.out(
-    `Took ${state.label}${state.title ? ` (${state.title})` : ""} onto ${state.branch}:`,
-  );
+  io.out(`Took ${titled(state)} onto ${state.branch}:`);
   for (const result of state.results) {
     const where = result.commit ? short(result.commit) : "skipped";
     const why =
@@ -578,10 +589,7 @@ export function continueTake(context: Context, git: Git, state: TakeState) {
     return runTake(context, git, state, false);
   }
   const head = headSha(git);
-  if (
-    head !== state.head &&
-    git.run(["merge-base", "--is-ancestor", state.head, head]).ok
-  )
+  if (head !== state.head && isAncestor(git, state.head, head))
     git.out(["reset", "--quiet", "--soft", state.head]);
   return runTake(context, git, state, true);
 }
@@ -593,13 +601,7 @@ export function abortTake(context: Context, git: Git, state: TakeState) {
     git.out(["reset", "--quiet", "--hard"]);
     if (existsSync(join(git.root, migrationsDir)))
       git.run(["clean", "-fdq", "--", migrationsDir]);
-    git.out([
-      "switch",
-      "--quiet",
-      ...(state.original.branch
-        ? [state.original.branch]
-        : ["--detach", state.original.sha]),
-    ]);
+    switchBack(git, state);
   } else {
     context.io.out(
       `You're on ${branch ?? "a detached HEAD"}, not ${state.branch}: your working tree is left as it is.`,

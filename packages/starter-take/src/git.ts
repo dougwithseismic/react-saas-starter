@@ -100,8 +100,15 @@ export function headSha(git: Git) {
   return git.out(["rev-parse", "HEAD"]);
 }
 
-export function commitExists(git: Git, rev: string) {
-  return git.run(["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).ok;
+/** The commit a revision names, or null when it names none. */
+export function resolveCommit(git: Git, rev: string) {
+  const result = git.run([
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${rev}^{commit}`,
+  ]);
+  return result.ok ? result.stdout.trim() : null;
 }
 
 export function branchExists(git: Git, name: string) {
