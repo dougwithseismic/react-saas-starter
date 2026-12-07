@@ -104,6 +104,12 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   site's face before the port ("can we use the font that we had previously… because it's a
   pretty good font"), at the reference's sizes; Newsreader is gone from the site, share cards
   and certificates.
+- What's for sale (user, 2026-12-07, "Operator Stack is free, the code's on GitHub"): the product
+  itself costs nothing; the code is the public template at
+  https://github.com/dougwithseismic/react-saas-starter. The site's main next step is Get the
+  code, with Open the demo beside it. The £0, £15 and £8-a-seat plans, the shop's products and
+  checkout are the demo's samples, showing what a buyer's own product can sell; the site says
+  so wherever it shows them, and never asks a visitor to pay for Operator Stack.
 - Site currency (user, 2026-12-03, "GBP for the demo site dude. Im UK"): the demo site sells and
   bills in GBP (£). Plans' labels and Stripe prices are in GBP like the shop, so one currency
   shows everywhere. Competitors' prices on the comparison pages keep the currency they publish.

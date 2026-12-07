@@ -6,7 +6,6 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
 
 ## Needs you
 
-- **What Operator Stack costs**: /pricing shows the template's sample plans (£0, £15, £8 a seat), and the code is free on GitHub, so a visitor can't tell what's for sale. Say whether the product has a price (a paid licence, a paid tier, a service) or is free with the code. Until you do, the pricing page labels the plans as the demo's samples and offers Get the code (found by the deep UX pass, 2026-12-07).
 - **Stripe keys**: production has none yet, so checkout is off (Admin → Setup says so). Set
   `STRIPE_SECRET_KEY` (test mode first), `STRIPE_PUBLISHABLE_KEY` (the store's checkout needs it),
   `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` and, after adding the endpoint `/api/billing/webhook`
@@ -544,7 +543,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 ## UX
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:
-- [~] (with the launch small ones) The main buttons lead nowhere useful: Pro's "Start free trial" drops the plan at sign-up; the hero's Get started ends on a marketing page; a new account's dashboard is the developer placeholder ("Your product goes here… apps/web/src/features"). Keep the plan through sign-up into checkout, end Get started at a next step (sign up, the demo, the code), give a new account a real first screen. M.
+- [~] (with the launch small ones; Operator Stack is free with the code on GitHub, user 2026-12-07, so Get the code is the main next step and the plans are the demo's samples) The main buttons lead nowhere useful: Pro's "Start free trial" drops the plan at sign-up; the hero's Get started ends on a marketing page; a new account's dashboard is the developer placeholder ("Your product goes here… apps/web/src/features"). Keep the plan through sign-up into checkout, end Get started at a next step (sign up, the demo, the code), give a new account a real first screen. M.
 - [~] (with PRD 133) No way to get the code from the site: the footer's GitHub icon goes to github.com, and the public template is linked only from /docs/run-it-locally. Add Get the code (the public repo) to the header, pricing and footer. S.
 - [~] (with the launch small ones) Interruptions pile up: on a first phone visit the announcement bar, header and cookie banner take half the screen, then the Free guide popup covers 88% of /pricing at half scroll with copy meant for site owners ("Heads up, this is an editable overlay…"), and it isn't a dialog to screen readers; on desktop the cookie banner covers the hero's buttons. One interruption at a time, no popup on /pricing, visitor copy, dialog semantics. S–M.
 - [~] (with PRD 133) The old name and look: demo clips show the orange "REACT SAAS STARTER" interface and the pricing clip shows $0/$19/$10; pages say "the starter" (the /compare headline); sign-in and sign-up are titled "Workspace", use a generic blue with 3.0:1 button and link contrast, and "Open the demo" is a faint 98×24 button on a phone. One name, the site's colours, 4.5:1, the demo as the main button. Clips re-recorded after 133. M.
