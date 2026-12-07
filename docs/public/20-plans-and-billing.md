@@ -36,6 +36,10 @@ While billing is on, seats are enforced: members and open invitations each take 
 
 A paid plan can have a monthly price, a yearly price, or both. Where a plan has both, the pricing page, paywalls and the billing page offer **Monthly** and **Yearly**, and show what a year saves against twelve monthly payments ("Save 16%"), worked out from the two prices and rounded down. A plan gives the same seats, projects and features whichever price is paid.
 
+A pricing card's button keeps what the visitor picked. Choose **Yearly**, then **Start free trial** on Pro, and sign-up says "then checkout for Pro, billed yearly"; after naming their workspace they're at Stripe's checkout for Pro's yearly price. Someone already signed in goes straight there. Where checkout can't open (payments aren't connected yet, or the workspace is already on the plan), the billing page opens with the plan picked and says why.
+
+On the starter's own demo the plans are samples of how your product would bill: the starter itself is free. Sign-up, onboarding, the billing page and Stripe's checkout each say "Sample plan: this is how your customers would subscribe." In your own product, set `starterDemo` to false in `packages/contracts/src/starter-demo.ts` and that line goes.
+
 Owners and admins of an organisation paying monthly can **Switch to yearly** on the billing page. The starter asks Stripe to make the change, and the page shows it once Stripe's webhook confirms it, usually within seconds. A paid month starts the year on the day of the switch: Stripe takes the unused part of the month off the first yearly payment and charges the rest to the card on file straight away, or changes nothing if the card is declined. A free trial carries on, and the first yearly payment is taken when it ends.
 
 A week before a monthly renewal, the starter offers the yearly price, at most once a year: owners get an email if email is set up, and the billing page shows the offer until the renewal or until someone chooses **Not now**.

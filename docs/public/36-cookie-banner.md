@@ -7,7 +7,7 @@ covers-screens: /admin/site/cookies
 sources: apps/server/src/modules/consent/**, packages/contracts/src/consent.ts, apps/web/src/features/site/consent/**, apps/web/src/features/admin/site-consent.tsx
 ---
 
-Admin → Site settings → **Cookie banner** chooses what visitors are told about cookies. The banner sits in the corner of every page of your site, in the site's own type and buttons, and never covers what they came to read.
+Admin → Site settings → **Cookie banner** chooses what visitors are told about cookies. The banner sits in the bottom right corner of every page of your site (a bar along the bottom on phones), in the site's own type and buttons, clear of the hero's buttons at the left. Popups that open by themselves, such as a free guide offer, wait until the visitor has answered it.
 
 ::video{demo="cookie-banner" title="Cookie banner"}
 

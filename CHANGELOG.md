@@ -2,6 +2,42 @@
 
 ## 2026-12-07
 
+### Yearly on the pricing page now carries through sign-up to checkout · Fixed
+- Choosing **Yearly** on the pricing page, then a plan's button, now takes a new visitor through
+  sign-up and naming their workspace straight to checkout at the yearly price. Before, the choice
+  was lost at sign-up and the billing page opened on Monthly. Someone already signed in goes
+  straight to checkout.
+- Sign-up names the plan they picked: "then checkout for Pro, billed yearly". On a site that
+  hasn't connected payments yet, it says the billing page comes next, and that page opens with
+  the plan picked and a line saying payments aren't connected, so nothing promises a checkout
+  that can't open.
+- On the starter's own demo, the plans are samples of how your product would bill, and sign-up,
+  naming the workspace, the billing page and Stripe's checkout now say so: "Sample plan: this is
+  how your customers would subscribe." The starter itself is free.
+- **Get started** now ends at a real next step. Building it now or already selling opens the
+  code on GitHub; still an idea opens the demo to look around, or, for a course or a
+  membership, sign-up to try the community and courses as a member. Its question is the page's
+  main heading.
+- A new account's dashboard starts with **What you can do here**, a member's home with the
+  community, courses, purchases and account, each a link, and a small card offering the code to
+  anyone who wants this for their own product. The note about Stripe keys and where your
+  product goes now shows only to admins and in development.
+- One interruption at a time: popups that open by themselves, such as the free guide offer,
+  wait until the cookie banner is answered, including where it only asks in some regions, and
+  don't open on the pricing page unless you made them for it. On a phone, one that slides up
+  from the bottom acts as a dialog: it's announced, Escape closes it and focus goes back.
+- On a computer the cookie banner sits in the bottom right corner, clear of the home page's
+  **Get started** and **See the features**.
+- A lesson on a phone has the site's narrow side margins instead of the desktop's wide ones.
+- `/login` and `/signup` go to the sign-in and sign-up pages.
+- The demo tour's conversion rate no longer fails with "not allowed" for the demo account.
+- A finished A/B test without a winner says "No clear winner" and why, instead of "No clear
+  winner yet" beside **Completed**.
+- The getting-started guide was run again on a fresh copy and now covers the passkey the first
+  admin change asks for, opening `localhost` rather than `127.0.0.1`, the start-up warnings that
+  are expected, what works with no third-party keys, and storage for uploads on Railway.
+- Try it: on the pricing page, choose **Yearly**, then **Start free trial** on Pro, and sign up.
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

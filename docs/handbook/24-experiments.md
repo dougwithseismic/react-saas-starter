@@ -206,6 +206,11 @@ least `minVisitors` (100) and one of them has a chance to be best of at least
 winner; when Admin → Alerts is set up, the hourly `watchReadyTests` job posts once per test the
 dashboard flags as ready, and `runSchedule` posts when a test reaches its end date (see
 [the admin panel](22-admin-panel.md)). The complete dialog preselects the suggestion.
+Without one, the verdict line follows the test's status (`noWinnerCopy` in
+`features/experiments/queries.ts`): while it runs, "Waiting for data" or "No clear winner yet"
+with the leader's chance; once completed, "No clear winner." and why (it ended before every
+variant had 100 visitors, or none reached 95%), never "yet" beside Completed, and that any
+variant can still be promoted.
 
 **Speed per variant** (PRD 69). The results page says, for each variant, whether it loads
 meaningfully slower for real visitors than the control: p75 LCP at least 10% and 200 ms worse,

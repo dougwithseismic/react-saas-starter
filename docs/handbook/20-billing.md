@@ -215,13 +215,39 @@ list is billed per seat (see Seats).
   price for (a yearly one only with a `yearlyPrice` label); Billing shows Monthly and Yearly when
   it sells both somewhere, and a card sold one way only says so. The pricing page and paywalls
   ask `GET /api/billing/plans` (public, `billing.plans()`, no Stripe call) which plans checkout
-  sells yearly: `{ yearly: ["pro"] }`, empty while billing is off. The site's page loader
+  sells at all and which yearly: `{ sold: ["pro", "team"], yearly: ["pro"] }`, both empty
+  while billing is off (`sold` may be missing from an older server, which reads as selling).
+  The site's page loader
   fetches it with a page that has pricing cards or a paywall, so the switch is in the server
   render. They offer Yearly only on those plans, so a yearly label without its Stripe price
   never shows "£150 a year". They show the `price` and `yearlyPrice` labels from `plans`, with "Save N%" from
   `planYearlySaving` (`labelAmount` reads "£1,250.50" and "€1.250,50" alike); `yearlySaving`
   rounds down, so a saving is never overstated. Checkout takes `{ plan, interval? }`: monthly when left out, or the plan's
   only interval; an interval the plan isn't sold in is a 400 naming it.
+- **A pricing card's plan, kept to checkout.** A paid card whose button goes to sign-up goes to
+  Billing instead, with the plan and the period the card shows:
+  `/organisation/billing?plan=pro&interval=year` (`planCheckoutPath` in
+  `apps/web/src/features/billing/plan-checkout.ts`; `interval` only for yearly). Signed out it
+  goes through sign-up first (`/sign-up?redirect=…`), then onboarding's one workspace step, as
+  a paywall's plan does; signed in it goes straight there. Sign-up and sign-in name the plan
+  ("then checkout for Pro, billed yearly"), or, when `sold` leaves it out, say Billing comes
+  next and payments aren't connected. On arrival Billing takes `plan` out of the address (so
+  Back from Stripe doesn't open it again) and opens that checkout at that period where its
+  own card would (`checkoutBlocker`: billing on, an owner or admin, no open subscription, no
+  prepaid term covering it, the price sold). Anywhere else it shows the plans at that period
+  with "You picked Pro, billed yearly." and why: payments not connected, already on the plan,
+  only owners and admins, Manage billing for a change, or not sold that way. It never swaps
+  in the other period.
+- **The demo's plans are samples.** The starter is free and its code is on GitHub (DECISIONS,
+  2026-12-07), so on its own demo the £0, £15 and £8-a-seat plans show how a buyer's product
+  bills, and the app says so: `starterDemo` in `packages/contracts/src/starter-demo.ts` is
+  true, and with it sign-up reads "Create your account to try Pro" with "Sample plan: this is
+  how your customers would subscribe." (`samplePlanNote`) before the rest, sign-in says "Pro,
+  a sample plan", onboarding's workspace step leads with the note, Billing's Plans panel says
+  "Sample plans: …" (`samplePlansNote`), and Stripe Checkout shows the note above its pay
+  button (the gateway's `note`, sent as `custom_text.submit`). In your own product, set
+  `starterDemo` to false: the words go back to "Create your account to start Pro" and
+  Checkout to Stripe's own.
 - **What's stored.** The webhook writes the plan item's price as it came: `price_interval`,
   `price_interval_count`, `price_amount` and `price_currency` on `subscriptions`. The summary's
   `subscription.interval` is `billedInterval`: that, or on a row no event has written since,
@@ -272,8 +298,7 @@ list is billed per seat (see Seats).
 - **Known limits.** A Stripe account still on classic billing mode may
   refuse a monthly metered price on a yearly subscription; the webhook's request then fails and
   is logged (asked again under a new key the next hour), and Switch to yearly on a subscription
-  with a monthly metered item fails the same way, as a Stripe error. The pricing page's Monthly
-  or Yearly choice isn't carried through sign-up: Billing opens on Monthly. Admin → Analytics →
+  with a monthly metered item fails the same way, as a Stripe error. Admin → Analytics →
   Revenue counts a yearly subscription as a twelfth of its price a month in MRR (PRD 127).
 
 **Switched on or off.** `missingBillingSettings` checks `STRIPE_SECRET_KEY` and
@@ -813,7 +838,8 @@ In test mode first:
   and `labelAmount`.
 - `tests/integration/billing-yearly.test.ts` checks monthly or yearly against a fake gateway, a
   fake email sender and the signed `customer.subscription.updated.yearly` fixture:
-  `GET /api/billing/plans` (Pro only, and none with billing off), `checkoutPrices`, a yearly
+  `GET /api/billing/plans` (Pro and Team sold, Pro yearly, and none with billing off),
+  `checkoutPrices`, a yearly
   checkout (no metered prices) and a monthly one (with them), a plan
   not sold yearly refused, the webhook storing the interval and amount, `yearly` for owners
   only, the sweep making one offer and emailing it once, Not now (403, 404, 204), Switch to
@@ -824,6 +850,16 @@ In test mode first:
   the e2e `billing.spec.ts`, `plan-prices.spec.ts` and `paywalls.spec.ts` cover the page, the
   pricing block and the paywall, and the last three a site that has labels but no yearly price
   (monthly only).
+- A pricing card's plan through sign-up: `apps/web/tests/plan-checkout.test.ts` (the address,
+  `planCheckoutOf`, `checkoutBlocker`, `pickedPlan`), `tests/auth-brand.test.ts` (sign-up and
+  sign-in naming the plan, sold or not) and the e2e `pricing-checkout.spec.ts`: Yearly signed
+  out through sign-up and onboarding to the checkout request with `interval: "year"`, signed
+  in straight there, and without payments Billing with the plan picked and why.
+- The demo's sample plans: `tests/auth-brand.test.ts` ("on the starter's demo, a plan is a
+  sample", and the buyer's own wording with `starterDemo` off), `billing.test.ts` and
+  `billing-yearly.test.ts` (the gateway's `note`), `tests/unit/languages.test.ts` (Checkout's
+  `custom_text` with a note, none without), and the e2e `pricing-checkout.spec.ts` and
+  `auth-brand.spec.ts` (the note on sign-up, onboarding and Billing).
 - `tests/unit/usage.test.ts`: the levels, overage cost, the message naming the plan that lifts
   a cap, `usagePeriod` (the subscription's, carried forward, the calendar month), the retry
   waits, a metered item never taken for the plan, the meter event sent to a fake Stripe client

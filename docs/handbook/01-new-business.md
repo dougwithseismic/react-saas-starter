@@ -25,11 +25,14 @@ The product name appears as plain strings. Replace each one:
 | File | What to change |
 | --- | --- |
 | `apps/web/index.html` | `<title>Workspace</title>` and the `description` meta tag. |
-| `apps/web/src/app/router.tsx` | The "React SaaS Starter" brand in the auth pages' header and the app sidebar. |
+| `apps/web/src/features/shell/app-shell.tsx` | The "Operator Stack" name in the app sidebar. The sign-in and sign-up pages take theirs from the site's header, so change it in the editor. |
+| `packages/contracts/src/seo.ts` | `siteDefaults.name`, the site's name until Admin → Site settings sets one. |
+| `APP_NAME` on `server` | The name authenticator apps and passkey prompts show (default "Operator Stack"). |
 | `apps/web/src/features/admin/shell.tsx` | The name in the admin panel's top bar. |
 | `apps/server/src/modules/docs/routes.ts` | `info.title` ("Account API") of the OpenAPI document. |
 | `packages/contracts/src/site-template/global.ts` | `brand`, nav links, footer, `ticker` and `credit`. |
 | `packages/contracts/src/site-template/home.ts`, `pages/*.ts` | The template's page copy. |
+| `packages/contracts/src/starter-demo.ts` | Set `starterDemo` to false. While it's true, the app calls your plans the starter demo's samples ("Sample plan: this is how your customers would subscribe.") and the dashboard offers the starter's code. |
 
 The site template files only set what step 5 installs into the database. Once pages are
 installed, edit them in the editor; changing the template files does not change them.

@@ -602,6 +602,10 @@ segment, for `/certificates/<id>`.
   to mark complete, S for the syllabus;
 - on a phone, a bottom bar (previous, Mark complete or Next, the syllabus as a full-height
   sheet) hides while scrolling down and comes back on scrolling up;
+- its sides are the site's at each width: 80px, 40px below 1120px and 24px below 700px
+  (`courses.css`). The player isn't inside the page container that sets the site's steps,
+  and a container there would hold the fixed bottom bar, so it steps `--gutter` with the
+  window's width instead;
 - a video's place is saved every ten seconds and on leaving, and 90% watched completes the
   lesson (a muted clip, which loops on its own, is never counted). Writes show at once and are retried. The next lesson is prefetched when idle and on
   hover. Coming back to the tab reads the place again: when it moved by five seconds or more on

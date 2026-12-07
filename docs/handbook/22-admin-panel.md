@@ -370,7 +370,9 @@ account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
-`viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's write. Otherwise it
+`viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's write. A viewer
+may `GET` and `HEAD`, and `POST` only to routes that read (`readPosts`: the conversion query,
+`POST /api/admin/analytics/conversion`, which the demo's tour runs). Otherwise it
 stores the session on the context
 (`c.get("session")`). Each module registers it per path with `app.use(...)`:
 

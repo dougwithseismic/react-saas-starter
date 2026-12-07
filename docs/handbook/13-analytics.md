@@ -243,7 +243,8 @@ over sessions; a page's bounce rate counts the sessions that started on it.
 - `overview(days)` (`GET /api/admin/analytics/overview?days=7|30|90`, default 30): totals,
   daily visitors, sessions, page views and bounces, top 25 pages, top 10 referrers, and every
   registered event with count, unique visitors and last seen.
-- `conversion({ path, goal, days })` (`POST /api/admin/analytics/conversion`, read-only): the
+- `conversion({ path, goal, days })` (`POST /api/admin/analytics/conversion`, read-only, so a
+  viewer may ask it too: `readPosts` in `middleware/admin.ts`): the
   visitors who viewed `path` in the window, how many reached the goal at or after their first
   view, the rate, visitors a day, and `reliable` once 100 visitors are measured. A visitor's own
   events count, and so do server events of accounts that visitor signed in as (joined through
