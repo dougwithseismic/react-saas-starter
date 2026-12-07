@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "69a799424c",
-    "date": "2026-12-07T12:19:19.000Z"
+    "commit": "8a22d9d515",
+    "date": "2026-12-07T13:15:53.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -71,8 +71,8 @@
       "commit": "f1e94882bc"
     },
     "docs/public/25-the-community.md": {
-      "hash": "832fdab6d150fd81ef7f705f338b3d08ac025f21",
-      "date": "2026-12-07T11:43:48.000Z",
+      "hash": "9d63268f861eb1a3bbae5924c90cb5b22cb141d3",
+      "date": "2026-12-07T13:16:37.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -237,13 +237,13 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "56cfe29d1c67a63bed6a4c9a17215d60458d43b1",
-      "date": "2026-12-07T12:19:34.000Z",
-      "commit": null
+      "date": "2026-12-07T13:15:53.000Z",
+      "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
       "hash": "b56391386b858a628d0334b83bbfc7b54ebb9311",
-      "date": "2026-12-07T11:43:48.000Z",
-      "commit": null
+      "date": "2026-12-07T13:15:53.000Z",
+      "commit": "8a22d9d515"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -278,10 +278,31 @@
   },
   "changes": [
     {
-      "file": "docs/public/62-members-home.md",
-      "date": "2026-12-07T12:19:34.000Z",
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T13:16:37.000Z",
       "commit": null,
-      "line": "Review fixes: bans, focus in the live room, the Edit page bar, Q&A count, join errors",
+      "line": "Editing, pin and close, New flags and the redirect in a chat thread",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T13:15:53.000Z",
+      "commit": "8a22d9d515",
+      "line": "The community on a phone, the live room, join questions and members-only pages · Fixed",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-07T13:15:53.000Z",
+      "commit": "8a22d9d515",
+      "line": "The community on a phone, the live room, join questions and members-only pages · Fixed",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-07T13:15:53.000Z",
+      "commit": "8a22d9d515",
+      "line": "The community on a phone, the live room, join questions and members-only pages · Fixed",
       "added": false
     },
     {
@@ -289,20 +310,6 @@
       "date": "2026-12-07T12:19:19.000Z",
       "commit": "69a799424c",
       "line": "Phones show \"Get started\" on the first screen",
-      "added": false
-    },
-    {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T11:43:48.000Z",
-      "commit": null,
-      "line": "Community fixes: phone search, live room, join questions, members-only pages",
-      "added": false
-    },
-    {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-07T11:43:48.000Z",
-      "commit": null,
-      "line": "Community fixes: phone search, live room, join questions, members-only pages",
       "added": false
     },
     {
