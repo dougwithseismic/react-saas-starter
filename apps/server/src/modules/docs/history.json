@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "2e64fc6022",
-    "date": "2026-12-07T15:54:12.000Z"
+    "commit": "f719113f33",
+    "date": "2026-12-07T18:52:26.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -27,13 +27,13 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "e418b58a48b388ed3948d1fd0c6e22a4671ce838",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
-      "date": "2026-12-07T16:05:06.000Z",
-      "commit": null
+      "date": "2026-12-07T18:52:08.000Z",
+      "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
       "hash": "73a238282d1382458c2c967ab2a4956649d63350",
@@ -47,8 +47,8 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "533686a1061a11213db2f05bc21a6b68e6df70cd",
-      "date": "2026-12-07T15:58:31.000Z",
-      "commit": null
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
@@ -107,8 +107,8 @@
     },
     "docs/public/36-cookie-banner.md": {
       "hash": "dd2e721305aa8173adb414931e39e113a36e00ac",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33"
     },
     "docs/public/37-headers-and-files.md": {
       "hash": "2294a067d4a448ac2efe3b7586fc40c3b4637eb5",
@@ -142,8 +142,8 @@
     },
     "docs/public/43-overlays.md": {
       "hash": "ccd9d2a7ab28629fa759f2ffe253f89d970059af",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33"
     },
     "docs/public/44-page-history.md": {
       "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
@@ -176,8 +176,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "8d01ab3251d1ea08d841e053f323cfd4a76dd50f",
-      "date": "2026-12-07T16:05:06.000Z",
+      "hash": "5ede9adb31d1db092f3c3e31a55d6fb0ecc39347",
+      "date": "2026-12-07T19:18:22.000Z",
       "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
@@ -278,6 +278,55 @@
   },
   "changes": [
     {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-07T19:18:22.000Z",
+      "commit": null,
+      "line": "The content editor's command bar, and PRD 139 status",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33",
+      "line": "Yearly on the pricing page now carries through sign-up to checkout",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33",
+      "line": "Yearly on the pricing page now carries through sign-up to checkout",
+      "added": false
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33",
+      "line": "Yearly on the pricing page now carries through sign-up to checkout",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-07T18:52:26.000Z",
+      "commit": "f719113f33",
+      "line": "Yearly on the pricing page now carries through sign-up to checkout",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-12-07T18:52:08.000Z",
+      "commit": "39f3c2beac",
+      "line": "Give a copywriter a seat that changes words and pictures, not your design",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-07T18:52:08.000Z",
+      "commit": "39f3c2beac",
+      "line": "Give a copywriter a seat that changes words and pictures, not your design",
+      "added": false
+    },
+    {
       "file": "docs/public/04-take-new-features.md",
       "date": "2026-12-07T16:06:37.000Z",
       "commit": null,
@@ -285,52 +334,10 @@
       "added": false
     },
     {
-      "file": "docs/public/11-organisations-members-and-roles.md",
-      "date": "2026-12-07T16:05:06.000Z",
-      "commit": null,
-      "line": "What a content editor can change, save and publish",
-      "added": false
-    },
-    {
-      "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-07T16:05:06.000Z",
-      "commit": null,
-      "line": "How a content editor's links are read, and the library they see",
-      "added": false
-    },
-    {
-      "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-07T15:58:31.000Z",
-      "commit": null,
-      "line": "Fix the checkout, demo, alias and Plan card issues from review",
-      "added": false
-    },
-    {
       "file": "docs/public/21-the-affiliate-program.md",
       "date": "2026-12-07T15:07:16.000Z",
       "commit": null,
       "line": "Cap what one referral or one month can earn",
-      "added": false
-    },
-    {
-      "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null,
-      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
-      "added": false
-    },
-    {
-      "file": "docs/public/36-cookie-banner.md",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null,
-      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
-      "added": false
-    },
-    {
-      "file": "docs/public/43-overlays.md",
-      "date": "2026-12-07T14:54:26.000Z",
-      "commit": null,
-      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
       "added": false
     },
     {
@@ -2666,7 +2673,23 @@
     }
   ],
   "stale": {
+    "docs/public/01-whats-in-the-starter.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": ["deploy/RAILWAY.md"],
+        "more": 0
+      }
+    ],
     "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": ["apps/server/.env.example"],
+        "more": 0
+      },
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
@@ -2675,7 +2698,23 @@
         "more": 0
       }
     ],
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": ["deploy/RAILWAY.md"],
+        "more": 0
+      }
+    ],
     "docs/public/22-members-only-content.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": ["apps/web/src/features/site/paywall/blocks.tsx"],
+        "more": 0
+      },
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
@@ -2684,7 +2723,39 @@
         "more": 0
       }
     ],
+    "docs/public/24-courses.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": [
+          "apps/web/src/features/courses/courses.css",
+          "apps/web/src/features/courses/deck.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "39f3c2beac",
+        "date": "2026-12-07T18:52:08.000Z",
+        "line": "Give a copywriter a seat that changes words and pictures, not your design",
+        "files": [
+          "apps/server/src/modules/pages/routes.ts",
+          "apps/server/src/modules/pages/service.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/autosave.tsx",
+          "apps/web/src/features/editor/canvas-tools.tsx",
+          "apps/web/src/features/editor/comments/presence.tsx",
+          "apps/web/src/features/editor/components/page-components.tsx",
+          "apps/web/src/features/editor/content-mode.ts",
+          "apps/web/src/features/editor/content-panel.tsx",
+          "apps/web/src/features/editor/content-save.ts",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/layers.tsx"
+        ],
+        "more": 2
+      },
       {
         "commit": "f1e94882bc",
         "date": "2026-12-07T10:56:34.000Z",
@@ -2697,6 +2768,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "c9af740e61",
         "date": "2026-12-07T10:22:09.000Z",
@@ -2725,7 +2803,40 @@
         "more": 0
       }
     ],
+    "docs/public/40-ab-and-bandit-tests.md": [
+      {
+        "commit": "f719113f33",
+        "date": "2026-12-07T18:52:26.000Z",
+        "line": "Yearly on the pricing page now carries through sign-up to checkout",
+        "files": [
+          "apps/web/src/features/admin/experiment.tsx",
+          "apps/web/src/features/experiments/queries.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/46-comments-and-presence.md": [
+      {
+        "commit": "39f3c2beac",
+        "date": "2026-12-07T18:52:08.000Z",
+        "line": "Give a copywriter a seat that changes words and pictures, not your design",
+        "files": ["apps/web/src/features/editor/comments/presence.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "39f3c2beac",
+        "date": "2026-12-07T18:52:08.000Z",
+        "line": "Give a copywriter a seat that changes words and pictures, not your design",
+        "files": [
+          "apps/server/src/modules/media/routes.ts",
+          "apps/server/src/modules/media/service.ts",
+          "apps/web/src/features/media/library.tsx",
+          "packages/contracts/src/media.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "f1e94882bc",
         "date": "2026-12-07T10:56:34.000Z",
@@ -2768,6 +2879,17 @@
         "date": "2026-12-07T10:22:09.000Z",
         "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
         "files": ["packages/contracts/src/podcast.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/60-reusable-components.md": [
+      {
+        "commit": "39f3c2beac",
+        "date": "2026-12-07T18:52:08.000Z",
+        "line": "Give a copywriter a seat that changes words and pictures, not your design",
+        "files": [
+          "apps/web/src/features/editor/components/page-components.tsx"
+        ],
         "more": 0
       }
     ]
