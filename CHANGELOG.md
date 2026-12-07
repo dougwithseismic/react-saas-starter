@@ -2,6 +2,43 @@
 
 ## 2026-12-07
 
+### Sign-up and sign-in carry your site's name and mark · Improved
+- Sign-up, sign-in, the password pages, the two-factor step and onboarding show your site's
+  own mark and the name in its header, where they showed the starter's blue logo.
+- Beside the form on wide screens are your site's name and your home page's description, in
+  place of a sample quote and customer count.
+- The words fit what brought the person there: "Join the community" on the way to the
+  community, "Create your account to start learning" on the way to a course, and the plan's
+  name with "Cancel any time" only when they chose a paid plan. Otherwise it's "Create your
+  account".
+- The form asks for an email, not a work email, and the design system link is gone.
+- Try it: open `/sign-up`, then `/sign-up?redirect=/community`.
+
+### Welcome new members with a ready-made automation · New
+- **Admin → Automations → For people** has a new starter, **Welcome a new member**: a welcome
+  email to everyone who signs up, then a check-in three days later. It needs no billing or
+  courses.
+- A starter whose trigger can't happen on your site yet says why under it: the plan and payment
+  starters while billing is off, the course one before there's a course.
+- The editor says so too, and **Turn on** asks first. You can still turn it on, and it starts
+  people once your site can set it off.
+- An automation that's on but can't start anyone shows "Can't start anyone yet" in the list.
+- Try it: Admin → Automations → For people, before your Stripe keys are added.
+
+### Short podcast episodes show their length in seconds · Fixed
+- An episode under a minute reads "4 sec", where it read "1 min". Longer ones still read to
+  the nearest minute.
+- Try it: a short episode's card in the newsletter archive, its page, or its email's Listen
+  button.
+
+### Signed-in people see Your account in the site's header · Improved
+- The header's button reads **Your account** for someone signed in, in place of **Get
+  started**, on the bar and in the phone menu. Members go to their members' home (or the app,
+  when that's where your site sends them), and staff to the app.
+- It's right from the first paint, with no swap as the page loads.
+- Change its words in the site editor: the header's **Button when signed in**.
+- Try it: sign in, then open any page of your site.
+
 ### Charts with nothing to show no longer repeat an amount on their axis · Fixed
 - An empty trend chart draws its zero line alone, where **Analytics → Revenue** with no MRR
   yet read £0.00, £0.01, £0.01 up its axis. A chart whose top is one penny shows two amounts,
