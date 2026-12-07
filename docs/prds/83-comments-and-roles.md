@@ -184,7 +184,11 @@ sits above the canvas panels; an unknown `?comment=` clears itself.
     Markdown fields, which links an address after a digit or `_`, a `www.` one and a
     reference defined on the next line or in a quote; inline Markdown for formatted text),
     collecting every link's, image's and definition's address, and loosely besides for HTML and
-    directive attributes and bare addresses in plain words.
+    directive attributes and bare addresses in plain words. (Second re-review.) Each reading is
+    made of the words as stored and as shown (`shownWords`, the one function the Article and
+    `EText` render with): plan tokens filled in and an Article's Markdown trimmed, so a token
+    that fills in empty or an indent trimmed away can't make a link. `unsafeContentLink`
+    reads both forms too.
   - Absent props stay absent: a content path changes only where the key is, with the same JSON
     type, and an object can't stand in for a list.
   - Pictures come from this site's media library (public images, not in the bin) or stay as

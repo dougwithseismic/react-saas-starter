@@ -404,7 +404,11 @@ React registry, and checks no path is an id, slug, address or download.
   renders: an address after a digit or `_`, a `www.` one, a definition on the next line, in a
   quote or with entities) and `inlineMarkdownTree` (formatted text). The third,
   `possibleLinkTargets`, reads loosely for what no parser makes a link: HTML `href`/`src`-like
-  attributes, a directive's `src`, and a bare address typed into plain words. A picture path
+  attributes, a directive's `src`, and a bare address typed into plain words. Each reading
+  is made of the words as stored and as the site shows them (`shownWords`, which the Article
+  and `EText` render): plan tokens filled in, and trimmed as an Article's Markdown is. A token
+  that fills in empty (`{plan.free.yearly}`) can't join two pieces into a link, and an
+  indented line (code as stored) can't become a definition once trimmed. A picture path
   takes only a media library address (`libraryPictureId`, `/media/<id>/<file>`), and the
   service then checks each one is a public image in the library (not a PDF or a video), not in
   its bin. The
@@ -2601,8 +2605,9 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   `{plan.<id>.<field>}`, with `name`, `description`, `price` (the label, "£8 a seat a month"),
   `amount` ("£8"), `unit` ("/seat/month"), `yearly` (the yearly price's label, empty on a plan
   without one), `seats` and `projects` (a number, or "unlimited") and `trialDays`;
-  `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
-  unknown tokens show as typed. `EText` shows them filled in, and as typed once you
+  `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in, and
+  `shownWords` is the words as `EText` and the Article render them (the Article's trimmed
+  first), which the link checks read too; unknown tokens show as typed. `EText` shows them filled in, and as typed once you
   double-click to edit; the Style panel shows the token with a note. The template uses them for
   the FAQ's prices (pricing, features, partners, contact), the trial-day stats, the plan
   counts and the home page's `PlanRates` rows. Translators keep them (`translationInstructions` says so).
@@ -3513,7 +3518,7 @@ then the new one, which looks the same.
 - `apps/server/src/modules/changelog/`: `GET /api/changelog` and `createChangelog`, which finds and reads `CHANGELOG.md`.
 - `apps/web/src/features/changelog/queries.ts`: `changelogOptions`, `useChangelogNews`, `useMarkChangelogSeen`.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
-- `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
+- `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `shownWords`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `info-kit.ts` (tree builders; `info-kit.ts` holds the about, legal and 404 presets' shared heading, pastels and icon tiles), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages`, `page_folder_passwords`, `page_templates` and `page_versions` tables.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public), `/api/admin/pages/*` and `/api/admin/page-folders/password` (admin).
@@ -3919,7 +3924,8 @@ a case to `tests/unit/components.test.ts`.
   refuses a write with a `javascript:` link or the like in either.
 - **Unsafe links** (PRD 97 part B). One check, `unsafeContentLink` in
   `packages/contracts/src/pages.ts`, reads every Article's Markdown and formatted Text in a tree
-  the way the page reads it, and every write of a page tree calls it, answering 400 with the
+  the way the page reads it, as stored and as shown (`shownWords`: plan tokens filled in, the
+  Article's trimmed), and every write of a page tree calls it, answering 400 with the
   link and what to use instead: a page's create, save and duplicate, saving one as a template,
   starting a translation and saving its words (`save_page_translation` too, with the page's
   format), the agent tools that write a page (`import_page`, `draft_article`, proposals,
