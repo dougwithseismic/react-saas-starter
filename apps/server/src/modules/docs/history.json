@@ -132,7 +132,7 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "6ebe5c3524aa2f20d51c99057afd6388022da28d",
-      "date": "2026-12-07T00:14:09.032Z",
+      "date": "2026-12-07T00:14:19.000Z",
       "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
@@ -274,9 +274,9 @@
   "changes": [
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-07T00:14:09.032Z",
+      "date": "2026-12-07T00:14:19.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Revenue: count subscribers from before prices were kept, keep closed months as they read, list a viewer no customer's movements",
       "added": false
     },
     {
