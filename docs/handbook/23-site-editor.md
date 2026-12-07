@@ -408,7 +408,12 @@ React registry.
   a path, a link as its label alone, a picture where there is one (an optional picture can't be
   added or removed), and a list with items whose rows keep their words but lose Add, Move and
   Remove. A layer with nothing of its own says "This layer has no words or pictures of its own
-  to change"; a component instance and a split test say who changes them.
+  to change"; a split test says an admin changes its versions.
+- A component instance is locked to them: selecting one swaps the note under the top bar
+  (`ContentEditorBar`, so a phone sees it too) and the Content panel's for
+  `sharedComponentNote` ("This is a shared component, the same wherever it's used, so only an
+  admin can change it."), and `useComponentsFor` leaves `edit` out of `EditorComponents`, so a
+  double-click doesn't open the component.
 - Saving: `useAutosave(…, { contentOnly })` diffs the editor's baseline against the current
   tree with `contentChanges` and applies those changes onto the stored draft from the query
   cache (`applyContentChanges`), so the save carries only their words and pictures on top of

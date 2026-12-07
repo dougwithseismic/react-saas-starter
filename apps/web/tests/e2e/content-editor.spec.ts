@@ -4,7 +4,11 @@ import {
   type Locator,
   test,
 } from "@playwright/test";
-import { type PageContent, starterPageContent } from "@repo/contracts";
+import {
+  componentInstanceBlock,
+  type PageContent,
+  starterPageContent,
+} from "@repo/contracts";
 import { stubShell } from "./shell";
 
 // A content editor (PRD 83, part B) in Admin and the page editor, against a
@@ -315,4 +319,103 @@ test("the editor's panels give a content editor words and pictures, without Inse
     layers.locator('[draggable="true"]'),
     "no layer can be dragged",
   ).toHaveCount(0);
+});
+
+/** A layer of page content, for a page or a component's tree. */
+const layer = (
+  resolvedName: string,
+  props: Record<string, unknown>,
+  parent: string | null,
+  nodes: string[] = [],
+) => ({
+  type: { resolvedName },
+  isCanvas: nodes.length > 0,
+  props,
+  displayName: resolvedName,
+  custom: {},
+  hidden: false,
+  nodes,
+  linkedNodes: {},
+  parent,
+});
+
+test("a shared component stays an admin's, and the editor says so", async ({
+  page,
+}) => {
+  await signedIn(page);
+  // The starter page with a component's instance under its heading.
+  const starter = starterPageContent("About us");
+  const at = starter.heading?.parent;
+  const section = at ? starter[at] : undefined;
+  if (!at || !section) throw new Error("The starter page has a heading");
+  const instance = layer(
+    componentInstanceBlock,
+    { component: "component_stat", values: {}, overrides: [] },
+    at,
+  );
+  const original = {
+    ...starter,
+    [at]: { ...section, nodes: [...section.nodes, "stat"] },
+    stat: instance,
+  } as PageContent;
+  const tree = {
+    ROOT: layer("Page", {}, null, ["main"]),
+    main: layer("Stack", {}, "ROOT", ["figure"]),
+    figure: layer("Text", { text: "48 teams", tag: "p" }, "main"),
+  } as PageContent;
+  await page.route("**/api/admin/components", (route) =>
+    route.fulfill({
+      json: {
+        components: [
+          {
+            id: "component_stat",
+            name: "Stat card",
+            tree,
+            props: [],
+            variants: [],
+            updatedAt: now,
+            updatedBy: "user_e2e",
+            publishedAt: now,
+            hasUnpublishedChanges: false,
+            usage: [],
+            elsewhere: {
+              liveTests: 0,
+              draftTests: 0,
+              audiences: 0,
+              templates: 0,
+            },
+            inside: [],
+          },
+        ],
+      },
+    }),
+  );
+  const { id, latest } = await stubPage(page, original);
+  const frame = await openEditor(page, id);
+  const note =
+    "This is a shared component, the same wherever it's used, so only an admin can change it.";
+
+  // Selecting the instance says why it's locked, under the top bar where a
+  // phone sees it too, and in the Content panel on a wide screen.
+  const stat = frame.getByText("48 teams", { exact: true });
+  await stat.click();
+  await expect(page.getByRole("status").filter({ hasText: note })).toHaveText(
+    note,
+  );
+  if (test.info().project.name === "desktop")
+    await expect(
+      page.getByRole("complementary", { name: "Content" }),
+    ).toContainText(note);
+
+  // A double-click doesn't open the component or write in it.
+  await stat.dblclick();
+  await expect(frame.locator("[data-inline-editor]")).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("component")).toBeNull();
+
+  // Another layer brings the role's note back; the instance is as it was.
+  await frame.locator("h1", { hasText: "About us" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "You're a content editor" }),
+  ).toBeVisible();
+  expect(latest().stat).toEqual(instance);
 });

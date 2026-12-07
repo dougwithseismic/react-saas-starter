@@ -21,6 +21,7 @@ import {
 import type { BlockSchema } from "../site/kit/ui";
 import { primitives } from "../site/primitives";
 import { resolver } from "../site/resolver";
+import { sharedComponentNote } from "./content-mode";
 import { givenName } from "./icons";
 import { Breadcrumb } from "./layers";
 import { PrimitiveContent } from "./layout-panel";
@@ -89,10 +90,7 @@ export function ContentPanel({ rootLabel }: { rootLabel?: string }) {
           it here. You can also type straight into text on the canvas.
         </p>
       ) : selected.type === componentInstanceBlock ? (
-        <p className={note}>
-          This is a component, the same wherever it's used: an admin changes its
-          words and pictures in the component itself.
-        </p>
+        <p className={note}>{sharedComponentNote}</p>
       ) : selected.type === "SplitTest" ? (
         <p className={note}>
           This is a split test: an admin changes its versions.

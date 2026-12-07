@@ -10,7 +10,8 @@
   Media only, with a note saying what the role allows.
 - In the page editor they write straight on the canvas or in the **Content** panel, and pick
   or upload pictures. Insert, Styles, History and the layer and canvas menus aren't there for
-  them, and Layers only selects.
+  them, and Layers only selects. Selecting a component says it's shared, so only you can change
+  it.
 - Their changes save as a draft for you to publish. Turn on **Can publish** under their role to
   let them publish pages themselves.
 - The server checks every save, not just the app: a change to anything else is refused with a

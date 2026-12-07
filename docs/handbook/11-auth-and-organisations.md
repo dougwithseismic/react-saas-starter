@@ -320,7 +320,7 @@ The web app's `AdminGate` only hides the panel; the server is the check.
 **Content editors (PRD 83, part B).** The fourth app role, `content-editor`, is Framer's content
 editor seat: change the words and pictures on pages, never their layout, styles, code or
 settings. An admin gives it in Admin → Users (Editor), with a "Can publish" switch beside it:
-`can_publish` on the user (migration `0145_content-editors`, default false, on the session as
+`can_publish` on the user (migration `0143_content-editors`, default false, on the session as
 `user.canPublish` with `input: false`). `PATCH /api/admin/users/{userId}` takes
 `{ role, canPublish? }`; the switch is kept only for a content editor and set back to false by
 any other role. The change is audited as `user.role_changed` with `from`, `to` and, when the

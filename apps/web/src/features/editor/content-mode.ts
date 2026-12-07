@@ -13,6 +13,10 @@ export const ContentOnlyContext = createContext(false);
 
 export const useContentOnly = () => useContext(ContentOnlyContext);
 
+/** What a content editor is told when they select a component instance. */
+export const sharedComponentNote =
+  "This is a shared component, the same wherever it's used, so only an admin can change it.";
+
 /**
  * The editor's shortcuts that change a page's structure or styles, which a
  * content editor's keys leave alone.

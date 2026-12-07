@@ -131,7 +131,7 @@ sits above the canvas panels; an unknown `?comment=` clears itself.
   numbers, toggles, icons, forms, code and embeds, component instances, split tests, page
   settings, translations, variants, components, site styles and settings.
 - **The role**: `content-editor` in `userRoles`, with a per-user `canPublish` switch (migration
-  `0145_content-editors`, default off), set together in Admin → Users by admins only and audited
+  `0143_content-editors`, default off), set together in Admin → Users by admins only and audited
   as `user.role_changed` with the switch's before and after. Any other role resets the switch.
 - **Server**: an allow-list (`apps/server/src/middleware/content-editor.ts`), run as a global
   guard on `/api/*` and again by `requireAdmin`: pages (list, read, save, publish), presence,
@@ -149,10 +149,18 @@ sits above the canvas panels; an unknown `?comment=` clears itself.
   drops; Layers selects only), with a Content panel in place of Style that shows only the
   selected layer's content fields, and an autosave that applies just their changes onto the
   stored draft. Without the switch the top bar says "Saved as a draft".
-- **Decisions**: the passkey step-up stays an admin's (a content editor's saves are held to the
-  allow-list instead). A content editor reads comments but doesn't write them, and beats in
-  presence. They see the public site as visitors, without the in-place editor. Media is browse
-  and upload only. A page's hero made of a component instance is locked to them, with a note
-  saying an admin changes it in the component.
+- **Decisions** (the product calls of 2026-12-07 included):
+  - "CMS items" are pages: blog posts, the header and footer and every other page in Admin →
+    Pages.
+  - Component instances stay locked to a content editor for now, and the editor says so:
+    selecting one shows "This is a shared component, the same wherever it's used, so only an
+    admin can change it." under the top bar (a phone sees it there) and in the Content panel,
+    and a double-click doesn't open the component.
+  - Media is browse and upload only.
+  - An optional picture can't be added or removed, only changed where there is one.
+  - Content editors see the public site as visitors, without the in-place editor.
+  - The passkey step-up stays an admin's (a content editor's saves are held to the allow-list
+    instead).
+  - A content editor reads comments but doesn't write them, and beats in presence.
 - **Not done here**: comments on CMS items (waiting on PRD 76), letting a content editor change a
   component's words, adding or removing an optional picture from the panel, and translations.

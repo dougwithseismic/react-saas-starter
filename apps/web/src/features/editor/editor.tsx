@@ -7,6 +7,7 @@ import {
 } from "@craftjs/core";
 import {
   componentIdsIn,
+  componentInstanceBlock,
   defaultOverlaySettings,
   effectiveStyle,
   isContentEditor,
@@ -175,6 +176,7 @@ import {
 import { componentsOptions } from "./components/queries";
 import {
   ContentOnlyContext,
+  sharedComponentNote,
   structuralShortcuts,
   useContentOnly,
 } from "./content-mode";
@@ -1348,16 +1350,30 @@ function LanguageMenu({
 
 /** What a content editor's role allows, said once under the top bar. */
 function ContentEditorBar({ canPublish }: { canPublish: boolean }) {
+  // A component instance is locked to them: said here, where a phone sees
+  // it too (the Content panel is desktop only).
+  const { shared } = useEditor((state) => {
+    const [id] = state.events.selected;
+    return {
+      shared: !!id && state.nodes[id]?.data.name === componentInstanceBlock,
+    };
+  });
   return (
     <p
       role="status"
       className="border-border border-b bg-panel px-3 py-1.5 text-center text-(--fr-text-muted)"
     >
-      You're a content editor: change the words and pictures on this page.
-      Layout, styles and code stay as they are.{" "}
-      {canPublish
-        ? "You can publish."
-        : "Your changes save as a draft for an admin to publish."}
+      {shared ? (
+        sharedComponentNote
+      ) : (
+        <>
+          You're a content editor: change the words and pictures on this page.
+          Layout, styles and code stay as they are.{" "}
+          {canPublish
+            ? "You can publish."
+            : "Your changes save as a draft for an admin to publish."}
+        </>
+      )}
     </p>
   );
 }
