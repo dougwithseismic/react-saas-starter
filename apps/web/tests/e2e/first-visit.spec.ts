@@ -106,7 +106,7 @@ const overlaps = (
   a.y < b.y + b.height &&
   b.y < a.y + a.height;
 
-test("the cookie banner leaves the hero's Get started and See the features clear", async ({
+test("the cookie banner leaves the hero's Get the code and Open the demo clear", async ({
   page,
   isMobile,
 }) => {
@@ -114,15 +114,17 @@ test("the cookie banner leaves the hero's Get started and See the features clear
   await page.goto("/");
   const banner = page.getByRole("region", { name: "Cookies" });
   await expect(banner).toBeVisible();
-  const start = page.getByRole("link", { name: "Get started" }).first();
-  const features = page.getByRole("link", { name: "See the features" });
-  await expect(start).toBeVisible();
-  await expect(features).toBeVisible();
+  // The hero's own buttons (PRD 133), not the header's links of the same name.
+  const hero = page.locator(".os-hero").first();
+  const code = hero.getByRole("link", { name: "Get the code" });
+  const demo = hero.getByRole("link", { name: "Open the demo" });
+  await expect(code).toBeVisible();
+  await expect(demo).toBeVisible();
   await shoot(page, "home-cookie-banner", isMobile);
   // On a phone it's a bar along the foot of the screen.
   if (isMobile) return;
   const box = await banner.boundingBox();
-  for (const button of [start, features]) {
+  for (const button of [code, demo]) {
     const other = await button.boundingBox();
     expect(box && other && overlaps(box, other)).toBe(false);
   }
