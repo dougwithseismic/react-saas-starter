@@ -248,6 +248,18 @@ function FullScreen({
     if (element && !element.open) element.showModal?.();
     return () => element?.close?.();
   }, []);
+  // When Escape last went down. The panel handles that key itself (it
+  // closes, or leaves it to a draft or a picker), and WebKit cancels a
+  // modal dialog on it even when the page has taken it: that cancel is
+  // the key's, already dealt with.
+  const escapeAt = useRef(Number.NEGATIVE_INFINITY);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") escapeAt.current = performance.now();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
   return (
     <dialog
       ref={dialog}
@@ -255,7 +267,8 @@ function FullScreen({
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault();
-        onCancel();
+        // Any other close request (a back gesture) closes the thread.
+        if (performance.now() - escapeAt.current > 1000) onCancel();
       }}
     >
       {children}
@@ -393,11 +406,13 @@ function ThreadPanel({
     const onDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       const target = event.target instanceof Element ? event.target : null;
-      const inside = !!target && !!root.current?.contains(target);
-      taken =
-        inside || target === document.body
-          ? escapeIsTaken(target, root.current)
-          : null;
+      const panel = root.current;
+      // In the panel, or around it: the page, or on a phone its dialog.
+      const ours =
+        !!target &&
+        !!panel &&
+        (panel.contains(target) || target.contains(panel));
+      taken = ours ? escapeIsTaken(target, panel) : null;
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || taken === null) return;
