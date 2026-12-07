@@ -925,10 +925,16 @@ export function PagesList({
                   selected={selected?.id}
                   marked={marked?.ids}
                   onOpen={open}
-                  onEdit={onOpen ? undefined : edit}
+                  // As the list's rows: where the click opens the page, a
+                  // double-click has nothing more to do.
+                  onEdit={opens ? undefined : edit}
                   status={(page) => <PageStatus page={page} />}
                   openLabel={(page) =>
-                    onOpen ? `Open ${page.title}'s map` : `Select ${page.title}`
+                    onOpen
+                      ? `Open ${page.title}'s map`
+                      : opens
+                        ? `Open ${page.title}`
+                        : `Select ${page.title}`
                   }
                   after={screens?.grid}
                 />

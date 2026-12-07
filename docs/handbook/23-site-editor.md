@@ -491,7 +491,10 @@ folder's **Show only** button for one folder alone (`pagesInFolder`). Both are i
 app. On a phone the toolbar's New page and Install site template are icons, so the toggle fits.
 Admin → Design → Pages renders the same `PagesList`, where a click opens the page's map (so it
 has no double-click) and each row has a small live preview; the previews, their limits and the
-draft route they read are in [Design workspace](design-workspace).
+draft route they read are in [Design workspace](design-workspace). A content editor's click opens
+the page editor, so their rows and cards have no double-click either, and a card's button is
+named "Open" and the page's title. A card whose click opens something (`GridCard` without
+`onDoubleClick`) ignores a double-click's second click, so it opens once.
 
 **Folders, many pages at once and duplicates (PRD 80, part G).** A folder is the start the
 addresses of its pages share (`inFolder`, `pageName` in `packages/contracts/src/pages.ts`), so it has no

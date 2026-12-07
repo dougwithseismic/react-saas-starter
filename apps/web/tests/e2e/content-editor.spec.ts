@@ -262,6 +262,32 @@ test("a content editor's Admin is Pages and Media, and says what the role allows
   ).toBeVisible();
 });
 
+test("in the pages grid a content editor's card says it opens the page, and opens the editor", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await stubPage(page, starterPageContent("About us"));
+  await page.goto("/admin/pages");
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await expect(page).toHaveURL(/layout=grid/);
+
+  // The card's button is named for what its click does: it opens the page,
+  // there being nothing to select.
+  const card = page.locator("[data-grid-card]");
+  await expect(card).toHaveCount(1);
+  const open = card.getByRole("button", { name: "Open About us", exact: true });
+  await expect(open).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Select About us" }),
+  ).toHaveCount(0);
+
+  await open.dblclick();
+  await expect(page).toHaveURL(/\/admin\/pages\/page_about\/edit$/);
+  await expect(
+    page.locator(".page-editor-frame [data-block]").first(),
+  ).toBeVisible();
+});
+
 test("a content editor's search bar finds Pages, Media and their pages, nothing else", async ({
   page,
 }, testInfo) => {
