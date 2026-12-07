@@ -2603,7 +2603,9 @@ version from git history. Refresh it with `pnpm --filter @repo/server site:versi
 template pages change, and commit it; the patch warns when it's behind. The script imports the
 contracts of every commit that touched them, so it runs with tsx's cache off
 (`TSX_DISABLE_CACHE=1`): the cache keeps a file open per module, and past about 140 commits that
-went over macOS's 10,240 open files and failed with `spawnSync git EBADF`. A dry run by default:
+went over macOS's 10,240 open files and failed with `spawnSync git EBADF`. It also gets
+an 8 GB heap (`NODE_OPTIONS`): at 256 commits it ran out of the default 4 GB.
+A dry run by default:
 
 ```bash
 pnpm --filter @repo/server site:patch                 # what it would do, page by page
