@@ -28,7 +28,7 @@ An automation is a trigger, optional conditions and a list of steps. When someon
 | Nudge an unfinished course | Enrols in a course | Two nudges a week apart while the course is unfinished. Finishing it takes them out. |
 | Recover a failed payment | A payment fails | An email asking them to update their card, then three days later, if the payment is still overdue, a second email and a note to the admins. |
 
-Some triggers need something your site may not have yet. While billing is off (no Stripe keys), nobody can start, change or cancel a paid plan or miss a payment; with no courses, nobody can enrol in or finish one. A starter or automation whose trigger can't fire says why: under the starter, at the top of the editor, and in the list beside one that's on ("Can't start anyone yet"). You can still turn it on (Turn on asks first), and it starts people once your site can set it off.
+Some triggers need something your site may not have yet. While billing is off (no Stripe keys), nobody can start, change or cancel a paid plan, miss a payment or buy from the store (its checkout uses the same keys); with no courses, nobody can enrol in or finish one. A starter or automation whose trigger can't fire says why: under the starter, at the top of the editor, and in the list beside one that's on ("Can't start anyone yet"). You can still turn it on (Turn on asks first), and it starts people once your site can set it off.
 
 ### Triggers
 

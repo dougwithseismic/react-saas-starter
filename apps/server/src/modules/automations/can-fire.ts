@@ -1,7 +1,8 @@
 /*
  * Whether anything on this site can set a trigger off as the site is now.
- * Plan and payment triggers read events only billing's webhook writes, so
- * with billing off (no Stripe keys) they never come. Course triggers need a
+ * Plan, payment and store-purchase triggers read events only billing's
+ * webhook writes (the store's checkout runs on billing's keys), so with
+ * billing off (no Stripe keys) they never come. Course triggers need a
  * course to enrol in: the one named, or any. Every other trigger reads
  * something a site has from its first day (accounts, tags, visits) or its
  * own feature's state, and is left alone here.
@@ -19,6 +20,7 @@ export type FlowSiteState = {
 };
 
 const needsBilling: Partial<Record<FlowTrigger["type"], string>> = {
+  bought: "nobody can buy from the store",
   plan_started: "nobody can start a paid plan",
   plan_cancelled: "nobody has a paid plan to cancel",
   plan_changed: "nobody can change plan",

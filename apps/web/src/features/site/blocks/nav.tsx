@@ -203,7 +203,10 @@ function MemberButton({ label }: { label?: string }) {
     member && landing.data
       ? safeRedirect(membersLandingPath(landing.data, null))
       : "/dashboard";
-  const text = label?.trim() || memberLabel;
+  // Block props aren't typed past "unknown": a saved number or object must
+  // not stop the header drawing.
+  const text =
+    (typeof label === "string" ? label.trim().slice(0, 40) : "") || memberLabel;
   return (
     <SiteLink href={href} className="site-btn" data-variant="accent">
       <span className="site-roll">

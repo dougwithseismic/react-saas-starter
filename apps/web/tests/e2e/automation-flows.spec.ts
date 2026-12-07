@@ -41,15 +41,22 @@ function makeFlow(id: string, input: FlowInput, extra: Partial<Flow> = {}) {
 }
 
 // What the server says of a trigger billing sets off while billing is off
-// (apps/server's can-fire.ts decides; its unit test holds the words).
-const billingOff =
-  "Billing is switched off, so nobody can start a paid plan yet. Add your Stripe keys to switch it on.";
-const needsBilling = new Set<FlowTrigger["type"]>([
-  "plan_started",
-  "plan_cancelled",
-  "plan_changed",
-  "payment_failed",
-]);
+// (apps/server's can-fire.ts decides; its unit test holds the words). The
+// store's checkout runs on billing's keys, so a purchase waits for it too.
+const needsBilling: Partial<Record<FlowTrigger["type"], string>> = {
+  bought: "nobody can buy from the store",
+  plan_started: "nobody can start a paid plan",
+  plan_cancelled: "nobody has a paid plan to cancel",
+  plan_changed: "nobody can change plan",
+  payment_failed: "no payments are taken",
+};
+const billingOffFor = (type: FlowTrigger["type"]) => {
+  const reason = needsBilling[type];
+  return reason
+    ? `Billing is switched off, so ${reason} yet. Add your Stripe keys to switch it on.`
+    : null;
+};
+const billingOff = billingOffFor("plan_started") ?? "";
 
 /** On, from an agent's draft: a thank-you a day after a store order. */
 const thankBuyers = makeFlow(
@@ -171,12 +178,12 @@ async function stub(
     role?: "admin" | "viewer";
     flows?: Flow[];
     email?: FlowList["email"];
-    /** Off: plan and payment triggers can't fire, and the server says so. */
+    /** Off: plan, payment and store triggers can't fire, and the server says so. */
     billing?: boolean;
   } = {},
 ) {
   const cantFire = (trigger: FlowTrigger) =>
-    !billing && needsBilling.has(trigger.type) ? billingOff : null;
+    billing ? null : billingOffFor(trigger.type);
   /** A flow as the server sends it: with what its saved trigger waits for. */
   const sent = (flow: Flow): Flow => ({
     ...flow,
@@ -1169,11 +1176,16 @@ test("a starter says when nothing can set it off yet, Turn on asks first, and th
   await expect(
     starters.getByRole("listitem", { name: "Recover a failed payment" }),
   ).toContainText("Billing is switched off");
-  // What's already there and can fire says nothing.
+  // One already on that waits for a store purchase says so beside its
+  // status: with billing off, nobody can buy from the store. A draft whose
+  // trigger can fire says nothing.
   const flows = page.getByRole("list", { name: "Automations" });
-  await expect(
-    flows.getByRole("listitem", { name: "Thank buyers" }),
-  ).not.toContainText("Can't start anyone yet");
+  const thanks = flows.getByRole("listitem", { name: "Thank buyers" });
+  await expect(thanks).toContainText("Can't start anyone yet");
+  await expect(thanks).toContainText(billingOffFor("bought") ?? "");
+  const nudge = flows.getByRole("listitem", { name: "Course nudge" });
+  await expect(nudge).toContainText("Draft");
+  await expect(nudge).not.toContainText("Billing is switched off");
 
   // Its draft says so too, and Turn on asks before it goes on.
   await pro.getByRole("button", { name: "Use this" }).click();

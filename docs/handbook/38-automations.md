@@ -241,7 +241,8 @@ courses.
 
 - **Can't fire yet** (`triggerCantFire` in `apps/server/src/modules/automations/can-fire.ts`).
   The server says, in a sentence, when nothing on the site can set a trigger off as it is now:
-  plan and payment triggers while billing is off (no Stripe keys, `missingBillingSettings`), a
+  plan, payment and store-purchase triggers while billing is off (no Stripe keys,
+  `missingBillingSettings`; the store's checkout runs on billing's keys), a
   course trigger when there are no courses or its own course is gone. It's `cantFire` on each
   automation, each list row and each starter (null when it can fire). It's a warning, never a
   refusal: the starter says it under its description, the editor shows it above the steps and

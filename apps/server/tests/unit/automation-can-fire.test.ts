@@ -50,12 +50,13 @@ test("every trigger can fire on a site with billing on and a course", () => {
   }
 });
 
-test("plan and payment triggers can't fire while billing is off", () => {
+test("plan, payment and store triggers can't fire while billing is off", () => {
   const off = site({ billing: false });
   const waiting = flowTriggerTypes.filter((type) =>
     triggerCantFire(triggers[type], off),
   );
   assert.deepEqual(waiting, [
+    "bought",
     "plan_started",
     "plan_cancelled",
     "plan_changed",
@@ -103,14 +104,7 @@ test("course triggers can't fire with no course, or with theirs gone", () => {
 test("a site with no billing and no courses: only what any site has can fire", () => {
   assert.deepEqual(
     flowTriggerTypes.filter((type) => !triggerCantFire(triggers[type], bare)),
-    [
-      "signed_up",
-      "subscribed",
-      "bought",
-      "event_attended",
-      "tag_added",
-      "inactive",
-    ],
+    ["signed_up", "subscribed", "event_attended", "tag_added", "inactive"],
   );
 });
 

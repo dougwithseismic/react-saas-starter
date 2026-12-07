@@ -186,8 +186,8 @@
       "commit": "c602694333"
     },
     "docs/public/52-automations.md": {
-      "hash": "f9e41fecf45acf8ec20600e8ed7a402f97dbf111",
-      "date": "2026-12-07T09:10:28.000Z",
+      "hash": "fd72292af676b423932378f8be9c5ec85535a290",
+      "date": "2026-12-07T09:46:13.106Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -274,9 +274,9 @@
   "changes": [
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-07T09:10:28.000Z",
+      "date": "2026-12-07T09:46:13.106Z",
       "commit": null,
-      "line": "Automations: a welcome starter for new members, and a warning when a trigger can't fire",
+      "line": "Updated",
       "added": false
     },
     {
