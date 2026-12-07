@@ -71,8 +71,8 @@
       "commit": "f1e94882bc"
     },
     "docs/public/25-the-community.md": {
-      "hash": "9d63268f861eb1a3bbae5924c90cb5b22cb141d3",
-      "date": "2026-12-07T13:16:37.000Z",
+      "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
+      "date": "2026-12-07T13:22:23.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -279,9 +279,9 @@
   "changes": [
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T13:16:37.000Z",
+      "date": "2026-12-07T13:22:23.000Z",
       "commit": null,
-      "line": "Editing, pin and close, New flags and the redirect in a chat thread",
+      "line": "Editing a chat message in the chat's own box",
       "added": false
     },
     {
