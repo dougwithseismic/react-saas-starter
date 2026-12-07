@@ -164,10 +164,6 @@ type FolderPasswords = ReadonlyMap<string, string>;
 const folderPasswordsTtl = 10_000;
 
 /**
- * The password a page asks for: its own, else the deepest folder's over it
- * (PRD 80, part H), else none.
- */
-/**
  * Refuses a content editor's save (PRD 83, part B) unless it changes only
  * words and pictures in the draft it replaces: the row is locked, so the
  * draft read here is the one the save overwrites.
@@ -199,6 +195,10 @@ async function refuseBeyondContent(
     });
 }
 
+/**
+ * The password a page asks for: its own, else the deepest folder's over it
+ * (PRD 80, part H), else none.
+ */
 /** The earliest of some instants (ISO), or null when there are none. */
 function earliest(instants: readonly (string | null | undefined)[]) {
   let first: string | null = null;

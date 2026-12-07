@@ -176,7 +176,7 @@ export function isContentPath(paths: readonly string[], path: Path) {
 }
 
 /** Whether a prop path holds content paths further in (a list's items). */
-function holdsContent(paths: readonly string[], path: Path) {
+export function holdsContent(paths: readonly string[], path: Path) {
   return paths.some((pattern) => matches(pattern, path, true));
 }
 

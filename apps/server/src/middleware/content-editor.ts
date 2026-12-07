@@ -36,7 +36,7 @@ const routes: [methods: string[], path: RegExp][] = [
   // The media library: choosing a picture, and uploading one.
   [["GET", "POST"], /^\/api\/admin\/media$/],
   [["GET"], /^\/api\/admin\/media\/(ids|manifest)$/],
-  [["GET"], /^\/api\/admin\/media\/[^/]+$/],
+  [["GET"], /^\/api\/admin\/media\/[^/]+(\/original)?$/],
   // What the canvas draws a page with: its components, forms and the
   // site's styles, read only.
   [["GET"], /^\/api\/admin\/components(\/[^/]+)?$/],

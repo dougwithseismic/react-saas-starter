@@ -246,6 +246,15 @@ export const adminSections: readonly AdminSection[] = [
   ...adminFoot,
 ];
 
+/**
+ * What a content editor (PRD 83, part B) sees of Admin: Pages and Media. The
+ * server allows them the same and refuses the rest.
+ */
+export const contentEditorSections: readonly AdminSection[] =
+  adminSections.filter(
+    (section) => section.to === "/admin/pages" || section.to === "/admin/media",
+  );
+
 const longestFirst = [...adminSections].sort(
   (a, b) => b.to.length - a.to.length,
 );

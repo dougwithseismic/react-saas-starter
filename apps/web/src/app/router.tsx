@@ -1192,7 +1192,7 @@ const adminRoute = createRoute({
   getParentRoute: () => root,
   path: "/admin",
   component: () => (
-    <AdminGate>
+    <AdminGate contentEditors>
       <AdminShell />
     </AdminGate>
   ),
@@ -1957,7 +1957,7 @@ const pageEditor = createRoute({
   path: "/admin/pages/$pageId/edit",
   validateSearch: (search) => pageEditorSearch.parse(search),
   component: () => (
-    <AdminGate>
+    <AdminGate contentEditors>
       <PageEditor />
     </AdminGate>
   ),

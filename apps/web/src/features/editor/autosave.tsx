@@ -1,5 +1,9 @@
 import { useEditor } from "@craftjs/core";
 import {
+  applyContentChanges,
+  type ContentTree,
+  contentChanges,
+  contentEditorMessage,
   isOverlaySlug,
   type Page,
   type PageUpdate,
@@ -141,12 +145,16 @@ export type Persist = (content: Record<string, unknown>) => Promise<void>;
 /**
  * Saves the draft a moment after each change, one request at a time. By
  * default the tree is the page's draft; `persist` sends it elsewhere (an
- * experiment's variant).
+ * experiment's variant). `contentOnly` is a content editor's (PRD 83, part
+ * B): only the words and pictures changed since the last save are sent,
+ * made on the draft as the server last gave it, so nothing the canvas tidies
+ * as it loads goes with them; a change that isn't theirs isn't sent at all.
  */
 export function useAutosave(
   page: Page,
   changes: RefObject<Changes | null>,
   persist?: Persist,
+  { contentOnly = false }: { contentOnly?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   const { actions, query } = useEditor();
@@ -192,8 +200,27 @@ export function useAutosave(
       setState("saved");
       return;
     }
+    let tree = JSON.parse(content) as Record<string, unknown>;
+    if (contentOnly && !persist) {
+      // A content editor's changes since the last save, on the stored draft.
+      const found = contentChanges(
+        JSON.parse(baseline.current ?? content) as ContentTree,
+        tree as ContentTree,
+      );
+      const stored =
+        queryClient.getQueryData(pageOptions(page.id).queryKey)?.content ??
+        page.content;
+      const made = applyContentChanges(stored as ContentTree, found.changes);
+      const refused =
+        found.issue?.message ?? (made.missed > 0 ? contentEditorMessage : null);
+      if (refused) {
+        setError(refused);
+        setState("error");
+        throw new Error(refused);
+      }
+      tree = made.tree;
+    }
     setState("saving");
-    const tree = JSON.parse(content) as Record<string, unknown>;
     const request = (
       persist
         ? persist(tree)
@@ -230,7 +257,7 @@ export function useAutosave(
       });
     inflight.current = request.catch(() => undefined);
     await request;
-  }, [page.id, query, queryClient, persist]);
+  }, [page.id, page.content, query, queryClient, persist, contentOnly]);
 
   useEffect(() => {
     // Calls before the page has finished loading aren't edits; the first

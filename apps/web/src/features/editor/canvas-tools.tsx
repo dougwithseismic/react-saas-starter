@@ -139,6 +139,24 @@ export const editorHandlers = (store: EditorStore) =>
       event.shiftKey || event.metaKey,
   });
 
+/**
+ * A content editor's canvas (PRD 83, part B): layers select and their words
+ * change, but nothing drags, on the canvas or in from Insert.
+ */
+class ContentEditorHandlers extends EditorHandlers {
+  handlers() {
+    const none = () => () => undefined;
+    return { ...super.handlers(), drag: none, create: none };
+  }
+}
+
+export const contentEditorHandlers = (store: EditorStore) =>
+  new ContentEditorHandlers({
+    store,
+    removeHoverOnMouseleave: false,
+    isMultiSelectEnabled: () => false,
+  });
+
 // A drag shorter than this is a click.
 const slop = 4;
 

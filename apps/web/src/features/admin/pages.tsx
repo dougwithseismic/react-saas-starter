@@ -2,6 +2,7 @@ import {
   comingSoonSlug,
   foldersOver,
   isCommunityPageSlug,
+  isContentEditor,
   isGlossaryAddress,
   isMemberProfilePageSlug,
   isMembersHomePageSlug,
@@ -695,6 +696,10 @@ export function PagesList({
   const go = useNavigate();
   const queryClient = useQueryClient();
   const list = useQuery(pagesOptions);
+  // A content editor (PRD 83, part B) opens pages to change their words
+  // and pictures: no new pages, folders, settings or bulk changes.
+  const session = useQuery(sessionOptions);
+  const writer = isContentEditor(session.data?.user.role);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const [creating, setCreating] = useState<string | null>(null);
@@ -706,7 +711,7 @@ export function PagesList({
   } | null>(null);
   // A folder's members-only setting (PRD 94).
   const [membering, setMembering] = useState<string | null>(null);
-  const locks = useQuery(lockedPagesOptions);
+  const locks = useQuery({ ...lockedPagesOptions, enabled: !writer });
   const folderAccess = (folder: string) =>
     locks.data?.folders.find((each) => each.folder === folder)?.access ?? null;
   // The nearest folder above one that sets access: what it follows.
@@ -745,14 +750,17 @@ export function PagesList({
   const order = rows.flatMap((row) =>
     row.kind === "page" && pageHasAddress(row.page.slug) ? [row.page.id] : [],
   );
-  // Design opens pages rather than selecting them: it has no inspector.
-  const selected = onOpen
-    ? undefined
-    : all.find((page) => page.id === search.selected);
+  // Design opens pages rather than selecting them: it has no inspector,
+  // and nor has a content editor.
+  const selected =
+    onOpen || writer
+      ? undefined
+      : all.find((page) => page.id === search.selected);
   const select = (id: string | undefined) => onView({ selected: id });
   const edit = (page: PageSummary) =>
     void go({ to: "/admin/pages/$pageId/edit", params: { pageId: page.id } });
-  const open = (page: PageSummary) => (onOpen ? onOpen(page) : select(page.id));
+  const open = (page: PageSummary) =>
+    onOpen ? onOpen(page) : writer ? edit(page) : select(page.id);
   const dimmed = (page: PageSummary) =>
     marked ? !marked.ids.has(page.id) : false;
   const tick = (ids: string[], on: boolean) =>
@@ -843,12 +851,14 @@ export function PagesList({
               <LayoutGrid />
             </SegmentedItem>
           </Segmented>
-          {!onOpen && <InstallTemplate />}
-          {!onOpen && <ImportWithAgentDialog />}
-          <Button onClick={() => setCreating(search.folder ?? "")}>
-            <Plus />
-            <span className="max-sm:sr-only">New page</span>
-          </Button>
+          {!onOpen && !writer && <InstallTemplate />}
+          {!onOpen && !writer && <ImportWithAgentDialog />}
+          {!writer && (
+            <Button onClick={() => setCreating(search.folder ?? "")}>
+              <Plus />
+              <span className="max-sm:sr-only">New page</span>
+            </Button>
+          )}
         </ListToolbar>
         {(search.folder || marked) && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-border border-b px-5 py-2 max-sm:px-3">
@@ -929,7 +939,7 @@ export function PagesList({
                       label="Select every page shown"
                       checked={tickState(shownTicked, tickable.length)}
                       onTick={
-                        tickable.length
+                        tickable.length && !writer
                           ? () =>
                               tick(
                                 tickable.map((page) => page.id),
@@ -951,9 +961,15 @@ export function PagesList({
                         "No pages match."
                       ) : (
                         <span className="grid justify-items-center gap-3">
-                          No pages yet. Create one to start building, or bring
-                          your current site over.
-                          <ImportWithAgentDialog variant="primary" />
+                          {writer ? (
+                            "No pages yet."
+                          ) : (
+                            <>
+                              No pages yet. Create one to start building, or
+                              bring your current site over.
+                              <ImportWithAgentDialog variant="primary" />
+                            </>
+                          )}
                         </span>
                       )}
                     </EmptyRow>
@@ -965,7 +981,7 @@ export function PagesList({
                           key={`folder:${row.path}`}
                           row={row}
                           ticked={ticked}
-                          onTick={tick}
+                          onTick={writer ? undefined : tick}
                           onToggle={(open) => toggle(row.path, open)}
                           locked={site.folderPasswords.includes(row.path)}
                           onNewPage={() => setCreating(row.path)}
@@ -990,8 +1006,11 @@ export function PagesList({
                         data-page-row={page.slug}
                         selected={selected?.id === page.id}
                         onSelect={() => open(page)}
-                        // In Design the click has opened the map already.
-                        onDoubleClick={onOpen ? undefined : () => edit(page)}
+                        // In Design the click has opened the map already,
+                        // and a content editor's opens the editor.
+                        onDoubleClick={
+                          onOpen || writer ? undefined : () => edit(page)
+                        }
                         aria-label={
                           onOpen ? `Open ${page.title}'s map` : undefined
                         }
@@ -1004,7 +1023,7 @@ export function PagesList({
                           label={`Select ${page.title}`}
                           checked={ticked.has(page.id)}
                           onTick={
-                            addressed
+                            addressed && !writer
                               ? (range) => tickPage(page.id, range)
                               : undefined
                           }
@@ -1211,7 +1230,8 @@ function FolderRow({
   ticked: ReadonlySet<string>;
   /** Asks for a password of its own (PRD 80, part H). */
   locked: boolean;
-  onTick: (ids: string[], on: boolean) => void;
+  /** Left out for a content editor: no ticks, and no folder menu. */
+  onTick?: (ids: string[], on: boolean) => void;
   onToggle: (open?: boolean) => void;
   onNewPage: () => void;
   onRename: () => void;
@@ -1239,11 +1259,14 @@ function FolderRow({
       <TickCell
         label={`Select every page in ${pagePath(row.path)}/`}
         checked={tickState(inside, row.pages.length)}
-        onTick={() =>
-          onTick(
-            row.pages.map((page) => page.id),
-            inside < row.pages.length,
-          )
+        onTick={
+          onTick
+            ? () =>
+                onTick(
+                  row.pages.map((page) => page.id),
+                  inside < row.pages.length,
+                )
+            : undefined
         }
       />
       <TableCell>
@@ -1276,16 +1299,18 @@ function FolderRow({
               Members
             </Badge>
           )}
-          <FolderMenu
-            folder={row.path}
-            locked={locked}
-            members={members}
-            onNewPage={onNewPage}
-            onRename={onRename}
-            onPassword={onPassword}
-            onAccess={onAccess}
-            onAlone={onAlone}
-          />
+          {onTick && (
+            <FolderMenu
+              folder={row.path}
+              locked={locked}
+              members={members}
+              onNewPage={onNewPage}
+              onRename={onRename}
+              onPassword={onPassword}
+              onAccess={onAccess}
+              onAlone={onAlone}
+            />
+          )}
         </span>
       </TableCell>
       <TableCell className="text-(--fr-text-muted)">

@@ -1,4 +1,4 @@
-import { opensAdmin, plans } from "@repo/contracts";
+import { entersAdmin, plans } from "@repo/contracts";
 import { Button, cn, Kbd } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -194,7 +194,7 @@ export function AppShell() {
           <NavItem icon={Gift} to="/affiliates">
             Refer and earn
           </NavItem>
-          {opensAdmin(role) && (
+          {entersAdmin(role) && (
             <NavItem icon={Shield} to="/admin">
               Admin
             </NavItem>

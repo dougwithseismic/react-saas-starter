@@ -84,7 +84,13 @@ import {
   useMemo,
   useState,
 } from "react";
-import { type Field, Fields } from "../site/kit/fields";
+import {
+  ContentPathsContext,
+  contentShown,
+  type Field,
+  Fields,
+  NoContentNote,
+} from "../site/kit/fields";
 import {
   type Swatch,
   siteColorAliases,
@@ -2030,6 +2036,41 @@ export function PrimitivePanel({ name }: { name: string }) {
         <DefaultSections name={name} />
       )}
     </StyleMenu>
+  );
+}
+
+/**
+ * A primitive's words and picture alone, for a content editor (PRD 83, part
+ * B): the fields of Default's first section that are on its content paths
+ * (ContentPathsContext), or nothing when none is.
+ */
+export function PrimitiveContent({ name }: { name: string }) {
+  const { hasImage, parent, props } = useNode((node) => ({
+    hasImage: Boolean((node.data.props as { image?: unknown }).image),
+    parent: node.data.parent,
+    props: node.data.props as Record<string, unknown>,
+  }));
+  const paths = useContext(ContentPathsContext);
+  const { parentName } = useEditor((state) => ({
+    parentName: parent ? state.nodes[parent]?.data.name : undefined,
+  }));
+  const holder = isItemContainer(parentName) ? parentName : null;
+  const textStyles = useTextStyleOptions();
+  const content =
+    name === "Item"
+      ? itemFields(holder)
+      : contentFields(name, hasImage, textStyles);
+  const title =
+    name === "Item" && holder ? itemNames[holder] : (panelTitles[name] ?? name);
+  if (
+    paths &&
+    !content.some((field) => contentShown(field, field.key, paths, props))
+  )
+    return <NoContentNote />;
+  return (
+    <PanelSection title={title}>
+      <Fields fields={content} />
+    </PanelSection>
   );
 }
 
