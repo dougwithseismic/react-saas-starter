@@ -1300,8 +1300,11 @@
     gap: var(--os-stack);
   }
 
+  /* Two long labels (a feature's Try it and Try it here) take a line each
+     on a narrow phone rather than pushing the band past the screen. */
   .os-dark-heading .os-buttons {
     margin-top: 8px;
+    flex-wrap: wrap;
   }
 
   .os-dark-heading .os-eyebrow,
@@ -1742,7 +1745,9 @@
     .os-paths-grid,
     .os-band-inner,
     .os-dark-inner {
-      grid-template-columns: 1fr;
+      /* minmax(0, …): a plain 1fr track grows to its widest item, and the
+         dark band's photographs are wider than a 360px phone. */
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .os-dark-copy {

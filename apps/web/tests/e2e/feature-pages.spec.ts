@@ -108,6 +108,7 @@ test("a feature's page opens with its name, then what it does, how it works with
 
 test("a feature tried on the site itself links straight there, and its page plays its clip once it's published", async ({
   page,
+  isMobile,
 }) => {
   const errors = watchErrors(page);
   const store = feature("store");
@@ -118,12 +119,19 @@ test("a feature tried on the site itself links straight there, and its page play
   await expect(
     hero.getByRole("heading", { level: 1, name: store.name }),
   ).toBeVisible();
-  // The card on the photo is the clip's poster, and opens it with sound.
-  await hero.getByRole("button", { name: "Watch it work" }).click();
+  const card = hero.getByRole("button", { name: "Watch it work" });
   const dialog = page.getByRole("dialog", { name: store.name });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  if (isMobile) {
+    // A phone's photo has no room for the card (as on the home page): the
+    // clip is beside what the feature does, below.
+    await expect(card).toBeHidden();
+  } else {
+    // The card on the photo is the clip's poster, and opens it with sound.
+    await card.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
   // And it plays beside what the feature does.
   const what = page.locator("#what");
   await expect(what.locator(".os-split-inner")).toHaveAttribute(
