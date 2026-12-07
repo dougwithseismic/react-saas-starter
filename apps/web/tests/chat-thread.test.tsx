@@ -113,6 +113,8 @@ let pinned: boolean;
 let closed: boolean;
 /** How many of the webhook message's replies Ana had read when she last read it. */
 let readUpTo: number;
+/** Ana's own message in the chat, which she can edit. */
+let morning: string;
 /** Whether the tab is hidden. */
 let hidden = false;
 Object.defineProperty(document, "visibilityState", {
@@ -148,7 +150,7 @@ const message = (
 function chat(): CommunityChat {
   return {
     messages: [
-      message(id.hello, "u_ana", "Morning all", 0),
+      message(id.hello, "u_ana", morning, 0),
       message(
         id.webhook,
         "u_bo",
@@ -251,6 +253,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
     if (!one[2] && method === "PATCH") {
       const reply = replies.find((each) => each.id === one[1]);
       if (reply) reply.body = body.body;
+      if (one[1] === id.hello) morning = body.body;
       return json({ id: one[1], editedAt: at });
     }
     if (one[2] === "/replies" && method === "POST") {
@@ -310,6 +313,7 @@ beforeEach(() => {
   pinned = false;
   closed = false;
   readUpTo = 2;
+  morning = "Morning all";
   hidden = false;
   mediaChanges.clear();
   replies = [
@@ -687,6 +691,49 @@ describe("a chat thread beside the chat", () => {
     expect(
       await within(await panel()).findByText("No replies yet"),
     ).toBeVisible();
+  });
+
+  it("edits a message in the chat itself in the same box: Escape puts it back, Enter saves", async () => {
+    await draw("/community/lounge");
+    const list = await screen.findByRole("list", {
+      name: "Messages, oldest first",
+    });
+    const mine = () => {
+      const article = within(list)
+        .getByText(/^Morning all/)
+        .closest("article");
+      if (!article) throw new Error("No message");
+      return within(article);
+    };
+    await within(list).findByText("Morning all");
+
+    fireEvent.click(mine().getByRole("button", { name: "Edit" }));
+    let box = mine().getByRole("textbox", { name: "Edit the message" });
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("Morning all");
+    // The chat's plain box, not the post page's editor.
+    expect(list.querySelector("[contenteditable]")).toBeNull();
+    fireEvent.change(box, { target: { value: "Evening all" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() =>
+      expect(mine().getByRole("button", { name: "Edit" })).toHaveFocus(),
+    );
+    expect(mine().queryByRole("textbox")).toBeNull();
+    expect(sent.some((each) => each.method === "PATCH")).toBe(false);
+
+    fireEvent.click(mine().getByRole("button", { name: "Edit" }));
+    box = mine().getByRole("textbox", { name: "Edit the message" });
+    fireEvent.change(box, { target: { value: "Morning all, coffee's on" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await within(list).findByText("Morning all, coffee's on");
+    expect(sent).toContainEqual({
+      path: `/posts/${id.hello}`,
+      method: "PATCH",
+      body: { body: "Morning all, coffee's on" },
+    });
+    await waitFor(() =>
+      expect(mine().getByRole("button", { name: "Edit" })).toHaveFocus(),
+    );
   });
 
   it("edits a reply in a box like the chat's: Enter saves, Escape puts it back, and Edit has the focus after", async () => {

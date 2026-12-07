@@ -33,7 +33,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { useMediaQuery } from "../../lib/media-query";
@@ -52,6 +51,7 @@ import {
   type ChatDraft,
   ChatEditBox,
   ChatSpace,
+  useEditInPlace,
   useLiveChat,
   useSoon,
 } from "./chat";
@@ -659,25 +659,14 @@ function ThreadItem({
   /** The message gone for its author, who can't see it deleted. */
   onRemoved?: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  // Saved or not, the box gives its place back to Edit, which takes focus.
+  const { editing, start, done, edit } = useEditInPlace();
   const message = isPost(item);
   const act = useModerate(item.id, (action) => {
     if (message && action === "delete" && !item.can.moderate) onRemoved?.();
   });
   const id = useId();
   const { can, removed } = item;
-  // Saved or not, the box gives its place back to Edit, which takes focus.
-  const edit = useRef<HTMLButtonElement>(null);
-  const refocus = useRef(false);
-  useEffect(() => {
-    if (editing || !refocus.current) return;
-    refocus.current = false;
-    edit.current?.focus();
-  }, [editing]);
-  const doneEditing = () => {
-    refocus.current = true;
-    setEditing(false);
-  };
   return (
     <article
       id={message ? undefined : `reply-${item.id}`}
@@ -720,7 +709,7 @@ function ThreadItem({
             space={space}
             body={item.body}
             label={message ? "message" : "reply"}
-            onDone={doneEditing}
+            onDone={done}
           />
         ) : (
           <div className="cm-room-body">
@@ -739,7 +728,7 @@ function ThreadItem({
                 ref={edit}
                 type="button"
                 className="cm-action"
-                onClick={() => setEditing(true)}
+                onClick={start}
               >
                 Edit
               </button>

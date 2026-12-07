@@ -45,7 +45,7 @@ import {
   Reactions,
   When,
 } from "./body";
-import { EditComposer, MentionButton, SlowModeNote } from "./composer";
+import { MentionButton, SlowModeNote } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
   chatKey,
@@ -190,7 +190,7 @@ function ChatMessage({
   grouped: boolean;
   canReact: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
+  const { editing, start, done, edit } = useEditInPlace();
   const act = useModerate(message.id);
   const { can, removed } = message;
   const { open, ...thread } = useThreadLink(base, space.slug, message.id);
@@ -233,12 +233,12 @@ function ChatMessage({
         )}
         {removed && <Removed removed={removed} />}
         {editing ? (
-          <EditComposer
+          <ChatEditBox
             postId={message.id}
-            space={space.slug}
+            space={space}
             body={message.body}
-            label="Message"
-            onDone={() => setEditing(false)}
+            label="message"
+            onDone={done}
           />
         ) : (
           <div className="cm-room-body">
@@ -286,9 +286,10 @@ function ChatMessage({
           <div className="cm-actions-row cm-room-actions">
             {can.edit && !editing && (
               <button
+                ref={edit}
                 type="button"
                 className="cm-action"
-                onClick={() => setEditing(true)}
+                onClick={start}
               >
                 Edit
               </button>
@@ -522,6 +523,28 @@ function asTyped(body: string): ChatDraft {
     },
   );
   return { text, picked: [...picked.values()] };
+}
+
+/**
+ * Editing in place, in the chat and its thread: `start` swaps the text for a
+ * `ChatEditBox`, and `done` (saved or not) swaps it back with focus on the
+ * Edit button given `edit`.
+ */
+export function useEditInPlace() {
+  const [editing, setEditing] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    edit.current?.focus();
+  }, [editing]);
+  const start = useCallback(() => setEditing(true), []);
+  const done = useCallback(() => {
+    refocus.current = true;
+    setEditing(false);
+  }, []);
+  return { editing, start, done, edit };
 }
 
 /**
