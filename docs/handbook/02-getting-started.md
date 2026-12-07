@@ -6,9 +6,10 @@ order: 1
 ---
 
 This guide takes you from nothing to your own copy of the starter, running on your machine and
-live on the internet, in about an hour. Every command here has been run on a fresh clone. When
-you're done, [Spin up a new business](new-business) covers the rest: branding, prices, email,
-Stripe live mode and your first experiment.
+live on the internet, in about an hour. Every command here has been run on a fresh clone, most
+recently on 7 December 2026 at commit `12d05711e`, with Node 24.22, pnpm 11.25 and no
+third-party keys. When you're done, [Spin up a new business](new-business) covers the rest:
+branding, prices, email, Stripe live mode and your first experiment.
 
 At the end you will have:
 
@@ -28,8 +29,18 @@ You need:
 - **A Railway account** for step 10. Railway bills usage; a small app like this one costs little,
   but check their pricing first.
 
-Stripe, Resend (email) and PostHog (analytics) are optional. The app runs without them, and each
-turns on when you add its keys (step 12).
+You don't need a single third-party key to follow this guide. Stripe, Resend (email), PostHog
+(analytics), Google and GitHub sign-in, a storage bucket and the rest are optional, and each
+turns on when you add its keys (step 12). Without them:
+
+- accounts, passkeys, two-factor, teams, the admin panel, the site editor, courses, the
+  community and the newsletter all work;
+- no email is sent, so sign-up lets you straight in, and newsletter issues are written to the
+  API's log instead;
+- the billing page says billing is off, and the store's checkout says it isn't taking
+  payments yet;
+- Google and GitHub sign-in buttons don't show;
+- uploads are kept on your disk (in `apps/server/.data/media`) instead of a bucket.
 
 ## 1. Make your own copy (2 minutes)
 
@@ -69,8 +80,9 @@ Open `apps/server/.env` and replace `BETTER_AUTH_SECRET` with a fresh secret. Ge
 openssl rand -base64 48
 ```
 
-Leave everything else as it is. The defaults are the local database on port 5433, the web app on
-4300 and the API on 4301. Never commit the `.env` files; they're already in `.gitignore`.
+Leave everything else as it is, and `apps/web/.env` as copied. The defaults are the local
+database on port 5433, the web app on 4300 and the API on 4301. Never commit the `.env` files;
+they're already in `.gitignore`.
 
 ## 4. Start the database (1 minute)
 
@@ -92,9 +104,15 @@ It ends with "migrations applied successfully".
 pnpm dev
 ```
 
-This starts the web app and the API together. Open http://localhost:4300/health/ready: it says
-`{"status":"ready"}` once the API can reach the database. The API's reference is at
-http://localhost:4300/docs/api.
+This starts the web app and the API together. The API logs a few warnings as it starts, such
+as "Email isn't set up" and "Billing is switched off": those are the optional keys from step 12,
+and nothing is wrong.
+
+Open http://localhost:4300/health/ready: it says `{"status":"ready"}` once the API can reach the
+database. The API's reference is at http://localhost:4300/docs/api.
+
+Use `localhost` as written, even though `pnpm dev` prints `http://127.0.0.1:4300`. Sign-in only
+accepts the address in `APP_ORIGIN`, and refuses any other with "Invalid origin".
 
 Open http://localhost:4300/sign-up and create your account. Without email set up, no emails
 are sent, and you can sign in straight away.
@@ -113,10 +131,19 @@ other people admins (or read-only viewers) in Admin → Users.
 
 ## 7. Install the marketing site (2 minutes)
 
-Open Admin → Pages and click **Install site template**. It adds the home page, pricing, features,
-blog, guides, changelog and legal pages, and publishes them. It also fills what's still empty with
-samples to look round: products in the store, a course, community spaces with posts, events and a
-poll, and the newsletter's first issue with its poll.
+Open Admin → Pages and click **Install site template**.
+
+This is your first admin change, and admin changes need a passkey, so the app asks you to add
+one: click **Add passkey** and use Touch ID, Face ID, Windows Hello, your password manager or a
+security key, then **Use passkey** to confirm. The install then carries on. From now on an admin
+change asks you to confirm with the passkey if you haven't used it in the last 15 minutes. If
+your browser can't make passkeys, set `ADMIN_PASSKEY_STEP_UP=off` in `apps/server/.env` and
+restart `pnpm dev` (locally only; see step 12).
+
+The install adds the home page, pricing, features, blog, guides, changelog and legal pages, and
+publishes them. It also fills what's still empty with samples to look round: products in the
+store, a course, community spaces with posts, events and a poll, and the newsletter's first issue
+with its poll.
 
 Open http://localhost:4300. Signed in as an admin, you'll see a toolbar at the bottom of every
 page. Click **Edit page**, click any heading, type, and publish. Pages live in the database, so
@@ -165,9 +192,12 @@ git push
    UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
    ```
 
-   Or, with the Railway CLI and `psql` installed, run `railway connect Postgres` and paste the
+   Or, with the Railway CLI and `psql` installed, run `railway login`, then `railway link` in
+   the project folder and pick the new project, then `railway connect Postgres` and paste the
    same line.
-6. Reload, then install the site template in Admin → Pages, as in step 7.
+6. Reload, then install the site template in Admin → Pages, as in step 7. The live site asks
+   for a passkey the same way; add it here, since passkeys belong to the address they were
+   made on.
 
 The deploy button builds the starter's own repository. To deploy your copy and have every push
 redeploy, open each of `server` and `web` in Railway, go to **Settings → Source**, and connect
@@ -181,8 +211,8 @@ Docker Compose" in [Deployment](deployment).
 
 ## 11. Use your own domain (10 minutes plus DNS)
 
-1. In Railway, add the domain to `web` with target port `8080`, or run
-   `railway domain <domain> -s web -p 8080`.
+1. In Railway, add the domain to `web` with target port `8080`, or, with the CLI linked as in
+   step 10, run `railway domain <domain> -s web -p 8080`.
 2. Create the CNAME and `_railway-verify` TXT records it shows at your DNS provider. On
    Cloudflare, set both to DNS only so Railway can issue the certificate.
 3. On `server`, set `BETTER_AUTH_URL` and `APP_ORIGIN` to `https://<your domain>` and redeploy
@@ -202,29 +232,35 @@ needed before you can sell, and the next step for each:
 
 | Turn on | What you set | Where it's explained |
 | --- | --- | --- |
-| Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first) | [Billing](billing) |
+| Uploads on Railway (Admin → Media and the editor's image fields) | A Railway Bucket and the `S3_*` variables pointing `server` at it. Until then the live site refuses uploads ("Media storage isn't set up"), because a deploy replaces the container's disk. Locally they work without it. | "Uploads" in `deploy/RAILWAY.md` |
+| Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first), and `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_TEAM_YEARLY` to sell yearly too | [Billing](billing) |
+| The store's checkout | `STRIPE_PUBLISHABLE_KEY`, with the Stripe keys above | [Store](store) |
 | Every account email (reset, verify, invite, sign-in links, orders and the rest) | `RESEND_API_KEY`, `EMAIL_FROM` on a domain verified in Resend, and `RESEND_WEBHOOK_SECRET` for bounces | [Email](email) |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, with the callback URL `https://<your domain>/api/auth/callback/<provider>` | [Auth and organisations](auth-and-organisations) |
 | Analytics | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST`, plus `VITE_POSTHOG_*` on `web` | [Analytics](analytics) |
+| Community notifications on phones and computers (web push) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; make the pair once with `pnpm --filter @repo/server push:keys` | [Community](community) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [Admin panel](admin-panel) |
 
 Until email is set up, password-reset and verification emails can't be delivered. Set it up
 before you invite real users.
 
 Passkeys and two-factor sign-in need nothing set. `APP_NAME` is the name authenticator apps
-and passkey prompts show (default "React SaaS Starter"). In production, new passwords are
+and passkey prompts show (default "Operator Stack"). In production, new passwords are
 checked against Have I Been Pwned, which needs outbound HTTPS from `server`; set
 `PWNED_PASSWORD_CHECK=off` to skip it.
 
 Admin changes need a passkey sign-in from the last 15 minutes, so your first admin adds a
-passkey the first time they change something (the app asks). Set `ADMIN_PASSKEY_STEP_UP=off`
-only where admins can't use passkeys; see [Admin panel](admin-panel).
+passkey the first time they change something (step 7). Set `ADMIN_PASSKEY_STEP_UP=off` only
+where admins can't use passkeys; see [Admin panel](admin-panel).
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| `docker compose up` says port 5433 is already allocated | Another Postgres is using it. Change the port on the left of `5433:5432` in `compose.yaml`, and in `DATABASE_URL` in `apps/server/.env` and in the migrate command. |
+| `docker compose up` says "Bind for 127.0.0.1:5433 failed: port is already allocated" | Another Postgres is using it. Change `5433` in `127.0.0.1:5433:5432` in `compose.yaml` to a free port, and use that port in `DATABASE_URL` in `apps/server/.env` and in the migrate command. |
+| Sign-in or sign-up says "Invalid origin" | You opened `127.0.0.1`. Open http://localhost:4300, the address in `APP_ORIGIN`. |
+| "Add a passkey to your account to make admin changes" | Expected the first time; see step 7. |
+| `pnpm install` prints "Unsupported engine" | Node is older than 24. Install Node 24 and run `corepack enable` again. |
 | `pnpm db:migrate` fails to connect | The database isn't up yet. Run `docker compose ps` and wait for "healthy". |
 | The API stops at start-up with a validation error | A required setting is missing or malformed in `apps/server/.env`. The error names it under `path`. |
 | `http proxy error` lines when `pnpm dev` starts | The web app started a second before the API. They stop once the API is up. |
