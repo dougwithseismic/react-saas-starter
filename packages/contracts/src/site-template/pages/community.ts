@@ -20,5 +20,19 @@ export const communityPage: TemplatePage = {
           "Ask questions, share what you're working on and hear from the team. Only members can read it.",
       },
     },
+    // Members' reviews of the community (PRD 129), on its home only:
+    // nothing shows until a member has written one.
+    {
+      block: "Reviews",
+      name: "Reviews",
+      props: {
+        of: "current",
+        heading: "What members say",
+        limit: 6,
+        layout: "grid",
+        showSummary: true,
+        allowWriting: true,
+      },
+    },
   ],
 };

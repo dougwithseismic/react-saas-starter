@@ -1,6 +1,6 @@
 {
-  "commits": 221,
-  "point": 73,
+  "commits": 228,
+  "point": 74,
   "earlier": [
     "about",
     "account/member-profile",
@@ -284,6 +284,7 @@
     "account/member-profile": ["6cc841e8e6837038"],
     "account/members-home": [
       "12f38affd7c45cf4",
+      "622857b5f813576a",
       "a6560c0809f115b6",
       "c898e1a1fe802a52"
     ],
@@ -353,7 +354,7 @@
       "f6aa3b3b1cebbb40",
       "fb382cdabbc37458"
     ],
-    "community/home": ["53cdeb36c65b48b4"],
+    "community/home": ["39bc76a7457e97f8", "53cdeb36c65b48b4"],
     "compare": ["563fae5eb58c1b7d", "9fb87fc46869b1c5", "f92c2e75d7e0dc94"],
     "compare/starter-vs-building-it-yourself": [
       "08b556f3575666fa",
@@ -467,7 +468,7 @@
       "e77556fa3ac1a3f2",
       "fc9273b65e2a4c5c"
     ],
-    "courses/course": ["be1f94445f8370d1"],
+    "courses/course": ["be1f94445f8370d1", "e39989127d61afb3"],
     "courses/list": ["a6011ad61681cafb"],
     "customers/this-site": [
       "05025defcfcf7103",
@@ -489,6 +490,7 @@
       "6f5ab83ce587575c",
       "78c959a454ebf018",
       "79818a6177785adb",
+      "7b5c0d102070152d",
       "7e429e7f86e5cca9",
       "7f371eabcf06287f",
       "84767385ed885679",
@@ -500,6 +502,7 @@
       "e3ed5c8ac568995a",
       "e606112bca1f0746",
       "f47f85b25f327813",
+      "f4c6cf91a4783282",
       "fe63b81edac04073"
     ],
     "demos": [
@@ -989,6 +992,7 @@
       "6f42372c55233309",
       "70038c40856a0b88",
       "701a37f117312ee2",
+      "76cbcac453382e63",
       "898dc27c4f38a863",
       "8f972054b0279a23",
       "9b1d2547de15b27d",
@@ -1184,7 +1188,7 @@
       "e90aca873083ecd3"
     ],
     "store/category": ["d11eb862a88bdced"],
-    "store/product": ["b96292d0a91273ae"],
+    "store/product": ["89e67234d775f55c", "b96292d0a91273ae"],
     "ui-kit": [
       "04407bb65bf55f80",
       "26a8edf939bd8a96",
@@ -1285,6 +1289,7 @@
     },
     "account/members-home": {
       "12f38affd7c45cf4": 39,
+      "622857b5f813576a": 74,
       "a6560c0809f115b6": 46,
       "c898e1a1fe802a52": 71
     },
@@ -1355,6 +1360,7 @@
       "fb382cdabbc37458": 72
     },
     "community/home": {
+      "39bc76a7457e97f8": 74,
       "53cdeb36c65b48b4": 40
     },
     "compare": {
@@ -1475,7 +1481,8 @@
       "fc9273b65e2a4c5c": 15
     },
     "courses/course": {
-      "be1f94445f8370d1": 30
+      "be1f94445f8370d1": 30,
+      "e39989127d61afb3": 74
     },
     "courses/list": {
       "a6011ad61681cafb": 30
@@ -1500,6 +1507,7 @@
       "6f5ab83ce587575c": 10,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
+      "7b5c0d102070152d": 74,
       "7e429e7f86e5cca9": 19,
       "7f371eabcf06287f": 28,
       "84767385ed885679": 61,
@@ -1511,6 +1519,7 @@
       "e3ed5c8ac568995a": 56,
       "e606112bca1f0746": 50,
       "f47f85b25f327813": 72,
+      "f4c6cf91a4783282": 74,
       "fe63b81edac04073": 72
     },
     "demos": {
@@ -2007,6 +2016,7 @@
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
       "701a37f117312ee2": 64,
+      "76cbcac453382e63": 74,
       "898dc27c4f38a863": 18,
       "8f972054b0279a23": 30,
       "9b1d2547de15b27d": 48,
@@ -2225,6 +2235,7 @@
       "d11eb862a88bdced": 26
     },
     "store/product": {
+      "89e67234d775f55c": 74,
       "b96292d0a91273ae": 26
     },
     "ui-kit": {

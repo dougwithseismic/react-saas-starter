@@ -33,6 +33,11 @@ Members see, each section only when it has something in it:
   any subscription;
 - **Orders**: their last ten orders with where each stands, opened in place for its items,
   totals and tracking, and a link to the full receipt in Account → Orders;
+- **Reviews**: what they're asked to review (a product some days after they bought it, a course
+  they finished, the community once they've been in it long enough), each with **Write a review**
+  and **Not now**, the reviews they wrote with what a moderator did, and whether review requests
+  are emailed. Its block (`MembersReviews`) and its own read (`GET /api/reviews/mine`) are the
+  reviews feature's: see [Verified reviews](reviews);
 - **Email**: their newsletter subscription by their account's address: every issue or only some
   topics, and **Unsubscribe from everything**. Someone not on the list gets **Subscribe**, with
   the newsletter's consent line. Only a verified address can change it. There's no digest;

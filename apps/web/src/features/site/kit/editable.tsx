@@ -18,6 +18,7 @@ import {
   type PageAlternate,
   resolvePlanTokens,
   type ShownSiteStatus,
+  type SiteCommunity,
   type SiteCourse,
   type SiteNewsletter,
   type SiteStore,
@@ -122,6 +123,12 @@ export const SiteContext = createContext<{
    * it; elsewhere the blocks show a sample in the editor.
    */
   course?: SiteCourse;
+  /**
+   * On a community address (PRD 102): the community's base address and
+   * what this one shows. The Reviews block (PRD 129) shows the community's
+   * reviews on its home only.
+   */
+  community?: SiteCommunity;
   /**
    * On a newsletter address (PRD 100): the post or the archive's first
    * page. The newsletter's blocks read it; elsewhere they fetch the archive.

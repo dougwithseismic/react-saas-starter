@@ -11,11 +11,12 @@ One email provider sends everything the product emails: Resend by default, or Am
 are two streams, each from its own subdomain, so one can't hurt the other's reputation:
 
 - **Account mail** goes from `EMAIL_FROM`, an address on a `mail.` subdomain such as
-  `Acme <hello@mail.acme.com>`. It covers 16 kinds of email: password resets, email verification
+  `Acme <hello@mail.acme.com>`. It covers 17 kinds of email: password resets, email verification
   (also used for email changes), sign-in links (magic links), organisation invitations, affiliate
   notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
   tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
-  orders, [Courses](courses)' emails to students and gift memberships ([Billing](billing)).
+  orders, [Courses](courses)' emails to students, gift memberships ([Billing](billing)) and
+  review requests ([Verified reviews](reviews)).
 - **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
   Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
   their own suppressions.
@@ -96,6 +97,7 @@ The kinds, their templates and who sends them:
 | `formReply` | `form-reply.tsx` | a form's "Reply to the sender" |
 | `order` | `order.tsx` | the store's confirmations, shipping, refunds and download links |
 | `course` | `course.tsx` | course emails and import invitations ([Courses](courses)) |
+| `review` | `review.tsx` | the ask for a review after an order or a finished course, once per person per thing, with a link that stops them, and the note to a reviewer whose review a moderator hid (`reviews/mail.ts`, [Verified reviews](reviews)) |
 | `gift` | `gift.tsx` | a gift membership's link to its recipient, on the giver's chosen day (`billing/gifts.ts`, [Billing](billing)); its "ending soon" invitation goes as a `notice` |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,

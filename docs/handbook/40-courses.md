@@ -117,7 +117,9 @@ Visitors get:
 - `/courses`, every published course (the Course list page);
 - `/courses/<course>`, the course page: the hero with the offer, outcomes, the full syllabus
   with lengths and free previews, what's included, the teacher, the FAQ and a closing offer.
-  Every count comes from the course. It carries `Course` structured data;
+  Every count comes from the course. It carries `Course` structured data, with
+  `aggregateRating` once a student who finished it has reviewed it, and the Reviews block
+  ([Verified reviews](reviews));
 - `/courses/<course>/<lesson>`, the lesson in the player. A lesson they can't open shows the
   course's offer in its place, with the syllabus beside it. A lesson they have but whose timer
   hasn't run out says "Opens on 4 Dec 2026" in its place, in their own time zone, and so does

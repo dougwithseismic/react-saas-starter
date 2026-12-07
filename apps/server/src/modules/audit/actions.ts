@@ -2427,6 +2427,25 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/comments/settings",
     action: "comment.settings_updated",
   },
+  // Verified reviews (PRD 129): Admin → Reviews. Never the reason or the
+  // review's words.
+  {
+    method: "POST",
+    path: "/api/admin/reviews/{reviewId}/hide",
+    action: "review.hidden",
+    target: { type: "review", param: "reviewId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/reviews/{reviewId}/hide",
+    action: "review.unhidden",
+    target: { type: "review", param: "reviewId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/reviews/settings",
+    action: "review.settings_updated",
+  },
   // Part B: events.
   {
     method: "POST",

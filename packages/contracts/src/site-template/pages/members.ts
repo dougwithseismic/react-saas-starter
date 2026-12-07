@@ -65,6 +65,12 @@ export const membersHomePage: TemplatePage = {
       name: "Orders",
       props: { heading: "Orders" },
     },
+    // What they're asked to review, and what they wrote (PRD 129).
+    {
+      block: "MembersReviews",
+      name: "Reviews",
+      props: { heading: "Reviews" },
+    },
     {
       block: "MembersEmail",
       name: "Email",

@@ -10,6 +10,7 @@ import { countryCodes, isCountryCode } from "./countries.js";
 import { checkMarkdownLinks } from "./markdown.js";
 import { mediaIdOf, mediaManifestSchema } from "./media.js";
 import { currencyDecimals } from "./money.js";
+import { pageReviewsSchema, reviewStructuredData } from "./reviews.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
 
 export const storeLimits = {
@@ -1589,6 +1590,9 @@ export const siteStoreSchema = z.object({
   product: publicProductSchema.optional(),
   category: publicCategorySchema.nullable().optional(),
   preview: z.boolean().optional(),
+  // On a product's page (PRD 129): its rating and newest reviews, counting
+  // only verified reviews that aren't hidden. Left out with none.
+  reviews: pageReviewsSchema.optional(),
 });
 export type SiteStore = z.infer<typeof siteStoreSchema>;
 
@@ -1867,6 +1871,8 @@ export function productStructuredData(input: {
   origin: string;
   product: PublicProduct;
   currency: string;
+  /** Its verified reviews (PRD 129): no rating is written with none. */
+  reviews?: z.infer<typeof pageReviewsSchema>;
 }): Record<string, unknown> {
   const { origin, product, currency } = input;
   const decimals = currencyDecimals(currency);
@@ -1914,7 +1920,7 @@ export function productStructuredData(input: {
       offerCount: offered.length,
       offers: offered.map(offer),
     };
-  return data;
+  return { ...data, ...reviewStructuredData(input.reviews) };
 }
 
 /** Product (on a product page) and BreadcrumbList structured data. */
@@ -1930,6 +1936,7 @@ export function storeStructuredData(input: {
         origin,
         product: store.product,
         currency: store.currency,
+        reviews: store.reviews,
       }),
     );
   return data;

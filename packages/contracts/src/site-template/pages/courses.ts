@@ -35,6 +35,20 @@ export const coursePage: TemplatePage = {
       name: "Teacher",
       props: { heading: "Your teacher" },
     },
+    // The course's verified reviews (PRD 129): nothing shows until a
+    // student who finished it has written one.
+    {
+      block: "Reviews",
+      name: "Reviews",
+      props: {
+        of: "current",
+        heading: "What students say",
+        limit: 6,
+        layout: "grid",
+        showSummary: true,
+        allowWriting: true,
+      },
+    },
     {
       block: "CourseFaq",
       name: "Questions",

@@ -11,6 +11,7 @@ import { GlossaryBlock } from "../glossary/block";
 import { TermOfTheDay } from "../glossary/today-block";
 import { membersBlocks } from "../members";
 import { newsletterBlocks } from "../newsletter/blocks";
+import { Reviews } from "../reviews/block";
 import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
@@ -101,4 +102,6 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   SocialProof: SocialProof as UserComponent<never>,
   LatestChange: LatestChange as UserComponent<never>,
   PlanQuiz: PlanQuiz as UserComponent<never>,
+  // Verified reviews (PRD 129)
+  Reviews: Reviews as UserComponent<never>,
 };

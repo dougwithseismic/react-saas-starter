@@ -2,6 +2,24 @@
 
 ## 2026-12-07
 
+### Reviews from real buyers, students and members (PRD 129) · New
+- Only someone who **bought the product**, **finished the course** or has been **a member of
+  your community for 30 days** can review it, once. Each review shows why it's verified:
+  "Bought this", "Finished the course" or "Member for 3 months".
+- People are asked once: in their members' home, and by one email 7 days after an order is paid
+  or when they finish a course. **Not now** stops the ask, and every email has a link that stops
+  them.
+- The new **Reviews** block shows the average, the real count and the newest reviews. It's on
+  every product's page, every course's page and your community's home, and you can put it on any
+  page from Insert → Marketing. It shows nothing until there's a review.
+- A product's and a course's page tell search engines the rating and count, only once there's
+  one.
+- A refunded or cancelled order's review leaves your pages and the average, and comes back if
+  the order counts again.
+- **Admin → Reviews** lists every review. **Hide** one with a reason and it's gone from your
+  pages and the average at once; the reviewer is told why. Nobody can edit a review.
+- The demo login sees reviewers by their initials.
+- Try it: Admin → Reviews, then Settings to choose when buyers and members are asked.
 ### Sign-up and sign-in carry your site's name and mark · Improved
 - Sign-up, sign-in, the password pages, the two-factor step and onboarding show your site's
   own mark and the name in its header, where they showed the starter's blue logo.

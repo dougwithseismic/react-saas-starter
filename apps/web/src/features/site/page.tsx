@@ -412,6 +412,7 @@ export default function SiteView(): ReactNode {
                         siteStatus: data.siteStatus,
                         store: data.store,
                         course: data.course,
+                        community: data.community,
                         newsletter: data.newsletter,
                       }}
                     >

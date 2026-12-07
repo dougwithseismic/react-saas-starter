@@ -31,6 +31,7 @@ import {
   ScrollText,
   Shapes,
   ShoppingBag,
+  Star,
   Users,
   Webhook,
   Workflow,
@@ -99,6 +100,8 @@ export const adminGroups = [
         icon: MessageSquareText,
         count: "waitingComments",
       },
+      // Verified reviews (PRD 129)
+      { to: "/admin/reviews", label: "Reviews", icon: Star, count: null },
       {
         to: "/admin/experiments",
         label: "Experiments",

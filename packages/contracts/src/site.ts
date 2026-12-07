@@ -149,13 +149,21 @@ export const siteBlockNames = [
   // pages too; Discount code only in an overlay, whose code the server adds
   "FreeDelivery",
   "DiscountCode",
+  // Verified reviews (PRD 129): a product's, a course's or the community's
+  // rating and reviews on any page, and a member's own in members' home
+  "Reviews",
+  "MembersReviews",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
-/** The marketing blocks of PRD 95, part B: the editor lists them together. */
+/**
+ * The marketing blocks of PRD 95, part B, and Reviews (PRD 129): the
+ * editor lists them together.
+ */
 export const growthBlockNames = [
   "SocialProof",
   "LatestChange",
   "PlanQuiz",
+  "Reviews",
 ] as const satisfies readonly SiteBlockName[];
 
 /**

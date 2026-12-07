@@ -88,6 +88,8 @@ import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
 import { prunePaywallReaders } from "./modules/paywalls/readers.js";
 import { createRealtime } from "./modules/realtime/hub.js";
+import { createReviewMail } from "./modules/reviews/mail.js";
+import { createReviews } from "./modules/reviews/service.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
 import { createStatus, statusChecksFor } from "./modules/status/service.js";
@@ -932,6 +934,38 @@ async function tickCourseMail() {
 }
 const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
 courseMailTicks.unref();
+// Review emails (PRD 129), every five minutes: the ask to a buyer some
+// days after their order and to a student who finished a course, once per
+// person per thing (claimed on a unique row first), and the note to a
+// reviewer whose review a moderator hid. Without account email set up it
+// does nothing.
+const mailReviews = createReviews(db);
+const reviewMail = createReviewMail(db, {
+  send: createEmailSender(env),
+  ready: emailConfigured(env),
+  appOrigin: env.APP_ORIGIN,
+  secret: env.BETTER_AUTH_SECRET,
+  settings: () => mailReviews.settings(),
+  logger,
+});
+let reviewMailTicking = false;
+async function tickReviewMail() {
+  if (reviewMailTicking) return;
+  reviewMailTicking = true;
+  try {
+    const done = await reviewMail.tick();
+    if (done.sent || done.failed) logger.info(done, "Review emails ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Review emails failed; the next run retries",
+    );
+  } finally {
+    reviewMailTicking = false;
+  }
+}
+const reviewMailTicks = setInterval(tickReviewMail, 5 * 60 * 1000);
+reviewMailTicks.unref();
 // Community email (PRD 102, part A2), every minute: mentions, replies and
 // followed spaces' new posts, events' reminders and changes (part B), the
 // daily and weekly digests, and reports that waited too long, by the
@@ -1214,6 +1248,7 @@ async function shutdown() {
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);
+  clearInterval(reviewMailTicks);
   clearInterval(communityMailTicks);
   clearInterval(automationFlowTicks);
   clearInterval(communityPushTicks);

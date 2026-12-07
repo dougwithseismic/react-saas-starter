@@ -79,6 +79,7 @@ import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
+import { ReviewedSelect } from "../../reviews/pick-field";
 import { type StorePick, StorePickField } from "../../store/pick-field";
 import {
   canvasEditing,
@@ -195,6 +196,11 @@ export type Field = (
    * category's id.
    */
   | { type: "store"; key: string; label: string; pick: StorePick }
+  /**
+   * What a Reviews block shows (PRD 129): this page's product or course,
+   * the community, or one product or course.
+   */
+  | { type: "reviewed"; key: string; label: string }
 ) &
   When;
 
@@ -973,6 +979,20 @@ function StoreField({
   );
 }
 
+/** What a Reviews block shows (PRD 129). */
+function ReviewedField({ path, label }: { path: string; label: string }) {
+  const [value, setValue] = usePath<string | undefined>(path);
+  return (
+    <PropertyRow label={label}>
+      <ReviewedSelect
+        label={label}
+        value={value}
+        onChange={(next) => setValue(next, 0)}
+      />
+    </PropertyRow>
+  );
+}
+
 /** The Form block's form: picked, made and edited in place (PRD 88). */
 function FormPickerField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string | undefined>(path);
@@ -1374,6 +1394,8 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 pick={field.pick}
               />
             );
+          case "reviewed":
+            return <ReviewedField key={path} path={path} label={field.label} />;
           default:
             return null;
         }

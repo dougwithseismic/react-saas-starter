@@ -23,6 +23,7 @@ export const emailKinds = [
   "order",
   "course",
   "gift",
+  "review",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -107,6 +108,8 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
     allowed: ["subject", "body", "url", "name", "siteName"],
     required: ["url"],
   },
+  // Verified reviews (PRD 129): the ask, and a moderator's reason.
+  review: messageKind("name"),
 };
 
 /** Each kind as the admin lists it. */
@@ -178,6 +181,11 @@ export const emailKindLabels: Record<
   gift: {
     label: "Gift",
     description: "A gift membership, to the person it was given to.",
+  },
+  review: {
+    label: "Review",
+    description:
+      "The ask for a review after an order or a finished course, and the note when a moderator hides one.",
   },
 };
 

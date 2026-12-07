@@ -37,6 +37,7 @@ import {
   preloadUncounted,
   uncountedAddress,
 } from "../paywalls/preload";
+import { prefetchReviews } from "../reviews/queries";
 import { visitorQuery } from "../site-status/queries";
 import { socialProofOptions } from "../social-proof/queries";
 import { statusOptions, statusSummaryOptions } from "../status/queries";
@@ -254,6 +255,8 @@ export async function loadSite(
     ),
     // The member's own home (PRD 101), drawn for them.
     ...prefetchMembersHome(data?.page?.slug, content, preload),
+    // The Reviews blocks' ratings and lists (PRD 129) render with the page.
+    ...prefetchReviews(drawn, data ?? undefined, preload),
     ...shown
       .flatMap((part) => formIdsIn(part))
       .map((id) =>

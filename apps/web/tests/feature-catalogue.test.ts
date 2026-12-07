@@ -75,6 +75,8 @@ const docsSellingNone: Record<string, string> = {
   "gift-memberships":
     "the billing feature's second page, on giving a plan as a gift",
   "video-analytics": "the analytics feature's second page, on videos",
+  "verified-reviews":
+    "the store, courses and community features' page on reviews from real buyers, students and members",
   comments:
     "the courses and newsletter features' page on comments under lessons and posts",
   "the-design-workspace":

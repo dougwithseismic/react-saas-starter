@@ -118,6 +118,8 @@ const AdminCommunityPage = lazy(
 );
 // Comments on lessons and posts (PRD 101, part B)
 const AdminCommentsPage = lazy(() => import("../features/comments/admin"));
+// Verified reviews (PRD 129)
+const AdminReviewsPage = lazy(() => import("../features/reviews/admin"));
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 // Course import (PRD 99, part C2)
 const AdminCourseImportPage = lazy(
@@ -434,6 +436,7 @@ import {
   newsletterPreferencesSearch,
   newsletterSendingSearch,
 } from "../features/newsletter/search";
+import { adminReviewsSearch } from "../features/reviews/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
 import { forgetShown } from "../features/site/paywall/shown";
@@ -1615,6 +1618,13 @@ const adminComments = createRoute({
   component: AdminCommentsPage,
   validateSearch: (search) => adminCommentsSearch.parse(search),
 });
+// Reviews (PRD 129): every review with Hide, and the settings.
+const adminReviews = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "reviews",
+  component: AdminReviewsPage,
+  validateSearch: (search) => adminReviewsSearch.parse(search),
+});
 // Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
 const adminNewsletter = createRoute({
   getParentRoute: () => adminRoute,
@@ -1835,6 +1845,27 @@ const emailCourseReminders = createRoute({
     "Turn off a course's lesson and quiet-week reminders.",
   ),
   component: lazyRouteComponent(() => import("../features/courses/reminders")),
+});
+// The "stop these" link in a review request (PRD 129).
+const emailReviewRequests = createRoute({
+  getParentRoute: () => root,
+  path: "/email/review-requests",
+  head: emailHead(
+    "Review requests",
+    "Stop the emails that ask you for a review.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/reviews/requests-page"),
+  ),
+});
+// Where a review request lands (PRD 129): the member's asks and reviews,
+// with a thing's form open. Theirs alone, so it asks for a session.
+const accountReviews = createRoute({
+  getParentRoute: () => root,
+  path: "/account/reviews",
+  beforeLoad: ({ location }) => requireSession(location),
+  head: emailHead("Your reviews", "Review what you bought or finished."),
+  component: lazyRouteComponent(() => import("../features/reviews/write-page")),
 });
 // The "stop these emails" link in an automation's email (PRD 123, part A).
 const emailAutomations = createRoute({
@@ -2082,6 +2113,8 @@ const routeTree = root.addChildren([
   emailPreferences,
   emailPoll,
   emailCourseReminders,
+  emailReviewRequests,
+  accountReviews,
   emailCommunity,
   emailAutomations,
   emailReferrals,
@@ -2176,6 +2209,7 @@ const routeTree = root.addChildren([
     adminEmailTemplate,
     adminCommunity,
     adminComments,
+    adminReviews,
   ]),
   pageEditor,
   designFrame,

@@ -34,6 +34,7 @@ Every email is a React Email template in the repo, in `packages/emails/src/templ
 | Form auto-reply | A form with "Reply to the sender" gets an answer | `form-reply.tsx` |
 | Order emails | An order is paid, shipped or refunded, or its download links are sent again | `order.tsx` |
 | Course emails | A student enrols, a timed lesson opens, they've been away a week, they finish, or an import invites them | `course.tsx` |
+| Review request | A buyer's order was paid some days ago, a student finished a course, or a moderator hid someone's review (see [Verified reviews](/docs/verified-reviews)) | `review.tsx` |
 | Gift membership | A gift's day comes: its link to the recipient, from the giver (see [Gift memberships](/docs/gift-memberships)) | `gift.tsx` |
 
 Each email has an HTML part and a plain-text part, with your site's name (`APP_NAME`) and address (`APP_ORIGIN`) in the footer. One with an unsubscribe link also carries a `List-Unsubscribe` header, so mail apps can show their own unsubscribe button.
