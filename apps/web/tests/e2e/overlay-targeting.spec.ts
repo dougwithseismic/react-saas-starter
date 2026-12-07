@@ -162,6 +162,7 @@ async function visit(
     published = [],
     page: change,
     asking = false,
+    regional = false,
   }: {
     rules?: OverlaySiteRules;
     visitor?: SiteVisitor | null;
@@ -169,6 +170,11 @@ async function visit(
     page?: (page: PageContent) => void;
     /** The cookie banner asks first, as a site that asks before tracking. */
     asking?: boolean;
+    /**
+     * Only where the law asks (with `asking`): the server says whether it
+     * asks this visitor, a moment after the page opens.
+     */
+    regional?: boolean;
   } = {},
 ) {
   const seen = { visitor: 0, byName: [] as string[], events: [] as Sent[] };
@@ -197,13 +203,14 @@ async function visit(
   await context.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
-  await context.route("**/api/site/consent", (route) =>
-    route.fulfill({
+  await context.route("**/api/site/consent", async (route) => {
+    if (regional) await new Promise((done) => setTimeout(done, 1_500));
+    return route.fulfill({
       json: asking
-        ? { mode: "opt-in", regional: false, required: true }
+        ? { mode: "opt-in", regional, required: true }
         : { mode: "off", regional: false, required: false },
-    }),
-  );
+    });
+  });
   // The server writes the mode into every page; the dev server doesn't.
   if (asking)
     await context.route(
@@ -214,7 +221,7 @@ async function visit(
         const response = await route.fetch();
         const html = (await response.text()).replace(
           "</head>",
-          '<meta name="site-consent" content="opt-in"></head>',
+          `<meta name="site-consent" content="opt-in${regional ? " regional" : ""}"></head>`,
         );
         return route.fulfill({ response, body: html });
       },
@@ -558,7 +565,11 @@ test("a banner opens beside the page's overlay: neither waits for the other, and
   await expect(modal).toBeHidden();
   // The modal took this visit's turn: the corner card doesn't follow it.
   await settle(page);
-  const corner = page.getByRole("region", { name: "Welcome back" });
+  // On a phone the corner card is a bottom sheet over a backdrop: a dialog.
+  const corner = page.getByRole(
+    test.info().project.name === "mobile" ? "dialog" : "region",
+    { name: "Welcome back" },
+  );
   await expect(corner).toHaveCount(0);
   await expect(bar).toBeVisible();
   // Both opened as the page did, in either order.
@@ -637,6 +648,27 @@ test("while the cookie banner asks, a top banner opens over its kept room and th
   await expect(modal).toBeHidden();
   await cookies.getByRole("button", { name: "Decline" }).click();
   await expect(modal).toBeVisible();
+});
+
+test("where the cookie banner asks by region, a popup waits for the server to say, then for the answer", async ({
+  page,
+  context,
+}) => {
+  await visit(context, [firstOnce], { asking: true, regional: true });
+  await page.goto("/offers");
+  // Before the server says whether the banner asks this visitor, nothing
+  // opens by itself: no popup over a banner about to appear.
+  const modal = page.getByRole("dialog", { name: "First up" });
+  const cookies = page.getByRole("region", { name: "Cookies" });
+  await page.waitForTimeout(800);
+  await expect(modal).toBeHidden();
+  await expect(cookies).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(modal).toBeHidden();
+  await cookies.getByRole("button", { name: "Decline" }).click();
+  await expect(modal).toBeVisible();
+  // One at a time: the cookie banner has gone.
+  await expect(cookies).toBeHidden();
 });
 
 test("a banner is drawn once over its room, and closed for good the next page loads no overlay code while a link still opens one", async ({

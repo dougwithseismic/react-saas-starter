@@ -195,7 +195,7 @@ test("paused overlays stop opening by themselves; links follow the choice", () =
     row("off", { paused: true, pausedLinks: "off" }),
   ];
   const carried = (contents: unknown[]) =>
-    carriedOverlays(rows, "pricing", contents).map((item) => [
+    carriedOverlays(rows, "about", contents).map((item) => [
       item.name,
       item.targeted,
     ]);

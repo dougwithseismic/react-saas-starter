@@ -26,6 +26,7 @@ import {
   overlaySamples,
   overlaySettingsOf,
   overlaySettingsSchema,
+  overlayShowsOn,
   overlayStarterContent,
   overlayStarterDestinations,
   overlayStarterForm,
@@ -92,6 +93,10 @@ test("every starter renders: valid settings, layers and form", () => {
     assert.equal(overlaySettingsOf(content)?.kind, item.kind, item.id);
     assert.ok(item.fit.length > 0, item.id);
     for (const fit of item.fit) assert.ok(overlayFits.includes(fit), item.id);
+    // One made for the pricing page still opens there by itself, though
+    // other popups leave it be.
+    if (item.id === "pricing-nudge")
+      assert.ok(overlayShowsOn(settings, "pricing"), item.id);
     // Every node's children are there, and point back to it.
     for (const [id, node] of Object.entries(content))
       for (const child of node.nodes) {
