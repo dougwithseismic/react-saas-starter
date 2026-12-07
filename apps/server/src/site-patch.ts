@@ -6,7 +6,9 @@
 // Admin → Pages → Install site template does. A site without courses gets
 // the sample course (PRD 99), one that has had it since before its first
 // lesson's video and chapters where that lesson is still as it was added
-// (PRD 128), a community with no spaces the sample spaces
+// (PRD 128), a store that has had the sample products since before the
+// payment plan and the order bump two of them show (PRD 126), on each that
+// is still as it was added, a community with no spaces the sample spaces
 // and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
 // office hours and a past live lesson (PRD 102, part E), a newsletter with no posts the
 // template's first issue, on the web only (PRD 106, part B), the sample
@@ -184,8 +186,10 @@ try {
             )
           ).created,
     // The template's sample products, on a store with nothing in it yet;
-    // on one that had them before, the sample bundle (PRD 93, part D1) and
-    // the sample course sold alone (PRD 99, part C1).
+    // on one that had them before, the sample bundle (PRD 93, part D1),
+    // the sample course sold alone (PRD 99, part C1), and the payment plan
+    // and the order bump two samples show (PRD 126), each only on a
+    // product that's still as it was added.
     store: skipSamples
       ? undefined
       : async (tx, write) => {
@@ -198,7 +202,10 @@ try {
             : await samples.addMissing(sitePatchActor, {
                 apply: write,
               });
-          return samples.describe(result, write, missing);
+          const offers = result.added
+            ? []
+            : await samples.addOffers(sitePatchActor, { apply: write });
+          return samples.describe(result, write, missing, offers);
         },
     // The sample course (PRD 99), on a site that has no courses.
     courses: (tx, { apply, at }) =>

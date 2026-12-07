@@ -19,6 +19,10 @@ Admin → Store sells from the site itself. You add products and categories; eac
 
 A store with nothing in it starts with twelve sample products in five categories, led by the book Fit for Business in three editions. Between them they show every state a shop has: a bundle with a "was" price, a sold-out size, a sold-out product, low stock and a draft. So you can see how each one looks before you add your own.
 
+Two of them show the offers further down this page. Investor Update Templates can be paid for in three monthly payments, so its page says "or 3 monthly payments of £3.00 (£9.00 in all)" under the price. The Pricing Playbook has an order bump: put it in your cart, and checkout offers The Retention Field Manual for £12.00 instead of £19.00 with one tick box. Both show before Stripe is connected, when checkout is still a preview.
+
+A store that already had the samples gets the payment plan and the order bump on its next update, each only on a sample you haven't changed. If you take one off afterwards, it stays off.
+
 Admin → Store marks each sample you haven't changed **Sample**. Choose **Remove sample products** to delete them. A sample you've changed is yours: it loses the badge and stays. Once removed, the samples don't come back.
 
 
@@ -80,7 +84,7 @@ A bundle can't hold another bundle, and a product or course that's in a bundle c
 
 ## Order bumps
 
-An order bump is one more thing checkout offers with a tick box, like a workbook beside a course. In a product's editor, the **Order bump** card picks it: a download or a course with one variant, not the product itself. Give it a lower bump price if you like (above zero and below its own price) and the line the tick box says. The card tells you when checkout won't offer it right now: it's a draft, has no price, or its course isn't published.
+An order bump is one more thing checkout offers with a tick box, like a workbook beside a course. In a product's editor, the **Order bump** card picks it: a download or a course with one variant, not the product itself. Give it a lower bump price if you like (above zero and below its own price) and the line the tick box says. The card tells you when checkout won't offer it right now: it's a draft, has no price, or its course isn't published. To see one, put the sample product The Pricing Playbook in your cart and go to checkout.
 
 - Checkout offers the bump of the first item in the cart that has one, while it's on sale and in stock, and only when the buyer isn't already getting it: not in the cart already, in a bundle there, or (for a course) owned by a signed-in buyer.
 - Ticking adds it as one line at the bump price, or its own price if that's lower, as during a sale. Its price shows as "was" its own price when lower. It's paid in the same payment as the rest, and unticking takes out only that line.
@@ -92,7 +96,7 @@ An order bump is one more thing checkout offers with a tick box, like a workbook
 
 A digital product or a course can be paid for in monthly payments, like a £24 course in three payments of £8. In its editor, the **Payment plan** card sets the number of payments (2 to 12) and what each costs, and shows what they add up to. Each payment has to cost less than the price, and together they have to come to at least the price, give or take a penny each when it doesn't divide evenly. A product with options can't have a plan.
 
-- The product's page, and a course's offer, say "or 3 monthly payments of £8.00 (£24.00 in all)" under the price. If the price rises past what the payments add up to, the plan comes off sale until it fits again.
+- The product's page, and a course's offer, say "or 3 monthly payments of £8.00 (£24.00 in all)" under the price. The sample product Investor Update Templates has a plan to look at. If the price rises past what the payments add up to, the plan comes off sale until it fits again.
 - When the cart holds that product alone, it offers **How to pay**: Pay in full, or the monthly payments, with what's due today and what follows. Anything else in the cart, an order bump included, means it's paid in full. Discount codes don't apply to a plan.
 - A plan goes on an account, so the buyer signs in before checkout. What they bought opens with the first payment, and Stripe takes the rest each month and stops after the last.
 - If a payment fails and Stripe's retries all fail too, what they bought is paused. While Stripe still holds the plan, the buyer is emailed a link to pay it, **Account → Orders** says a payment is due, with **Pay it now**, and paying it opens everything again. If Stripe stops the plan instead, what they bought stays closed for good, its unpaid payments are cancelled and no link is sent. Only a payment that completes the plan opens it again.

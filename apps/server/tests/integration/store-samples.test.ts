@@ -4,13 +4,22 @@
  * keeps them out, the site patch's dry run, the install with the template,
  * that a second install adds nothing, the Sample badge, and Remove sample
  * products, which deletes the unedited samples, keeps an edited one, and is
- * recorded in the audit log. Admins only.
+ * recorded in the audit log. Admins only. Then the payment plan and the
+ * order bump two samples show (PRD 126): a new store comes with them, a
+ * store that had the samples before gets them from the site patch on each
+ * product that's still as it was added, an edited one is left alone, and a
+ * second run changes nothing.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { sampleCourse, templateStore } from "@repo/contracts";
-import { count, createDatabase, eq, inArray, schema } from "@repo/db";
+import {
+  type Cart,
+  type CartChange,
+  sampleCourse,
+  templateStore,
+} from "@repo/contracts";
+import { asc, count, createDatabase, eq, inArray, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -254,7 +263,15 @@ test("the sample store: added with the template to an empty store, once, and rem
     const [added, ...moreAdded] = await audited("store.samples_added");
     assert.equal(moreAdded.length, 0);
     assert.equal(added?.actorId, admin.id);
-    assert.deepEqual(added?.details, { products: 14, categories: 5 });
+    // With the samples that came with a payment plan or an order bump.
+    assert.deepEqual(added?.details, {
+      products: 14,
+      categories: 5,
+      offers: [
+        "sample_product_pricing_playbook",
+        "sample_product_investor_update_templates",
+      ],
+    });
     // Guides keeps Fit for Business first.
     const guides = await db
       .select({ productId: schema.storeProductCategories.productId })
@@ -525,6 +542,10 @@ test("the sample store: added with the template to an empty store, once, and rem
     };
     await save("sample_product_fit_for_business");
     assert.deepEqual(await badged(), [...sampleIds].sort());
+    // So does one with the template's order bump, or its payment plan.
+    await save("sample_product_pricing_playbook");
+    await save("sample_product_investor_update_templates");
+    assert.deepEqual(await badged(), [...sampleIds].sort());
     await save(hardback, { title: "Fit for Business, signed hardback" });
     assert.deepEqual(
       await badged(),
@@ -605,5 +626,502 @@ test("the sample store: added with the template to an empty store, once, and rem
   } finally {
     await pool.end();
     await made.drop();
+  }
+});
+
+// --- The payment plan and the order bump two samples show (PRD 126) --------
+
+const playbook = "sample_product_pricing_playbook";
+const templates = "sample_product_investor_update_templates";
+const manual = "sample_product_retention_field_manual";
+const bumpText =
+  "Add The Retention Field Manual: why customers leave, and what to do before they do";
+const none = {
+  bumpProductId: null,
+  bumpPrice: null,
+  bumpText: "",
+  instalments: null,
+  instalmentPrice: null,
+};
+const withBump = {
+  ...none,
+  bumpProductId: manual,
+  bumpPrice: 1200,
+  bumpText,
+};
+const withPlan = { ...none, instalments: 3, instalmentPrice: 300 };
+const before =
+  "Store: no sample products added, because they were added before.";
+const plan =
+  "the sample product Investor Update Templates a payment plan of 3 monthly payments.";
+const bump = `the sample product The Pricing Playbook an order bump offering The Retention Field Manual.`;
+const planLeft = (reason: string) =>
+  `Left the sample product Investor Update Templates without a payment plan of 3 monthly payments, because ${reason}.`;
+const bumpLeft = (reason: string) =>
+  `Left the sample product The Pricing Playbook without an order bump offering The Retention Field Manual, because ${reason}.`;
+
+/** A store of its own, without Stripe's keys, as production has none. */
+async function offersStore(name: string) {
+  const made = await emptyDatabase(name);
+  if (!made) return null;
+  const env = readEnvironment({
+    DATABASE_URL: made.url,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  type Db = typeof db;
+  /** The store's step as site-patch.ts runs it, and its line. */
+  const patch = async (apply: boolean, within: Db = db) =>
+    (
+      await runSitePatch(within, {
+        apply,
+        store: async (tx, write) => {
+          const samples = createStoreSamples(tx as unknown as Db);
+          const result = await samples.install(sitePatchActor, {
+            apply: write,
+          });
+          return samples.describe(
+            result,
+            write,
+            result.added
+              ? []
+              : await samples.addMissing(sitePatchActor, { apply: write }),
+            result.added
+              ? []
+              : await samples.addOffers(sitePatchActor, { apply: write }),
+          );
+        },
+      })
+    ).store;
+  const productRows = (within: Db = db) =>
+    within
+      .select()
+      .from(schema.storeProducts)
+      .orderBy(asc(schema.storeProducts.id));
+  const offersOf = async (id: string, within: Db = db) => {
+    const [row] = await within
+      .select({
+        bumpProductId: schema.storeProducts.bumpProductId,
+        bumpPrice: schema.storeProducts.bumpPrice,
+        bumpText: schema.storeProducts.bumpText,
+        instalments: schema.storeProducts.instalments,
+        instalmentPrice: schema.storeProducts.instalmentPrice,
+      })
+      .from(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, id));
+    return row;
+  };
+  /** The audit entries of the samples the patch gave theirs. */
+  const given = () =>
+    db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "store.sample_offers_added"))
+      .orderBy(asc(schema.auditLog.targetId));
+  const set = (
+    id: string,
+    values: Partial<typeof schema.storeProducts.$inferInsert>,
+    within: Db = db,
+  ) =>
+    within
+      .update(schema.storeProducts)
+      .set(values)
+      .where(eq(schema.storeProducts.id, id));
+  /** Runs `scenario` in a transaction that's rolled back. */
+  const undone = async (scenario: (tx: Db) => Promise<void>) => {
+    const stop = new Error("undo");
+    await db
+      .transaction(async (tx) => {
+        await scenario(tx as unknown as Db);
+        throw stop;
+      })
+      .catch((error) => {
+        if (error !== stop) throw error;
+      });
+  };
+  return {
+    env,
+    db,
+    patch,
+    productRows,
+    offersOf,
+    given,
+    set,
+    undone,
+    async close() {
+      await pool.end();
+      await made.drop();
+    },
+  };
+}
+
+test("a new store's samples come with a payment plan and an order bump, shown without Stripe's keys", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const store = await offersStore(`store_offers_new_${suffix}`);
+  if (!store) return t.skip("the test database's user can't create databases");
+  const { env, db, patch, offersOf, given } = store;
+  try {
+    const analytics = { capture() {}, identify() {}, async shutdown() {} };
+    const app = createApp(db, createAuth(db, env, analytics), env);
+    const samples = createStoreSamples(db);
+    const call = (
+      method: string,
+      path: string,
+      cookie?: string,
+      body?: unknown,
+    ) =>
+      app.request(path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          origin: env.APP_ORIGIN,
+          "x-forwarded-for": testIp(),
+          ...(cookie ? { cookie } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    async function ok<T>(response: Response) {
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json() as Promise<T>;
+    }
+
+    // A store that never had the samples has nothing to give them to.
+    assert.deepEqual(await samples.addOffers(sitePatchActor), []);
+
+    // The site patch on a new site: the samples, two of them with theirs.
+    // (No sample course here, so the bundle holds the two guides and the
+    // course isn't sold alone: 13 products.)
+    assert.equal(
+      await patch(true),
+      "Store: added 13 sample products in 5 categories. Admin → Store can remove them.",
+    );
+    assert.deepEqual(await offersOf(playbook), withBump);
+    assert.deepEqual(await offersOf(templates), withPlan);
+    assert.deepEqual(await offersOf(manual), none);
+    const [installed] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "store.samples_added"));
+    assert.deepEqual(installed?.details, {
+      products: 13,
+      categories: 5,
+      offers: [playbook, templates],
+    });
+    // Samples, all of them, and nothing for the patch to give: not on the
+    // next run, and not after an admin takes one off.
+    const untouched = await samples.untouched();
+    assert.equal(untouched.products.size, 13);
+    assert.equal(untouched.categories.size, 5);
+    assert.deepEqual(
+      await samples.addOffers(sitePatchActor, { apply: false }),
+      [],
+    );
+    assert.equal(await patch(true), before);
+    assert.equal((await given()).length, 0);
+
+    // What a visitor gets without Stripe's keys. The plan comes with the
+    // product's page.
+    const page = await ok<{
+      store: {
+        checkout: boolean;
+        checkoutPreview: boolean;
+        product: { instalments?: unknown };
+      };
+    }>(
+      await call("GET", "/api/pages?path=/products/investor-update-templates"),
+    );
+    assert.equal(page.store.checkout, false);
+    assert.equal(page.store.checkoutPreview, true);
+    assert.deepEqual(page.store.product.instalments, {
+      payments: 3,
+      price: 300,
+    });
+    // The bump comes with a cart that has The Pricing Playbook in it, whose
+    // checkout is the labelled preview, and ticks in at its bump price.
+    const first = await call("POST", "/api/store/cart/items", undefined, {
+      variantId: "sample_variant_pricing_playbook_1",
+      quantity: 1,
+    });
+    const visitor = (first.headers.get("set-cookie") ?? "").match(
+      /store_cart=([^;]*)/,
+    )?.[1];
+    assert.ok(visitor);
+    const { cart } = await ok<CartChange>(first);
+    assert.equal(cart.checkout, false);
+    assert.equal(cart.checkoutPreview, true);
+    assert.deepEqual(cart.bump, {
+      variantId: "sample_variant_retention_field_manual_1",
+      productId: manual,
+      title: "The Retention Field Manual",
+      image: "/site/store/retention-field-manual-cover.webp",
+      kind: "digital",
+      price: 1200,
+      regularPrice: 1900,
+      text: bumpText,
+      added: false,
+    });
+    assert.equal(cart.instalments ?? null, null);
+    const ticked = await ok<Cart>(
+      await call("PUT", "/api/store/cart/bump", `store_cart=${visitor}`, {
+        added: true,
+      }),
+    );
+    assert.equal(ticked.subtotal, 1900 + 1200);
+    assert.equal(ticked.bump?.added, true);
+    // The plan is offered to a cart that's its product alone.
+    const second = await call("POST", "/api/store/cart/items", undefined, {
+      variantId: "sample_variant_investor_update_templates_1",
+      quantity: 1,
+    });
+    const alone = (await ok<CartChange>(second)).cart;
+    assert.deepEqual(alone.instalments, {
+      payments: 3,
+      price: 300,
+      total: 900,
+      chosen: false,
+    });
+    assert.equal(alone.bump ?? null, null);
+    // Choosing it saves the choice, though nothing can be paid for here.
+    const planCart = (second.headers.get("set-cookie") ?? "").match(
+      /store_cart=([^;]*)/,
+    )?.[1];
+    assert.ok(planCart);
+    const chosen = await ok<Cart>(
+      await call(
+        "PUT",
+        "/api/store/cart/instalments",
+        `store_cart=${planCart}`,
+        {
+          chosen: true,
+        },
+      ),
+    );
+    assert.equal(chosen.instalments?.chosen, true);
+    assert.equal(chosen.checkout, false);
+
+    // An admin who takes the plan off keeps it off: the product is theirs
+    // now, and the patch doesn't put it back.
+    await store.set(templates, { instalments: null, instalmentPrice: null });
+    assert.equal(await patch(true), before);
+    assert.deepEqual(await offersOf(templates), none);
+    assert.ok(!(await samples.untouched()).products.has(templates));
+    assert.equal((await given()).length, 0);
+  } finally {
+    await store.close();
+  }
+});
+
+test("a store that had the samples before gets the payment plan and the order bump from the site patch: as added only, never over an edit, and once", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const store = await offersStore(`store_offers_old_${suffix}`);
+  if (!store) return t.skip("the test database's user can't create databases");
+  const { db, patch, productRows, offersOf, given, set, undone } = store;
+  try {
+    const samples = createStoreSamples(db);
+    const bundle = "sample_product_fit_for_business_bundle";
+    const original = templateStore.products.find(
+      (product) => product.id === templates,
+    );
+    assert.ok(original);
+
+    // The samples as a site got them before PRD 126's: the same catalogue,
+    // none with a plan or a bump, and an audit entry that lists none.
+    const earlier = {
+      ...templateStore,
+      products: templateStore.products.map((product) => ({
+        ...product,
+        input: { ...product.input, bump: null, instalments: null },
+      })),
+    };
+    assert.deepEqual(
+      (await createStoreSamples(db, earlier).install(sitePatchActor)).added,
+      { products: 13, categories: 5 },
+    );
+    const [installed] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "store.samples_added"));
+    assert.deepEqual(installed?.details, { products: 13, categories: 5 });
+    for (const row of await productRows())
+      assert.deepEqual(await offersOf(row.id), none, row.id);
+    // Still samples, each of them, though the template has moved on.
+    const untouched = await samples.untouched();
+    assert.equal(untouched.products.size, 13);
+    assert.equal(untouched.categories.size, 5);
+
+    // The dry run says what it would give, and writes nothing.
+    let rows = await productRows();
+    assert.equal(await patch(false), `${before} Gives ${bump} Gives ${plan}`);
+    assert.deepEqual(await productRows(), rows);
+    assert.equal((await given()).length, 0);
+
+    // --- Never over an edit ------------------------------------------------
+    // An edited product is left as it is, and the report says why.
+    await set(templates, { description: "Our own templates." });
+    await set(playbook, { price: 2500 });
+    rows = await productRows();
+    const leftBoth = `${before} ${bumpLeft("it was edited")} ${planLeft("it was edited")}`;
+    assert.equal(await patch(false), leftBoth);
+    assert.equal(await patch(true), leftBoth);
+    assert.deepEqual(await productRows(), rows);
+    assert.equal((await given()).length, 0);
+
+    // A bump of the admin's own stays theirs.
+    const theirs = {
+      ...none,
+      bumpProductId: "sample_product_launch_week_checklist",
+      bumpPrice: 500,
+      bumpText: "Add the checklist",
+    };
+    await set(playbook, { price: 1900, ...theirs });
+    assert.equal(await patch(true), leftBoth);
+    assert.deepEqual(await offersOf(playbook), theirs);
+
+    // The product the bump offers edited: the playbook isn't pointed at
+    // something its owner changed.
+    await set(playbook, none);
+    await set(manual, { price: 1000 });
+    rows = await productRows();
+    assert.equal(
+      await patch(true),
+      `${before} ${bumpLeft("The Retention Field Manual was edited")} ${planLeft("it was edited")}`,
+    );
+    assert.deepEqual(await productRows(), rows);
+    await set(manual, { price: 1900 });
+
+    // Taken out of its category, a product is the admin's too.
+    await undone(async (tx) => {
+      await tx
+        .delete(schema.storeProductCategories)
+        .where(eq(schema.storeProductCategories.productId, playbook));
+      assert.equal(await patch(true, tx), leftBoth);
+      assert.deepEqual(await offersOf(playbook, tx), none);
+    });
+
+    // The product the bump offers deleted: nothing to give, nothing said.
+    await undone(async (tx) => {
+      await tx
+        .delete(schema.storeProducts)
+        .where(eq(schema.storeProducts.id, manual));
+      assert.equal(
+        await patch(true, tx),
+        `${before} ${planLeft("it was edited")}`,
+      );
+      assert.deepEqual(await offersOf(playbook, tx), none);
+    });
+
+    // Once the samples were removed, the patch gives nothing.
+    await undone(async (tx) => {
+      await tx.insert(schema.auditLog).values({
+        id: crypto.randomUUID(),
+        ...sitePatchActor,
+        action: "store.samples_removed",
+        targetType: null,
+      });
+      assert.deepEqual(
+        await createStoreSamples(tx).addOffers(sitePatchActor),
+        [],
+      );
+      assert.deepEqual(await offersOf(playbook, tx), none);
+    });
+    assert.equal((await given()).length, 0);
+
+    // --- As it was added: given, and recorded ------------------------------
+    // An edit elsewhere doesn't hold it back: the bundle that holds the
+    // playbook is the admin's own now, and the plan's product still edited.
+    await set(bundle, { price: 4500 });
+    rows = await productRows();
+    assert.equal(
+      await patch(true),
+      `${before} Gave ${bump} ${planLeft("it was edited")}`,
+    );
+    assert.deepEqual(await offersOf(playbook), withBump);
+    // Only that row changed, and only in what it offers and when it was
+    // saved (so an editor holding the old copy reloads).
+    for (const [index, row] of (await productRows()).entries()) {
+      const was = rows[index];
+      assert.ok(was);
+      if (row.id !== playbook) {
+        assert.deepEqual(row, was, row.id);
+        continue;
+      }
+      assert.ok(row.updatedAt > was.updatedAt);
+      assert.deepEqual({ ...row, ...none, updatedAt: was.updatedAt }, was);
+    }
+    // Back as it was added, the other gets its plan on the next run.
+    await set(templates, { description: original.input.description });
+    assert.equal(await patch(false), `${before} Gives ${plan}`);
+    assert.deepEqual(await offersOf(templates), none);
+    assert.equal(await patch(true), `${before} Gave ${plan}`);
+    assert.deepEqual(await offersOf(templates), withPlan);
+    assert.deepEqual(
+      (await given()).map((entry) => [
+        entry.actorId,
+        entry.actorEmail,
+        entry.targetType,
+        entry.targetId,
+        entry.details,
+      ]),
+      [
+        [
+          "site-patch",
+          "Site patch",
+          "product",
+          templates,
+          {
+            sample: true,
+            sitePatch: true,
+            instalments: { payments: 3, price: 300 },
+          },
+        ],
+        [
+          "site-patch",
+          "Site patch",
+          "product",
+          playbook,
+          {
+            sample: true,
+            sitePatch: true,
+            bump: { productId: manual, price: 1200, text: bumpText },
+          },
+        ],
+      ],
+    );
+    // Samples as the template has them now (but for the bundle's price,
+    // which keeps what it holds).
+    assert.ok((await samples.untouched()).products.has(templates));
+    await set(bundle, { price: 3900 });
+    assert.equal((await samples.untouched()).products.size, 13);
+    assert.equal((await samples.untouched()).categories.size, 5);
+
+    // --- Once ---------------------------------------------------------------
+    // A second run changes nothing, and says nothing more.
+    rows = await productRows();
+    assert.equal(await patch(false), before);
+    assert.equal(await patch(true), before);
+    assert.deepEqual(await productRows(), rows);
+    assert.equal((await given()).length, 2);
+
+    // An admin who takes them off keeps them off: the products are theirs
+    // now, and the patch never puts them back.
+    await set(templates, none);
+    await set(playbook, none);
+    rows = await productRows();
+    assert.equal(await patch(true), before);
+    assert.deepEqual(await productRows(), rows);
+    const kept = await samples.untouched();
+    assert.ok(!kept.products.has(templates));
+    assert.ok(!kept.products.has(playbook));
+    assert.equal((await given()).length, 2);
+  } finally {
+    await store.close();
   }
 });

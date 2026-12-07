@@ -26,6 +26,15 @@
  * The sample course sold alone (PRD 99, part C1) comes the same way, where
  * the site has the sample course: on sale while the course is the
  * template's, published and unedited, otherwise as a draft.
+ *
+ * Two samples show PRD 126: one can be paid for in monthly payments, and
+ * one offers another as checkout's order bump. A store that had the samples
+ * before gets them from the site patch (addOffers), once, on a product
+ * that's still as it was added; until then such a product is a sample as
+ * it was added. The audit log says which products have had theirs
+ * (`store.samples_added` lists them, `store.sample_offers_added` names
+ * one), so one an admin took the plan or the bump off is theirs, and the
+ * patch never puts it back.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -73,6 +82,15 @@ type BundleItemRow = Pick<
 >;
 
 export type SampleCounts = { products: number; categories: number };
+/** What the site patch did about one sample's payment plan or order bump. */
+export type SampleOffer = {
+  id: string;
+  title: string;
+  /** What it gets, as the report says it. */
+  offer: string;
+  /** Why it was left as it is, or null when it got it (or would). */
+  reason: string | null;
+};
 export type SampleCatalogue = {
   products: SampleProduct[];
   categories: SampleCategory[];
@@ -106,6 +124,19 @@ const bundleKey = (item: {
   ].join("|");
 const categoryIds = (catalogue: SampleCatalogue) =>
   catalogue.categories.map((category) => category.id);
+
+/** The audit entry for a sample given its payment plan or order bump. */
+const offersAdded = "store.sample_offers_added";
+/** Whether the template gives a sample a payment plan or an order bump. */
+const hasOffers = (sample: SampleProduct) =>
+  !!sample.input.bump || !!sample.input.instalments;
+/** The sample as it was added before it had them (PRD 126). */
+const withoutOffers = (sample: SampleProduct): SampleProduct => ({
+  ...sample,
+  input: { ...sample.input, bump: null, instalments: null },
+});
+/** No order bump, as the store holds it. */
+const noBump = { bumpProductId: null, bumpPrice: null, bumpText: "" };
 
 /** A product's content, the same shape from the template as from its rows. */
 function productShape(
@@ -247,6 +278,73 @@ const categoryShape = (row: {
     row.seoDescription,
   ]);
 
+/** The store's rows the samples are read from (see untouchedSamples). */
+export type SampleRows = {
+  products: ProductRow[];
+  variants: VariantRow[];
+  categories: CategoryRow[];
+  links: LinkRow[];
+  /** The items of the sample bundles and of any bundle holding a sample. */
+  bundleItems?: BundleItemRow[];
+  /**
+   * The samples that have had the template's payment plan or order bump
+   * (PRD 126), from the audit log: without it since, they're the admin's.
+   */
+  offered?: string[];
+};
+
+/**
+ * How a sample product's own row stands against the template: `template`
+ * as the template has it, `added` as it was added before the template gave
+ * it a payment plan or an order bump (and it never had them), or null once
+ * an admin changed its fields, its variants or its categories.
+ */
+export function sampleState(
+  sample: SampleProduct,
+  rows: SampleRows,
+): "template" | "added" | null {
+  const row = rows.products.find((each) => each.id === sample.id);
+  if (!row) return null;
+  // In the template's categories, less any deleted since; taken out of
+  // one that's still there, or put in another, it's the admin's.
+  const expectedCategories = sample.input.categoryIds.filter((id) =>
+    rows.categories.some((each) => each.id === id),
+  );
+  const inCategories = rows.links
+    .filter((link) => link.productId === row.id)
+    .map((link) => link.categoryId);
+  if (
+    inCategories.length !== expectedCategories.length ||
+    inCategories.some((id) => !expectedCategories.includes(id))
+  )
+    return null;
+  const own = rows.variants
+    .filter((variant) => variant.productId === row.id)
+    .sort((a, b) => a.position - b.position);
+  const expected = sampleProductRow(sample);
+  // Its bump product deleted since takes the offer with it (the row keeps
+  // the price and the line until it's saved), which isn't an edit of it.
+  const target = expected.product.bumpProductId;
+  const lost =
+    !!target &&
+    !row.bumpProductId &&
+    !rows.products.some((each) => each.id === target);
+  const shape = productShape(lost ? { ...row, ...noBump } : row, own);
+  if (
+    shape ===
+    productShape(
+      lost ? { ...expected.product, ...noBump } : expected.product,
+      expected.variants,
+    )
+  )
+    return "template";
+  if (!hasOffers(sample) || rows.offered?.includes(sample.id)) return null;
+  const before = sampleProductRow(withoutOffers(sample));
+  return shape === productShape(before.product, before.variants)
+    ? "added"
+    : null;
+}
+
 /**
  * The samples nobody has edited, by id: what carries the Sample badge and
  * what Remove sample products deletes. `rows` are the store's rows with
@@ -254,42 +352,13 @@ const categoryShape = (row: {
  * links of either.
  */
 export function untouchedSamples(
-  rows: {
-    products: ProductRow[];
-    variants: VariantRow[];
-    categories: CategoryRow[];
-    links: LinkRow[];
-    /** The items of the sample bundles and of any bundle holding a sample. */
-    bundleItems?: BundleItemRow[];
-  },
+  rows: SampleRows,
   catalogue: SampleCatalogue = templateStore,
 ): { products: Set<string>; categories: Set<string> } {
   const untouchedProducts = new Set<string>();
   for (const sample of [...catalogue.products, ...extras(catalogue)]) {
     const row = rows.products.find((each) => each.id === sample.id);
-    if (!row) continue;
-    const expected = sampleProductRow(sample);
-    const own = rows.variants
-      .filter((variant) => variant.productId === row.id)
-      .sort((a, b) => a.position - b.position);
-    if (
-      productShape(row, own) !==
-      productShape(expected.product, expected.variants)
-    )
-      continue;
-    // In the template's categories, less any deleted since; taken out of
-    // one that's still there, or put in another, it's the admin's.
-    const expectedCategories = sample.input.categoryIds.filter((id) =>
-      rows.categories.some((each) => each.id === id),
-    );
-    const inCategories = rows.links
-      .filter((link) => link.productId === row.id)
-      .map((link) => link.categoryId);
-    if (
-      inCategories.length !== expectedCategories.length ||
-      inCategories.some((id) => !expectedCategories.includes(id))
-    )
-      continue;
+    if (!row || !sampleState(sample, rows)) continue;
     // A bundle holds the template's items, in order: its course only
     // where the site had the sample course when it was added.
     if (sample.input.kind === "bundle") {
@@ -354,9 +423,11 @@ export function createStoreSamples(
 ) {
   /**
    * The rows untouchedSamples reads. One query after another: inside a
-   * transaction they share one connection.
+   * transaction they share one connection. The audit log is read for
+   * `offered` only when it can matter (a sample the template gives a plan
+   * or a bump has neither), or when `log` asks.
    */
-  async function sampleRows(within: Database = db) {
+  async function sampleRows(within: Database = db, { log = false } = {}) {
     const productList = productIds(catalogue);
     const categoryList = categoryIds(catalogue);
     const productRows = await within
@@ -398,12 +469,42 @@ export function createStoreSamples(
           inArray(links.categoryId, categoryList),
         ),
       );
+    // The samples that have had their payment plan or order bump: the ones
+    // the install came with, and the ones the site patch gave theirs.
+    const bare = [...catalogue.products, ...extras(catalogue)]
+      .filter(hasOffers)
+      .some((sample) => {
+        const row = productRows.find((each) => each.id === sample.id);
+        return !!row && !row.bumpProductId && row.instalments === null;
+      });
+    const offerRows =
+      log || bare
+        ? await within
+            .select({
+              action: auditLog.action,
+              targetId: auditLog.targetId,
+              details: auditLog.details,
+            })
+            .from(auditLog)
+            .where(
+              inArray(auditLog.action, ["store.samples_added", offersAdded]),
+            )
+        : [];
+    const offered = offerRows.flatMap((entry) => {
+      if (entry.action === offersAdded)
+        return entry.targetId ? [entry.targetId] : [];
+      const listed = (entry.details as { offers?: unknown } | null)?.offers;
+      return Array.isArray(listed)
+        ? listed.filter((id): id is string => typeof id === "string")
+        : [];
+    });
     return {
       products: productRows,
       variants: variantRows,
       categories: categoryRows,
       links: linkRows,
       bundleItems: itemRows,
+      offered,
     };
   }
 
@@ -621,6 +722,8 @@ export function createStoreSamples(
         await tx.insert(products).values({
           id: sample.id,
           ...row.product,
+          // Its order bump once the product it offers is in (below).
+          ...noBump,
           createdBy,
           updatedBy: createdBy,
           createdAt: added,
@@ -644,6 +747,16 @@ export function createStoreSamples(
         })),
       );
       if (linkRows.length) await tx.insert(links).values(linkRows);
+      // The order bumps (PRD 126), now that every product is in.
+      for (const sample of catalogue.products) {
+        const { bumpProductId, bumpPrice, bumpText } =
+          sampleProductRow(sample).product;
+        if (bumpProductId)
+          await tx
+            .update(products)
+            .set({ bumpProductId, bumpPrice, bumpText })
+            .where(eq(products.id, sample.id));
+      }
       // The bundles, once what they hold is in.
       let extra = 0;
       for (const sample of catalogue.bundles ?? [])
@@ -655,13 +768,15 @@ export function createStoreSamples(
         ...counts,
         products: counts.products - extras(catalogue).length + extra,
       };
+      const offers = catalogue.products.filter(hasOffers).map((p) => p.id);
       await tx.insert(auditLog).values({
         id: randomUUID(),
         actorId: actor.actorId,
         actorEmail: actor.actorEmail,
         action: "store.samples_added",
         targetType: null,
-        details: { ...added },
+        // With the samples that came with a payment plan or an order bump.
+        details: { ...added, ...(offers.length ? { offers } : {}) },
       });
       return { added, reason: null };
     });
@@ -838,10 +953,146 @@ export function createStoreSamples(
     });
   }
 
+  /**
+   * The site patch's step for a store that had the samples before two of
+   * them showed PRD 126: gives each such sample the template's payment plan
+   * or order bump, once, with a `store.sample_offers_added` audit entry.
+   * Only where the samples were added and never removed, the product never
+   * had them, and its own row is still as it was added: its fields, its
+   * variants and its categories. An order bump also needs the product it
+   * offers to be there, unedited. Anything else is the admin's and stays
+   * as it is. Returns what each got (or would, with `apply` false) or why
+   * not; a product that has had them, or that's gone, isn't listed.
+   */
+  async function addOffers(
+    actor: SampleActor,
+    { apply = true, at = new Date() }: { apply?: boolean; at?: Date } = {},
+  ): Promise<SampleOffer[]> {
+    const all = [...catalogue.products, ...extras(catalogue)];
+    const wanted = all.filter(hasOffers);
+    if (!wanted.length) return [];
+    return db.transaction(async (tx) => {
+      const within = tx as unknown as Database;
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('store-samples'))`,
+      );
+      const history = await tx
+        .select({ action: auditLog.action })
+        .from(auditLog)
+        .where(
+          inArray(auditLog.action, [
+            "store.samples_added",
+            "store.samples_removed",
+          ]),
+        );
+      if (
+        !history.some((entry) => entry.action === "store.samples_added") ||
+        history.some((entry) => entry.action === "store.samples_removed")
+      )
+        return [];
+      // Locked in id order, as every store write takes them, so a save at
+      // the same time lands first (and the product is the admin's) or waits.
+      await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(inArray(products.id, productIds(catalogue)))
+        .orderBy(asc(products.id))
+        .for("update");
+      const rows = await sampleRows(within, { log: true });
+      const results: SampleOffer[] = [];
+      for (const sample of wanted) {
+        const row = rows.products.find((each) => each.id === sample.id);
+        if (!row || rows.offered.includes(sample.id)) continue;
+        const state = sampleState(sample, rows);
+        // It has them already, though nothing on record says how.
+        if (state === "template") continue;
+        const expected = sampleProductRow(sample).product;
+        const plan = sample.input.instalments;
+        const target = all.find((each) => each.id === expected.bumpProductId);
+        const offer = [
+          ...(plan
+            ? [`a payment plan of ${plan.payments} monthly payments`]
+            : []),
+          ...(expected.bumpProductId
+            ? [
+                `an order bump offering ${target?.input.title ?? "another product"}`,
+              ]
+            : []),
+        ].join(" and ");
+        const result = (reason: string | null) =>
+          results.push({
+            id: sample.id,
+            title: sample.input.title,
+            offer,
+            reason,
+          });
+        if (!state) {
+          result("it was edited");
+          continue;
+        }
+        if (expected.bumpProductId) {
+          const there = rows.products.some(
+            (each) => each.id === expected.bumpProductId,
+          );
+          if (!target || !there || !sampleState(target, rows)) {
+            result(
+              `${target?.input.title ?? "the product it offers"} ${
+                there ? "was edited" : "isn't in the store"
+              }`,
+            );
+            continue;
+          }
+        }
+        result(null);
+        if (!apply) continue;
+        await tx
+          .update(products)
+          .set({
+            bumpProductId: expected.bumpProductId,
+            bumpPrice: expected.bumpPrice,
+            bumpText: expected.bumpText,
+            instalments: expected.instalments,
+            instalmentPrice: expected.instalmentPrice,
+            // An editor holding the old copy reloads rather than saving
+            // over it.
+            updatedAt: new Date(
+              Math.max(at.getTime(), row.updatedAt.getTime() + 1),
+            ),
+          })
+          .where(eq(products.id, sample.id));
+        await tx.insert(auditLog).values({
+          id: randomUUID(),
+          actorId: actor.actorId,
+          actorEmail: actor.actorEmail,
+          action: offersAdded,
+          targetType: "product",
+          targetId: sample.id,
+          targetLabel: sample.input.title,
+          details: {
+            sample: true,
+            sitePatch: true,
+            ...(plan ? { instalments: plan } : {}),
+            ...(expected.bumpProductId
+              ? {
+                  bump: {
+                    productId: expected.bumpProductId,
+                    price: expected.bumpPrice,
+                    text: expected.bumpText,
+                  },
+                }
+              : {}),
+          },
+        });
+      }
+      return results;
+    });
+  }
+
   return {
     counts,
     install,
     addMissing,
+    addOffers,
 
     /** Install, by the admin who installed the site template. */
     async installFor(userId: string) {
@@ -948,10 +1199,24 @@ export function createStoreSamples(
       result: { added: SampleCounts | null; reason: string | null },
       apply: boolean,
       missing: string[] = [],
+      offers: SampleOffer[] = [],
     ) {
-      const extra = missing.length
-        ? ` ${apply ? "Added" : "Adds"} the sample product${missing.length > 1 ? "s" : ""} ${missing.join(", ")}.`
-        : "";
+      const extra = [
+        ...(missing.length
+          ? [
+              `${apply ? "Added" : "Adds"} the sample product${missing.length > 1 ? "s" : ""} ${missing.join(", ")}.`,
+            ]
+          : []),
+        // A sample's payment plan or order bump (PRD 126), each in a
+        // sentence: given, or left out and why.
+        ...offers.map(({ title, offer, reason }) =>
+          reason
+            ? `Left the sample product ${title} without ${offer}, because ${reason}.`
+            : `${apply ? "Gave" : "Gives"} the sample product ${title} ${offer}.`,
+        ),
+      ]
+        .map((sentence) => ` ${sentence}`)
+        .join("");
       if (!result.added)
         return `Store: no sample products added, because ${result.reason}.${extra}`;
       const what = `${result.added.products} sample products in ${result.added.categories} categories`;
