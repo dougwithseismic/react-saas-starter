@@ -110,6 +110,13 @@ export const spaceTypeLabels: Record<SpaceType, string> = {
   course: "Course",
   chat: "Chat",
 };
+/** What each kind is, as Admin → Community says under its choice. */
+export const spaceTypeHints: Record<SpaceType, string> = {
+  discussion: "Members post and reply.",
+  announcements: "Only admins and moderators post; members reply.",
+  course: "For the students of a course, while the course opens for them.",
+  chat: "Members talk in one running conversation, newest at the bottom, and reply to a message in its own thread.",
+};
 
 /**
  * Who can read a space: everyone signed in, these plans or a feature (PRD

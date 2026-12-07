@@ -110,7 +110,9 @@ export function LiveRoom({ event }: { event: CommunityEvent }) {
               </span>
               <Present room={room} />
             </header>
-            {room.pinned && <Pinned message={room.pinned} />}
+            {room.pinned && (
+              <Pinned message={room.pinned} eventId={event.id} onChange={set} />
+            )}
             <div
               className="cm-live-tabs"
               role="tablist"
@@ -270,17 +272,34 @@ function Present({ room }: { room: EventRoom }) {
   );
 }
 
-function Pinned({ message }: { message: EventRoomMessage }) {
+/**
+ * The host's pinned message, the one place it shows: the chat and the
+ * questions leave it out (`unpinned`), and its actions (Unpin, for the
+ * host) are here.
+ */
+function Pinned({
+  message,
+  eventId,
+  onChange,
+}: {
+  message: EventRoomMessage;
+  eventId: string;
+  onChange: (room: EventRoom) => void;
+}) {
   return (
-    <div className="cm-live-pinned">
+    <section className="cm-live-pinned" aria-label="Pinned by the host">
       <p className="cm-room-meta">
         <Pin size={12} aria-hidden="true" />
         Pinned by the host
       </p>
-      <p className="cm-live-body">{message.body}</p>
-    </div>
+      <Message message={message} eventId={eventId} onChange={onChange} pinned />
+    </section>
   );
 }
+
+/** A list's messages without the pinned one, which shows above them. */
+export const unpinned = (room: EventRoom, list: EventRoomMessage[]) =>
+  room.pinned ? list.filter((each) => each.id !== room.pinned?.id) : list;
 
 /** The latest chat, oldest first; it stays at the bottom while you're there. */
 function ChatList({
@@ -294,7 +313,8 @@ function ChatList({
 }) {
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
-  const last = room.chat.at(-1)?.id;
+  const chat = unpinned(room, room.chat);
+  const last = chat.at(-1)?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when the newest message changes
   useLayoutEffect(() => {
     const box = list.current;
@@ -308,6 +328,8 @@ function ChatList({
           : "No one wrote in the chat."}
       </p>
     );
+  // Only the pinned message so far: it shows above.
+  if (!chat.length) return null;
   return (
     <ol
       ref={list}
@@ -319,7 +341,7 @@ function ChatList({
           box.scrollHeight - box.scrollTop - box.clientHeight < 60;
       }}
     >
-      {room.chat.map((message) => (
+      {chat.map((message) => (
         <li key={message.id}>
           <Message message={message} eventId={eventId} onChange={onChange} />
         </li>
@@ -345,9 +367,11 @@ function Questions({
           : "No one asked a question."}
       </p>
     );
+  const questions = unpinned(room, room.questions);
+  if (!questions.length) return null;
   return (
     <ol className="cm-live-list" aria-label="Questions, most upvoted first">
-      {room.questions.map((message) => (
+      {questions.map((message) => (
         <li key={message.id}>
           <Message message={message} eventId={eventId} onChange={onChange} />
         </li>
@@ -369,10 +393,13 @@ function Message({
   message,
   eventId,
   onChange,
+  pinned = false,
 }: {
   message: EventRoomMessage;
   eventId: string;
   onChange: (room: EventRoom) => void;
+  /** In the pinned strip, which says it's pinned already. */
+  pinned?: boolean;
 }) {
   const act = useMutation({
     mutationFn: (
@@ -429,7 +456,7 @@ function Message({
           )}
           <span aria-hidden="true"> · </span>
           <Clock at={message.createdAt} />
-          {message.pinned && (
+          {message.pinned && !pinned && (
             <span className="cm-flag">
               <Pin size={12} aria-hidden="true" />
               Pinned

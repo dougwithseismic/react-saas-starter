@@ -37,7 +37,7 @@ const sample: Shown = {
 };
 
 const ownNotes: Record<ProfileVisibility, string> = {
-  members: "Only signed-in members see your page.",
+  members: "Only members of the community see your page.",
   public:
     "Anyone with the link sees your page. It's kept out of search engines.",
   hidden: "Your profile is hidden: only you and admins see this page.",

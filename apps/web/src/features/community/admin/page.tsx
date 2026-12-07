@@ -23,6 +23,7 @@ import {
   type SpaceType,
   slowModeChoices,
   slowModeLabel,
+  spaceTypeHints,
   spaceTypeLabels,
   spaceTypes,
   unlockLevels,
@@ -251,17 +252,7 @@ function SpaceDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
-          <Field
-            label="Kind"
-            htmlFor={ids.type}
-            hint={
-              type === "announcements"
-                ? "Only admins and moderators post; members reply."
-                : type === "course"
-                  ? "For the students of a course, while the course opens for them."
-                  : "Members post and reply."
-            }
-          >
+          <Field label="Kind" htmlFor={ids.type} hint={spaceTypeHints[type]}>
             <select
               id={ids.type}
               className={selectClass}

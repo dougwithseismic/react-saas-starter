@@ -317,6 +317,54 @@ export function joinGate(
   };
 }
 
+/**
+ * PRD 124: whether someone is let into the community, by its own rule:
+ * anyone signed in where it doesn't approve new members first; where it
+ * does, once they're approved, or someone it never asks (an admin, a
+ * read-only account, a moderator of any space). Members-only profiles show
+ * only to them (members/profiles.ts).
+ */
+export async function letIntoCommunity(
+  db: Pick<Database, "select">,
+  person: { id: string; role?: string | null },
+  at: Date,
+): Promise<boolean> {
+  const staff = person.role === "admin";
+  const readOnly = isReadOnly(person.role);
+  if (staff || readOnly) return true;
+  const [saved] = await db
+    .select({ join: communitySettings.join })
+    .from(communitySettings)
+    .where(eq(communitySettings.id, settingsId));
+  const join = readJoinSettings(saved?.join ?? null);
+  if (!join.on) return true;
+  const r = communityJoinRequests;
+  const [moderates, rows] = await Promise.all([
+    db
+      .select({ userId: communityModerators.userId })
+      .from(communityModerators)
+      .where(eq(communityModerators.userId, person.id))
+      .limit(1),
+    db
+      .select({
+        spaceId: r.spaceId,
+        status: r.status,
+        createdAt: r.createdAt,
+        decidedAt: r.decidedAt,
+      })
+      .from(r)
+      .where(and(eq(r.userId, person.id), isNull(r.spaceId)))
+      .orderBy(desc(r.createdAt)),
+  ]);
+  const gate = joinGate(
+    { staff, readOnly, moderatesAny: moderates.length > 0 },
+    join,
+    rows,
+    at,
+  );
+  return gate.community === null;
+}
+
 /** A request's stored answers, as the queue shows them: what can't be read is left out. */
 function joinAnswersOf(value: unknown) {
   if (!Array.isArray(value)) return [];

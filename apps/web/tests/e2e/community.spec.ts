@@ -1035,6 +1035,22 @@ test("a body the page can't draw says so, and a made-up mention is plain text", 
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+test("the search keeps room for its words beside the tools, on a phone too", async ({
+  page,
+}) => {
+  const fake = await community(page);
+  // A moderator has every tool: messages, moderation and settings.
+  fake.who = mo;
+  await page.goto(base);
+  const search = page.getByRole("searchbox", { name: "Search the community" });
+  await expect(search).toBeVisible();
+  await expect(page.getByRole("link", { name: "Moderation" })).toBeVisible();
+  // The placeholder reads in full: the tools take a row of their own
+  // rather than squeeze the search.
+  expect((await search.boundingBox())?.width).toBeGreaterThan(240);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
 test("a locked space says what opens it, and its posts are never asked for", async ({
   page,
   isMobile,

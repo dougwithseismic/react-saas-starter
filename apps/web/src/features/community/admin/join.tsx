@@ -262,6 +262,9 @@ export function JoiningCard({
   const client = useQueryClient();
   const saved = data.settings.join;
   const [join, setJoin] = useState<JoinSettings>(saved);
+  // What's wrong shows once Save is pressed, not while a question that was
+  // just added waits to be written.
+  const [tried, setTried] = useState(false);
   const problem = joinProblem(join);
   const changed = JSON.stringify(join) !== JSON.stringify(saved);
   const save = useMutation({
@@ -269,6 +272,7 @@ export function JoiningCard({
       adminCommunity.saveSettings({ join: next }),
     onSuccess: (settings) => {
       setJoin(settings.join);
+      setTried(false);
       void client.invalidateQueries({
         queryKey: adminCommunityOptions.queryKey,
       });
@@ -307,7 +311,7 @@ export function JoiningCard({
           label="Approve new members first"
           hint="Until they're approved, every space is locked to them. Admins, moderators and the team aren't asked."
         />
-        {changed && problem && (
+        {tried && changed && problem && (
           <p role="alert" className="text-destructive">
             {problem}
           </p>
@@ -316,9 +320,12 @@ export function JoiningCard({
           <Button
             type="button"
             className="justify-self-start"
-            disabled={!changed || !!problem}
+            disabled={!changed}
             loading={save.isPending}
-            onClick={() => save.mutate(join)}
+            onClick={() => {
+              setTried(true);
+              if (!problem) save.mutate(join);
+            }}
           >
             Save
           </Button>

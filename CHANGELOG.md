@@ -2,6 +2,23 @@
 
 ## 2026-12-07
 
+### The community on a phone, the live room, join questions and members-only pages · Fixed
+- In Admin → Community, a **chat** space now says what it is: one running conversation, newest
+  at the bottom, where members reply to a message in its own thread.
+- A join question you've just added waits for you to write it, without "Write something" under
+  it. Saving a blank one says "Question 1: Write the question" and saves nothing.
+- The community's search box keeps room for its words on a phone: Messages, Moderation and
+  Settings move to a row of their own instead of squeezing it.
+- In an event's live room the pinned message shows once, above the chat, with **Unpin** beside
+  it, rather than twice.
+- Hosting as an admin, the **Edit page** bar at the bottom of the screen slides away while you
+  type in the room, so it no longer covers the message box.
+- When your community approves new members first, members-only profiles open only to the people
+  you've let in, not to everyone signed in. The member, admins and moderators still see them,
+  and the profile's setting says "Only members of the community see your page."
+- Try it: turn on **Approve new members first** in Admin → Community → Joining, then open a
+  member's page from an account that's still waiting.
+
 ### Members start a private message by typing a name · Improved
 - **New message** in a member's community inbox finds people as they type a name (two letters
   or more) and opens a conversation with the one they pick. Before, the only way in was
@@ -16,6 +33,7 @@
   straight to **New message**.
 - Try it: open **Messages** in the community, choose **New message** and type part of a
   member's name.
+
 ### Reviews from real buyers, students and members (PRD 129) · New
 - Only someone who **bought the product**, **finished the course** or has been **a member of
   your community for 30 days** can review it, once. Each review shows why it's verified:

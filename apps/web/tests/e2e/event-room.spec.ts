@@ -507,12 +507,16 @@ test("a member joins a live event's room: the stream, the chat and the Q&A", asy
   // Opening the page says she's here.
   await expect.poll(() => fake.beats).toBeGreaterThan(0);
   await expect(room.getByText("1 here")).toBeVisible();
-  await expect(room.locator(".cm-live-pinned")).toContainText(
-    "Welcome! Questions go in the Q&A tab.",
-  );
+  // The pinned message shows once: above the chat, not in it as well.
+  const pinned = room.getByRole("region", { name: "Pinned by the host" });
+  await expect(pinned).toContainText("Welcome! Questions go in the Q&A tab.");
+  await expect(pinned).toContainText("Host");
+  await expect(
+    room.getByText("Welcome! Questions go in the Q&A tab."),
+  ).toHaveCount(1);
   await expect(
     chatOf(page).getByRole("article").filter({ hasText: "Welcome!" }),
-  ).toContainText("Host");
+  ).toHaveCount(0);
 
   // She chats, sending with Enter.
   const box = room.getByRole("textbox", { name: "Message the room" });
@@ -576,11 +580,14 @@ test("the host pins a message, marks a question answered and hides one", async (
     .getByRole("article")
     .filter({ hasText: "Can everyone hear the host?" });
   await hear.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(room.locator(".cm-live-pinned")).toContainText(
-    "Can everyone hear the host?",
-  );
-  await expect(hear.getByText("Pinned", { exact: true })).toBeVisible();
-  await expect(hear.getByRole("button", { name: "Unpin" })).toBeVisible();
+  // It moves above the chat, where the host can unpin it, and back after.
+  const pinned = room.getByRole("region", { name: "Pinned by the host" });
+  await expect(pinned).toContainText("Can everyone hear the host?");
+  await expect(hear).toHaveCount(0);
+  await pinned.getByRole("button", { name: "Unpin" }).click();
+  await expect(pinned).toHaveCount(0);
+  await expect(hear).toBeVisible();
+  await expect(hear.getByText("Pinned", { exact: true })).toHaveCount(0);
 
   const spam = chatOf(page)
     .getByRole("article")
@@ -601,6 +608,7 @@ test("the host pins a message, marks a question answered and hides one", async (
   ).toBeVisible();
   expect(fake.actions.map((each) => each.action)).toEqual([
     "pin",
+    "unpin",
     "hide",
     "answer",
   ]);
