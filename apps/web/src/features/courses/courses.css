@@ -558,6 +558,21 @@
   .co-player[data-rail] .co-player-grid {
     grid-template-columns: minmax(0, 1fr) 320px;
   }
+  /*
+   * The site's gutter steps (80, 40 from 1120 down, 24 from 700 down) are
+   * page container queries, and the player sits outside any page container
+   * (a container would hold its fixed phone bar), so it steps by the window.
+   */
+  @media (max-width: 1120px) {
+    .site.co-player > * {
+      --gutter: 40px;
+    }
+  }
+  @media (max-width: 700px) {
+    .site.co-player > * {
+      --gutter: 24px;
+    }
+  }
   .co-player-main {
     min-width: 0;
   }

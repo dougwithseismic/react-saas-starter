@@ -1,4 +1,5 @@
 import {
+  appAliases,
   appPaths,
   backendPath,
   retryAfterSeconds,
@@ -325,6 +326,9 @@ export function seoRoutes(deps: Deps) {
     // /about.html can go somewhere too.
     const moved = await deps.redirects?.(clean);
     if (moved) return redirect(moved.location, moved.status);
+    // /login and /signup: the addresses people guess, sent to the real ones.
+    const alias = appAliases[clean.toLowerCase()];
+    if (alias) return redirect(alias);
     // A file the web build doesn't have is missing, not a page.
     if (filePath.test(path)) return c.body("Not found", 404, answered);
     // One address per page: /pricing/ answers 301 to /pricing (and /fr/ to

@@ -9,6 +9,13 @@ import type { Auth } from "../modules/auth/auth.js";
 // reads. The role is only ever granted in the database or by another admin,
 // never from a request.
 const readMethods = new Set(["GET", "HEAD"]);
+// POSTs that only read, their query too big for an address: a viewer runs
+// them too, as the read-only guard lets it (middleware/read-only.ts). The
+// experiment form's measured baseline, in the demo tour, is one.
+const readPosts = [/^\/api\/admin\/analytics\/conversion$/];
+const reads = (method: string, path: string) =>
+  readMethods.has(method) ||
+  (method === "POST" && readPosts.some((read) => read.test(path)));
 
 export function requireAdmin(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -19,7 +26,7 @@ export function requireAdmin(auth: Auth) {
       throw new HTTPException(403, {
         message: "Only admins can open the admin panel",
       });
-    if (session.user.role !== "admin" && !readMethods.has(c.req.method))
+    if (session.user.role !== "admin" && !reads(c.req.method, c.req.path))
       throw new HTTPException(403, { message: readOnlyMessage });
     c.set("session", session);
     await next();
