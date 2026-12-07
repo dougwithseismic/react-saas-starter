@@ -2054,6 +2054,164 @@
     display: grid;
     gap: 6px;
   }
+  /* A chat message's thread, beside the chat (chat-thread.tsx): the message,
+     its replies and a box to reply in. A phone gives it the whole screen. */
+  .cm-chat-split {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .cm-chat-split[data-thread] {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 42%, 400px);
+    align-items: start;
+  }
+  .cm-room-msg[data-open] {
+    background: color-mix(in srgb, var(--sky) 45%, var(--page));
+  }
+  .cm-room-msg[data-open] .cm-room-reply {
+    opacity: 1;
+  }
+  .cm-tp {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .cm-chat-split > .cm-tp {
+    position: sticky;
+    top: calc(var(--nav-space, 118px) - 40px);
+    height: min(
+      calc(60dvh + 150px),
+      790px,
+      calc(100dvh - var(--nav-space, 118px) + 24px)
+    );
+  }
+  .cm-tp-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 10px 10px 16px;
+    border-bottom: 1px solid var(--stroke);
+  }
+  .site .cm-tp-title {
+    margin: 0;
+    color: var(--neutral);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .cm-tp-title:focus {
+    outline: none;
+  }
+  .cm-tp-space {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cm-tp-body {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .site .cm-tp-replies {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .cm-tp-count {
+    margin: 8px;
+  }
+  .cm-tp-item[data-message] .cm-room-body {
+    font-size: 16px;
+  }
+  .cm-tp-foot {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--stroke);
+  }
+  .cm-tp-foot:empty {
+    display: none;
+  }
+  .site .cm-tp-foot .cm-note {
+    margin: 0;
+  }
+  .site .cm-tp-gone {
+    margin: 0;
+    padding: 32px 16px;
+    color: var(--grey);
+    text-align: center;
+  }
+  .cm-tp-skeleton {
+    height: 120px;
+    margin: 8px;
+    border-radius: 8px;
+  }
+  .cm-tp-sheet {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    background: var(--page);
+    color: var(--dark-text);
+  }
+  .cm-tp-sheet::backdrop {
+    background: var(--page);
+  }
+  :root:has(.cm-tp-sheet[open]) {
+    overflow: hidden;
+  }
+  .cm-tp[data-phone] {
+    height: 100%;
+    border-radius: 0;
+    background: var(--page);
+  }
+  .cm-tp[data-phone] .cm-tp-head {
+    padding: max(10px, env(safe-area-inset-top)) 16px 10px 12px;
+  }
+  .cm-tp[data-phone] .cm-tp-foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .site .cm-tp-back {
+    min-width: 0;
+    max-width: 70%;
+  }
+  .cm-tp-back-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cm-tp[data-phone] .cm-tp-title {
+    margin-left: auto;
+  }
+  /* With a thread open on a narrower screen, the spaces fold into the
+     drawer to leave the chat and the thread their room. */
+  @container page (max-width: 1099.98px) {
+    .cm-layout:has(.cm-chat-split[data-thread]) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    .cm-layout:has(.cm-chat-split[data-thread]) .cm-aside {
+      display: none;
+    }
+    .site .cm-layout:has(.cm-chat-split[data-thread]) .cm-drawer-open {
+      display: inline-flex;
+    }
+  }
+  @container page (max-width: 809.98px) {
+    .cm-chat-split[data-thread] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   /* An event's live room (PRD 118, part C): the stream, then the chat and
      questions beside who's in the room. */
   .cm-live {

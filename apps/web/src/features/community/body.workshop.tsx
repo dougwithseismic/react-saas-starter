@@ -2,13 +2,20 @@
  * A community member's picture in the workshop (PRD 108, part C1), inside
  * the site's scope as the feed, threads, events, the directory and the
  * leaderboard draw it; their name; their team, moderator and level
- * badges (PRD 118, part C's live room brought these to five pages); and
- * the two-step button that removes, declines or blocks (PRD 118, part A
- * brought these to five pages each).
+ * badges (PRD 118, part C's live room brought these to five pages); the
+ * two-step button that removes, declines or blocks (PRD 118, part A
+ * brought these to five pages each); and a post's or message's Markdown
+ * (the chat thread beside the chat brought it to five pages).
  */
 import { workshop } from "@repo/ui/workshop";
 import { onSiteInset } from "../design/feature-frames";
-import { AuthorBadge, AuthorName, Avatar, ConfirmButton } from "./body";
+import {
+  AuthorBadge,
+  AuthorName,
+  Avatar,
+  CommunityMarkdown,
+  ConfirmButton,
+} from "./body";
 import "./community.css";
 
 const photo = `data:image/svg+xml,${encodeURIComponent(
@@ -16,6 +23,14 @@ const photo = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 
 const keep = () => {};
+
+const post = `Thanks for the **warm welcome**, everyone. A few things I've learnt in my first month:
+
+- Post your question in the right space, and tag it.
+- Search first: most of mine had an answer.
+- Say thanks when a reply helps.
+
+[Priya](#member-u_priya) has a [great guide to the editor](https://example.com/guide) if you're starting out.`;
 
 export default {
   Avatar: workshop(Avatar, {
@@ -67,6 +82,22 @@ export default {
         question: "Decline it?",
         onConfirm: keep,
         disabled: true,
+      },
+    },
+  }),
+  // A mention of someone the server didn't name is plain text.
+  CommunityMarkdown: workshop(CommunityMarkdown, {
+    frame: onSiteInset,
+    states: {
+      default: { body: post, names: { u_priya: "Priya Shah" } },
+      short: { body: "Lunch at one? 🍜", names: {} },
+      unknownMention: {
+        body: "Ask [Tomás](#member-u_gone), he wrote the docs.",
+        names: {},
+      },
+      code: {
+        body: "Set it in your environment:\n\n```sh\nexport SITE_URL=https://example.com\n```",
+        names: {},
       },
     },
   }),

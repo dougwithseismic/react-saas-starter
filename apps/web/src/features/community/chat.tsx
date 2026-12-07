@@ -1,8 +1,9 @@
 /*
  * A chat space (PRD 118, part B): short messages, newest at the bottom,
  * live on the real-time channel. Each message has its own thread (its
- * replies, on the post's page), reactions and mentions; the space's slow
- * mode, held first messages, mutes and moderators work as they do on posts.
+ * replies, opened beside the chat: chat-thread.tsx), reactions and
+ * mentions; the space's slow mode, held first messages, mutes and
+ * moderators work as they do on posts.
  * The stream only says that something changed (`chat.changed`): the chat
  * is read again through the API, which decides what this member may see.
  */
@@ -10,7 +11,6 @@ import {
   type CommunityChat,
   type CommunityChatMessage,
   type CommunityOverview,
-  communityHref,
   communityLimits,
   mentionMarkdown,
   realtimeTopic,
@@ -45,6 +45,7 @@ import {
   Reactions,
   When,
 } from "./body";
+import { useThreadLink } from "./chat-thread";
 import { EditComposer, MentionButton, SlowModeNote } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
@@ -54,6 +55,8 @@ import {
   markChatRead,
   overviewOptions,
   problemOf,
+  replyTo,
+  threadOptions,
 } from "./queries";
 import {
   actionLabels,
@@ -188,13 +191,14 @@ function ChatMessage({
   const [editing, setEditing] = useState(false);
   const act = useModerate(message.id);
   const { can, removed } = message;
-  const thread = communityHref.post(base, space.slug, message.id);
+  const { open, ...thread } = useThreadLink(base, space.slug, message.id);
   return (
     <article
       id={`message-${message.id}`}
       className="cm-room-msg"
       data-grouped={grouped || undefined}
       data-removed={removed?.kind}
+      data-open={open || undefined}
     >
       {grouped ? (
         <span className="cm-room-gutter">
@@ -251,7 +255,11 @@ function ChatMessage({
             canReact={canReact && !removed}
           />
           {message.replies > 0 ? (
-            <SiteLink href={thread} className="cm-room-thread">
+            <SiteLink
+              {...thread}
+              className="cm-room-thread"
+              data-thread-of={message.id}
+            >
               <MessageSquare size={14} aria-hidden="true" />
               {message.replies === 1 ? "1 reply" : `${message.replies} replies`}
               {message.lastReplyAt && (
@@ -263,7 +271,11 @@ function ChatMessage({
             </SiteLink>
           ) : (
             can.reply && (
-              <SiteLink href={thread} className="cm-action cm-room-reply">
+              <SiteLink
+                {...thread}
+                className="cm-action cm-room-reply"
+                data-thread-of={message.id}
+              >
                 <MessageSquare size={14} aria-hidden="true" />
                 Reply in thread
               </SiteLink>
@@ -350,11 +362,17 @@ function ChatMessage({
   );
 }
 
-function ChatComposer({
+/**
+ * The chat's box: a message to the space, or with `thread`, a reply in that
+ * message's thread (the thread beside the chat).
+ */
+export function ChatComposer({
   space,
+  thread,
   onSent,
 }: {
   space: SpaceCard;
+  thread?: string;
   onSent: () => void;
 }) {
   const id = useId();
@@ -366,14 +384,16 @@ function ChatComposer({
   // The text as typed when it was sent, before mentions were written in.
   const sent = useRef("");
   const send = useMutation({
-    mutationFn: (body: string) =>
-      createPost(space.slug, {
-        title: "",
-        body,
-        link: null,
-        question: false,
-        poll: null,
-      }),
+    mutationFn: (body: string): Promise<{ held: boolean }> =>
+      thread
+        ? replyTo(thread, { body, quoteId: null })
+        : createPost(space.slug, {
+            title: "",
+            body,
+            link: null,
+            question: false,
+            poll: null,
+          }),
     onSuccess: (made) => {
       // Clear only what was sent: anything typed while it sent stays.
       if (box.current?.value.trim() === sent.current) {
@@ -381,10 +401,15 @@ function ChatComposer({
         setPicked([]);
       }
       setHeld(made.held);
+      if (thread)
+        void client.invalidateQueries({
+          queryKey: threadOptions(thread).queryKey,
+        });
       void client.invalidateQueries({ queryKey: chatKey(space.slug) });
       onSent();
     },
   });
+  const what = thread ? "Reply" : `Message ${space.name}`;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const typed = text.trim();
@@ -408,11 +433,13 @@ function ChatComposer({
     <form
       className="cm-room-box"
       onSubmit={submit}
-      aria-label={`Send a message to ${space.name}`}
+      aria-label={
+        thread ? "Reply in thread" : `Send a message to ${space.name}`
+      }
     >
       <div className="cm-message-box">
         <label htmlFor={id} className="cm-sr">
-          Message {space.name}
+          {what}
         </label>
         <textarea
           ref={box}
@@ -421,7 +448,7 @@ function ChatComposer({
           rows={2}
           value={text}
           maxLength={communityLimits.chatMessage}
-          placeholder={`Message ${space.name}`}
+          placeholder={thread ? "Reply…" : what}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -453,8 +480,8 @@ function ChatComposer({
       </div>
       {held && (
         <p className="cm-note" role="status">
-          Your message is waiting for a moderator's approval. Until then only
-          you and the moderators see it.
+          Your {thread ? "reply" : "message"} is waiting for a moderator's
+          approval. Until then only you and the moderators see it.
         </p>
       )}
       {send.isError && (

@@ -47,7 +47,7 @@ import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { LeaderboardView, MembersView } from "./belong";
-import { ChatSpace } from "./chat";
+import { ChatWithThread, ToChatThread } from "./chat-thread";
 import { PostComposer } from "./composer";
 import { EventPage, EventsView, OnNowInFeed } from "./events";
 import { Feed, SearchResults } from "./feed";
@@ -477,7 +477,7 @@ function SpaceView({
           />
         )
       ) : space.type === "chat" ? (
-        <ChatSpace space={space} base={base} overview={overview} />
+        <ChatWithThread space={space} base={base} overview={overview} />
       ) : (
         <>
           {writable && space.postNote && (
@@ -663,6 +663,11 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
           base={base}
           overview={data}
         />
+      ) : data.spaces.some(
+          (space) => space.slug === at.space && space.type === "chat",
+        ) ? (
+        // A chat message's own address opens its thread beside the chat.
+        <ToChatThread base={base} space={at.space} post={at.post} />
       ) : (
         <Thread
           key={at.post}

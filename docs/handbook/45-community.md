@@ -462,12 +462,30 @@ as they do on posts:
 - **live**: another member's message, an edit, a reaction, a reply count or a moderator's
   change shows without a reload, over the real-time channel. A chat open while the stream can't
   connect is read again every minute;
-- **threads**: **Reply in thread** on a message (or its "N replies · last …") opens it at
-  `/community/<space>/<message id>`, the post page, where replies arrive live too. A chat
-  message can't be moved to another space, nor a post moved into a chat;
+- **threads, beside the chat**: **Reply in thread** on a message (or its "N replies · last …")
+  opens its thread in a panel beside the chat, which stays where it was:
+  `/community/<space>?thread=<message id>`, so the thread can be linked to and Back closes it.
+  The panel shows the message, a line with how many replies it has, the replies oldest first,
+  and a box like the chat's: Enter replies (Shift+Enter is a new line), **Mention** adds
+  `@Name`, slow mode and a held first reply say so as in the chat. Replies arrive live, and the
+  chat's count follows. Escape (unless the box holds a draft), the **×** button or Back closes
+  it, and the member is back on the message's thread link. A thread opened from the chat
+  closes by stepping back, so there's no second chat to step through; one opened from a link
+  or a reload closes in place. Opening another message's thread takes the open one's place.
+  Below 1,100 pixels wide the spaces fold into the **Spaces** drawer while a thread is open,
+  and on a phone the thread takes the whole screen with **← <space>** to go back. The
+  message's own address, `/community/<space>/<message id>` (the bell's, emails' and search's
+  links, `#reply-<id>` included), opens the chat with that thread open and scrolls the panel to
+  the reply. Opening a thread marks it read, as the post page does, and again when another
+  member's reply arrives while it's open. A chat message can't be moved to another space, nor a
+  post moved into a chat;
 - **reactions, edits and moderation** are the post's: the reactions bar, **Edit** (the 15-minute
   rule and earlier versions), **Delete**, and for moderators **Pin**, **Hide**, **Approve**,
-  **Restore**, **Mute** and **Ban**. On a phone they always show; elsewhere on hover or focus;
+  **Restore**, **Mute** and **Ban**. On a phone they always show; elsewhere on hover or focus.
+  In the thread panel a message and its replies have the chat's own: reactions, **Edit**,
+  **Delete**, **Report**, and for moderators **Approve**, **Hide**, **Show again**,
+  **Restore** and **Mute**. **Pin** stays on the message in the chat, and a chat thread has no
+  title, quotes, answers, **Close** or **Earlier versions** to show;
 - **unread**: the space's count in the spaces list is others' messages since the member last
   read the chat, which opening it (while it's on screen) marks;
 - **left out on purpose**: chat messages don't appear in the home feed, the "new since your
@@ -1070,6 +1088,24 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   read once per 300 ms; `ready` and `reset` read everything on screen again. The demo account
   reads `chat` through `communityView(...).chat` (`privacy.ts`), which hides a message's text
   as it does a reply's.
+- **A chat thread beside the chat** (the wave pass, `chat-thread.tsx`, web only). The open
+  thread is the `thread` search parameter (a message id; anything else is ignored), read from
+  the router's `searchStr`; the site's route keys its page by pathname, so opening and closing
+  a thread doesn't reload the page. `ChatWithThread` wraps `ChatSpace` and gives the chat's
+  thread links (`useThreadLink`) a click that navigates to `?thread=<id>` with
+  `resetScroll: false` and no view transition; a click with a modifier opens the link in a
+  tab. Opening from no thread remembers the history entry it came from; closing steps back
+  when the current entry is the next one with the same address (`closesBack`), and otherwise
+  replaces it. The panel reads `GET /api/community/posts/{id}` (`threadOptions`, the post
+  page's query), replies with `POST …/replies` through the chat's `ChatComposer` with a
+  `thread`, which invalidates the thread and the chat, and listens with `useLiveChat` on the
+  space's topic, reading the thread again when `chat.changed` names it (or on `ready` and
+  `reset`), so no other transport or event is involved. It marks the thread read with
+  `POST …/read` when it opens and when another member's latest reply changes, then reads the
+  overview again. A message of another space at a made-up address goes to that space. In the
+  block, `/community/<chat space>/<id>` renders `ToChatThread`, which replaces the address
+  with the chat's `?thread=<id>` (and the hash), so notifications, emails and search need no
+  change. Below `809.98px` (`useMediaQuery`) the panel is in a modal `<dialog>`.
 - **An event's live room** (PRD 118 part C, `room.ts` and `room-routes.ts`, migration
   `0131_event_room`, numbered at merge). `community_event_messages` holds the room's messages
   (`kind` `chat` or `question`, `body`, `pinned_at`, `answered_at`, `hidden_at`/`hidden_by`),
@@ -1249,8 +1285,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   and `packages/db/drizzle/0129_chat_spaces.sql`; in `community/service.ts` `isChat`,
   `chatChanged`, `hearsChat`, `chatMessagesOf`, `chat` and `readChat`, the routes in
   `routes.ts`; in the web app `features/community/chat.tsx` (the chat, its composer and
-  `useLiveChat`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room` styles in
-  `community.css`.
+  `useLiveChat`), `features/community/chat-thread.tsx` (the thread beside the chat, its
+  address and `ToChatThread`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room`
+  and `cm-tp` styles in `community.css`.
 - An event's live room (PRD 118 part C): `packages/contracts/src/community-room.ts` (limits,
   timings, the room's schemas and `eventRoomSummary`), `room.changed` in `realtime.ts`; the three
   tables in `packages/db/src/schema/community.ts` and `packages/db/drizzle/0131_event_room.sql`;
@@ -1500,8 +1537,15 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   hides and marks answered; no room until 15 minutes before.
 - `pnpm --filter @repo/web exec playwright test chat-spaces`: a member reads a chat, mentions
   someone, sees a reply arrive live, reacts, and replies in the thread where the next reply
-  arrives live; a held first message, slow mode, and a moderator approving, pinning and hiding;
-  the demo account paging back and told it can't write.
+  arrives live; the thread opens beside the chat (the whole screen on a phone), takes a reply
+  with Enter, hears another's live, closes with Escape (focus back on the message's link),
+  Back and its button, and opens again from its address and from the message's own; a held
+  first message, slow mode, and a moderator approving, pinning and hiding; the demo account
+  paging back and told it can't write.
+- `pnpm --filter @repo/web exec vitest run tests/chat-thread.test.tsx`: the `thread`
+  parameter, when closing steps back, and the panel opening beside the chat, replying, a live
+  reply, Escape keeping a draft, the close button after a link, Back, a missing message and a
+  phone's Back button.
 - `pnpm --filter @repo/web exec vitest run tests/realtime.test.tsx`: one stream per tab,
   topics reopening it from the last event, the backoff, a hidden tab closing and reopening,
   and new or removed messages in the cache.

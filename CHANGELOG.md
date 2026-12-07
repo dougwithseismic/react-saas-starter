@@ -2,6 +2,21 @@
 
 ## 2026-12-07
 
+### Chat threads open beside the chat · Improved
+- **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
+  the chat, where it was a separate post page. The chat stays where you were.
+- The panel shows the message, its replies and a box like the chat's: Enter sends, Shift+Enter
+  starts a new line, and **Mention** brings someone in. Replies from others arrive as they're
+  written.
+- Escape, the **×** button or your browser's Back closes it, and you're back on the message.
+  The thread has its own address, so you can share it or reload it.
+- On a phone the thread takes the whole screen, with a button back to the chat.
+- Links to a chat message, from the bell, emails or search, open its thread beside the chat
+  too.
+- The thread has the chat's own actions: reactions, edit, delete and report, and for moderators
+  approve, hide, restore and mute.
+- Try it: open a chat space in your community and choose **Reply in thread** on any message.
+
 ### The community on a phone, the live room, join questions and members-only pages · Fixed
 - In Admin → Community, a **chat** space now says what it is: one running conversation, newest
   at the bottom, where members reply to a message in its own thread.
