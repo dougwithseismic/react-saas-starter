@@ -29,7 +29,6 @@ import {
   Reactions,
   When,
 } from "./body";
-import { useLiveChat } from "./chat";
 import { EditComposer, ReplyComposer } from "./composer";
 import { PostFlags } from "./feed";
 import { ApprovalButtons, MuteButton, ReportButton } from "./moderation";
@@ -46,6 +45,7 @@ import {
   setAnswer,
   threadOptions,
 } from "./queries";
+import { ToChatThread } from "./thread-link";
 
 export const actionLabels: Record<ModerationAction, string> = {
   hide: "Hide",
@@ -59,7 +59,7 @@ export const actionLabels: Record<ModerationAction, string> = {
 };
 
 /** Earlier versions of a post or reply, for its author and moderators. */
-function History({
+export function History({
   postId,
   names,
 }: {
@@ -394,7 +394,7 @@ function MoveButton({
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  // A chat message stays in its chat; a post doesn't go into one.
+  // A post doesn't go into a chat (whose messages never show here).
   const targets = overview.spaces.filter(
     (space) =>
       space.moderator &&
@@ -479,19 +479,6 @@ export function Thread({
       go(communityHref.space(base, thread.data?.post.space.slug ?? space));
   });
 
-  // A chat message's thread (PRD 118, part B) is live too.
-  const inSpace = thread.data?.post.space.id;
-  const chatId =
-    inSpace &&
-    overview.spaces.find((each) => each.id === inSpace)?.type === "chat"
-      ? inSpace
-      : null;
-  const threadKey = threadOptions(postId).queryKey;
-  useLiveChat(chatId, (threadId) => {
-    if (!threadId || threadId === postId)
-      void client.invalidateQueries({ queryKey: threadKey });
-  });
-
   // Opening the thread marks it read, once.
   const marked = useRef<string | null>(null);
   const loaded = thread.isSuccess;
@@ -508,13 +495,18 @@ export function Thread({
       .catch(() => {});
   }, [loaded, writable, postId, client]);
 
+  // A chat message, at another space's address: its thread opens beside
+  // its chat instead, and nothing of it shows here.
+  const inChat = overview.spaces.some(
+    (each) => each.id === thread.data?.post.space.id && each.type === "chat",
+  );
   // A moved post: its address follows it.
   const actual = thread.data?.post.space.slug;
   // biome-ignore lint/correctness/useExhaustiveDependencies: on a move only
   useEffect(() => {
-    if (actual && actual !== space)
+    if (actual && actual !== space && !inChat)
       go(communityHref.post(base, actual, postId), true);
-  }, [actual, space, base, postId]);
+  }, [actual, space, base, postId, inChat]);
 
   // A link to a reply scrolls to it once the thread is in.
   useEffect(() => {
@@ -557,8 +549,9 @@ export function Thread({
   }
 
   const { post, replies } = thread.data;
+  if (inChat && !editing)
+    return <ToChatThread base={base} space={post.space.slug} post={post.id} />;
   const spaceCard = overview.spaces.find((each) => each.id === post.space.id);
-  const chat = spaceCard?.type === "chat";
   const answer = post.answerId
     ? replies.find((reply) => reply.id === post.answerId)
     : undefined;
@@ -602,20 +595,17 @@ export function Thread({
           <EditComposer
             postId={post.id}
             space={post.space.slug}
-            title={chat ? undefined : post.title}
+            title={post.title}
             body={post.body}
-            link={chat ? undefined : (post.link?.url ?? null)}
+            link={post.link?.url ?? null}
             titleNeeded={spaceCard?.type !== "discussion"}
-            label={chat ? "Message" : undefined}
             onDone={() => setEditingPost(false)}
           />
         ) : (
           <>
             <h1 id="community-post-title" className="cm-post-title">
               {post.title || (
-                <span className="cm-sr">
-                  {chat ? "Message" : "Post"} by {post.author.name}
-                </span>
+                <span className="cm-sr">Post by {post.author.name}</span>
               )}
             </h1>
             <CommunityMarkdown body={post.body} names={thread.data.names} />
@@ -686,25 +676,19 @@ export function Thread({
                     {post.removed ? actionLabels.unhide : actionLabels.hide}
                   </button>
                 )}
-                {!chat && (
-                  <MoveButton
-                    thread={thread.data}
-                    overview={overview}
-                    onMoved={(slug) =>
-                      go(communityHref.post(base, slug, post.id), true)
-                    }
-                  />
-                )}
+                <MoveButton
+                  thread={thread.data}
+                  overview={overview}
+                  onMoved={(slug) =>
+                    go(communityHref.post(base, slug, post.id), true)
+                  }
+                />
               </>
             )}
             {post.can.delete && (
               <ConfirmButton
                 label="Delete"
-                question={
-                  chat
-                    ? "Delete this message? Members won't see it or its thread."
-                    : "Delete this post? Members won't see it or its replies."
-                }
+                question="Delete this post? Members won't see it or its replies."
                 disabled={act.isPending}
                 onConfirm={() => act.mutate("delete")}
               />

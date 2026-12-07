@@ -47,7 +47,7 @@ import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { LeaderboardView, MembersView } from "./belong";
-import { ChatSpace } from "./chat";
+import { ChatWithThread } from "./chat-thread";
 import { PostComposer } from "./composer";
 import { EventPage, EventsView, OnNowInFeed } from "./events";
 import { Feed, SearchResults } from "./feed";
@@ -63,6 +63,7 @@ import {
 } from "./queries";
 import { CommunitySettingsView } from "./settings";
 import { Thread } from "./thread";
+import { ToChatThread } from "./thread-link";
 import "../answers/answers.css";
 import "./community.css";
 
@@ -437,6 +438,14 @@ function SpaceView({
 }) {
   const space = overview.spaces.find((each) => each.slug === slug);
   const writable = overview.signedIn && !overview.readOnly;
+  // Signing in comes back to the same place: a chat's open thread is in the
+  // search, and a reply in it in the hash.
+  const here = useRouterState({
+    select: (s) => {
+      const hash = s.location.hash.replace(/^#/, "");
+      return `${s.location.searchStr}${hash ? `#${hash}` : ""}`;
+    },
+  });
   if (!space)
     return (
       <div className="cm-empty">
@@ -472,12 +481,12 @@ function SpaceView({
           </div>
         ) : (
           <SignInCard
-            path={communityHref.space(base, space.slug)}
+            path={`${communityHref.space(base, space.slug)}${here}`}
             text={space.lock ?? "Sign in to read this space."}
           />
         )
       ) : space.type === "chat" ? (
-        <ChatSpace space={space} base={base} overview={overview} />
+        <ChatWithThread space={space} base={base} overview={overview} />
       ) : (
         <>
           {writable && space.postNote && (
@@ -663,6 +672,11 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
           base={base}
           overview={data}
         />
+      ) : data.spaces.some(
+          (space) => space.slug === at.space && space.type === "chat",
+        ) ? (
+        // A chat message's own address opens its thread beside the chat.
+        <ToChatThread base={base} space={at.space} post={at.post} />
       ) : (
         <Thread
           key={at.post}

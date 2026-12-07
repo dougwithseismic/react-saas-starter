@@ -1,4 +1,10 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import {
   type CommunityAuthor,
   type CommunityChat,
@@ -23,8 +29,9 @@ import { stubShell } from "./shell";
 // Chat spaces (PRD 118, part B), against a stubbed API that keeps what
 // members write and streams `chat.changed` on the space's topic. A member
 // reads the chat, sends a message that mentions someone, sees another's
-// arrive live, reacts, and replies in its thread, where the next reply
-// arrives live too. A new member's first message is held until a moderator
+// arrive live, reacts, and replies in its thread, beside the chat, where the
+// next reply arrives live too; Escape, Back and the thread's button close it,
+// and its address (or the message's own) opens it again. A new member's first message is held until a moderator
 // approves it; slow mode says so and refuses a second message too soon; a
 // moderator pins and hides. The read-only demo account reads the chat and
 // pages back through it, and is told it can't write. Who may read what, the
@@ -193,8 +200,9 @@ class FakeChat {
         description: "Talk, live.",
         type: "chat",
         groupId: null,
-        open: true,
-        lock: null,
+        // Members only, as the server says to someone signed out.
+        open: !!who,
+        lock: who ? null : "Sign in to read this space.",
         canPost: !!who,
         postNote: null,
         moderator: this.moderator(),
@@ -612,6 +620,13 @@ const chatList = (page: Page) =>
   page.getByRole("list", { name: "Messages, oldest first" });
 const messageOf = (page: Page, text: string) =>
   chatList(page).getByRole("article").filter({ hasText: text });
+/** The chat with message `id`'s thread open beside it. */
+const threadAddress = (id: string) =>
+  `${communityHref.space(base, lounge.slug)}?thread=${id}`;
+const threadPanel = (page: Page) =>
+  page.getByRole("region", { name: "Thread" });
+const repliesIn = (thread: Locator) =>
+  thread.getByRole("list", { name: "Replies, oldest first" });
 
 test("a member talks in a chat space: a mention, a live message, a reaction and a thread", async ({
   page,
@@ -677,30 +692,170 @@ test("a member talks in a chat space: a mention, a live message, a reaction and 
   expect(answer.reactions).toEqual([{ key: "party", userId: ana.id }]);
   expect(await overflowsSideways(page)).toBe(false);
 
-  // And replies in its thread, which is live too.
+  // And replies in its thread, beside the chat, which is live too.
   await his.hover();
   await his.getByRole("link", { name: "Reply in thread" }).click();
-  await expect(page).toHaveURL(
-    communityHref.post(base, lounge.slug, answer.id),
-  );
-  await expect(page.getByText("Yes please, oat milk")).toBeVisible();
+  await expect(page).toHaveURL(threadAddress(answer.id));
+  const thread = threadPanel(page);
+  await expect(thread.getByText("Yes please, oat milk")).toBeVisible();
   // A chat message stays in its chat.
-  await expect(page.getByRole("button", { name: "Move" })).toHaveCount(0);
-  const reply = page.getByRole("form", { name: "Reply" });
-  await reply.getByRole("textbox", { name: "Reply" }).click();
-  await page.keyboard.type("Oat it is");
-  await reply.getByRole("button", { name: "Reply", exact: true }).click();
-  await expect(page.locator(".cm-reply-list")).toContainText("Oat it is");
+  await expect(thread.getByRole("button", { name: "Move" })).toHaveCount(0);
+  const reply = thread.getByRole("textbox", { name: "Reply" });
+  await reply.fill("Oat it is");
+  await reply.press("Enter");
+  await expect(repliesIn(thread)).toContainText("Oat it is");
   fake.reply(bo, answer, "Thanks!");
-  await expect(page.locator(".cm-reply-list")).toContainText("Thanks!");
+  await expect(repliesIn(thread)).toContainText("Thanks!");
 
   // Back in the chat, the message shows its thread.
   await page.goBack();
+  await expect(thread).toHaveCount(0);
   await expect(
     messageOf(page, "Yes please, oat milk").getByRole("link", {
       name: /^2 replies/,
     }),
   ).toBeVisible();
+});
+
+test("a chat thread opens beside the chat, takes a reply, and closes with Escape, Back or its button", async ({
+  page,
+  isMobile,
+}) => {
+  const fake = await chatSpace(page);
+  const question = fake.say(bo, "Anyone tried the new editor?");
+  fake.reply(cy, question, "Yes, it's quick");
+  fake.say(ana, "Lunch at one?");
+  const chat = communityHref.space(base, lounge.slug);
+  const linkOf = (replies: RegExp) =>
+    messageOf(page, "Anyone tried the new editor?").getByRole("link", {
+      name: replies,
+    });
+
+  await page.goto(chat);
+  await linkOf(/^1 reply/).click();
+  await expect(page).toHaveURL(threadAddress(question.id));
+  const thread = threadPanel(page);
+  await expect(repliesIn(thread)).toContainText("Yes, it's quick");
+  await expect(thread.getByText("Anyone tried the new editor?")).toBeVisible();
+  if (isMobile) {
+    // A phone gives it the whole screen.
+    await expect(page.getByRole("dialog", { name: "Thread" })).toBeVisible();
+    const box = await thread.boundingBox();
+    expect(box?.width).toBe(page.viewportSize()?.width);
+  } else {
+    // The chat stays in view, beside it.
+    await expect(messageOf(page, "Lunch at one?")).toBeVisible();
+    const left = await chatList(page).boundingBox();
+    const right = await thread.boundingBox();
+    expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0) + (left?.width ?? 0));
+  }
+  // A member has none of a moderator's tools, and a chat message can't move.
+  for (const name of ["Pin", "Close", "Move"])
+    await expect(thread.getByRole("button", { name, exact: true })).toHaveCount(
+      0,
+    );
+
+  // A plain box: Enter replies in the thread, and the chat counts it.
+  const box = thread.getByRole("textbox", { name: "Reply" });
+  await box.fill("Trying it now");
+  await box.press("Enter");
+  await expect(repliesIn(thread)).toContainText("Trying it now");
+  await expect(box).toHaveValue("");
+  expect(question.replies.at(-1)).toMatchObject({
+    authorId: ana.id,
+    body: "Trying it now",
+  });
+  // Another member's reply arrives live.
+  fake.reply(bo, question, "Tell me how it goes");
+  await expect(repliesIn(thread)).toContainText("Tell me how it goes");
+
+  // Escape closes it, back on the message's thread link.
+  await box.press("Escape");
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(chat);
+  await expect(linkOf(/^3 replies/)).toBeFocused();
+
+  // Back closes it too, and Forward opens it again.
+  await linkOf(/^3 replies/).click();
+  await expect(repliesIn(thread)).toContainText("Tell me how it goes");
+  await page.goBack();
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(chat);
+  await page.goForward();
+  await expect(repliesIn(thread)).toContainText("Tell me how it goes");
+  // And its button.
+  await thread
+    .getByRole("button", {
+      name: isMobile ? "Back to Lounge" : "Close the thread",
+    })
+    .click();
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(chat);
+
+  // Its address opens it with the chat after a reload.
+  await page.goto(threadAddress(question.id));
+  await expect(repliesIn(thread)).toContainText("Tell me how it goes");
+  // So does the message's own address, which the bell and emails link to.
+  await page.goto(communityHref.post(base, lounge.slug, question.id));
+  await expect(page).toHaveURL(threadAddress(question.id));
+  await expect(repliesIn(thread)).toContainText("Trying it now");
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("Escape in the thread's mention picker or in a draft leaves the thread open", async ({
+  page,
+}) => {
+  const fake = await chatSpace(page);
+  const question = fake.say(bo, "Anyone tried the new editor?");
+  fake.reply(cy, question, "Yes, it's quick");
+  await page.goto(threadAddress(question.id));
+  const thread = threadPanel(page);
+  await expect(repliesIn(thread)).toContainText("Yes, it's quick");
+  const box = thread.getByRole("textbox", { name: "Reply" });
+  await box.fill("Half a thought");
+
+  // The picker takes Escape for itself.
+  await thread.getByRole("button", { name: "Mention" }).click();
+  const picker = thread.getByRole("dialog", { name: "Mention someone" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  // So does a draft. On a phone the thread is a modal dialog, whose own
+  // Escape would close it later: give that the time to happen.
+  await box.press("Escape");
+  await page.waitForTimeout(300);
+  await expect(thread).toBeVisible();
+  await expect(box).toHaveValue("Half a thought");
+  await expect(page).toHaveURL(threadAddress(question.id));
+
+  // With the box empty, Escape closes it.
+  await box.fill("");
+  await box.press("Escape");
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(communityHref.space(base, lounge.slug));
+});
+
+test("someone signed out who follows a link to a chat message signs in back to its thread", async ({
+  page,
+}) => {
+  const fake = await chatSpace(page);
+  const question = fake.say(bo, "Anyone tried the new editor?");
+  const reply = fake.reply(cy, question, "Yes, it's quick");
+  fake.who = null;
+  // As the bell's email links to a reply.
+  await page.goto(
+    `${communityHref.post(base, lounge.slug, question.id)}#reply-${reply.id}`,
+  );
+  const back = `${threadAddress(question.id)}#reply-${reply.id}`;
+  await expect(page).toHaveURL(back);
+  const gate = page.getByRole("main");
+  await expect(gate.getByText("Sign in to read this space.")).toBeVisible();
+  await expect(
+    gate.getByRole("link", { name: "Sign in", exact: true }),
+  ).toHaveAttribute("href", `/sign-in?redirect=${encodeURIComponent(back)}`);
+  await expect(
+    gate.getByRole("link", { name: "Create an account" }),
+  ).toHaveAttribute("href", `/sign-up?redirect=${encodeURIComponent(back)}`);
 });
 
 test("a new member's first message waits for a moderator, slow mode holds the next, and a moderator pins and hides", async ({

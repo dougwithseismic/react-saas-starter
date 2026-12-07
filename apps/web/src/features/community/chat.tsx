@@ -1,8 +1,9 @@
 /*
  * A chat space (PRD 118, part B): short messages, newest at the bottom,
  * live on the real-time channel. Each message has its own thread (its
- * replies, on the post's page), reactions and mentions; the space's slow
- * mode, held first messages, mutes and moderators work as they do on posts.
+ * replies, opened beside the chat: chat-thread.tsx), reactions and
+ * mentions; the space's slow mode, held first messages, mutes and
+ * moderators work as they do on posts.
  * The stream only says that something changed (`chat.changed`): the chat
  * is read again through the API, which decides what this member may see.
  */
@@ -10,7 +11,6 @@ import {
   type CommunityChat,
   type CommunityChatMessage,
   type CommunityOverview,
-  communityHref,
   communityLimits,
   mentionMarkdown,
   realtimeTopic,
@@ -45,15 +45,19 @@ import {
   Reactions,
   When,
 } from "./body";
-import { EditComposer, MentionButton, SlowModeNote } from "./composer";
+import { MentionButton, SlowModeNote } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
   chatKey,
   chatOptions,
+  communityKey,
   createPost,
+  editPost,
   markChatRead,
   overviewOptions,
   problemOf,
+  replyTo,
+  threadOptions,
 } from "./queries";
 import {
   actionLabels,
@@ -62,6 +66,7 @@ import {
   Removed,
   useModerate,
 } from "./thread";
+import { useThreadLink } from "./thread-link";
 
 /** Messages from one person this close together share one heading. */
 const groupGapMs = 5 * 60_000;
@@ -185,16 +190,17 @@ function ChatMessage({
   grouped: boolean;
   canReact: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
+  const { editing, start, done, edit } = useEditInPlace();
   const act = useModerate(message.id);
   const { can, removed } = message;
-  const thread = communityHref.post(base, space.slug, message.id);
+  const { open, ...thread } = useThreadLink(base, space.slug, message.id);
   return (
     <article
       id={`message-${message.id}`}
       className="cm-room-msg"
       data-grouped={grouped || undefined}
       data-removed={removed?.kind}
+      data-open={open || undefined}
     >
       {grouped ? (
         <span className="cm-room-gutter">
@@ -227,12 +233,12 @@ function ChatMessage({
         )}
         {removed && <Removed removed={removed} />}
         {editing ? (
-          <EditComposer
+          <ChatEditBox
             postId={message.id}
-            space={space.slug}
+            space={space}
             body={message.body}
-            label="Message"
-            onDone={() => setEditing(false)}
+            label="message"
+            onDone={done}
           />
         ) : (
           <div className="cm-room-body">
@@ -251,7 +257,11 @@ function ChatMessage({
             canReact={canReact && !removed}
           />
           {message.replies > 0 ? (
-            <SiteLink href={thread} className="cm-room-thread">
+            <SiteLink
+              {...thread}
+              className="cm-room-thread"
+              data-thread-of={message.id}
+            >
               <MessageSquare size={14} aria-hidden="true" />
               {message.replies === 1 ? "1 reply" : `${message.replies} replies`}
               {message.lastReplyAt && (
@@ -263,7 +273,11 @@ function ChatMessage({
             </SiteLink>
           ) : (
             can.reply && (
-              <SiteLink href={thread} className="cm-action cm-room-reply">
+              <SiteLink
+                {...thread}
+                className="cm-action cm-room-reply"
+                data-thread-of={message.id}
+              >
                 <MessageSquare size={14} aria-hidden="true" />
                 Reply in thread
               </SiteLink>
@@ -272,9 +286,10 @@ function ChatMessage({
           <div className="cm-actions-row cm-room-actions">
             {can.edit && !editing && (
               <button
+                ref={edit}
                 type="button"
                 className="cm-action"
-                onClick={() => setEditing(true)}
+                onClick={start}
               >
                 Edit
               </button>
@@ -350,30 +365,54 @@ function ChatMessage({
   );
 }
 
-function ChatComposer({
+/** What's typed in a box, and who it mentions. */
+export type ChatDraft = {
+  text: string;
+  picked: { id: string; name: string }[];
+};
+
+/**
+ * The chat's box: a message to the space, or with `thread`, a reply in that
+ * message's thread (the thread beside the chat). With `drafts`, what's typed
+ * is kept there under the thread, for when the box is drawn again.
+ */
+export function ChatComposer({
   space,
+  thread,
+  drafts,
   onSent,
 }: {
   space: SpaceCard;
+  thread?: string;
+  drafts?: Map<string, ChatDraft>;
   onSent: () => void;
 }) {
   const id = useId();
   const client = useQueryClient();
   const box = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const kept = drafts?.get(thread ?? space.id);
+  const [text, setText] = useState(kept?.text ?? "");
+  const [picked, setPicked] = useState(kept?.picked ?? []);
+  useEffect(() => {
+    const key = thread ?? space.id;
+    if (!drafts) return;
+    if (text) drafts.set(key, { text, picked });
+    else drafts.delete(key);
+  }, [drafts, thread, space.id, text, picked]);
   const [held, setHeld] = useState(false);
   // The text as typed when it was sent, before mentions were written in.
   const sent = useRef("");
   const send = useMutation({
-    mutationFn: (body: string) =>
-      createPost(space.slug, {
-        title: "",
-        body,
-        link: null,
-        question: false,
-        poll: null,
-      }),
+    mutationFn: (body: string): Promise<{ held: boolean }> =>
+      thread
+        ? replyTo(thread, { body, quoteId: null })
+        : createPost(space.slug, {
+            title: "",
+            body,
+            link: null,
+            question: false,
+            poll: null,
+          }),
     onSuccess: (made) => {
       // Clear only what was sent: anything typed while it sent stays.
       if (box.current?.value.trim() === sent.current) {
@@ -381,10 +420,15 @@ function ChatComposer({
         setPicked([]);
       }
       setHeld(made.held);
+      if (thread)
+        void client.invalidateQueries({
+          queryKey: threadOptions(thread).queryKey,
+        });
       void client.invalidateQueries({ queryKey: chatKey(space.slug) });
       onSent();
     },
   });
+  const what = thread ? "Reply" : `Message ${space.name}`;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const typed = text.trim();
@@ -408,11 +452,13 @@ function ChatComposer({
     <form
       className="cm-room-box"
       onSubmit={submit}
-      aria-label={`Send a message to ${space.name}`}
+      aria-label={
+        thread ? "Reply in thread" : `Send a message to ${space.name}`
+      }
     >
       <div className="cm-message-box">
         <label htmlFor={id} className="cm-sr">
-          Message {space.name}
+          {what}
         </label>
         <textarea
           ref={box}
@@ -421,7 +467,7 @@ function ChatComposer({
           rows={2}
           value={text}
           maxLength={communityLimits.chatMessage}
-          placeholder={`Message ${space.name}`}
+          placeholder={thread ? "Reply…" : what}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -453,13 +499,158 @@ function ChatComposer({
       </div>
       {held && (
         <p className="cm-note" role="status">
-          Your message is waiting for a moderator's approval. Until then only
-          you and the moderators see it.
+          Your {thread ? "reply" : "message"} is waiting for a moderator's
+          approval. Until then only you and the moderators see it.
         </p>
       )}
       {send.isError && (
         <p role="alert" className="cm-problem">
           {problemOf(send.error)}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** A body's mentions as typed in the box ("@Name"), and who they are. */
+function asTyped(body: string): ChatDraft {
+  const picked = new Map<string, { id: string; name: string }>();
+  const text = body.replace(
+    /\[@([^\]\n]+)\]\(#member-([A-Za-z0-9_-]{1,100})\)/g,
+    (_, name: string, id: string) => {
+      picked.set(id, { id, name });
+      return `@${name}`;
+    },
+  );
+  return { text, picked: [...picked.values()] };
+}
+
+/**
+ * Editing in place, in the chat and its thread: `start` swaps the text for a
+ * `ChatEditBox`, and `done` (saved or not) swaps it back with focus on the
+ * Edit button given `edit`.
+ */
+export function useEditInPlace() {
+  const [editing, setEditing] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    edit.current?.focus();
+  }, [editing]);
+  const start = useCallback(() => setEditing(true), []);
+  const done = useCallback(() => {
+    refocus.current = true;
+    setEditing(false);
+  }, []);
+  return { editing, start, done, edit };
+}
+
+/**
+ * Edits a message or a reply in a box like the chat's: Enter saves (each
+ * version is kept, as any edit's is), Escape puts it back as it was. Either
+ * way `onDone` follows, for the caller to put focus back.
+ */
+export function ChatEditBox({
+  postId,
+  space,
+  body,
+  label,
+  onDone,
+}: {
+  postId: string;
+  space: SpaceCard;
+  body: string;
+  /** What's being edited: "message" or "reply". */
+  label: string;
+  onDone: () => void;
+}) {
+  const id = useId();
+  const client = useQueryClient();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [start] = useState(() => asTyped(body));
+  const [text, setText] = useState(start.text);
+  const [picked, setPicked] = useState(start.picked);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  const save = useMutation({
+    mutationFn: (next: string) => editPost(postId, { body: next }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: communityKey });
+      onDone();
+    },
+  });
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const next = withMentions(text.trim(), picked);
+    if (!next || save.isPending) return;
+    if (next === body.trim()) onDone();
+    else save.mutate(next);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      // Taken here, so the thread around it stays open.
+      event.preventDefault();
+      onDone();
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  };
+  return (
+    <form className="cm-room-box" onSubmit={submit} aria-label="Edit">
+      <div className="cm-message-box">
+        <label htmlFor={id} className="cm-sr">
+          Edit the {label}
+        </label>
+        <textarea
+          ref={box}
+          id={id}
+          className="cm-input cm-textarea"
+          rows={2}
+          value={text}
+          maxLength={communityLimits.chatMessage}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button
+          type="submit"
+          className="site-btn"
+          data-variant="dark"
+          disabled={save.isPending || !text.trim()}
+        >
+          {save.isPending ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <div className="cm-room-tools">
+        <MentionButton
+          space={space.slug}
+          onPick={(person) => {
+            setPicked((now) => [
+              ...now.filter((each) => each.id !== person.id),
+              person,
+            ]);
+            setText((now) => {
+              const gap = !now || /\s$/.test(now) ? "" : " ";
+              return `${now}${gap}@${person.name} `;
+            });
+            requestAnimationFrame(() => box.current?.focus());
+          }}
+        />
+        <button type="button" className="cm-action" onClick={onDone}>
+          Cancel
+        </button>
+        <span className="cm-muted cm-small">Enter saves, Esc cancels</span>
+      </div>
+      {save.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(save.error)}
         </p>
       )}
     </form>
