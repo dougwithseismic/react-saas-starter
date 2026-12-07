@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   type AffiliateTerms,
+  type CommissionCaps,
   type CommissionRate,
+  capCommission,
+  capsOrNull,
   commissionBasisPoints,
   commissionFor,
   isSampleData,
@@ -32,6 +35,7 @@ import type {
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import { courseSaleOf, planSaleOf } from "../store/course-sales.js";
+import { type Customer, capRooms, lockAffiliate } from "./caps.js";
 
 const day = 86_400_000;
 
@@ -109,8 +113,10 @@ type Options = {
 // The rate an affiliate earned at, at a moment: the latest rate an admin set
 // for them before it; or else the rate of the group they were in then, as it
 // stood then; or else the program's terms. A change applies to invoices paid
-// after it, as a change to the terms does. One query, inside the billing
-// transaction.
+// after it, as a change to the terms does. With it, the caps of the group
+// they were in then, as they stood then (PRD 138): their own rate leaves
+// the group's caps, and no group then means no caps. One query, inside the
+// billing transaction.
 export async function rateAt(
   reader: Pick<Database, "select">,
   affiliateId: string,
@@ -132,18 +138,22 @@ export async function rateAt(
     .where(and(eq(member.affiliateId, affiliateId), lte(member.changedAt, at)))
     .orderBy(desc(member.changedAt))
     .limit(1);
-  const groupRate = reader
-    .select({ rate: group.rate })
-    .from(group)
-    .where(
-      and(eq(group.groupId, sql`(${groupThen})`), lte(group.changedAt, at)),
-    )
-    .orderBy(desc(group.changedAt))
-    .limit(1);
+  const groupChange = <T extends typeof group.rate | typeof group.caps>(
+    column: T,
+  ) =>
+    reader
+      .select({ value: column })
+      .from(group)
+      .where(
+        and(eq(group.groupId, sql`(${groupThen})`), lte(group.changedAt, at)),
+      )
+      .orderBy(desc(group.changedAt))
+      .limit(1);
   const [row] = await reader
     .select({
       own: sql<CommissionRate | null>`(${ownRate})`,
-      group: sql<CommissionRate | null>`(${groupRate})`,
+      group: sql<CommissionRate | null>`(${groupChange(group.rate)})`,
+      caps: sql<CommissionCaps | null>`(${groupChange(group.caps)})`,
     })
     .from(schema.affiliates)
     .where(eq(schema.affiliates.id, affiliateId))
@@ -152,6 +162,7 @@ export async function rateAt(
   return {
     commissionPercent: rate.commissionPercent,
     commissionMonths: rate.commissionMonths,
+    caps: capsOrNull(row?.caps),
   };
 }
 type Listener<T> = (
@@ -271,6 +282,37 @@ async function applyTaken(
   await checkRefundRate?.(tx, commission.affiliateId);
 }
 
+// A commission under its group's caps (PRD 138): cut to the room left under
+// them, which may be 0, keeping what it would have earned and which cap cut
+// it. Worked out under the affiliate's lock, so a payment for them at the
+// same moment waits and counts this one. The cap applies to the commission
+// as earned; refunds then shrink what it was cut to, as for any other.
+async function underCaps(
+  tx: BillingTransaction,
+  input: {
+    affiliateId: string;
+    caps: CommissionCaps | null;
+    currency: string;
+    paidAt: Date;
+    customer: Customer;
+    uncapped: number;
+  },
+) {
+  await lockAffiliate(tx, input.affiliateId);
+  const { earned, cap } = capCommission(
+    input.uncapped,
+    await capRooms(tx, input),
+  );
+  return {
+    earned,
+    columns: {
+      uncapped: cap?.uncapped ?? null,
+      cap: cap?.kind ?? null,
+      capLimit: cap?.limit ?? null,
+    },
+  };
+}
+
 // The billing listeners. They run inside the webhook's transaction, after
 // the Stripe event id is recorded, so a redelivered event writes nothing.
 // Each runs in a savepoint (isolate).
@@ -375,8 +417,19 @@ export function commissionHooks({
     )
       return;
     const rateBasisPoints = commissionBasisPoints(rate);
-    const earned = commissionFor(base, rateBasisPoints);
-    if (earned <= 0) return;
+    const uncapped = commissionFor(base, rateBasisPoints);
+    if (uncapped <= 0) return;
+    const { earned, columns } = await underCaps(tx, {
+      affiliateId: referral.affiliateId,
+      caps: rate.caps,
+      currency: event.currency.toLowerCase(),
+      paidAt: event.paidAt,
+      customer: {
+        personId: referral.referredUserId,
+        organizationId: event.organizationId,
+      },
+      uncapped,
+    });
     const refunds = {
       refunded: Math.min(early?.refunded ?? 0, event.amountPaid),
       disputed: early?.disputed ?? 0,
@@ -402,9 +455,12 @@ export function commissionHooks({
         rateBasisPoints,
         earned,
         amount,
+        ...columns,
         ...refunds,
+        // Nothing left: refunded before it was written, or a cap left no
+        // room. It is kept, at 0, so the history adds up.
         status: amount === 0 ? "reversed" : "pending",
-        reversedAt: amount === 0 ? (early?.refundedAt ?? null) : null,
+        reversedAt: amount === 0 ? (early?.refundedAt ?? event.paidAt) : null,
         earnedAt: event.paidAt,
         approvesAt: new Date(
           event.paidAt.getTime() + terms.refundWindowDays * day,
@@ -748,8 +804,18 @@ export function courseSaleHooks({
       .onConflictDoNothing();
     if (!referral.rate) return;
     const rateBasisPoints = commissionBasisPoints(referral.rate);
-    const earned = commissionFor(base, rateBasisPoints);
-    if (earned <= 0) return;
+    const uncapped = commissionFor(base, rateBasisPoints);
+    if (uncapped <= 0) return;
+    // The buyer is the customer, so their course purchases and their
+    // organisations' invoices share one cap.
+    const { earned, columns } = await underCaps(tx, {
+      affiliateId: referral.affiliateId,
+      caps: referral.rate.caps,
+      currency,
+      paidAt,
+      customer: { personId: buyerId, organizationId: null },
+      uncapped,
+    });
     // What has come back already: the order writer applied it first.
     const refunds = { refunded: sale.refunded, disputed: sale.disputed };
     const amount = remainingCommission(
@@ -774,6 +840,7 @@ export function courseSaleHooks({
         rateBasisPoints,
         earned,
         amount,
+        ...columns,
         ...refunds,
         status: amount === 0 ? "reversed" : "pending",
         reversedAt: amount === 0 ? (order.refundedAt ?? paidAt) : null,

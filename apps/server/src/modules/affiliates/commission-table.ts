@@ -70,6 +70,10 @@ export function commissionDto(row: CommissionResult): Commission {
       c.payoutId && row.payerId
         ? { id: row.payerId, name: row.payerName ?? "" }
         : null,
+    cap:
+      c.cap && c.uncapped !== null && c.capLimit !== null
+        ? { kind: c.cap, limit: c.capLimit, uncapped: c.uncapped }
+        : null,
   };
 }
 
@@ -337,6 +341,11 @@ export function createCommissionTable(
         "payout_id",
         "payout_month",
         "payout_reference",
+        // Which cap cut it (PRD 138), that cap's limit then, and what it
+        // would have earned without it.
+        "cap",
+        "cap_limit",
+        "uncapped",
       ];
       const lines = [header.join(",")];
       for (const row of found) {
@@ -370,6 +379,9 @@ export function createCommissionTable(
             row.payout?.id ?? null,
             row.payout?.month ?? null,
             row.payout?.reference ?? null,
+            row.cap?.kind ?? null,
+            row.cap ? money(row.cap.limit) : null,
+            row.cap ? money(row.cap.uncapped) : null,
           ]
             .map(csvCell)
             .join(","),

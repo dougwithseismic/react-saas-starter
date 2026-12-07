@@ -60,6 +60,15 @@ export const affiliateGroups = pgTable(
     // The Stripe coupon for that discount, made with the first code and
     // cleared when the discount changes (Stripe coupons can't change).
     stripeCouponId: text("stripe_coupon_id"),
+    // The most one referred customer can ever earn a member, and the most a
+    // member can earn in a calendar month, in the currency's smallest unit
+    // (PRD 138); null: no caps. Changes are kept with the rate's, in
+    // affiliate_group_rate_changes, which commissions read.
+    caps: jsonb("caps").$type<{
+      currency: string;
+      perCustomer: number | null;
+      perMonth: number | null;
+    }>(),
     isDefault: boolean("is_default").default(false).notNull(),
     archivedAt: at("archived_at"),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -253,6 +262,12 @@ export const affiliateCommissions = pgTable(
     // chargebacks.
     earned: money("earned").notNull(),
     amount: money("amount").notNull(),
+    // Set when a commission cap cut it (PRD 138): what it would have earned
+    // without the cap, which cap (customer or month) and that cap's limit
+    // then. `earned` is the commission after the cap.
+    uncapped: money("uncapped"),
+    cap: text("cap").$type<"customer" | "month">(),
+    capLimit: money("cap_limit"),
     // How much of the invoice's payment Stripe has refunded so far, and how
     // much a lost chargeback took. Kept apart because Stripe reports each as
     // its own running total.
@@ -281,6 +296,11 @@ export const affiliateCommissions = pgTable(
     index("affiliate_commissions_earned_idx").on(t.earnedAt),
     // A reversed flag's course sales, by their buyer's orders (PRD 99).
     index("affiliate_commissions_store_order_idx").on(t.storeOrderId),
+    // An affiliate's commissions in a month, for the monthly cap (PRD 138).
+    index("affiliate_commissions_affiliate_earned_idx").on(
+      t.affiliateId,
+      t.earnedAt,
+    ),
   ],
 );
 
@@ -388,8 +408,9 @@ export const affiliateReferredPayments = pgTable(
   ],
 );
 
-// A group's rate over time: a commission uses the latest change made before
-// its invoice was paid. rate null means the program's terms.
+// A group's rate and caps over time: a commission uses the latest change
+// made before its invoice was paid. rate null means the program's terms;
+// caps null means none (PRD 138). Each change records both as they stand.
 export const affiliateGroupRateChanges = pgTable(
   "affiliate_group_rate_changes",
   {
@@ -400,6 +421,11 @@ export const affiliateGroupRateChanges = pgTable(
     rate: jsonb("rate").$type<{
       commissionPercent: number;
       commissionMonths: number | null;
+    }>(),
+    caps: jsonb("caps").$type<{
+      currency: string;
+      perCustomer: number | null;
+      perMonth: number | null;
     }>(),
     changedBy: text("changed_by").references(() => user.id, {
       onDelete: "set null",

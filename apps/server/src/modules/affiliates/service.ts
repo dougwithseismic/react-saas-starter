@@ -65,6 +65,7 @@ import {
   createStripePromotions,
   type PromotionGateway,
 } from "../billing/stripe.js";
+import { roomFor } from "./caps.js";
 import { commissionDto, createCommissionTable } from "./commission-table.js";
 import {
   approveDueCommissions,
@@ -106,6 +107,9 @@ export type Affiliates = ReturnType<typeof createAffiliates>;
 
 const quiet: Pick<Logger, "warn" | "error"> = { warn() {}, error() {} };
 const iso = (value: Date | null) => value?.toISOString() ?? null;
+// How many of an affiliate's latest capped commissions their admin page
+// lists (PRD 138).
+const cappedShown = 20;
 // The affiliate's own account, joined next to the payout recorder's. It is
 // missing once they delete their account; their records stay, under this.
 const affiliateUser = alias(schema.user, "affiliate_user");
@@ -1407,15 +1411,29 @@ export function createAffiliates(
     async affiliateDetail(affiliateId: string): Promise<AdminAffiliateDetail> {
       await approveDue();
       const affiliate = await adminAffiliate(affiliateId);
+      const group = await groups.of(affiliate.group.id);
+      // Their group's caps now (PRD 138); commissions use the caps as they
+      // stood when each payment was made.
+      const caps = groups.termsFor(group).caps;
       const tagsLoading = growth.tags(affiliateId);
-      const [rate, raised, tags, linkRows] = await Promise.all([
-        groups
-          .of(affiliate.group.id)
-          .then((group) => rateFor(affiliateId, group)),
-        flags.list({ affiliateId }),
-        tagsLoading,
-        links.list(affiliateId, tagsLoading),
-      ]);
+      const [rate, raised, tags, linkRows, capRoom, capped] = await Promise.all(
+        [
+          rateFor(affiliateId, group),
+          flags.list({ affiliateId }),
+          tagsLoading,
+          links.list(affiliateId, tagsLoading),
+          roomFor(db, affiliateId, caps, now()),
+          commissionQuery()
+            .where(
+              and(
+                eq(schema.affiliateCommissions.affiliateId, affiliateId),
+                isNotNull(schema.affiliateCommissions.cap),
+              ),
+            )
+            .orderBy(desc(schema.affiliateCommissions.earnedAt))
+            .limit(cappedShown),
+        ],
+      );
       return {
         affiliate,
         rate: rate.rate,
@@ -1423,6 +1441,9 @@ export function createAffiliates(
         flags: raised,
         tags,
         links: linkRows,
+        caps,
+        capRoom,
+        capped: capped.map(commissionDto),
       };
     },
     // Sets an affiliate's own rate, or goes back to the terms with null. It

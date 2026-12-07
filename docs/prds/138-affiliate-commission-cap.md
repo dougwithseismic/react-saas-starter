@@ -75,8 +75,40 @@ cap reason: reserve 0144.
 
 ## Status
 
-- [ ] Building (2026-12-07): builder agent, branch `autopilot/138-commission-cap`, ports
-  4384/4385, test databases `starter_ac_*`, migration 0144.
+- [x] Built (2026-12-07): builder agent, branch `autopilot/138-commission-cap`, migration
+  `0144_affiliate-caps.sql`. Waiting for review and merge.
+
+## Implementation notes
+
+- **Where.** Caps are `affiliate_groups.caps` (jsonb `{ currency, perCustomer, perMonth }`) and
+  are copied into each `affiliate_group_rate_changes` row with the rate, so the history has who
+  and when and `rateAt` reads the caps in force at the paid time. The admin form sends `caps`
+  only when one is typed or the group had some, so existing requests are unchanged.
+- **The cap.** `underCaps` in `commissions.ts` runs in both listeners after the commission is
+  worked out: `lockAffiliate` (`pg_advisory_xact_lock(138, hashtext(affiliate_id))`, after the
+  invoice lock), then `capRooms` in `caps.ts` sums the affiliate's commission `amount` in the cap
+  currency for the month and for the customer, and `capCommission` (contracts) cuts to the
+  smaller room. Ties name the customer cap. The commission keeps `uncapped`, `cap` and
+  `cap_limit`.
+- **0 is reversed.** A commission capped to 0 is written `reversed` with `reversed_at` at the paid
+  time (or an early refund's time), like a commission fully refunded before it was written. That
+  keeps it out of statements, payouts and the "you earned" email while the history and referred
+  revenue stay complete. The dashboard labels it "Capped".
+- **Customer.** "One referral" is a person: `affiliate_referrals.referred_user_id` for invoices,
+  the buyer for course sales, so both count against one per-customer cap. An organisation
+  with no known creator is its own customer.
+- **Currency.** No conversion exists in the payout views (they total per currency), so per the
+  locked decision the caps apply only to commissions in `planCurrency` (`gbp`); others are
+  written uncapped and don't count. The docs say so.
+- **Refunds.** Unchanged: `applyTaken` shrinks the capped `earned` in proportion. Because the
+  totals use `amount`, a refund frees room for later payments; nothing re-credits a capped
+  commission. A refund after payout leaves the paid amount counting.
+- **Migration.** Generated with `pnpm db:generate --name affiliate-caps`; drizzle numbered it
+  0143 (0143 isn't on main yet), so the files were renamed to `0144_affiliate-caps.sql` and
+  `0144_snapshot.json` and the journal tag fixed. The journal entry's `idx` stays 143 because
+  the migrations test requires `idx` to equal its position; whoever lands 0143 first must bump
+  this entry's `idx` to 144 and its `when` above 0143's.
+- **Not done.** Caps per affiliate and per payout run stay open (below).
 
 ## Open
 

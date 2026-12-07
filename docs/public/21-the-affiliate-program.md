@@ -41,6 +41,25 @@ Every affiliate belongs to a group. A group can set its own rate, cookie length,
 
 Each group has a join link, `/affiliates?group=<slug>`. Admins can also invite someone by email straight into a group; the invite works for 30 days and only for someone signed in with that address. An admin can give one affiliate their own rate. A rate change, a group move or a new own rate applies to payments after the change, and earlier commissions keep theirs.
 
+## Caps
+
+A group can cap what one affiliate earns, so one big customer or one viral month can't cost more than you budgeted. Open the group in Admin → Affiliates → Groups and fill in either or both:
+
+| Cap | What it limits |
+| --- | --- |
+| Cap per referred customer | The most an affiliate earns from one customer they refer, across every payment and course sale, ever |
+| Cap per month | The most an affiliate earns in one calendar month (UTC), across all their referrals |
+
+Leave a field blank for no cap; every group starts with none, and a group without caps pays exactly as before. The default group's caps are the programme's, and the partner page mentions a cap only when the default group has one.
+
+A commission past a cap is cut to what's left under it, down to nothing. It still appears, with what it would have been and why ("This month's limit of £500.00 was reached"), on the affiliate's dashboard and in Admin → Affiliates, where an affiliate's page also shows the room left this month and on each customer they referred. A commission cut to nothing is never paid.
+
+- Caps are in the programme's currency (GBP in the example). Payouts aren't converted between currencies, so only commissions in that currency are capped or count toward a cap.
+- A new or changed cap applies to payments after the change, and shows in the group's rate history with who changed it. Earlier commissions keep their amount.
+- A refund shrinks a capped commission in proportion, like any other, and frees room for later payments. It never raises a commission a cap already cut.
+- Two payments for the same affiliate at the same moment are counted one after the other, so together they can't pass a cap.
+- An affiliate's own rate doesn't change their group's caps. To cap one affiliate differently, move them to a group with other caps.
+
 ## How affiliates promote
 
 Any signed-in user applies at `/affiliates` with a pitch, an optional website and payout details. Once approved they get a code and links:

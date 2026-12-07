@@ -10,6 +10,7 @@ import {
   adminAffiliateDetailSchema,
   affiliateFlagSchema,
   type CommissionRate,
+  capCurrency,
   commissionRateSchema,
   type FlagAction,
   type FlagKind,
@@ -23,8 +24,11 @@ import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import {
+  capFact,
+  capsCopy,
   formatDate,
   formatMoney,
+  monthCopy,
   rateCopy,
   statusLabels,
 } from "../affiliates/copy";
@@ -403,6 +407,75 @@ export function GroupPanel({
   );
 }
 
+// Their group's caps (PRD 138): the room left this month and on each
+// referred customer, and the commissions a cap cut, with why.
+export function CapsPanel({ detail }: { detail: AdminAffiliateDetail }) {
+  const { caps, capRoom, capped = [] } = detail;
+  if (!caps && capped.length === 0) return null;
+  const money = (amount: number) =>
+    formatMoney(amount, capRoom?.currency ?? caps?.currency ?? capCurrency);
+  return (
+    <Panel title="Caps">
+      <p>
+        {caps
+          ? `${detail.affiliate.group.name}: ${capsCopy(caps)}.`
+          : "Their group has no caps now."}
+      </p>
+      {capRoom?.perMonth && (
+        <p>
+          {monthCopy(capRoom.month)}: {money(capRoom.perMonth.earned)} earned of{" "}
+          {money(capRoom.perMonth.limit)}, {money(capRoom.perMonth.left)} left.
+        </p>
+      )}
+      {caps?.perCustomer != null &&
+        (capRoom?.customers.length ? (
+          <div>
+            {capRoom.customers.map((room) => (
+              <div className="row" key={room.customer.id}>
+                <div>
+                  <b>{room.customer.name}</b>
+                  <p>
+                    {money(room.earned)} earned of {money(room.limit)} ·{" "}
+                    {money(room.left)} left
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p>No referred customer has earned them anything yet.</p>
+        ))}
+      {capped.length > 0 && (
+        <>
+          <h3>Capped commissions</h3>
+          <div>
+            {capped.map((commission) => (
+              <div className="row" key={commission.id}>
+                <div>
+                  <b>{formatMoney(commission.amount, commission.currency)}</b>
+                  <p>
+                    {[
+                      formatDate(commission.earnedAt),
+                      commission.cap &&
+                        capFact(commission.cap, commission.currency),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="helper">
+        Room this month counts commission earned since the 1st (UTC). A refund
+        frees room for later payments; capped commissions stay as they were.
+      </p>
+    </Panel>
+  );
+}
+
 export function AffiliateDetailView({
   detail,
   busy = false,
@@ -474,6 +547,7 @@ export function AffiliateDetailView({
           </div>
         )}
       </Panel>
+      <CapsPanel detail={detail} />
       <section className="wide">
         <Panel title="Flags">
           <Flags flags={detail.flags} showAffiliate={false} />

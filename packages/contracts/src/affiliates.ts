@@ -1,5 +1,60 @@
 import { z } from "zod";
+import { planCurrency } from "./billing.js";
 import { currencyDecimals } from "./money.js";
+
+// Commission caps (PRD 138): the most one referred customer can ever earn an
+// affiliate, and the most one affiliate can earn in a calendar month (UTC, by
+// when the payment was made). They live on a group, beside its rate; the
+// default group's are the program's. Amounts are in the program's currency,
+// the one plans are billed in, in its smallest unit; commissions in other
+// currencies are neither capped nor counted, as nothing converts them.
+export const capCurrency = planCurrency.toLowerCase();
+export const capKinds = ["customer", "month"] as const;
+export const capKindSchema = z.enum(capKinds);
+export type CapKind = z.infer<typeof capKindSchema>;
+// Up to 100 million in the currency, so a typo can't overflow anything.
+const capAmountSchema = z
+  .number()
+  .int("Use a whole amount")
+  .positive("Use an amount above 0")
+  .max(10_000_000_000, "Use a smaller amount");
+// What an admin sets on a group: null leaves that cap off.
+export const capsInputSchema = z.object({
+  perCustomer: capAmountSchema.nullable(),
+  perMonth: capAmountSchema.nullable(),
+});
+export type CapsInput = z.infer<typeof capsInputSchema>;
+// A group's caps as stored, with the currency they're in.
+export const commissionCapsSchema = capsInputSchema.extend({
+  currency: z.string().regex(/^[a-z]{3}$/),
+});
+export type CommissionCaps = z.infer<typeof commissionCapsSchema>;
+// The room under one cap: its limit, less what the affiliate has already
+// earned under it (what's left of each commission after refunds).
+export type CapRoom = { kind: CapKind; limit: number; used: number };
+// A commission under the caps on it: when it is more than the room left
+// under one, it is cut to the smallest room (never below 0) and names that
+// cap; on a tie the customer's. `uncapped` is what it would have earned.
+export function capCommission(earned: number, rooms: CapRoom[]) {
+  const [binding] = rooms
+    .map((room) => ({ ...room, left: Math.max(0, room.limit - room.used) }))
+    .filter((room) => room.left < earned)
+    .sort(
+      (a, b) =>
+        a.left - b.left || capKinds.indexOf(a.kind) - capKinds.indexOf(b.kind),
+    );
+  if (!binding) return { earned, cap: null };
+  return {
+    earned: binding.left,
+    cap: { kind: binding.kind, limit: binding.limit, uncapped: earned },
+  };
+}
+// Caps with neither amount set are no caps.
+export function capsOrNull(caps: CommissionCaps | null | undefined) {
+  return caps && (caps.perCustomer !== null || caps.perMonth !== null)
+    ? caps
+    : null;
+}
 
 // The affiliate program's terms. The web app and the API both read these, so
 // the page an affiliate reads and the commission the server writes agree.
@@ -24,6 +79,8 @@ export type AffiliateTerms = {
   // is $50.00). Smaller balances wait for a later month. A currency that
   // isn't listed has no minimum.
   payoutMinimums: Record<string, number>;
+  // The group's commission caps; null or missing: none.
+  caps?: CommissionCaps | null;
 };
 export const affiliateTerms: AffiliateTerms = {
   commissionPercent: 20,
@@ -39,6 +96,7 @@ export const affiliateTermsSchema = z.object({
   cookieDays: z.number().int().positive(),
   refundWindowDays: z.number().int().nonnegative(),
   payoutMinimums: z.record(z.string(), z.number().int().nonnegative()),
+  caps: commissionCapsSchema.nullable().optional(),
 });
 
 // The commission on a payment: the rate on the amount paid net of tax, in the
@@ -186,8 +244,19 @@ export const commissionSchema = z.object({
   paidAt: z.string().nullable(),
   // Who recorded the payout that paid it.
   paidBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  // Set when a cap cut it (PRD 138): which one, its limit then, and what it
+  // would have earned without it. `earned` is the commission after the cap.
+  cap: z
+    .object({
+      kind: capKindSchema,
+      limit: z.number().int(),
+      uncapped: z.number().int(),
+    })
+    .nullable()
+    .optional(),
 });
 export type Commission = z.infer<typeof commissionSchema>;
+export type CommissionCap = NonNullable<Commission["cap"]>;
 
 // The group an affiliate is in, as other DTOs mention it.
 export const groupRefSchema = z.object({
@@ -490,6 +559,9 @@ export const setRateSchema = z.object({
 export const rateChangeSchema = z.object({
   id: z.string(),
   rate: commissionRateSchema.nullable(),
+  // A group's caps from this change on (PRD 138); missing on an
+  // affiliate's own rate, which has none.
+  caps: commissionCapsSchema.nullable().optional(),
   changedAt: z.string(),
   changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
@@ -662,6 +734,29 @@ export const programOverviewSchema = z.object({
 });
 export type ProgramOverview = z.infer<typeof programOverviewSchema>;
 
+// The room under one cap: its limit, what the affiliate has earned under it
+// (after refunds), and what's left.
+export const capRoomSchema = z.object({
+  limit: z.number().int(),
+  earned: z.number().int(),
+  left: z.number().int(),
+});
+// Room under an affiliate's caps (PRD 138): this month's, and each referred
+// customer's, tightest first. A customer is the person who came through the
+// affiliate (their organisations' invoices and their course purchases
+// together), or an organisation with nobody behind it.
+export const capRoomsSchema = z.object({
+  currency: z.string(),
+  month: monthSchema,
+  perMonth: capRoomSchema.nullable(),
+  customers: z.array(
+    capRoomSchema.extend({
+      customer: z.object({ id: z.string(), name: z.string() }),
+    }),
+  ),
+});
+export type CapRooms = z.infer<typeof capRoomsSchema>;
+
 // One affiliate in full, for the admin's affiliate page.
 export const adminAffiliateDetailSchema = z.object({
   affiliate: adminAffiliateSchema,
@@ -670,6 +765,11 @@ export const adminAffiliateDetailSchema = z.object({
   flags: z.array(affiliateFlagSchema),
   tags: z.array(tagStatsSchema),
   links: z.array(affiliateLinkSchema),
+  // Their group's caps now, the room under them, and the latest
+  // commissions a cap cut (PRD 138).
+  caps: commissionCapsSchema.nullable().optional(),
+  capRoom: capRoomsSchema.nullable().optional(),
+  capped: z.array(commissionSchema).optional(),
 });
 export type AdminAffiliateDetail = z.infer<typeof adminAffiliateDetailSchema>;
 
@@ -704,6 +804,8 @@ export const groupSettingsSchema = z.object({
   landingPath: sitePathSchema,
   maxLinks: z.number().int().min(0).max(100),
   couponDiscount: couponDiscountSchema.nullable(),
+  // In the program's currency (capCurrency); null: no caps (PRD 138).
+  caps: capsInputSchema.nullable(),
 });
 export type GroupSettings = z.infer<typeof groupSettingsSchema>;
 export const createGroupSchema = groupSettingsSchema.partial().extend({
@@ -721,6 +823,8 @@ export const affiliateGroupSchema = groupRefSchema.extend({
   landingPath: z.string(),
   maxLinks: z.number().int(),
   couponDiscount: couponDiscountSchema.nullable(),
+  // Missing from groups written before caps (PRD 138) is the same as null.
+  caps: commissionCapsSchema.nullable().optional(),
   isDefault: z.boolean(),
   archivedAt: z.string().nullable(),
   // Affiliates in the group now, by status that counts (not closed).

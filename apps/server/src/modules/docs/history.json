@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8a22d9d515",
-    "date": "2026-12-07T13:15:53.000Z"
+    "commit": "e664e05a2d",
+    "date": "2026-12-07T14:21:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -51,9 +51,9 @@
       "commit": "c602694333"
     },
     "docs/public/21-the-affiliate-program.md": {
-      "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
+      "date": "2026-12-07T14:55:07.852Z",
+      "commit": null
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -72,8 +72,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
-      "date": "2026-12-07T13:22:23.000Z",
-      "commit": null
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -278,10 +278,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T13:22:23.000Z",
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-07T14:55:07.852Z",
       "commit": null,
-      "line": "Editing a chat message in the chat's own box",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb",
+      "line": "Chat threads open beside the chat",
       "added": false
     },
     {

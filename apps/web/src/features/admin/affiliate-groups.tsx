@@ -7,7 +7,10 @@
 import {
   type AffiliateGroup,
   affiliateInviteSchema,
+  type CapsInput,
+  type CommissionCaps,
   type CreateGroup,
+  capCurrency,
   createGroupSchema,
   createInviteSchema,
   describeDiscount,
@@ -16,6 +19,9 @@ import {
   groupApplicationModes,
   groupDetailSchema,
   inviteDays,
+  moneyInput,
+  moneyProblem,
+  parseMoney,
   type UpdateGroup,
   updateGroupSchema,
 } from "@repo/contracts";
@@ -27,6 +33,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import {
   applicationModeLabels,
+  capsCopy,
   formatDate,
   inviteStatusLabels,
   plural,
@@ -46,8 +53,10 @@ import { LoadedGroupSelect } from "./group-select";
 
 function groupSummary(group: AffiliateGroup) {
   const { effective } = group;
+  const caps = capsCopy(group.caps);
   return [
     `${rateCopy(effective)}${group.rate ? "" : " (program terms)"}`,
+    ...(caps ? [caps] : []),
     `${plural(effective.cookieDays, "day")} cookie${group.cookieDays === null ? " (program terms)" : ""}`,
     applicationModeLabels[group.applications],
     `lands on ${group.landingPath}`,
@@ -58,9 +67,49 @@ function groupSummary(group: AffiliateGroup) {
   ].join(" · ");
 }
 
+/**
+ * The caps as typed (PRD 138), in the program's currency: blank is no cap.
+ * Left out of the request when there were none and none are typed, so a
+ * group without caps saves as it always did; both blank on a group that had
+ * caps sends null, which removes them. A typed amount that isn't one, or is
+ * 0, comes back as the problem to show.
+ */
+export function capsFromForm(
+  perCustomerText: string,
+  perMonthText: string,
+  current: CommissionCaps | null | undefined,
+): { caps?: CapsInput | null } | { problem: string } {
+  // The amount in minor units, null for blank, or what's wrong with it.
+  const read = (text: string, label: string): number | null | string => {
+    const amount = parseMoney(text, capCurrency);
+    if (amount === undefined)
+      return `${label}: ${moneyProblem(text, capCurrency)}`;
+    if (amount === 0) return `${label}: leave it blank for no cap, or above 0`;
+    return amount;
+  };
+  const perCustomer = read(perCustomerText, "Cap per referred customer");
+  if (typeof perCustomer === "string") return { problem: perCustomer };
+  const perMonth = read(perMonthText, "Cap per month");
+  if (typeof perMonth === "string") return { problem: perMonth };
+  if (perCustomer === null && perMonth === null)
+    return current ? { caps: null } : {};
+  return { caps: { perCustomer, perMonth } };
+}
+
+// The caps a rate history row set, or "No caps" when it took away the ones
+// before it; null when it had none and none came before.
+export function historyCaps(
+  caps: CommissionCaps | null | undefined,
+  before: CommissionCaps | null | undefined,
+) {
+  const text = capsCopy(caps);
+  if (text) return `${text[0]?.toUpperCase()}${text.slice(1)}`;
+  return capsCopy(before) ? "No caps" : null;
+}
+
 // The settings form, for a new group and for editing one. Unticking "own
 // rate" or "own cookie" puts the group back on the program's terms.
-function GroupForm({
+export function GroupForm({
   group,
   busy,
   submitLabel,
@@ -81,6 +130,15 @@ function GroupForm({
     const text = (key: string) => String(form.get(key) ?? "");
     const months = text("commissionMonths").trim();
     const couponMonths = text("couponMonths").trim();
+    const caps = capsFromForm(
+      text("capPerCustomer"),
+      text("capPerMonth"),
+      group?.caps,
+    );
+    if ("problem" in caps) {
+      setError(caps.problem);
+      return;
+    }
     const input = {
       name: text("name"),
       ...(group ? {} : { slug: text("slug") }),
@@ -101,6 +159,7 @@ function GroupForm({
             months: couponMonths === "" ? null : Number(couponMonths),
           }
         : null,
+      ...caps,
     };
     const parsed = (group ? updateGroupSchema : createGroupSchema).safeParse(
       input,
@@ -213,6 +272,44 @@ function GroupForm({
         )}
       </fieldset>
       <fieldset className="grid gap-2">
+        <legend>Commission caps</legend>
+        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+          <label>
+            Cap per referred customer, {capCurrency.toUpperCase()} (blank for
+            none)
+            <input
+              name="capPerCustomer"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="No cap"
+              defaultValue={moneyInput(
+                group?.caps?.perCustomer ?? null,
+                capCurrency,
+              )}
+            />
+          </label>
+          <label>
+            Cap per month, {capCurrency.toUpperCase()} (blank for none)
+            <input
+              name="capPerMonth"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="No cap"
+              defaultValue={moneyInput(
+                group?.caps?.perMonth ?? null,
+                capCurrency,
+              )}
+            />
+          </label>
+        </div>
+        <p className="helper">
+          The most one member earns from one customer they refer, all time, and
+          in one calendar month (UTC). A commission past either is cut to what's
+          left, down to nothing; the affiliate sees why. Only commission in{" "}
+          {capCurrency.toUpperCase()} counts and is capped.
+        </p>
+      </fieldset>
+      <fieldset className="grid gap-2">
         <legend>Coupon codes</legend>
         <label className="flex items-center gap-2">
           <input
@@ -296,9 +393,10 @@ function GroupForm({
         {submitLabel}
       </Button>
       <p className="helper">
-        A new rate applies to commission earned from now on. Commission already
-        earned keeps its rate. An affiliate's own rate beats the group's. A new
-        discount applies to codes made from now on; existing codes keep theirs.
+        A new rate or cap applies to commission earned from now on. Commission
+        already earned keeps its amount. An affiliate's own rate beats the
+        group's, but the group's caps still apply. A new discount applies to
+        codes made from now on; existing codes keep theirs.
       </p>
     </form>
   );
@@ -523,21 +621,28 @@ function GroupView({ groupId }: { groupId: string }) {
           <p>Always on the program's terms.</p>
         ) : (
           <div>
-            {rateHistory.map((change) => (
-              <div className="row" key={change.id}>
-                <div>
-                  <b>
-                    {change.rate
-                      ? rateCopy(change.rate)
-                      : "Back to the program's terms"}
-                  </b>
-                  <p>
-                    {formatDate(change.changedAt)}
-                    {change.changedBy ? ` by ${change.changedBy.name}` : ""}
-                  </p>
+            {rateHistory.map((change, index) => {
+              const before = rateHistory[index + 1];
+              const caps = historyCaps(change.caps, before?.caps);
+              return (
+                <div className="row" key={change.id}>
+                  <div>
+                    <b>
+                      {change.rate
+                        ? rateCopy(change.rate)
+                        : before?.rate
+                          ? "Back to the program's terms"
+                          : "The program's rate"}
+                    </b>
+                    {caps && <p>{caps}</p>}
+                    <p>
+                      {formatDate(change.changedAt)}
+                      {change.changedBy ? ` by ${change.changedBy.name}` : ""}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Panel>

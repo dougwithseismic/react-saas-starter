@@ -1,6 +1,6 @@
 ---
 title: Affiliates
-summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, coupon codes, campaign tags, attribution, commissions on paid invoices and courses sold in the store, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
+summary: The affiliate program, from application and referral link through groups with their own rates and commission caps, invites, short links, coupon codes, campaign tags, attribution, commissions on paid invoices and courses sold in the store, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
 area: Product
 order: 21
 ---
@@ -17,7 +17,8 @@ admin opens the statement, pays affiliates outside the app (bank, PayPal or Wise
 each payout.
 
 Affiliates belong to **groups**, each a plan with its own rate, cookie length, way of joining
-(review, automatic approval or invite only), landing page and short-link allowance. Each group
+(review, automatic approval or invite only), landing page and short-link allowance, and
+optionally **caps** on what a member earns from one referred customer or in one month. Each group
 has a join link (`/affiliates?group=<slug>`), and admins can invite people by email straight
 into a group. Affiliates get a short main link (`/r/<code>`) and can make named short links
 (`/r/<key>`) to any page, deep links included. Where links don't work (podcasts, video), a
@@ -57,6 +58,7 @@ writes it with a membership row). Migration `0009` seeds the default group with 
 | `landingPath` | where the main short link `/r/<code>` lands |
 | `maxLinks` | how many short links a member may make themselves (0 to 100); admins aren't limited |
 | `couponDiscount` | what a member's coupon code gives the customer: `percentOff` (1 to 100) and `months` (1 to 36, or null for every payment), or null for no codes |
+| `caps` | `perCustomer` and `perMonth` in minor units of the program's currency (either null for no cap), with that `currency`, or null for no caps (PRD 138, below) |
 
 Exactly one group is the default (a partial unique index on `is_default`). Making another the
 default only changes where new affiliates land: everyone in the old default stays there, on its
@@ -253,6 +255,57 @@ null and `store_order_id` set.
   that earns is checked for self-referral after commit (`flags.checkSale`), with the order as
   the flag's subject.
 
+**Caps** (PRD 138, `caps.ts`). A group can limit what one member earns, so one big customer or
+one viral month can't cost more than the program was budgeted for:
+
+- `caps.perCustomer`: the most a member earns from one referred customer, all time, across every
+  invoice and course sale that customer brings;
+- `caps.perMonth`: the most a member earns in one calendar month (UTC, by the payment's paid
+  time), across all their referrals.
+
+Either can be null, and a group with no caps (`caps` null, how every group starts) earns exactly
+as before. Caps are saved with the rate: each change of either is a row in
+`affiliate_group_rate_changes` with both, who and when, and `rateAt` returns the caps of the
+group the affiliate was in at the paid time. So a new or changed cap applies to payments after
+the change and earlier commissions keep the amount they were written with. An affiliate's own
+rate doesn't change their group's caps. The default group's caps are the program's: the partner
+page and `GET /api/affiliates/program` read them from there.
+
+Both listeners (the invoice's and the course sale's) work out the commission as before and then
+call `underCaps`:
+
+1. Take `pg_advisory_xact_lock(138, hashtext(affiliate_id))`, after the invoice lock and before
+   reading any totals. Two payments for the same affiliate at the same moment are counted one
+   after the other, so they can't both spend the same room (the integration test delivers five
+   at once and fails without the lock).
+2. `capRooms` sums the affiliate's commissions in the cap currency (`amount`, so after
+   refunds): this month's by `earned_at`, and this customer's.
+3. `capCommission` (contracts) cuts the commission to the smallest room left, never below 0.
+   When both caps bind the smaller room wins; on a tie the customer cap is named. The row keeps
+   `uncapped` (what it would have earned), `cap` (`customer` or `month`) and `cap_limit` (the
+   limit then); all three are null on a commission no cap cut.
+
+A commission cut to 0 is still written, as `reversed` at the paid time with amount 0, so
+referred revenue and the history stay complete, it never reaches a statement or a payout, and no
+"you earned" email goes out. The affiliate's dashboard shows it as "Capped".
+
+- **Who a customer is.** A person: the referral's `referred_user_id` for invoices (every
+  organisation one person creates through the link is one customer) and the buyer for course
+  sales, so a person's course sales and their organisation's invoices count together. An
+  organisation whose creator isn't known is a customer on its own.
+- **Currency.** Amounts are minor units of the program's currency, `capCurrency`
+  (`planCurrency` lower-cased, `gbp`). The payout views total each currency on its own and
+  convert nothing, so only commissions in that currency are capped or use room; a commission in
+  another currency is written uncapped.
+- **Refunds.** A refund shrinks a capped commission in proportion, from the capped amount, like
+  any other. The room it frees is used by later payments; it never raises a capped commission.
+  A refund after payout leaves the paid amount counting.
+
+`GET /api/admin/affiliates/{affiliateId}` adds `caps` (their group's now), `capRoom` (this
+month's room, and each referred customer's, the 50 with least left) and `capped` (their latest 20
+capped commissions). Every commission DTO has `cap` (`{ kind, limit, uncapped }` or null), and
+the commissions CSV adds `cap`, `cap_limit` and `uncapped`.
+
 **Flags** (`flags.ts`, table `affiliate_flags`) are for an admin to judge; nothing is rejected
 automatically. Each is raised once per affiliate, kind and subject, and a resolved flag is not
 raised again.
@@ -360,7 +413,9 @@ and next payout, their rate and where it comes from, the main short link and lin
 (`features/affiliates/links.tsx`: make, copy, repoint and delete links, each with its numbers,
 up to the group's limit), the coupon codes panel (`features/affiliates/coupons.tsx`: a first
 code suggested from their name and the discount, each code with its discount, customers and an
-on/off switch), the campaign tag table and email switches.
+on/off switch), the campaign tag table and email switches. The terms list the group's caps when
+it has any (`capsLine` in `copy.ts`), and a capped commission says why and what it would have
+been ("This month's limit of £500.00 was reached; it would have been £20.00").
 
 Admins use `/admin/affiliates` (`features/admin/affiliates.tsx`) with tabs `overview` (the
 default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `statement` and
@@ -369,13 +424,13 @@ default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `sta
 | URL | Shows |
 | --- | --- |
 | `?tab=groups` | every group with its terms, members and join link, and the new-group form |
-| `?tab=groups&group=<id>` | one group: settings, make default, archive or restore, members, rate history |
+| `?tab=groups&group=<id>` | one group: settings (caps included), make default, archive or restore, members, rate and cap history |
 | `?tab=affiliates&group=<id>`, `?tab=applications&group=<id>` | the list narrowed to one group |
-| `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, flags, short links, coupon codes, tags |
+| `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, caps (room left this month and on each referred customer, and their capped commissions with the reason), flags, short links, coupon codes, tags |
 | `?tab=invites` | the invite form and every invite with its state, link and withdraw button |
 | `?tab=commissions` | every commission in a table: totals per status (click one to filter), search, affiliate, group, campaign and earned-date filters, sortable columns, pages, CSV export, picking rows, a menu per row |
 | `?tab=commissions&status=…&affiliate=…&group=…&tag=…&range=…&from=…&to=…&q=…&sort=…&dir=…&page=…&size=…` | the table filtered, sorted and paged; `range` is `this-month`, `last-month`, `90-days` or `custom` (with `from`/`to`), `sort` is `earned`, `amount`, `affiliate`, `status`, `approves` or `paid` |
-| `?tab=commissions&selected=<commissionId>` | one commission in a drawer: its status dates, money, affiliate, customer, invoice and payout, and its actions |
+| `?tab=commissions&selected=<commissionId>` | one commission in a drawer: its status dates, money (with the amount before a cap and why), affiliate, customer, invoice and payout, and its actions |
 | `?tab=statement&month=<YYYY-MM>&selected=<affiliateId>`, `?tab=payouts&selected=<payoutId>` | the statement or payouts with one row highlighted and scrolled to (where a commission's "Record the payout" and "View the payout" lead) |
 
 Applications can be approved into another group from the row. The groups and invites tabs live
@@ -390,7 +445,8 @@ any other. Its `AffiliateProgram` block (`apps/web/src/features/site/blocks/page
 draws the rate, months, cookie and payout cards from the default group's terms
 (`GET /api/affiliates/program`, with `affiliateTerms` until it loads), so they aren't editable
 text and can't promise what the program doesn't pay; the heading, steps and button are
-editable. It is `/partners` because `/affiliates` is the app's route. Existing sites get it
+editable. When the default group has caps, a line under the cards says so (`programCaps`); with
+none, the page doesn't mention caps. It is `/partners` because `/affiliates` is the app's route. Existing sites get it
 from Admin → Pages → Install site template.
 
 ## Where it lives
@@ -401,7 +457,8 @@ from Admin → Pages → Install site template.
 - `apps/server/src/modules/affiliates/commission-table.ts`: the admin commissions table (PRD 86): filters, sorting, pages, totals and the CSV; `commissionDto`, `stripeInvoiceUrl`.
 - `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `courseSaleHooks` (courses sold alone, PRD 99 part C1), `rateAt`, `approveDueCommissions`, refund maths, referred payments.
 - `apps/server/src/modules/store/course-sales.ts`: `courseSaleOf`, the course lines' share of an order.
-- `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate history.
+- `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate and cap history.
+- `apps/server/src/modules/affiliates/caps.ts`: commission caps (PRD 138): the per-affiliate lock, the month's and a customer's totals, and the room left for the admin's affiliate page. `capCommission`, `capsOrNull` and `capCurrency` are in `packages/contracts/src/affiliates.ts`.
 - `apps/server/src/modules/affiliates/links.ts`: short links, `isBot`, resolving `/r/<key>`.
 - `apps/server/src/modules/affiliates/coupons.ts`: coupon codes in Stripe, the sweep, and crediting an organisation from a paid invoice's code.
 - `apps/server/src/modules/affiliates/invites.ts`: invites, their states and acceptance.
@@ -429,6 +486,10 @@ from Admin → Pages → Install site template.
 - `packages/db/drizzle/0088_store-course-products.sql`: `affiliate_commissions.store_order_id`,
   `affiliate_flags.store_order_id` (both indexed) and `store_orders.referral`, for courses sold
   alone.
+- `packages/db/drizzle/0144_affiliate-caps.sql`: `affiliate_groups.caps` and
+  `affiliate_group_rate_changes.caps` (jsonb), `affiliate_commissions.uncapped`, `cap` and
+  `cap_limit`, and an index on `affiliate_commissions (affiliate_id, earned_at)` for the month's
+  total.
 - `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
 - `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
@@ -455,6 +516,20 @@ from Admin → Pages → Install site template.
    Invites tab.
 3. Change the settings there later; a new rate applies to invoices paid from then on. To make
    it where people land without a join link, press Make default.
+
+### Set a cap
+
+1. Open Admin → Affiliates → Groups and the group (the default group for the whole program).
+2. Under Commission caps, fill in "Cap per referred customer", "Cap per month" or both, in the
+   program's currency (`50` is £50.00). Leave a field blank for no cap, and clear both to remove
+   them. Save group.
+3. The change shows in the group's rate history with who made it and when. It applies to
+   payments from then on; commissions already written keep their amount.
+4. Check an affiliate's room on their page (Affiliates tab, select them): this month's, each
+   referred customer's, and the commissions a cap cut, with why.
+
+To cap one affiliate differently, move them to a group with other caps; there are no caps per
+affiliate yet.
 
 ### Move an affiliate to another group
 
@@ -528,6 +603,9 @@ from Admin → Pages → Install site template.
 - Never reuse a deleted link's key, and keep keys and affiliate codes in one namespace.
 - Every rate change, group move and default switch is recorded with its time, so past
   invoices keep the rate they were paid at. Don't update a rate in place.
+- Caps are applied only inside the listeners, under the affiliate's lock, in the transaction
+  that writes the commission. Never recompute or re-credit a capped commission afterwards, and
+  take the lock (`lockAffiliate`) before reading totals in any new path that writes one.
 - The demo's sample affiliate (id `sample_demo_affiliate`, PRD 85; see the admin panel page)
   counts no visits, sets no cookie, credits nobody from a referral cookie and can't have coupon
   codes, so it refers nobody real. Its commissions came from the
@@ -556,13 +634,21 @@ from Admin → Pages → Install site template.
   when the sign-up's affiliate is voided, past its months or suspended, redelivered events,
   partial and full refunds, a refund of the course or only the mug in a mixed order, a refund
   before payment, a bank payment, a lost chargeback, discount and tax (shipping's too), bundles
-  and plan holders earning nothing, self-referral, and a course sale's flag and its reverse. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
+  and plan holders earning nothing, self-referral, and a course sale's flag and its reverse.
+  `tests/integration/affiliate-caps.test.ts` covers caps: no cap as before, each cap binding,
+  both binding with the smaller room winning, a commission capped to 0 and kept, five invoices
+  paid at once never passing the month's cap, a refund of a capped commission, a cap set,
+  raised and removed applying only to later payments, a new month starting fresh, a course sale
+  counting toward both, a commission in another currency, the cap history and validation, the
+  terms and partner page, and the admin's room figures. `tests/unit/commission-caps.test.ts`
+  covers `capCommission` and the caps schema. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
-- `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx`
+- `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx tests/affiliate-caps.test.tsx`
   and `pnpm --filter @repo/web exec playwright test tests/e2e/affiliates.spec.ts` (tagged
   visit, application, admin payout, the affiliate dashboard and link builder, the admin
   overview, flag dismissal and rate change, applying through a join link, making a group with
-  coupon codes, and making and turning off a coupon code).
+  coupon codes, making and turning off a coupon code, and capping a group and reading why a
+  commission was cut).
 - By hand: make yourself an admin (`UPDATE "user" SET role = 'admin' WHERE email = '...';`),
   apply at `/affiliates` with a second account, approve it at `/admin/affiliates`, build a link
   with a tag on its dashboard, then open the link in a private window and sign up. The
