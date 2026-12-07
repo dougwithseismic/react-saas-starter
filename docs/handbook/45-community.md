@@ -1114,9 +1114,11 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   event is involved. With data in hand, a failed read shows nothing unless it's a 404 or 403.
   The box keeps its draft in a map of `ChatDraft`s by thread, held by `ChatWithThread`. Escape
   is read in the capture phase (is a popover open, a confirm or editor focused, a draft in the
-  box?) and handled in the bubble phase, which always takes the key (`preventDefault`), so on
-  a phone the modal dialog's own `cancel` never closes the thread around a draft;
-  `ConfirmButton` takes Escape itself to put its button back. It marks the thread read with
+  box?) and handled in the bubble phase, which always takes the key (`preventDefault`). On a
+  phone the modal dialog ignores a `cancel` that comes within a second of an Escape (WebKit
+  sends one even after the page took the key), so it never closes the thread around a draft;
+  any other close request, such as a back gesture, still closes it. `ConfirmButton` takes
+  Escape itself to put its button back. It marks the thread read with
   `POST …/read` when it opens and when another member's latest reply changes, then reads the
   overview again. A message of another space at a made-up address goes to that space. In the
   block, `/community/<chat space>/<id>` renders `ToChatThread`, which replaces the address
