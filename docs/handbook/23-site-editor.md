@@ -2610,6 +2610,7 @@ pnpm --filter @repo/server site:patch                 # what it would do, page b
 pnpm --filter @repo/server site:patch --skip pricing  # the same, leaving /pricing out
 pnpm --filter @repo/server site:patch --skip glossary # no template glossary terms
 pnpm --filter @repo/server site:patch --skip sample-components # no sample components
+pnpm --filter @repo/server site:patch --skip content-fixes # leave old words be
 pnpm --filter @repo/server site:patch --apply         # do it, in one transaction
 ```
 
@@ -2638,6 +2639,14 @@ is taken. The first also brings the launch checklist's download, unless a person
 (`download.deleted`). A template page with a fixed id (the showcase overlays) that's missing at
 its address is looked for by id: one a person moved is left where it is, and one the audit log
 shows deleted (`page.deleted` with its id) stays deleted, whatever the site's template point.
+After the forms come the content fixes (`modules/pages/content-fixes.ts`, PRD 133): words the template
+once wrote into rows the installs never touch again, changed to today's only while they still
+read the old way. A form's or overlay's draft and live copies are each compared with the old
+words; an answer's or glossary term's single copy is compared with today's words with each
+renamed phrase put back (`asReleased`), whose hash the unit test pins. Each fix made is a
+"Site patch" audit entry (`contentFix` in its details), an overlay's old live copy goes into
+its history, and a copy a person changed is listed as left alone;
+`--skip content-fixes` leaves them all out.
 
 In production it runs in the server's container: see [Deployment](deployment).
 
@@ -2825,8 +2834,11 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   onboarding ends on the new account's dashboard rather than "Back to where you were"), to try
   the community and courses as a member, and any
   other idea opens the read-only demo (`/sign-in?demo=1`) to look around. A site installed
-  before this keeps its form as it was (`installShowcaseForms` only adds missing ones): update
-  its routes and redirect in Admin → Forms.
+  before this keeps its form as it was (`installShowcaseForms` only adds missing ones), but
+  the site patch's content fixes (`modules/pages/content-fixes.ts`, template point 76) give
+  it these ends and the step 2 paragraph's new words where its copy is still the old one
+  (each of draft and live on its own). A copy a person changed is left alone and listed:
+  update its routes and redirect in Admin → Forms.
 - **The members' guide** (`/guides/know-your-numbers`, chapter 2 of Fit for Business): its
   opening Article is open; the second, with `hero` off, is free with an email or as one of the
   month's free reads (`access`: `{ email: true }`, `visible: 1`, `meter: true`).

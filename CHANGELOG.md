@@ -14,6 +14,10 @@
   "Ready to build your product" band at the end of many pages now say Operator Stack instead of
   "the starter". **Partners** says it's the affiliate programme your own product gets, running
   here as a sample.
+- A site that's already running gets these words in its answers and glossary when its site
+  patch runs, along with a corrected paragraph on **Get started**'s second step and a clearer
+  note in the free guide popup. Get started's answers lead to the code, the demo or a new
+  account instead of the old feature pages. Anything you've changed keeps your words.
 - On a phone the changelog comes ten entries at a time, with **Newer** and **Older** under them,
   instead of one very long page. A link to a day opens the page that day is on. Computers still
   list everything.

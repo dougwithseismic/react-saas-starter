@@ -1351,6 +1351,8 @@ export type SitePatch = {
   forms?: string[];
   /** Its line about the sample agent activity (PRD 113, part A2), if it looked. */
   agents?: string;
+  /** Its lines about the content fixes (PRD 133), if it looked. */
+  fixes?: string;
 };
 
 /**
@@ -1381,6 +1383,7 @@ export async function runSitePatch(
     forms,
     held,
     agents,
+    fixes,
     onPublished,
     at = new Date(),
   }: {
@@ -1508,6 +1511,23 @@ export async function runSitePatch(
     agents?: (
       tx: Transaction,
       options: { apply: boolean; at: Date },
+    ) => Promise<string>;
+    /**
+     * Makes the content fixes still due (PRD 133, runContentFixes): words
+     * installed once, or typed by the site's admin, that a release
+     * changes, each only where it's still exactly as it was; with `apply`
+     * false, lists them. Returns the report's lines. After the showcases'
+     * forms, so a form this run adds already has the new words. Only where
+     * the template is or is being added.
+     */
+    fixes?: (
+      tx: Transaction,
+      options: {
+        apply: boolean;
+        at: Date;
+        actor: typeof sitePatchActor;
+        details: Record<string, unknown>;
+      },
     ) => Promise<string>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
@@ -1681,8 +1701,9 @@ export async function runSitePatch(
     const withCommunity = reach ? community : undefined;
     const withNewsletter = reach ? newsletter : undefined;
     const withForms = reach ? forms : undefined;
-    // And the sample agent activity.
+    // And the sample agent activity, and the content fixes.
     const withAgents = reach ? agents : undefined;
+    const withFixes = reach ? fixes : undefined;
     // What every entry it writes says of the run: the template's point and
     // the pages it held back, which a later run reads (heldBack).
     const holds = actions.flatMap((action) =>
@@ -1704,6 +1725,7 @@ export async function runSitePatch(
       actor: sitePatchActor,
       details: run,
     };
+    const fixOptions = { apply, at, actor: sitePatchActor, details: run };
     // The sample course, or (on a site that has it) its video lesson.
     const withCourse = async () => {
       const added = (await courses?.(tx, { apply, at })) ?? [];
@@ -1732,6 +1754,7 @@ export async function runSitePatch(
           (form) => form.name,
         ),
         ...(withAgents ? { agents: await withAgents(tx, { apply, at }) } : {}),
+        ...(withFixes ? { fixes: await withFixes(tx, fixOptions) } : {}),
       };
 
     const bySlug = new Map(pages.map((page) => [page.slug, page]));
@@ -1862,6 +1885,7 @@ export async function runSitePatch(
       : undefined;
     // After the pages, whose Form blocks name them. It audits them.
     const showcaseForms = (await withForms?.(tx, formOptions)) ?? [];
+    const fixed = withFixes ? await withFixes(tx, fixOptions) : undefined;
     const calls = withAgents ? await withAgents(tx, { apply, at }) : undefined;
     if (course.length)
       await tx.insert(schema.auditLog).values(
@@ -1890,6 +1914,7 @@ export async function runSitePatch(
       ...(samples?.line ? { components: samples.line } : {}),
       forms: showcaseForms.map((form) => form.name),
       ...(calls ? { agents: calls } : {}),
+      ...(fixed ? { fixes: fixed } : {}),
     };
   });
 }
@@ -1912,6 +1937,7 @@ export function describeSitePatch(
     components,
     forms = [],
     agents,
+    fixes,
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1927,6 +1953,7 @@ export function describeSitePatch(
     components?: string;
     forms?: string[];
     agents?: string;
+    fixes?: string;
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -2023,6 +2050,8 @@ export function describeSitePatch(
     );
   // The sample agent activity (PRD 113, part A2), in one line.
   if (agents) lines.push(agents);
+  // The content fixes (PRD 133), a line each.
+  if (fixes) lines.push(fixes);
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

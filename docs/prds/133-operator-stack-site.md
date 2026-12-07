@@ -137,7 +137,7 @@ Cross-part items from the deep UX pass of 2026-12-07:
   to it" and `closingBand`; Get the code on the home page's launch band ("From a fresh clone")
   and its SaaS path, Open the demo on its screens.
 - **Contrast**: `.os` secondary text uses `--os-soft` (#5e606a on white, 6.3:1).
-- **Template point 75** (`template-versions.json`). Locally the site patch's dry run says
+- **Template point 76** (`template-versions.json`; 75 is the launch small ones'). Locally the site patch's dry run says
   56 to replace and 60 up to date: the header, footer, home, `/about`, `/features`, every
   feature page, `/demos`, `customers/this-site` (it counts the blocks) and
   `site-status/coming-soon` (its GitHub link). On production every one of those pages'
@@ -179,8 +179,30 @@ rest (guides, blog, integrations, use cases, answers, glossary) need a copy pass
   glossary entries are installed once and never overwritten, so an installed site keeps their
   old words until a content fix brings the unedited ones across.
 
+## Implementation Notes (Content Fixes)
+
+- **The step** (`modules/pages/content-fixes.ts`, run by the site patch where the template is
+  installed, `--skip content-fixes` to leave it out): the Get started form's step 2 paragraph
+  (field `flymgrm`, "The greate thing…" becomes Operator Stack's, spelt right), its ends (the
+  five old feature-page routes and `/features` become `getStartedRoutes` and `starterCode`),
+  the free-guide popup's note (node `nc8vBSj_oy`), and the answers' and glossary terms' fields
+  that said "the starter" (`renamed` lists each phrase's old and new words).
+- **The guard**: a form's or popup's copy changes only while it equals the old default, draft
+  and live each on its own. Answers and glossary terms have one copy, so each fix rebuilds the
+  released words from today's (`asReleased`) and changes only a stored field equal to them;
+  `released` pins a hash of those words, so a template edit that breaks the rebuild fails the
+  unit test rather than leaving every site's words alone. A copy a person changed is listed as
+  left alone.
+- **The record**: one "Site patch" audit entry per fix made (`answer.updated`,
+  `glossary.updated`, `form.updated`, `page.updated`), with the run's template point,
+  `contentFix` and the field it changed in its details; the popup's old live copy goes into
+  its history.
+- **Not covered**: the sample poll's question ("Which part of the starter…").
+- **Tests**: `tests/unit/content-fixes.test.ts` (the hashes, the form's ends, the report) and
+  `tests/integration/content-fixes.test.ts` (dry run, apply, a copy a person changed, the
+  history, the audit entries, and a second run with nothing to do).
+
 ## Status
 
-- Part A: building since 2026-12-07 on `autopilot/133-site-port`.
-- Part B: building since 2026-12-07 on `autopilot/133b-site-port`, stacked on part A; pricing
-  after the launch small ones (#282).
+- Parts A and B: built on `autopilot/133-site-port` (PR #280), on the launch small ones (#282),
+  with the content fixes; pricing's free plan, sign-in and sign-up (part C) not started.
