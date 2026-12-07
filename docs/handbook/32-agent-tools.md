@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -287,6 +287,16 @@ Meta visits (less refunds), return on ad spend, Meta's own reported purchases fo
 each day and by campaign with its ads, in the store's currency, with whether the import is
 connected, the variables still unset (by name, never values), when it last imported and why it
 last failed. Counts and sums only. See [Analytics](analytics).
+
+`revenue_report` (PRD 127, `modules/agent-tools/revenue-tools.ts`, read-only, `{ months?,
+plan?, currency? }` with `months` of 6, 12 or 24) returns Admin → Analytics → Revenue: MRR and
+ARR now, paying customers, trials and past-due subscriptions, each month's MRR with its new,
+reactivated, expansion, contraction and churned movements, MRR by plan, plan invoices, store,
+course and gift takings less refunds with the newsletter's share, cancellation reasons and the
+last whole month's churn. Its description states the definitions (a yearly price a twelfth a
+month, active and past_due only, before discounts and tax). The latest movements come with
+every organisation nulled: no customer is named. A viewer's call lists only the demo seed's
+movements, as the page does. See [Analytics](analytics).
 
 The store tools (PRD 93, parts C and D1, `modules/agent-tools/store-tools.ts`) call the store and its
 orders, as Admin → Store does. `list_products` (the admin list's `q`, `status` and `page`) and

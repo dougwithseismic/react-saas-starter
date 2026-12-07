@@ -159,6 +159,8 @@ Each post's **Results** tab shows how many it went to, delivered, bounced, compl
 
 Opens are labelled "includes Apple Mail privacy opens", and opens that look automatic, such as Apple's privacy proxy or a company's link scanner, are counted apart. Clicks from scanners are left out. Judge a post by its clicks: opens are a rough guide at best.
 
+Admin → Analytics → **Newsletter** shows what each post's readers went on to do: visits, sign-ups, first paid plans, orders and the money they paid, credited to the newsletter visit nearest before it within 30 days. Refunds and lost chargebacks are taken off, for plan invoices and store orders alike. Admin → Analytics → **Revenue** shows the newsletter's share of each month's takings; see [Analytics and the audience](/docs/analytics-and-the-audience#revenue).
+
 ## Sell a paid newsletter
 
 A paid newsletter is a plan, like any other. Add a plan for it (a "Supporter" plan, say) in your billing settings, then set your paid posts' lock to that plan. Subscribers who buy it read paid posts on the site and get the whole post by email; everyone else gets the free copy with a button to upgrade.

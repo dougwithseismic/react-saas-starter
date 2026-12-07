@@ -9,7 +9,8 @@
  *
  * Last touch: the newsletter visit nearest before the conversion, within
  * 30 days. First touch: the visitor's first visit to the site came from
- * the post.
+ * the post. Invoices count net of tax and of what was refunded or lost to
+ * a chargeback (PRD 127); orders count their total less the same.
  */
 import {
   type MoneyTotals,
@@ -106,7 +107,12 @@ async function conversions(
         ${after("f.signed_up_at")}
       union all
       select 'paid', f.organization_id, f.visitor_id, f.user_id, f.paid_at,
-        i.currency, coalesce(sum(i.amount_paid - i.tax), 0)::bigint
+        i.currency,
+        -- Net of tax, and of the share refunded or lost to a chargeback.
+        coalesce(sum(round(
+          (i.amount_paid - i.tax)::numeric
+            * (i.amount_paid - least(i.amount_paid, i.amount_refunded))
+            / nullif(i.amount_paid, 0))), 0)::bigint
       from first_touches f
       left join paid_invoices i on i.organization_id = f.organization_id
       where f.organization_id is not null and f.paid_at is not null
@@ -150,6 +156,64 @@ async function conversions(
     amount: Number(row.amount),
     last: row.last_campaign,
     first: row.first_campaign,
+  }));
+}
+
+/**
+ * What the newsletter is credited with, less refunds and lost chargebacks,
+ * by UTC month and currency, for Analytics → Revenue (PRD 127). Last touch,
+ * as above: a paid store order with a newsletter visit in the 30 days
+ * before it, and every invoice of an organisation whose first payment had
+ * one, each in the month it was paid. Amounts are as paid, tax included
+ * (the per-post report takes tax off invoices). An invoice that paid a
+ * store order is that order's.
+ */
+export async function creditedByMonth(db: Database, since: Date) {
+  const visitBefore = (visitor: string, user: string, at: string) => sql`
+    exists (
+      select 1 from newsletter_visits v
+      where (v.visitor_id = ${sql.raw(visitor)} or v.user_id = ${sql.raw(user)})
+        and v.at <= ${sql.raw(at)}
+        and v.at >= ${sql.raw(at)}
+          - make_interval(days => ${newsletterAttributionDays})
+    )`;
+  const result = await db.execute<{
+    month: string;
+    currency: string;
+    amount: string | number;
+  }>(sql`
+    with credited as (
+      select distinct f.organization_id
+      from first_touches f
+      where f.organization_id is not null and f.paid_at is not null
+        and ${visitBefore("f.visitor_id", "f.user_id", "f.paid_at")}
+    ),
+    sales as (
+      select i.paid_at, upper(i.currency) as currency,
+        (i.amount_paid - least(i.amount_paid, i.amount_refunded))::bigint
+          as amount
+      from paid_invoices i
+      join credited c on c.organization_id = i.organization_id
+      where i.paid_at >= ${since}
+        and not exists (
+          select 1 from store_orders o where o.stripe_invoice_id = i.invoice_id
+        )
+      union all
+      select o.paid_at, upper(o.currency),
+        greatest(o.total - o.amount_refunded, 0)::bigint
+      from store_orders o
+      where o.paid_at >= ${since}
+        and o.status in ('paid', 'partially_refunded', 'refunded')
+        and ${visitBefore("o.visitor_id", "o.user_id", "o.paid_at")}
+    )
+    select to_char(paid_at at time zone 'UTC', 'YYYY-MM') as month, currency,
+      sum(amount)::bigint as amount
+    from sales
+    group by 1, 2`);
+  return result.rows.map((row) => ({
+    month: row.month,
+    currency: row.currency,
+    amount: Number(row.amount),
   }));
 }
 
