@@ -37,3 +37,13 @@
 [data-nothing-shown] + .site-built-with-band {
   display: none;
 }
+/*
+ * A bar across the top of a phone leaves the mark out: there it would take a
+ * line of its own on the first screen.
+ */
+@container page (max-width: 479.98px) {
+  :where(.site-overlay-root[data-layout="bar"][data-position="top"])
+    .site-built-with {
+    display: none;
+  }
+}

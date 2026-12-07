@@ -968,8 +968,11 @@ the bar, opened by the round menu button, where each menu folds open with its it
 Features entry folds open into one fold per group (48px rows with the count, 44px links, two
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
 puts focus back on the menu button, as it does on a menu's trigger; it's handled on `document`
-and marked taken (`preventDefault`), so the same press doesn't also end Feature spotting. Below 992px the button moves
-into that card too. The changelog's "New" marker sits on the
+and marked taken (`preventDefault`), so the same press doesn't also end Feature spotting. Below 992px the button is
+also full width at the foot of the drawer, and the bar keeps the visitor's "Get started" beside the
+menu button (`.nav-bar-button` in `nav.css`), so a phone's first screen has a way in; someone
+signed in has "Your account" in the drawer only. To make room the brand's name truncates
+(`min-w-0 truncate`) before anything overlaps, down to 320px. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
 **The header's button when signed in.** Someone signed in doesn't see the visitor's button
@@ -2680,7 +2683,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
 - **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and
   `align`): a quiet "Built with Overlays →" that links to the feature's page, in the type and
   colour around it. Between sections it sits in the page's column like a footnote; in an overlay
-  or a layout it's just the line. A feature that isn't live draws nothing (the editor says why).
+  or a layout it's just the line, except in a bar across the top of a phone (under 480px), which
+  leaves it out (`built-with.css`) so the bar doesn't take a line more of the first screen. A
+  feature that isn't live draws nothing (the editor says why).
   Every showcase carries one. A section that shows visitors nothing (a shop's grid with no
   products) draws `NothingShown`, a hidden marker, and a band right under it is hidden too, so
   no mark (or Feature spotting outline) names a feature over empty space.
