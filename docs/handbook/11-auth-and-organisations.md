@@ -319,27 +319,40 @@ The web app's `AdminGate` only hides the panel; the server is the check.
 
 **Content editors (PRD 83, part B).** The fourth app role, `content-editor`, is Framer's content
 editor seat: change the words and pictures on pages, never their layout, styles, code or
-settings. An admin gives it in Admin → Users (Editor), with a "Can publish" switch beside it:
-`can_publish` on the user (migration `0143_content-editors`, default false, on the session as
-`user.canPublish` with `input: false`). `PATCH /api/admin/users/{userId}` takes
+settings. An admin gives it in Admin → Users (Content editor), with a "Can publish" switch
+beside it: `can_publish` on the user (migration `0143_content-editors`, default false, on the
+session as `user.canPublish` with `input: false`). `PATCH /api/admin/users/{userId}` takes
 `{ role, canPublish? }`; the switch is kept only for a content editor and set back to false by
 any other role. The change is audited as `user.role_changed` with `from`, `to` and, when the
-switch was sent, `canPublishFrom` and `canPublishTo`. The server checks the role in three places:
+switch was sent or the role change reset it, `canPublishFrom` and `canPublishTo`. Better Auth's
+own `/api/auth/admin/set-role` is refused for everyone, admins included (`admin-access.ts`
+grants admins only ban, impersonate and revoke), so Admin → Users is the one way to set a role.
+The server checks the role in three places:
 
 - `contentEditorGuard` (`middleware/content-editor.ts`, on `/api/*`) refuses a content editor
   every request to `/api/admin/*` and `/api/auth/admin/*` that `contentEditorMay` doesn't list,
   with 403 `CONTENT_EDITOR` and "Content editors can change the words and pictures on pages, not
   this", before the route runs. The list is an allow-list, so a route added later is closed to
   them until it's listed: the pages list, reading and saving a page, publishing it, presence,
-  reading comments, the media library (list, read, upload), and reads of components, forms and
-  the site's styles and settings that the canvas draws with. `requireAdmin` asks the same
-  question, so an admin route mounted elsewhere is closed too.
-- A page save (`PATCH /api/admin/pages/{pageId}`) runs `contentEditorSaveIssue` against the
-  locked draft it replaces: anything but a word or picture change is 403 with a plain message
-  ("Content editors can change words and pictures only, so you can't …"). See
-  [Site editor](site-editor) for what counts.
+  reading comments, the media library (list, read, upload; not a file's original, which keeps
+  its metadata and stays an admin's), and reads of components, forms and the site's styles and
+  settings that the canvas draws with. The one auth route is
+  `POST /api/auth/admin/stop-impersonating`, and only in a session an admin impersonates
+  (`session.impersonatedBy`), so an admin trying the role can get back. `requireAdmin` asks the
+  same question and answers with the same `CONTENT_EDITOR` code, so an admin route mounted
+  elsewhere is closed too.
+- A page save (`PATCH /api/admin/pages/{pageId}`) runs `contentEditorSave` against the locked
+  draft it replaces, after the `baseUpdatedAt` check (a stale tab gets 409 `CONFLICT` first):
+  anything but a word or picture change is 403 `CONTENT_EDITOR` with a plain message ("Content
+  editors can change words and pictures only, so you can't …"), and each picture must be a
+  public file in the media library, not in its bin. See [Site editor](site-editor) for what
+  counts.
 - Publishing (`POST …/publish`) needs `canPublish`, and publishes the page alone: its forms and
-  components are an admin's to publish.
+  components are an admin's to publish. It's also 403 ("This page has changes only an admin can
+  publish") unless the page was published before, no agent drafted it, and its draft differs
+  from the live page only in words and pictures: title, description, head code, share image,
+  noindex, search and structure the same. A content editor's own save keeps an agent's draft
+  marked as one.
 
 Outside Admin a content editor is a signed-in member like any other; on the public site they're a
 visitor. Admin's passkey step-up stays an admin's (a content editor's saves don't ask for one),

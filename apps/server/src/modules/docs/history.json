@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8a22d9d515",
-    "date": "2026-12-07T13:15:53.000Z"
+    "commit": "8bc2246cee",
+    "date": "2026-12-07T14:34:50.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -31,8 +31,8 @@
       "commit": "826cd144bf"
     },
     "docs/public/11-organisations-members-and-roles.md": {
-      "hash": "06166573dd73d4aac7ba3755419b77aecb745fc7",
-      "date": "2026-12-07T13:20:50.000Z",
+      "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
+      "date": "2026-12-07T15:07:29.000Z",
       "commit": null
     },
     "docs/public/12-email.md": {
@@ -72,8 +72,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
-      "date": "2026-12-07T13:22:23.000Z",
-      "commit": null
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -176,8 +176,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "c2dee18c95b1a96e0c049bd274f3efa92e97c4f0",
-      "date": "2026-12-07T13:29:52.053Z",
+      "hash": "471c37a22d0e4583b3441de19a41981dd6ed3045",
+      "date": "2026-12-07T15:07:29.000Z",
       "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
@@ -278,31 +278,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T13:22:23.000Z",
-      "commit": null,
-      "line": "Editing a chat message in the chat's own box",
-      "added": false
-    },
-    {
       "file": "docs/public/11-organisations-members-and-roles.md",
-      "date": "2026-12-07T13:20:39.797Z",
+      "date": "2026-12-07T15:07:29.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "What a content editor can change, save and publish",
       "added": false
     },
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-07T13:29:52.053Z",
+      "date": "2026-12-07T15:07:29.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "What a content editor can change, save and publish",
       "added": false
     },
     {
-      "file": "docs/public/11-organisations-members-and-roles.md",
-      "date": "2026-12-07T13:20:50.000Z",
-      "commit": null,
-      "line": "The content-editor role",
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb",
+      "line": "Chat threads open beside the chat",
       "added": false
     },
     {

@@ -107,11 +107,11 @@ no sign-up or profile update can set it. You make the first admin in the databas
 UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
 ```
 
-After that, an admin can change other users' roles (User, Viewer, Editor or Admin) in Admin →
-Users. `setRole` in `apps/server/src/modules/admin/service.ts` refuses a change to your own role
-with 409, so the last admin can't lock everyone out. Choosing Editor (`content-editor`) shows a
-"Can publish" switch (`canPublish`, off by default), and each role says what it allows under the
-choice. The roles and the `opensAdmin`, `isReadOnly`, `isContentEditor` and `entersAdmin`
+After that, an admin can change other users' roles (User, Viewer, Content editor or Admin) in
+Admin → Users. `setRole` in `apps/server/src/modules/admin/service.ts` refuses a change to your
+own role with 409, so the last admin can't lock everyone out. Choosing Content editor
+(`content-editor`) shows a "Can publish" switch (`canPublish`, off by default), and each role
+says what it allows under the choice. The users list calls the role "Content editor" too. The roles and the `opensAdmin`, `isReadOnly`, `isContentEditor` and `entersAdmin`
 helpers are in `packages/contracts/src/admin.ts`.
 
 **Content editors.** In the web app `AdminGate contentEditors` lets a content editor into
@@ -382,7 +382,7 @@ account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A content editor is 403
-(`contentEditorMessage`) unless `contentEditorMay` lists the method and path. Any other role
+`CONTENT_EDITOR` (`contentEditorMessage`) unless `contentEditorMay` lists the method and path. Any other role
 than `admin` or `viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's
 write. Otherwise it
 stores the session on the context
