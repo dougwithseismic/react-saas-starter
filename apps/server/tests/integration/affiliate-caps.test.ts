@@ -50,7 +50,8 @@ function sign(payload: string) {
 // payments and raising nothing else; a raised cap leaving earlier
 // commissions alone; course sales counting toward both caps; another
 // currency neither capped nor counted; payments for one affiliate at the
-// same moment never passing a cap; and what the affiliate, the admin and
+// same moment never passing a cap; a self-referred course sale capped to
+// nothing still checked for fraud; and what the affiliate, the admin and
 // the partner page see of it.
 test("affiliate commission caps", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -127,13 +128,13 @@ test("affiliate commission caps", {
     now: () => clock,
     sendEmail: async () => {},
   });
-  // The listeners as the server combines them: invoices, then the store's
-  // order writer and the course sale listeners reading what it wrote.
+  // The listeners as the server combines them: the store's order writer,
+  // then the affiliate program's, the course sale listeners reading what
+  // the writer wrote.
   const billing = createBilling(db, env, {
     gateway,
     storeGateway,
     hooks: combineHooks(
-      affiliates.hooks,
       storeOrderHooks({
         appOrigin: env.APP_ORIGIN,
         events: { async enqueue() {} },
@@ -143,6 +144,7 @@ test("affiliate commission caps", {
         downloadSecret: env.BETTER_AUTH_SECRET,
         enrolCourses: courseOrderGrants({ events: { async enqueue() {} } }),
       }),
+      affiliates.hooks,
       affiliates.orderHooks,
     ),
   });
@@ -741,6 +743,48 @@ test("affiliate commission caps", {
       .from(schema.affiliateCommissions)
       .where(eq(schema.affiliateCommissions.affiliateId, cy.id));
     assert.equal(monthTotal?.total, 5_000);
+
+    // --- A self-referred course sale capped to nothing is still checked ---
+    clock = start;
+    const solo = await ok<GroupDetail>(
+      await call("/api/admin/affiliates/groups", {
+        ...admin,
+        body: {
+          name: "Solo",
+          slug: `solo-${suffix}`,
+          rate,
+          applications: "auto",
+          caps: { perCustomer: null, perMonth: 2_000 },
+        },
+      }),
+      201,
+    );
+    groupIds.push(solo.group.id);
+    const eveAccount = await account("Eve");
+    const eve = await join(eveAccount, solo);
+    const fay = await referred("Fay", eve.code);
+    // Fay signs in from where Eve does: a second account of hers.
+    await db
+      .update(schema.session)
+      .set({ ipAddress: "203.0.113.77" })
+      .where(inArray(schema.session.userId, [eveAccount.id, fay.id]));
+    // Fay's invoice fills the month, so her course sale earns nothing.
+    const fills = await pay(fay.org, at(hour));
+    assert.equal((await commission(fills)).amount, 2_000);
+    const faySale = await commission(await buyCourse(fay, at(2 * hour), "fay"));
+    assert.equal(faySale.amount, 0);
+    assert.equal(faySale.cap, "month");
+    await affiliates.idle();
+    const saleFlags = await db
+      .select({ kind: schema.affiliateFlags.kind })
+      .from(schema.affiliateFlags)
+      .where(
+        eq(schema.affiliateFlags.storeOrderId, faySale.storeOrderId ?? ""),
+      );
+    assert.deepEqual(saleFlags.map((flag) => flag.kind).sort(), [
+      "email_match",
+      "same_ip",
+    ]);
   } finally {
     await affiliates.idle();
     const items = await db

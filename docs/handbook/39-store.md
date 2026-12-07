@@ -1041,8 +1041,9 @@ an invoice), so a refund racing the payment waits for it rather than being misse
 
 **Affiliates.** A course sold alone earns a commission through billing's listeners, never from
 the store or courses modules: `affiliates.orderHooks` (`courseSaleHooks` in
-`modules/affiliates/commissions.ts`) runs in the webhook's transaction right after the order
-writer, so it reads the order already paid or refunded. The buyer's affiliate is the one they
+`modules/affiliates/commissions.ts`) runs in the webhook's transaction after the order writer
+(last of billing's listeners, see the affiliates page), so it reads the order already paid or
+refunded. The buyer's affiliate is the one they
 signed up through (`affiliate_signups`, their commission months counted from the sign-up), or
 else the checkout's referral cookie (`affiliate_ref`, kept on the order as `referral`, from an
 approved affiliate that isn't the demo's sample, months counted from the payment), never the

@@ -199,6 +199,9 @@ export const affiliateReferrals = pgTable(
   (t) => [
     index("affiliate_referrals_affiliate_idx").on(t.affiliateId),
     index("affiliate_referrals_coupon_idx").on(t.couponId),
+    // A referred person's organisations, for the cap per customer (PRD
+    // 138), read while the affiliate's lock is held.
+    index("affiliate_referrals_referred_user_idx").on(t.referredUserId),
   ],
 );
 

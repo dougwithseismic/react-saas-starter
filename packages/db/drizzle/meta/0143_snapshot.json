@@ -1,5 +1,5 @@
 {
-  "id": "40de0009-8a38-4eb1-9d22-c6fc76f4e597",
+  "id": "6f6bf964-1413-42fd-9fd8-f48e034ba895",
   "prevId": "b17e4a1b-c31a-48cb-a1f4-6994014d7c56",
   "version": "7",
   "dialect": "postgresql",
@@ -1973,6 +1973,21 @@
           "columns": [
             {
               "expression": "coupon_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "affiliate_referrals_referred_user_idx": {
+          "name": "affiliate_referrals_referred_user_idx",
+          "columns": [
+            {
+              "expression": "referred_user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

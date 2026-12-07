@@ -71,12 +71,13 @@ Two caps, each optional:
 ## Parts
 
 One part. S–M. It needs a migration for the group caps, plus the commission's uncapped amount and
-cap reason: reserve 0144.
+cap reason: 0143 (or the next free number when it merges).
 
 ## Status
 
 - [x] Built (2026-12-07): builder agent, branch `autopilot/138-commission-cap`, migration
-  `0144_affiliate-caps.sql`. Waiting for review and merge.
+  `0143_affiliate-caps.sql`. Review fixes in (the lock order, a lost race retried, a capped
+  sale still checked). Waiting for merge.
 
 ## Implementation notes
 
@@ -85,11 +86,26 @@ cap reason: reserve 0144.
   and when and `rateAt` reads the caps in force at the paid time. The admin form sends `caps`
   only when one is typed or the group had some, so existing requests are unchanged.
 - **The cap.** `underCaps` in `commissions.ts` runs in both listeners after the commission is
-  worked out: `lockAffiliate` (`pg_advisory_xact_lock(138, hashtext(affiliate_id))`, after the
-  invoice lock), then `capRooms` in `caps.ts` sums the affiliate's commission `amount` in the cap
-  currency for the month and for the customer, and `capCommission` (contracts) cuts to the
-  smaller room. Ties name the customer cap. The commission keeps `uncapped`, `cap` and
-  `cap_limit`.
+  worked out. When a cap applies (`capsFor`: caps set and the commission in their currency) it
+  takes `lockAffiliate` (`pg_advisory_xact_lock(138, hashtext(affiliate_id))`), then `capRooms`
+  in `caps.ts` sums the affiliate's commission `amount` in the cap currency for the month and
+  for the customer, and `capCommission` (contracts) cuts to the smaller room. Ties name the
+  customer cap. The commission keeps `uncapped`, `cap` and `cap_limit`. With no cap there's no
+  lock.
+- **Lock order (review of #281).** The first build took lock 138 for every commission, with the
+  affiliate listeners first on `invoice.paid` and after the store's order writer on a store
+  session. An invoice then locked the affiliate before the experiments listener booked revenue
+  on the buyer's test assignment, while a course sale booked it before locking the affiliate,
+  so the two webhooks for one referred buyer in a revenue test could deadlock; `isolate`
+  swallowed the `40P01`, both answered 200 and the course commission was lost for good. Fixed
+  three ways: the lock only when a cap applies; the affiliate listeners last in `combineHooks`
+  (`app.ts`, `index.ts`), so lock 138 is the last lock on every path; and `isolate` rethrows a
+  deadlock or serialization failure (`40P01`, `40001`), so the event isn't recorded, the webhook
+  answers 500 and Stripe redelivers it. Every listener on those events writes only in the
+  transaction and leaves side effects to `afterCommit`, so a retry is safe.
+  `tests/integration/affiliate-lock-order.test.ts` is the regression test.
+- **Fraud check.** A course sale capped to 0 is still checked for self-referral
+  (`flags.checkSale` runs on every course commission written, not only one that earns).
 - **0 is reversed.** A commission capped to 0 is written `reversed` with `reversed_at` at the paid
   time (or an early refund's time), like a commission fully refunded before it was written. That
   keeps it out of statements, payouts and the "you earned" email while the history and referred
@@ -103,11 +119,10 @@ cap reason: reserve 0144.
 - **Refunds.** Unchanged: `applyTaken` shrinks the capped `earned` in proportion. Because the
   totals use `amount`, a refund frees room for later payments; nothing re-credits a capped
   commission. A refund after payout leaves the paid amount counting.
-- **Migration.** Generated with `pnpm db:generate --name affiliate-caps`; drizzle numbered it
-  0143 (0143 isn't on main yet), so the files were renamed to `0144_affiliate-caps.sql` and
-  `0144_snapshot.json` and the journal tag fixed. The journal entry's `idx` stays 143 because
-  the migrations test requires `idx` to equal its position; whoever lands 0143 first must bump
-  this entry's `idx` to 144 and its `when` above 0143's.
+- **Migration.** `0143_affiliate-caps.sql`, generated with `pnpm db:generate --name
+  affiliate-caps` on main's journal (which ends at 0142), at `idx` 143. It also adds an index on
+  `affiliate_referrals (referred_user_id)`, which the customer's total reads under the lock. If
+  #279 lands first with its own 0143, this one is regenerated as 0144 the same way.
 - **Not done.** Caps per affiliate and per payout run stay open (below).
 
 ## Open

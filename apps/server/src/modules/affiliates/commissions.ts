@@ -35,7 +35,7 @@ import type {
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import { courseSaleOf, planSaleOf } from "../store/course-sales.js";
-import { type Customer, capRooms, lockAffiliate } from "./caps.js";
+import { type Customer, capRooms, capsFor, lockAffiliate } from "./caps.js";
 
 const day = 86_400_000;
 
@@ -202,9 +202,19 @@ async function lockInvoice(tx: BillingTransaction, invoiceId: string) {
   );
 }
 
+// Postgres's deadlock and serialization failure: the transaction lost a
+// race with another, and would go through if run again.
+const lostRace = new Set(["40P01", "40001"]);
+
 // A listener run in a savepoint: if anything in it fails, its writes are
 // undone and logged, and billing's own work in the transaction still
 // commits. Billing being right matters more than one commission.
+//
+// Except a lost race (a deadlock with a webhook for the same buyer): that
+// fails the whole event instead, so nothing of it is recorded, the webhook
+// answers 500 and Stripe delivers it again once the other has committed.
+// Skipped, its commission would be lost for good, as the event id would be
+// recorded and Stripe would never send it again.
 function isolate(logger: Pick<Logger, "error">) {
   return <T extends { eventId: string }>(
     step: string,
@@ -223,19 +233,24 @@ function isolate(logger: Pick<Logger, "error">) {
           error instanceof Error && error.cause instanceof Error
             ? error.cause
             : error;
+        const errorCode =
+          typeof cause === "object" && cause && "code" in cause
+            ? String(cause.code)
+            : undefined;
+        const retried = errorCode !== undefined && lostRace.has(errorCode);
         logger.error(
           {
             step,
             eventId: event.eventId,
             invoiceId: paymentOf(event),
             errorName: error instanceof Error ? error.name : "Error",
-            errorCode:
-              typeof cause === "object" && cause && "code" in cause
-                ? String(cause.code)
-                : undefined,
+            errorCode,
           },
-          "Affiliate commission was skipped; the billing event went ahead",
+          retried
+            ? "Affiliate commission lost a race with another webhook; the billing event fails and Stripe will deliver it again"
+            : "Affiliate commission was skipped; the billing event went ahead",
         );
+        if (retried) throw error;
         return;
       }
       for (const task of tasks) context.afterCommit(task);
@@ -287,6 +302,8 @@ async function applyTaken(
 // it. Worked out under the affiliate's lock, so a payment for them at the
 // same moment waits and counts this one. The cap applies to the commission
 // as earned; refunds then shrink what it was cut to, as for any other.
+// With no cap on it (none set, or another currency) there is no room to
+// work out, so no lock either.
 async function underCaps(
   tx: BillingTransaction,
   input: {
@@ -298,10 +315,16 @@ async function underCaps(
     uncapped: number;
   },
 ) {
+  const caps = capsFor(input.caps, input.currency);
+  if (!caps)
+    return {
+      earned: input.uncapped,
+      columns: { uncapped: null, cap: null, capLimit: null },
+    };
   await lockAffiliate(tx, input.affiliateId);
   const { earned, cap } = capCommission(
     input.uncapped,
-    await capRooms(tx, input),
+    await capRooms(tx, { ...input, caps }),
   );
   return {
     earned,
@@ -315,7 +338,8 @@ async function underCaps(
 
 // The billing listeners. They run inside the webhook's transaction, after
 // the Stripe event id is recorded, so a redelivered event writes nothing.
-// Each runs in a savepoint (isolate).
+// Each runs in a savepoint (isolate). They are registered after every other
+// listener, so the affiliate's lock is the last a webhook takes.
 export function commissionHooks({
   terms,
   analytics,
@@ -569,7 +593,8 @@ export function commissionHooks({
  * checkout came through, which is this sale's own touch. Never the buyer
  * themselves, and the same fraud controls as a referral: an affiliate an
  * admin voided for this person (a reversed flag) earns nothing from them,
- * and each sale that earns is checked for signs the buyer is the affiliate.
+ * and each sale that earns, even one a cap cuts to nothing, is checked for
+ * signs the buyer is the affiliate.
  * The order's payment intent stands in for the invoice: one commission per
  * order. Only its course lines earn, by their share of what was paid
  * (courseSaleOf); what comes back of them is taken back in the same way.
@@ -864,7 +889,9 @@ export function courseSaleHooks({
           onEarned(referral.affiliateId, amount, currency),
         );
     }
-    if (row && amount > 0 && checkSale)
+    // Checked whatever it earned: a sale capped to nothing still says who
+    // bought, and a self-referral is worth flagging either way.
+    if (row && checkSale)
       context.afterCommit(() =>
         checkSale(referral.affiliateId, order.id, buyerId),
       );

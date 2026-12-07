@@ -52,7 +52,7 @@
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
-      "date": "2026-12-07T14:55:07.852Z",
+      "date": "2026-12-07T15:07:16.000Z",
       "commit": null
     },
     "docs/public/22-members-only-content.md": {
@@ -279,9 +279,9 @@
   "changes": [
     {
       "file": "docs/public/21-the-affiliate-program.md",
-      "date": "2026-12-07T14:55:07.852Z",
+      "date": "2026-12-07T15:07:16.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Cap what one referral or one month can earn",
       "added": false
     },
     {

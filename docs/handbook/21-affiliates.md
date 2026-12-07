@@ -199,9 +199,18 @@ time and, while the payment is within the affiliate's `commissionMonths`, writes
 commission per invoice (unique on invoice): the rate of `amountPaid - tax`, in the invoice
 currency, carrying the referral's tag. The months end a day before the anniversary, so a
 12-month term pays 12 monthly invoices. $0 invoices earn nothing. Each listener runs in a
-savepoint; if it fails, its writes are undone, the error is logged and the billing event still
-commits. Analytics and the "you earned" email go out through `afterCommit`. Referred revenue
-counts from migration `0007` on; earlier payments aren't backfilled.
+savepoint (`isolate`); if it fails, its writes are undone, the error is logged and the billing
+event still commits. The exception is a lost race, a deadlock (`40P01`) or serialization
+failure (`40001`) with another webhook: that fails the whole event, so its id isn't recorded,
+the webhook answers 500 and Stripe delivers it again once the other has committed. Skipping it
+would lose the commission for good, as Stripe never resends an event whose id is recorded. A
+retry is safe: every listener on those events writes only in the transaction and leaves side
+effects to `afterCommit`. Analytics and the "you earned" email go out through `afterCommit`.
+Referred revenue counts from migration `0007` on; earlier payments aren't backfilled.
+
+Billing runs the affiliate listeners after every other listener (`app.ts`, `index.ts`:
+`affiliates.hooks`, then `affiliates.orderHooks`, at the end of `combineHooks`), so the
+affiliate's lock for caps (below) is the last lock a webhook takes.
 
 **Refunds and disputes** arrive as `invoiceRefunded`. A partial refund shrinks the commission
 in proportion; a full refund sets it to 0 and `reversed`. A lost chargeback counts as a refund
@@ -252,8 +261,8 @@ null and `store_order_id` set.
   commission's `disputed` is what was lost to them.
 - The rest is the invoice path: referred revenue is recorded whether or not it earns, the rate
   and months come from `rateAt`, and the "you earned" email goes out after commit. Each sale
-  that earns is checked for self-referral after commit (`flags.checkSale`), with the order as
-  the flag's subject.
+  that earns, even one a cap cuts to nothing, is checked for self-referral after commit
+  (`flags.checkSale`), with the order as the flag's subject.
 
 **Caps** (PRD 138, `caps.ts`). A group can limit what one member earns, so one big customer or
 one viral month can't cost more than the program was budgeted for:
@@ -274,10 +283,15 @@ page and `GET /api/affiliates/program` read them from there.
 Both listeners (the invoice's and the course sale's) work out the commission as before and then
 call `underCaps`:
 
-1. Take `pg_advisory_xact_lock(138, hashtext(affiliate_id))`, after the invoice lock and before
-   reading any totals. Two payments for the same affiliate at the same moment are counted one
-   after the other, so they can't both spend the same room (the integration test delivers five
-   at once and fails without the lock).
+1. When a cap applies (`capsFor`: caps set, and the commission in their currency), take
+   `pg_advisory_xact_lock(138, hashtext(affiliate_id))` before reading any totals. Two payments
+   for the same affiliate at the same moment are counted one after the other, so they can't
+   both spend the same room (the integration test delivers five at once and fails without the
+   lock). With no cap there's no lock. It's the last lock either webhook takes: after the
+   invoice lock, and after the experiments listener books revenue on the buyer's test
+   assignment, which a course sale's webhook and an invoice's both lock. Taken the other way
+   round, a course sale and an invoice for one referred buyer in a revenue test deadlock
+   (`tests/integration/affiliate-lock-order.test.ts`).
 2. `capRooms` sums the affiliate's commissions in the cap currency (`amount`, so after
    refunds): this month's by `earned_at`, and this customer's.
 3. `capCommission` (contracts) cuts the commission to the smallest room left, never below 0.
@@ -486,10 +500,11 @@ from Admin → Pages → Install site template.
 - `packages/db/drizzle/0088_store-course-products.sql`: `affiliate_commissions.store_order_id`,
   `affiliate_flags.store_order_id` (both indexed) and `store_orders.referral`, for courses sold
   alone.
-- `packages/db/drizzle/0144_affiliate-caps.sql`: `affiliate_groups.caps` and
+- `packages/db/drizzle/0143_affiliate-caps.sql`: `affiliate_groups.caps` and
   `affiliate_group_rate_changes.caps` (jsonb), `affiliate_commissions.uncapped`, `cap` and
-  `cap_limit`, and an index on `affiliate_commissions (affiliate_id, earned_at)` for the month's
-  total.
+  `cap_limit`, an index on `affiliate_commissions (affiliate_id, earned_at)` for the month's
+  total, and one on `affiliate_referrals (referred_user_id)` for a person's organisations in
+  the customer's total, both read under the affiliate's lock.
 - `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
 - `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
@@ -590,7 +605,9 @@ affiliate yet.
 - Tests never call Stripe: use the event fixtures and signed payloads.
 - The read token only reads reports. Keep payout details out of the token's views and the CSV.
 - Commission listeners must not fail a billing event: keep them in a savepoint. Emails go out
-  after commit and never fail the work.
+  after commit and never fail the work. The one exception is a deadlock or serialization
+  failure, which `isolate` rethrows so Stripe retries the event instead of the commission being
+  lost.
 - Flags are for an admin to judge. Don't reject or reverse automatically.
 - Never reassign an organisation's attribution once written; voiding it is the only change.
   The one exception: before the organisation's first payment, a paid invoice with an approved
@@ -605,7 +622,9 @@ affiliate yet.
   invoices keep the rate they were paid at. Don't update a rate in place.
 - Caps are applied only inside the listeners, under the affiliate's lock, in the transaction
   that writes the commission. Never recompute or re-credit a capped commission afterwards, and
-  take the lock (`lockAffiliate`) before reading totals in any new path that writes one.
+  take the lock (`lockAffiliate`) before reading totals in any new path that writes one. Keep
+  it the last lock a webhook takes: keep the affiliate listeners last in `combineHooks`, and
+  don't lock anything in them after it.
 - The demo's sample affiliate (id `sample_demo_affiliate`, PRD 85; see the admin panel page)
   counts no visits, sets no cookie, credits nobody from a referral cookie and can't have coupon
   codes, so it refers nobody real. Its commissions came from the
@@ -640,7 +659,12 @@ affiliate yet.
   paid at once never passing the month's cap, a refund of a capped commission, a cap set,
   raised and removed applying only to later payments, a new month starting fresh, a course sale
   counting toward both, a commission in another currency, the cap history and validation, the
-  terms and partner page, and the admin's room figures. `tests/unit/commission-caps.test.ts`
+  terms and partner page, the admin's room figures, and a self-referred course sale capped to 0
+  still flagged. `tests/integration/affiliate-lock-order.test.ts` delivers a course sale and an
+  invoice for one referred buyer in a revenue test at the same moment: both commissions written
+  in the server's listener order, capped or not, and in the other order a capped one's deadlock
+  failing the webhook (nothing recorded) and Stripe's redelivery writing it.
+  `tests/unit/commission-caps.test.ts`
   covers `capCommission` and the caps schema. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
 - `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx tests/affiliate-caps.test.tsx`

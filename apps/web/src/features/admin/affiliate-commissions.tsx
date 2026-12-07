@@ -102,7 +102,8 @@ const statusHints: Record<CommissionStatus | "all", string> = {
   pending: "in the refund window",
   approved: "owed, not yet paid",
   paid: "recorded as paid",
-  reversed: "refunded or voided",
+  // A commission a cap cut to nothing is kept as reversed (PRD 138).
+  reversed: "refunded, voided or capped",
 };
 const rangeLabels: Record<CommissionRange | "any", string> = {
   any: "Any time",

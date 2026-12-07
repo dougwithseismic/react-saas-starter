@@ -39,12 +39,26 @@ export type Customer = {
   organizationId: string | null;
 };
 
+// The caps that bind a commission in this currency, or null: none set, or
+// another currency, which is neither capped nor counted.
+export function capsFor(caps: CommissionCaps | null, currency: string) {
+  if (!caps || caps.currency !== currency) return null;
+  if (caps.perCustomer === null && caps.perMonth === null) return null;
+  return caps;
+}
+
 // Two payments for the same affiliate can arrive together. A lock per
 // affiliate, held to the end of the webhook's transaction, makes the second
 // wait until the first's commission is committed, so it counts it before
-// working out the room left. Taken after the invoice's lock (class 19),
-// always in that order. The webhook's transaction is read committed, so
-// the totals read after the lock see the first's commission.
+// working out the room left. The webhook's transaction is read committed,
+// so the totals read after the lock see the first's commission.
+//
+// Taken only when a cap applies (capsFor), and always last: after the
+// invoice's lock (class 19), and after every other listener's locks, as
+// the affiliate listeners run last on billing's webhook (app.ts, index.ts).
+// Another listener locking a row after it (the experiments listener books
+// revenue on the buyer's test assignment) could deadlock with a webhook
+// for the same buyer that locks them the other way round.
 export async function lockAffiliate(tx: Locker, affiliateId: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(138, hashtext(${affiliateId}))`,
@@ -100,9 +114,8 @@ export async function capRooms(
     customer: Customer;
   },
 ): Promise<CapRoom[]> {
-  const { caps } = input;
-  if (!caps || caps.currency !== input.currency) return [];
-  if (caps.perCustomer === null && caps.perMonth === null) return [];
+  const caps = capsFor(input.caps, input.currency);
+  if (!caps) return [];
   const c = schema.affiliateCommissions;
   const { start, end } = monthBounds(monthOf(input.paidAt));
   const [row] = await reader
