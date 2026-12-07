@@ -13,6 +13,22 @@ test.afterEach(async ({ page }) => {
   expect(runtimeErrors.get(page) ?? []).toEqual([]);
 });
 test.beforeEach(async ({ page }) => {
+  // What the site page reads in passing. Left to the dev server's proxy they
+  // fail slowly, and a test's next visit cancels the one still in flight,
+  // which WebKit reports as a page error ("… due to access control checks").
+  await page.route("**/api/site/status*", (route) =>
+    route.fulfill({ json: { mode: "live", closed: false } }),
+  );
+  await page.route("**/api/site/consent", (route) =>
+    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+  );
+  await page.route("**/api/community/notifications/count", (route) =>
+    route.fulfill({ json: { unread: 0, active: false } }),
+  );
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [], folderPasswords: [] } }),
+  );
+  await page.route("**/api/vitals", (route) => route.fulfill({ status: 204 }));
   const errors: string[] = [];
   runtimeErrors.set(page, errors);
   page.on("pageerror", (error) => errors.push(error.message));

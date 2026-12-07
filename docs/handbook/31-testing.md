@@ -355,7 +355,9 @@ Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
   your development or production database.
 - Every admin page e2e test stubs `/api/admin/pages`, and every other `/api/...` route it calls,
   including what a panel reads in passing (Admin → Experiments' Opportunities reads
-  `/api/admin/agent-tools`). An unstubbed call fails and is tried again a second later, and a
+  `/api/admin/agent-tools`; a live site page reads `/api/site/status`, `/api/site/consent`, the
+  bell's `/api/community/notifications/count` and posts `/api/vitals`, and an admin on it reads
+  `/api/admin/pages`). An unstubbed call fails and is tried again a second later, and a
   reload or `goto` that lands while it's out cancels it, which WebKit reports as a page error
   ("… due to access control checks").
 - Authorization is proven in server integration tests. e2e tests only prove the screens.

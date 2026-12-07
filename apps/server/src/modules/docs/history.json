@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "2507a193dd",
-    "date": "2026-12-07T11:07:36.000Z"
+    "commit": "f5a60bf072",
+    "date": "2026-12-07T11:21:18.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -72,8 +72,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "61a2484530e160bc4bf2b919d6661356f6721085",
-      "date": "2026-12-07T11:20:41.000Z",
-      "commit": null
+      "date": "2026-12-07T11:21:18.000Z",
+      "commit": "f5a60bf072"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -279,9 +279,9 @@
   "changes": [
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T11:20:41.000Z",
-      "commit": null,
-      "line": "Messages picker: offer only members who've shown themselves, and page past those it can't offer",
+      "date": "2026-12-07T11:21:18.000Z",
+      "commit": "f5a60bf072",
+      "line": "Members start a private message by typing a name",
       "added": false
     },
     {
