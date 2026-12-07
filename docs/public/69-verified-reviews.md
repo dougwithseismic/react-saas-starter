@@ -31,7 +31,7 @@ Each person is asked once per thing.
 - **In their members' home.** The **Reviews** section shows what's waiting: a product 7 days after its order was paid, a course as soon as they finish it, and the community once they've been a member long enough. They pick the stars, write a few words and post. **Not now** takes the ask away for good.
 - **By email.** A buyer gets one email 7 days after their order is paid, and a student one when they finish a course. Several things due at once go in a single email. The link opens `/account/reviews`, where they sign in and write it. The community's ask is never emailed.
 
-The email isn't sent to anyone who has already reviewed the thing, chose **Not now**, turned review requests off, unsubscribed from your emails, or whose address bounced. Every request has a **Stop review requests** link that works without signing in, and members can turn them off in their members' home. Nothing is sent until [email is set up](/docs/email), and switching email on later doesn't write to everyone who ever bought: only orders and completions from the last few days are asked about.
+The email isn't sent to anyone who has already reviewed the thing, chose **Not now**, turned review requests off, unsubscribed from your emails, or whose address bounced. Every request has a **Stop review requests** link that works without signing in, mail apps' own unsubscribe button works on it too, and members can turn them off in their members' home. If an email has to be tried again, it's the same email, and anything they've reviewed since, or had refunded, is left out of it. Nothing is sent until [email is set up](/docs/email), and switching email on later doesn't write to everyone who ever bought: only orders and completions from the last few days are asked about.
 
 Someone who wasn't asked, or said **Not now**, can still review from the page of what they bought or finished: the Reviews block shows them **Write a review**.
 
@@ -58,14 +58,15 @@ The block has these settings in its Style panel:
 
 Until a thing has a review, the block shows visitors nothing at all, so there's never an empty "No reviews yet" section on your pages. In the editor it shows sample reviews so you can design it; visitors never see those.
 
-A product's and a course's own page also tell search engines the rating and the number of reviews (`aggregateRating`), with up to five reviews. That's only written once there's at least one review, and it counts exactly the reviews visitors see.
+A product's and a course's own page also tell search engines the rating and the number of reviews (`aggregateRating`), with up to five reviews, when the page has a Reviews block showing them. That's only written once there's at least one review, and it counts exactly the reviews visitors see: take the block off the page and the rating goes with it.
 
 ## What happens after a refund
 
 A review counts only while what verified it still holds.
 
 - **A full refund or a cancelled order** takes the buyer's review off your pages and out of the average straight away. So does taking an item back from an order, and a payment plan paused for a missed payment. A part refund that leaves them the product changes nothing.
-- **A ban from the community** takes a member's review of the community away.
+- **A course bought in your store** works the same way: refund it and the student's review of the course goes too, even though they finished it.
+- **A ban from the community** takes a member's review of the community away, and **a ban from the site** (Admin → Users) takes away every review the person wrote.
 
 The review isn't deleted. You see it in Admin → Reviews as **No longer verified**, the reviewer still sees it in their members' home with a note, and it comes back by itself if the order counts again or the ban is lifted.
 

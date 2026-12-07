@@ -2428,12 +2428,13 @@ export const auditRules: AuditRule[] = [
     action: "comment.settings_updated",
   },
   // Verified reviews (PRD 129): Admin → Reviews. Never the reason or the
-  // review's words.
+  // review's words: the hide's body (its reason) isn't summarised.
   {
     method: "POST",
     path: "/api/admin/reviews/{reviewId}/hide",
     action: "review.hidden",
     target: { type: "review", param: "reviewId" },
+    routeDetails: true,
   },
   {
     method: "DELETE",

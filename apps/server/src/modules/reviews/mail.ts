@@ -7,10 +7,15 @@
  * review_asks is made before the email goes, on a unique (person, thing),
  * so a second run, or a second server ticking at the same moment, finds it
  * and sends nothing. Several things due for one person in a run (an order
- * of three products) go in one email. Only asks that came due in the last few days are
- * sent: turning email on later doesn't write to everyone who ever bought.
- * A send the provider was too busy for is tried again with the same
- * idempotency key, three tries at most.
+ * of three products) go in one email: their rows are made in one
+ * statement, under that email's id (`email_group`), so two servers ticking
+ * at once can't split them between two emails. Only asks that came due in
+ * the last few days are sent: turning email on later doesn't write to
+ * everyone who ever bought. A send the provider was too busy for is tried
+ * again as the same email, with the same idempotency key, three tries at
+ * most; first, any of its asks that no longer apply (reviewed since, "not
+ * now", refunded, the person turned requests off) are let go, and with
+ * none left nothing is sent.
  *
  * Nobody gets one who: has no account with a confirmed address, is banned
  * or staff, already reviewed it, said "not now" in members' home, turned
@@ -50,6 +55,7 @@ import {
   type TransactionalEmail,
 } from "../auth/email.js";
 import { owningStatuses } from "../store/owned.js";
+import { finishedCourse, holdsProduct, studentEnrolment } from "./standing.js";
 
 const {
   courseEnrolments,
@@ -77,6 +83,9 @@ export const reviewMailTimes = {
   // A claimed email no run finished is tried again after this long.
   retryAfter: 5 * minute,
 } as const;
+
+/** The idempotency key of one ask email, the same on every try. */
+export const reviewAskKey = (group: string) => `review-ask-${group}`;
 
 export type ReviewMailRun = { sent: number; failed: number };
 type Send = (
@@ -132,6 +141,27 @@ const account = and(
   sql`coalesce(${users.banned}, false) = false`,
   sql`coalesce(${users.role}, 'user') not in ('admin', 'viewer')`,
 );
+/**
+ * A row of review_asks (with its person, product and course joined) that
+ * still applies: not "not now", not reviewed since, its person still
+ * askable, and the store or the courses still verify them (a refund ends
+ * a buyer's, as it ends their review).
+ */
+const stillAsked = sql<boolean>`coalesce((${and(
+  isNull(reviewAsks.dismissedAt),
+  account,
+  askable,
+  sql`not exists (select 1 from ${reviews} where ${reviews.userId} = ${reviewAsks.userId}
+    and ((${reviewAsks.productId} is not null and ${reviews.productId} = ${reviewAsks.productId})
+      or (${reviewAsks.courseId} is not null and ${reviews.courseId} = ${reviewAsks.courseId})))`,
+  sql`(case
+    when ${reviewAsks.kind} = 'product' then ${products.status} = 'active'
+      and ${holdsProduct(sql`${reviewAsks.userId}`, sql`${reviewAsks.productId}`)}
+    when ${reviewAsks.kind} = 'course' then ${courses.status} = 'published'
+      and ${finishedCourse(sql`${reviewAsks.userId}`, sql`${reviewAsks.courseId}`)}
+    else false
+  end)`,
+)}), false)`;
 
 type Candidate = {
   userId: string;
@@ -141,6 +171,17 @@ type Candidate = {
   id: string;
   title: string;
 };
+/** One order for a person's things: the claim's, and the email's list. */
+const byThing = (a: Candidate, b: Candidate) =>
+  a.kind === b.kind
+    ? a.id < b.id
+      ? -1
+      : a.id > b.id
+        ? 1
+        : 0
+    : a.kind < b.kind
+      ? -1
+      : 1;
 
 export function createReviewMail(
   db: Database,
@@ -166,8 +207,14 @@ export function createReviewMail(
 ) {
   const origin = appOrigin.replace(/\/+$/, "");
   const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
+  const token = (userId: string) =>
+    encodeURIComponent(reviewRequestsToken(secret, userId));
+  // The email's own "stop these" link opens the app's page; its
+  // List-Unsubscribe header posts to the one-click address (RFC 8058).
   const offLink = (userId: string) =>
-    `${origin}/email/review-requests?token=${encodeURIComponent(reviewRequestsToken(secret, userId))}`;
+    `${origin}/email/review-requests?token=${token(userId)}`;
+  const oneClick = (userId: string) =>
+    `${origin}/api/reviews/requests/one-click?token=${token(userId)}`;
 
   /** One email's words and link, for one thing or several of one person's. */
   function askWords(things: Candidate[]) {
@@ -253,7 +300,8 @@ export function createReviewMail(
           account,
           askable,
           eq(courses.status, "published"),
-          sql`${courseEnrolments.source} <> 'staff'`,
+          // Not staff, and a store order's enrolment while its line stands.
+          studentEnrolment(courseEnrolments),
           sql`${courseEnrolments.firstCompletedAt} > ${from.toISOString()}::timestamptz`,
           sql`${courseEnrolments.firstCompletedAt} <= ${at.toISOString()}::timestamptz`,
           sql`not exists (select 1 from ${reviewAsks} where ${reviewAsks.userId} = ${users.id} and ${reviewAsks.courseId} = ${courses.id})`,
@@ -264,36 +312,63 @@ export function createReviewMail(
       .limit(reviewMailTimes.batch);
   }
 
-  /** The ask's row: its id for the one run that made it, else null. */
-  async function claim(to: Candidate, at: Date) {
-    const [made] = await db
+  /**
+   * One person's due asks, claimed in one statement under one email's id
+   * (`email_group`): a second run, or a second server at the same moment,
+   * waits on these rows and then finds them, so one person's asks are
+   * never split between two emails. The rows go in one order, so two
+   * claims never wait on each other. Returns the asks this run made, in
+   * the order the email lists them.
+   */
+  async function claim(things: Candidate[], at: Date) {
+    const group = crypto.randomUUID();
+    const sorted = [...things].sort(byThing);
+    const made = await db
       .insert(reviewAsks)
-      .values({
-        id: crypto.randomUUID(),
-        userId: to.userId,
-        kind: to.kind,
-        productId: to.kind === "product" ? to.id : null,
-        courseId: to.kind === "course" ? to.id : null,
-        emailStatus: "claimed",
-        emailTries: 1,
-        emailTriedAt: at,
-        createdAt: at,
-      })
+      .values(
+        sorted.map((to) => ({
+          id: crypto.randomUUID(),
+          userId: to.userId,
+          kind: to.kind,
+          productId: to.kind === "product" ? to.id : null,
+          courseId: to.kind === "course" ? to.id : null,
+          emailStatus: "claimed",
+          emailGroup: group,
+          emailTries: 1,
+          emailTriedAt: at,
+          createdAt: at,
+        })),
+      )
       .onConflictDoNothing()
-      .returning({ id: reviewAsks.id });
-    return made?.id ?? null;
+      .returning({
+        id: reviewAsks.id,
+        productId: reviewAsks.productId,
+        courseId: reviewAsks.courseId,
+      });
+    const mine = new Map(
+      made.map((row) => [row.productId ?? row.courseId ?? "", row.id]),
+    );
+    return {
+      group,
+      asks: sorted.flatMap((to) => {
+        const askId = mine.get(to.id);
+        return askId ? [{ askId, to }] : [];
+      }),
+    };
   }
 
   /** Sends one email for a person's claimed asks, and records how it went. */
   async function transmit(
     run: ReviewMailRun,
-    askIds: string[],
-    things: Candidate[],
+    group: string,
+    asks: { askId: string; to: Candidate }[],
     tries: number,
   ) {
+    const things = asks.map((each) => each.to);
+    const askIds = asks.map((each) => each.askId);
     const [to] = things;
     const words = askWords(things);
-    if (!to || !words || !askIds.length) return;
+    if (!to || !words) return;
     try {
       await send?.(
         {
@@ -301,10 +376,11 @@ export function createReviewMail(
           email: to.email,
           name: firstName(to.name),
           unsubscribeUrl: offLink(to.userId),
+          oneClickUrl: oneClick(to.userId),
           ...words,
         },
         // The provider sends one email per key, however often a retry posts it.
-        { idempotencyKey: `review-ask-${askIds[0]}` },
+        { idempotencyKey: reviewAskKey(group) },
       );
       await db
         .update(reviewAsks)
@@ -323,7 +399,7 @@ export function createReviewMail(
       }
       logger?.warn(
         {
-          askId: askIds[0],
+          emailGroup: group,
           errorName: error instanceof Error ? error.name : "Error",
         },
         again
@@ -333,65 +409,80 @@ export function createReviewMail(
     }
   }
 
-  /** Claimed asks no run finished: tried again, still to someone askable. */
+  /**
+   * Claimed emails no run finished, tried again whole: the same email, its
+   * asks in the same order under the same key, so the provider sends it
+   * once however often it's posted. Asks that no longer apply are let go
+   * first (`skipped`); with none left, nothing is sent.
+   */
   async function retries(run: ReviewMailRun, at: Date) {
     const stale = new Date(at.getTime() - reviewMailTimes.retryAfter);
-    const rows = await db
-      .select({
-        askId: reviewAsks.id,
+    const claimed = (group: string) =>
+      and(
+        eq(reviewAsks.emailGroup, group),
+        eq(reviewAsks.emailStatus, "claimed"),
+      );
+    const due = await db
+      .selectDistinct({
+        group: reviewAsks.emailGroup,
         tries: reviewAsks.emailTries,
-        kind: reviewAsks.kind,
-        productId: reviewAsks.productId,
-        courseId: reviewAsks.courseId,
-        userId: users.id,
-        email: users.email,
-        name: users.name,
-        productTitle: products.title,
-        courseTitle: courses.title,
       })
       .from(reviewAsks)
-      .innerJoin(users, eq(users.id, reviewAsks.userId))
-      .leftJoin(products, eq(products.id, reviewAsks.productId))
-      .leftJoin(courses, eq(courses.id, reviewAsks.courseId))
       .where(
         and(
           eq(reviewAsks.emailStatus, "claimed"),
           lt(reviewAsks.emailTriedAt, stale),
-          isNull(reviewAsks.dismissedAt),
-          account,
-          askable,
+          isNotNull(reviewAsks.emailGroup),
         ),
       )
       .limit(reviewMailTimes.batch);
-    for (const row of rows) {
-      const id = row.productId ?? row.courseId;
-      const title = row.productTitle ?? row.courseTitle;
-      if (!id || !title || row.tries >= reviewMailTimes.tries) {
-        await db
+    for (const { group, tries } of due) {
+      if (!group) continue;
+      if (tries >= reviewMailTimes.tries) {
+        const given = await db
           .update(reviewAsks)
           .set({ emailStatus: "failed" })
-          .where(eq(reviewAsks.id, row.askId));
-        run.failed++;
+          .where(claimed(group))
+          .returning({ id: reviewAsks.id });
+        if (given.length) run.failed++;
         continue;
       }
       // Only the run that moves the try on sends it.
-      const [mine] = await db
+      const mine = await db
         .update(reviewAsks)
-        .set({ emailTries: row.tries + 1, emailTriedAt: at })
-        .where(
-          and(
-            eq(reviewAsks.id, row.askId),
-            eq(reviewAsks.emailStatus, "claimed"),
-            eq(reviewAsks.emailTries, row.tries),
-          ),
-        )
+        .set({ emailTries: tries + 1, emailTriedAt: at })
+        .where(and(claimed(group), eq(reviewAsks.emailTries, tries)))
         .returning({ id: reviewAsks.id });
-      if (!mine) continue;
-      await transmit(
-        run,
-        [row.askId],
-        [
-          {
+      if (!mine.length) continue;
+      const rows = await db
+        .select({
+          askId: reviewAsks.id,
+          productId: reviewAsks.productId,
+          courseId: reviewAsks.courseId,
+          userId: users.id,
+          email: users.email,
+          name: users.name,
+          productTitle: products.title,
+          courseTitle: courses.title,
+          applies: stillAsked,
+        })
+        .from(reviewAsks)
+        .innerJoin(users, eq(users.id, reviewAsks.userId))
+        .leftJoin(products, eq(products.id, reviewAsks.productId))
+        .leftJoin(courses, eq(courses.id, reviewAsks.courseId))
+        .where(claimed(group));
+      const asks: { askId: string; to: Candidate }[] = [];
+      const gone: string[] = [];
+      for (const row of rows) {
+        const id = row.productId ?? row.courseId;
+        const title = row.productTitle ?? row.courseTitle;
+        if (row.applies !== true || !id || !title) {
+          gone.push(row.askId);
+          continue;
+        }
+        asks.push({
+          askId: row.askId,
+          to: {
             userId: row.userId,
             email: row.email,
             name: row.name,
@@ -399,9 +490,15 @@ export function createReviewMail(
             id,
             title,
           },
-        ],
-        row.tries + 1,
-      );
+        });
+      }
+      if (gone.length)
+        await db
+          .update(reviewAsks)
+          .set({ emailStatus: "skipped" })
+          .where(inArray(reviewAsks.id, gone));
+      asks.sort((a, b) => byThing(a.to, b.to));
+      await transmit(run, group, asks, tries + 1);
     }
   }
 
@@ -488,17 +585,8 @@ export function createReviewMail(
       for (const to of [...(await finishers(at)), ...(await buyers(saved, at))])
         byPerson.set(to.userId, [...(byPerson.get(to.userId) ?? []), to]);
       for (const things of byPerson.values()) {
-        const claimed: { askId: string; to: Candidate }[] = [];
-        for (const to of things) {
-          const askId = await claim(to, at);
-          if (askId) claimed.push({ askId, to });
-        }
-        await transmit(
-          run,
-          claimed.map((each) => each.askId),
-          claimed.map((each) => each.to),
-          1,
-        );
+        const { group, asks } = await claim(things, at);
+        await transmit(run, group, asks, 1);
       }
       return run;
     },

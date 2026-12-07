@@ -97,3 +97,45 @@ the web feature in `apps/web/src/features/reviews`; a new email kind, `review`.
   in the editor only.
 - The ask's words are in English only, and the email's "three days" window and five-minute tick
   are constants in `reviews/mail.ts`, not settings.
+
+### Review fixes (2026-12-07)
+
+From the review of PR #272, before it merged.
+
+- **A refunded course.** A course bought in the store (enrolment `source` `purchase` or
+  `bundle`) now counts for a review only while the order's line still opens the course, the
+  same check as `courseGrants` (`studentEnrolment` in `standing.ts`). A full refund takes the
+  student's review off every page and out of the average and the structured data, refuses a new
+  one, and stops the ask (members' home and email).
+- **A ban from the site** (Better Auth's `user.banned`) takes every review of theirs out, like a
+  refund; Admin → Reviews lists them as "No longer verified".
+- **Asked once.** A person's due asks are made in one statement under one email's id
+  (`review_asks.email_group`), so two servers ticking at once can't split them into two emails.
+  A retry sends that email again, the same asks under the same key (`review-ask-<group>`),
+  after letting go (`skipped`) of any that no longer apply: reviewed since, "not now", refunded,
+  requests turned off, banned.
+- **One-click unsubscribe.** The ask's `List-Unsubscribe` is
+  `POST /api/reviews/requests/one-click?token=`, with `List-Unsubscribe-Post`.
+- **The rating only where it's shown.** The pages API adds a product's or course's reviews (and
+  so its `aggregateRating`) only when the published page has a Reviews block for it
+  (`reviewedPages`, `reviewsBlockShows`). Such a page is sent with `Vary: Cookie`, and the
+  read-only account's answer, with initials, is `private, no-store`.
+- **The audit log** keeps no hide reason (`routeDetails` on `review.hidden`).
+- **Indexes** on `reviews.hidden_by`, `review_asks.product_id`, `review_asks.course_id` and
+  `review_asks.email_group`; migration `0142_verified-reviews` regenerated.
+
+**The verified check's plan.** `holdsProduct` was one `exists` with an `or` inside (the order
+on their account, or a guest's order with their address), which Postgres can't drive from an
+index: for every review it scanned every order line of the product. It is now two `exists`,
+each from an index. EXPLAIN (ANALYZE) of a product's summary on a local database seeded with
+20,000 accounts, 220,000 orders and lines (22,000 of one product), 3,000 reviews of that product
+and 100 of another, `jit = off`:
+
+| Reviews of the product | Before | After |
+| --- | --- | --- |
+| 100 | 70 ms: per review, a seq scan of the product's lines (190 a loop, 19,050 order lookups) | 2.0 ms: per review, `store_orders_user_idx`, then `store_order_items_order_idx` (the guest branch `user_pkey`, `store_orders_email_idx`) |
+| 3,000 | didn't finish within the 10 s statement timeout | 212 ms: Postgres hashes every standing order line once (a hashed subplan) and probes it per review |
+
+With the server's default `jit` the 3,000-review plan took 870 ms, most of it compiling; a
+fence forcing the per-review plan there was tried (311 ms) and left out, as it grows with the
+admin's counts over every review.

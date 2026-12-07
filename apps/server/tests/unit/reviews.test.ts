@@ -23,6 +23,7 @@ import {
   reviewSummaryOfCounts,
   reviewsBlockLimit,
   reviewsBlockOf,
+  reviewsBlockShows,
   reviewsBlocksIn,
   reviewsBlockTarget,
   storeStructuredData,
@@ -471,6 +472,37 @@ test("a Reviews block names what it shows, and an email link whose it is", () =>
     [{ of: "community" }],
   );
   assert.deepEqual(reviewsBlocksIn(null), []);
+  // Whether a page shows a thing's reviews, for its structured data: a
+  // block of `current` (or one with no `of`, or one naming nothing, as the
+  // block reads it) on its own page, or one naming it, in any part.
+  const block = (props: Record<string, unknown>) => ({
+    ROOT: { type: { resolvedName: "Root" }, props: {} },
+    a: { type: { resolvedName: "Reviews" }, props },
+  });
+  const product = { kind: "product", id: "p1" } as const;
+  assert.equal(reviewsBlockShows([block({ of: "current" })], product), true);
+  assert.equal(reviewsBlockShows([block({})], product), true);
+  assert.equal(reviewsBlockShows([block({ of: "nonsense" })], product), true);
+  assert.equal(reviewsBlockShows([block({ of: "product:p1" })], product), true);
+  assert.equal(
+    reviewsBlockShows([null, undefined, block({ of: "current" })], product),
+    true,
+    "in the footer",
+  );
+  assert.equal(
+    reviewsBlockShows([block({ of: "product:p2" })], product),
+    false,
+  );
+  assert.equal(reviewsBlockShows([block({ of: "course:p1" })], product), false);
+  assert.equal(reviewsBlockShows([block({ of: "community" })], product), false);
+  assert.equal(
+    reviewsBlockShows(
+      [{ a: { type: { resolvedName: "MembersReviews" }, props: {} } }],
+      product,
+    ),
+    false,
+  );
+  assert.equal(reviewsBlockShows([], product), false);
 
   const secret = "test-secret-with-at-least-thirty-two-characters";
   const token = reviewRequestsToken(secret, "user_1");

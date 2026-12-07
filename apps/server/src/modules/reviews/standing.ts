@@ -8,14 +8,29 @@
  *   payment, and the line wasn't taken back. A full refund ends it.
  * - A course: they finished every lesson at least once
  *   (course_enrolments.first_completed_at, which stays), and aren't staff
- *   looking at their own course.
+ *   looking at their own course. An enrolment a store order made (a course
+ *   sold alone, or in a bundle) counts while its order's line still opens
+ *   the course, as courseGrants reads it: a full refund ends it.
  * - The community: they aren't banned from it. How long they'd been in it
  *   was checked when they wrote the review.
  *
+ * Every review also needs an account that isn't banned from the site.
+ *
  * `stillVerified` is the same rule in SQL, for a row of `reviews`: lists,
- * the average and the structured data count only reviews it passes.
+ * the average and the structured data count only reviews it passes. The
+ * tables inside it go by their own names (aliases), so it can sit in a
+ * query that already reads `user`, `store_orders` or `course_enrolments`.
  */
-import { type Database, eq, type SQL, schema, sql } from "@repo/db";
+import {
+  alias,
+  type Database,
+  eq,
+  type PgTable,
+  type SQL,
+  type SQLWrapper,
+  schema,
+  sql,
+} from "@repo/db";
 import type { Community } from "../community/service.js";
 import { owningStatuses } from "../store/owned.js";
 
@@ -24,9 +39,9 @@ const {
   communityVisits,
   courseEnrolments,
   reviews,
-  storeOrderItems: items,
-  storeOrders: orders,
-  user: users,
+  storeOrderItems,
+  storeOrders,
+  user,
 } = schema;
 
 const owning = sql.join(
@@ -34,58 +49,124 @@ const owning = sql.join(
   sql`, `,
 );
 
+/** A table by a name of its own: its columns, and what goes after `from`. */
+function named<T extends PgTable>(table: T, name: string) {
+  return [
+    alias(table, name),
+    sql`${table} as ${sql.identifier(name)}`,
+  ] as const;
+}
+const [heldOrder, heldOrders] = named(storeOrders, "review_held_order");
+const [heldLine, heldLines] = named(storeOrderItems, "review_held_line");
+const [guestOrder, guestOrders] = named(storeOrders, "review_guest_order");
+const [guestLine, guestLines] = named(storeOrderItems, "review_guest_line");
+const [guestHolder, guestHolders] = named(user, "review_guest_holder");
+const [courseOrder, courseOrders] = named(storeOrders, "review_course_order");
+const [courseLine, courseLines] = named(storeOrderItems, "review_course_line");
+const [enrolment, enrolments] = named(courseEnrolments, "review_enrolment");
+const [reviewer, reviewers] = named(user, "review_reviewer");
+
+/** An order line that still holds what it sold. */
+function stands(
+  order: {
+    status: SQLWrapper;
+    cancelledAt: SQLWrapper;
+    suspendedAt: SQLWrapper;
+  },
+  line: { revokedAt: SQLWrapper },
+) {
+  return sql`${line.revokedAt} is null
+    and ${order.status} in (${owning})
+    and ${order.cancelledAt} is null
+    and ${order.suspendedAt} is null`;
+}
+
 /**
  * An order line that still holds `product` for `userId`: on their account,
  * or checked out signed out with the address their account has verified.
- * `since`: paid at or before then.
+ *
+ * Two lookups, each led by an index: their account's orders
+ * (store_orders_user_idx), then the guest orders at their confirmed
+ * address (store_orders_email_idx), each to its lines by order. One
+ * lookup with an OR between the two made Postgres read every line of the
+ * product for each review.
  */
-export function holdsProduct(
-  userId: SQL,
-  product: SQL,
-  paidBy?: Date,
-): SQL<boolean> {
+export function holdsProduct(userId: SQL, product: SQL): SQL<boolean> {
+  return sql<boolean>`(exists (
+    select 1 from ${heldOrders}
+    inner join ${heldLines} on ${heldLine.orderId} = ${heldOrder.id}
+    where ${heldOrder.userId} = ${userId}
+      and ${heldLine.productId} = ${product}
+      and ${stands(heldOrder, heldLine)}
+  ) or exists (
+    select 1 from ${guestHolders}
+    inner join ${guestOrders}
+      on lower(${guestOrder.email}) = lower(${guestHolder.email})
+      and ${guestOrder.userId} is null
+    inner join ${guestLines} on ${guestLine.orderId} = ${guestOrder.id}
+    where ${guestHolder.id} = ${userId}
+      and ${guestHolder.emailVerified}
+      and ${guestLine.productId} = ${product}
+      and ${stands(guestOrder, guestLine)}
+  ))`;
+}
+
+/**
+ * A store order's line that still opens `course` for `userId`: the check
+ * courseGrants makes (on their account, paid or partly refunded, not
+ * cancelled or paused, the line not taken back).
+ */
+function holdsCourseLine(userId: SQL, course: SQL): SQL<boolean> {
   return sql<boolean>`exists (
-    select 1 from ${items}
-    inner join ${orders} on ${orders.id} = ${items.orderId}
-    where ${items.productId} = ${product}
-      and ${items.revokedAt} is null
-      and ${orders.status} in (${owning})
-      and ${orders.cancelledAt} is null
-      and ${orders.suspendedAt} is null
-      ${paidBy ? sql`and ${orders.paidAt} <= ${paidBy.toISOString()}::timestamptz` : sql``}
-      and (
-        ${orders.userId} = ${userId}
-        or (
-          ${orders.userId} is null
-          and exists (
-            select 1 from ${users}
-            where ${users.id} = ${userId}
-              and ${users.emailVerified}
-              and lower(${users.email}) = lower(${orders.email})
-          )
-        )
-      )
+    select 1 from ${courseOrders}
+    inner join ${courseLines} on ${courseLine.orderId} = ${courseOrder.id}
+    where ${courseOrder.userId} = ${userId}
+      and ${courseLine.courseId} = ${course}
+      and ${stands(courseOrder, courseLine)}
   )`;
 }
 
-/** They finished `course` at least once, and not as staff. */
+/**
+ * An enrolment that makes its learner a student who can review the course:
+ * not staff, and one a store order made (`purchase`, `bundle`) only while
+ * its order's line still opens the course. Give it `course_enrolments`, or
+ * an alias of it.
+ */
+export function studentEnrolment(row: {
+  source: SQLWrapper;
+  userId: SQLWrapper;
+  courseId: SQLWrapper;
+}): SQL<boolean> {
+  return sql<boolean>`(${row.source} <> 'staff'
+    and (${row.source} not in ('purchase', 'bundle')
+      or ${holdsCourseLine(sql`${row.userId}`, sql`${row.courseId}`)}))`;
+}
+
+/** They finished `course` at least once, as a student (`studentEnrolment`). */
 export function finishedCourse(userId: SQL, course: SQL): SQL<boolean> {
   return sql<boolean>`exists (
-    select 1 from ${courseEnrolments}
-    where ${courseEnrolments.courseId} = ${course}
-      and ${courseEnrolments.userId} = ${userId}
-      and ${courseEnrolments.firstCompletedAt} is not null
-      and ${courseEnrolments.source} <> 'staff'
+    select 1 from ${enrolments}
+    where ${enrolment.courseId} = ${course}
+      and ${enrolment.userId} = ${userId}
+      and ${enrolment.firstCompletedAt} is not null
+      and ${studentEnrolment(enrolment)}
   )`;
 }
 
 /** A row of `reviews` whose reviewer is still who the review says. */
 export const stillVerified: SQL<boolean> = sql<boolean>`(
-  (${reviews.kind} = 'product' and ${holdsProduct(sql`${reviews.userId}`, sql`${reviews.productId}`)})
-  or (${reviews.kind} = 'course' and ${finishedCourse(sql`${reviews.userId}`, sql`${reviews.courseId}`)})
-  or (${reviews.kind} = 'community' and not exists (
-    select 1 from ${communityBans} where ${communityBans.userId} = ${reviews.userId}
-  ))
+  not exists (
+    select 1 from ${reviewers}
+    where ${reviewer.id} = ${reviews.userId}
+      and coalesce(${reviewer.banned}, false)
+  )
+  and (
+    (${reviews.kind} = 'product' and ${holdsProduct(sql`${reviews.userId}`, sql`${reviews.productId}`)})
+    or (${reviews.kind} = 'course' and ${finishedCourse(sql`${reviews.userId}`, sql`${reviews.courseId}`)})
+    or (${reviews.kind} = 'community' and not exists (
+      select 1 from ${communityBans} where ${communityBans.userId} = ${reviews.userId}
+    ))
+  )
 )`;
 
 /** A row of `reviews` that pages show and the average counts. */
@@ -103,7 +184,7 @@ export async function boughtProduct(
   return result.rows[0]?.bought === true;
 }
 
-/** Whether this person finished the course. */
+/** Whether this person finished the course, and still counts as its student. */
 export async function completedCourse(
   db: Pick<Database, "execute">,
   userId: string,

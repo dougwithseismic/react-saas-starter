@@ -942,7 +942,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // Verified reviews (PRD 129): plain text a member wrote, and a
       // moderator's reason; never Markdown, so never a file's address.
       [schema.reviews, ["kind", "body", "verified_by", "hidden_reason"]],
-      [schema.reviewAsks, ["kind", "email_status"]],
+      [schema.reviewAsks, ["kind", "email_status", "email_group"]],
     ],
   },
   {

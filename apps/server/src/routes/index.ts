@@ -279,11 +279,7 @@ import {
 } from "../modules/personalisation/service.js";
 import { createRealtime, type Realtime } from "../modules/realtime/hub.js";
 import { realtimeRoutes } from "../modules/realtime/routes.js";
-import {
-  reviewedCoursePages,
-  reviewedStorePages,
-  reviewsRoutes,
-} from "../modules/reviews/routes.js";
+import { reviewedPages, reviewsRoutes } from "../modules/reviews/routes.js";
 import { createReviews } from "../modules/reviews/service.js";
 import { communityStanding } from "../modules/reviews/standing.js";
 import { pathsOf, type SeoSource } from "../modules/seo/files.js";
@@ -1070,16 +1066,15 @@ export function apiRoutes(
         forms,
         components,
         siteGate: gate,
-        // A product's and a course's page carry their verified reviews
-        // (PRD 129), for the rating in their structured data.
-        store: reviewedStorePages(storePages(store, auth), reviews),
-        course: reviewedCoursePages(
-          coursePages(courses, auth, {
-            translations: courseTranslations,
-            languages: () => siteSettings.current(),
-          }),
-          reviews,
-        ),
+        store: storePages(store, auth),
+        course: coursePages(courses, auth, {
+          translations: courseTranslations,
+          languages: () => siteSettings.current(),
+        }),
+        // A product's and a course's page with a Reviews block carry their
+        // verified reviews (PRD 129), for the rating in their structured
+        // data.
+        reviews: reviewedPages(reviews, auth),
         newsletter: translatedNewsletterPages(
           newsletterPages(newsletter.posts, auth, (c, access) =>
             paywalls.lockCheck(c, access),

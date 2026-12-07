@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { SiteCourse, SiteStore } from "@repo/contracts";
+import {
+  reviewStructuredData,
+  type SitePage,
+  storePageSlugs,
+  storeStructuredData,
+} from "@repo/contracts";
 import { and, createDatabase, eq, inArray, type SQL, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -10,12 +15,10 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import {
   createReviewMail,
+  reviewAskKey,
   reviewRequestsToken,
 } from "../../src/modules/reviews/mail.js";
-import {
-  reviewedCoursePages,
-  reviewedStorePages,
-} from "../../src/modules/reviews/routes.js";
+import { reviewedPages } from "../../src/modules/reviews/routes.js";
 import { createReviews } from "../../src/modules/reviews/service.js";
 import { testIp } from "./client-ip.js";
 
@@ -26,9 +29,12 @@ import { testIp } from "./client-ip.js";
  * two posts at once, what a refund, a cancel, a ban and hiding do to the
  * list and the average, a moderator's hide (never an edit), the read-only
  * account's initials, members' home's asks and "not now", the ask and the
- * hidden notice by email (once each, honouring opt-outs), the settings,
- * and what deleting an account or a product does. Email goes to a list in
- * memory: nothing leaves the machine.
+ * hidden notice by email (once each, honouring opt-outs, one email per
+ * person even with two senders at once, a retry as the same email), the
+ * one-click unsubscribe, the settings, a product's page (its rating only
+ * where a Reviews block shows it, and how it's kept), and what deleting an
+ * account or a product does. Email goes to a list in memory: nothing
+ * leaves the machine.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -59,6 +65,14 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
   const courseIds: string[] = [];
   const spaceIds: string[] = [];
   const emails: string[] = [];
+  // The store's Product page, as it was before this test.
+  const storePagesBefore = await db
+    .select({
+      slug: schema.pages.slug,
+      published: schema.pages.published,
+    })
+    .from(schema.pages)
+    .where(inArray(schema.pages.slug, Object.values(storePageSlugs)));
   const [settingsBefore] = await db
     .select()
     .from(schema.reviewSettings)
@@ -377,55 +391,192 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
     assert.ok(!publicText.includes(alice.email));
     assert.ok(!publicText.includes("Alice Example"));
     assert.ok(!publicText.includes(alice.id));
-    // The page's hook carries the same, for its structured data.
+    // The page's hook carries the same, for its structured data, where a
+    // Reviews block on the page shows it.
     const page = await reviewsService.pageReviews("product", notebook);
     assert.equal(page?.summary.count, 1);
-    const shop = await reviewedStorePages(
-      async (): Promise<{ store: SiteStore }> => ({
+    const rate = reviewedPages(reviewsService, auth);
+    const blocks = (...of: string[]) => ({
+      ROOT: {
+        type: { resolvedName: "Container" },
+        props: {},
+        nodes: of.map((_, n) => `reviews-${n}`),
+      },
+      ...Object.fromEntries(
+        of.map((each, n) => [
+          `reviews-${n}`,
+          { type: { resolvedName: "Reviews" }, props: { of: each }, nodes: [] },
+        ]),
+      ),
+    });
+    const productPage = (
+      product: Json,
+      content: unknown = blocks("current"),
+      extra: Json = {},
+    ) =>
+      ({
+        page: {
+          slug: storePageSlugs.product,
+          title: "Product",
+          description: "",
+          content,
+          publishedAt: new Date().toISOString(),
+        },
+        header: null,
+        footer: null,
         store: {
           kind: "product",
           currency: "gbp",
           pricesIncludeTax: true,
-          product: { id: notebook } as never,
+          product,
         },
-      }),
-      reviewsService,
-    )();
-    assert.equal(shop?.store.reviews?.summary.count, 1);
-    assert.equal(shop?.store.reviews?.reviews[0]?.author, "Alice E.");
-    assert.ok(!JSON.stringify(shop).includes(alice.id));
-    // Asked by the read-only account, the page carries initials too.
-    const asDemo = await reviewedStorePages(
-      async (_path: string, _c: unknown): Promise<{ store: SiteStore }> => ({
-        store: {
-          kind: "product",
-          currency: "gbp",
-          pricesIncludeTax: true,
-          product: { id: notebook } as never,
+        ...extra,
+      }) as SitePage;
+    const coursePage = (id: string, kind = "course") =>
+      ({
+        page: {
+          slug: "courses/course",
+          title: "Course",
+          description: "",
+          content: blocks("current"),
+          publishedAt: new Date().toISOString(),
         },
-      }),
-      reviewsService,
-    )("/products/notebook", {
+        header: null,
+        footer: null,
+        course: { kind, course: { id, title: "A course", slug: id } },
+      }) as unknown as SitePage;
+    // A request with no session, and one from the read-only account.
+    const signedOut = {
+      req: { header: () => undefined },
+      get: () => undefined,
+      set: () => {},
+    } as never;
+    const asDemoAccount = {
+      req: { header: () => "a=b" },
       get: (key: string) =>
         key === "requestSession"
           ? { user: { id: viewer.id, role: "viewer" } }
           : undefined,
-    });
-    assert.equal(asDemo?.store.reviews?.reviews[0]?.author, "A. E.");
+      set: () => {},
+    } as never;
+    const shop = await rate(productPage({ id: notebook }), signedOut);
+    assert.equal(shop?.personal, false);
+    assert.equal(shop?.page.store?.reviews?.summary.count, 1);
+    assert.equal(shop?.page.store?.reviews?.reviews[0]?.author, "Alice E.");
+    assert.ok(!JSON.stringify(shop).includes(alice.id));
+    // Asked by the read-only account, the page carries initials, and is
+    // that viewer's alone.
+    const asDemo = await rate(productPage({ id: notebook }), asDemoAccount);
+    assert.equal(asDemo?.page.store?.reviews?.reviews[0]?.author, "A. E.");
+    assert.equal(asDemo?.personal, true);
     // A draft's preview carries none.
-    const preview = await reviewedStorePages(
-      async (): Promise<{ store: SiteStore }> => ({
-        store: {
-          kind: "product",
-          currency: "gbp",
-          pricesIncludeTax: true,
-          preview: true,
-          product: { id: notebook } as never,
-        },
-      }),
-      reviewsService,
-    )();
-    assert.equal(preview?.store.reviews, undefined);
+    assert.equal(
+      await rate(
+        productPage({ id: notebook }, blocks("current"), {
+          store: {
+            kind: "product",
+            currency: "gbp",
+            pricesIncludeTax: true,
+            preview: true,
+            product: { id: notebook },
+          },
+        }),
+        signedOut,
+      ),
+      null,
+    );
+    // Nor a page with no Reviews block, or only one of something else's:
+    // no rating in its structured data that the page doesn't show.
+    const bare = { ROOT: { type: { resolvedName: "Container" }, nodes: [] } };
+    assert.equal(
+      await rate(productPage({ id: notebook }, bare), signedOut),
+      null,
+    );
+    assert.equal(
+      await rate(
+        productPage({ id: notebook }, blocks("community", `product:${draft}`)),
+        signedOut,
+      ),
+      null,
+    );
+    // A block naming it, or one in the footer, does.
+    assert.equal(
+      (
+        await rate(
+          productPage({ id: notebook }, blocks(`product:${notebook}`)),
+          signedOut,
+        )
+      )?.page.store?.reviews?.summary.count,
+      1,
+    );
+    assert.equal(
+      (
+        await rate(
+          productPage({ id: notebook }, bare, {
+            footer: {
+              slug: "footer",
+              title: "Footer",
+              description: "",
+              content: blocks("current"),
+              publishedAt: new Date().toISOString(),
+            },
+          }),
+          signedOut,
+        )
+      )?.page.store?.reviews?.summary.count,
+      1,
+    );
+
+    // The product's own address, through the pages API: the template's
+    // Product page has a Reviews block.
+    if (storePagesBefore.length < Object.values(storePageSlugs).length)
+      await ok(await call("POST", "/api/admin/store/pages", admin.cookie));
+    const productAddress = `/api/pages?path=/products/${notebook}`;
+    const live = await call("GET", productAddress);
+    const livePage = await ok(live);
+    assert.equal(livePage.store.reviews.summary.count, 1);
+    assert.ok(
+      "aggregateRating" in
+        (storeStructuredData({
+          origin: env.APP_ORIGIN,
+          store: livePage.store,
+        })[0] ?? {}),
+    );
+    // Kept a minute, by cookie: the read-only account's answer differs.
+    assert.match(live.headers.get("vary") ?? "", /Cookie/i);
+    assert.equal(live.headers.get("cache-control"), "public, max-age=60");
+    const demoLive = await call("GET", productAddress, viewer.cookie);
+    assert.equal((await ok(demoLive)).store.reviews.reviews[0].author, "A. E.");
+    assert.equal(demoLive.headers.get("cache-control"), "private, no-store");
+    // Without the block, the page has no rating, and no rating in its
+    // structured data.
+    const [productRow] = await db
+      .select({ published: schema.pages.published })
+      .from(schema.pages)
+      .where(eq(schema.pages.slug, storePageSlugs.product));
+    assert.ok(productRow?.published);
+    const withBlock = productRow.published;
+    await db
+      .update(schema.pages)
+      .set({ published: { ...withBlock, content: bare } })
+      .where(eq(schema.pages.slug, storePageSlugs.product));
+    const unrated = await call("GET", productAddress);
+    const unratedPage = await ok(unrated);
+    assert.equal(unratedPage.store.reviews, undefined);
+    assert.ok(
+      !(
+        "aggregateRating" in
+        (storeStructuredData({
+          origin: env.APP_ORIGIN,
+          store: unratedPage.store,
+        })[0] ?? {})
+      ),
+    );
+    assert.equal(unrated.headers.get("cache-control"), "public, max-age=60");
+    await db
+      .update(schema.pages)
+      .set({ published: withBlock })
+      .where(eq(schema.pages.slug, storePageSlugs.product));
 
     // The read-only account reads initials, here and in the admin.
     const asViewer = await listOf("product", notebook, viewer.cookie);
@@ -481,6 +632,27 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
       (await listOf("product", `${notebook}?limit=1`)).reviews.length,
       1,
     );
+    // An account banned from the site: its reviews stop counting, and
+    // count again once the ban is lifted.
+    const banErin = (banned: boolean) =>
+      db.update(schema.user).set({ banned }).where(eq(schema.user.id, erin.id));
+    await banErin(true);
+    const whileBanned = await listOf("product", notebook);
+    assert.equal(whileBanned.summary.count, 1);
+    assert.equal(whileBanned.summary.average, 5);
+    assert.ok(!whileBanned.reviews.some((each: Json) => each.id === second.id));
+    assert.equal(
+      (await reviewsService.pageReviews("product", notebook))?.summary.count,
+      1,
+    );
+    assert.equal(
+      (await adminList(admin.cookie, "?state=unverified")).reviews.some(
+        (each: Json) => each.id === second.id,
+      ),
+      true,
+    );
+    await banErin(false);
+    assert.equal((await listOf("product", notebook)).summary.count, 2);
 
     /* Hiding: a moderator's, never an edit --------------------------------- */
 
@@ -533,6 +705,10 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
       );
     assert.equal(audited?.actorId, admin.id);
     assert.ok(!JSON.stringify(audited).includes("thin"));
+    assert.ok(
+      !JSON.stringify(audited).includes("Names a member of staff"),
+      "nor the reason",
+    );
     // Nothing edits or deletes a review.
     for (const method of ["PATCH", "PUT", "DELETE"]) {
       const response = await call(
@@ -693,33 +869,80 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
     assert.equal(lesson.target.path, `/courses/${basics}`);
     const courseList = await listOf("course", basics);
     assert.equal(courseList.summary.average, 4);
-    const learn = await reviewedCoursePages(
-      async (): Promise<{ course: SiteCourse }> => ({
-        course: { kind: "course", course: { id: basics } as never },
-      }),
-      reviewsService,
-    )();
-    assert.equal(learn?.course.reviews?.summary.count, 1);
+    const learn = await rate(coursePage(basics), signedOut);
+    assert.equal(learn?.page.course?.reviews?.summary.count, 1);
     // Its product's page carries the course's rating.
-    const seatPage = await reviewedStorePages(
-      async (): Promise<{ store: SiteStore }> => ({
-        store: {
-          kind: "product",
-          currency: "gbp",
-          pricesIncludeTax: true,
-          product: { id: seat, course: { id: basics } } as never,
-        },
+    const seatPage = await rate(
+      productPage({ id: seat, course: { id: basics } }),
+      signedOut,
+    );
+    assert.equal(seatPage?.page.store?.reviews?.reviews[0]?.id, lesson.id);
+    assert.equal(await rate(coursePage(basics, "lesson"), signedOut), null);
+
+    /* A course bought in the store, then refunded ---------------------------- */
+
+    // Its enrolment came from an order: it counts while the order's line
+    // still opens the course, as the course itself does.
+    const boughtSeat = async (who: { id: string; email: string }) => {
+      const id = await order(who, [seat]);
+      await db
+        .update(schema.storeOrderItems)
+        .set({ courseId: basics })
+        .where(eq(schema.storeOrderItems.orderId, id));
+      await enrol(basics, who.id, { source: "purchase" });
+      return (values: Partial<typeof schema.storeOrders.$inferInsert>) =>
+        db
+          .update(schema.storeOrders)
+          .set(values)
+          .where(eq(schema.storeOrders.id, id));
+    };
+    const nina = await signup("nina");
+    const setNinas = await boughtSeat(nina);
+    const ninas = await ok(
+      await write("course", basics, nina.cookie, {
+        rating: 2,
+        body: "Too short for me.",
       }),
-      reviewsService,
-    )();
-    assert.equal(seatPage?.store.reviews?.reviews[0]?.id, lesson.id);
-    const lessonPage = await reviewedCoursePages(
-      async (): Promise<{ course: SiteCourse }> => ({
-        course: { kind: "lesson", course: { id: basics } as never },
-      }),
-      reviewsService,
-    )();
-    assert.equal(lessonPage?.course.reviews, undefined);
+      201,
+    );
+    assert.equal(ninas.verified.reason, "Finished the course");
+    const withNina = await listOf("course", basics);
+    assert.equal(withNina.summary.count, 2);
+    assert.equal(withNina.summary.average, 3);
+    // Refunded in full: out of the list, the average, the page and its
+    // structured data.
+    await setNinas({ status: "refunded", refundedAt: new Date() });
+    const afterNina = await listOf("course", basics);
+    assert.equal(afterNina.summary.count, 1);
+    assert.equal(afterNina.summary.average, 4);
+    assert.ok(!afterNina.reviews.some((each: Json) => each.id === ninas.id));
+    const refundedCourse = (await rate(coursePage(basics), signedOut))?.page
+      .course;
+    // What the course's structured data adds for its rating.
+    const courseData = reviewStructuredData(refundedCourse?.reviews);
+    assert.equal(
+      (courseData.aggregateRating as Json | undefined)?.reviewCount,
+      1,
+    );
+    assert.ok(!JSON.stringify(courseData).includes("Too short for me."));
+    assert.equal((await mine(nina.cookie)).reviews[0].counts, false);
+    // A part refund that leaves her the course keeps it.
+    await setNinas({ status: "partially_refunded" });
+    assert.equal((await listOf("course", basics)).summary.count, 2);
+    await setNinas({ status: "refunded" });
+    // Refunded before writing: she can't, and isn't asked to.
+    const otto = await signup("otto");
+    const setOttos = await boughtSeat(otto);
+    await setOttos({ status: "refunded", refundedAt: new Date() });
+    assert.match(
+      await refused(await write("course", basics, otto.cookie), 403),
+      /Finish the course/,
+    );
+    assert.ok(
+      !(await mine(otto.cookie)).asks.some(
+        (each: Json) => each.target.id === basics,
+      ),
+    );
 
     /* The community: a member for long enough ------------------------------ */
 
@@ -883,10 +1106,13 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
     /* Email: the ask once, and the notice ----------------------------------- */
 
     const sent: { message: TransactionalEmail; key?: string }[] = [];
+    // Every post to the provider, sent or not.
+    const tried: { message: TransactionalEmail; key?: string }[] = [];
     let failing: Error | null = null;
     const mail = (ready = true) =>
       createReviewMail(db, {
         send: async (message, options) => {
+          tried.push({ message, key: options?.idempotencyKey });
           if (failing) throw failing;
           sent.push({ message, key: options?.idempotencyKey });
         },
@@ -933,6 +1159,12 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
     const jo = await signup("jo");
     await order(jo, [lamp], { daysAgo: 40 });
     await order(jo, [desk], { daysAgo: 3 });
+    // Max bought both, and reviews the lamp before the retry; Nell bought
+    // the desk, and is refunded before it.
+    const max = await signup("max");
+    await order(max, [lamp, desk], { daysAgo: 8 });
+    const nell = await signup("nell");
+    const nellOrder = await order(nell, [desk], { daysAgo: 8 });
 
     // Email not set up: nothing is claimed, so setting it up later still asks.
     assert.deepEqual(await mail(false).tick(), { sent: 0, failed: 0 });
@@ -956,24 +1188,83 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
     await mail().tick();
     failing = null;
     assert.equal(sent.length, 0);
+    const firstTry = (email: string) =>
+      tried.find((each) => each.message.email === email);
+    const asksOf = (userId: string) =>
+      db
+        .select()
+        .from(schema.reviewAsks)
+        .where(eq(schema.reviewAsks.userId, userId));
+    // One email each, its asks made together under its id.
+    for (const who of [frank, max, nell]) {
+      const made = await asksOf(who.id);
+      assert.ok(made.length > 0, who.email);
+      assert.equal(new Set(made.map((each) => each.emailGroup)).size, 1);
+      assert.equal(
+        firstTry(who.email)?.key,
+        reviewAskKey(made[0]?.emailGroup ?? ""),
+      );
+    }
+    // Before the retry, Max reviews the lamp and Nell is refunded.
+    await ok(await write("product", lamp, max.cookie), 201);
+    await db
+      .update(schema.storeOrders)
+      .set({ status: "refunded", refundedAt: new Date() })
+      .where(eq(schema.storeOrders.id, nellOrder));
     await db
       .update(schema.reviewAsks)
       .set({ emailTriedAt: new Date(Date.now() - 10 * 60_000) })
-      .where(eq(schema.reviewAsks.userId, frank.id));
+      .where(inArray(schema.reviewAsks.userId, [frank.id, max.id, nell.id]));
     await mail().tick();
     await mail().tick();
     await mail().tick();
     const franks = mailTo(frank.email);
-    const frankAsks = await db
-      .select()
-      .from(schema.reviewAsks)
-      .where(eq(schema.reviewAsks.userId, frank.id));
+    const frankAsks = await asksOf(frank.id);
     assert.equal(frankAsks.length, 3, "one row per thing");
     assert.ok(frankAsks.every((each) => each.emailStatus === "sent"));
-    // Each thing is asked about once, however often the sender runs.
+    // The retry is the same email, under the same key: everything due for
+    // him in one, each thing once, however often the sender runs.
+    assert.equal(franks.length, 1);
+    assert.equal(franks[0]?.key, firstTry(frank.email)?.key);
+    assert.equal(
+      franks[0]?.message.subject,
+      firstTry(frank.email)?.message.subject,
+    );
     const askedAbout = franks.map((each) => each.message.body ?? "").join("\n");
     for (const title of ["The lamp", "The desk", "Course writing"])
       assert.equal(askedAbout.split(title).length - 1, 1, title);
+    // Max's retry asks about the desk alone, under his email's key; the
+    // lamp he reviewed is let go.
+    const maxes = mailTo(max.email);
+    assert.equal(maxes.length, 1);
+    assert.equal(maxes[0]?.key, firstTry(max.email)?.key);
+    assert.match(maxes[0]?.message.body ?? "", /The desk/);
+    assert.doesNotMatch(maxes[0]?.message.body ?? "", /The lamp/);
+    assert.deepEqual(
+      Object.fromEntries(
+        (await asksOf(max.id)).map((each) => [
+          each.productId,
+          each.emailStatus,
+        ]),
+      ),
+      { [lamp]: "skipped", [desk]: "sent" },
+    );
+    // Nell's refund lets hers go: nothing is sent.
+    assert.equal(mailTo(nell.email).length, 0);
+    assert.deepEqual(
+      (await asksOf(nell.id)).map((each) => each.emailStatus),
+      ["skipped"],
+    );
+    // Two senders at once: one email for everything of Lena's.
+    const lena = await signup("lena");
+    await order(lena, [lamp, desk], { daysAgo: 8 });
+    await Promise.all([mail().tick(), mail().tick(), mail().tick()]);
+    const lenas = mailTo(lena.email);
+    assert.equal(lenas.length, 1);
+    assert.match(
+      lenas[0]?.message.body ?? "",
+      /The lamp[\s\S]*The desk|The desk[\s\S]*The lamp/,
+    );
     assert.ok(franks.every((each) => each.message.kind === "review"));
     assert.ok(
       franks.every((each) =>
@@ -1033,6 +1324,36 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
       ),
       { on: true },
     );
+    // RFC 8058: the List-Unsubscribe header's address, posted by a mail
+    // client with the token in the query and no session.
+    const oneClick = franks[0]?.message.oneClickUrl ?? "";
+    assert.match(oneClick, /\/api\/reviews\/requests\/one-click\?token=/);
+    const clicked = (address: string, method = "POST") =>
+      app.request(address.replace(env.APP_ORIGIN, ""), {
+        method,
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          [CLIENT_IP_HEADER]: testIp(),
+        },
+        ...(method === "POST" ? { body: "List-Unsubscribe=One-Click" } : {}),
+      });
+    // A link checker's GET changes nothing.
+    assert.notEqual((await clicked(oneClick, "GET")).status, 200);
+    assert.equal((await mine(frank.cookie)).emails, true);
+    await refused(
+      await clicked(
+        `/api/reviews/requests/one-click?token=${encodeURIComponent(`${frank.id}.not-the-signature-at-all`)}`,
+      ),
+      404,
+    );
+    assert.deepEqual(await ok(await clicked(oneClick)), { ok: true });
+    assert.equal((await mine(frank.cookie)).emails, false);
+    await ok(
+      await call("POST", "/api/reviews/requests", undefined, {
+        token,
+        on: true,
+      }),
+    );
     assert.ok(frankOrder);
 
     // Hidden: its reviewer is told once, with the reason.
@@ -1074,7 +1395,7 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
       .delete(schema.storeProducts)
       .where(eq(schema.storeProducts.id, guide));
     assert.equal((await rows(eq(schema.reviews.productId, guide))).length, 0);
-    assert.equal((await rows(eq(schema.reviews.courseId, basics))).length, 1);
+    assert.equal((await rows(eq(schema.reviews.courseId, basics))).length, 2);
     await db.delete(schema.courses).where(eq(schema.courses.id, basics));
     assert.equal((await rows(eq(schema.reviews.courseId, basics))).length, 0);
     const left = await mine(alice.cookie);
@@ -1083,6 +1404,17 @@ test("verified reviews: who writes, what counts, moderation, asks and email", {
       ["community", "product"],
     );
   } finally {
+    // The store's pages as they were: gone if this test added them.
+    const kept = new Map(
+      storePagesBefore.map((row) => [row.slug, row.published]),
+    );
+    for (const slug of Object.values(storePageSlugs))
+      if (kept.has(slug))
+        await db
+          .update(schema.pages)
+          .set({ published: kept.get(slug) })
+          .where(eq(schema.pages.slug, slug));
+      else await db.delete(schema.pages).where(eq(schema.pages.slug, slug));
     if (orderIds.length)
       await db
         .delete(schema.storeOrders)

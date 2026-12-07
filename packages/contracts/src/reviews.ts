@@ -586,6 +586,24 @@ export function reviewsBlocksIn(
   });
 }
 
+/**
+ * Whether any of these parts of a page (its content, header, footer,
+ * in-place overlays) has a Reviews block showing this target: one naming
+ * it, or one of `current` (or any `of` that names nothing, as the block
+ * reads it) on the target's own page.
+ */
+export function reviewsBlockShows(
+  parts: unknown[],
+  target: { kind: ReviewKind; id: string },
+) {
+  return parts.some((part) =>
+    reviewsBlocksIn(part).some((props) => {
+      const named = reviewsBlockTarget(props.of ?? reviewsBlockDefaults.of);
+      return !named || (named.kind === target.kind && named.id === target.id);
+    }),
+  );
+}
+
 /** A block's limit as a safe whole number (an agent's import may give text). */
 export function reviewsBlockLimit(limit: unknown) {
   const value = Math.floor(Number(limit));

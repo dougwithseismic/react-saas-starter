@@ -123,7 +123,16 @@ test("reply-to, one-click unsubscribe and the caller's key go with the email", a
     url: "http://localhost:4300/email/download?token=t",
     unsubscribeUrl: "http://localhost:4300/email/unsubscribe?token=u",
   });
-  const [enquiry, download] = transport.calls;
+  await send({
+    kind: "review",
+    email: "buyer@example.com",
+    name: "Sam",
+    url: "http://localhost:4300/account/reviews",
+    body: "How was it?",
+    unsubscribeUrl: "http://localhost:4300/email/review-requests?token=r",
+    oneClickUrl: "http://localhost:4300/api/reviews/requests/one-click?token=r",
+  });
+  const [enquiry, download, review] = transport.calls;
   assert.equal(enquiry?.key, "enquiry-1");
   assert.equal(enquiry?.emails[0]?.replyTo, "jo@example.com");
   assert.deepEqual(enquiry?.emails[0]?.headers, {});
@@ -131,6 +140,19 @@ test("reply-to, one-click unsubscribe and the caller's key go with the email", a
   assert.deepEqual(download?.emails[0]?.headers, {
     "List-Unsubscribe": "<http://localhost:4300/email/unsubscribe?token=u>",
   });
+  // A one-click address goes in the header, and the email's own link in
+  // its words.
+  assert.deepEqual(review?.emails[0]?.headers, {
+    "List-Unsubscribe":
+      "<http://localhost:4300/api/reviews/requests/one-click?token=r>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
+  assert.ok(
+    review?.emails[0]?.html.includes(
+      "http://localhost:4300/email/review-requests?token=r",
+    ),
+  );
+  assert.ok(!review?.emails[0]?.html.includes("one-click"));
 });
 
 test("with no provider, every feature says email isn't set up and nothing throws until a send", async () => {

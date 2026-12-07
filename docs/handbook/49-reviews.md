@@ -1,6 +1,6 @@
 ---
 title: Verified reviews
-summary: Ratings and a few words on a product, a course or the community, only from a buyer, a student who finished or a member for long enough, one each, each saying why it's verified; asked once in members' home and by email; shown by the Reviews block with the rating in a product's and course's structured data; hidden (never edited) from Admin → Reviews.
+summary: Ratings and a few words on a product, a course or the community, only from a buyer, a student who finished or a member for long enough, one each, each saying why it's verified; asked once in members' home and by email; shown by the Reviews block, with the rating in the structured data of a product's or course's page that shows it; hidden (never edited) from Admin → Reviews.
 area: Product
 order: 49
 ---
@@ -17,10 +17,11 @@ per thing, and every review says why it counts: **Bought this**, **Finished the 
   | Thing | Who | Read from |
   | --- | --- | --- |
   | A product | a buyer: a paid order of theirs still holds it | `store_orders` and `store_order_items`, the same rule as "Bought a product" locks (`store/owned.ts`) |
-  | A course | a student who finished every lesson at least once, and isn't staff | `course_enrolments.first_completed_at`, `source <> 'staff'` |
+  | A course | a student who finished every lesson at least once, and isn't staff; if they got the course by buying it in the store (an enrolment from an order or a bundle), the order's line still opens it | `course_enrolments.first_completed_at`, `source <> 'staff'`, and for `purchase` and `bundle` the same order line check as `courseGrants` (`studentEnrolment` in `standing.ts`) |
   | The community | a member it's open to now, first there at least N days ago, who isn't an admin | the community's own scope (`scopeFor`) and `community_visits.first_at` |
 
-  Everyone also needs a confirmed email address and an account that isn't read-only. A course
+  Everyone also needs a confirmed email address and an account that isn't read-only or banned
+  from the site (Better Auth's `user.banned`). A course
   sold in the store (a product of kind `course`) is reviewed as its course, by whoever finished
   it: its product can't be reviewed, and its product page shows the course's reviews and rating.
   A page's unlock (kind `page`) isn't reviewed (`reviewedProductKinds`).
@@ -31,8 +32,9 @@ per thing, and every review says why it counts: **Bought this**, **Finished the 
 - **Shown.** The **Reviews** block shows a thing's average, its real count, a bar per star and
   its newest reviews, on any page. The template puts it on the product page, the course page and
   the community's home. With no reviews it draws nothing for visitors. A product's and a course's
-  page write `aggregateRating` and up to five `review`s in their structured data, never with a
-  count of zero.
+  page whose published content, header, footer or in-place overlays have a Reviews block showing
+  that thing write `aggregateRating` and up to five `review`s in their structured data, never
+  with a count of zero. Without such a block, the page writes no rating.
 - **Moderated.** Admin → Reviews lists every review, by thing and state. **Hide** takes one off
   pages and out of the average at once, with a reason its reviewer reads in members' home and by
   email. **Show again** undoes it. Nothing edits or deletes a review.
@@ -54,8 +56,22 @@ structured data take only rows that pass it and aren't hidden (`shown`). So:
   and the average at once. It isn't deleted: Admin → Reviews lists it as **No longer verified**
   and its reviewer sees it in members' home with a note. If the order counts again, or they buy
   it again, it comes back by itself. A part refund that leaves them the product changes nothing.
+- **A refunded course.** A course bought in the store (its enrolment's `source` is `purchase` or
+  `bundle`) counts while the order's line still opens the course, as the course itself does: a
+  full refund, a cancel, a paused payment plan or the line taken back ends both, and the review
+  leaves every page. The student can't write one until it counts again, and isn't asked to.
 - **A ban from the community** does the same to a community review; lifting it brings it back.
+- **A ban from the site** (Better Auth's `banned`, from Admin → Users) does the same to every
+  review of theirs: Admin → Reviews lists them as **No longer verified**.
 - **A guest's order** counts once an account has confirmed the address it was checked out with.
+
+**Fast enough to read every time.** `holdsProduct` is two `exists`, one for orders on their
+account and one for a guest's checked out with their confirmed address, each driven by an index
+(`store_orders_user_idx`, `store_orders_email_idx`, then `store_order_items_order_idx`), never
+one `exists` with an `or` inside, which scans every line of the product for every review. On a
+page's 100 reviews that is about 2 ms. On a product with thousands, Postgres reads every order
+once instead (a hashed subplan, about 0.2 s for 3,000 reviews over 220,000 lines). The plans
+are in PRD 129's notes.
 
 **One each** is a unique index per kind (`reviews_product_once`, `reviews_course_once`,
 `reviews_community_once`), not only the check before the insert: two posts at once get one 201
@@ -82,10 +98,16 @@ minutes by the server (`index.ts`):
 1. candidates are buyers whose order came due in the last three days and students who finished in
    the last three days (so turning email on later doesn't write to everyone who ever bought);
 2. a row in `review_asks` is made per person and thing before anything is sent, on a unique
-   index, so a second run or a second server sends nothing; everything due for one person in a
-   run goes in one email;
-3. a send the provider was too busy for is tried again with the same idempotency key, three
-   tries at most.
+   index, so a second run or a second server sends nothing. Everything due for one person in a
+   run goes in one email: its rows are made in one statement, under the email's id
+   (`email_group`), in one order, so a second server ticking at the same moment waits on them
+   and then finds them, and never sends some of them in an email of its own;
+3. a send the provider was too busy for is tried again as the same email (its `email_group`'s
+   asks, in the same order) under the same idempotency key (`review-ask-<group>`), three tries
+   at most. Before a retry, any of its asks that no longer applies (reviewed since, "not now",
+   the order refunded, the person turned requests off or was banned) is let go (`skipped`); with
+   none left, nothing is sent. If the first try reached the provider after all, it refuses a
+   different email under the same key, so the person still gets one.
 
 Nobody gets one who has no account with a confirmed address, is banned or staff, already reviewed
 it, said "not now", turned review requests off (members' home, or the email's own link, which
@@ -93,15 +115,28 @@ needs no sign-in), is suppressed from the newsletter or unsubscribed from it. Wi
 up, or **Also ask by email** off, nothing is claimed. The email's link opens `/account/reviews`,
 the app's own page, so it works however the site's pages are designed.
 
+**Unsubscribing.** The ask's "stop these" link opens `/email/review-requests`. Its
+`List-Unsubscribe` header is the one-click address, `POST /api/reviews/requests/one-click?token=`,
+with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), so a mail client's own
+unsubscribe button turns review requests off without opening anything. A GET there changes
+nothing. The sender adds both headers for any account email given a `oneClickUrl`
+(`auth/email.ts`).
+
 **Hidden.** `POST /api/admin/reviews/{id}/hide` sets `hidden_at`, who and the reason; the next
 tick emails the reviewer once (`hidden_told_at`), and showing it again clears that, so a second
 hide tells them again. The audit log records `review.hidden` and `review.unhidden` with the
-review's id, never the reason or the words.
+review's id, never the reason or the words: the hide's rule has `routeDetails`, so its body
+isn't summarised into the entry.
 
-**On a page.** `reviewedStorePages` and `reviewedCoursePages` (`reviews/routes.ts`) wrap the
-pages API's store and course hooks: a product's or course's page answer carries `reviews` (the
-summary and five newest), left out with none and on a draft's preview. `productStructuredData`
-and `courseStructuredData` add `reviewStructuredData(reviews)`. The Reviews block reads
+**On a page.** `reviewedPages` (`reviews/routes.ts`) is the pages API's `reviews` hook, given
+the page as it's answered: a product's or course's page whose published content, header, footer
+or in-place overlays have a Reviews block for that thing (`reviewsBlockShows`: one of `current`,
+or one naming it) carries `reviews` (the summary and five newest). It's left out with no such
+block, with no reviews, and on a draft's preview. `productStructuredData` and
+`courseStructuredData` add `reviewStructuredData(reviews)`. Reviewers' names differ by viewer
+(the read-only account reads initials), so a page that carries them is sent with
+`Vary: Cookie`, and the read-only account's answer is `private, no-store`; everyone else's is
+kept a minute as before. The Reviews block reads
 `GET /api/reviews/on/{kind}/{id}`, fetched with the page on the server (`prefetchReviews`). Its
 **Reviews of** is `current` (this page's product or course, or the community on its home),
 `community`, `product:<id>` or `course:<id>`. A block on some other page writes no structured
@@ -116,6 +151,7 @@ data: a rating belongs to its own thing's page.
 | `POST /api/reviews/asks/{kind}/{id}/dismiss` | signed in | "Not now" |
 | `PUT /api/reviews/email-settings` | signed in | review requests by email, on or off |
 | `POST /api/reviews/requests` | the email's token | the same, without signing in |
+| `POST /api/reviews/requests/one-click?token=` | the email's token | turns them off: the `List-Unsubscribe` header's one-click address; the body is ignored |
 | `GET /api/admin/reviews` | admins and viewers | every review, by `kind`, `target`, `state`, `q`, `page`; counts and the things with reviews |
 | `GET /api/admin/reviews/targets` | admins and viewers | what a Reviews block can show |
 | `GET`/`PUT /api/admin/reviews/settings` | admins (viewers read) | `ReviewSettings` |
@@ -128,10 +164,10 @@ For the community, `id` is `community`.
 | Path | What it holds |
 | --- | --- |
 | `packages/contracts/src/reviews.ts` | Kinds, limits, settings and their defaults, `reviewEligibility`, `reviewSummaryOf`, `reviewerName`, `verifiedReason`, the schemas, the block's props and `reviewStructuredData`. |
-| `packages/db/src/schema/reviews.ts` | `reviews`, `review_asks`, `review_settings`, `review_email_settings` (migration `0142_verified-reviews`). |
-| `apps/server/src/modules/reviews/standing.ts` | What verifies a review, as SQL (`holdsProduct`, `finishedCourse`, `stillVerified`, `shown`) and the community's standing. |
+| `packages/db/src/schema/reviews.ts` | `reviews`, `review_asks` (with `email_group`), `review_settings`, `review_email_settings` (migration `0142_verified-reviews`), and an index on each foreign key a delete follows (`hidden_by`, the asks' `product_id` and `course_id`). |
+| `apps/server/src/modules/reviews/standing.ts` | What verifies a review, as SQL (`holdsProduct`, `studentEnrolment`, `finishedCourse`, `stillVerified`, `shown`) and the community's standing. |
 | `apps/server/src/modules/reviews/service.ts` | Reading, writing, members' asks, "not now", the admin's list, hide and show, settings. |
-| `apps/server/src/modules/reviews/routes.ts` | The routes, the rate limits and the pages API's wrappers. |
+| `apps/server/src/modules/reviews/routes.ts` | The routes, the rate limits and the pages API's `reviews` hook (`reviewedPages`). |
 | `apps/server/src/modules/reviews/mail.ts` | The ask and the hidden notice, and the "stop these" token. |
 | `apps/server/src/modules/reviews/privacy.ts` | The read-only account's view. |
 | `packages/emails/src/templates/review.tsx` | The `review` email. |
@@ -174,8 +210,10 @@ on an edited page, insert it.
 - A review is never edited, by anyone. A moderator hides it, with a reason its reviewer reads.
 - A page's answer never carries a reviewer's whole name, email or id.
 - A review's words and name are plain text: render them as text, never as HTML or Markdown.
-- An ask is emailed once per person per thing: claim the row before sending. Honour the
-  opt-outs in `mail.ts`, and never send the community's ask by email.
+- An ask is emailed once per person per thing: claim the rows before sending, all of a person's
+  in one statement, and retry an email whole under its own key. Honour the opt-outs in
+  `mail.ts`, check them again before a retry, and never send the community's ask by email.
+- A page writes a rating only where a Reviews block on it shows that thing's reviews.
 - Admin routes check the account's `role` on the server (`requireAdmin`); only an admin hides.
 - Tests send no email: give `createReviewMail` a `send` that keeps messages in memory.
 
@@ -187,10 +225,14 @@ on an edited page, insert it.
   the email link's token.
 - `tests/integration/reviews.test.ts` (needs `TEST_DATABASE_URL`): every route's 401 and 403, a
   guessed id, two posts at once and the unique index, the public answer without names or
-  addresses, the read-only account's initials, refunds, cancels and bans, hide and show with the
-  audit log, the settings, members' home's asks and "not now", the ask sent once with every
-  opt-out, the link's token, the hidden notice, the rate limit, and deleting an account, a
-  product and a course.
+  addresses, the read-only account's initials, refunds, cancels and bans (the community's and
+  the site's), a course bought in the store and refunded, hide and show with the audit log (no
+  reason in it), the settings, members' home's asks and "not now", the ask sent once with every
+  opt-out, a retry as the same email under the same key (letting go of what was reviewed or
+  refunded since), two senders at once, the link's token and the one-click unsubscribe, the
+  hidden notice, a product's page through the pages API (its rating only with a Reviews block,
+  `Vary: Cookie`, the read-only account's answer kept by no one), the rate limit, and deleting
+  an account, a product and a course.
 - `pnpm --filter @repo/web exec vitest run tests/ssr-reviews.test.tsx`: a product's page in the
   server render with its reviews and rating, escaped; nothing drawn or written for none.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/reviews.spec.ts`: members' home's ask

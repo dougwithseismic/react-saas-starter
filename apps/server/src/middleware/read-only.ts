@@ -75,7 +75,7 @@ const visitorWrites = [
   // A community email's "turn these off" link: its token says whose.
   /^\/api\/community\/email\/(unsubscribe|unsubscribe\/one-click)$/,
   // A review request's "stop these" link (PRD 129): its token says whose.
-  /^\/api\/reviews\/requests$/,
+  /^\/api\/reviews\/requests(\/one-click)?$/,
   // A newsletter email's poll link (PRD 120): its token says whose vote.
   /^\/api\/newsletter\/poll-votes$/,
   // An automation email's "stop these emails" link (PRD 123): its token

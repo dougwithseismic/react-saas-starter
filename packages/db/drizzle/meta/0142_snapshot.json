@@ -1,5 +1,5 @@
 {
-  "id": "7c867cee-2992-4c01-aa6a-fb92551c85bd",
+  "id": "b17e4a1b-c31a-48cb-a1f4-6994014d7c56",
   "prevId": "73fab57b-a972-4419-a62d-9c9de8501c41",
   "version": "7",
   "dialect": "postgresql",
@@ -27006,6 +27006,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "email_group": {
+          "name": "email_group",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "email_tries": {
           "name": "email_tries",
           "type": "integer",
@@ -27106,6 +27112,52 @@
           ],
           "isUnique": false,
           "where": "\"review_asks\".\"email_status\" = 'claimed'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "review_asks_group_idx": {
+          "name": "review_asks_group_idx",
+          "columns": [
+            {
+              "expression": "email_group",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"review_asks\".\"email_group\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "review_asks_product_idx": {
+          "name": "review_asks_product_idx",
+          "columns": [
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "review_asks_course_idx": {
+          "name": "review_asks_course_idx",
+          "columns": [
+            {
+              "expression": "course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -27458,6 +27510,21 @@
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reviews_hidden_by_idx": {
+          "name": "reviews_hidden_by_idx",
+          "columns": [
+            {
+              "expression": "hidden_by",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -5,6 +5,7 @@ import {
   adminReviewsSchema,
   myReviewSchema,
   myReviewsSchema,
+  type ReviewKind,
   reviewEmailSettingsSchema,
   reviewHideInputSchema,
   reviewInputSchema,
@@ -16,15 +17,15 @@ import {
   reviewSettingsInputSchema,
   reviewSettingsSchema,
   reviewStandingSchema,
+  reviewsBlockShows,
   reviewTargetsSchema,
-  type SiteCourse,
-  type SiteStore,
+  type SitePage,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
-import { fullView, privacyFor, privacyOf } from "../../lib/demo-privacy.js";
+import { privacyFor, privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -52,71 +53,57 @@ const targetParams = z.object({
 const reviewParams = z.object({ reviewId: z.string().min(1).max(100) });
 const ok = z.object({ ok: z.literal(true) });
 
-/**
- * Who a pages hook answers, from its request (its second argument) once the
- * hook has read the session: a read-only account reads initials here too.
- */
-function privacyIn(args: unknown[]) {
-  const c = args[1] as Context<AppEnv> | undefined;
-  return c && typeof c.get === "function" ? privacyOf(c) : fullView;
+/** Whose reviews a product's or a course's page shows; null on any other. */
+function pageTarget(page: SitePage): { kind: ReviewKind; id: string } | null {
+  const product = page.store?.kind === "product" && page.store.product;
+  if (product && !page.store?.preview)
+    // A course sold in the store is reviewed as its course.
+    return product.course
+      ? { kind: "course", id: product.course.id }
+      : { kind: "product", id: product.id };
+  const course = page.course?.kind === "course" && page.course.course;
+  if (course && !page.course?.preview) return { kind: "course", id: course.id };
+  return null;
 }
 
 /**
- * The pages API's hooks, wrapped (PRD 129): a product's or a course's page
- * carries its rating and newest reviews, for its structured data and first
- * paint. Nothing is added with no reviews, on a draft's preview, or if
- * reading them fails (the page still answers).
+ * The pages API's reviews hook (PRD 129): a product's or a course's page
+ * whose published content, header, footer or in-place overlays have a
+ * Reviews block for it carries its rating and newest reviews, for its
+ * structured data. Null (nothing added) with no such block, no reviews,
+ * on a draft's preview, or if reading them fails: the page still
+ * answers. A read-only account reads reviewers' initials, so its answer
+ * is `personal`, kept by no one.
  */
-export function reviewedStorePages<
-  Args extends unknown[],
-  Shown extends { store: SiteStore },
->(
-  pages: (...args: Args) => Promise<Shown | null>,
+export function reviewedPages(
   reviews: Pick<Reviews, "pageReviews">,
+  auth: Auth,
 ) {
-  return async (...args: Args): Promise<Shown | null> => {
-    const shown = await pages(...args);
-    const product = shown?.store.kind === "product" && shown.store.product;
-    if (!shown || !product || shown.store.preview) return shown;
-    // A course sold in the store is reviewed as its course.
-    const found = await (product.course
-      ? reviews.pageReviews("course", product.course.id)
-      : reviews.pageReviews("product", product.id)
-    ).catch(() => undefined);
-    return found
-      ? {
-          ...shown,
-          store: {
-            ...shown.store,
-            reviews: reviewsView(privacyIn(args)).page(found),
-          },
-        }
-      : shown;
-  };
-}
-export function reviewedCoursePages<
-  Args extends unknown[],
-  Shown extends { course: SiteCourse },
->(
-  pages: (...args: Args) => Promise<Shown | null>,
-  reviews: Pick<Reviews, "pageReviews">,
-) {
-  return async (...args: Args): Promise<Shown | null> => {
-    const shown = await pages(...args);
-    const course = shown?.course.kind === "course" && shown.course.course;
-    if (!shown || !course || shown.course.preview) return shown;
+  return async (page: SitePage, c: Context<AppEnv>) => {
+    const target = pageTarget(page);
+    const parts = [
+      page.page.content,
+      page.header?.content,
+      page.footer?.content,
+      ...(page.inPlace ?? []).map((overlay) => overlay.content),
+    ];
+    if (!target || !reviewsBlockShows(parts, target)) return null;
     const found = await reviews
-      .pageReviews("course", course.id)
+      .pageReviews(target.kind, target.id)
       .catch(() => undefined);
-    return found
-      ? {
-          ...shown,
-          course: {
-            ...shown.course,
-            reviews: reviewsView(privacyIn(args)).page(found),
-          },
-        }
-      : shown;
+    if (!found) return null;
+    const session = await requestSession(c, auth).catch(() => null);
+    const privacy = privacyFor(session?.user);
+    const shown = reviewsView(privacy).page(found);
+    return {
+      page:
+        page.store?.kind === "product"
+          ? { ...page, store: { ...page.store, reviews: shown } }
+          : page.course
+            ? { ...page, course: { ...page.course, reviews: shown } }
+            : page,
+      personal: privacy.masks,
+    };
   };
 }
 
@@ -132,7 +119,8 @@ export function reviewsRoutes(
   app.use("/admin/reviews", requireAdmin(auth));
   app.use("/admin/reviews/*", requireAdmin(auth));
   // A link from an email, with no session: by address.
-  app.use("/reviews/requests", rateLimit({ limit: 30, windowMs: 60_000 }));
+  for (const path of ["/reviews/requests", "/reviews/requests/one-click"])
+    app.use(path, rateLimit({ limit: 30, windowMs: 60_000 }));
 
   // Each member's writes, in memory per server.
   const budgets = {
@@ -388,6 +376,38 @@ export function reviewsRoutes(
               message: "The link isn't valid. It may have been mistyped.",
             });
           return c.json({ on: saved }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/reviews/requests/one-click",
+          tags,
+          request: {
+            query: z.object({ token: reviewRequestsInputSchema.shape.token }),
+          },
+          responses: {
+            200: {
+              description:
+                "RFC 8058 one-click unsubscribe, for a review request's `List-Unsubscribe-Post` header with the token in the query: turns review requests by email off. The body is ignored. Idempotent. Public.",
+              content: json(ok),
+            },
+            404: errorResponse("That link isn't valid"),
+          },
+        }),
+        async (c) => {
+          own(c);
+          const userId = readReviewRequestsToken(
+            secret,
+            c.req.valid("query").token,
+          );
+          const saved = userId
+            ? await reviews.saveEmails(userId, false).catch(() => null)
+            : null;
+          if (saved === null)
+            throw new HTTPException(404, { message: "That link isn't valid" });
+          c.set("auditSkip", true);
+          return c.json({ ok: true as const }, 200);
         },
       )
 

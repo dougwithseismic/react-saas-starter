@@ -82,6 +82,8 @@ export const reviews = pgTable(
       .on(t.courseId, t.createdAt)
       .where(sql`${t.courseId} is not null`),
     index("reviews_created_idx").on(t.createdAt),
+    // Deleting a moderator's account clears it from what they hid.
+    index("reviews_hidden_by_idx").on(t.hiddenBy),
     // The sender's read: hidden reviews whose reviewer hasn't been told.
     index("reviews_untold_idx")
       .on(t.hiddenAt)
@@ -92,8 +94,12 @@ export const reviews = pgTable(
 // One ask per person per thing: the row is made before the email goes, so
 // a second run, or a second server, finds it and sends nothing. "Not now"
 // in members' home sets `dismissed_at`, and the ask doesn't come back.
-// `email_status`: claimed, sent, failed, or skipped (email off, not set
-// up, or turned off by the person). The community's ask is never emailed.
+// `email_group` is the email it went in: a person's asks due in one run
+// are made together under one, and a retry sends that email again, under
+// the same idempotency key. `email_status`: claimed, sent, failed, or
+// skipped (before a retry it no longer applied: reviewed since, "not now",
+// refunded, or the person turned requests off). The community's ask is
+// never emailed.
 export const reviewAsks = pgTable(
   "review_asks",
   {
@@ -110,6 +116,7 @@ export const reviewAsks = pgTable(
     }),
     dismissedAt: at("dismissed_at"),
     emailStatus: text("email_status"),
+    emailGroup: text("email_group"),
     emailTries: integer("email_tries").notNull().default(0),
     emailTriedAt: at("email_tried_at"),
     emailedAt: at("emailed_at"),
@@ -135,6 +142,13 @@ export const reviewAsks = pgTable(
     index("review_asks_unsent_idx")
       .on(t.emailTriedAt)
       .where(sql`${t.emailStatus} = 'claimed'`),
+    // A retry's rows, one email's at a time.
+    index("review_asks_group_idx")
+      .on(t.emailGroup)
+      .where(sql`${t.emailGroup} is not null`),
+    // Deleting a product or a course deletes its asks.
+    index("review_asks_product_idx").on(t.productId),
+    index("review_asks_course_idx").on(t.courseId),
   ],
 );
 

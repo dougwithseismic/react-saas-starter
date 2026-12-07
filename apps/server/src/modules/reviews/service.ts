@@ -73,6 +73,7 @@ import {
   completedCourse,
   shown,
   stillVerified,
+  studentEnrolment,
 } from "./standing.js";
 
 const {
@@ -429,7 +430,8 @@ export function createReviews(
             and(
               eq(courseEnrolments.userId, person.id),
               isNotNull(courseEnrolments.firstCompletedAt),
-              sql`${courseEnrolments.source} <> 'staff'`,
+              // Not staff, and a store order's enrolment while its line stands.
+              studentEnrolment(courseEnrolments),
               eq(courses.status, "published"),
               sql`not exists (select 1 from ${reviews} where ${reviews.userId} = ${person.id} and ${reviews.courseId} = ${courses.id})`,
               sql`not exists (select 1 from ${reviewAsks} where ${reviewAsks.userId} = ${person.id} and ${reviewAsks.courseId} = ${courses.id} and ${reviewAsks.dismissedAt} is not null)`,
