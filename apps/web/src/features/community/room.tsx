@@ -85,6 +85,26 @@ export function LiveRoom({ event }: { event: CommunityEvent }) {
   const [tab, setTab] = useState<EventRoomKind>("chat");
   const tabsId = useId();
   const room = query.data;
+  const [refocus, setRefocus] = useState<Refocus>(null);
+  const focus = { want: refocus, set: setRefocus };
+  // Pinning moves a message into the strip, and unpinning or hiding moves it
+  // back, so the button pressed goes. The focus follows the message (each
+  // message takes it, `Message`); where the open tab doesn't show it (a
+  // question unpinned with the chat open), it goes to the tab it's on
+  // instead of the top of the page.
+  useEffect(() => {
+    if (!refocus || !room) return;
+    const has = (list: EventRoomMessage[]) =>
+      unpinned(room, list).some((each) => each.id === refocus.id);
+    const shown =
+      room.pinned?.id === refocus.id ||
+      has(tab === "chat" ? room.chat : room.questions);
+    if (shown) return;
+    setRefocus(null);
+    const on = has(room.questions) ? "question" : has(room.chat) ? "chat" : tab;
+    document.getElementById(`${tabsId}-${on}`)?.focus();
+  }, [refocus, room, tab, tabsId]);
+  const questions = room ? unpinned(room, room.questions).length : 0;
   return (
     <section className="cm-live" aria-label="The live room">
       {event.online?.stream && (
@@ -111,7 +131,12 @@ export function LiveRoom({ event }: { event: CommunityEvent }) {
               <Present room={room} />
             </header>
             {room.pinned && (
-              <Pinned message={room.pinned} eventId={event.id} onChange={set} />
+              <Pinned
+                message={room.pinned}
+                eventId={event.id}
+                onChange={set}
+                focus={focus}
+              />
             )}
             <div
               className="cm-live-tabs"
@@ -130,8 +155,8 @@ export function LiveRoom({ event }: { event: CommunityEvent }) {
                   onClick={() => setTab(kind)}
                 >
                   {kind === "chat" ? "Chat" : "Q&A"}
-                  {kind === "question" && room.questions.length > 0 && (
-                    <span className="cm-count">{room.questions.length}</span>
+                  {kind === "question" && questions > 0 && (
+                    <span className="cm-count">{questions}</span>
                   )}
                 </button>
               ))}
@@ -143,9 +168,19 @@ export function LiveRoom({ event }: { event: CommunityEvent }) {
               className="cm-live-panel"
             >
               {tab === "chat" ? (
-                <ChatList room={room} eventId={event.id} onChange={set} />
+                <ChatList
+                  room={room}
+                  eventId={event.id}
+                  onChange={set}
+                  focus={focus}
+                />
               ) : (
-                <Questions room={room} eventId={event.id} onChange={set} />
+                <Questions
+                  room={room}
+                  eventId={event.id}
+                  onChange={set}
+                  focus={focus}
+                />
               )}
             </div>
             <Composer room={room} eventId={event.id} kind={tab} onSent={set} />
@@ -281,10 +316,12 @@ function Pinned({
   message,
   eventId,
   onChange,
+  focus,
 }: {
   message: EventRoomMessage;
   eventId: string;
   onChange: (room: EventRoom) => void;
+  focus: RoomFocus;
 }) {
   return (
     <section className="cm-live-pinned" aria-label="Pinned by the host">
@@ -292,7 +329,13 @@ function Pinned({
         <Pin size={12} aria-hidden="true" />
         Pinned by the host
       </p>
-      <Message message={message} eventId={eventId} onChange={onChange} pinned />
+      <Message
+        message={message}
+        eventId={eventId}
+        onChange={onChange}
+        focus={focus}
+        pinned
+      />
     </section>
   );
 }
@@ -306,10 +349,12 @@ function ChatList({
   room,
   eventId,
   onChange,
+  focus,
 }: {
   room: EventRoom;
   eventId: string;
   onChange: (room: EventRoom) => void;
+  focus: RoomFocus;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
@@ -320,16 +365,19 @@ function ChatList({
     const box = list.current;
     if (box && atBottom.current) box.scrollTop = box.scrollHeight;
   }, [last]);
-  if (!room.chat.length)
+  if (!chat.length) {
+    // The pinned message shows above: these would be the others.
+    const others = room.chat.length > 0;
     return (
       <p className="cm-muted cm-small cm-live-empty">
         {room.open
-          ? "No messages yet. Say hello."
-          : "No one wrote in the chat."}
+          ? `No ${others ? "other " : ""}messages yet. Say hello.`
+          : others
+            ? "No other messages."
+            : "No one wrote in the chat."}
       </p>
     );
-  // Only the pinned message so far: it shows above.
-  if (!chat.length) return null;
+  }
   return (
     <ol
       ref={list}
@@ -343,7 +391,12 @@ function ChatList({
     >
       {chat.map((message) => (
         <li key={message.id}>
-          <Message message={message} eventId={eventId} onChange={onChange} />
+          <Message
+            message={message}
+            eventId={eventId}
+            onChange={onChange}
+            focus={focus}
+          />
         </li>
       ))}
     </ol>
@@ -354,26 +407,37 @@ function Questions({
   room,
   eventId,
   onChange,
+  focus,
 }: {
   room: EventRoom;
   eventId: string;
   onChange: (room: EventRoom) => void;
+  focus: RoomFocus;
 }) {
-  if (!room.questions.length)
+  const questions = unpinned(room, room.questions);
+  if (!questions.length) {
+    // The pinned question shows above: these would be the others.
+    const others = room.questions.length > 0;
     return (
       <p className="cm-muted cm-small cm-live-empty">
         {room.open
-          ? "No questions yet. Ask one, and upvote the ones you want answered."
-          : "No one asked a question."}
+          ? `No ${others ? "other " : ""}questions yet. Ask one, and upvote the ones you want answered.`
+          : others
+            ? "No other questions."
+            : "No one asked a question."}
       </p>
     );
-  const questions = unpinned(room, room.questions);
-  if (!questions.length) return null;
+  }
   return (
     <ol className="cm-live-list" aria-label="Questions, most upvoted first">
       {questions.map((message) => (
         <li key={message.id}>
-          <Message message={message} eventId={eventId} onChange={onChange} />
+          <Message
+            message={message}
+            eventId={eventId}
+            onChange={onChange}
+            focus={focus}
+          />
         </li>
       ))}
     </ol>
@@ -389,15 +453,32 @@ const actionLabels: Record<EventRoomAction, string> = {
   unanswer: "Not answered",
 };
 
+/** After a host's action, the one that undoes it: its button takes the focus. */
+const undoOf: Record<EventRoomAction, EventRoomAction> = {
+  pin: "unpin",
+  unpin: "pin",
+  hide: "restore",
+  restore: "hide",
+  answer: "unanswer",
+  unanswer: "answer",
+};
+
+/** The message whose button gets the focus back, once the room shows it. */
+type Refocus = { id: string; action: EventRoomAction } | null;
+/** Where the focus goes after a host's action, and how to ask for it. */
+type RoomFocus = { want: Refocus; set: (next: Refocus) => void };
+
 function Message({
   message,
   eventId,
   onChange,
+  focus,
   pinned = false,
 }: {
   message: EventRoomMessage;
   eventId: string;
   onChange: (room: EventRoom) => void;
+  focus: RoomFocus;
   /** In the pinned strip, which says it's pinned already. */
   pinned?: boolean;
 }) {
@@ -410,7 +491,11 @@ function Message({
         : what === "vote" || what === "unvote"
           ? roomApi.vote(eventId, message.id, what === "vote")
           : roomApi.moderate(eventId, message.id, what),
-    onSuccess: onChange,
+    onSuccess: (room, what) => {
+      onChange(room);
+      if (what !== "delete" && what !== "vote" && what !== "unvote")
+        focus.set({ id: message.id, action: undoOf[what] });
+    },
   });
   const question = message.kind === "question";
   const actions: EventRoomAction[] = message.hidden
@@ -422,6 +507,24 @@ function Message({
           : []),
         "hide",
       ];
+  const actionsRef = useRef<HTMLDivElement>(null);
+  // The focus comes back here once this message shows the button that
+  // undoes what was done (in the strip after Pin, in the list after Unpin
+  // or Hide), and the buttons work again.
+  const wanted = focus.want?.id === message.id ? focus.want.action : null;
+  const ready =
+    !!wanted &&
+    !act.isPending &&
+    message.can.moderate &&
+    actions.includes(wanted);
+  const settle = focus.set;
+  useEffect(() => {
+    if (!ready || !wanted) return;
+    actionsRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-action="${wanted}"]`)
+      ?.focus();
+    settle(null);
+  }, [ready, wanted, settle]);
   return (
     <article
       className="cm-live-msg"
@@ -472,13 +575,14 @@ function Message({
         </p>
         <p className="cm-live-body">{message.body}</p>
         {(message.can.moderate || message.can.delete) && (
-          <div className="cm-actions-row cm-room-actions">
+          <div ref={actionsRef} className="cm-actions-row cm-room-actions">
             {message.can.moderate &&
               actions.map((action) => (
                 <button
                   key={action}
                   type="button"
                   className="cm-action"
+                  data-action={action}
                   disabled={act.isPending}
                   onClick={() => act.mutate(action)}
                 >

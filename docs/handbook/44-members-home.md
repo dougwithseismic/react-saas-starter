@@ -242,11 +242,14 @@ A banned member's page shows to admins only, and their posts show their name onl
 community lets anyone in. Where it approves new members first ([Community](community#joining)),
 they're only those it has let in: someone who hasn't asked yet, or whose request waits or was
 declined, gets **No profile here**, as if signed out, and sees no photo or link beside posts.
-The member always sees their own page, and admins and the community's moderators (of any space)
-see every one. The server decides it: `memberFor` in `members/profiles.ts` asks
-`letIntoCommunity` (`community/service.ts`, the same `joinGate` the community's spaces use) only
-when someone else's members-only page is in question, for the page
-(`GET /api/members/profiles/{handle}`) and for the photo and link beside posts (`cards`).
+Someone banned from the community isn't one of them either way, unless they've since been made
+an admin. The member always sees their own page, and admins and the community's moderators (of
+any space) see every one. The server decides it: `memberFor` in `members/profiles.ts` asks
+`letIntoCommunity` (`community/service.ts`: the ban, then the same `joinGate` the community's
+spaces use) only when someone else's members-only page is in question, for the page
+(`GET /api/members/profiles/{handle}`) and for the photo and link beside posts (`cards`). The
+community's own pages (posts, the member directory, messages) already know where the viewer
+stands, so they pass it in (`member`, from `letIn(scope)`) rather than have it asked again.
 
 The read-only demo login (`viewer`, PRD 114) is anyone's, so a real member's members-only page
 doesn't open to it, as if it were signed out (`linksFor` asks `privacyFor(viewer).shows`): only

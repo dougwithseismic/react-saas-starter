@@ -69,8 +69,16 @@ const {
 type Row = typeof profiles.$inferSelect;
 /** The member's account, as their session has it. */
 type ProfileAccount = { id: string; name: string; createdAt: Date };
-/** Who's looking: a signed-in account, or null for a visitor. */
-type ProfileViewer = { id: string; role?: string | null } | null;
+/**
+ * Who's looking: a signed-in account, or null for a visitor. `member` is
+ * whether the community lets them in, where the caller knows already (the
+ * community's own scope, `letIn`); otherwise it's asked when it matters.
+ */
+type ProfileViewer = {
+  id: string;
+  role?: string | null;
+  member?: boolean;
+} | null;
 
 /** The media library folder profile photos go in. */
 const profilesFolder = "Profiles";
@@ -150,7 +158,7 @@ export function createProfiles(
    * Whether the viewer is one of the community's members, for members-only
    * profiles (PRD 124): asked of the community only when it decides
    * something, a members-only profile of someone else's for a signed-in
-   * viewer who isn't an admin.
+   * viewer who isn't an admin, and the caller didn't say.
    */
   async function memberFor(
     viewer: ProfileViewer,
@@ -164,7 +172,8 @@ export function createProfiles(
           row.userId !== viewer.id &&
           visibilityOf(row.visibility) === "members",
       );
-    return asks ? letIntoCommunity(db, viewer, now()) : true;
+    if (!asks) return true;
+    return viewer.member ?? letIntoCommunity(db, viewer, now());
   }
   /** A member's filled-in fields as everyone may see them: not private ones. */
   async function publicFields(userId: string) {

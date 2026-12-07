@@ -516,7 +516,11 @@ Who sees the event sees the room; members who can write in its space chat and as
   photos and "N here", from the page saying every 30 seconds that it's open;
 - **the host's pinned message**, one at a time, above the chat and the Q&A, with who wrote it
   and its **Unpin**, **Hide** and **Delete**. It shows only there: the chat and the questions
-  leave it out (`unpinned` in `room.tsx`), and it goes back to its place when it's unpinned;
+  leave it out (`unpinned` in `room.tsx`; the Q&A tab's count too, and "No other questions
+  yet" shows when it's the only one), and it goes back to its place when it's unpinned. Pin,
+  Unpin, Hide and the others move or swap the button pressed, so the focus goes to the button
+  that undoes it where the message now is (the strip's Unpin after Pin, its Restore after Hide),
+  or to its tab when the open tab doesn't show it;
 - **Chat**: the latest 200 messages, oldest at the top, staying at the bottom as they arrive.
   Messages are plain text up to 500 characters; Enter sends;
 - **Q&A**: questions up to 300 characters, most upvoted first. A member upvotes others'

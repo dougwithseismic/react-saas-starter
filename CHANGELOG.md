@@ -10,12 +10,13 @@
 - The community's search box keeps room for its words on a phone: Messages, Moderation and
   Settings move to a row of their own instead of squeezing it.
 - In an event's live room the pinned message shows once, above the chat, with **Unpin** beside
-  it, rather than twice.
+  it, rather than twice, and a pinned question isn't counted in the Q&A tab.
 - Hosting as an admin, the **Edit page** bar at the bottom of the screen slides away while you
   type in the room, so it no longer covers the message box.
 - When your community approves new members first, members-only profiles open only to the people
-  you've let in, not to everyone signed in. The member, admins and moderators still see them,
-  and the profile's setting says "Only members of the community see your page."
+  you've let in, not to everyone signed in. Someone you've banned from the community doesn't see
+  them either way. The member, admins and moderators still do, and the profile's setting says
+  "Only members of the community see your page."
 - Try it: turn on **Approve new members first** in Admin → Community → Joining, then open a
   member's page from an account that's still waiting.
 

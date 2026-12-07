@@ -63,6 +63,7 @@ import {
   bannedText,
   type Community,
   type CommunityScope,
+  letIn,
   titleOf,
 } from "./service.js";
 
@@ -114,7 +115,11 @@ export function createCommunityBelonging(
       ? await profiles.cards(
           rows.map((row) => row.id),
           scope.person
-            ? { id: scope.person.id, role: scope.person.role }
+            ? {
+                id: scope.person.id,
+                role: scope.person.role,
+                member: letIn(scope),
+              }
             : null,
         )
       : undefined;

@@ -263,7 +263,8 @@ export function JoiningCard({
   const saved = data.settings.join;
   const [join, setJoin] = useState<JoinSettings>(saved);
   // What's wrong shows once Save is pressed, not while a question that was
-  // just added waits to be written.
+  // just added waits to be written; once it's put right, the next one
+  // added waits again (`edit`).
   const [tried, setTried] = useState(false);
   const problem = joinProblem(join);
   const changed = JSON.stringify(join) !== JSON.stringify(saved);
@@ -280,6 +281,10 @@ export function JoiningCard({
     },
     onError: (failure) => toast.error(failure.message),
   });
+  const edit = (next: JoinSettings) => {
+    setJoin(next);
+    if (!joinProblem(next)) setTried(false);
+  };
   const waiting = data.reports.joins;
   return (
     <section id="joining">
@@ -306,7 +311,7 @@ export function JoiningCard({
         </p>
         <JoinSettingsFields
           join={join}
-          onChange={setJoin}
+          onChange={edit}
           disabled={readOnly}
           label="Approve new members first"
           hint="Until they're approved, every space is locked to them. Admins, moderators and the team aren't asked."

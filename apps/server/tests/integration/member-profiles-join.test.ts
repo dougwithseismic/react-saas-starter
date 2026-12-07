@@ -5,6 +5,7 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { createProfiles } from "../../src/modules/members/profiles.js";
 import { testIp } from "./client-ip.js";
 
 /*
@@ -13,7 +14,9 @@ import { testIp } from "./client-ip.js";
  * community approves new members first, only those let in do: someone
  * still waiting, or who hasn't asked, doesn't. The member always sees
  * their own, and admins and moderators see every one. Signed out, nobody
- * does. A public page stays open to all.
+ * does, nor anyone banned from the community, with approval or without. A
+ * public page stays open to all. The cards beside what people wrote follow
+ * the same rule.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -34,6 +37,12 @@ test("members-only pages follow the community's approval", {
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const auth = createAuth(db, env, analytics);
   const app = createApp(db, auth, env);
+  // Only the cards are read here: no photo, so no media is asked for.
+  const profiles = createProfiles(db, {
+    media: { dailyImagePaths: async () => new Map() } as unknown as Parameters<
+      typeof createProfiles
+    >[1]["media"],
+  });
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   let settingsBefore: (typeof schema.communitySettings.$inferSelect)[] | null =
@@ -111,6 +120,20 @@ test("members-only pages follow the community's approval", {
       await call("POST", "/api/community/join", who.cookie, { answers: [] }),
       201,
     );
+  /** Whether the owner's card beside a post links to her page, for this viewer. */
+  const cardLinks = async (
+    viewer: { id: string; member?: boolean },
+    ownerId: string,
+  ) =>
+    (await profiles.cards([ownerId], { role: "user", ...viewer })).get(ownerId)
+      ?.path != null;
+  const ban = async (who: { id: string }) =>
+    ok(
+      await call("POST", "/api/admin/community/bans", admin.cookie, {
+        userId: who.id,
+      }),
+      201,
+    );
   const requestOf = async (userId: string) => {
     const r = schema.communityJoinRequests;
     const [row] = await db
@@ -129,6 +152,8 @@ test("members-only pages follow the community's approval", {
     const waiting = await signup("waiting");
     const approved = await signup("approved");
     const mod = await signup("mod");
+    const banned = await signup("banned");
+    const bannedLater = await signup("later");
     await db
       .update(schema.user)
       .set({ role: "admin" })
@@ -153,6 +178,10 @@ test("members-only pages follow the community's approval", {
     assert.equal(await sees("owner"), 404, "signed out: no");
     assert.equal(await sees("owner", waiting), 200, "any signed-in account");
     assert.equal(await sees("owner", owner), 200);
+    assert.equal(await cardLinks(waiting, owner.id), true);
+    await ban(banned);
+    assert.equal(await sees("owner", banned), 404, "banned: no");
+    assert.equal(await cardLinks(banned, owner.id), false, "nor its card");
 
     // Early takes part before approval is turned on, so it lets her in.
     await ok(await call("POST", "/api/community/visit", early.cookie));
@@ -183,6 +212,32 @@ test("members-only pages follow the community's approval", {
       ),
     );
     assert.equal(await sees("owner", approved), 200, "let in: yes");
+    assert.equal(await cardLinks(approved, owner.id), true);
+    assert.equal(await cardLinks(waiting, owner.id), false);
+    // Let in, then banned: no longer.
+    await ask(bannedLater);
+    await ok(
+      await call(
+        "POST",
+        `/api/community/join-requests/${await requestOf(bannedLater.id)}/approve`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(await sees("owner", bannedLater), 200);
+    await ban(bannedLater);
+    assert.equal(await sees("owner", bannedLater), 404, "banned after: no");
+    assert.equal(await cardLinks(bannedLater, owner.id), false);
+    assert.equal(await sees("owner", banned), 404);
+    // The community's own pages say whether the viewer is in, so the cards
+    // take their word for it.
+    assert.equal(
+      await cardLinks({ id: waiting.id, member: true }, owner.id),
+      true,
+    );
+    assert.equal(
+      await cardLinks({ id: approved.id, member: false }, owner.id),
+      false,
+    );
     assert.equal(await sees("owner", owner), 200, "the member's own: yes");
     assert.equal(await sees("owner", admin), 200, "admins: yes");
     assert.equal(await sees("owner", mod), 200, "the community's moderators");
@@ -195,6 +250,7 @@ test("members-only pages follow the community's approval", {
     await saveJoin(false);
     assert.equal(await sees("owner", waiting), 200);
     assert.equal(await sees("owner"), 404);
+    assert.equal(await sees("owner", bannedLater), 404, "still banned");
   } finally {
     await db
       .delete(schema.communityModerators)

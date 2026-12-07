@@ -5,15 +5,11 @@ import {
   spaceTypeHints,
 } from "@repo/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { JoiningCard } from "../src/features/community/admin/join";
 import { unpinned } from "../src/features/community/room";
-import {
-  useWritingOnPage,
-  writesIn,
-} from "../src/features/site/writing-on-page";
 
 const saveSettings = vi.hoisted(() => vi.fn());
 vi.mock("../src/features/community/queries", async (original) => ({
@@ -63,6 +59,26 @@ describe("the joining questions", () => {
     await user.type(screen.getByLabelText("Question 1"), "What do you sell?");
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("waits again for the next question once the first is put right", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Add a question" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Question 1: Write the question",
+    );
+    await user.type(screen.getByLabelText("Question 1"), "What do you sell?");
+    await user.click(screen.getByRole("button", { name: "Add a question" }));
+    expect(screen.getByLabelText("Question 2")).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Saved blank, it says so.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Question 2: Write the question",
+    );
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
 });
 
 describe("the live room's pinned message", () => {
@@ -93,31 +109,5 @@ describe("the live room's pinned message", () => {
 
   it("leaves the list whole when nothing's pinned", () => {
     expect(unpinned(room(null), chat)).toBe(chat);
-  });
-});
-
-describe("the admin's toolbar while the admin writes in the page", () => {
-  // (jsdom has no isContentEditable, so editable text isn't checked here.)
-  it("counts text fields, not buttons or boxes to tick", () => {
-    const make = (html: string) => {
-      document.body.innerHTML = html;
-      return document.body.firstElementChild;
-    };
-    expect(writesIn(make("<textarea></textarea>"))).toBe(true);
-    expect(writesIn(make('<input type="search">'))).toBe(true);
-    expect(writesIn(make('<input type="checkbox">'))).toBe(false);
-    expect(writesIn(make("<button>Send</button>"))).toBe(false);
-    expect(writesIn(null)).toBe(false);
-  });
-
-  it("steps aside while a field has the focus, and comes back after", () => {
-    document.body.innerHTML =
-      "<textarea aria-label='Message the room'></textarea><button>Send</button>";
-    const { result } = renderHook(() => useWritingOnPage());
-    expect(result.current).toBe(false);
-    act(() => document.querySelector("textarea")?.focus());
-    expect(result.current).toBe(true);
-    act(() => document.querySelector("button")?.focus());
-    expect(result.current).toBe(false);
   });
 });

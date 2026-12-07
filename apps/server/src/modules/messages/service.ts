@@ -77,6 +77,7 @@ import {
   bannedText,
   type Community,
   type CommunityScope,
+  letIn,
 } from "../community/service.js";
 import type { Profiles } from "../members/profiles.js";
 import type { Realtime } from "../realtime/hub.js";
@@ -198,7 +199,7 @@ export function createMessages(
     const wanted = [...new Set(ids)];
     if (!wanted.length) return new Map();
     const viewer = scope.person
-      ? { id: scope.person.id, role: scope.person.role }
+      ? { id: scope.person.id, role: scope.person.role, member: letIn(scope) }
       : null;
     const [rows, cards] = await Promise.all([
       db

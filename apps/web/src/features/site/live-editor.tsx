@@ -79,7 +79,6 @@ import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
 import { footerSpotting, SpottingContext } from "./spotting/state";
-import { useWritingOnPage } from "./writing-on-page";
 
 type RegionKey = "header" | "page" | "footer";
 type Region = { key: RegionKey; id: string; part: boolean };
@@ -123,7 +122,6 @@ export default function LiveSite({
     });
   }, [pages.data, data]);
   const page = pages.data?.pages.find((item) => item.slug === data.page.slug);
-  const writing = useWritingOnPage();
 
   // The visitor's page is drawn beside this, by the site, so these branches
   // only add or swap the tools and never draw the page again.
@@ -156,13 +154,13 @@ export default function LiveSite({
   );
   return (
     <TooltipProvider delayDuration={400}>
-      {/* Steps aside while the admin writes in the page, so it never sits
-          over the field (a live room's message box, a reply). */}
+      {/* Steps aside while the admin writes in the page (the `writing`
+          variant, app/styles.css), so it never sits over the field (a live
+          room's message box, a reply). */}
       <div
         role="toolbar"
         aria-label="Admin"
-        data-away={writing || undefined}
-        className="fixed bottom-5 left-1/2 z-[60] flex w-max -translate-x-1/2 items-center gap-1.25 rounded-[calc(var(--fr-radius)+5px)] bg-panel p-1.25 text-foreground text-xs shadow-toolbar motion-safe:transition-[translate,opacity] motion-safe:duration-200 data-away:pointer-events-none data-away:translate-y-[calc(100%+1.25rem)] data-away:opacity-0"
+        className="fixed bottom-5 left-1/2 z-[60] flex w-max -translate-x-1/2 items-center gap-1.25 rounded-[calc(var(--fr-radius)+5px)] bg-panel p-1.25 text-foreground text-xs shadow-toolbar motion-safe:transition-[translate,opacity] motion-safe:duration-200 writing:pointer-events-none writing:translate-y-[calc(100%+1.25rem)] writing:opacity-0"
       >
         <Button onClick={() => onEditing(true)}>
           <Pencil />

@@ -970,6 +970,22 @@ test("an admin edits the live page in place and publishes it", async ({
           .__mainRemoved.removed,
     ),
   ).toBe(0);
+  // While the admin writes in the page the bar steps aside, and it comes
+  // back when the field goes, even with no focus event (a room closing).
+  const adminBar = page.getByRole("toolbar", { name: "Admin" });
+  await page.evaluate(() => {
+    const field = document.createElement("textarea");
+    field.setAttribute("aria-label", "A field on the page");
+    document.body.append(field);
+  });
+  await page.getByLabel("A field on the page").focus();
+  await expect(adminBar).toHaveCSS("opacity", "0");
+  await expect(adminBar).toHaveCSS("pointer-events", "none");
+  await page.evaluate(() =>
+    document.querySelector('[aria-label="A field on the page"]')?.remove(),
+  );
+  await expect(adminBar).toHaveCSS("opacity", "1");
+  await expect(adminBar).toHaveCSS("pointer-events", "auto");
   await page.getByRole("button", { name: "Edit page" }).click();
   const editing = page.getByRole("toolbar", { name: "Editing" });
   await expect(editing.getByRole("status")).toHaveText("Published");

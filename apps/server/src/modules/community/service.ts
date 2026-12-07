@@ -321,8 +321,9 @@ export function joinGate(
  * PRD 124: whether someone is let into the community, by its own rule:
  * anyone signed in where it doesn't approve new members first; where it
  * does, once they're approved, or someone it never asks (an admin, a
- * read-only account, a moderator of any space). Members-only profiles show
- * only to them (members/profiles.ts).
+ * read-only account, a moderator of any space). Never someone it banned,
+ * unless they're an admin now (as `scopeFor`). Members-only profiles show
+ * only to them (members/profiles.ts); `letIn` says the same of a scope.
  */
 export async function letIntoCommunity(
   db: Pick<Database, "select">,
@@ -330,12 +331,21 @@ export async function letIntoCommunity(
   at: Date,
 ): Promise<boolean> {
   const staff = person.role === "admin";
+  if (staff) return true;
+  const [[ban], [saved]] = await Promise.all([
+    db
+      .select({ userId: communityBans.userId })
+      .from(communityBans)
+      .where(eq(communityBans.userId, person.id))
+      .limit(1),
+    db
+      .select({ join: communitySettings.join })
+      .from(communitySettings)
+      .where(eq(communitySettings.id, settingsId)),
+  ]);
+  if (ban) return false;
   const readOnly = isReadOnly(person.role);
-  if (staff || readOnly) return true;
-  const [saved] = await db
-    .select({ join: communitySettings.join })
-    .from(communitySettings)
-    .where(eq(communitySettings.id, settingsId));
+  if (readOnly) return true;
   const join = readJoinSettings(saved?.join ?? null);
   if (!join.on) return true;
   const r = communityJoinRequests;
@@ -364,6 +374,15 @@ export async function letIntoCommunity(
   );
   return gate.community === null;
 }
+
+/**
+ * Whether a scope's viewer is let into the community, as
+ * `letIntoCommunity` says, from what the scope read already: for the
+ * profile cards beside what people wrote, without asking again.
+ */
+export const letIn = (
+  scope: Pick<CommunityScope, "person" | "banned" | "join">,
+) => !!scope.person && !scope.banned && !scope.join;
 
 /** A request's stored answers, as the queue shows them: what can't be read is left out. */
 function joinAnswersOf(value: unknown) {
@@ -938,7 +957,11 @@ export function createCommunity(
         ? profiles.cards(
             wanted,
             scope.person
-              ? { id: scope.person.id, role: scope.person.role }
+              ? {
+                  id: scope.person.id,
+                  role: scope.person.role,
+                  member: letIn(scope),
+                }
               : null,
           )
         : undefined,
