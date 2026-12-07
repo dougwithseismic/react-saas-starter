@@ -706,12 +706,26 @@ test("a member starts a conversation from the inbox's New message, in a communit
     ),
   ).toBeVisible();
 
-  // Cancel closes it, and New message opens it again.
+  // Cancel closes it, and focus goes back to New message.
   await picker.getByRole("button", { name: "Cancel" }).click();
   await expect(picker).toBeHidden();
   await expect(page).toHaveURL(`${base}/messages`);
   const open = page.getByRole("button", { name: "New message", exact: true });
+  await expect(open).toBeFocused();
   await expect(open).toHaveAttribute("aria-expanded", "false");
+  // Escape does too. Opening and closing it don't add to history, so Back
+  // leaves the inbox rather than opening the picker again.
+  await open.click();
+  await expect(page).toHaveURL(`${base}/messages?new=1`);
+  await expect(to).toBeFocused();
+  await to.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(`${base}/members`);
+  await page.goForward();
+  await expect(page).toHaveURL(`${base}/messages`);
+  await expect(picker).toBeHidden();
   await open.click();
   await expect(page).toHaveURL(`${base}/messages?new=1`);
   await expect(open).toHaveAttribute("aria-expanded", "true");

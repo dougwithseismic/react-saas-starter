@@ -14,12 +14,14 @@ import { testIp } from "./client-ip.js";
  * The new-message picker (GET /api/community/messages/people), against a
  * database. A member types part of a name and is offered the members they
  * may message now, by the name that shows beside their posts, never an
- * email: people who've opened the community, not hidden, banned, read-only
- * or waiting to be let in, not blocked by the searcher, and taking
- * messages from them. Someone who blocked the searcher is offered like
- * anyone, so the picker tells nobody about a block. A searcher who can't
- * write to anyone is told why. Starting a conversation with someone the
- * picker leaves out is refused on the server too.
+ * email: people who've shown themselves to the community (a profile, or a
+ * post members can read; only opening it isn't enough), not hidden,
+ * banned, read-only or waiting to be let in, not blocked by the searcher,
+ * and taking messages from them. Someone who blocked the searcher is
+ * offered like anyone, so the picker tells nobody about a block. A
+ * searcher who can't write to anyone is told why. Starting a conversation
+ * with someone the picker leaves out is refused on the server too, and
+ * people the picker can't offer never crowd out one it can.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -123,15 +125,45 @@ test("the new-message picker offers only members who may be messaged", {
       email: result.user.email as string,
     };
   }
-  /** A member named "<Key> <suffix>", who has opened the community. */
-  async function visitor(key: string) {
-    const made = await signup(
-      key,
-      `${key[0]?.toUpperCase()}${key.slice(1)} ${suffix}`,
+  const nameOf = (key: string) =>
+    `${key[0]?.toUpperCase()}${key.slice(1)} ${suffix}`;
+  const visit = async (who: Member) =>
+    ok(await call("POST", "/api/community/visit", who.cookie));
+  /** Something other members can read: a post in the lounge. */
+  async function post(who: Member) {
+    const posted = await ok(
+      await call(
+        "POST",
+        `/api/community/spaces/lounge-${suffix}/posts`,
+        who.cookie,
+        { body: `Hello from ${who.name}` },
+      ),
+      201,
     );
-    await ok(await call("POST", "/api/community/visit", made.cookie));
+    assert.equal(posted.held, false);
+    return posted.id as string;
+  }
+  /** A member who has only opened the community. */
+  async function lurker(key: string, name = nameOf(key)) {
+    const made = await signup(key, name);
+    await visit(made);
     return made;
   }
+  /** A member who has opened the community and posted in it. */
+  async function poster(key: string, name = nameOf(key)) {
+    const made = await lurker(key, name);
+    await post(made);
+    return made;
+  }
+  const profile = (
+    who: Member,
+    extra: Partial<typeof schema.memberProfiles.$inferInsert> = {},
+  ) =>
+    db.insert(schema.memberProfiles).values({
+      userId: who.id,
+      handle: `${who.id.slice(0, 12).toLowerCase()}-${suffix}`,
+      ...extra,
+    });
   const people = (who: { cookie: string }, q: string) =>
     call(
       "GET",
@@ -172,6 +204,7 @@ test("the new-message picker offers only members who may be messaged", {
     await ok(
       await call("PUT", "/api/admin/community/settings", admin.cookie, {
         join: { on: false, questions: [] },
+        holdFirstPosts: false,
       }),
     );
     const space = await ok(
@@ -185,8 +218,8 @@ test("the new-message picker offers only members who may be messaged", {
     );
     spaceIds.push(space.id);
 
-    const ana = await visitor("ana");
-    const bo = await visitor("bo");
+    const ana = await lurker("ana");
+    const bo = await poster("bo");
 
     /* The search itself ------------------------------------------------------ */
 
@@ -203,7 +236,7 @@ test("the new-message picker offers only members who may be messaged", {
       (await call("GET", "/api/community/messages/people", ana.cookie)).status,
       400,
     );
-    // Bo has no profile: he's found by the name beside his posts.
+    // Bo has no profile but has posted: he's found by the name beside it.
     const found = await ok(await people(ana, `Bo ${suffix}`));
     assert.deepEqual(found, {
       people: [{ id: bo.id, name: bo.name, image: null, path: null }],
@@ -229,18 +262,28 @@ test("the new-message picker offers only members who may be messaged", {
     await signup("eve", `Eve ${suffix}`);
     assert.deepEqual(await offered(ana, `Eve ${suffix}`), []);
 
-    // A hidden profile isn't offered; a profile's own name is the one found.
-    const cy = await visitor("cy");
-    const dee = await visitor("dee");
-    await db.insert(schema.memberProfiles).values([
-      { userId: cy.id, handle: `cy-${suffix}`, visibility: "hidden" },
-      {
-        userId: dee.id,
-        handle: `dee-${suffix}`,
-        displayName: `Delphine ${suffix}`,
-        visibility: "members",
-      },
-    ]);
+    // Only opened it, with no profile and nothing posted: not offered (they
+    // haven't shown themselves to anyone). Once they post, they are.
+    const lu = await lurker("lu");
+    assert.deepEqual(await offered(ana, `Lu ${suffix}`), []);
+    const luPost = await post(lu);
+    assert.deepEqual(await offered(ana, `Lu ${suffix}`), [lu.id]);
+    // A post nobody can read any more doesn't count.
+    await db
+      .update(schema.communityPosts)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.communityPosts.id, luPost));
+    assert.deepEqual(await offered(ana, `Lu ${suffix}`), []);
+
+    // A hidden profile isn't offered, posts or not; a saved profile alone
+    // is enough, and its own name is the one found.
+    const cy = await poster("cy");
+    const dee = await lurker("dee");
+    await profile(cy, { visibility: "hidden" });
+    await profile(dee, {
+      displayName: `Delphine ${suffix}`,
+      visibility: "members",
+    });
     assert.deepEqual(await offered(ana, `Cy ${suffix}`), []);
     const delphine = await ok(await people(ana, `Delphine ${suffix}`));
     assert.deepEqual(
@@ -254,13 +297,13 @@ test("the new-message picker offers only members who may be messaged", {
     );
 
     // Taking messages from nobody: not offered, and refused.
-    const fay = await visitor("fay");
+    const fay = await poster("fay");
     await setWho(fay, "nobody");
     assert.deepEqual(await offered(ana, `Fay ${suffix}`), []);
     assert.match(await refused(await start(ana, fay), 403), /isn't taking/);
 
     // Only from people they've messaged: offered once they've written.
-    const gus = await visitor("gus");
+    const gus = await poster("gus");
     await setWho(gus, "messaged");
     assert.deepEqual(await offered(ana, `Gus ${suffix}`), []);
     assert.match(
@@ -277,7 +320,7 @@ test("the new-message picker offers only members who may be messaged", {
     assert.deepEqual(await offered(ana, `Gus ${suffix}`), [gus.id]);
 
     // Someone Ana blocked: not offered, and refused.
-    const hal = await visitor("hal");
+    const hal = await poster("hal");
     await ok(
       await call("POST", "/api/community/messages/blocks", ana.cookie, {
         userId: hal.id,
@@ -287,7 +330,7 @@ test("the new-message picker offers only members who may be messaged", {
     assert.match(await refused(await start(ana, hal), 403), /You blocked/);
 
     // Someone who blocked Ana: offered as anyone is, so nothing tells her.
-    const ivy = await visitor("ivy");
+    const ivy = await poster("ivy");
     await ok(
       await call("POST", "/api/community/messages/blocks", ivy.cookie, {
         userId: ana.id,
@@ -297,8 +340,9 @@ test("the new-message picker offers only members who may be messaged", {
     await started(ana, ivy);
 
     // Banned from the community, or from the site: not offered, and refused.
-    const jo = await visitor("jo");
-    const kit = await visitor("kit");
+    // A ban row on staff counts for nothing, here as everywhere.
+    const jo = await poster("jo");
+    const kit = await poster("kit");
     await ok(
       await call("POST", "/api/admin/community/bans", admin.cookie, {
         userId: jo.id,
@@ -320,6 +364,16 @@ test("the new-message picker offers only members who may be messaged", {
       await refused(await start(ana, kit), 404),
       "There's no one to message there",
     );
+    const ola = await poster("ola");
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, ola.id));
+    await db
+      .insert(schema.communityBans)
+      .values({ userId: ola.id, reason: "From before" });
+    assert.deepEqual(await offered(ana, `Ola ${suffix}`), [ola.id]);
+    await started(ana, ola);
 
     // The read-only demo account: never offered, and offered nobody.
     const viewer = await signup("viewer", `Viewer ${suffix}`);
@@ -328,6 +382,7 @@ test("the new-message picker offers only members who may be messaged", {
       .set({ role: "viewer" })
       .where(eq(schema.user.id, viewer.id));
     await db.insert(schema.communityVisits).values({ userId: viewer.id });
+    await profile(viewer);
     assert.deepEqual(await offered(ana, `Viewer ${suffix}`), []);
     assert.deepEqual(await ok(await people(viewer, `Bo ${suffix}`)), {
       people: [],
@@ -339,7 +394,7 @@ test("the new-message picker offers only members who may be messaged", {
       people: [],
       cannotSend: nobodyText,
     });
-    const mu = await visitor("mu");
+    const mu = await poster("mu");
     await ok(
       await call("POST", "/api/community/mutes", admin.cookie, {
         userId: mu.id,
@@ -358,11 +413,8 @@ test("the new-message picker offers only members who may be messaged", {
 
     // A handful at most, by name.
     const crowd: Member[] = [];
-    for (let n = 1; n <= directMessageLimits.searchResults + 2; n += 1) {
-      const made = await signup(`crowd${n}`, `Crowd${suffix} ${n}`);
-      await ok(await call("POST", "/api/community/visit", made.cookie));
-      crowd.push(made);
-    }
+    for (let n = 1; n <= directMessageLimits.searchResults + 2; n += 1)
+      crowd.push(await poster(`crowd${n}`, `Crowd${suffix} ${n}`));
     const many = await ok(await people(ana, `Crowd${suffix}`));
     assert.equal(many.people.length, directMessageLimits.searchResults);
     assert.deepEqual(
@@ -404,7 +456,8 @@ test("the new-message picker offers only members who may be messaged", {
         },
       }),
     );
-    const lee = await visitor("lee");
+    const lee = await lurker("lee");
+    await profile(lee);
     assert.notEqual(
       (await ok(await call("GET", "/api/community", lee.cookie))).join,
       null,
@@ -420,6 +473,39 @@ test("the new-message picker offers only members who may be messaged", {
     );
     // Ana was let in when it was turned on: Bo is still offered.
     assert.deepEqual(await offered(ana, `Bo ${suffix}`), [bo.id]);
+
+    // Applicants never crowd out someone who's in: 24 waiting, each with a
+    // profile, whose names come first, and one let in after them.
+    for (let n = 10; n <= 33; n += 1) {
+      const applicant = await lurker(`tq${n}`, `Tq${suffix} Aa${n}`);
+      await profile(applicant);
+      await ok(
+        await call("POST", "/api/community/join", applicant.cookie, {
+          answers: [],
+        }),
+        201,
+      );
+    }
+    const zed = await lurker("zed", `Tq${suffix} Zed`);
+    await profile(zed);
+    await ok(
+      await call("POST", "/api/community/join", zed.cookie, { answers: [] }),
+      201,
+    );
+    const [request] = await db
+      .select({ id: schema.communityJoinRequests.id })
+      .from(schema.communityJoinRequests)
+      .where(eq(schema.communityJoinRequests.userId, zed.id));
+    assert.ok(request);
+    await ok(
+      await call(
+        "POST",
+        `/api/community/join-requests/${request.id}/approve`,
+        admin.cookie,
+      ),
+    );
+    assert.deepEqual(await offered(ana, `Tq${suffix}`), [zed.id]);
+    await started(ana, zed);
   } finally {
     await realtime.close();
     if (settingsBefore) {
@@ -438,6 +524,10 @@ test("the new-message picker offers only members who may be messaged", {
           sql`, `,
         )}]::text[]`,
       );
+    if (spaceIds.length)
+      await db
+        .delete(schema.communityPosts)
+        .where(inArray(schema.communityPosts.spaceId, spaceIds));
     if (spaceIds.length)
       await db
         .delete(schema.communitySpaces)

@@ -388,16 +388,21 @@ PRD 118 part A lets members write to each other one to one:
 - **New message** in the inbox (`/community/messages?new=1`) opens a picker: type at least 2
   letters of a member's name and it offers up to 8 members, by the name and photo they show,
   and picking one opens the conversation (started if need be). It offers only members who've
-  opened the community and whom this member may message now: not themselves, nobody banned,
-  waiting on the join questions, the demo account or someone with a hidden profile, nobody this
-  member blocked, nobody taking messages from nobody, and someone taking messages only from
-  people they've messaged once they've written. A name matches from the start of any word;
-  emails are never searched or shown. Someone who blocked the member still shows (and what's
-  sent is withheld), so the picker tells nobody about a block. A member who can't write (muted,
-  taking messages from nobody, the demo) is told why instead of being shown names. The empty
-  inbox says how to start a conversation, and the directory's empty state links to the picker
-  (**Message a member by name**), so a new community with no profiles still has a way in.
-  Searches are limited to 60 a minute;
+  shown themselves to the community: a saved profile that isn't hidden, or a post, reply or
+  chat message (or a message in an event's room) other members can read. Someone who has only
+  opened the community isn't offered, nor is a hidden profile, whatever they've posted. Of
+  those, only members this member may message now: not themselves, nobody banned, waiting on
+  the join questions or the demo account, nobody this member blocked, nobody taking messages
+  from nobody, and someone taking messages only from people they've messaged once they've
+  written. A name matches from the start of any word; emails are never searched or shown.
+  Someone who blocked the member still shows (and what's sent is withheld), so the picker
+  tells nobody about a block. A member who can't write (muted, taking messages from nobody,
+  the demo) is told why instead of being shown names. The empty inbox says how to start a
+  conversation, and the directory's empty state links to the picker (**Message a member by
+  name**), so a new community with no profiles still has a way in to anyone who has posted;
+  when nothing matches, the picker says members show once they've made a profile or posted.
+  Opening and closing it replace the address rather than add to history, and closing it puts
+  focus back on **New message**. Searches are limited to 60 a minute;
 - **the inbox** (`/community/messages`, the **Messages** link in the community's toolbar and
   at the top of the Notifications page) lists conversations newest first, each with the other
   person, the last message and how many are unread. It updates while it's open;
@@ -989,11 +994,16 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   gets no names and the reason in `cannotSend`; a banned member or one waiting on the join
   questions is refused like the other message routes. Otherwise it matches the shown name
   (the profile's display name, else the account's) from the start of any word, never the
-  email or an account name behind a display name, among people with a `community_visits`
-  row, without a hidden profile, a site or community ban, a block by the searcher or a
-  `whoCanMessage` that refuses them, then keeps the first 8 that `reachable()` lets in (which
-  leaves out the read-only role and anyone still waiting on the join questions), as
-  `DirectPerson`s. A block the other way isn't filtered, so the picker can't reveal one.
+  email or an account name behind a display name. The query keeps people who've shown
+  themselves (a `member_profiles` row, or a `community_posts` row that isn't hidden, deleted
+  or held, or a `community_event_messages` row that isn't hidden) without a hidden profile,
+  and leaves out a site ban, a community ban (not on admins, as `scopeFor` ignores it for
+  staff), read-only roles, anyone the community's approval hasn't let in (no approved
+  community request, not staff or a moderator) while it asks, a block by the searcher and a
+  `whoCanMessage` that refuses them. `reachable()` then checks each match's scope (a space they
+  can open, a space's own questions) 20 at a time, reading 40 matches a page until 8 are found
+  or the matches run out (400 at most), so people it can't offer never crowd out one it can.
+  The result is `DirectPerson`s. A block the other way isn't filtered, so the picker can't reveal one.
   Picking someone calls `POST /api/community/messages`, which checks every rule again. The web
   app keeps the picker open in the URL (`?new=1`).
 - **Reports.** `direct_message_reports` keeps the reason, the note and the excerpt (the five
@@ -1445,12 +1455,15 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   `demo-privacy.test.ts` checks the demo login sees no message text; `member-profiles.test.ts`
   that a profile gives its account's id only to a signed-in member who can write.
   `message-picker.test.ts` checks the new-message picker: the query's length, a name found
-  without a profile and by its display name, never by an email, wildcards taken literally,
-  and left out (and refused on start where it applies): someone who never opened the
-  community, a hidden profile, **Nobody**, **People I've messaged** until they've written,
-  someone the searcher blocked, a banned member, the demo account and a member waiting on the
-  join questions; someone who blocked the searcher still offered; the demo, a muted member and
-  one on **Nobody** told why; 8 at most; and picking twice opening the same conversation.
+  without a profile once they've posted and by its display name, never by an email, wildcards
+  taken literally, and left out (and refused on start where it applies): someone who never
+  opened the community, someone who only opened it (offered once they post, and not once the
+  post is deleted), a hidden profile with posts, **Nobody**, **People I've messaged** until
+  they've written, someone the searcher blocked, a banned member (an admin with an old ban row
+  still offered), the demo account and a member waiting on the join questions; someone who
+  blocked the searcher still offered; the demo, a muted member and one on **Nobody** told why;
+  8 at most; picking twice opening the same conversation; and 24 applicants whose names come
+  first not hiding the one member let in after them.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
   tests/integration/community-chat.test.ts` (PRD 118 part B): a chat space, a title, a link or
   a long message refused, the stream's `space:` topic for a chat only and `chat.changed` with
@@ -1481,7 +1494,8 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   report, a block, who can message me, unblocking, the email preference, and a moderator of
   every space muting everywhere and removing the reported message; and starting one from the
   inbox's **New message** (the hint under 2 letters, picking a name, the conversation opening,
-  Cancel, and the directory's empty state linking to the picker). `install` checks the tab
+  Cancel and Escape putting focus back on the button, Back not reopening it, and the
+  directory's empty state linking to the picker). `install` checks the tab
   bar's badge counts messages too.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
   moderator, then open `/community` as that member in another browser. For push, set the VAPID

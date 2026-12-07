@@ -17,10 +17,13 @@
  *   only to them, with no unread count, push, email or live event for the
  *   member who blocked them.
  * - The new-message picker (`recipients`) finds, by name, members who've
- *   opened the community and whom the viewer may message now. It leaves out
- *   hidden profiles and never searches or returns an email. Someone who blocked
- *   the viewer is still offered, as starting a conversation with them still
- *   works (withheld), so the picker tells nobody about a block.
+ *   shown themselves to the community (a profile that isn't hidden, or
+ *   something members can read: a post, a reply, a chat message or a
+ *   message in an event's room) and whom the viewer may message now. Only
+ *   opening the community isn't enough, and it never searches or returns an
+ *   email. Someone who blocked the viewer is still offered, as starting a
+ *   conversation with them still works (withheld), so the picker tells
+ *   nobody about a block.
  * - Admins don't read messages. A reported message goes to the moderation
  *   queue with the few around it, as they were then, and that excerpt is
  *   all a moderator sees. Reports go to admins and moderators of every
@@ -45,6 +48,7 @@ import {
   isReadOnly,
   nobodyText,
   realtimeTopic,
+  userRoles,
   type WhoCanMessage,
   whoCanMessageSchema,
 } from "@repo/contracts";
@@ -57,8 +61,10 @@ import {
   gt,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   ne,
+  notInArray,
   or,
   type SQL,
   schema,
@@ -78,9 +84,12 @@ import { unreadMessages, unreadOf } from "./counts.js";
 
 const {
   communityBans,
+  communityEventMessages,
+  communityJoinRequests,
   communityMemberSettings,
+  communityModerators,
   communityMutes,
-  communityVisits,
+  communityPosts,
   directConversations,
   directMessageReports,
   directMessages,
@@ -90,6 +99,16 @@ const {
   realtimeEvents,
   user: users,
 } = schema;
+
+/** Roles that read and never write, so are never offered to message. */
+const readOnlyRoles = userRoles.filter((role) => isReadOnly(role));
+/**
+ * The picker reads name matches a page at a time, and looks through this
+ * many at most for people it can offer: most are, as the query leaves out
+ * all it can, so a search rarely reads a second page.
+ */
+const pickerPage = 40;
+const pickerScan = 400;
 
 const fail = (status: 400 | 401 | 403 | 404 | 409, message: string) =>
   new HTTPException(status, { message });
@@ -146,7 +165,7 @@ export function createMessages(
     realtime,
     now = () => new Date(),
   }: {
-    community: Pick<Community, "scopeFor" | "moderatesAll">;
+    community: Pick<Community, "scopeFor" | "moderatesAll" | "settings">;
     profiles?: Pick<Profiles, "cards">;
     realtime: Pick<Realtime, "publish" | "mask">;
     now?: () => Date;
@@ -600,15 +619,25 @@ export function createMessages(
     /**
      * The new-message picker: members whose name, as it shows beside their
      * posts, starts with what was typed (or has a word that does), whom the
-     * viewer may message now, by name, at most `searchResults`. Only people
-     * who've opened the community and are in it now (`reachable`: not
-     * banned, not read-only, let in where it asks first); never a hidden
-     * profile, someone the viewer blocked, someone taking messages from
-     * nobody, or from people they've messaged when they haven't written to
-     * the viewer. Someone who blocked the viewer is offered like anyone, as
-     * `start` lets them write (withheld). The email is read for the scope
-     * alone: never searched or returned. Starting the conversation checks
-     * it all again.
+     * viewer may message now, by name, at most `searchResults`.
+     *
+     * Only people who've shown themselves to the community: a saved profile
+     * that isn't hidden, or something other members can read (a post,
+     * reply or chat message, or a message in an event's room, that isn't
+     * hidden, deleted or held). Someone who only opened it stays out, and a
+     * hidden profile always does. Then only those in it now: not banned
+     * (a community ban counts for nothing on staff, as in `scopeFor`), not
+     * read-only, let in where the community asks first; and never someone
+     * the viewer blocked, someone taking messages from nobody, or from
+     * people they've messaged when they haven't written to the viewer. All
+     * of that is in the query; `reachable` then checks each match's scope
+     * (a space they can open, a space's own questions), a page at a time,
+     * until there are enough or the matches run out (`pickerScan` at most).
+     *
+     * Someone who blocked the viewer is offered like anyone, as `start`
+     * lets them write (withheld). The email is read for the scope alone:
+     * never searched or returned. Starting the conversation checks it all
+     * again.
      */
     async recipients(
       scope: CommunityScope,
@@ -618,46 +647,84 @@ export function createMessages(
       const me = member(scope);
       const refusal = await cannotWrite(scope, me.id);
       if (refusal) return { people: [], cannotSend: refusal };
+      const { join } = await community.settings();
       const term = `${q.trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
       const shown = sql<string>`coalesce(nullif(${memberProfiles.displayName}, ''), ${users.name})`;
       const who = sql`coalesce((select s.who_can_message from ${communityMemberSettings} s where s.user_id = ${users.id}), 'everyone')`;
-      const rows = await db
-        .select({
-          id: users.id,
-          name: users.name,
-          email: users.email,
-          role: users.role,
-          banned: users.banned,
-        })
-        .from(users)
-        .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
-        .where(
-          and(
-            ne(users.id, me.id),
-            or(ilike(shown, term), ilike(shown, `% ${term}`)),
-            sql`coalesce(${users.banned}, false) = false`,
-            or(
-              isNull(memberProfiles.visibility),
-              ne(memberProfiles.visibility, "hidden"),
-            ),
-            sql`exists (select 1 from ${communityVisits} v where v.user_id = ${users.id})`,
-            sql`not exists (select 1 from ${communityBans} ban where ban.user_id = ${users.id})`,
-            sql`not exists (select 1 from ${memberBlocks} b where b.blocker_id = ${me.id} and b.blocked_id = ${users.id})`,
-            sql`${who} <> 'nobody'`,
-            sql`(${who} <> 'messaged' or exists (
-              select 1 from ${directParticipants} p
-              join ${directMessages} m on m.conversation_id = p.conversation_id
-              where p.user_id = ${me.id} and p.other_id = ${users.id}
-                and m.sender_id = ${users.id}
-            ))`,
-          ),
-        )
-        .orderBy(asc(shown), asc(users.id))
-        .limit(directMessageLimits.searchResults * 3);
+      const role = sql`coalesce(${users.role}, 'user')`;
+      // Staff, as `viewerOf` tells them: a ban row and approval don't apply.
+      const staff = sql`${role} = 'admin'`;
+      const matches = and(
+        ne(users.id, me.id),
+        or(ilike(shown, term), ilike(shown, `% ${term}`)),
+        sql`coalesce(${users.banned}, false) = false`,
+        notInArray(role, readOnlyRoles),
+        or(
+          isNull(memberProfiles.visibility),
+          ne(memberProfiles.visibility, "hidden"),
+        ),
+        // Shown themselves: a profile, or something members can read.
+        or(
+          isNotNull(memberProfiles.userId),
+          sql`exists (
+            select 1 from ${communityPosts} cp
+            where cp.author_id = ${users.id} and cp.hidden_at is null
+              and cp.deleted_at is null and cp.held_at is null
+          )`,
+          sql`exists (
+            select 1 from ${communityEventMessages} em
+            where em.author_id = ${users.id} and em.hidden_at is null
+          )`,
+        ),
+        sql`(${staff} or not exists (
+          select 1 from ${communityBans} ban where ban.user_id = ${users.id}
+        ))`,
+        // Where the community asks first: let in, a moderator or staff
+        // (`joinGate`). A space's own questions are left to `reachable`.
+        join.on
+          ? sql`(${staff}
+              or exists (select 1 from ${communityModerators} cm where cm.user_id = ${users.id})
+              or exists (
+                select 1 from ${communityJoinRequests} j
+                where j.user_id = ${users.id} and j.space_id is null
+                  and j.status = 'approved'
+              ))`
+          : undefined,
+        sql`not exists (select 1 from ${memberBlocks} b where b.blocker_id = ${me.id} and b.blocked_id = ${users.id})`,
+        sql`${who} <> 'nobody'`,
+        sql`(${who} <> 'messaged' or exists (
+          select 1 from ${directParticipants} p
+          join ${directMessages} m on m.conversation_id = p.conversation_id
+          where p.user_id = ${me.id} and p.other_id = ${users.id}
+            and m.sender_id = ${users.id}
+        ))`,
+      );
+      const want = directMessageLimits.searchResults;
       const ids: string[] = [];
-      for (const row of rows) {
-        if (ids.length >= directMessageLimits.searchResults) break;
-        if (await reachable(row)) ids.push(row.id);
+      for (let from = 0; ids.length < want && from < pickerScan; ) {
+        const rows = await db
+          .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+            role: users.role,
+            banned: users.banned,
+          })
+          .from(users)
+          .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+          .where(matches)
+          .orderBy(asc(shown), asc(users.id))
+          .limit(pickerPage)
+          .offset(from);
+        from += rows.length;
+        // Each person's scope, a few at once, kept in name order.
+        for (let at = 0; at < rows.length && ids.length < want; at += 20) {
+          const chunk = rows.slice(at, at + 20);
+          const inside = await Promise.all(chunk.map(reachable));
+          for (const [index, row] of chunk.entries())
+            if (inside[index] && ids.length < want) ids.push(row.id);
+        }
+        if (rows.length < pickerPage) break;
       }
       const people = await peopleOf(scope, ids, privacy);
       return {

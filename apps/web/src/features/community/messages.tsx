@@ -128,7 +128,7 @@ function NewMessage({ base, onClose }: { base: string; onClose: () => void }) {
         : current.cannotSend
           ? current.cannotSend
           : people.length === 0
-            ? "Nobody you can message has that name. People who haven't opened the community yet, or who don't take messages from you, don't show."
+            ? "Nobody you can message has that name. Members show here once they've made a profile or posted in the community, and only if they take messages from you."
             : people.length === 1
               ? "1 member"
               : `${people.length} members`;
@@ -201,6 +201,7 @@ export function InboxView({ base }: { base: string }) {
   const router = useRouter();
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const picking = pickerOpen(searchStr);
+  const newMessage = useRef<HTMLButtonElement>(null);
   const inbox = useQuery(inboxOptions);
   if (inbox.isPending)
     return (
@@ -223,12 +224,20 @@ export function InboxView({ base }: { base: string }) {
   const { conversations, readOnly } = inbox.data;
   // The demo account reads, and can't start anything.
   const canStart = !readOnly && !viewer.readOnly;
+  // Opening and closing the picker replace the address rather than add to
+  // history, so Back leaves the inbox instead of reopening it.
   const setPicking = (open: boolean) =>
     void router.navigate({
       href: open
         ? communityHref.newMessage(base)
         : communityHref.messages(base),
+      replace: true,
     });
+  const closePicker = () => {
+    // Focus goes back to the button that opened it, not the page.
+    newMessage.current?.focus();
+    setPicking(false);
+  };
   return (
     <div className="cm-thread">
       <Crumbs base={base} />
@@ -237,6 +246,7 @@ export function InboxView({ base }: { base: string }) {
           <h1 className="cm-space-title">Messages</h1>
           {canStart && (
             <button
+              ref={newMessage}
               type="button"
               className="site-btn"
               data-variant="dark"
@@ -267,9 +277,7 @@ export function InboxView({ base }: { base: string }) {
           can't send any.
         </p>
       )}
-      {canStart && picking && (
-        <NewMessage base={base} onClose={() => setPicking(false)} />
-      )}
+      {canStart && picking && <NewMessage base={base} onClose={closePicker} />}
       {conversations.length === 0 ? (
         <div className="cm-empty">
           {canStart ? (
