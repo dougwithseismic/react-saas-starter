@@ -27,7 +27,7 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "e418b58a48b388ed3948d1fd0c6e22a4671ce838",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
@@ -47,7 +47,7 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "7d1b415a98faea05c5bc150bf735e61646fdbff3",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
@@ -107,7 +107,7 @@
     },
     "docs/public/36-cookie-banner.md": {
       "hash": "dd2e721305aa8173adb414931e39e113a36e00ac",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null
     },
     "docs/public/37-headers-and-files.md": {
@@ -142,7 +142,7 @@
     },
     "docs/public/43-overlays.md": {
       "hash": "ccd9d2a7ab28629fa759f2ffe253f89d970059af",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null
     },
     "docs/public/44-page-history.md": {
@@ -279,30 +279,30 @@
   "changes": [
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
       "added": false
     },
     {
       "file": "docs/public/36-cookie-banner.md",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
       "added": false
     },
     {
       "file": "docs/public/43-overlays.md",
-      "date": "2026-12-07T14:54:19.547Z",
+      "date": "2026-12-07T14:54:26.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
       "added": false
     },
     {
