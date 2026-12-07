@@ -438,6 +438,8 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       ["GET", `${pagePath}/versions`, undefined],
       ["POST", `${pagePath}/comments`, { body: "Hi", anchor: null }],
       ["POST", "/api/admin/media/bulk/delete", { ids: [] }],
+      // A file's original keeps its metadata, like where a photo was taken.
+      ["GET", `/api/admin/media/${two.split("/")[2]}/original`, undefined],
       [
         "POST",
         "/api/auth/admin/set-role",
