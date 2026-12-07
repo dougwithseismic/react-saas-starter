@@ -139,3 +139,13 @@ and 100 of another, `jit = off`:
 With the server's default `jit` the 3,000-review plan took 870 ms, most of it compiling; a
 fence forcing the per-review plan there was tried (311 ms) and left out, as it grows with the
 admin's counts over every review.
+
+### Production (2026-12-07)
+
+- Merged as #272 (f1e94882) and deployed; the server log says "Migrations up to date" after 0142.
+  `/api/admin/reviews` answers 401 signed out; Admin → Reviews opens in the demo with the empty
+  state ("No reviews yet").
+- Site patch, template point 74: 4 pages replaced (`/customers/this-site`, `/courses/course`,
+  `/account/members-home`, `/community/home`), 110 up to date, `/` and `/store/product` left
+  alone because they hold unpublished changes. A second dry run is silent.
+- No reviews exist on production yet, so the blocks draw nothing and no review JSON-LD is sent.
