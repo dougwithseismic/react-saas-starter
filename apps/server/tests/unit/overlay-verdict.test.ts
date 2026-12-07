@@ -555,7 +555,8 @@ test("an overlay from part A with no rule is for everyone, as before", () => {
   assert.equal(overlayWhoSummary(settings), "Everyone, on every page");
   // Nothing to ask the server, on any page, for anyone.
   assert.deepEqual(overlayServerNeeds(settings), []);
-  for (const path of ["/", "/pricing", "/blog/a-post"])
+  // (Not the pricing page, which a popup leaves be: overlays.test.ts.)
+  for (const path of ["/", "/about", "/blog/a-post"])
     assert.equal(overlayShowsOn(settings, path.slice(1) || "home"), true);
   for (const device of ["desktop", "tablet", "phone"] as const)
     assert.equal(

@@ -727,6 +727,19 @@ test("the sample course's free lesson plays the courses clip, with its chapters"
       new RegExp(`[?&]t=${chapter.at}$`),
     );
   expect(await overflowsSideways(page)).toBe(false);
+  // The page's sides are the site's at this width: 24px on a phone, not
+  // the desktop's 80px.
+  const inset = await page
+    .locator(".co-player-grid")
+    .evaluate((grid) => getComputedStyle(grid).paddingLeft);
+  const width = page.viewportSize()?.width ?? 0;
+  expect(inset).toBe(width <= 700 ? "24px" : width <= 1120 ? "40px" : "80px");
+  if (process.env.LS_SHOTS) {
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `${process.env.LS_SHOTS}/lesson-player-${width <= 700 ? "390" : "desktop"}.png`,
+    });
+  }
   await targets(deck);
   // A chapter plays the clip from there.
   await deck.getByRole("link", { name: /A lesson in the player/ }).click();

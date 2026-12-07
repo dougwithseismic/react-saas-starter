@@ -34,10 +34,13 @@ import {
   passkeysOptions,
   sessionOptions,
 } from "../auth/queries";
-import { billingOptions } from "../billing/queries";
+import { billingOptions, useSamplePlans } from "../billing/queries";
 import { InvitationsCard } from "../organisations/invitations";
 import { organisationOptions } from "../organisations/queries";
 import { AppPage } from "../shell/app-shell";
+import { seesDeveloperNotes } from "./developer";
+import { planCardLine, planCardState } from "./plan-card";
+import { WhatYouCanDo } from "./what-you-can-do";
 
 function greeting() {
   const hour = new Date().getHours();
@@ -94,6 +97,7 @@ export default function DashboardPage() {
   const activeId = session.data?.session.activeOrganizationId;
   const organisation = useQuery(organisationOptions(activeId));
   const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
+  const samples = useSamplePlans();
   const hidden = useUiStore((state) => state.checklistHidden);
   const hide = useUiStore((state) => state.hideChecklist);
   const createOrganisation = useUiStore(
@@ -176,6 +180,8 @@ export default function DashboardPage() {
   // Seats only mean something once billing is on.
   const seats = plan?.enabled ? plan.entitlements.seats : undefined;
   const first = user.name.split(/\s+/)[0];
+  const developer = seesDeveloperNotes(user.role);
+  const planCard = planCardState(!!activeId, billing);
   return (
     <AppPage
       title={`${greeting()}, ${first}`}
@@ -215,6 +221,7 @@ export default function DashboardPage() {
           }
         />
       )}
+      <WhatYouCanDo demo={samples} />
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader
@@ -258,11 +265,7 @@ export default function DashboardPage() {
           <CardHeader
             icon={<CreditCard />}
             title="Plan"
-            description={
-              plan?.enabled
-                ? "Billing for this workspace"
-                : "Billing isn't set up"
-            }
+            description={planCardLine[planCard]}
             action={
               plan?.enabled && (
                 <Badge variant={plan.plan === "free" ? "outline" : "success"}>
@@ -278,7 +281,32 @@ export default function DashboardPage() {
                 {new Date(plan.subscription.trialEnd).toLocaleDateString()}
               </p>
             )}
-            {plan?.enabled && activeId ? (
+            {planCard === "no-workspace" ? (
+              <>
+                <p className="text-muted-foreground">
+                  A plan belongs to a workspace.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  onClick={() => createOrganisation(true)}
+                >
+                  Create a workspace
+                </Button>
+              </>
+            ) : planCard === "loading" ? (
+              <Skeleton className="h-8 w-32" />
+            ) : planCard === "error" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => void billing.refetch()}
+              >
+                Try again
+              </Button>
+            ) : plan?.enabled && activeId ? (
               plan.canManage ? (
                 <Button
                   asChild
@@ -297,7 +325,10 @@ export default function DashboardPage() {
               )
             ) : (
               <p className="text-muted-foreground">
-                Add Stripe keys to turn on billing.
+                {/* The fix is the site owner's; a buyer just learns why. */}
+                {developer
+                  ? "Add Stripe keys to turn on billing."
+                  : "You're on the free plan. Paid plans open here once the site connects payments."}
               </p>
             )}
           </CardContent>
@@ -334,25 +365,27 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-      <Card className="border-dashed">
-        <EmptyState
-          icon={<Blocks />}
-          title="Your product goes here"
-          description="Auth, teams, billing and onboarding are done. Build the thing your customers came for in apps/web/src/features and add it to the sidebar."
-          action={
-            <Button asChild>
-              <Link to="/design-system">Browse the design system</Link>
-            </Button>
-          }
-          secondary={
-            user.role === "admin" && (
-              <Button asChild variant="ghost">
-                <Link to="/admin/docs">Read the handbook</Link>
+      {developer && (
+        <Card className="border-dashed">
+          <EmptyState
+            icon={<Blocks />}
+            title="Your product goes here"
+            description="Auth, teams, billing and onboarding are done. Build the thing your customers came for in apps/web/src/features and add it to the sidebar. Only admins, and dev builds, see this note."
+            action={
+              <Button asChild>
+                <Link to="/design-system">Browse the design system</Link>
               </Button>
-            )
-          }
-        />
-      </Card>
+            }
+            secondary={
+              user.role === "admin" && (
+                <Button asChild variant="ghost">
+                  <Link to="/admin/docs">Read the handbook</Link>
+                </Button>
+              )
+            }
+          />
+        </Card>
+      )}
     </AppPage>
   );
 }

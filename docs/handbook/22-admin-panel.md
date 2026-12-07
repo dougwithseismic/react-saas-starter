@@ -384,7 +384,8 @@ account stays.
 Better Auth session. No session is 401 ("Sign in to continue"). A content editor is 403
 `CONTENT_EDITOR` (`contentEditorMessage`) unless `contentEditorMay` lists the method and path. Any other role
 than `admin` or `viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's
-write. Otherwise it
+write. A viewer may `GET` and `HEAD`, and `POST` only to routes that read (`readPosts`: the conversion query,
+`POST /api/admin/analytics/conversion`, which the demo's tour runs). Otherwise it
 stores the session on the context
 (`c.get("session")`). Each module registers it per path with `app.use(...)`:
 

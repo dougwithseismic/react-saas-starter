@@ -4,8 +4,10 @@
  * and nothing is promised that doesn't apply:
  *
  * - a paid plan, when a paywall sent them to sign up before its checkout
- *   (`?paywall-plan=pro`, yearly with `paywall-interval=year`): only then
- *   does the page talk about checkout and cancelling;
+ *   (`?paywall-plan=pro`, yearly with `paywall-interval=year`), or a
+ *   pricing card did before Billing opens it
+ *   (`/organisation/billing?plan=pro&interval=year`): only then does the
+ *   page talk about checkout and cancelling;
  * - the community (anything under /community);
  * - a course (anything under /courses);
  * - nothing in particular: neutral words that fit any site.
@@ -20,11 +22,22 @@ import {
   paywallIntervalParam,
   paywallResumeParam,
   plans,
+  samplePlanNote,
 } from "@repo/contracts";
+import { planCheckoutOf } from "../billing/plan-checkout";
 import { safeRedirect } from "./queries";
 
 export type AuthIntent =
-  | { kind: "plan"; plan: PaidPlanId; yearly: boolean }
+  | {
+      kind: "plan";
+      plan: PaidPlanId;
+      yearly: boolean;
+      /**
+       * What sent them: a pricing card, on to Billing, or a paywall, back to
+       * its page and its checkout.
+       */
+      from: "pricing" | "paywall";
+    }
   | { kind: "community" }
   | { kind: "course" }
   | { kind: "none" };
@@ -40,12 +53,21 @@ export function authIntent(redirect: string | null | undefined): AuthIntent {
   } catch {
     return none;
   }
+  const checkout = planCheckoutOf(redirect);
+  if (checkout)
+    return {
+      kind: "plan",
+      plan: checkout.plan,
+      yearly: checkout.interval === "year",
+      from: "pricing",
+    };
   const plan = url.searchParams.get(paywallResumeParam);
   if (plan && (paidPlanIds as readonly string[]).includes(plan))
     return {
       kind: "plan",
       plan: plan as PaidPlanId,
       yearly: url.searchParams.get(paywallIntervalParam) === "year",
+      from: "paywall",
     };
   const first = `/${url.pathname.split("/").filter(Boolean)[0] ?? ""}`;
   if (first === "/community") return { kind: "community" };
@@ -60,14 +82,46 @@ type Copy = {
   points: string[];
 };
 
-/** The sign-up page's heading, line and reassurances. */
-export function signUpCopy(intent: AuthIntent): Copy {
+/**
+ * Whether the plan's next step is checkout: unknown (`sold` not loaded)
+ * counts as yes, the usual case. Only a pricing card's plan waits in
+ * Billing when checkout doesn't sell it; a paywall's goes back to its page.
+ */
+const toCheckout = (
+  intent: Extract<AuthIntent, { kind: "plan" }>,
+  sold?: readonly PaidPlanId[],
+) => intent.from !== "pricing" || !sold || sold.includes(intent.plan);
+
+/**
+ * The sign-up page's heading, line and reassurances. `sold` is the paid
+ * plans checkout sells (`GET /api/billing/plans`): a pricing card's plan it
+ * doesn't, with payments not connected, is promised in Billing, not at
+ * checkout. On the starter's demo (`samples`, from the same answer) the
+ * plan is a sample, and the page says so: the visitor is trying how a
+ * product bills, not paying for the starter.
+ */
+export function signUpCopy(
+  intent: AuthIntent,
+  sold?: readonly PaidPlanId[],
+  samples = false,
+): Copy {
   switch (intent.kind) {
     case "plan": {
       const name = plans[intent.plan].name;
+      const picked = `${name}${intent.yearly ? ", billed yearly" : ""}`;
+      const title = samples
+        ? `Create your account to try ${name}`
+        : `Create your account to start ${name}`;
+      const sample = samples ? `${samplePlanNote} ` : "";
+      if (!toCheckout(intent, sold))
+        return {
+          title,
+          description: `${sample}Your account comes first, then Billing, with ${name} picked${intent.yearly ? " and billed yearly" : ""}. Payments aren't connected here yet, so nothing is charged.`,
+          points: [],
+        };
       return {
-        title: `Create your account to start ${name}`,
-        description: `Your account comes first, then checkout for ${name}${intent.yearly ? ", billed yearly" : ""}.`,
+        title,
+        description: `${sample}Your account comes first, then checkout for ${picked}.`,
         points: ["Checkout is the next step", "Cancel any time"],
       };
     }
@@ -95,10 +149,19 @@ export function signUpCopy(intent: AuthIntent): Copy {
 }
 
 /** The line under "Welcome back" on the sign-in page. */
-export function signInLine(intent: AuthIntent): string {
+export function signInLine(
+  intent: AuthIntent,
+  sold?: readonly PaidPlanId[],
+  samples = false,
+): string {
   switch (intent.kind) {
-    case "plan":
-      return `Sign in to carry on to checkout for ${plans[intent.plan].name}.`;
+    case "plan": {
+      const name = plans[intent.plan].name;
+      const sample = samples ? ", a sample plan" : "";
+      return toCheckout(intent, sold)
+        ? `Sign in to carry on to checkout for ${name}${sample}.`
+        : `Sign in to carry on to ${name}${sample}${sample && ","} in Billing.`;
+    }
     case "community":
       return "Sign in to get back to the community.";
     case "course":

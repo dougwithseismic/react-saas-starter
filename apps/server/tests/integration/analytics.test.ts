@@ -437,6 +437,27 @@ test("analytics stores events first-party and measures sessions, bounces and con
       },
     );
     assert.equal(refused.status, 400);
+    // The read-only demo runs it too, as the demo tour's experiment form
+    // does: it only reads. A viewer's other admin POSTs stay refused.
+    const viewed = await admin(
+      "POST",
+      "/api/admin/analytics/conversion",
+      demo.cookie,
+      goal("any"),
+    );
+    assert.equal(viewed.status, 200, await viewed.clone().text());
+    assert.equal(((await viewed.json()) as AnalyticsConversion).converted, 1);
+    assert.equal(
+      (
+        await admin(
+          "POST",
+          "/api/admin/analytics/conversion",
+          member.cookie,
+          goal("any"),
+        )
+      ).status,
+      403,
+    );
 
     // Admin routes need an admin.
     assert.equal(

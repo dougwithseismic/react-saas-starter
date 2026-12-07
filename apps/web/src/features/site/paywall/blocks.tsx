@@ -217,7 +217,7 @@ function PlanList({
   const opens = plansFor(rule);
   const paid = opens.filter((id): id is PaidPlanId => id !== "free");
   // Sold yearly: a yearly label, and a yearly price checkout can charge.
-  const sold = useQuery(billingPlansOptions).data ?? [];
+  const sold = useQuery(billingPlansOptions).data?.yearly ?? [];
   const yearlyOf = (plan: PaidPlanId) =>
     plans[plan].yearlyPrice !== null && sold.includes(plan);
   const yearly = paid.some(yearlyOf);

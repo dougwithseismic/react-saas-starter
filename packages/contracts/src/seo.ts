@@ -80,6 +80,17 @@ export const appPaths = [
   "ui-kit-frame",
 ] as const;
 
+/**
+ * The addresses people guess for signing in and up, sent on for good (301)
+ * to the real ones, with the query kept. A redirect an admin made for one
+ * of them comes first, and a page published there before they were
+ * reserved keeps answering at its address.
+ */
+export const appAliases: Readonly<Record<string, string>> = {
+  "/login": "/sign-in",
+  "/signup": "/sign-up",
+};
+
 /** Bots the default robots.txt welcomes by name (search and assistants). */
 export const welcomedBots = [
   "Googlebot",

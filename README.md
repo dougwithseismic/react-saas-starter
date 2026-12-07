@@ -191,14 +191,16 @@ DATABASE_URL=postgresql://starter:starter@localhost:5433/starter pnpm db:migrate
 pnpm dev
 ```
 
-Open http://localhost:4300, create an account, and make it an admin:
+Open http://localhost:4300 (`localhost`, not the `127.0.0.1` address `pnpm dev` prints: sign-in
+only accepts `APP_ORIGIN`), create an account, and make it an admin:
 
-```sql
-UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```bash
+docker compose exec postgres psql -U starter -d starter -c "UPDATE \"user\" SET role = 'admin' WHERE email = 'you@example.com';"
 ```
 
-Then open Admin → Pages → **Install site template** to get the marketing site. Email,
-analytics and billing switch on when you add their keys; see the [setup checklist](#full-setup-checklist).
+Then open Admin → Pages → **Install site template** to get the marketing site. It's your first
+admin change, so the app asks you to add a passkey first. No third-party keys are needed: email,
+analytics, billing and the rest switch on when you add theirs; see the [setup checklist](#full-setup-checklist).
 
 ## Deploy in one click
 

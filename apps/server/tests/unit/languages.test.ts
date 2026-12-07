@@ -370,4 +370,11 @@ test("Checkout opens in the visitor's language, or lets Stripe choose", async ()
   await gateway.createCheckout(input);
   assert.equal(sessions[0]?.locale, "fr");
   assert.equal(sessions[1]?.locale, "auto");
+  // A note (the demo's "Sample plan" line) shows over the pay button;
+  // without one, Checkout is as Stripe has it.
+  assert.equal(sessions[1]?.custom_text, undefined);
+  await gateway.createCheckout({ ...input, note: "Sample plan." });
+  assert.deepEqual(sessions[2]?.custom_text, {
+    submit: { message: "Sample plan." },
+  });
 });

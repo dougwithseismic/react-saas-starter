@@ -82,7 +82,7 @@ export function billingRoutes(auth: Auth, billing: Billing) {
         responses: {
           200: {
             description:
-              "The paid plans checkout sells yearly (PRD 125): each has a yearly Stripe price and a yearly label. Empty while billing is switched off",
+              "The paid plans checkout sells (`sold`), and those it sells yearly (`yearly`, PRD 125): each has a yearly Stripe price and a yearly label. Both empty while billing is switched off. `samples` is true on the starter's demo (DEMO_EMAIL set), whose plans show how a buyer's product bills",
             content: json(billingPlansSchema),
           },
         },

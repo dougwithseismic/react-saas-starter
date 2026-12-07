@@ -836,8 +836,10 @@ export default function OverlayRuntime({
   useEffect(() => setClosedHere(null), [path]);
   // The banner whose room the page kept, until it opens or won't.
   const roomFor = useRef<string | null>(null);
-  const asking = useRef(consent.showing);
-  asking.current = consent.showing;
+  // The cookie banner asks, or may (regional, before the server says).
+  const waitForConsent = consent.showing || consent.deciding;
+  const asking = useRef(waitForConsent);
+  asking.current = waitForConsent;
   const allowed = useRef(consent.allowed);
   allowed.current = consent.allowed;
   const site = rules ?? quietRules;
@@ -1067,8 +1069,8 @@ export default function OverlayRuntime({
 
   // Once the cookie banner has its answer.
   useEffect(() => {
-    if (!consent.showing) void flush();
-  }, [consent.showing, flush]);
+    if (!waitForConsent) void flush();
+  }, [waitForConsent, flush]);
 
   // Links: one to an overlay opens it (fetched when the page doesn't carry
   // it); inside one, a close link closes it and any other link counts as

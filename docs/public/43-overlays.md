@@ -127,7 +127,11 @@ Under **Opens when**, turn on any of these. Any one of them opens it:
 - **After time on the site**: once they've spent a number of seconds on your site in this visit, across pages.
 - **After a form is sent**: once they send a form you pick, on the page or in another overlay.
 
-If your cookie banner is asking a visitor, an overlay waits until they've answered, so the two never stack.
+If your cookie banner is asking a visitor, an overlay waits until they've answered, so the two never stack. Where the banner asks only in some regions, it also waits the moment it takes to know whether this visitor is asked.
+
+A popup doesn't open by itself on your pricing page, where people are deciding, unless you made it for that page: a rule with **Page address** is `/pricing` (as the pricing nudge has), or `/pricing` in its pages. A banner still may, and a link still opens any overlay there.
+
+On a phone, an overlay that shows as a bottom sheet covers the page, so it behaves like a popup: it's announced as a dialog, the page behind it waits, Escape or a tap outside closes it, and focus goes back where it was.
 
 ## Who sees it
 

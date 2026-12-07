@@ -17,11 +17,20 @@
  * its button once gifts are on sale. When a card's plan is sold yearly too
  * (PRD 125), a Monthly and Yearly switch sits above the cards; on Yearly,
  * those cards show the yearly price and what it saves.
+ *
+ * A paid plan's button that goes to sign-up goes on to the plan in Billing
+ * instead, at the period the card shows: through sign-up when signed out
+ * or in the read-only demo account, straight there when signed in. Billing
+ * opens its checkout, or says why it can't (billing/plan-checkout.ts).
+ * Anything else keeps the card's link.
  */
 import {
   type BillingInterval,
   plans as billingPlans,
   currencySymbol,
+  isReadOnly,
+  type PaidPlanId,
+  paidPlanIdSchema,
   planCurrency,
   planIds,
   planLineHref,
@@ -31,12 +40,28 @@ import {
   pricingYearlyPlans,
   savingLabel,
 } from "@repo/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { sessionOptions } from "../../../auth/queries";
+import {
+  goesToSignUp,
+  markCheckout,
+  planCheckoutOf,
+  planCheckoutPath,
+  signUpFor,
+} from "../../../billing/plan-checkout";
 import { billingPlansOptions } from "../../../billing/queries";
 import { giftOffersOptions } from "../../../gifts/queries";
 import { type Tone, toneField, toneOf } from "../../kit/brand";
-import { ELink, EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
+import {
+  type ButtonVariant,
+  ELink,
+  EText,
+  Reveal,
+  SiteLink,
+  useEditing,
+} from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { PeriodSwitch } from "../../kit/period";
 import { defineBlock } from "../../kit/ui";
@@ -103,6 +128,57 @@ function GiftLink({ plan }: { plan: string | null }) {
   );
 }
 
+/**
+ * A paid plan's button, on to its checkout at the period shown. A link, so
+ * it works before the page's code has loaded: signed out (or not known
+ * yet), or in the read-only demo account, it signs up first; signed in it
+ * goes straight to Billing. A click marks the checkout as this tab's, so
+ * Billing opens it by itself (plan-checkout.ts). Clicked before the session
+ * is known, it asks first, as a paywall's plan does.
+ */
+function CheckoutButton({
+  path,
+  variant,
+  to,
+}: {
+  path: string;
+  variant: ButtonVariant;
+  to: string;
+}) {
+  const session = useQuery(sessionOptions);
+  const client = useQueryClient();
+  const router = useRouter();
+  const signUp = signUpFor(to);
+  const where = (user: { role?: string | null } | null | undefined) =>
+    user && !isReadOnly(user.role) ? to : signUp;
+  return (
+    <ELink
+      path={path}
+      variant={variant}
+      className="pages-block-btn"
+      href={where(session.data?.user)}
+      onClick={(event) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const picked = planCheckoutOf(to);
+        if (picked) markCheckout(picked.plan, picked.interval);
+        if (!session.isPending) return;
+        event.preventDefault();
+        void client
+          .ensureQueryData(sessionOptions)
+          .catch(() => null)
+          .then((known) => router.navigate({ href: where(known?.user) }));
+      }}
+    />
+  );
+}
+
 function PricingPlansView({
   plans = [],
   featured = 0,
@@ -113,8 +189,20 @@ function PricingPlansView({
   const [period, setPeriod] = useState<BillingInterval>("month");
   // Yearly is only chosen through the switch, which shows only when a
   // card's plan is sold yearly: by its label and by checkout.
-  const sold = useQuery(billingPlansOptions).data ?? [];
+  const sold = useQuery(billingPlansOptions).data?.yearly ?? [];
   const yearlyPlans = pricingYearlyPlans({ plans }, sold);
+  // The period a plan's button buys: yearly where it's sold yearly.
+  const periodOf = (plan: PaidPlanId): BillingInterval =>
+    period === "year" && yearlyPlans.includes(plan) ? "year" : "month";
+  /** Where a paid card's sign-up button goes instead: the plan in Billing. */
+  const checkoutOf = (
+    id: string | null,
+    href: string | undefined,
+  ): string | null => {
+    const paid = paidPlanIdSchema.safeParse(id).data;
+    if (enabled || !paid || !goesToSignUp(href)) return null;
+    return planCheckoutPath(paid, periodOf(paid));
+  };
   const bound = pricingBindings(
     { plans },
     period === "year" ? yearlyPlans : [],
@@ -135,6 +223,7 @@ function PricingPlansView({
             const tone = cardTone(plan.tone, i, featured);
             const dark = tone === "dark";
             const id = pricingCardPlan(plan);
+            const to = checkoutOf(id, plan.cta?.href);
             const saving =
               period === "year" && id && yearlyPlans.includes(id)
                 ? planYearlySaving(billingPlans[id])
@@ -222,11 +311,19 @@ function PricingPlansView({
                     }}
                   />
                   <div className="pages-price-top">
-                    <ELink
-                      path={`plans.${i}.cta`}
-                      variant={dark ? "accent" : "dark"}
-                      className="pages-block-btn"
-                    />
+                    {to ? (
+                      <CheckoutButton
+                        path={`plans.${i}.cta`}
+                        variant={dark ? "accent" : "dark"}
+                        to={to}
+                      />
+                    ) : (
+                      <ELink
+                        path={`plans.${i}.cta`}
+                        variant={dark ? "accent" : "dark"}
+                        className="pages-block-btn"
+                      />
+                    )}
                     <GiftLink plan={id} />
                     <ul
                       className="flex flex-col gap-2"

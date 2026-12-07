@@ -108,6 +108,7 @@ import {
   experimentPath,
   experimentsKey,
   goalCopy,
+  noWinnerCopy,
   percent,
   resultsOptions,
   saveVariants,
@@ -250,22 +251,8 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
           </span>
         ) : experiment.status === "draft" ? (
           <span>Results appear here once the test is running.</span>
-        ) : short > 0 ? (
-          <span>
-            Waiting for data: {short} variant{short === 1 ? " has" : "s have"}{" "}
-            fewer than {experimentLimits.minVisitors} visitors. A winner is
-            suggested once every variant has {experimentLimits.minVisitors} and
-            one is {percent(experimentLimits.winnerChance, 0)} likely to be
-            best.
-          </span>
         ) : (
-          <span>
-            No clear winner yet.{" "}
-            {leader &&
-              `${leader.name} leads with a ${percent(leader.best, 0)} chance to be best; a winner is suggested at ${percent(experimentLimits.winnerChance, 0)}.`}
-            {experiment.status === "completed" &&
-              " You can still promote any variant with Promote."}
-          </span>
+          <span>{noWinnerCopy(experiment.status, short, leader)}</span>
         )}
       </div>
 

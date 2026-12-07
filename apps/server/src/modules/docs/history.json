@@ -26,9 +26,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "a694137b8f0f154a35dd99d1adc08dd8c2e0496f",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "e418b58a48b388ed3948d1fd0c6e22a4671ce838",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "6ec0bed2434a4393cec231d814ef6bc92575aa1f",
-      "date": "2026-12-07T03:47:19.000Z",
-      "commit": "c602694333"
+      "hash": "533686a1061a11213db2f05bc21a6b68e6df70cd",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "0191cbc2c27ac074a90c99d5d8437bae094049bc",
@@ -106,9 +106,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/36-cookie-banner.md": {
-      "hash": "f3c765a69bddc8c3217ecb26b837ee255e0d5dfa",
-      "date": "2026-12-02T10:03:25.000Z",
-      "commit": "fe7b11332a"
+      "hash": "dd2e721305aa8173adb414931e39e113a36e00ac",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null
     },
     "docs/public/37-headers-and-files.md": {
       "hash": "2294a067d4a448ac2efe3b7586fc40c3b4637eb5",
@@ -141,9 +141,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
-      "hash": "84f7563ba6885829fdc69215f78c5d051da8baea",
-      "date": "2026-12-07T12:19:19.000Z",
-      "commit": "69a799424c"
+      "hash": "ccd9d2a7ab28629fa759f2ffe253f89d970059af",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null
     },
     "docs/public/44-page-history.md": {
       "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
@@ -277,6 +277,34 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/36-cookie-banner.md",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-07T18:52:21.091Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
     {
       "file": "docs/public/11-organisations-members-and-roles.md",
       "date": "2026-12-07T16:05:06.000Z",
@@ -2630,37 +2658,6 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/server/src/config/env.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/10-sign-in-and-accounts.md": [
-      {
-        "commit": "f1e94882bc",
-        "date": "2026-12-07T10:56:34.000Z",
-        "line": "Verified reviews from buyers, students and members",
-        "files": ["apps/server/src/modules/auth/email.ts"],
-        "more": 0
-      },
-      {
-        "commit": "c9af740e61",
-        "date": "2026-12-07T10:22:09.000Z",
-        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
-        "files": [
-          "apps/web/src/features/auth/brand.tsx",
-          "apps/web/src/features/auth/forms.tsx",
-          "apps/web/src/features/auth/hooks.ts",
-          "apps/web/src/features/auth/intent.ts",
-          "apps/web/src/features/auth/layout.tsx",
-          "apps/web/src/features/auth/queries.ts",
-          "packages/contracts/src/auth.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/web/src/features/auth/layout.tsx"],
         "more": 0
       }
     ],

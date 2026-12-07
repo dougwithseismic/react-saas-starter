@@ -751,12 +751,15 @@ export function overlayBehaviour(settings: OverlaySettings, phone: boolean) {
           : kind === "drawer"
             ? "edge"
             : "card";
-  const dialog = kind !== "banner" && kind !== "corner";
+  // A banner or corner leaves the page usable, except as a phone's bottom
+  // sheet, which covers it: there it's a dialog over a backdrop like any.
+  const sheet = layout === "sheet";
+  const dialog = (kind !== "banner" && kind !== "corner") || sheet;
   return {
     layout,
     /** An `aria-modal` dialog that locks scroll and traps focus. */
     dialog,
-    backdrop: overlayHasBackdrop(kind),
+    backdrop: overlayHasBackdrop(kind) || sheet,
     /** Automatic triggers skip it on this screen. */
     hidden: mode === "hidden",
     /** A click outside it can close it here. */
@@ -1022,16 +1025,45 @@ export function overlayNamesAddress(settings: OverlaySettings, slug: string) {
  * Whether an overlay's automatic triggers may run on the page with this
  * slug, from its address alone: never the header, footer, not-found page
  * or another overlay; never a page its rule (or, before PRD 88 part B, its
- * page lists) leaves out. The rule's other conditions decide in the browser.
+ * page lists) leaves out. A popup that interrupts (all but the banner)
+ * leaves the pages where buyers decide (`overlayQuietSlugs`) be, unless
+ * it was made for them: its page list or its rule names the page (the
+ * Pricing nudge starter's "page is /pricing"). The rule's other conditions
+ * decide in the browser.
  */
 export function overlayShowsOn(settings: OverlaySettings, slug: string) {
   if (isPartSlug(slug) || slug === notFoundSlug) return false;
   const covered = (targets: string[]) =>
     targets.some((target) => overlayTargetCovers(target, slug));
   if (covered(settings.pages.exclude)) return false;
-  if (settings.pages.show === "only" && !covered(settings.pages.include))
+  const listed =
+    settings.pages.show === "only" && covered(settings.pages.include);
+  if (settings.pages.show === "only" && !listed) return false;
+  const path = pagePath(slug);
+  if (
+    overlayInterrupts(settings.kind) &&
+    overlayQuietSlugs.includes(slug) &&
+    !listed &&
+    !overlayRuleNamesPage(settings.audience, path)
+  )
     return false;
-  return overlayRuleOnPage(settings.audience, pagePath(slug)) !== false;
+  return overlayRuleOnPage(settings.audience, path) !== false;
+}
+
+/**
+ * Pages where buyers decide: the pricing page. An overlay that interrupts
+ * opens there only from a link, or when it's made for the page.
+ */
+export const overlayQuietSlugs: readonly string[] = ["pricing"];
+
+/** Whether a rule names the page: a page condition, not "is not", that matches it. */
+function overlayRuleNamesPage(audience: OverlayAudience, path: string) {
+  return overlayConditionsOf(audience).some(
+    (condition) =>
+      condition.type === "page" &&
+      !condition.not &&
+      overlayPageMatches(condition, path),
+  );
 }
 
 /** Whether anything but a link or a click shows it. */

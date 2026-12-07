@@ -9,6 +9,7 @@ import {
   type ExperimentVariant,
   type ExperimentVariantInput,
   experimentDashboardSchema,
+  experimentLimits,
   experimentListSchema,
   experimentResultsSchema,
   experimentSchema,
@@ -200,6 +201,30 @@ export const contextCopy: Record<
 
 export const percent = (value: number, digits = 1) =>
   `${(value * 100).toFixed(digits)}%`;
+
+/**
+ * The verdict of a running, paused or completed test that has no winner to
+ * suggest, in the tense its status says: a completed test is over, so it
+ * isn't "waiting" or "yet".
+ */
+export function noWinnerCopy(
+  status: ExperimentStatus,
+  short: number,
+  leader: (Pick<ExperimentVariant, "name"> & { best: number }) | undefined,
+) {
+  const { minVisitors, winnerChance } = experimentLimits;
+  const needs = `${percent(winnerChance, 0)} likely to be best`;
+  if (status === "completed") {
+    const why =
+      short > 0
+        ? `It ended before every variant had ${minVisitors} visitors (${short} had fewer), so no winner was suggested.`
+        : `No variant reached ${needs}${leader ? `: ${leader.name} ended with ${percent(leader.best, 0)}` : ""}.`;
+    return `No clear winner. ${why} You can still promote any variant with Promote.`;
+  }
+  if (short > 0)
+    return `Waiting for data: ${short} variant${short === 1 ? " has" : "s have"} fewer than ${minVisitors} visitors. A winner is suggested once every variant has ${minVisitors} and one is ${needs}.`;
+  return `No clear winner yet.${leader ? ` ${leader.name} leads with a ${percent(leader.best, 0)} chance to be best; a winner is suggested at ${percent(winnerChance, 0)}.` : ""}`;
+}
 
 export const signedPercent = (value: number) =>
   `${value > 0 ? "+" : ""}${(value * 100).toFixed(1)}%`;

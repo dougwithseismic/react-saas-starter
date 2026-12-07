@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   headFor,
   headHtml,
+  reservedPaths,
   sitePageStructuredData,
   siteSettingsInputSchema,
   siteTemplate,
@@ -374,6 +375,53 @@ test("app paths get the shell with noindex, and missing files a plain 404", asyn
   const file = await server.request("/assets/gone.js", page);
   assert.equal(file.status, 404);
   assert.equal(file.headers.get("X-Render"), "on");
+});
+
+test("/login and /signup go to sign-in and sign-up for good, with the query kept", async () => {
+  // Rendering on or off, the guessed addresses move on.
+  for (const server of [app(async () => result()), app(null)]) {
+    const login = await server.request("/login?redirect=%2Fdashboard", page);
+    assert.equal(login.status, 301);
+    assert.equal(
+      login.headers.get("Location"),
+      "/sign-in?redirect=%2Fdashboard",
+    );
+    assert.equal(login.headers.get("X-Render"), "on");
+    const signup = await server.request("/signup/", page);
+    assert.equal(signup.status, 301);
+    assert.equal(signup.headers.get("Location"), "/sign-up");
+  }
+  // A page can't take either address.
+  assert.ok((reservedPaths as readonly string[]).includes("login"));
+  assert.ok((reservedPaths as readonly string[]).includes("signup"));
+});
+
+test("a page published at /signup before it was reserved keeps answering there", async () => {
+  const asked: string[] = [];
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: renderer(async () => result()),
+      published: async (path) => {
+        asked.push(path);
+        return path === "/signup";
+      },
+    }),
+  );
+  const kept = await root.request("/signup", page);
+  assert.equal(kept.status, 200);
+  assert.equal(kept.headers.get("Location"), null);
+  // /login holds no page, so it still moves on to sign-in.
+  const login = await root.request("/login?redirect=%2Fdashboard", page);
+  assert.equal(login.status, 301);
+  assert.equal(login.headers.get("Location"), "/sign-in?redirect=%2Fdashboard");
+  assert.deepEqual(asked, ["/signup", "/login"]);
+  // Anything else isn't asked about.
+  await root.request("/pricing", page);
+  assert.deepEqual(asked, ["/signup", "/login"]);
 });
 
 test("a preview link gets the shell, kept by no one and never indexed (PRD 81, part B)", async () => {

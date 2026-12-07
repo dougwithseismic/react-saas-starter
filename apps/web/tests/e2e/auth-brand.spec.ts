@@ -26,12 +26,20 @@ function header(): PageContent {
 
 async function site(
   page: Page,
-  { fails = false, wait }: { fails?: boolean; wait?: Promise<void> } = {},
+  {
+    fails = false,
+    wait,
+    sold = ["pro", "team"],
+  }: { fails?: boolean; wait?: Promise<void>; sold?: string[] } = {},
 ) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  // The starter's demo (DEMO_EMAIL set): its plans are samples.
+  await page.route("**/api/billing/plans", (route) =>
+    route.fulfill({ json: { sold, yearly: sold, samples: true } }),
   );
   await page.route(
     (url) => url.pathname === "/api/pages",
@@ -157,7 +165,7 @@ test("sign-up carries the site's brand from its first paint, and words that fit 
   expect(errors).toEqual([]);
 });
 
-test("with a paid plan chosen, sign-up names the plan and says it can be cancelled", async ({
+test("with a paid plan chosen, sign-up names the plan, says it is the demo's sample, and that it can be cancelled", async ({
   page,
 }) => {
   const errors = await site(page);
@@ -166,11 +174,13 @@ test("with a paid plan chosen, sign-up names the plan and says it can be cancell
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Create your account to start Pro",
+      name: "Create your account to try Pro",
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Your account comes first, then checkout for Pro."),
+    page.getByText(
+      "Sample plan: this is how your customers would subscribe. Your account comes first, then checkout for Pro.",
+    ),
   ).toBeVisible();
   const points = page.getByRole("list", { name: "Good to know" });
   await expect(points.getByRole("listitem")).toHaveText([
@@ -192,9 +202,33 @@ test("with a paid plan chosen, sign-up names the plan and says it can be cancell
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/sign-in\?redirect=/);
   await expect(
-    page.getByText("Sign in to carry on to checkout for Team."),
+    page.getByText("Sign in to carry on to checkout for Team, a sample plan."),
   ).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test("a paywall's plan says checkout even with nothing sold: it goes back to its page, not Billing", async ({
+  page,
+}) => {
+  const errors = await site(page, { sold: [] });
+  const plans = page.waitForResponse("**/api/billing/plans");
+  const back = "/guides/know-your-numbers?paywall-plan=pro";
+  await page.goto(`/sign-up?redirect=${encodeURIComponent(back)}`);
+  await plans;
+  await expect(
+    page.getByText(
+      "Sample plan: this is how your customers would subscribe. Your account comes first, then checkout for Pro.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/then Billing/)).toHaveCount(0);
+  // A pricing card's plan, with nothing sold, does wait in Billing.
+  await page.goto(
+    `/sign-up?redirect=${encodeURIComponent("/organisation/billing?plan=pro")}`,
+  );
+  await expect(
+    page.getByText(/Your account comes first, then Billing, with Pro picked\./),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 

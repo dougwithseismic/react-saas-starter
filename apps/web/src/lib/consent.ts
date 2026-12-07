@@ -207,5 +207,14 @@ export function useConsent() {
       current.mode !== null &&
       current.mode !== "off" &&
       (current.reopened || (!answered(current) && current.required === true)),
+    /**
+     * The regional banner, unanswered, before the server says whether it
+     * asks this visitor: what waits for the banner's answer waits for this.
+     */
+    deciding:
+      current.mode !== null &&
+      current.mode !== "off" &&
+      !answered(current) &&
+      current.required === null,
   };
 }

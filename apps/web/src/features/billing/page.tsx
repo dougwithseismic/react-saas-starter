@@ -8,6 +8,7 @@ import {
   entitlementsFor,
   type Invoice,
   isOpen,
+  isReadOnly,
   type PaidPlanId,
   paidPlanIdSchema,
   planCurrency,
@@ -16,6 +17,7 @@ import {
   planYearlySaving,
   prepaidCovers,
   prepaidMessage,
+  samplePlansNote,
   savingLabel,
   yearlySwitchSchema,
 } from "@repo/contracts";
@@ -42,6 +44,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
+import { sessionOptions } from "../auth/queries";
 import { useOrganisation } from "../organisations/context";
 import {
   entitlementLines,
@@ -54,11 +57,13 @@ import {
   usageStatus,
   yearlyCopy,
 } from "./copy";
+import { checkoutBlocker, pickedPlan, takeCheckoutMark } from "./plan-checkout";
 import {
   billingKey,
   billingOptions,
   billingPath,
   invoicesOptions,
+  useSamplePlans,
 } from "./queries";
 import { type BillingSearch, billingSearch } from "./search";
 
@@ -153,6 +158,38 @@ export default function BillingPage() {
     viewed.current = true;
     analytics.track("billing_plans_viewed", { plan: data.plan });
   }, [data]);
+  // A pricing card's plan (PRD 125), at the period the card showed. Where
+  // this workspace can buy it, its checkout opens at once if this tab's own
+  // flow marked it (the card's button, the workspace step); a link from
+  // anywhere else gets a button naming the plan and the workspace. Where it
+  // can't, the plans show at that period and a line says why. The plan
+  // leaves the address first, so Back from Stripe doesn't open it again.
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
+  const samples = useSamplePlans();
+  const [picked, setPicked] = useState<{
+    plan: PaidPlanId;
+    interval: BillingInterval;
+    blocker: string | null;
+    marked: boolean;
+  } | null>(null);
+  const arrived = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on arrival with a plan
+  useEffect(() => {
+    if (!search.plan || !data || !session.data || arrived.current) return;
+    arrived.current = true;
+    const chosen = { plan: search.plan, interval: search.interval ?? "month" };
+    setSearch({ plan: undefined });
+    const blocker = checkoutBlocker(
+      data,
+      chosen.plan,
+      chosen.interval,
+      readOnly,
+    );
+    const marked = takeCheckoutMark(chosen.plan, chosen.interval);
+    setPicked({ ...chosen, blocker, marked });
+    if (blocker === null && marked) startCheckout.mutate(chosen);
+  }, [search.plan, data, session.data]);
   const busy =
     startCheckout.isPending ||
     startCheckout.isSuccess ||
@@ -165,6 +202,44 @@ export default function BillingPage() {
   const usualInterval: BillingInterval = paidYearly ? "year" : "month";
   return (
     <div className="grid gap-4">
+      {picked &&
+        (picked.blocker !== null ? (
+          <p className="feedback" role="status">
+            You picked {pickedPlan(picked.plan, picked.interval)}.{" "}
+            {picked.blocker}
+          </p>
+        ) : picked.marked ||
+          startCheckout.isPending ||
+          startCheckout.isSuccess ? (
+          !startCheckout.isError && (
+            <p className="feedback" role="status">
+              Opening checkout for {pickedPlan(picked.plan, picked.interval)}…
+            </p>
+          )
+        ) : (
+          data && (
+            <div className="feedback grid justify-items-start gap-2">
+              <p>
+                You picked {pickedPlan(picked.plan, picked.interval)}. Checkout
+                opens when you're ready.
+              </p>
+              <Button
+                // A long workspace name wraps on a phone.
+                className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                disabled={busy}
+                onClick={() =>
+                  startCheckout.mutate({
+                    plan: picked.plan,
+                    interval: picked.interval,
+                  })
+                }
+              >
+                Continue to checkout: {pickedPlan(picked.plan, picked.interval)}
+                , for {data.organization.name}
+              </Button>
+            </div>
+          )
+        ))}
       {checkout === "cancelled" && (
         <p className="feedback" role="status">
           Checkout was cancelled. Nothing was charged.
@@ -231,6 +306,7 @@ export default function BillingPage() {
             onPortal={() => openPortal.mutate()}
             onYearly={() => switchToYearly.mutate()}
             onDismissOffer={(offerId) => dismissOffer.mutate(offerId)}
+            samples={samples}
           />
         )
       )}
@@ -249,6 +325,7 @@ export function BillingDetails({
   onPortal,
   onYearly = () => {},
   onDismissOffer = () => {},
+  samples = false,
 }: {
   summary: BillingSummary;
   invoices: { data?: Invoice[]; error?: Error | null; retry: () => void };
@@ -262,6 +339,8 @@ export function BillingDetails({
   onPortal: () => void;
   onYearly?: () => void;
   onDismissOffer?: (offerId: string) => void;
+  /** The plans are the starter demo's samples (starter-demo.ts). */
+  samples?: boolean;
 }) {
   const { plan, subscription, canManage, enabled } = summary;
   const open = subscription !== null && isOpen(subscription.status);
@@ -405,6 +484,7 @@ export function BillingDetails({
       )}
       <section className="wide">
         <Panel title="Plans">
+          {samples && <p className="helper">{samplePlansNote}</p>}
           {canManage && enabled && open && (
             <p className="helper">
               To switch plans, use Manage billing. Changes are prorated.

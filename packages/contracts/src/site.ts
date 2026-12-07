@@ -234,6 +234,9 @@ export const reservedPaths = [
   "reset-password",
   "sign-in",
   "sign-up",
+  // The guessed addresses that redirect to those two (`appAliases`).
+  "login",
+  "signup",
   "two-factor",
   "tools",
   // Answers library (PRD 34)

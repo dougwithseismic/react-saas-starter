@@ -15,8 +15,8 @@
  *   never on a phone.
  * - Try it: two overlays only a link opens, for the feature pages' Try it
  *   here: a modal, and a sandboxed form whose answers stay in its inbox.
- * - Get started: a two-step "What are you building?" that sends each
- *   answer to the page that fits.
+ * - Get started: a two-step "What are you building?" that ends each
+ *   answer at a next step: the code, or the demo or an account first.
  * - A members' guide: a chapter of Fit for Business, free with an email,
  *   or as one of the month's free reads.
  */
@@ -68,7 +68,7 @@ import {
   text,
   wrap,
 } from "./presets/kit.js";
-import { sitemap } from "./sitemap.js";
+import { sitemap, starterCode } from "./sitemap.js";
 
 /*
  * The rows the template owns outside its pages' own ids start with
@@ -180,13 +180,37 @@ const helpfulForm = form(
   },
 );
 
-/** What each answer to "What are you building?" is sent to. */
-const building: [value: string, label: string, to: string][] = [
-  ["saas", "A SaaS product", sitemap.useCase.onboarding],
-  ["shop", "A shop or digital products", page("store")],
-  ["course", "A course or a membership", page("courses")],
-  ["newsletter", "A newsletter or content site", page("newsletter")],
-  ["clients", "Sites for clients", page("page-editor")],
+/** The answers to "What are you building?". */
+const building: [value: string, label: string][] = [
+  ["saas", "A SaaS product"],
+  ["shop", "A shop or digital products"],
+  ["course", "A course or a membership"],
+  ["newsletter", "A newsletter or content site"],
+  ["clients", "Sites for clients"],
+];
+
+/**
+ * Where the answers end (PRD 106). The starter is free and its code is on
+ * GitHub (DECISIONS, 2026-12-07), so the code is the usual end (the form's
+ * `redirectUrl`). Still an idea opens the read-only demo to look around
+ * first, and an idea for a course or a membership an account, to try the
+ * community and courses as a member would. Plain sign-up: a new account
+ * ends onboarding on its dashboard, the member's home, without being told
+ * it's going back to where it was.
+ */
+const getStartedRoutes = [
+  {
+    id: "r1",
+    when: {
+      match: "all" as const,
+      conditions: [
+        { field: "f2", op: "equals" as const, value: "idea" },
+        { field: "f1", op: "equals" as const, value: "course" },
+      ],
+    },
+    to: sitemap.signUp,
+  },
+  { id: "r2", when: when("f2", "equals", "idea"), to: "/sign-in?demo=1" },
 ];
 
 const getStartedForm: FormDefinition = {
@@ -232,12 +256,8 @@ const getStartedForm: FormDefinition = {
     progress: "steps",
     successTitle: "Here's where to start",
     successMessage: "Every feature has its own page and a short demo.",
-    redirectUrl: sitemap.features,
-    routes: building.map(([value, , to], index) => ({
-      id: `r${index + 1}`,
-      when: when("f1", "equals", value),
-      to,
-    })),
+    redirectUrl: starterCode,
+    routes: getStartedRoutes,
   },
 };
 
@@ -498,12 +518,12 @@ const showcaseOverlayPages: TemplatePage[] = showcases.map(overlayPage);
 
 /* Pages --------------------------------------------------------------- */
 
-/** Get started: the qualifier that sends each answer where it fits. */
+/** Get started: the qualifier that ends each answer at a next step. */
 const getStartedPage: TemplatePage = {
   slug: getStartedSlug,
   title: "Get started",
   description:
-    "Two questions about what you're building, and the part of the starter to start with.",
+    "Two questions about what you're building, then your next step: the code, or the demo first.",
   nav: "light",
   sections: [
     {
@@ -515,7 +535,9 @@ const getStartedPage: TemplatePage = {
         tone: "light",
         kicker: "Get started",
         title: "What are you building?",
-        text: "Two questions, then we'll take you to the part of the starter that fits. Rather dive in? Create your account and come back to this later.",
+        // The page's title: the form is what it's about.
+        heading: "h1",
+        text: "Two questions, then your next step: the code to build on, or the demo to look around first.",
       },
     },
     section(

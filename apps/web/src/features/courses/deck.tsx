@@ -138,7 +138,9 @@ export function LessonDeck({ media, start, file }: LessonDeckProps) {
   };
   const by = (seconds: number) => seekTo((active?.currentTime ?? 0) + seconds);
   const step = (by: number) => {
-    const at = lessonSpeeds.findIndex((one) => one >= rate - 0.001);
+    // From the speed it plays at now: `rate` waits for the next render.
+    const now = active?.playbackRate ?? rate;
+    const at = lessonSpeeds.findIndex((one) => one >= now - 0.001);
     const next = lessonSpeeds[Math.max(0, at) + by];
     if (next !== undefined) setSpeed(next);
   };

@@ -1,4 +1,5 @@
 import {
+  appAliases,
   appPaths,
   backendPath,
   retryAfterSeconds,
@@ -54,6 +55,11 @@ type Deps = {
   redirects?: (path: string) => Promise<Redirect | null>;
   /** A file an admin put at this address (PRD 80, part E), before redirects. */
   files?: (path: string) => Promise<ServedFile | null>;
+  /**
+   * Whether a published page answers at this address. A page made at /login
+   * or /signup before they became `appAliases` keeps answering there.
+   */
+  published?: (path: string) => Promise<boolean>;
   /**
    * True when the address is a password-protected page (PRD 80, part C) this
    * visitor may see. The renderer reads pages without the visitor's
@@ -325,6 +331,10 @@ export function seoRoutes(deps: Deps) {
     // /about.html can go somewhere too.
     const moved = await deps.redirects?.(clean);
     if (moved) return redirect(moved.location, moved.status);
+    // /login and /signup: the addresses people guess, sent to the real ones,
+    // unless a page the owner published there first still holds one.
+    const alias = appAliases[clean.toLowerCase()];
+    if (alias && !(await deps.published?.(clean))) return redirect(alias);
     // A file the web build doesn't have is missing, not a page.
     if (filePath.test(path)) return c.body("Not found", 404, answered);
     // One address per page: /pricing/ answers 301 to /pricing (and /fr/ to

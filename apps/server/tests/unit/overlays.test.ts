@@ -209,6 +209,39 @@ test("automatic triggers run on chosen pages and folders, never on parts", () =>
   assert.ok(!overlayShowsOn(chosen, "docs/old"));
   assert.ok(!overlayShowsOn(chosen, "pricing"));
   assert.deepEqual(overlayTargets(chosen), ["/", "/docs/*", "/docs/old"]);
+
+  // The pricing page is where buyers decide: a popup that interrupts
+  // doesn't open there by itself, unless its page list names it. A banner
+  // still may.
+  const corner = { kind: "corner", position: "bottom-right" };
+  for (const kind of ["modal", "fullscreen"])
+    assert.ok(!overlayShowsOn(settings({ kind }), "pricing"), kind);
+  assert.ok(!overlayShowsOn(settings(corner), "pricing"));
+  assert.ok(
+    !overlayShowsOn(settings({ kind: "drawer", position: "right" }), "pricing"),
+  );
+  assert.ok(overlayShowsOn(settings(corner), "about"));
+  assert.ok(
+    overlayShowsOn(settings({ kind: "banner", position: "top" }), "pricing"),
+  );
+  assert.ok(
+    overlayShowsOn(
+      settings({ ...corner, pages: { show: "only", include: ["/pricing"] } }),
+      "pricing",
+    ),
+  );
+  // Or its rule names it, as the Pricing nudge starter's does; "is not"
+  // doesn't count.
+  const onPage = (not: boolean) =>
+    settings({
+      ...corner,
+      audience: {
+        match: "all",
+        conditions: [{ type: "page", op: "is", not, values: ["/pricing"] }],
+      },
+    });
+  assert.ok(overlayShowsOn(onPage(false), "pricing"));
+  assert.ok(!overlayShowsOn(onPage(true), "pricing"));
   // "All pages" doesn't name its include list.
   assert.deepEqual(
     overlayTargets(
@@ -478,6 +511,20 @@ test("the new kinds: full screen and corner, phones, backdrop and entrance", () 
   assert.equal(overlayBehaviour(sheet, false).layout, "edge");
   assert.equal(overlayBehaviour(sheet, true).layout, "sheet");
   assert.ok(overlayBehaviour(sheet, true).outside);
+  // A corner that's a phone's bottom sheet covers the page: a dialog then.
+  const cornerSheet = settings({
+    kind: "corner",
+    position: "bottom-right",
+    phone: "sheet",
+  });
+  assert.equal(overlayBehaviour(cornerSheet, false).dialog, false);
+  assert.deepEqual(overlayBehaviour(cornerSheet, true), {
+    layout: "sheet",
+    dialog: true,
+    backdrop: true,
+    hidden: false,
+    outside: true,
+  });
   assert.ok(
     overlayBehaviour(settings({ phone: "hidden" }), true).hidden &&
       !overlayBehaviour(settings({ phone: "hidden" }), false).hidden,
@@ -786,13 +833,14 @@ test("a page carries what it targets and links, and what those link", () => {
     row("d-unused", {}),
     row("e-linked", {}),
   ];
-  const names = (contents: unknown[], slug = "pricing") =>
+  const names = (contents: unknown[], slug = "about") =>
     carriedOverlays(rows, slug, contents).map((overlay) => overlay.name);
-  // The offer shows itself everywhere; its link brings the signup, and the
-  // signup's (sorted before it) brings the terms.
+  // The offer shows itself everywhere (but pricing); its link brings the
+  // signup, and the signup's (sorted before it) brings the terms.
   assert.deepEqual(names([]).sort(), ["a-terms", "b-offer", "c-signup"]);
+  assert.deepEqual(names([], "pricing"), []);
   assert.deepEqual(
-    carriedOverlays(rows, "pricing", [])
+    carriedOverlays(rows, "about", [])
       .filter((overlay) => overlay.targeted)
       .map((overlay) => overlay.name),
     ["b-offer"],

@@ -16,7 +16,7 @@ Your users sign up with an email and password, then sign in by password, emailed
 
 ## Sign-in methods
 
-The sign-in page shows only the methods this deployment has switched on.
+The sign-in page shows only the methods this deployment has switched on. It's at `/sign-in`, and sign-up at `/sign-up`; `/login` and `/signup`, the addresses people and password managers often try, go there for good, with the rest of the address kept.
 
 | Method | Needs | Notes |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The page marks the method each person used last with a "Last used" badge. Signin
 
 A user turns on two-factor from Account → Security with their password. They scan a QR code in an authenticator app, confirm a code and save ten backup codes. From then on, signing in with email and password asks for a six-digit code. "Trust this browser for 30 days" is on by default. Ten failed codes lock the second factor for 15 minutes.
 
-Two-factor applies to email and password sign-in only. Emailed links, passkeys and social sign-in don't ask for it, and an account with no password can't turn it on. `APP_NAME` is the name authenticator apps and passkey prompts show (default "React SaaS Starter").
+Two-factor applies to email and password sign-in only. Emailed links, passkeys and social sign-in don't ask for it, and an account with no password can't turn it on. `APP_NAME` is the name authenticator apps and passkey prompts show (default "Operator Stack").
 
 > Changing your domain orphans the passkeys people added on the old one. Settle on your domain before you launch.
 
@@ -55,7 +55,9 @@ Account deletion is refused while the user is the only owner of any organisation
 
 Sign-up asks for a name, work email and password, then sends the user to onboarding: a few words about them, a workspace (accept a pending invitation, continue in an existing organisation or create one), invite up to five teammates, done. Each step has its own address, so refreshing or going back keeps the place. Someone signing up from the community's join button skips it and lands straight in the community; onboarding waits until they open the app.
 
-The dashboard then shows a getting-started checklist (verify email, workspace, invite, secure the account, and a plan when billing is on), which the user can hide, and cards for their team, plan and security.
+Someone signing up from a pricing card or a paywall to buy a plan sees that plan named on the sign-up page, then only the workspace step, then checkout. Onboarding's other steps wait until later.
+
+The dashboard then shows a getting-started checklist (verify email, workspace, invite, secure the account, and a plan when billing is on), which the user can hide, **What you can do here**, a member's home with the community, courses, purchases and account, each a link, and cards for their team, plan and security. On the starter's own demo, a small card offers the code to anyone who wants it for their own product. The note for developers about where your product goes shows only to admins and in development.
 
 ## Verification and password reset
 

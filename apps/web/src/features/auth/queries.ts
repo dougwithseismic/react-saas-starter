@@ -82,11 +82,16 @@ export const linkedAccountsOptions = queryOptions({
     unwrap(await authClient.listAccounts({ fetchOptions: { signal } })),
 });
 
-/** Where to go after signing in: a same-origin `redirect`, or the dashboard. */
+/**
+ * Where to go after signing in: a same-origin `redirect`, or the dashboard.
+ * Never one with a control character: a URL parser drops tabs and line
+ * breaks, so `/\t/evil.example` would read as `//evil.example`.
+ */
 export function safeRedirect(target: string | null | undefined) {
   return target?.startsWith("/") &&
     !target.startsWith("//") &&
-    !target.includes("\\")
+    !target.includes("\\") &&
+    !/\p{Cc}/u.test(target)
     ? target
     : "/dashboard";
 }

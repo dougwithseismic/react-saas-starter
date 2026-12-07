@@ -90,6 +90,15 @@ ends in `/*` only when the old address does. A published page always wins: addin
 from a page's exact address is refused (409, "A published page is at that address"), and a
 wildcard that covers a published page is skipped for that page when serving.
 
+**The app's old addresses.** `/login` and `/signup`, where people and password managers look,
+answer `301` to `/sign-in` and `/sign-up`, the query kept (`appAliases` in
+`packages/contracts/src/seo.ts`), on the server's catch-all after the admins' redirects and with
+rendering on or off, and in the site's page loader for a click inside the app (`loadSite` in
+`site/queries.ts`, once the page answer says there's no page there). Both are in
+`reservedPaths`, so no new page takes them; a page published at either before they were
+reserved keeps answering there instead, as `reservedPaths` promises (the server's `published`
+dependency in `app.ts`, read through `pages.address` and the cached published list).
+
 **Custom code (PRD 80).** Admin → Site settings → Custom code holds code for every page of the
 live site in two boxes, "In the head" and "End of the body" (20,000 characters each), for
 analytics, verification tags, fonts and chat widgets. Each page adds its own head code in the
@@ -103,8 +112,11 @@ ask first (opt-in), optionally only where the law expects it. With opt-in, custo
 for the visitor's yes: `composePage` leaves the three marked blocks out of the HTML (the same
 HTML goes to everyone and is cached) and `useSiteCode(code, allowed)` adds them after a yes; a
 no after a yes reloads the page, since code that ran can't be stopped. The
-banner (`features/site/consent/banner.tsx`) shows on site pages in the site's styles; a link to
-`#cookie-settings` opens it again. Tracking is covered in [Analytics](analytics).
+banner (`features/site/consent/banner.tsx`) shows on site pages in the site's styles, a card
+in the bottom right corner on wider screens (`banner.css`), clear of a hero's buttons at the
+left, and a bar along the foot on phones; a link to `#cookie-settings` opens it again.
+Overlays that open by themselves wait for its answer (see [Site editor](site-editor)).
+Tracking is covered in [Analytics](analytics).
 
 **Response headers (PRD 80, part E).** Admin → Site settings → Response headers keeps up to 50
 rules of `{path, name, value}` in `site_settings.headers`: `path` is `/*`, a section (`/blog/*`,

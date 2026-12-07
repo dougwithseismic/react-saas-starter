@@ -28,6 +28,8 @@ export type FormBlockProps = {
   tone?: "light" | "dark";
   kicker?: string;
   title?: string;
+  /** The heading's level: h1 when the form is what the page is about. */
+  heading?: "h1" | "h2";
   text?: string;
 };
 
@@ -177,6 +179,7 @@ function FormView({
   formId,
   layout = "split",
   tone = "light",
+  heading: level = "h2",
 }: FormBlockProps) {
   const editing = useEditing();
   const { id } = useNode();
@@ -217,7 +220,7 @@ function FormView({
       <Kicker path="kicker" tone={dark ? "light" : "dark"} />
       <EText
         path="title"
-        as="h2"
+        as={level === "h1" ? "h1" : "h2"}
         multiline
         className={plain ? "t-h4" : "t-h3"}
         style={{ color: dark ? "#fff" : "var(--ink-2)" }}
@@ -298,6 +301,15 @@ export const Form = defineBlock(FormView, {
     },
     { type: "text", key: "kicker", label: "Label" },
     { type: "text", key: "title", label: "Heading", multiline: true },
+    {
+      type: "choice",
+      key: "heading",
+      label: "Heading level",
+      options: [
+        ["h2", "Section heading"],
+        ["h1", "Page title"],
+      ],
+    },
     { type: "text", key: "text", label: "Text", multiline: true },
   ],
 });

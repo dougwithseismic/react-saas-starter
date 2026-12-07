@@ -929,6 +929,13 @@ export function createApp(
       },
       redirects: siteRedirects.resolve,
       files: siteFiles.serve,
+      // A page published at an address the app took since (/login, /signup).
+      published: async (path) => {
+        const at = await pages.address(path);
+        return (
+          !!at && (await published()).some((page) => page.slug === at.slug)
+        );
+      },
       renderer,
       logger,
       siteStatus: {

@@ -1,6 +1,8 @@
 /*
- * The cookie banner (PRD 80, part D): a card in the corner on wide screens,
- * a bar across the bottom on phones. Dark, so it reads on any page.
+ * The cookie banner (PRD 80, part D): a card in the bottom right corner on
+ * wide screens, a bar across the bottom on phones. Dark, so it reads on any
+ * page. The right, because a page's first links sit at the left: the
+ * hero's Get started and See the features stay clear.
  */
 @layer components {
   .site-consent-root {
@@ -8,7 +10,7 @@
     inset: auto 16px 16px;
     z-index: 60;
     display: flex;
-    justify-content: flex-start;
+    justify-content: flex-end;
     pointer-events: none;
   }
   /* .site paints the page's colour, and both rules sit in this layer with

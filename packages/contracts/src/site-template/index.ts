@@ -68,7 +68,12 @@ export {
   showcaseOverlayNames,
   showcasePages,
 } from "./showcases.js";
-export { railwayTemplate, sitemap, versusPath } from "./sitemap.js";
+export {
+  railwayTemplate,
+  sitemap,
+  starterCode,
+  versusPath,
+} from "./sitemap.js";
 export {
   fitForBusinessChapters,
   type SampleCategory,

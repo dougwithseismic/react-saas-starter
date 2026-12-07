@@ -1633,9 +1633,23 @@ rest wait for it to close; after each pass `flush` looks at the queue again, so 
 while it ran isn't lost. Quiet time `visit` lets one overlay open by itself per visit;
 `minutes` one every N minutes. When the minutes are all that stands in the way, the verdict's
 `quietUntil` says when they're up and the runtime tries once more then, waiting only the rest.
-Links never count. Automatic triggers wait while the cookie banner asks, except a top banner
-that makes room and opens as the page opens: the page already holds its room, so it opens over
-it rather than leave an empty band above the header until the visitor answers.
+Links never count. Automatic triggers wait while the cookie banner asks, and on a site that
+asks by region until the server has said whether it asks this visitor (`useConsent().deciding`),
+so a popup never opens over a banner about to appear: one interruption at a time. The
+exception is a top banner that makes room and opens as the page opens: the page already holds
+its room, so it opens over it rather than leave an empty band above the header until the
+visitor answers.
+
+*The pricing page.* An overlay that interrupts (anything but a banner, `overlayInterrupts`)
+doesn't open by itself on the pages where buyers decide (`overlayQuietSlugs`: `pricing`),
+unless it was made for them: its rule names the page (a page condition, not "is not", as the
+Pricing nudge starter's "page is /pricing") or its older page list does. `overlayShowsOn`
+decides it, so `carriedOverlays` marks the rest not `targeted` there; a link still opens them.
+
+*On a phone.* A corner or banner whose phone layout is a bottom sheet covers the page, so there
+it's a dialog like any other (`overlayBehaviour`: `role="dialog"`, `aria-modal`, labelled by its
+title, a backdrop, Escape, focus taken and given back). On a desktop a corner card stays a
+labelled region beside a page that's still usable.
 
 *Frequency and consent.* What this browser has seen of an overlay (when it last opened by
 itself, whether its form was sent or a link in it followed, how often and when it was closed:
@@ -2754,8 +2768,16 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   `tests/unit/showcases.test.ts` holds them to the hard limits: every overlay's settings save,
   and at most one modal or slide-in opens by itself.
 - **Get started** (`/get-started`, the header's button): the two-step "What are you building?"
-  form, whose routes send each answer to the page that fits (see [Forms](forms)), with Create
-  your account beside it.
+  form, whose title is the page's h1 (the Form block's `heading: "h1"`, "Heading level" in
+  the Style panel), with Create your account beside it. The starter is free and its code is
+  on GitHub (DECISIONS, 2026-12-07), so the code (`starterCode`) is the usual end: building it
+  now or already selling goes there (the form's `redirectUrl`). Its routes (`getStartedRoutes`)
+  take the rest first: an idea for a course or a membership signs up (plain `/sign-up`, so
+  onboarding ends on the new account's dashboard rather than "Back to where you were"), to try
+  the community and courses as a member, and any
+  other idea opens the read-only demo (`/sign-in?demo=1`) to look around. A site installed
+  before this keeps its form as it was (`installShowcaseForms` only adds missing ones): update
+  its routes and redirect in Admin → Forms.
 - **The members' guide** (`/guides/know-your-numbers`, chapter 2 of Fit for Business): its
   opening Article is open; the second, with `hero` off, is free with an email or as one of the
   month's free reads (`access`: `{ email: true }`, `visible: 1`, `meter: true`).
