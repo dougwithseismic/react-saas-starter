@@ -118,3 +118,41 @@ canvas, clear of the toolbar, the narrow-window comments button and any panel ov
 Back/Forward onto `?comment=` open it as its link does (`comments/history.ts`). Verified in
 production as the demo viewer: the editor bundle carries the new placement and the comments layer
 sits above the canvas panels; an unknown `?comment=` clears itself.
+
+### Part B (2026-12-07)
+
+- **What counts as content**, after Framer's content editor seat: the words and pictures on pages
+  (blog posts, the header and footer and every other page in Admin → Pages are the "CMS items"
+  here). That is a text's words and inline formatting, button, tab, question and slide labels,
+  an image's address and alt text, a container's background picture, and in site blocks and
+  blocks from code their text, Markdown, link label and image fields, list items' included.
+  Everything else is the owner's: adding, removing, moving, renaming, hiding or locking layers,
+  styles and layout at every breakpoint, link addresses, a list's length and order, choices,
+  numbers, toggles, icons, forms, code and embeds, component instances, split tests, page
+  settings, translations, variants, components, site styles and settings.
+- **The role**: `content-editor` in `userRoles`, with a per-user `canPublish` switch (migration
+  `0145_content-editors`, default off), set together in Admin → Users by admins only and audited
+  as `user.role_changed` with the switch's before and after. Any other role resets the switch.
+- **Server**: an allow-list (`apps/server/src/middleware/content-editor.ts`), run as a global
+  guard on `/api/*` and again by `requireAdmin`: pages (list, read, save, publish), presence,
+  reading comments, the media library (list, read, upload) and the reads the canvas needs
+  (components, forms, site styles and settings). Every other admin route, including any added
+  later, is 403 `CONTENT_EDITOR`. A page save runs `contentEditorSaveIssue` against the locked
+  draft it replaces: the same layers in the same places, and every changed prop on that block's
+  content paths, else 403 with a plain message naming what was refused. The paths are
+  `primitiveContent` by hand, `siteBlockContent` generated from the block registry (a web test
+  fails when they drift) and a code block's from its props. Publishing needs `canPublish` and
+  publishes the page alone.
+- **Web**: a content editor's Admin is Pages and Media with a "Content editor" badge and a note
+  of what the role allows; the page editor runs in content mode (no Insert, Styles, History,
+  Compare, language menu, canvas or layer menus, drag, create, structural shortcuts or image
+  drops; Layers selects only), with a Content panel in place of Style that shows only the
+  selected layer's content fields, and an autosave that applies just their changes onto the
+  stored draft. Without the switch the top bar says "Saved as a draft".
+- **Decisions**: the passkey step-up stays an admin's (a content editor's saves are held to the
+  allow-list instead). A content editor reads comments but doesn't write them, and beats in
+  presence. They see the public site as visitors, without the in-place editor. Media is browse
+  and upload only. A page's hero made of a component instance is locked to them, with a note
+  saying an admin changes it in the component.
+- **Not done here**: comments on CMS items (waiting on PRD 76), letting a content editor change a
+  component's words, adding or removing an optional picture from the panel, and translations.

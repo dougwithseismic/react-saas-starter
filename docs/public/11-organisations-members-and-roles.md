@@ -1,6 +1,6 @@
 ---
 title: Organisations, members and roles
-summary: How organisations, invitations and member roles work, how the app-wide admin and viewer roles differ, and the rules that stop a team losing its owner.
+summary: How organisations, invitations and member roles work, how the app-wide admin, viewer and content editor roles differ, and the rules that stop a team losing its owner.
 section: Accounts and teams
 covers-features: organisations, organisation-settings
 covers-screens: /organisation, /organisation/members, /invitations/$invitationId, /admin/users
@@ -53,7 +53,7 @@ Owners and admins invite people from Members. Paste any number of addresses, sep
 
 The invitee signs in, or signs up, and accepts or rejects the invitation at that address, or from the organisation switcher. Accepting needs a verified email, so someone who registered an address they don't own can't join a team through it. During onboarding, a pending invitation shows up as the first choice on the workspace step.
 
-## App admins and viewers
+## App admins, viewers and content editors
 
 Separate from organisation roles, every user has an app-wide role:
 
@@ -62,6 +62,7 @@ Separate from organisation roles, every user has an app-wide role:
 | `user` | The product. This is the default. |
 | `admin` | The admin panel at `/admin`, with full control. |
 | `viewer` | The admin panel, read-only. A viewer can look at everything an admin sees and change nothing, including their own account. |
+| `content-editor` | Admin's Pages and Media, to change the words and pictures on pages and upload pictures. No layout, styles, code, settings or users. They publish only if an admin turns on Can publish for them. |
 
 The first admin is set in the database, because no sign-up or profile request can set a role:
 
@@ -69,7 +70,7 @@ The first admin is set in the database, because no sign-up or profile request ca
 UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
 ```
 
-After that, admins change other users' roles in Admin → Users. Admins can't change their own role, so the last admin can't lock everyone out. See [Run it locally](/docs/run-it-locally) and [Deploy to Railway](/docs/deploy-to-railway) for where to run the SQL.
+After that, admins change other users' roles in Admin → Users, where Editor is the content editor role, with its Can publish switch. Admins can't change their own role, so the last admin can't lock everyone out. See [Run it locally](/docs/run-it-locally) and [Deploy to Railway](/docs/deploy-to-railway) for where to run the SQL.
 
 The viewer role suits a public demo. Make a demo account a viewer, then set `DEMO_EMAIL` and `DEMO_PASSWORD` on the server, and the sign-in page shows a "Sign in to the demo" button. It only appears while that account's role is `viewer`, so pointing it at an admin shows nothing. Viewers can sign in, sign out and switch organisation, but can't turn on two-factor or add a passkey, so one visitor can't lock the others out.
 

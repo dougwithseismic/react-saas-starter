@@ -20,7 +20,8 @@ organisation's records. Billing and the affiliate
 program hang off these accounts and organisations.
 
 Separately, any user can be an app admin (`role = 'admin'` on the user). Admins open the admin
-panel at `/admin`.
+panel at `/admin`. A content editor (`role = 'content-editor'`) opens only its Pages and Media,
+to change the words and pictures on pages, and publishes them when an admin allows it.
 
 ## How it works
 
@@ -316,6 +317,35 @@ would lock every other visitor out. A viewer whose `onboardedAt` is still null c
 so the web app shouldn't send viewers to onboarding.
 The web app's `AdminGate` only hides the panel; the server is the check.
 
+**Content editors (PRD 83, part B).** The fourth app role, `content-editor`, is Framer's content
+editor seat: change the words and pictures on pages, never their layout, styles, code or
+settings. An admin gives it in Admin → Users (Editor), with a "Can publish" switch beside it:
+`can_publish` on the user (migration `0145_content-editors`, default false, on the session as
+`user.canPublish` with `input: false`). `PATCH /api/admin/users/{userId}` takes
+`{ role, canPublish? }`; the switch is kept only for a content editor and set back to false by
+any other role. The change is audited as `user.role_changed` with `from`, `to` and, when the
+switch was sent, `canPublishFrom` and `canPublishTo`. The server checks the role in three places:
+
+- `contentEditorGuard` (`middleware/content-editor.ts`, on `/api/*`) refuses a content editor
+  every request to `/api/admin/*` and `/api/auth/admin/*` that `contentEditorMay` doesn't list,
+  with 403 `CONTENT_EDITOR` and "Content editors can change the words and pictures on pages, not
+  this", before the route runs. The list is an allow-list, so a route added later is closed to
+  them until it's listed: the pages list, reading and saving a page, publishing it, presence,
+  reading comments, the media library (list, read, upload), and reads of components, forms and
+  the site's styles and settings that the canvas draws with. `requireAdmin` asks the same
+  question, so an admin route mounted elsewhere is closed too.
+- A page save (`PATCH /api/admin/pages/{pageId}`) runs `contentEditorSaveIssue` against the
+  locked draft it replaces: anything but a word or picture change is 403 with a plain message
+  ("Content editors can change words and pictures only, so you can't …"). See
+  [Site editor](site-editor) for what counts.
+- Publishing (`POST …/publish`) needs `canPublish`, and publishes the page alone: its forms and
+  components are an admin's to publish.
+
+Outside Admin a content editor is a signed-in member like any other; on the public site they're a
+visitor. Admin's passkey step-up stays an admin's (a content editor's saves don't ask for one),
+and the read-only `viewer` is unchanged. `isContentEditor` and `entersAdmin` (an admin, viewer or
+content editor) are in `packages/contracts/src/admin.ts`.
+
 **The admin plugin.** `admin()` in `modules/auth/auth.ts` runs with the access control in
 `modules/auth/admin-access.ts`: the `admin` role may ban, impersonate and revoke sessions, and
 nothing else, so roles still change only through `PATCH /api/admin/users/{userId}` and users are
@@ -480,7 +510,8 @@ the form shows.
 | `/invitations/$invitationId` | signed in | accept or reject one invitation |
 | `PUT`, `DELETE /api/organizations/{id}/logo` | owners and admins | upload or remove the logo |
 | `GET /api/organization-logos/{asset}/{file}` | anyone | a logo |
-| `/admin/*` | role `admin` | the admin panel |
+| `/admin/*` | role `admin` (`viewer` reads) | the admin panel |
+| `/admin/pages`, `/admin/media`, `/admin/pages/$pageId/edit` | also role `content-editor` | their pages, media and the page editor in content mode |
 | `GET /api/me` | signed in | the current user without session credentials |
 | `GET`, `POST /api/account/data-export` | signed in | your newest export and how many are left today; ask for one (202) |
 | `GET`, `POST /api/organizations/{id}/data-export` | owners | the same for the organisation |
@@ -495,6 +526,9 @@ the form shows.
 - `apps/server/src/modules/auth/methods.ts`: configured social providers, the breach-check
   switch, and `GET /api/auth-methods`.
 - `apps/server/src/middleware/read-only.ts`: what a `viewer` may still write.
+- `apps/server/src/middleware/content-editor.ts`: the admin routes a `content-editor` may use
+  (`contentEditorMay`, `contentEditorGuard`); `packages/contracts/src/content-editor.ts`: what
+  they may change in a page.
 - `packages/contracts/src/auth.ts`: `socialProviderIds`, `authMethodsResponseSchema`, `AuthMethods`.
 - `apps/server/src/modules/organizations/plugin.ts`: the organisation plugin, hooks and invitations.
 - `apps/server/src/modules/organizations/logo.ts` and `routes.ts`: organisation logos.
@@ -624,6 +658,9 @@ turning it on signs out everyone in the domain except the owners.
 - Schema changes go in `packages/db` with a generated migration.
 - Keep two-factor setup, passkey registration and account linking refused for viewers. The
   allow-list in `middleware/read-only.ts` is for signing in and switching sessions only.
+- A content editor's admin routes are an allow-list (`middleware/content-editor.ts`). Add a route
+  there only when a content editor needs it to change words and pictures, never refuse routes
+  one by one, and keep `tests/integration/content-editor.test.ts`'s count of open routes honest.
 - Don't widen the admin role in `admin-access.ts` without the step-up and audit covering the new
   endpoints (`tests/unit/audit.test.ts` checks both).
 - Never send a provider's client id or secret to the browser; `/api/auth-methods` says which
@@ -665,7 +702,12 @@ turning it on signs out everyone in the domain except the owners.
   in a bucket) and `tests/integration/data-export.test.ts` (a person's zip has their rows in
   every table and nobody else's, no secret columns, the organisation's export has no other
   organisation, owners only, one at a time, three a day, the audit entries, gone after 24
-  hours).
+  hours) and `tests/integration/content-editor.test.ts` (a content editor's word and picture
+  saves go through and a layout, style, order or settings change is 403, publishing with and
+  without the switch, every other admin route refused for them, role changes by admins only and
+  audited, the viewer unchanged).
+- `pnpm --filter @repo/server exec tsx --test tests/unit/content-editor.test.ts`: what a page
+  save may change, block by block.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/auth-methods.test.ts`: the
   `/api/auth-methods` answer with and without email and providers, and the breach-check
   default.

@@ -356,6 +356,75 @@ cascades with the page and the user.
   back through someone else's saves), and ends when nobody is editing. Someone who starts editing later
   gets a dismissible banner instead. The save's `baseUpdatedAt` check stays the hard guard.
 
+**Content editors (PRD 83, part B)** (`packages/contracts/src/content-editor.ts`, the
+`contentOnly` save in `modules/pages/service.ts`, `features/editor/content-mode.ts` and
+`content-panel.tsx`). A user whose role is `content-editor` (see
+[Auth and organisations](auth-and-organisations) for the role, the switch and the routes they may
+use) changes the words and pictures on pages and nothing else. What counts as content, written
+down:
+
+- **Content**: a Text's or Heading's words (and `format`, its inline Markdown switch), a Button's
+  and a tab's, question's or slide's label, an Image's `src` and `alt`, a Section's, Stack's or
+  Grid's background picture where it has one, and in a site block or a block from code the
+  fields that are words or pictures: `text` (not a tag, an id, a parsed link or a code-like key),
+  `markdown`, a `link`'s `label`, an `image`'s `src` and `alt` (or the address alone for
+  `srcOnly`), and the same inside a list's items. Pages here include blog posts, the header and
+  footer, and every other page in Admin → Pages; that is the "CMS items" the PRD names.
+- **Not content**: adding, removing, moving, reordering, renaming, hiding or locking a layer;
+  any style, size or layout prop at any breakpoint; a link's address; a list's length or order;
+  choices, numbers, toggles, icons, forms, code and embeds; a component instance and its props
+  (a component is the same wherever it's used, so it's an admin's) and a split test's versions;
+  the page's title, address, description, head code, share image, `noindex` and site search;
+  translations, variants, components, site styles and settings.
+
+Each block's content paths come from the block registry, not a second list: `primitiveContent`
+by hand for the primitives, `siteBlockContent` (`content-fields.generated.ts`) from each site
+block's `schema.fields` through `contentPathsOf`, and a code block's from its props' fields at
+run time. `apps/web/tests/content-fields.test.ts` fails when a block's fields change without the
+generated table (`WRITE_CONTENT_FIELDS=1` rewrites it), because the server can't load the
+React registry.
+
+- The server: `contentEditorSaveIssue(current, input)` (contracts) compares the save with the
+  locked draft it replaces. `contentChanges` walks both trees: the same node ids, types,
+  parents, children in the same order, linked nodes, `hidden`, `custom` and `displayName`, and
+  every changed prop on one of the node's content paths (a `*` in a path is a list item's place,
+  so items change but the list doesn't grow or shrink). The first thing outside them is a
+  `ContentIssue` with a kind (`add`, `remove`, `move`, `layout`, `styles`, `links`, `settings`,
+  …) and a plain message ("Content editors can change words and pictures only, so you can't
+  change a layer's layout"), sent as 403 `CONTENT_EDITOR`. A save identical to the draft passes.
+  An admin's saves aren't held to it.
+- The editor: `EditorShell` turns content mode on for a content editor on a page's own draft
+  (a translation's and an experiment variant's routes aren't on their list), passing `contentEditorHandlers`
+  (`canvas-tools.tsx`: Craft's handlers without `drag` and `create`) and
+  `ContentOnlyContext`. In it the top bar has no Insert, language menu, History or Compare; the
+  left panel is Pages and Layers only, and Layers selects (no drag, rename, hide or lock, no
+  menu); the canvas has no right-click menu, layer menu, image drops, agents' edits or old-site
+  images; the clipboard and `structuralShortcuts` (delete, duplicate, group, lock, hide, styles,
+  rename, components, move, cut, paste, the palette) do nothing. Writing on the canvas
+  (double-click, as an admin does) works unchanged.
+- `ContentPanel` replaces Style on the right: the selected layer's name and breadcrumb, then its
+  content fields. It sets `ContentPathsContext` to the layer's content paths, and `Fields`
+  (`site/kit/fields.tsx`) then shows only the fields `contentShown` passes: text and Markdown on
+  a path, a link as its label alone, a picture where there is one (an optional picture can't be
+  added or removed), and a list with items whose rows keep their words but lose Add, Move and
+  Remove. A layer with nothing of its own says "This layer has no words or pictures of its own
+  to change"; a component instance and a split test say who changes them.
+- Saving: `useAutosave(…, { contentOnly })` diffs the editor's baseline against the current
+  tree with `contentChanges` and applies those changes onto the stored draft from the query
+  cache (`applyContentChanges`), so the save carries only their words and pictures on top of
+  the latest draft. A change the server would refuse is stopped in the editor first with the
+  same message.
+- Publishing: without `canPublish` the top bar shows a "Saved as a draft" badge ("An admin
+  publishes your changes, or lets you publish"); with it, Publish publishes the page alone, with
+  no scheduling, preview links or forms and components to publish with it. A note under the top
+  bar says which.
+- Comments and presence: a content editor beats (so others see them, and the soft lock counts
+  them) and reads comments, but writes none (the comment routes aren't on their list).
+- Admin → Pages lists their pages without the inspector, New page, templates, import, ticks or
+  folder menus; a row opens the editor. Admin → Media lets them browse and upload, and nothing
+  else (no edits, bin or bulk actions). They see the public site as visitors, without the
+  in-place editor.
+
 **Addresses.** A page lives at `/<slug>`. The page with slug `home` is `/`. Slugs are lowercase
 words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` in
 `packages/contracts/src/pages.ts`). First segments the app routes itself (`reservedPaths` in
@@ -3413,6 +3482,7 @@ then the new one, which looks the same.
 - `packages/contracts/src/page-versions.ts`: `pageVersionLimits`, `versionFields`, `versionFieldValue`, `pageVersionDiff`, `versionChanges`, `versionSummary` and the version DTOs; `apps/server/src/modules/pages/versions.ts` (`recordVersion`, `recordFirstVersions`, `prunePageVersions`, `createPageVersions`) and `version-routes.ts` (`/api/admin/pages/{pageId}/versions/*`); `apps/web/src/features/admin/page-history.tsx` (`PageHistoryDialog`, `PageHistorySection`) and `page-history-preview.tsx` (the lazy previews); `pageHistorySearch` in `features/admin/search.ts`.
 - Preview links and scheduling (PRD 81, part B): `packages/contracts/src/page-preview.ts` (`previewLinkLimits`, `previewPath`, `previewTokenSchema`, `previewTokenOf`, `previewExpiryCopy`, `isPreviewablePage`, `pageScheduleLimits`, `scheduleProblem` and the DTOs); `packages/db/src/schema/pages.ts` (`page_preview_links`, `page_schedules`); `apps/server/src/modules/pages/preview-links.ts` (`createPreviewLinks`, `previewTokenHash`), `preview-routes.ts` (`previewHeaders`), `schedules.ts` (`createPageSchedules`) and `schedule-routes.ts`; the runner in `apps/server/src/index.ts`; `apps/web/src/features/site/preview.tsx` and `preview-query.ts`; `apps/web/src/features/admin/page-share.tsx` and `page-schedule.tsx`; `apps/web/src/features/editor/publish-menu.tsx`.
 - Comments and presence (PRD 83, part A): `packages/contracts/src/page-comments.ts` (`commentLimits`, `presenceLimits`, `mentionOf`, `mentionedIds`, `commentParts`, `commentText`, `encodeMentions`, `decodeMentions`, the anchor, thread, people and presence DTOs); `packages/db/src/schema/page-comments.ts`; `apps/server/src/modules/pages/comments.ts` (`createPageComments`), `presence.ts` (`createPagePresence`) and `comment-routes.ts` (`pageCommentRoutes`, `commentPaths`); `apps/web/src/features/editor/comments/` (`state.ts`, `layer.tsx`, `thread.tsx`, `composer.tsx`, `panel.tsx`, `queries.ts`, `presence.tsx`); the editor's `?comment=` in `features/editor/search.ts`.
+- Content editors (PRD 83, part B): `packages/contracts/src/content-editor.ts` (`primitiveContent`, `contentPathsOf`, `contentPaths`, `isContentPath`, `holdsContent`, `contentChanges`, `applyContentChanges`, `contentEditorSaveIssue`, the messages and `contentEditorCode`) and `content-fields.generated.ts` (`siteBlockContent`); `refuseBeyondContent` in `apps/server/src/modules/pages/service.ts` and the publish check in `routes.ts`; `apps/web/src/features/editor/content-mode.ts` (`ContentOnlyContext`, `useContentOnly`, `structuralShortcuts`), `content-panel.tsx` (`ContentPanel`), `contentEditorHandlers` in `canvas-tools.tsx`, `PrimitiveContent` in `layout-panel.tsx`, `ContentPathsContext`, `contentShown` and `NoContentNote` in `features/site/kit/fields.tsx`, and the `contentOnly` save in `autosave.tsx`.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
@@ -3778,6 +3848,11 @@ a case to `tests/unit/components.test.ts`.
   Anything that decides whether a page is protected asks `gateFor`, `asksForPassword` or
   `pageProtection` (which count folder passwords), never `password_hash` alone. A folder's cookie opens only pages
   that ask for that folder's password.
+- A content editor's save is held to the content paths on the server, always against the draft
+  it replaces. A new block gets its words and pictures by its fields (rewrite
+  `content-fields.generated.ts` with `WRITE_CONTENT_FIELDS=1`); never widen the paths to a
+  style, layout, link address or setting, and never let a content editor's save add, remove or
+  move a layer.
 - A template never holds a page's address, password or share image, and the header, footer and
   not-found page are in no folder and can't be templates.
 - Only publishing (and installing the template) stores a version. Restoring writes the draft
@@ -4174,6 +4249,16 @@ pnpm --filter @repo/server site:reset
   a reply; read, resolve out of the list and reopen; a deep link and a deleted one; presence
   avatars, the soft lock and Edit anyway, the Admin → Pages row; a viewer reading only; desktop
   and mobile).
+- Content editors (PRD 83, part B): `apps/server/tests/unit/content-editor.test.ts` (text,
+  image and list-item changes pass; adding, removing, swapping, moving, hiding, renaming,
+  styles, layout, link targets, tags, settings and page settings are refused, block by
+  block; changes applied onto a newer draft), `tests/integration/content-editor.test.ts` (see
+  [Auth and organisations](auth-and-organisations)), `apps/web/tests/content-fields.test.ts`
+  (the generated table matches the registry), `apps/web/tests/content-panel.test.ts` (which
+  fields the panel shows) and `apps/web/tests/e2e/content-editor.spec.ts` (Admin's two
+  sections and the note, a section outside the role, the editor's draft-only badge, writing on
+  the canvas saving that text alone, Delete and duplicate doing nothing, the Content panel and
+  Layers without drag; desktop and mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

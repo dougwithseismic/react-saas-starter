@@ -1,6 +1,6 @@
 ---
 title: The admin panel
-summary: What each Admin screen does, who can open it, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
+summary: What each Admin screen does, who can open it, the content editor role, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
 section: Operate
 covers-features: admin-panel
 covers-screens: /admin, /admin/setup, /admin/users, /admin/organisations, /admin/subscriptions, /admin/alerts, /admin/audit
@@ -8,10 +8,10 @@ covers-settings: alert
 covers-tools: get_admin_overview
 covers-api: Admin
 covers-env: ADMIN_PASSKEY_STEP_UP, DEMO_EMAIL, DEMO_PASSWORD
-sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx
+sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx, apps/server/src/middleware/content-editor.ts
 ---
 
-The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.
+The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it, and a content editor opens its Pages and Media. The server checks the role on every request; hiding the panel in the web app is not what protects it.
 
 ::video{demo="admin-panel" title="Admin panel"}
 
@@ -47,11 +47,15 @@ The sidebar groups the screens under Site, SEO, Growth, Customers and Settings. 
 
 The full-window page editor and variant editor open from Pages and Experiments. See [Edit pages in place](/docs/edit-pages-in-place) and [A/B and bandit tests](/docs/ab-and-bandit-tests).
 
-## Admins and viewers
+## Admins, viewers and content editors
 
-You make the first admin in the database; see [Run it locally](/docs/run-it-locally). After that, admins change anyone else's role to User, Viewer or Admin in Admin → Users. You can't change your own role, so the last admin can't lock everyone out.
+You make the first admin in the database; see [Run it locally](/docs/run-it-locally). After that, admins change anyone else's role to User, Viewer, Editor or Admin in Admin → Users, and each choice says what the role allows. You can't change your own role, so the last admin can't lock everyone out.
 
 A **viewer** sees everything an admin sees and can't change anything, their own account included. The top bar reads "Read-only". The page editor opens, but saving is refused. This suits a shared demo account: set `DEMO_EMAIL` and `DEMO_PASSWORD` on the server for an account whose role is `viewer`, and the sign-in page shows a "Sign in to the demo" button. Viewers' sessions and audit entries hide IP addresses and browsers.
+
+A **content editor** (Editor in Admin → Users) changes the words and pictures on your pages and nothing else, like a content editor seat in Framer. Their Admin has two sections, Pages and Media, with "Content editor" in the top bar and a note of what the role allows; any other section says "Not part of your role". In the page editor they write on the canvas or in the Content panel, and pick or upload pictures, while layout, styles, adding, moving or deleting layers, links' addresses, code, components, page settings and site settings stay as they are. In Media they browse and upload, and can't edit, bin or delete files.
+
+Their changes save as a draft. Turn on **Can publish** under their role to let them publish pages too: only the page, never its forms or components, and without scheduling or preview links. With it off, the editor reads "Saved as a draft" and an admin publishes. The server holds every save to these rules, whatever the app shows: a change to anything but words and pictures is refused with a plain reason, and so is every other part of Admin. Role and Can publish changes are recorded in the audit log, and content editors don't need the passkey step-up below.
 
 ## Passkey step-up
 

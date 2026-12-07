@@ -31,9 +31,9 @@
       "commit": "826cd144bf"
     },
     "docs/public/11-organisations-members-and-roles.md": {
-      "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
-      "date": "2026-12-04T03:51:51.000Z",
-      "commit": "fe7b11332a"
+      "hash": "06166573dd73d4aac7ba3755419b77aecb745fc7",
+      "date": "2026-12-07T13:20:39.797Z",
+      "commit": null
     },
     "docs/public/12-email.md": {
       "hash": "73a238282d1382458c2c967ab2a4956649d63350",
@@ -176,9 +176,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "98efcebce3081f154dd1054a9e0604e3f211cdff",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "7cd5fdbf5d10aebed2b39f9b0e278aa2766e33c1",
+      "date": "2026-12-07T13:20:39.797Z",
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -282,6 +282,20 @@
       "date": "2026-12-07T13:22:23.000Z",
       "commit": null,
       "line": "Editing a chat message in the chat's own box",
+      "added": false
+    },
+    {
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-12-07T13:20:39.797Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-07T13:20:39.797Z",
+      "commit": null,
+      "line": "Updated",
       "added": false
     },
     {
