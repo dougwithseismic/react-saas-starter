@@ -96,7 +96,12 @@ const texts = (content: PageContent) =>
 const templateTexts = texts(
   expandInstances(aboutTemplate.content, templateData, { drafts: false }),
 );
-/** Pricing, which ends with the stock Let's talk under a plain hero (part B3). */
+/**
+ * Pricing, which ends with the stock Let's talk (part B3). Its hero has had
+ * Get the code and Open the demo since PRD 133, and the Page hero component
+ * carries only a title and an intro, so it's a plain hero, not an instance
+ * (withSampleSections); about's hero is the instance these tests follow.
+ */
 const pricingTemplate = templateRows().find((page) => page.slug === "pricing");
 if (!pricingTemplate) throw new Error("The template has no pricing page");
 const pricingTexts = texts(
@@ -407,8 +412,9 @@ test("the site patch adds the sample components once, keeps a person's work what
     assert.ok(sameTree(page.content, page.published));
     assert.deepEqual(texts(await s.shown()), templateTexts);
     // Every page's stock Let's talk and plain hero are instances (part B3),
-    // drawn whole for visitors.
-    assert.deepEqual(sections((await s.about("pricing")).published), [1, 1]);
+    // drawn whole for visitors. Pricing's hero has buttons (PRD 133), which
+    // the Page hero can't set, so it stays a plain hero.
+    assert.deepEqual(sections((await s.about("pricing")).published), [1, 0]);
     assert.deepEqual(texts(await s.shown("/pricing")), pricingTexts);
 
     // Again: nothing to do, and nothing written.
@@ -511,7 +517,7 @@ test("the site patch adds the sample components once, keeps a person's work what
     );
     const took = Date.now() - started;
     assert.ok(took < 10_000, `deleting Let's talk took ${took} ms`);
-    assert.deepEqual(sections((await s.about("pricing")).published), [0, 1]);
+    assert.deepEqual(sections((await s.about("pricing")).published), [0, 0]);
     assert.deepEqual(texts(await s.shown("/pricing")), pricingTexts);
     const talkGone = await s.patch();
     assert.match(
