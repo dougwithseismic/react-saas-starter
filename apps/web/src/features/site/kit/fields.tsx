@@ -15,7 +15,9 @@ import {
   glossarySlugOf,
   glossaryTermPath,
   hasPlanTokens,
+  holdsContent,
   imageAccept,
+  isContentPath,
   isMarkdownFormat,
   isSafeUrl,
   type MediaAsset,
@@ -296,6 +298,71 @@ const imageName = (src: string) =>
  */
 const BoundContext = createContext<Record<string, string>>({});
 const useBound = (path: string) => useContext(BoundContext)[path];
+
+/**
+ * A content editor's panel (PRD 83, part B): the layer's content paths, or
+ * null for every field. Only fields on those paths show (a link's words
+ * without where it goes, a picture already there without Remove), and a
+ * list's items can't be added, moved or removed. The server holds a save to
+ * the same paths.
+ */
+export const ContentPathsContext = createContext<readonly string[] | null>(
+  null,
+);
+
+const pathParts = (path: string) => (path === "" ? [] : path.split("."));
+
+/** Said in a content editor's panel for a layer with nothing of theirs. */
+export function NoContentNote() {
+  return (
+    <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
+      This layer has no words or pictures of its own to change. Select the text
+      or picture inside it.
+    </p>
+  );
+}
+
+/**
+ * Whether a field shows in a content editor's panel, with something in it:
+ * a list only when it has items.
+ */
+export function contentShown(
+  field: Field,
+  path: string,
+  paths: readonly string[],
+  props: Props,
+) {
+  if (!showsContent(field, path, paths, props)) return false;
+  if (field.type !== "list") return true;
+  const items = getPath(props, path);
+  return Array.isArray(items) && items.length > 0;
+}
+
+/** Whether a field shows in a content editor's panel. */
+function showsContent(
+  field: Field,
+  path: string,
+  paths: readonly string[],
+  props: Props,
+) {
+  switch (field.type) {
+    case "text":
+    case "markdown":
+      return isContentPath(paths, pathParts(path));
+    case "link":
+      return isContentPath(paths, pathParts(`${path}.label`));
+    case "image": {
+      const src = field.srcOnly ? path : path ? `${path}.src` : "src";
+      if (!isContentPath(paths, pathParts(src))) return false;
+      // A picture is changed where there is one, never added or removed.
+      return !field.optional || getPath(props, path) !== undefined;
+    }
+    case "list":
+      return holdsContent(paths, pathParts(path));
+    default:
+      return false;
+  }
+}
 
 function usePath<T>(path: string) {
   const { value, actions } = useNode((node) => ({
@@ -800,18 +867,27 @@ function ImageField({
   const at = (key: string) => (srcOnly ? path : path ? `${path}.${key}` : key);
   const [src, setSrc] = usePath<string>(at("src"));
   const [image, setImage] = usePath<object | undefined>(path);
+  const [alt] = usePath<unknown>(at("alt"));
   const { actions } = useNode();
   const { entries } = useContext(MediaContext);
   const [picking, setPicking] = useState(false);
+  // A content editor (PRD 83, part B) picks or uploads a picture from the
+  // library, and nothing else: no address, no template art, no removing.
+  const contentOnly = useContext(ContentPathsContext) !== null;
   const bundled = siteImages.includes(src ?? "");
   const libraryId = mediaIdOf(src);
   // An optional image can be cleared, which drops the whole prop.
   const empty = optional && path !== "" && image === undefined;
-  // A new image takes the library's alt text unless the block sets its own.
+  // A new image takes the library's alt text unless the block sets its own;
+  // for a content editor, only where there's alt text to replace.
   const choose = (asset: MediaAsset) => {
     actions.setProp((props: Props) => {
       setPath(props, at("src"), asset.url);
-      if (!srcOnly) setPath(props, at("alt"), "");
+      if (
+        !srcOnly &&
+        (!contentOnly || typeof getPath(props, at("alt")) === "string")
+      )
+        setPath(props, at("alt"), "");
     }, 0);
   };
   const uploads = useUploads({ onUploaded: choose });
@@ -863,38 +939,40 @@ function ImageField({
               {title ?? "Choose…"}
             </span>
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`More for ${name}`}
-                className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Ellipsis className="size-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {/* Off while the image already is an address: choosing it
-                  would only empty the one typed. */}
-              <DropdownMenuItem
-                disabled={!empty && !bundled && !libraryId}
-                onSelect={() => setSrc("", 0)}
-              >
-                Use an address…
-              </DropdownMenuItem>
-              {removable && (
-                <DropdownMenuItem
-                  disabled={empty}
-                  onSelect={() => setImage(undefined, 0)}
+          {!contentOnly && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`More for ${name}`}
+                  className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Remove
+                  <Ellipsis className="size-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {/* Off while the image already is an address: choosing it
+                  would only empty the one typed. */}
+                <DropdownMenuItem
+                  disabled={!empty && !bundled && !libraryId}
+                  onSelect={() => setSrc("", 0)}
+                >
+                  Use an address…
                 </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {removable && (
+                  <DropdownMenuItem
+                    disabled={empty}
+                    onSelect={() => setImage(undefined, 0)}
+                  >
+                    Remove
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </PropertyRow>
-      {!empty && !bundled && !libraryId && (
+      {!contentOnly && !empty && !bundled && !libraryId && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
             id={id}
@@ -940,7 +1018,7 @@ function ImageField({
           />
         ))}
       </div>
-      {!empty && !srcOnly && (
+      {!empty && !srcOnly && (!contentOnly || typeof alt === "string") && (
         <TextField
           path={at("alt")}
           label="Alt text"
@@ -951,8 +1029,13 @@ function ImageField({
         open={picking}
         onOpenChange={setPicking}
         onPick={choose}
-        bundled={templateArt}
-        onPickBundled={(art) => setSrc(art.src, 0)}
+        {...(contentOnly
+          ? {}
+          : {
+              bundled: templateArt,
+              onPickBundled: (art: (typeof templateArt)[number]) =>
+                setSrc(art.src, 0),
+            })}
       />
     </>
   );
@@ -1144,7 +1227,9 @@ function ListField({
   const [items = [], setItems] = usePath<Props[]>(path);
   const bound = useContext(BoundContext);
   const [open, setOpen] = useState<number | null>(null);
-  const full = field.max !== undefined && items.length >= field.max;
+  // A content editor changes the items' words, not which items there are.
+  const locked = useContext(ContentPathsContext) !== null;
+  const full = locked || (field.max !== undefined && items.length >= field.max);
   function move(from: number, to: number) {
     if (to < 0 || to >= items.length) return;
     const next = [...items];
@@ -1189,30 +1274,34 @@ function ListField({
                 />
                 <span className="truncate">{name}</span>
               </button>
-              <IconButton
-                label="Move up"
-                onClick={() => move(index, index - 1)}
-              >
-                <ArrowUp className="size-3" />
-              </IconButton>
-              <IconButton
-                label="Move down"
-                onClick={() => move(index, index + 1)}
-              >
-                <ArrowDown className="size-3" />
-              </IconButton>
-              <IconButton
-                label="Remove"
-                onClick={() => {
-                  setItems(
-                    items.filter((_, i) => i !== index),
-                    0,
-                  );
-                  setOpen(null);
-                }}
-              >
-                <Trash2 className="size-3" />
-              </IconButton>
+              {!locked && (
+                <>
+                  <IconButton
+                    label="Move up"
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUp className="size-3" />
+                  </IconButton>
+                  <IconButton
+                    label="Move down"
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDown className="size-3" />
+                  </IconButton>
+                  <IconButton
+                    label="Remove"
+                    onClick={() => {
+                      setItems(
+                        items.filter((_, i) => i !== index),
+                        0,
+                      );
+                      setOpen(null);
+                    }}
+                  >
+                    <Trash2 className="size-3" />
+                  </IconButton>
+                </>
+              )}
             </div>
             {expanded && (
               <div className="pb-2">
@@ -1257,7 +1346,18 @@ export function IconButton({
 
 export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
   const { props } = useNode((node) => ({ props: node.data.props as Props }));
+  const paths = useContext(ContentPathsContext);
   const shown = (field: Field) => {
+    if (
+      paths &&
+      !contentShown(
+        field,
+        base ? `${base}.${field.key}` : field.key,
+        paths,
+        props,
+      )
+    )
+      return false;
     if (!field.when) return true;
     const [key, values] = field.when;
     const value = getPath(props, base ? `${base}.${key}` : key);
@@ -1300,7 +1400,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
             return (
               <div key={path}>
                 <TextField path={`${path}.label`} label={field.label} />
-                <HrefField path={`${path}.href`} label="Link to" />
+                {!paths && <HrefField path={`${path}.href`} label="Link to" />}
               </div>
             );
           case "href":
@@ -1311,7 +1411,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 key={path}
                 path={path}
                 label={field.label}
-                optional={field.optional}
+                optional={field.optional && !paths}
                 srcOnly={field.srcOnly}
               />
             );
@@ -1415,10 +1515,19 @@ export function SchemaSettings({
   bound?: (props: Props) => Record<string, string>;
 }) {
   const { props } = useNode((node) => ({ props: node.data.props as Props }));
+  const paths = useContext(ContentPathsContext);
   const own = (field: Field) =>
     field.type === "list" || field.type === "markdown";
-  const plain = fields.filter((field) => !own(field));
+  const plain = fields.filter(
+    (field) =>
+      !own(field) && (!paths || showsContent(field, field.key, paths, props)),
+  );
   const lists = fields.filter(own);
+  const nothing =
+    paths !== null &&
+    plain.length === 0 &&
+    !lists.some((field) => contentShown(field, field.key, paths, props));
+  if (nothing) return <NoContentNote />;
   return (
     <BoundContext.Provider value={bound ? bound(props) : {}}>
       {plain.length > 0 && (

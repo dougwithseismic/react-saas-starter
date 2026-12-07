@@ -123,6 +123,19 @@ export function mediaIdOf(src: string | undefined | null): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The asset a picture's address is when it's exactly a library address on
+ * this site, `/media/<id>/<file>` as the picker sets it (with a revision,
+ * `?v=`, at most): never on another host. `mediaIdOf` reads any address
+ * that ends like one.
+ */
+export function libraryPictureId(src: string): string | null {
+  const match = /^\/media\/([0-9a-f]{32})\/[\w-][\w.-]*(?:\?v=[\w-]+)?$/.exec(
+    src,
+  );
+  return match?.[1] ?? null;
+}
+
 /** Every library asset a page's content (or any value) points at. */
 export function mediaIdsIn(value: unknown): string[] {
   const text = typeof value === "string" ? value : JSON.stringify(value ?? "");

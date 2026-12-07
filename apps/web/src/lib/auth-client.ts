@@ -48,11 +48,13 @@ export const authClient = createAuthClient({
     ssoClient({ domainVerification: { enabled: true } }),
     // The server's app-wide role. It only decides what the menu shows; the
     // server checks it on every admin request. onboardedAt is set when the
-    // user finishes the first-run flow.
+    // user finishes the first-run flow. canPublish lets a content editor
+    // publish (PRD 83, part B); the server checks that too.
     inferAdditionalFields({
       user: {
         role: { type: "string", required: false, input: false },
         onboardedAt: { type: "date", required: false },
+        canPublish: { type: "boolean", required: false, input: false },
       },
     }),
   ],

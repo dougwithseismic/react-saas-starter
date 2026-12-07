@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8a22d9d515",
-    "date": "2026-12-07T13:15:53.000Z"
+    "commit": "2e64fc6022",
+    "date": "2026-12-07T15:54:12.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -31,9 +31,9 @@
       "commit": "826cd144bf"
     },
     "docs/public/11-organisations-members-and-roles.md": {
-      "hash": "c39b6cf25c55d0b94de688ad57c153111d441bd1",
-      "date": "2026-12-04T03:51:51.000Z",
-      "commit": "fe7b11332a"
+      "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
+      "date": "2026-12-07T16:05:06.000Z",
+      "commit": null
     },
     "docs/public/12-email.md": {
       "hash": "73a238282d1382458c2c967ab2a4956649d63350",
@@ -72,8 +72,8 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
-      "date": "2026-12-07T13:22:23.000Z",
-      "commit": null
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -176,9 +176,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "98efcebce3081f154dd1054a9e0604e3f211cdff",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "8d01ab3251d1ea08d841e053f323cfd4a76dd50f",
+      "date": "2026-12-07T16:05:06.000Z",
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -278,10 +278,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T13:22:23.000Z",
+      "file": "docs/public/11-organisations-members-and-roles.md",
+      "date": "2026-12-07T16:05:06.000Z",
       "commit": null,
-      "line": "Editing a chat message in the chat's own box",
+      "line": "What a content editor can change, save and publish",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-07T16:05:06.000Z",
+      "commit": null,
+      "line": "How a content editor's links are read, and the library they see",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T14:01:28.000Z",
+      "commit": "eb66ff66bb",
+      "line": "Chat threads open beside the chat",
       "added": false
     },
     {

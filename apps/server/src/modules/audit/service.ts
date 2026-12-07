@@ -96,11 +96,23 @@ export function createAudit(
     switch (type) {
       case "user": {
         const [row] = await db
-          .select({ email: user.email, role: user.role, banned: user.banned })
+          .select({
+            email: user.email,
+            role: user.role,
+            canPublish: user.canPublish,
+            banned: user.banned,
+          })
           .from(user)
           .where(eq(user.id, id));
         return row
-          ? { label: row.email, state: { role: row.role, banned: row.banned } }
+          ? {
+              label: row.email,
+              state: {
+                role: row.role,
+                canPublish: row.canPublish,
+                banned: row.banned,
+              },
+            }
           : null;
       }
       case "organization": {

@@ -24,6 +24,7 @@ import {
   impersonationGuard,
   requirePasskeyStepUp,
 } from "./middleware/admin-security.js";
+import { contentEditorGuard } from "./middleware/content-editor.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { fixedWindow } from "./middleware/rate-limit.js";
 import {
@@ -443,6 +444,9 @@ export function createApp(
   app.use("/api/auth/list-sessions", readOnlySessions(auth));
   app.use("/api/auth/organization/*", readOnlyAuthReads(auth));
   app.use("/api/auth/admin/*", readOnlyAuthReads(auth));
+  // A content editor (PRD 83, part B) opens only the admin routes listed
+  // in middleware/content-editor.ts; every other one is refused here.
+  app.use("/api/*", contentEditorGuard(auth));
   // Admin changes: an impersonation can't touch sign-in, billing or
   // deletion; admin writes need a recent passkey; every change that goes
   // through is recorded in the audit log.

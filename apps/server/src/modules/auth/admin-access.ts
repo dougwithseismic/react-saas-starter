@@ -16,5 +16,8 @@ export const adminRoles = {
   }),
   // Reads the admin panel through the app's own routes; nothing here.
   viewer: adminAccessControl.newRole({ user: [], session: [] }),
+  // Changes pages' words and pictures through the app's own routes (PRD 83,
+  // part B); nothing here.
+  "content-editor": adminAccessControl.newRole({ user: [], session: [] }),
   user: adminAccessControl.newRole({ user: [], session: [] }),
 };

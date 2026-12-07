@@ -54,6 +54,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useContentOnly } from "./content-mode";
 import {
   givenName,
   LayerContext,
@@ -187,6 +188,7 @@ function LayerRow({
   /** Inside a selected layer: tinted, so the selection's extent reads. */
   within?: boolean;
 }) {
+  const contentOnly = useContentOnly();
   // Only what the row shows, so typing in another layer doesn't re-render it.
   const { actions, connectors, query, node, selected, enabled } = useEditor(
     (state) => {
@@ -228,7 +230,8 @@ function LayerRow({
             ).includes(id),
         },
         selected: state.events.selected.has(id),
-        enabled: state.options.enabled,
+        // A content editor's Layers (PRD 83, part B) selects only.
+        enabled: state.options.enabled && !contentOnly,
       };
     },
   );
@@ -731,6 +734,7 @@ function RevealSelection({
 }
 
 export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
+  const contentOnly = useContentOnly();
   // While a search is on, what it reads of the tree (where each layer is,
   // its name and its words), so a move, a rename or an undo refreshes it.
   const searching = useRef(false);
@@ -740,7 +744,7 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
     enabled,
     tree: outline,
   } = useEditor((state) => ({
-    enabled: state.options.enabled,
+    enabled: state.options.enabled && !contentOnly,
     tree: searching.current
       ? Object.entries(state.nodes)
           .map(([id, { data }]) =>

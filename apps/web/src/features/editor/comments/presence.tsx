@@ -1,4 +1,5 @@
 import {
+  isContentEditor,
   type PagePresence,
   type PresencePerson,
   presenceLimits,
@@ -37,13 +38,15 @@ export function usePagePresence(
 ) {
   const session = useQuery(sessionOptions);
   const role = session.data?.user.role;
-  const beats = enabled && role === "admin";
+  // Who can save beats: an admin, or a content editor (PRD 83, part B).
+  const writes = role === "admin" || isContentEditor(role);
+  const beats = enabled && writes;
   const tab = useRef("");
   if (!tab.current) tab.current = newTab();
   const [answer, setAnswer] = useState<PagePresence | null>(null);
   const viewed = useQuery({
     ...presenceOptions(pageId, path),
-    enabled: enabled && !!role && role !== "admin",
+    enabled: enabled && !!role && !writes,
   });
 
   // Editing: an unsaved change, or a change in the last minute. A save
@@ -223,7 +226,8 @@ export function useSoftLock({
   reload: () => Promise<void>;
 }) {
   const session = useQuery(sessionOptions);
-  const admin = session.data?.user.role === "admin";
+  const role = session.data?.user.role;
+  const admin = role === "admin" || isContentEditor(role);
   const editors = presence.people.filter(
     (person) => person.status === "editing",
   );

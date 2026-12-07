@@ -53,6 +53,7 @@ import {
   type EditorComponentsValue,
 } from "../../site/component-instance";
 import { freshIds } from "../clipboard";
+import { useContentOnly } from "../content-mode";
 import { layerLabel } from "../icons";
 import { pageLevel, useInsertBlock } from "../insert";
 import { type LayerTools, nodeTree, revealLayer } from "../layer-actions";
@@ -140,6 +141,9 @@ export function useComponentsFor({
   const insert = useInsertBlock();
   const list = useQuery(componentsOptions);
   const components = list.data?.components;
+  // A content editor (PRD 83, part B) doesn't open a component: it's an
+  // admin's, the same wherever it's used.
+  const contentOnly = useContentOnly();
   const [naming, setNaming] = useState<Naming | null>(null);
   // The components made here, by id, with their names: one whose last
   // instance goes (an undo past its create) offers to delete it.
@@ -572,17 +576,19 @@ export function useComponentsFor({
     () => ({
       get: knownComponent,
       version: components,
-      edit: (componentId, variant) => {
-        const one = tools.can().instance;
-        tools.edit(
-          componentId,
-          variant,
-          one?.component === componentId ? one.id : undefined,
-        );
-      },
+      edit: contentOnly
+        ? undefined
+        : (componentId, variant) => {
+            const one = tools.can().instance;
+            tools.edit(
+              componentId,
+              variant,
+              one?.component === componentId ? one.id : undefined,
+            );
+          },
       within: canvas?.within,
     }),
-    [components, tools, canvas?.within],
+    [components, tools, canvas?.within, contentOnly],
   );
   return {
     tools,

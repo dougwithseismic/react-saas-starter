@@ -48,6 +48,7 @@ import {
   pageMeterSchema,
   readAccessRule,
 } from "./paywalls.js";
+import { shownWords } from "./plan-facts.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
 import {
   homeSlug,
@@ -405,12 +406,18 @@ export function unsafeContentLink(
   for (const node of Object.values(nodes)) {
     const props = node?.props;
     if (!props) continue;
+    // As stored and as the site shows it (shownWords): a plan token that
+    // fills in empty or the Article's trim can't make an address appear.
     const issue =
       (typeof props.markdown === "string" &&
-        unsafeMarkdownLink(props.markdown)) ||
+        (unsafeMarkdownLink(props.markdown) ||
+          unsafeMarkdownLink(
+            shownWords(props.markdown, { markdown: true }),
+          ))) ||
       (isMarkdownFormat(props.format) &&
         typeof props.text === "string" &&
-        unsafeMarkdownLink(props.text, inlineMarkdownTree)) ||
+        (unsafeMarkdownLink(props.text, inlineMarkdownTree) ||
+          unsafeMarkdownLink(shownWords(props.text), inlineMarkdownTree))) ||
       ((typeof node.type === "string" ? node.type : node.type?.resolvedName) ===
         appBlockName &&
         appBlockIssue(props));

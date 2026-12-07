@@ -1,5 +1,7 @@
 import { useEditor } from "@craftjs/core";
 import {
+  type ContentTree,
+  contentEditorCode,
   isOverlaySlug,
   type Page,
   type PageUpdate,
@@ -17,10 +19,19 @@ import {
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { overlaysOptions, pageOptions, pagesKey } from "../admin/queries";
+import { contentSave, refusedWith, undoNote } from "./content-save";
 
 // "conflict": the draft was saved elsewhere since this tab loaded it, so
-// autosave has stopped until the person reloads.
-export type SaveState = "saved" | "pending" | "saving" | "error" | "conflict";
+// autosave has stopped until the person reloads. "refused": a content
+// editor's change isn't theirs to make (PRD 83, part B), so it isn't saved
+// till they undo it; their other changes are.
+export type SaveState =
+  | "saved"
+  | "pending"
+  | "saving"
+  | "error"
+  | "conflict"
+  | "refused";
 export type Changes = (serialize: () => string) => void;
 
 export function isTyping(target: EventTarget | null) {
@@ -141,12 +152,17 @@ export type Persist = (content: Record<string, unknown>) => Promise<void>;
 /**
  * Saves the draft a moment after each change, one request at a time. By
  * default the tree is the page's draft; `persist` sends it elsewhere (an
- * experiment's variant).
+ * experiment's variant). `contentOnly` is a content editor's (PRD 83, part
+ * B): only the words and pictures changed since the last save are sent
+ * (`contentSave`); a change that isn't theirs is left out, the rest saved,
+ * and the state is "refused" with the reason till it's undone. A save the
+ * server refuses as not theirs is "refused" too, sending nothing more of it.
  */
 export function useAutosave(
   page: Page,
   changes: RefObject<Changes | null>,
   persist?: Persist,
+  { contentOnly = false }: { contentOnly?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   const { actions, query } = useEditor();
@@ -156,6 +172,11 @@ export function useAutosave(
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inflight = useRef<Promise<void> | null>(null);
   const conflict = useRef(false);
+  // A change on the canvas isn't saved because it isn't theirs.
+  const leftOut = useRef(false);
+  useEffect(() => {
+    leftOut.current = state === "refused";
+  }, [state]);
   // The draft the canvas was loaded from.
   const loadedAt = useRef(page.updatedAt);
   useEffect(() => {
@@ -189,11 +210,38 @@ export function useAutosave(
       throw new Error("This page changed elsewhere. Reload to see it.");
     const content = query.serialize();
     if (content === baseline.current) {
+      setError(null);
       setState("saved");
       return;
     }
+    let tree = JSON.parse(content) as Record<string, unknown>;
+    // The baseline once this is saved: the canvas, or for a content editor
+    // the last baseline with what this sends.
+    let next = content;
+    let refused: string | null = null;
+    if (contentOnly && !persist) {
+      // A content editor's changes since the last save, on the stored draft.
+      const stored =
+        queryClient.getQueryData(pageOptions(page.id).queryKey)?.content ??
+        page.content;
+      const made = contentSave(
+        JSON.parse(baseline.current ?? content) as ContentTree,
+        tree as ContentTree,
+        stored as ContentTree,
+      );
+      refused = made.refused;
+      next = JSON.stringify(made.baseline);
+      if (!made.content) {
+        // Nothing of theirs is new: only the change left out, or nothing.
+        baseline.current = next;
+        setError(refused);
+        setState(refused ? "refused" : "saved");
+        if (refused) throw new Error(refused);
+        return;
+      }
+      tree = made.content;
+    }
     setState("saving");
-    const tree = JSON.parse(content) as Record<string, unknown>;
     const request = (
       persist
         ? persist(tree)
@@ -210,15 +258,29 @@ export function useAutosave(
           })
     )
       .then(() => {
-        baseline.current = content;
-        setError(null);
-        setState(query.serialize() === content ? "saved" : "pending");
+        baseline.current = next;
+        setError(refused);
+        setState(
+          refused
+            ? "refused"
+            : query.serialize() === content
+              ? "saved"
+              : "pending",
+        );
       })
       .catch((cause: Error) => {
         if (cause instanceof ApiError && cause.code === "CONFLICT") {
           conflict.current = true;
           setError(null);
           setState("conflict");
+        } else if (
+          cause instanceof ApiError &&
+          cause.code === contentEditorCode
+        ) {
+          // The server's check found what the canvas's didn't (a picture
+          // no longer in the library): nothing of this save was kept.
+          setError(refusedWith(cause.message, undoNote));
+          setState("refused");
         } else {
           setError(cause.message);
           setState("error");
@@ -230,7 +292,9 @@ export function useAutosave(
       });
     inflight.current = request.catch(() => undefined);
     await request;
-  }, [page.id, query, queryClient, persist]);
+    // Publishing waits on this: a change left out isn't on the draft.
+    if (refused) throw new Error(refused);
+  }, [page.id, page.content, query, queryClient, persist, contentOnly]);
 
   useEffect(() => {
     // Calls before the page has finished loading aren't edits; the first
@@ -253,7 +317,9 @@ export function useAutosave(
         if (complete(content)) baseline.current = content;
         return;
       }
-      if (content === baseline.current) return;
+      // Back where the last save left it: after undoing a change left out,
+      // that's saved again.
+      if (content === baseline.current && !leftOut.current) return;
       if (conflict.current) return;
       setState("pending");
       clearTimeout(timer.current);
@@ -335,13 +401,15 @@ export function SaveStatus({
     pending: "Unsaved changes",
     saving: "Saving…",
     error: error ?? "Not saved",
+    // The reason is in the content editor's bar, at every width.
+    refused: "A change isn't saved",
   }[state];
   return (
     <span
       role="status"
       className={cn(
         "truncate px-1.25 text-(--fr-text-muted) max-lg:sr-only",
-        state === "error" && "text-destructive",
+        (state === "error" || state === "refused") && "text-destructive",
       )}
     >
       {text}

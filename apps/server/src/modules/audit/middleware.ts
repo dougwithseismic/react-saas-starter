@@ -1,4 +1,8 @@
-import type { AuditAction, AuditTargetType } from "@repo/contracts";
+import {
+  type AuditAction,
+  type AuditTargetType,
+  isContentEditor,
+} from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -95,7 +99,10 @@ export function auditChanges(auth: Auth, audit: Audit) {
       };
     } else if (
       matched &&
-      (session.user.role === "admin" || matched.rule.everyone)
+      (session.user.role === "admin" ||
+        // A content editor's page saves and publishes (PRD 83, part B).
+        isContentEditor(session.user.role) ||
+        matched.rule.everyone)
     ) {
       plan = {
         action: matched.rule.action,
@@ -169,8 +176,29 @@ export function auditChanges(auth: Auth, audit: Audit) {
     let details: Record<string, unknown> = plan.rule?.routeDetails
       ? {}
       : summarizeBody(body);
-    if (plan.action === "user.role_changed")
-      details = { from: before?.state.role ?? null, to: pick(body, "role") };
+    if (plan.action === "user.role_changed") {
+      const role = pick(body, "role");
+      details = { from: before?.state.role ?? null, to: role };
+      // A content editor's publish switch (PRD 83, part B), when it was
+      // sent or the new role turned it off. Any role but content editor
+      // turns it off; left out, it stays.
+      const sent = (body as { canPublish?: unknown } | null)?.canPublish;
+      const was = before?.state.canPublish;
+      const now = !isContentEditor(role)
+        ? false
+        : typeof sent === "boolean"
+          ? sent
+          : was;
+      if (
+        typeof sent === "boolean" ||
+        (typeof was === "boolean" && now !== was)
+      )
+        details = {
+          ...details,
+          canPublishFrom: was ?? null,
+          canPublishTo: now ?? null,
+        };
+    }
     // Better Auth takes one role or several.
     else if (plan.action === "organization.member_role_changed") {
       const role = (body as { role?: unknown } | null)?.role;

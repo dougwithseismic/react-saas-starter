@@ -7,6 +7,7 @@
  */
 import {
   formatBytes,
+  isContentEditor,
   isReadOnly,
   type MediaKind,
   type MediaUsedFilter,
@@ -96,7 +97,11 @@ export default function AdminMediaPage() {
   const search = useSearch({ from: "/admin/media" });
   const navigate = useNavigate({ from: "/admin/media" });
   const session = useQuery(sessionOptions);
-  const readOnly = isReadOnly(session.data?.user.role);
+  const role = session.data?.user.role;
+  const readOnly = isReadOnly(role);
+  // A content editor (PRD 83, part B) may upload and pick files, not move,
+  // rename, bin or delete them: the server refuses those.
+  const locked = readOnly || isContentEditor(role);
   const list = useQuery(mediaListOptions(filtersOf(search)));
   // The marks came from a reading of usage that was being replaced: ask
   // once more, shortly, for the new one.
@@ -178,7 +183,7 @@ export default function AdminMediaPage() {
   };
   const ticked = ticks.size > 0;
   useEffect(() => {
-    if (readOnly) return;
+    if (locked) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
@@ -204,7 +209,7 @@ export default function AdminMediaPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readOnly, ticked]);
+  }, [locked, ticked]);
   const set = (change: Partial<MediaSearch>) =>
     void navigate({
       search: (prev) => ({ ...prev, page: undefined, ...change }),
@@ -384,7 +389,7 @@ export default function AdminMediaPage() {
               <Badge variant="count">{data?.counts.binned ?? 0}</Badge>
             </Button>
           )}
-          {!readOnly && (data?.total ?? 0) > 0 && (
+          {!locked && (data?.total ?? 0) > 0 && (
             <Button
               variant="ghost"
               loading={selectAll.isPending}
@@ -440,7 +445,7 @@ export default function AdminMediaPage() {
             title="Uploads are off: media storage needs setting up"
             className="m-2.5 mb-0 shrink-0"
             action={
-              readOnly ? undefined : (
+              locked ? undefined : (
                 <Button variant="secondary" asChild>
                   <Link to="/admin/setup">Open Setup</Link>
                 </Button>
@@ -457,7 +462,7 @@ export default function AdminMediaPage() {
               {mediaBinDays} days after it was binned, unless you restore it or
               something is found using it.
             </p>
-            {!readOnly && <EmptyBin binned={data?.counts.binned ?? 0} />}
+            {!locked && <EmptyBin binned={data?.counts.binned ?? 0} />}
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
@@ -472,7 +477,7 @@ export default function AdminMediaPage() {
                 title="Media storage needs setting up"
                 description={`Uploads are off until the server has somewhere lasting to keep them. ${storageProblem}`}
                 action={
-                  readOnly ? undefined : (
+                  locked ? undefined : (
                     <Button variant="secondary" asChild>
                       <Link to="/admin/setup">Open Setup</Link>
                     </Button>
@@ -560,7 +565,7 @@ export default function AdminMediaPage() {
                         : undefined
                     }
                     action={
-                      asset.deletedAt && !readOnly
+                      asset.deletedAt && !locked
                         ? {
                             label: "Restore",
                             icon: <Undo2 />,
@@ -571,7 +576,7 @@ export default function AdminMediaPage() {
                     ticked={ticks.has(asset.id)}
                     ticking={ticks.size > 0}
                     onTick={
-                      readOnly ? undefined : (range) => tick(asset.id, range)
+                      locked ? undefined : (range) => tick(asset.id, range)
                     }
                   />
                 </li>
@@ -581,7 +586,7 @@ export default function AdminMediaPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {!readOnly && (
+                  {!locked && (
                     <TableHead className="w-9 pr-0">
                       <span className="sr-only">Select</span>
                     </TableHead>
@@ -599,7 +604,7 @@ export default function AdminMediaPage() {
               <TableBody>
                 {uploads.pending.map((upload) => (
                   <TableRow key={upload.key}>
-                    <TableCell colSpan={readOnly ? 6 : 7}>
+                    <TableCell colSpan={locked ? 6 : 7}>
                       <PendingTile compact upload={upload} uploads={uploads} />
                     </TableCell>
                   </TableRow>
@@ -614,7 +619,7 @@ export default function AdminMediaPage() {
                       })
                     }
                   >
-                    {!readOnly && (
+                    {!locked && (
                       // The cell does the ticking, so clicks on the box and
                       // around it agree; ⇧-click ticks the rows between.
                       <TableCell
@@ -660,7 +665,7 @@ export default function AdminMediaPage() {
             </Table>
           )}
         </div>
-        {!readOnly && (
+        {!locked && (
           <BulkBar
             bin={Boolean(search.bin)}
             ticks={ticks}
@@ -695,7 +700,7 @@ export default function AdminMediaPage() {
           folders={
             data?.folders.map((folder) => folder.name).filter(Boolean) ?? []
           }
-          readOnly={readOnly}
+          readOnly={locked}
           storageReady={storageProblem === null}
           onClose={() =>
             void navigate({

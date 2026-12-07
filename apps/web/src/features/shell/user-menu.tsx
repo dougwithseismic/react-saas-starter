@@ -1,4 +1,4 @@
-import { isReadOnly, opensAdmin } from "@repo/contracts";
+import { entersAdmin, isReadOnly } from "@repo/contracts";
 import {
   Avatar,
   Badge,
@@ -242,7 +242,7 @@ export function UserMenu({ className }: { className?: string }) {
       user={user}
       accounts={accounts}
       theme={theme}
-      isAdmin={opensAdmin(user.role)}
+      isAdmin={entersAdmin(user.role)}
       readOnly={isReadOnly(user.role)}
       news={news}
       onTheme={setTheme}

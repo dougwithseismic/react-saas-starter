@@ -94,6 +94,17 @@ export function resolvePlanTokens(text: string): string {
   });
 }
 
+/**
+ * Stored words as the site renders them: plan tokens filled in, and an
+ * Article's Markdown (`markdown`) trimmed first. The renderers and the
+ * checks on links (a content editor's, `unsafeContentLink`) all read it, so
+ * a token that fills in empty or a trimmed indent can't make a link appear
+ * that the stored words didn't hold.
+ */
+export function shownWords(text: string, { markdown = false } = {}) {
+  return resolvePlanTokens(markdown ? text.trim() : text);
+}
+
 /** Whether text holds a plan token. */
 export const hasPlanTokens = (text: string) =>
   new RegExp(tokenPattern.source).test(text);

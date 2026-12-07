@@ -7,8 +7,10 @@ import {
 } from "@craftjs/core";
 import {
   componentIdsIn,
+  componentInstanceBlock,
   defaultOverlaySettings,
   effectiveStyle,
+  isContentEditor,
   isModePageSlug,
   isOverlaySlug,
   isPartSlug,
@@ -137,6 +139,7 @@ import {
   inOverlay,
   isTyping,
   type Persist,
+  type SaveState,
   SaveStatus,
   saveDraft,
   settingsSaved,
@@ -145,7 +148,11 @@ import {
   workspaceOpen,
 } from "./autosave";
 import { insertables, insertGroups } from "./blocks";
-import { CanvasTools, editorHandlers } from "./canvas-tools";
+import {
+  CanvasTools,
+  contentEditorHandlers,
+  editorHandlers,
+} from "./canvas-tools";
 import { CommandPalette } from "./command-palette";
 import { CommentsLayer } from "./comments/layer";
 import { CommentsPanel, CommentTool } from "./comments/panel";
@@ -168,6 +175,13 @@ import {
   usePublishWithComponents,
 } from "./components/page-components";
 import { componentsOptions } from "./components/queries";
+import {
+  ContentOnlyContext,
+  sharedComponentNote,
+  structuralShortcuts,
+  useContentOnly,
+} from "./content-mode";
+import { ContentPanel } from "./content-panel";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -867,7 +881,9 @@ export function Canvas({
     several: state.events.selected.size > 1,
   }));
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
-  const dropping = useImageDrop(scroller, !preview);
+  // A content editor's canvas takes no new layers, dropped files included.
+  const contentOnly = useContentOnly();
+  const dropping = useImageDrop(scroller, !preview && !contentOnly);
   // Clicking the empty canvas clears the selection, as in Framer (⇧ keeps
   // it, to add an area to it).
   useEffect(() => {
@@ -1333,6 +1349,73 @@ function LanguageMenu({
   );
 }
 
+/**
+ * What a content editor's role allows, said once under the top bar; while a
+ * change isn't saved, why, at every width (the save status is desktop only).
+ */
+function ContentEditorBar({
+  canPublish,
+  state,
+  error,
+  reload,
+}: {
+  canPublish: boolean;
+  state: SaveState;
+  error: string | null;
+  reload: () => Promise<void>;
+}) {
+  // A component instance is locked to them: said here, where a phone sees
+  // it too (the Content panel is desktop only).
+  const { shared } = useEditor((editor) => {
+    const [id] = editor.events.selected;
+    return {
+      shared: !!id && editor.nodes[id]?.data.name === componentInstanceBlock,
+    };
+  });
+  const [busy, setBusy] = useState(false);
+  if (state === "refused" || state === "error")
+    return (
+      <div className="flex items-center justify-center gap-2.5 border-border border-b bg-panel px-3 py-1.5">
+        <p role="alert" className="min-w-0 text-destructive leading-[1.5]">
+          {error ?? "Your changes aren't saved."}
+        </p>
+        {/* Puts the draft as saved back on the canvas, without the change. */}
+        {state === "refused" && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void reload().finally(() => setBusy(false));
+            }}
+          >
+            Reload
+          </Button>
+        )}
+      </div>
+    );
+  return (
+    <p
+      role="status"
+      className="border-border border-b bg-panel px-3 py-1.5 text-center text-(--fr-text-muted)"
+    >
+      {shared ? (
+        sharedComponentNote
+      ) : (
+        <>
+          You're a content editor: change the words and pictures on this page.
+          Layout, styles and code stay as they are.{" "}
+          {canPublish
+            ? "You can publish."
+            : "Your changes save as a draft for an admin to publish."}
+        </>
+      )}
+    </p>
+  );
+}
+
 function EditorChrome({
   page,
   changes,
@@ -1359,10 +1442,16 @@ function EditorChrome({
       focusDrawn: Boolean(focusNode && state.nodes[focusNode]?.dom),
     }),
   );
+  // A content editor (PRD 83, part B): words and pictures only, and
+  // Publish only when an admin let them.
+  const writer = useContentOnly();
+  const session = useQuery(sessionOptions);
+  const canPublish = !writer || !!session.data?.user.canPublish;
   const autosave = useAutosave(
     page,
     changes,
     variant?.persist ?? translation?.persist,
+    { contentOnly: writer },
   );
   const language = translation?.language;
   const livePath = language
@@ -1619,7 +1708,7 @@ function EditorChrome({
     autosave.state === "saved";
   // A translation's publish says why it failed itself; the page's, through
   // its checks, once their dialog isn't there to say it.
-  const publishError = language ? publish.error : checks.error;
+  const publishError = language || writer ? publish.error : checks.error;
 
   async function open(id: string) {
     await autosave.save().catch(() => undefined);
@@ -1662,7 +1751,7 @@ function EditorChrome({
     canvas: canvasOf,
   });
   const editable = enabled && !lock.locked && !comments.mode;
-  const clipboardKey = useLayerClipboard(tools, () => editable);
+  const clipboardKey = useLayerClipboard(tools, () => editable && !writer);
   // A touch screen keeps its own long-press on the canvas.
   const [touch] = useState(
     () =>
@@ -1680,6 +1769,8 @@ function EditorChrome({
       }
       if (preview) return;
       const id = shortcutFor(event);
+      // A content editor's keys leave the page's structure and styles be.
+      if (writer && id && structuralShortcuts.has(id)) return;
       // Zooming works wherever focus is, so the browser's page zoom never
       // takes the editor.
       if (id && zoomShortcuts.has(id)) {
@@ -1833,20 +1924,22 @@ function EditorChrome({
                 <ArrowLeft />
               </Button>
             </Tooltip>
-            <Tooltip content="Insert">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Insert"
-                data-state={tab === "insert" ? "on" : undefined}
-                onClick={() => {
-                  setPreview(false);
-                  setTab("insert");
-                }}
-              >
-                <Plus />
-              </Button>
-            </Tooltip>
+            {!writer && (
+              <Tooltip content="Insert">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Insert"
+                  data-state={tab === "insert" ? "on" : undefined}
+                  onClick={() => {
+                    setPreview(false);
+                    setTab("insert");
+                  }}
+                >
+                  <Plus />
+                </Button>
+              </Tooltip>
+            )}
           </>
         }
         center={
@@ -1887,7 +1980,7 @@ function EditorChrome({
               ) : (
                 page.draftedByAgent && <DraftedByAgent short />
               ))}
-            {!variant && (
+            {!variant && !writer && (
               <LanguageMenu
                 page={page}
                 current={language}
@@ -1910,7 +2003,7 @@ function EditorChrome({
                   : undefined)
               }
             />
-            {!variant && !language && (
+            {!variant && !language && !writer && (
               <EditorHistory
                 pageId={page.id}
                 save={autosave.save}
@@ -1918,7 +2011,7 @@ function EditorChrome({
                 restoreBlocked={lockedOut}
               />
             )}
-            {!variant && !language && !overlay && (
+            {!variant && !language && !overlay && !writer && (
               <EditorCompare page={page} save={autosave.save} />
             )}
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
@@ -1965,12 +2058,36 @@ function EditorChrome({
                   </a>
                 </Button>
               )}
-            {!variant && (
+            {/* Without the switch, a content editor's changes wait as a
+                draft for an admin to publish; while a save fails, the bar
+                below says why. */}
+            {!variant &&
+              !canPublish &&
+              (autosave.state === "refused" || autosave.state === "error" ? (
+                <Badge variant="destructive" className="h-7 px-2">
+                  Not saved
+                </Badge>
+              ) : (
+                <Tooltip content="An admin publishes your changes, or lets you publish">
+                  <Badge
+                    tabIndex={0}
+                    variant="outline"
+                    className="h-7 px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Saved as a draft
+                  </Badge>
+                </Tooltip>
+              ))}
+            {!variant && canPublish && (
               <PublishControls
                 page={page}
                 publishing={publish.isPending || checks.pending}
                 upToDate={upToDate}
-                onPublish={language ? () => publish.mutate({}) : checks.start}
+                // A content editor publishes the page alone: its forms and
+                // components are an admin's to publish.
+                onPublish={
+                  language || writer ? () => publish.mutate({}) : checks.start
+                }
                 // Its components are asked about as for Publish, and the
                 // answer kept with the schedule (PRD 78); unasked, with
                 // none waiting, it publishes the page alone.
@@ -1984,8 +2101,9 @@ function EditorChrome({
                   )
                 }
                 // A translation publishes on its own; scheduling and
-                // preview links are the page's (PRD 81, part B).
-                extras={!language}
+                // preview links are the page's (PRD 81, part B), and an
+                // admin's.
+                extras={!language && !writer}
                 save={async () => {
                   await settingsSaved();
                   await autosave.save();
@@ -1996,6 +2114,14 @@ function EditorChrome({
           </>
         }
       />
+      {writer && (
+        <ContentEditorBar
+          canPublish={canPublish}
+          state={autosave.state}
+          error={autosave.error}
+          reload={reloadDraft}
+        />
+      )}
       <SoftLockBanner lock={lock} noun={variant?.presence?.noun} />
       <StyleStateProvider component={variant?.componentStates}>
         {variant?.bar}
@@ -2024,8 +2150,12 @@ function EditorChrome({
                   <TabsList className="py-2.5">
                     {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
                     <TabsTrigger value="layers">Layers</TabsTrigger>
-                    <TabsTrigger value="insert">Insert</TabsTrigger>
-                    <TabsTrigger value="styles">Styles</TabsTrigger>
+                    {!writer && (
+                      <>
+                        <TabsTrigger value="insert">Insert</TabsTrigger>
+                        <TabsTrigger value="styles">Styles</TabsTrigger>
+                      </>
+                    )}
                   </TabsList>
                   <TabsContent value="pages">
                     <PagesTab current={page.id} onOpen={open} />
@@ -2035,12 +2165,16 @@ function EditorChrome({
                       <LayersTab rootLabel={variant?.rootLabel} />
                     </BreakpointContext.Provider>
                   </TabsContent>
-                  <TabsContent value="insert">
-                    {variant?.insert ?? <InsertTab hide={hidden} images />}
-                  </TabsContent>
-                  <TabsContent value="styles">
-                    <StylesTab />
-                  </TabsContent>
+                  {!writer && (
+                    <>
+                      <TabsContent value="insert">
+                        {variant?.insert ?? <InsertTab hide={hidden} images />}
+                      </TabsContent>
+                      <TabsContent value="styles">
+                        <StylesTab />
+                      </TabsContent>
+                    </>
+                  )}
                 </Tabs>
               </SidePanel>
             )}
@@ -2048,7 +2182,7 @@ function EditorChrome({
               view={view}
               menu={{
                 content: <LayerMenuContent from={{}} />,
-                disabled: !editable || touch,
+                disabled: !editable || touch || writer,
               }}
               page={
                 stage ? { title: behind.page?.title ?? "Plain canvas" } : page
@@ -2067,13 +2201,17 @@ function EditorChrome({
                 preview ? null : (
                   <>
                     <CanvasTools editable={editable} />
-                    {/* Agents' copy edits are for the page's own draft. */}
+                    {/* Agents' copy edits are for the page's own draft, and
+                        an admin's to review: a content editor reads the
+                        comments only. */}
                     {!variant && !language && (
                       <>
                         <CommentsLayer state={comments} locked={lock.locked} />
-                        <PageEditsReview page={page} autosave={autosave} />
+                        {!writer && (
+                          <PageEditsReview page={page} autosave={autosave} />
+                        )}
                         {/* An imported page's images still on the old site (PRD 66). */}
-                        {page.importedFrom && (
+                        {page.importedFrom && !writer && (
                           <ImportedImages importedFrom={page.importedFrom} />
                         )}
                       </>
@@ -2114,14 +2252,18 @@ function EditorChrome({
                   inert={lock.locked}
                   className={cn("contents", lock.locked && "[&>*]:opacity-60")}
                 >
-                  <StylePanel
-                    page={page}
-                    variant={!!variant}
-                    panels={variant?.panels}
-                    rootLabel={variant?.rootLabel}
-                    translation={language}
-                    saveDraft={autosave.save}
-                  />
+                  {writer ? (
+                    <ContentPanel rootLabel={variant?.rootLabel} />
+                  ) : (
+                    <StylePanel
+                      page={page}
+                      variant={!!variant}
+                      panels={variant?.panels}
+                      rootLabel={variant?.rootLabel}
+                      translation={language}
+                      saveDraft={autosave.save}
+                    />
+                  )}
                 </div>
               </BreakpointContext.Provider>
             )}
@@ -2211,10 +2353,12 @@ function EditorChrome({
             aria-hidden
             className="mx-0.5 h-4 w-px bg-border min-[810px]:hidden"
           />
-          <LayerMenuButton
-            className="min-[810px]:hidden"
-            disabled={!editable}
-          />
+          {!writer && (
+            <LayerMenuButton
+              className="min-[810px]:hidden"
+              disabled={!editable}
+            />
+          )}
           {/* Phones have no keyboard to speak of. */}
           <span
             aria-hidden
@@ -2463,6 +2607,11 @@ export function EditorShell({
   translation?: TranslationMode;
 }) {
   const changes = useRef<Changes | null>(null);
+  // A content editor (PRD 83, part B) edits a page's own draft in content
+  // mode: their role reaches no variant or translation.
+  const session = useQuery(sessionOptions);
+  const writer =
+    isContentEditor(session.data?.user.role) && !variant && !translation;
   // Instances draw from the components (PRD 78): a page with any waits for
   // them before the canvas, so none is drawn as missing for a moment. One
   // that failed to load draws as missing; the list retries. A page without
@@ -2492,8 +2641,9 @@ export function EditorShell({
                   <Editor
                     resolver={resolver}
                     onRender={RenderNode}
-                    // ⇧-click adds to the selection (PRD 77, part A).
-                    handlers={editorHandlers}
+                    // ⇧-click adds to the selection (PRD 77, part A); a
+                    // content editor's layers never drag.
+                    handlers={writer ? contentEditorHandlers : editorHandlers}
                     indicator={{
                       success: "#0099ff",
                       error: "#f24a58",
@@ -2503,12 +2653,14 @@ export function EditorShell({
                       changes.current?.(() => query.serialize())
                     }
                   >
-                    <EditorChrome
-                      page={page}
-                      changes={changes}
-                      variant={variant}
-                      translation={translation}
-                    />
+                    <ContentOnlyContext.Provider value={writer}>
+                      <EditorChrome
+                        page={page}
+                        changes={changes}
+                        variant={variant}
+                        translation={translation}
+                      />
+                    </ContentOnlyContext.Provider>
                   </Editor>
                 </GlossaryTerms>
               </DraftSiteStyles>

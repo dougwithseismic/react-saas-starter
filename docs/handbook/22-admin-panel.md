@@ -84,8 +84,9 @@ place an admin can:
 - read this handbook (Admin → Docs).
 
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
-sees and can't change anything, which suits a shared demo account. Everyone else is told
-"Admins only".
+sees and can't change anything, which suits a shared demo account. A `content-editor` (PRD 83,
+part B) opens Pages and Media only, to change the words and pictures on pages; see
+[Site editor](site-editor). Everyone else is told "Admins only".
 
 **A viewer can read every page's draft, members-only parts included.** On the live site a viewer
 gets what a visitor on its own plans gets (only admins pass every lock, PRD 94), but the editor
@@ -106,10 +107,21 @@ no sign-up or profile update can set it. You make the first admin in the databas
 UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
 ```
 
-After that, an admin can change other users' roles (User, Viewer or Admin) in Admin → Users.
-`setRole` in `apps/server/src/modules/admin/service.ts` refuses a change to your own role with
-409, so the last admin can't lock everyone out. The roles and the `opensAdmin` and `isReadOnly`
+After that, an admin can change other users' roles (User, Viewer, Content editor or Admin) in
+Admin → Users. `setRole` in `apps/server/src/modules/admin/service.ts` refuses a change to your
+own role with 409, so the last admin can't lock everyone out. Choosing Content editor
+(`content-editor`) shows a "Can publish" switch (`canPublish`, off by default), and each role
+says what it allows under the choice. The users list calls the role "Content editor" too. The roles and the `opensAdmin`, `isReadOnly`, `isContentEditor` and `entersAdmin`
 helpers are in `packages/contracts/src/admin.ts`.
+
+**Content editors.** In the web app `AdminGate contentEditors` lets a content editor into
+`/admin` and the page editor only. `AdminShell` gives them Pages and Media
+(`contentEditorSections` in `features/admin/nav.ts`) in the sidebar and section menu, opens
+`/admin` on Pages, shows "Content editor" in the top bar with a note of what the role allows
+(publish, or drafts for an admin to publish) in place of the site status bar and the inbox, and
+answers any other section with "Not part of your role". Their Admin link shows in the app's user
+menu, command menu and sidebar (`entersAdmin`). The server's checks are in
+[Auth and organisations](auth-and-organisations).
 
 **Read-only accounts.** `readOnlyAccounts(auth)` in `apps/server/src/middleware/read-only.ts`
 runs on every `/api/*` write (anything but GET, HEAD and OPTIONS) that carries a cookie. If the
@@ -369,8 +381,10 @@ rows and referrals) and person, the `sample_` billing events and the sample agen
 account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
-Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
-`viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's write. Otherwise it
+Better Auth session. No session is 401 ("Sign in to continue"). A content editor is 403
+`CONTENT_EDITOR` (`contentEditorMessage`) unless `contentEditorMay` lists the method and path. Any other role
+than `admin` or `viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's
+write. Otherwise it
 stores the session on the context
 (`c.get("session")`). Each module registers it per path with `app.use(...)`:
 

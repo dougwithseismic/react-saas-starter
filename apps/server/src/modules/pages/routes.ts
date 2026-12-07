@@ -1,9 +1,12 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type AccessViewer,
+  contentEditorCode,
+  contentEditorPublishMessage,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
+  isContentEditor,
   type LinkTerm,
   type MediaManifest,
   type PageAlternate,
@@ -785,17 +788,26 @@ export function pageRoutes(
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(
+        async (c) => {
+          // A content editor changes words and pictures only (PRD 83, part
+          // B), checked against the draft it replaces.
+          const contentOnly = isContentEditor(c.get("session").user.role);
+          return c.json(
             await pages.update(
               actor(c),
               c.req.valid("param").pageId,
               c.req.valid("json"),
-              // A person's edit: "Drafted by an agent" no longer applies.
-              { byPerson: true },
+              {
+                // A person's edit: "Drafted by an agent" no longer applies.
+                // A content editor's words over an agent's draft leave it
+                // an agent's draft, for an admin to publish.
+                byPerson: !contentOnly,
+                contentOnly,
+              },
             ),
             200,
-          ),
+          );
+        },
       )
       .openapi(
         createRoute({
@@ -831,10 +843,30 @@ export function pageRoutes(
           const body = c.req.valid("json");
           const wanted = body?.forms ?? [];
           const parts = body?.components ?? [];
+          // A content editor publishes only when an admin let them, and
+          // only the page: its forms and components are an admin's to
+          // publish (PRD 83, part B). The service checks the draft is
+          // words and pictures away from the live page.
+          const { user } = c.get("session");
+          const contentOnly = isContentEditor(user.role);
+          if (contentOnly) {
+            if (!user.canPublish)
+              throw new HTTPException(403, {
+                message: contentEditorPublishMessage,
+                cause: { code: contentEditorCode },
+              });
+            if (wanted.length || parts.length)
+              throw new HTTPException(403, {
+                message:
+                  "Ask an admin to publish this page's forms and components with it",
+                cause: { code: contentEditorCode },
+              });
+          }
           const published: { id: string; name: string }[] = [];
           const shared: { id: string; name: string }[] = [];
           const page = await pages.publish(actor(c), pageId, {
             cleared: (schedule) => noteCleared(c, [schedule]),
+            contentOnly,
             // Locked for writing before anything reads them (PRD 78).
             components: parts,
             alongside:

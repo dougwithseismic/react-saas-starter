@@ -118,3 +118,91 @@ canvas, clear of the toolbar, the narrow-window comments button and any panel ov
 Back/Forward onto `?comment=` open it as its link does (`comments/history.ts`). Verified in
 production as the demo viewer: the editor bundle carries the new placement and the comments layer
 sits above the canvas panels; an unknown `?comment=` clears itself.
+
+### Part B (2026-12-07)
+
+- **What counts as content**, after Framer's content editor seat: the words and pictures on pages
+  (blog posts, the header and footer and every other page in Admin → Pages are the "CMS items"
+  here). That is a text's words (formatted words included, not whether they're formatted),
+  button, tab, question and slide labels, an image's address and alt text, a container's
+  background picture, and in site blocks and blocks from code their text, Markdown, link label
+  and image fields, list items' included. Everything else is the owner's: adding, removing,
+  moving, renaming, hiding or locking layers, styles and layout at every breakpoint, a text's
+  `format`, link addresses (in fields and inside words), ids, slugs, addresses and downloads,
+  a list's length and order, a prop that isn't there, choices, numbers, toggles, icons, forms,
+  code and embeds, component instances, split tests, page settings, translations, variants,
+  components, site styles and settings.
+- **The role**: `content-editor` in `userRoles`, with a per-user `canPublish` switch (migration
+  `0143_content-editors`, default off), set together in Admin → Users by admins only and audited
+  as `user.role_changed` with the switch's before and after. Any other role resets the switch.
+- **Server**: an allow-list (`apps/server/src/middleware/content-editor.ts`), run as a global
+  guard on `/api/*` and again by `requireAdmin` (with the same `CONTENT_EDITOR` code): pages
+  (list, read, save, publish), presence, reading comments, the media library (list, read,
+  upload) and the reads the canvas needs (components, forms, site styles and settings), plus
+  `POST /api/auth/admin/stop-impersonating` in an impersonated session. Every other admin
+  route, including any added later, is 403 `CONTENT_EDITOR`. A page save runs
+  `contentEditorSave` against the locked draft it replaces, after the stale-draft check (409
+  first): the same layers in the same places, and every changed prop a string on that block's
+  content paths where there was one, words keeping their link targets (those after a subset of
+  those before, as the site's Markdown parsers and a loose reading find them) and pictures a
+  public, unbinned image in the media library; else 403 with a plain message naming what was
+  refused. The paths are `primitiveContent` and `primitivePictures` by hand,
+  `siteBlockContent` and `siteBlockPictures` generated from the block registry (a web test
+  fails when they drift, and when a path is an id, slug, address or download) and a code
+  block's from its props, with the same names left out. The media library's reads show them
+  only public files outside the bin. Publishing needs `canPublish`, publishes the
+  page alone, and is 403 "This page has changes only an admin can publish" unless the page was
+  published before, no agent drafted it, and the draft differs from the live page only in
+  words and pictures (title, description, head code, share image, noindex, search and
+  structure the same).
+- **Web**: a content editor's Admin is Pages and Media with a "Content editor" badge and a note
+  of what the role allows; the page editor runs in content mode (no Insert, Styles, History,
+  Compare, language menu, canvas or layer menus, drag, create, structural shortcuts or image
+  drops; Layers selects only), with a Content panel in place of Style that shows only the
+  selected layer's content fields (a picture from the library or an upload, no address, art or
+  Remove), canvas text typed in only where it's a layer's words and keeping its format, and an
+  autosave that applies just their changes onto the stored draft. A change that isn't theirs
+  is left out and the rest saved, with the reason under the top bar at every width and Reload;
+  the badge then reads "Not saved". Without the switch the top bar says "Saved as a draft".
+- **Decisions** (the product calls of 2026-12-07 included):
+  - "CMS items" are pages: blog posts, the header and footer and every other page in Admin →
+    Pages.
+  - Component instances stay locked to a content editor for now, and the editor says so:
+    selecting one shows "This is a shared component, the same wherever it's used, so only an
+    admin can change it." under the top bar (a phone sees it there) and in the Content panel,
+    and a double-click doesn't open the component.
+  - Media is browse and upload only.
+  - An optional picture can't be added or removed, only changed where there is one.
+  - Content editors see the public site as visitors, without the in-place editor.
+  - The passkey step-up stays an admin's (a content editor's saves are held to the allow-list
+    instead).
+  - A content editor reads comments but doesn't write them, and beats in presence.
+  - (Security review.) Links: a content editor changes a link's words, never where it goes.
+    Every address in their words after a save must be among those before, and a text's `format`
+    isn't theirs, so plain text can't become Markdown. (Re-review.) What's a link is decided by
+    parsing, not patterns: every changed string is read by the site's own parsers (GFM for
+    Markdown fields, which links an address after a digit or `_`, a `www.` one and a
+    reference defined on the next line or in a quote; inline Markdown for formatted text),
+    collecting every link's, image's and definition's address, and loosely besides for HTML and
+    directive attributes and bare addresses in plain words. (Second re-review.) Each reading is
+    made of the words as stored and as shown (`shownWords`, the one function the Article and
+    `EText` render with): plan tokens filled in and an Article's Markdown trimmed, so a token
+    that fills in empty or an indent trimmed away can't make a link. `unsafeContentLink`
+    reads both forms too.
+  - Absent props stay absent: a content path changes only where the key is, with the same JSON
+    type, and an object can't stand in for a list.
+  - Pictures come from this site's media library (public images, not in the bin) or stay as
+    they are. (Re-review.) The library shows a content editor only its public files outside the
+    bin: not members' private profile photos or signed links to them.
+  - GatedDownload's `download`, and any field named or ending id, slug, href, url or download,
+    isn't content; (re-review) the same names in a block from code aren't either.
+  - Publishing: only pages an admin published before, with only words and pictures changed;
+    never-published pages and agent drafts stay an admin's.
+  - A media file's original (`GET /api/admin/media/:id/original`) was taken off the allow-list:
+    it keeps the file's metadata, and the media details already hid it from content editors.
+  - Better Auth's `set-role` is refused for everyone, admins included, so role changes go
+    through Admin → Users and its audit entry; an admin impersonating a content editor can stop.
+  - A change the editor or the server refuses is dropped from the save and the rest saved,
+    with the reason under the top bar at every width.
+- **Not done here**: comments on CMS items (waiting on PRD 76), letting a content editor change a
+  component's words, adding or removing an optional picture from the panel, and translations.

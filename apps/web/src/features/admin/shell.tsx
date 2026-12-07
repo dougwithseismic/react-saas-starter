@@ -1,4 +1,4 @@
-import { isReadOnly, opensAdmin } from "@repo/contracts";
+import { isContentEditor, isReadOnly, opensAdmin } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -24,6 +24,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Link,
   type LinkOptions,
+  Navigate,
   Outlet,
   useLinkProps,
   useNavigate,
@@ -47,6 +48,7 @@ import {
   adminFoot,
   adminGroups,
   adminSections,
+  contentEditorSections,
   currentSection,
   siteSettingsPages,
   waitingCounts,
@@ -54,9 +56,13 @@ import {
 import { overviewOptions } from "./queries";
 
 // Framer's mode menu (Canvas, CMS, …), here switching admin sections.
-function ModeMenu({ label }: { label: string }) {
+function ModeMenu({ label, writer }: { label: string; writer: boolean }) {
   const navigate = useNavigate();
   const ui = useUiStore();
+  const groups = writer
+    ? [{ label: null, sections: contentEditorSections }]
+    : adminGroups;
+  const foot = writer ? [] : adminFoot;
   const item = (section: AdminSection) => {
     if (section.to === "/admin/site")
       return (
@@ -74,7 +80,9 @@ function ModeMenu({ label }: { label: string }) {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       );
-    const index = adminSections.indexOf(section);
+    const index = (writer ? contentEditorSections : adminSections).indexOf(
+      section,
+    );
     return (
       <DropdownMenuItem
         key={section.to}
@@ -94,7 +102,7 @@ function ModeMenu({ label }: { label: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-55">
-        {adminGroups.map((group) => (
+        {groups.map((group) => (
           <DropdownMenuGroup key={group.label ?? "top"}>
             {group.label && <DropdownMenuSeparator />}
             {group.label && (
@@ -104,8 +112,8 @@ function ModeMenu({ label }: { label: string }) {
           </DropdownMenuGroup>
         ))}
         <DropdownMenuSeparator />
-        {adminFoot.map(item)}
-        <DropdownMenuSeparator />
+        {foot.map(item)}
+        {foot.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Theme</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -150,12 +158,53 @@ export function AdminRefusal() {
 }
 
 // The admin and viewer roles decide who sees this; the server checks it on
-// every call and refuses a viewer's changes.
-export function AdminGate({ children }: { children: React.ReactNode }) {
+// every call and refuses a viewer's changes. A content editor (PRD 83, part
+// B) gets in only where `contentEditors` says so: the admin shell, which
+// shows them Pages and Media, and the page editor.
+export function AdminGate({
+  children,
+  contentEditors = false,
+}: {
+  children: React.ReactNode;
+  contentEditors?: boolean;
+}) {
   const session = useQuery(sessionOptions);
   if (session.isPending) return <Loading />;
-  if (!opensAdmin(session.data?.user.role)) return <AdminRefusal />;
+  const role = session.data?.user.role;
+  if (contentEditors && isContentEditor(role)) return children;
+  if (!opensAdmin(role)) return <AdminRefusal />;
   return children;
+}
+
+/** What a content editor sees in place of a section their role can't use. */
+function ContentEditorRefusal() {
+  return (
+    <div className="grid flex-1 place-content-center gap-2.5 p-6 text-center">
+      <h1 className="font-[550] text-[16px]">Not part of your role</h1>
+      <p className="max-w-90 text-muted-foreground">
+        As a content editor you can change the words and pictures on pages, and
+        add pictures to the media library.
+      </p>
+      <Link to="/admin/pages" className="mx-auto">
+        Go to Pages
+      </Link>
+    </div>
+  );
+}
+
+/** What a content editor's role allows, said once under the top bar. */
+function ContentEditorNote({ canPublish }: { canPublish: boolean }) {
+  return (
+    <p
+      role="status"
+      className="border-b px-3 py-1.5 text-center text-muted-foreground"
+    >
+      You're a content editor: change the words and pictures on pages
+      {canPublish
+        ? ", and publish them."
+        : ". Your changes save as drafts for an admin to publish."}
+    </p>
+  );
 }
 
 /** Starts the demo tour (PRD 56), or picks it up where it was left. */
@@ -182,7 +231,12 @@ function TourLink() {
  * proposals, comments to moderate).
  */
 function SectionCount({ section }: { section: AdminSection }) {
-  const overview = useQuery(overviewOptions);
+  const session = useQuery(sessionOptions);
+  // A content editor can't read the overview's counts.
+  const overview = useQuery({
+    ...overviewOptions,
+    enabled: !isContentEditor(session.data?.user.role),
+  });
   const value = section.count ? overview.data?.[section.count] : null;
   const waiting = !!section.count && waitingCounts.includes(section.count);
   if (value == null || (waiting && !value)) return null;
@@ -296,9 +350,11 @@ function SiteSettingsRow({
 function AdminNav({
   pathname,
   active,
+  writer,
 }: {
   pathname: string;
   active: AdminSection;
+  writer: boolean;
 }) {
   // Folds live in this browser, so the server's HTML draws every group open.
   const hydrated = useHydrated();
@@ -319,6 +375,20 @@ function AdminNav({
         section={section}
         active={active === section}
       />
+    );
+  // A content editor's two sections, without groups or the foot's Docs.
+  if (writer)
+    return (
+      <>
+        <nav aria-label="Admin sections" className="grid pb-2.5">
+          {contentEditorSections.map(row)}
+        </nav>
+        <div className="mt-auto grid border-border border-t py-2.5">
+          <PanelRow asChild icon={<ArrowLeft />} label="Back to the app">
+            <Link to="/account" />
+          </PanelRow>
+        </div>
+      </>
     );
   return (
     <>
@@ -382,27 +452,38 @@ export function AdminShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const session = useQuery(sessionOptions);
-  const readOnly = isReadOnly(session.data?.user.role);
+  const role = session.data?.user.role;
+  const readOnly = isReadOnly(role);
+  // A content editor (PRD 83, part B) sees Pages and Media only.
+  const writer = isContentEditor(role);
+  const sections = writer ? contentEditorSections : adminSections;
   const section = currentSection(pathname);
+  const allowed = !writer || contentEditorSections.includes(section);
 
   // ⌥1–9 switch to the first nine sections, as ⌥1–5 switch modes in Framer.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!event.altKey || event.metaKey || event.ctrlKey) return;
       const index = Number(event.code.replace("Digit", "")) - 1;
-      const target = adminSections[index];
+      const target = sections[index];
       if (!target) return;
       event.preventDefault();
       void navigate({ to: target.to });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, [navigate, sections]);
+
+  // A content editor's Admin opens on Pages.
+  if (writer && pathname.replace(/\/$/, "") === "/admin")
+    return <Navigate to="/admin/pages" replace />;
 
   return (
     <div className="flex h-dvh flex-col bg-panel text-foreground">
       <TopBar
-        start={<ModeMenu label={section.label} />}
+        start={
+          <ModeMenu label={allowed ? section.label : "Admin"} writer={writer} />
+        }
         center={
           <span className="flex items-center gap-2 truncate">
             <span className="truncate">Operator Stack</span>
@@ -410,13 +491,13 @@ export function AdminShell() {
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
             >
-              {readOnly ? "Read-only" : "Admin"}
+              {readOnly ? "Read-only" : writer ? "Content editor" : "Admin"}
             </Badge>
           </span>
         }
         end={
           <span className="flex items-center gap-1">
-            <InboxButton />
+            {!writer && <InboxButton />}
             {/* On a phone, an icon: the inbox beside it needs the room. */}
             <Button
               asChild
@@ -440,13 +521,16 @@ export function AdminShell() {
           <TourLink />
         </p>
       )}
-      <SiteStatusBar />
+      {writer && (
+        <ContentEditorNote canPublish={!!session.data?.user.canPublish} />
+      )}
+      {!writer && <SiteStatusBar />}
       <div className="flex min-h-0 flex-1">
         <SidePanel className="pt-2.5 max-[809px]:hidden" aria-label="Admin">
-          <AdminNav pathname={pathname} active={section} />
+          <AdminNav pathname={pathname} active={section} writer={writer} />
         </SidePanel>
         <main id="main-content" className="flex min-w-0 flex-1 flex-col">
-          <Outlet />
+          {allowed ? <Outlet /> : <ContentEditorRefusal />}
         </main>
       </div>
     </div>

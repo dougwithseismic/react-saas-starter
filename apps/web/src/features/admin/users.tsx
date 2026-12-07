@@ -29,6 +29,7 @@ import {
   PanelSection,
   Segmented,
   SegmentedItem,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -417,6 +418,15 @@ function UserSessions({
   );
 }
 
+/** What each role can do, under the role picker. */
+const roleNotes: Record<UserRole, string> = {
+  user: "Uses the app. Can't open Admin.",
+  viewer: "Sees all of Admin, read only.",
+  "content-editor":
+    "Changes the words and pictures on pages and uploads media. No layout, styles, links' addresses, code, settings or users.",
+  admin: "Everything, including other people's roles.",
+};
+
 function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const user = useQuery(userOptions(id));
@@ -431,15 +441,16 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
     refresh();
   };
   const setRole = useMutation({
-    mutationFn: (role: UserRole) =>
+    mutationFn: (change: { role: UserRole; canPublish?: boolean }) =>
       post(
         `/api/admin/users/${encodeURIComponent(id)}`,
         adminUserDetailSchema,
-        { role },
+        change,
         "PATCH",
       ),
     onSuccess: update,
   });
+  const publishId = `can-publish-${id}`;
   return (
     <Inspector title={user.data?.name ?? "User"} onClose={onClose}>
       {user.isError ? (
@@ -485,13 +496,44 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
                 disabled={isSelf || readOnly || setRole.isPending}
                 onValueChange={(value) => {
                   if (value && value !== user.data?.role)
-                    setRole.mutate(value as UserRole);
+                    setRole.mutate({ role: value as UserRole });
                 }}
               >
                 <SegmentedItem value="user">User</SegmentedItem>
                 <SegmentedItem value="viewer">Viewer</SegmentedItem>
+                {/* The longest name: room for it, from the others. */}
+                <SegmentedItem
+                  value="content-editor"
+                  className="flex-[1.8] whitespace-nowrap"
+                >
+                  Content editor
+                </SegmentedItem>
                 <SegmentedItem value="admin">Admin</SegmentedItem>
               </Segmented>
+              <p className="text-muted-foreground">
+                {roleNotes[user.data.role]}
+              </p>
+              {/* A content editor publishes only when let (PRD 83, part B). */}
+              {user.data.role === "content-editor" && (
+                <div className="flex items-start gap-2.5">
+                  <label htmlFor={publishId} className="grid flex-1 gap-0.5">
+                    <span className="font-[550] text-foreground">
+                      Can publish
+                    </span>
+                    <span className="text-(--fr-text-muted)">
+                      Off: their changes wait as drafts for an admin to publish.
+                    </span>
+                  </label>
+                  <Switch
+                    id={publishId}
+                    checked={user.data.canPublish}
+                    disabled={isSelf || readOnly || setRole.isPending}
+                    onCheckedChange={(canPublish) =>
+                      setRole.mutate({ role: "content-editor", canPublish })
+                    }
+                  />
+                </div>
+              )}
               {isSelf && (
                 <p className="text-muted-foreground">
                   Ask another admin to change your role.
@@ -603,6 +645,8 @@ export default function AdminUsersPage() {
                           <Badge variant="tint">Admin</Badge>
                         ) : user.role === "viewer" ? (
                           "Viewer"
+                        ) : user.role === "content-editor" ? (
+                          "Content editor"
                         ) : (
                           "User"
                         )}

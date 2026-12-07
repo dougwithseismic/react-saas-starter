@@ -5,6 +5,11 @@ import {
   asksForEmail,
   backendPath,
   communitySettingsSchema,
+  contentEditorAdminPublishMessage,
+  contentEditorCode,
+  contentEditorPublish,
+  contentEditorSave,
+  contentIssue,
   defaultCommunitySettings,
   defaultSiteLanguages,
   everyoneViewer,
@@ -69,6 +74,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   like,
   ne,
   not,
@@ -160,6 +166,79 @@ export type ScheduleCleared = (schedule: {
 type FolderPasswords = ReadonlyMap<string, string>;
 /** How long a server keeps the folders with a password before reading them again. */
 const folderPasswordsTtl = 10_000;
+
+const contentEditorRefusal = (message: string) =>
+  new HTTPException(403, { message, cause: { code: contentEditorCode } });
+
+/**
+ * Refuses a content editor's pictures (PRD 83, part B) unless each is a
+ * public image in the media library, not in its bin: not a PDF or a video
+ * where a picture goes.
+ */
+async function refuseOutsidePictures(tx: Transaction, ids: string[]) {
+  if (!ids.length) return;
+  const found = await tx
+    .select({ id: schema.mediaAssets.id })
+    .from(schema.mediaAssets)
+    .where(
+      and(
+        inArray(schema.mediaAssets.id, ids),
+        isNull(schema.mediaAssets.deletedAt),
+        eq(schema.mediaAssets.visibility, "public"),
+        eq(schema.mediaAssets.kind, "image"),
+      ),
+    );
+  if (found.length < ids.length)
+    throw contentEditorRefusal(contentIssue("pictures").message);
+}
+
+/**
+ * Refuses a content editor's save (PRD 83, part B) unless it changes only
+ * words and pictures in the draft it replaces: the row is locked, so the
+ * draft read here is the one the save overwrites.
+ */
+async function refuseBeyondContent(
+  tx: Transaction,
+  id: string,
+  input: Omit<PageUpdate, "baseUpdatedAt">,
+) {
+  const [current] = await tx
+    .select({
+      title: schema.pages.title,
+      slug: schema.pages.slug,
+      description: schema.pages.description,
+      content: schema.pages.content,
+      headCode: schema.pages.headCode,
+      shareImage: schema.pages.shareImage,
+      noindex: schema.pages.noindex,
+      inSiteSearch: schema.pages.inSiteSearch,
+    })
+    .from(schema.pages)
+    .where(eq(schema.pages.id, id));
+  if (!current) return;
+  const { issue, pictures } = contentEditorSave(current, input);
+  if (issue) throw contentEditorRefusal(issue.message);
+  await refuseOutsidePictures(tx, pictures);
+}
+
+/**
+ * Refuses a content editor's publish (PRD 83, part B) unless the page is
+ * live already, an agent didn't draft it, and its draft differs from the
+ * live page in words and pictures alone: anything more is an admin's to
+ * publish. `current` is the locked row, as it would go live.
+ */
+async function refuseBeyondContentPublish(
+  tx: Transaction,
+  current: Row & { content: Record<string, unknown> },
+) {
+  const { may, pictures } = contentEditorPublish(
+    current,
+    current.publishedAt ? current.published : null,
+  );
+  if (!may || current.agentDraftedAt !== null)
+    throw contentEditorRefusal(contentEditorAdminPublishMessage);
+  await refuseOutsidePictures(tx, pictures);
+}
 
 /**
  * The password a page asks for: its own, else the deepest folder's over it
@@ -834,6 +913,8 @@ export function createPages(
     cleared?: ScheduleCleared,
     alongside?: PublishAlongside,
     parts: readonly string[] = [],
+    // A content editor's publish (PRD 83, part B).
+    contentOnly = false,
   ) {
     const work = async (tx: Transaction) => {
       const [found] = await tx
@@ -851,6 +932,8 @@ export function createPages(
         ...found,
         content: await settleDeleted(tx, found.content, { update: parts }),
       };
+      // Checked on the draft as it would go live, against the live page.
+      if (contentOnly) await refuseBeyondContentPublish(tx, current);
       assertStoriesApproved(current.content);
       // An overlay has its settings (PRD 79, part C).
       assertOverlaySettings(current.slug, current.content);
@@ -1071,9 +1154,15 @@ export function createPages(
       { baseUpdatedAt, ...input }: PageUpdate,
       {
         byPerson = false,
+        contentOnly = false,
         inside,
       }: {
         byPerson?: boolean;
+        /**
+         * A content editor's save (PRD 83, part B): refused unless it
+         * changes only words and pictures in the draft it replaces.
+         */
+        contentOnly?: boolean;
         inside?: {
           first?: (
             tx: Transaction,
@@ -1104,6 +1193,21 @@ export function createPages(
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          // Saved elsewhere since this editor loaded it (an agent's split
+          // test, another tab): refused, so nothing is lost silently.
+          if (
+            baseUpdatedAt &&
+            new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+          )
+            throw new HTTPException(409, {
+              message:
+                "This page changed elsewhere since you opened it. Reload to see it.",
+              cause: { code: "CONFLICT" },
+            });
+          // A content editor's, against the draft it replaces: after the
+          // check above, so a draft that moved underneath reads as that,
+          // not as their change.
+          if (contentOnly) await refuseBeyondContent(tx, id, input);
           // An instance of a deleted component (an old version restored,
           // an editor open from before the delete) is saved as plain
           // layers, never put back (PRD 78).
@@ -1127,17 +1231,6 @@ export function createPages(
             hasLockedBlocks(input.content)
           )
             throw new HTTPException(400, { message: overlayLockedMessage });
-          // Saved elsewhere since this editor loaded it (an agent's split
-          // test, another tab): refused, so nothing is lost silently.
-          if (
-            baseUpdatedAt &&
-            new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
-          )
-            throw new HTTPException(409, {
-              message:
-                "This page changed elsewhere since you opened it. Reload to see it.",
-              cause: { code: "CONFLICT" },
-            });
           moved = input.slug !== undefined && input.slug !== before.slug;
           // The header, footer and not-found page are found by their
           // slugs: none of them moves, and no page takes their place.
@@ -1307,16 +1400,30 @@ export function createPages(
         cleared,
         alongside,
         components = [],
+        contentOnly = false,
       }: {
         within?: Transaction;
         cleared?: ScheduleCleared;
         alongside?: PublishAlongside;
         /** The components `alongside` publishes with it (PRD 78). */
         components?: readonly string[];
+        /**
+         * A content editor's publish (PRD 83, part B): refused unless the
+         * page is live and its draft differs only in words and pictures.
+         */
+        contentOnly?: boolean;
       } = {},
     ) {
       return pageDetail(
-        await publish(actorId, id, within, cleared, alongside, components),
+        await publish(
+          actorId,
+          id,
+          within,
+          cleared,
+          alongside,
+          components,
+          contentOnly,
+        ),
       );
     },
     async unpublish(

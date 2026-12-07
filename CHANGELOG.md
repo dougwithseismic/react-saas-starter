@@ -2,6 +2,28 @@
 
 ## 2026-12-07
 
+### Give a copywriter a seat that changes words and pictures, not your design (PRD 83) · New
+- A new **Content editor** role in Admin → Users, like Framer's content editor seat. A content
+  editor changes the words and pictures on your pages, blog posts, header and footer, and
+  uploads pictures.
+- They can't add, move or delete layers, change layout, styles or formatting, or touch code,
+  components, page settings, site settings or users. They can change a link's words, never
+  where it goes. Their Admin has Pages and Media only, with a note saying what the role allows.
+- In the page editor they write straight on the canvas or in the **Content** panel, and pick a
+  picture from your media library or upload one. Insert, Styles, History and the layer and
+  canvas menus aren't there for them, and Layers only selects. Selecting a component says it's
+  shared, so only you can change it.
+- A change that isn't theirs, like a web address typed into the words, isn't saved, and the
+  reason shows under the top bar on any screen, with **Reload**. Their other changes still
+  save.
+- Their changes save as a draft for you to publish. Turn on **Can publish** under their role to
+  let them publish pages you've published before, when only words and pictures changed.
+- The server checks every save and publish, not just the app, and refuses every other part of
+  Admin. Their media library shows your public files only, not members' private profile photos
+  or the bin. Role and Can publish changes are in the audit log.
+- Try it: Admin → Users, pick someone, choose **Content editor**, then sign in as them and open
+  a page.
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

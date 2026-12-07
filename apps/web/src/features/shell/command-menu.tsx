@@ -1,4 +1,4 @@
-import { opensAdmin } from "@repo/contracts";
+import { entersAdmin } from "@repo/contracts";
 import {
   Avatar,
   CommandDialog,
@@ -136,7 +136,7 @@ export function CommandMenu() {
             <Palette />
             Design system
           </CommandItem>
-          {opensAdmin(session.data?.user.role) && (
+          {entersAdmin(session.data?.user.role) && (
             <CommandItem onSelect={() => run(() => navigate({ to: "/admin" }))}>
               <Shield />
               Admin panel
