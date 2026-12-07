@@ -2,10 +2,17 @@
  * A link to a chat message's thread, and the address that says which one
  * is open (`?thread=<message id>`). The chat (chat.tsx) draws the links;
  * the thread beside it (chat-thread.tsx) provides what they open, so
- * neither imports the other for it.
+ * neither imports the other for it. A chat message's own post address
+ * comes here too (`ToChatThread`), from the block and from the post page.
  */
 import { communityHref } from "@repo/contracts";
-import { createContext, type MouseEvent, useContext } from "react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  createContext,
+  type MouseEvent,
+  useContext,
+  useLayoutEffect,
+} from "react";
 
 /** The search parameter that holds the open thread. */
 export const threadParam = "thread";
@@ -86,4 +93,39 @@ export function useThreadLink(base: string, space: string, id: string) {
     "aria-expanded": open,
     "aria-controls": open ? threadPanelId : undefined,
   };
+}
+
+/**
+ * A chat message's own address (`/community/<space>/<id>`, as the bell,
+ * emails and search link to it) opens its thread beside the chat. The block
+ * sends a chat space's addresses here, and the post page a chat message it
+ * finds at another space's address, so a chat message never shows as a
+ * post: only this placeholder is drawn while the address changes.
+ */
+export function ToChatThread({
+  base,
+  space,
+  post,
+}: {
+  base: string;
+  space: string;
+  post: string;
+}) {
+  const router = useRouter();
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  // Before the first paint (it never runs on the server).
+  useLayoutEffect(() => {
+    void router.navigate({
+      href: threadHref(communityHref.space(base, space), "", post, hash),
+      replace: true,
+      viewTransition: false,
+      // The panel scrolls to a linked reply itself, not the page.
+      hashScrollIntoView: false,
+    });
+  }, [router, base, space, post, hash]);
+  return (
+    <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
+      <span className="cm-sr">Opening the thread</span>
+    </div>
+  );
 }

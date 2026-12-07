@@ -107,6 +107,18 @@ let replies: Reply[];
 let sent: { path: string; method: string; body: unknown }[];
 /** When set, the thread's reads fail with it. */
 let failing: { status: number; message: string } | null;
+/** Whether Ana moderates the lounge, and the webhook message's state. */
+let moderating: boolean;
+let pinned: boolean;
+let closed: boolean;
+/** How many of the webhook message's replies Ana had read when she last read it. */
+let readUpTo: number;
+/** Whether the tab is hidden. */
+let hidden = false;
+Object.defineProperty(document, "visibilityState", {
+  configurable: true,
+  get: () => (hidden ? "hidden" : "visible"),
+});
 
 const message = (
   messageId: string,
@@ -122,14 +134,14 @@ const message = (
   reactions: [],
   replies: count,
   lastReplyAt: count ? at : null,
-  pinned: false,
-  closed: false,
+  pinned: messageId === id.webhook && pinned,
+  closed: messageId === id.webhook && closed,
   removed: null,
   can: {
     edit: from === "u_ana",
-    delete: from === "u_ana",
-    moderate: false,
-    reply: true,
+    delete: from === "u_ana" || moderating,
+    moderate: moderating,
+    reply: !(messageId === id.webhook && closed) || moderating,
   },
 });
 
@@ -172,8 +184,8 @@ function thread(postId: string): CommunityThread | null {
       question: false,
       poll: false,
       answered: false,
-      pinned: false,
-      closed: false,
+      pinned: of.pinned,
+      closed: of.closed,
       createdAt: at,
       activityAt: at,
       replies: list.length,
@@ -185,9 +197,9 @@ function thread(postId: string): CommunityThread | null {
       link: null,
       editedAt: null,
       answerId: null,
-      can: { ...of.can, reply: true, answer: false },
+      can: { ...of.can, answer: false },
     },
-    replies: list.map((reply) => ({
+    replies: list.map((reply, index) => ({
       id: reply.id,
       author: author(reply.authorId),
       body: reply.body,
@@ -196,16 +208,16 @@ function thread(postId: string): CommunityThread | null {
       editedAt: null,
       reactions: [],
       answer: false,
-      unread: false,
+      unread: reply.authorId !== "u_ana" && index >= readUpTo,
       can: {
         edit: reply.authorId === "u_ana",
-        delete: reply.authorId === "u_ana",
-        moderate: false,
+        delete: reply.authorId === "u_ana" || moderating,
+        moderate: moderating,
       },
       removed: null,
     })),
     names: {},
-    replyNote: null,
+    replyNote: of.can.reply ? null : "This post is closed to new replies.",
     poll: null,
   };
 }
@@ -226,7 +238,21 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
   if (path === "/spaces/lounge/chat/read") return json({ ok: true });
   const one = /^\/posts\/([^/]+)(\/[a-z]+)?$/.exec(path);
   if (one?.[1]) {
-    if (one[2] === "/read") return json({ ok: true });
+    if (one[2] === "/read") {
+      if (one[1] === id.webhook) readUpTo = replies.length;
+      return json({ ok: true });
+    }
+    if (one[2] === "/pin" || one[2] === "/close") {
+      const on = method === "POST";
+      if (one[2] === "/pin") pinned = on;
+      else closed = on;
+      return json({ ok: true });
+    }
+    if (!one[2] && method === "PATCH") {
+      const reply = replies.find((each) => each.id === one[1]);
+      if (reply) reply.body = body.body;
+      return json({ id: one[1], editedAt: at });
+    }
     if (one[2] === "/replies" && method === "POST") {
       const reply = {
         id: crypto.randomUUID(),
@@ -280,6 +306,11 @@ const turn = (toPhone: boolean) =>
   });
 beforeEach(() => {
   failing = null;
+  moderating = false;
+  pinned = false;
+  closed = false;
+  readUpTo = 2;
+  hidden = false;
   mediaChanges.clear();
   replies = [
     {
@@ -428,8 +459,8 @@ describe("a chat thread beside the chat", () => {
       within(region).getByText("Has anyone set up the webhook?"),
     ).toBeInTheDocument();
     expect(within(region).getByText("2 replies")).toBeInTheDocument();
-    // A chat's actions, not a post's.
-    for (const name of ["Pin", "Close", "Earlier versions", "Move"])
+    // A member has none of a moderator's tools, and a chat message can't move.
+    for (const name of ["Pin", "Close", "Move"])
       expect(within(region).queryByRole("button", { name })).toBeNull();
 
     // A plain box: Enter sends a reply in the thread.
@@ -637,7 +668,9 @@ describe("a chat thread beside the chat", () => {
         within(mine).getByRole("button", { name: "Delete" }),
       ).toHaveFocus(),
     );
-    expect(within(region).queryByRole("group")).toBeNull();
+    expect(
+      within(region).queryByRole("group", { name: "Delete this reply?" }),
+    ).toBeNull();
     expect(screen.getByRole("region", { name: "Thread" })).toBeInTheDocument();
   });
 
@@ -654,5 +687,166 @@ describe("a chat thread beside the chat", () => {
     expect(
       await within(await panel()).findByText("No replies yet"),
     ).toBeVisible();
+  });
+
+  it("edits a reply in a box like the chat's: Enter saves, Escape puts it back, and Edit has the focus after", async () => {
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    const mine = () => {
+      const article = within(region)
+        .getByText(/^Use the signing secret/)
+        .closest("article");
+      if (!article) throw new Error("No reply");
+      return within(article);
+    };
+    await within(region).findByText("Use the signing secret the CLI prints.");
+
+    // Escape: nothing saved, the reply as it was, the thread still open.
+    fireEvent.click(mine().getByRole("button", { name: "Edit" }));
+    let box = mine().getByRole("textbox", { name: "Edit the reply" });
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("Use the signing secret the CLI prints.");
+    fireEvent.change(box, { target: { value: "Something else" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() =>
+      expect(mine().getByRole("button", { name: "Edit" })).toHaveFocus(),
+    );
+    expect(mine().queryByRole("textbox")).toBeNull();
+    expect(
+      within(region).getByText("Use the signing secret the CLI prints."),
+    ).toBeVisible();
+    expect(sent.some((each) => each.method === "PATCH")).toBe(false);
+    expect(screen.getByRole("region", { name: "Thread" })).toBeInTheDocument();
+    // A plain box, not the post page's editor.
+    expect(region.querySelector("[contenteditable]")).toBeNull();
+
+    // Enter saves it as an edit, which keeps the version before.
+    fireEvent.click(mine().getByRole("button", { name: "Edit" }));
+    box = mine().getByRole("textbox", { name: "Edit the reply" });
+    fireEvent.change(box, {
+      target: { value: "Use the signing secret the CLI prints once." },
+    });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await within(region).findByText(
+      "Use the signing secret the CLI prints once.",
+    );
+    expect(sent).toContainEqual({
+      path: `/posts/${id.first}`,
+      method: "PATCH",
+      body: { body: "Use the signing secret the CLI prints once." },
+    });
+    await waitFor(() =>
+      expect(mine().getByRole("button", { name: "Edit" })).toHaveFocus(),
+    );
+    expect(mine().getByText("Earlier versions")).toBeInTheDocument();
+  });
+
+  it("lets a moderator pin and close the message from the thread", async () => {
+    moderating = true;
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    const message = () => {
+      const article = region.querySelector("article[data-message]");
+      if (!(article instanceof HTMLElement)) throw new Error("No message");
+      return within(article);
+    };
+    await within(region).findByText("That was it, thanks!");
+    expect(message().getByText("Earlier versions")).toBeInTheDocument();
+    // A chat message stays in its chat.
+    expect(message().queryByRole("button", { name: "Move" })).toBeNull();
+
+    fireEvent.click(message().getByRole("button", { name: "Pin" }));
+    await waitFor(() =>
+      expect(message().getByRole("button", { name: "Unpin" })).toBeVisible(),
+    );
+    expect(sent).toContainEqual({
+      path: `/posts/${id.webhook}/pin`,
+      method: "POST",
+      body: {},
+    });
+    expect(message().getByText("Pinned")).toBeVisible();
+
+    fireEvent.click(message().getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(message().getByRole("button", { name: "Reopen" })).toBeVisible(),
+    );
+    expect(sent).toContainEqual({
+      path: `/posts/${id.webhook}/close`,
+      method: "POST",
+      body: {},
+    });
+    expect(
+      within(region).getByText(
+        "Replies are closed. As a moderator, you can still reply.",
+      ),
+    ).toBeVisible();
+    // A moderator still has the box.
+    expect(replyBox(region)).toBeInTheDocument();
+
+    fireEvent.click(message().getByRole("button", { name: "Reopen" }));
+    await waitFor(() =>
+      expect(message().getByRole("button", { name: "Close" })).toBeVisible(),
+    );
+    expect(within(region).queryByText(/^Replies are closed/)).toBeNull();
+  });
+
+  it("shows a member a closed thread's note where the box was", async () => {
+    closed = true;
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    expect(
+      await within(region).findByText("Replies are closed."),
+    ).toBeVisible();
+    expect(within(region).queryByRole("textbox", { name: "Reply" })).toBeNull();
+    expect(within(region).getByText("Closed")).toBeVisible();
+    for (const name of ["Pin", "Close", "Reopen"])
+      expect(within(region).queryByRole("button", { name })).toBeNull();
+  });
+
+  it("marks the thread read as others' replies arrive in view, and a hidden tab's once it's shown", async () => {
+    readUpTo = 1;
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    const reads = () =>
+      sent.filter((each) => each.path === `/posts/${id.webhook}/read`).length;
+    const flagged = (text: string) =>
+      within(
+        within(region).getByText(text).closest("article") as HTMLElement,
+      ).queryByText("New");
+    // Bo's reply was new when it opened: flagged, and read.
+    await within(region).findByText("That was it, thanks!");
+    await waitFor(() => expect(reads()).toBe(1));
+    expect(flagged("That was it, thanks!")).toBeVisible();
+
+    // One while it's in view: read as it comes, so not flagged.
+    replies.push({ id: crypto.randomUUID(), authorId: "u_bo", body: "Ping" });
+    threadChanged();
+    await within(region).findByText("Ping");
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(flagged("Ping")).toBeNull();
+
+    // One while the tab is hidden: not read until it's shown, and flagged.
+    hidden = true;
+    replies.push({ id: crypto.randomUUID(), authorId: "u_bo", body: "Pong" });
+    threadChanged();
+    await within(region).findByText("Pong");
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(reads()).toBe(2);
+    expect(flagged("Pong")).toBeVisible();
+    hidden = false;
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(reads()).toBe(3));
+    // The flags stay while it's open, whatever the refetch after says.
+    threadChanged();
+    await waitFor(() =>
+      expect(
+        queries.getQueryState(["community", "thread", id.webhook])
+          ?.dataUpdateCount,
+      ).toBeGreaterThan(3),
+    );
+    expect(flagged("Pong")).toBeVisible();
+    expect(flagged("That was it, thanks!")).toBeVisible();
   });
 });

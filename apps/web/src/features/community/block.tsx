@@ -47,7 +47,7 @@ import { cx, PAD_Y, Section, WRAP } from "../site/blocks/pages/shared";
 import { EText, SiteLink, useEditing } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
 import { LeaderboardView, MembersView } from "./belong";
-import { ChatWithThread, ToChatThread } from "./chat-thread";
+import { ChatWithThread } from "./chat-thread";
 import { PostComposer } from "./composer";
 import { EventPage, EventsView, OnNowInFeed } from "./events";
 import { Feed, SearchResults } from "./feed";
@@ -63,6 +63,7 @@ import {
 } from "./queries";
 import { CommunitySettingsView } from "./settings";
 import { Thread } from "./thread";
+import { ToChatThread } from "./thread-link";
 import "../answers/answers.css";
 import "./community.css";
 

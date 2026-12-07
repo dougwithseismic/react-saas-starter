@@ -9,10 +9,11 @@
  * and search link to, opens it here.
  *
  * Replies arrive live on the chat's own channel (`chat.changed` names the
- * thread), and opening the thread marks it read, as the post page does.
- * Moderation is the chat's: edit, approve, hide, restore and delete, with
- * Report and Mute. Pin stays on the message in the chat, and a chat thread
- * has no title, quotes, answers or earlier versions to show.
+ * thread), and the thread is marked read when it opens and as others'
+ * replies arrive while it's in view. Editing is in a box like the chat's;
+ * moderation is the post page's for a chat message: pin, close, approve,
+ * hide, restore and delete, earlier versions, Report and Mute. A chat
+ * message can't move to another space, and has no title, quotes or answers.
  */
 import {
   type CommunityOverview,
@@ -23,7 +24,7 @@ import {
 } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, Pin, X } from "lucide-react";
+import { ArrowLeft, Lock, Pin, X } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -49,13 +50,14 @@ import {
 import {
   ChatComposer,
   type ChatDraft,
+  ChatEditBox,
   ChatSpace,
   useLiveChat,
   useSoon,
 } from "./chat";
-import { EditComposer } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
+  communityKey,
   markThreadRead,
   overviewOptions,
   problemOf,
@@ -64,6 +66,7 @@ import {
 import {
   actionLabels,
   Edited,
+  History,
   MemberActions,
   Removed,
   useModerate,
@@ -248,17 +251,27 @@ function FullScreen({
     if (element && !element.open) element.showModal?.();
     return () => element?.close?.();
   }, []);
-  // When Escape last went down. The panel handles that key itself (it
-  // closes, or leaves it to a draft or a picker), and WebKit cancels a
-  // modal dialog on it even when the page has taken it: that cancel is
-  // the key's, already dealt with.
-  const escapeAt = useRef(Number.NEGATIVE_INFINITY);
+  // Set while an Escape key press is being handled. The panel handles that
+  // key itself (it closes, or leaves it to a draft or a picker), and WebKit
+  // cancels a modal dialog on it even when the page has taken it: that
+  // cancel is the key's, already dealt with. Cleared on the next task, so
+  // any later close request (a back gesture) closes the thread.
+  const escaping = useRef(false);
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") escapeAt.current = performance.now();
+      if (event.key !== "Escape") return;
+      escaping.current = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        escaping.current = false;
+      });
     };
     document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      clearTimeout(timer);
+    };
   }, []);
   return (
     <dialog
@@ -267,43 +280,11 @@ function FullScreen({
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault();
-        // Any other close request (a back gesture) closes the thread.
-        if (performance.now() - escapeAt.current > 1000) onCancel();
+        if (!escaping.current) onCancel();
       }}
     >
       {children}
     </dialog>
-  );
-}
-
-/**
- * A chat message's own address (`/community/<space>/<id>`, as the bell,
- * emails and search link to it) opens its thread beside the chat.
- */
-export function ToChatThread({
-  base,
-  space,
-  post,
-}: {
-  base: string;
-  space: string;
-  post: string;
-}) {
-  const router = useRouter();
-  const hash = useRouterState({ select: (s) => s.location.hash });
-  useEffect(() => {
-    void router.navigate({
-      href: threadHref(communityHref.space(base, space), "", post, hash),
-      replace: true,
-      viewTransition: false,
-      // The panel scrolls to a linked reply itself, not the page.
-      hashScrollIntoView: false,
-    });
-  }, [router, base, space, post, hash]);
-  return (
-    <div className="cm-card cm-skeleton cm-skeleton-tall" aria-busy="true">
-      <span className="cm-sr">Opening the thread</span>
-    </div>
   );
 }
 
@@ -324,7 +305,8 @@ function escapeIsTaken(target: Element | null, panel: HTMLElement | null) {
 
 /**
  * Marks the thread read once it's in, and again when someone else's reply
- * arrives while it's in view (the chat does the same for its messages).
+ * arrives (live, or on a refetch) while it's in view; a tab that's hidden
+ * marks it when it's shown again. The chat does the same for its messages.
  */
 function useMarkThreadRead(postId: string, latest: string | null) {
   const client = useQueryClient();
@@ -337,7 +319,10 @@ function useMarkThreadRead(postId: string, latest: string | null) {
       marked.current = latest;
       markThreadRead(postId)
         .then(() =>
-          client.invalidateQueries({ queryKey: overviewOptions.queryKey }),
+          Promise.all([
+            client.invalidateQueries({ queryKey: overviewOptions.queryKey }),
+            client.invalidateQueries({ queryKey: [...communityKey, "feed"] }),
+          ]),
         )
         .catch(() => {});
     };
@@ -345,6 +330,31 @@ function useMarkThreadRead(postId: string, latest: string | null) {
     document.addEventListener("visibilitychange", check);
     return () => document.removeEventListener("visibilitychange", check);
   }, [postId, latest, client]);
+}
+
+/**
+ * The replies flagged "New" while the thread is open: those the reader
+ * hadn't read when it opened, and those that came in while the tab was
+ * hidden. One that arrives while they're looking is read as it comes, so
+ * it isn't. The flags stay until the thread is closed, whatever a refetch
+ * after the read says.
+ */
+function useNewReplies(replies: CommunityReply[] | undefined) {
+  const seen = useRef<Set<string> | null>(null);
+  const fresh = useRef(new Set<string>());
+  if (replies) {
+    const looking =
+      !!seen.current &&
+      typeof document !== "undefined" &&
+      document.visibilityState !== "hidden";
+    seen.current ??= new Set();
+    for (const reply of replies) {
+      if (seen.current.has(reply.id)) continue;
+      seen.current.add(reply.id);
+      if (reply.unread && !looking) fresh.current.add(reply.id);
+    }
+  }
+  return fresh.current;
 }
 
 function ThreadPanel({
@@ -390,6 +400,7 @@ function ThreadPanel({
     postId,
     writable && data ? (fromOthers?.at(-1)?.id ?? data.post.id) : null,
   );
+  const fresh = useNewReplies(data?.replies);
 
   // The heading takes the focus, so Escape and a reader start here.
   useEffect(() => {
@@ -563,6 +574,7 @@ function ThreadPanel({
                     space={space}
                     overview={overview}
                     canReact={writable}
+                    fresh={fresh.has(reply.id)}
                   />
                 </li>
               ))}
@@ -570,6 +582,13 @@ function ThreadPanel({
           )}
         </div>
         <div className="cm-tp-foot">
+          {post.closed && (
+            <p className="cm-note">
+              {post.can.reply
+                ? "Replies are closed. As a moderator, you can still reply."
+                : "Replies are closed."}
+            </p>
+          )}
           {writable && post.can.reply ? (
             <ChatComposer
               space={space}
@@ -578,6 +597,7 @@ function ThreadPanel({
               onSent={toNewest}
             />
           ) : (
+            !post.closed &&
             data.replyNote && <p className="cm-note">{data.replyNote}</p>
           )}
         </div>
@@ -616,8 +636,9 @@ const isPost = (item: Item): item is CommunityThread["post"] => "space" in item;
 
 /**
  * The message or one of its replies, as the chat draws a message: its
- * reactions, and the actions a chat has (edit, approve, hide, restore and
- * delete; Report and Mute).
+ * reactions, and its actions (edit in the chat's box; approve, hide,
+ * restore and delete; earlier versions; Report and Mute; and on the
+ * message, pin and close).
  */
 function ThreadItem({
   item,
@@ -625,6 +646,7 @@ function ThreadItem({
   space,
   overview,
   canReact,
+  fresh = false,
   onRemoved,
 }: {
   item: Item;
@@ -632,6 +654,8 @@ function ThreadItem({
   space: SpaceCard;
   overview: CommunityOverview;
   canReact: boolean;
+  /** A reply the reader hadn't seen: flagged "New". */
+  fresh?: boolean;
   /** The message gone for its author, who can't see it deleted. */
   onRemoved?: () => void;
 }) {
@@ -642,6 +666,18 @@ function ThreadItem({
   });
   const id = useId();
   const { can, removed } = item;
+  // Saved or not, the box gives its place back to Edit, which takes focus.
+  const edit = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    edit.current?.focus();
+  }, [editing]);
+  const doneEditing = () => {
+    refocus.current = true;
+    setEditing(false);
+  };
   return (
     <article
       id={message ? undefined : `reply-${item.id}`}
@@ -665,7 +701,13 @@ function ThreadItem({
               Pinned
             </span>
           )}
-          {!message && item.unread && (
+          {message && item.closed && (
+            <span className="cm-flag">
+              <Lock size={12} aria-hidden="true" />
+              Closed
+            </span>
+          )}
+          {fresh && (
             <span className="cm-flag" data-tone="new">
               New
             </span>
@@ -673,12 +715,12 @@ function ThreadItem({
         </p>
         {removed && <Removed removed={removed} />}
         {editing ? (
-          <EditComposer
+          <ChatEditBox
             postId={item.id}
-            space={space.slug}
+            space={space}
             body={item.body}
-            label={message ? "Message" : "Reply"}
-            onDone={() => setEditing(false)}
+            label={message ? "message" : "reply"}
+            onDone={doneEditing}
           />
         ) : (
           <div className="cm-room-body">
@@ -694,6 +736,7 @@ function ThreadItem({
           <div className="cm-actions-row cm-room-actions">
             {can.edit && !editing && (
               <button
+                ref={edit}
                 type="button"
                 className="cm-action"
                 onClick={() => setEditing(true)}
@@ -703,6 +746,26 @@ function ThreadItem({
             )}
             {can.moderate && removed?.kind === "held" && (
               <ApprovalButtons postId={item.id} />
+            )}
+            {message && can.moderate && !removed && (
+              <>
+                <button
+                  type="button"
+                  className="cm-action"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate(item.pinned ? "unpin" : "pin")}
+                >
+                  {item.pinned ? actionLabels.unpin : actionLabels.pin}
+                </button>
+                <button
+                  type="button"
+                  className="cm-action"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate(item.closed ? "reopen" : "close")}
+                >
+                  {item.closed ? actionLabels.reopen : actionLabels.close}
+                </button>
+              </>
             )}
             {can.moderate && !removed && (
               <button
@@ -754,6 +817,9 @@ function ThreadItem({
               spaceId={space.id}
               moderator={can.moderate}
             />
+            {(can.edit || can.moderate) && (
+              <History postId={item.id} names={names} />
+            )}
           </div>
         </div>
         {act.isError && (

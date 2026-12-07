@@ -50,7 +50,9 @@ import { ApprovalButtons } from "./moderation";
 import {
   chatKey,
   chatOptions,
+  communityKey,
   createPost,
+  editPost,
   markChatRead,
   overviewOptions,
   problemOf,
@@ -503,6 +505,129 @@ export function ChatComposer({
       {send.isError && (
         <p role="alert" className="cm-problem">
           {problemOf(send.error)}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** A body's mentions as typed in the box ("@Name"), and who they are. */
+function asTyped(body: string): ChatDraft {
+  const picked = new Map<string, { id: string; name: string }>();
+  const text = body.replace(
+    /\[@([^\]\n]+)\]\(#member-([A-Za-z0-9_-]{1,100})\)/g,
+    (_, name: string, id: string) => {
+      picked.set(id, { id, name });
+      return `@${name}`;
+    },
+  );
+  return { text, picked: [...picked.values()] };
+}
+
+/**
+ * Edits a message or a reply in a box like the chat's: Enter saves (each
+ * version is kept, as any edit's is), Escape puts it back as it was. Either
+ * way `onDone` follows, for the caller to put focus back.
+ */
+export function ChatEditBox({
+  postId,
+  space,
+  body,
+  label,
+  onDone,
+}: {
+  postId: string;
+  space: SpaceCard;
+  body: string;
+  /** What's being edited: "message" or "reply". */
+  label: string;
+  onDone: () => void;
+}) {
+  const id = useId();
+  const client = useQueryClient();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [start] = useState(() => asTyped(body));
+  const [text, setText] = useState(start.text);
+  const [picked, setPicked] = useState(start.picked);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  const save = useMutation({
+    mutationFn: (next: string) => editPost(postId, { body: next }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: communityKey });
+      onDone();
+    },
+  });
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const next = withMentions(text.trim(), picked);
+    if (!next || save.isPending) return;
+    if (next === body.trim()) onDone();
+    else save.mutate(next);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      // Taken here, so the thread around it stays open.
+      event.preventDefault();
+      onDone();
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  };
+  return (
+    <form className="cm-room-box" onSubmit={submit} aria-label="Edit">
+      <div className="cm-message-box">
+        <label htmlFor={id} className="cm-sr">
+          Edit the {label}
+        </label>
+        <textarea
+          ref={box}
+          id={id}
+          className="cm-input cm-textarea"
+          rows={2}
+          value={text}
+          maxLength={communityLimits.chatMessage}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button
+          type="submit"
+          className="site-btn"
+          data-variant="dark"
+          disabled={save.isPending || !text.trim()}
+        >
+          {save.isPending ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <div className="cm-room-tools">
+        <MentionButton
+          space={space.slug}
+          onPick={(person) => {
+            setPicked((now) => [
+              ...now.filter((each) => each.id !== person.id),
+              person,
+            ]);
+            setText((now) => {
+              const gap = !now || /\s$/.test(now) ? "" : " ";
+              return `${now}${gap}@${person.name} `;
+            });
+            requestAnimationFrame(() => box.current?.focus());
+          }}
+        />
+        <button type="button" className="cm-action" onClick={onDone}>
+          Cancel
+        </button>
+        <span className="cm-muted cm-small">Enter saves, Esc cancels</span>
+      </div>
+      {save.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(save.error)}
         </p>
       )}
     </form>

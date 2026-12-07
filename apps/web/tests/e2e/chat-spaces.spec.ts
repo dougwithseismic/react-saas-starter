@@ -749,8 +749,8 @@ test("a chat thread opens beside the chat, takes a reply, and closes with Escape
     const right = await thread.boundingBox();
     expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0) + (left?.width ?? 0));
   }
-  // A chat's own moderation, not the post page's.
-  for (const name of ["Pin", "Close", "Earlier versions", "Move"])
+  // A member has none of a moderator's tools, and a chat message can't move.
+  for (const name of ["Pin", "Close", "Move"])
     await expect(thread.getByRole("button", { name, exact: true })).toHaveCount(
       0,
     );
