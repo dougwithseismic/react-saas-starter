@@ -392,6 +392,12 @@
     .nav-bar {
       min-height: 63px;
     }
+    /* A phone keeps the visitor's button beside the menu, so the first
+       screen has a way in; the brand's name gives way first. Someone signed
+       in has the full-width "Your account" in the drawer instead. */
+    .nav-bar-button .nav-member {
+      display: none;
+    }
   }
 
   @keyframes nav-fm-fade {
