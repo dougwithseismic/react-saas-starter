@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "6e3d5efcd2",
-    "date": "2026-12-06T22:37:32.000Z"
+    "commit": "8166608cba",
+    "date": "2026-12-07T00:06:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "68a50f8f10f1c538de86e9f5563a03aff0a2af2b",
-      "date": "2026-12-05T13:26:16.000Z",
-      "commit": "64319c035e"
+      "hash": "aaeb781b2c0258c0d9eec6154d895a1b0d9a5b49",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "58c4f91720c49ba7c70b80ab61f3d7badefd28f7",
@@ -77,8 +77,8 @@
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -147,8 +147,8 @@
     },
     "docs/public/44-page-history.md": {
       "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880"
     },
     "docs/public/45-preview-links-and-scheduling.md": {
       "hash": "d94eab77bc6a833987a819274c40af963990eec2",
@@ -162,8 +162,8 @@
     },
     "docs/public/47-the-media-library.md": {
       "hash": "fd9504219bf1ca4023de471eb80fed81be236325",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880"
     },
     "docs/public/48-languages-and-translations.md": {
       "hash": "2da5852393680c10fd7621fce329abe29c7ebdf4",
@@ -221,14 +221,14 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "2154edec47ab0e220473177149c0e5d6ad3ebd62",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "986967edbda083d9c764146f9289ac3039194e88",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880"
     },
     "docs/public/61-mcp-analytics.md": {
       "hash": "32f6cf82e6b4ff5845eee5540c3708bbb6ada277",
@@ -273,30 +273,44 @@
   },
   "changes": [
     {
-      "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-06T22:51:09.000Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-07T03:32:12.000Z",
       "commit": null,
+      "line": "A sample product with a payment plan and one with an order bump",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-07T03:32:12.000Z",
+      "commit": null,
+      "line": "A sample product with a payment plan and one with an order bump",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880",
       "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
       "file": "docs/public/44-page-history.md",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null,
-      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880",
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
       "file": "docs/public/47-the-media-library.md",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null,
-      "line": "Replace everywhere: review fixes for restores, locks and what the dialog promises",
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880",
+      "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
     {
       "file": "docs/public/60-reusable-components.md",
-      "date": "2026-12-06T22:51:09.000Z",
-      "commit": null,
+      "date": "2026-12-06T23:37:12.000Z",
+      "commit": "c06c269880",
       "line": "Replace everywhere: stale editors refused, restored versions follow replacements, bucket widths kept",
       "added": false
     },
@@ -2466,15 +2480,6 @@
   ],
   "stale": {
     "docs/public/02-run-it-locally.md": [
-      {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/server/src/config/env.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/03-deploy-to-railway.md": [
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
