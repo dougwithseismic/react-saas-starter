@@ -1,8 +1,13 @@
-import { entersAdmin } from "@repo/contracts";
+import {
+  type AdminSearchHit,
+  adminSearchLimits,
+  isReadOnly,
+  opensAdmin,
+} from "@repo/contracts";
 import {
   Avatar,
+  Button,
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -16,6 +21,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   Building2,
   CircleUser,
+  Clock,
   CreditCard,
   Gift,
   LayoutDashboard,
@@ -28,15 +34,123 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  UserPlus,
   Users,
 } from "lucide-react";
-import { useEffect } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { isMac } from "../../lib/platform";
 import { useUiStore } from "../../stores/ui-store";
+import { type Searchable, score, searchable } from "../admin-search/fuzzy";
+import { landAgain } from "../admin-search/land";
+import {
+  type Recent,
+  recentsFor,
+  useRecentStore,
+} from "../admin-search/recent";
+import type { RecordsState } from "../admin-search/records";
+import type { Place } from "../admin-search/registry";
 import { friendlyAuthError } from "../auth/errors";
 import { useSetActiveOrganisation, useSignOut } from "../auth/hooks";
 import { organisationsOptions, sessionOptions } from "../auth/queries";
 
-/** ⌘K / Ctrl+K anywhere in the app: go somewhere, switch, or act. */
+// The admin's places and its records search load apart from the app, the
+// places as soon as someone who opens the admin is signed in, the records
+// when they first type.
+const loadPlaces = () => import("../admin-search/places");
+type Places = Awaited<ReturnType<typeof loadPlaces>>;
+const Records = lazy(() => import("../admin-search/records"));
+
+/** How many of each the bar shows while typing. */
+const shown = { places: 10, actions: 5, organisations: 5 } as const;
+
+const placeKinds = new Set<Recent["kind"]>([
+  "screen",
+  "tab",
+  "setting",
+  "action",
+]);
+
+type Row = {
+  /** cmdk's id for it, unique in the list. */
+  value: string;
+  label: string;
+  /** Where it is: "Site settings › Cookie banner". */
+  detail?: string;
+  icon: ReactNode;
+  match: Searchable;
+  /** Where it goes; ⌘↵ opens it in a new tab. */
+  href?: string;
+  /** What it does instead of going somewhere. */
+  run?: () => void;
+  recent?: Recent;
+};
+
+function usePlaces(wanted: boolean) {
+  const [places, setPlaces] = useState<Places | null>(null);
+  useEffect(() => {
+    if (!wanted || places) return;
+    let live = true;
+    loadPlaces()
+      .then((loaded) => live && setPlaces(loaded))
+      // A chunk that fails to load leaves the app's own places.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [wanted, places]);
+  return places;
+}
+
+/** The rows that match, best first, with the best one's score. */
+function ranked(query: string, rows: readonly Row[], limit: number) {
+  const matched = rows
+    .map((row, index) => ({ row, index, value: score(query, row.match) }))
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value || a.index - b.index);
+  return {
+    rows: matched.slice(0, limit).map((item) => item.row),
+    best: matched[0]?.value ?? 0,
+  };
+}
+
+function placeRow(place: Place, places: Places, index: Searchable): Row {
+  const Icon =
+    place.kind === "action" ? Plus : places.sectionIcon(place.section);
+  const detail = place.trail.join(" › ");
+  return {
+    value: place.id,
+    label: place.label,
+    detail,
+    icon: <Icon />,
+    match: index,
+    href: place.href,
+    recent: {
+      id: place.id,
+      kind: place.kind,
+      label: place.label,
+      detail,
+      href: place.href,
+      section: place.section,
+      writes: place.writes,
+    },
+  };
+}
+
+/**
+ * ⌘K / Ctrl+K anywhere in the app and the admin: go somewhere, switch, or
+ * act. Someone who opens the admin also finds its screens, tabs and
+ * settings (PRD 139), landing on the field itself, and its records.
+ */
 export function CommandMenu() {
   const open = useUiStore((state) => state.commandOpen);
   const setOpen = useUiStore((state) => state.setCommandOpen);
@@ -50,184 +164,440 @@ export function CommandMenu() {
   const setActive = useSetActiveOrganisation();
   const signOut = useSignOut();
   const activeId = session.data?.session.activeOrganizationId;
+  const userId = session.data?.user.id;
+  const role = session.data?.user.role;
+  const admin = opensAdmin(role);
+  const places = usePlaces(admin);
+  const remember = useRecentStore((state) => state.remember);
+  const recentState = useRecentStore();
+  const [query, setQuery] = useState("");
+  const typed = useDeferredValue(query).trim();
+  const [records, setRecords] = useState<RecordsState>("idle");
+  const onRecords = useCallback((state: RecordsState) => setRecords(state), []);
+  // The highlighted row. cmdk picks the first row as the query changes, but
+  // the rows follow a beat later (they're deferred), so the bar moves it to
+  // the new top row itself once they've caught up.
+  const [selected, setSelected] = useState("");
+  // ⌘↵ or ⌘-click: the next pick opens in a new tab.
+  const newTab = useRef(false);
+  // A pick moved on: focus stays where it landed, not on what opened the bar.
+  const moved = useRef(false);
+
   useEffect(() => {
+    // Another view's own ⌘K (a canvas's find, an editor's link) comes first:
+    // the bar opens only when nothing else took the keys. They're kept from
+    // the browser at once, and the decision waits for the others to hear it.
     function onKey(event: KeyboardEvent) {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        setOpen(!useUiStore.getState().commandOpen);
-      }
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey))
+        return;
+      let taken = event.defaultPrevented;
+      const prevent = event.preventDefault.bind(event);
+      event.preventDefault = () => {
+        taken = true;
+        prevent();
+      };
+      prevent();
+      setTimeout(() => {
+        if (!taken) setOpen(!useUiStore.getState().commandOpen);
+      });
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onKey, { capture: true });
   }, [setOpen]);
-  function run(action: () => unknown) {
+
+  useEffect(() => {
+    if (open) setQuery("");
+  }, [open]);
+
+  const index = useMemo(
+    () => (places && admin ? places.adminIndex(role) : null),
+    [places, admin, role],
+  );
+  const adminRows = useMemo(() => {
+    if (!index || !places) return { places: [], actions: [] };
+    const rows = index.places.map((place) =>
+      placeRow(place, places, index.searchable(place)),
+    );
+    return {
+      places: rows.filter((_, i) => index.places[i]?.kind !== "action"),
+      actions: rows.filter((_, i) => index.places[i]?.kind === "action"),
+    };
+  }, [index, places]);
+
+  const appRows = useMemo(() => {
+    const go = (
+      value: string,
+      label: string,
+      href: string,
+      icon: ReactNode,
+      words: string[] = [],
+    ): Row => ({
+      value,
+      label,
+      icon,
+      href,
+      match: searchable({ label, words }),
+    });
+    const goTo: Row[] = [
+      go("app:dashboard", "Dashboard", "/dashboard", <LayoutDashboard />, [
+        "home",
+      ]),
+      go(
+        "app:organisation",
+        "Organisation settings",
+        "/organisation",
+        <Building2 />,
+        ["settings", "logo", "name", "team"],
+      ),
+      go(
+        "app:members",
+        "Team and members",
+        "/organisation/members",
+        <Users />,
+        ["people", "invite", "seats"],
+      ),
+      ...(activeId
+        ? [
+            go(
+              "app:billing",
+              "Billing and plans",
+              "/organisation/billing",
+              <CreditCard />,
+              ["subscription", "invoices", "upgrade", "card"],
+            ),
+          ]
+        : []),
+      go("app:account", "Account settings", "/account", <CircleUser />, [
+        "profile",
+        "email",
+        "avatar",
+      ]),
+      go("app:security", "Security", "/account?tab=security", <ShieldCheck />, [
+        "2fa",
+        "passkey",
+        "password",
+        "two-factor",
+        "sessions",
+      ]),
+      go("app:refer", "Refer and earn", "/affiliates", <Gift />, [
+        "affiliate",
+        "referral",
+      ]),
+      go("app:changelog", "What's new", "/changelog", <Sparkles />, [
+        "changelog",
+        "updates",
+        "releases",
+      ]),
+      go("app:design", "Design system", "/design-system", <Palette />, [
+        "components",
+        "tokens",
+      ]),
+      ...(admin
+        ? [
+            go("app:admin", "Admin panel", "/admin", <Shield />, [
+              "admin",
+              "back office",
+            ]),
+          ]
+        : []),
+    ];
+    const act = (
+      value: string,
+      label: string,
+      icon: ReactNode,
+      words: string[],
+      run: () => void,
+    ): Row => ({
+      value,
+      label,
+      icon,
+      run,
+      match: searchable({ label, words }),
+    });
+    const actions: Row[] = [
+      go(
+        "app:invite",
+        "Invite someone",
+        "/organisation/members#invite",
+        <UserPlus />,
+        ["invite people", "add member", "teammate"],
+      ),
+      act(
+        "app:create-organisation",
+        "Create organisation",
+        <Building2 />,
+        ["new organisation", "organization", "team"],
+        () => setCreateOrganisationOpen(true),
+      ),
+      act("app:theme-light", "Light theme", <Sun />, ["theme", "mode"], () =>
+        setTheme("light"),
+      ),
+      act("app:theme-dark", "Dark theme", <Moon />, ["theme", "mode"], () =>
+        setTheme("dark"),
+      ),
+      act(
+        "app:theme-system",
+        "System theme",
+        <Monitor />,
+        ["theme", "mode", "auto"],
+        () => setTheme("system"),
+      ),
+      act("app:sign-out", "Sign out", <LogOut />, ["log out", "logout"], () =>
+        signOut.mutate(),
+      ),
+    ];
+    const switching: Row[] = (organisations.data ?? [])
+      .filter((org) => org.id !== activeId)
+      .map((org) => ({
+        value: `switch:${org.id}`,
+        label: org.name,
+        icon: (
+          <Avatar name={org.name} src={org.logo} shape="square" size="xs" />
+        ),
+        match: searchable({
+          label: org.name,
+          words: [org.slug, "switch organisation"],
+        }),
+        run: () =>
+          void setActive
+            .mutateAsync(org.id)
+            .catch((error) => toast.error(friendlyAuthError(error))),
+      }));
+    return { goTo, actions, switching };
+  }, [
+    activeId,
+    admin,
+    organisations.data,
+    setActive,
+    setCreateOrganisationOpen,
+    setTheme,
+    signOut,
+  ]);
+
+  const recents = useMemo(() => {
+    if (!index) return [];
+    const readOnly = isReadOnly(role);
+    const byId = new Map(adminRows.places.map((row) => [row.value, row]));
+    for (const row of adminRows.actions) byId.set(row.value, row);
+    return recentsFor(
+      recentState,
+      userId,
+      (recent) => index.opens(recent.section) && !(readOnly && recent.writes),
+    ).flatMap((recent): Row[] => {
+      // A place comes from the index, as it's called now; a record as kept.
+      if (placeKinds.has(recent.kind)) {
+        const row = byId.get(recent.id);
+        return row ? [{ ...row, value: `recent:${row.value}` }] : [];
+      }
+      const Icon = places?.sectionIcon(recent.section) ?? Clock;
+      return [
+        {
+          value: `recent:${recent.id}`,
+          label: recent.label,
+          detail: recent.detail,
+          icon: <Icon />,
+          href: recent.href,
+          match: searchable({ label: recent.label }),
+          recent,
+        },
+      ];
+    });
+  }, [index, role, adminRows, recentState, userId, places]);
+
+  function pick(row: Pick<Row, "href" | "run" | "recent">) {
+    const inNewTab = newTab.current;
+    newTab.current = false;
+    if (row.recent && userId) remember(userId, row.recent);
+    if (row.href && inNewTab) {
+      window.open(row.href, "_blank", "noopener");
+      setOpen(false);
+      return;
+    }
+    moved.current = true;
     setOpen(false);
-    void action();
+    if (row.href) {
+      const url = new URL(row.href, window.location.origin);
+      const find = url.searchParams.get("find");
+      const here =
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search;
+      void navigate({ href: row.href });
+      // Already there: land on it again, as nothing in the address changed.
+      if (find && here) landAgain(find);
+      return;
+    }
+    void row.run?.();
   }
+
+  function pickRecord({ hit, href }: { hit?: AdminSearchHit; href: string }) {
+    pick({
+      href,
+      recent:
+        hit && places
+          ? {
+              id: `record:${hit.kind}:${hit.id}`,
+              kind: hit.kind,
+              label: hit.title,
+              detail: hit.detail,
+              href: hit.href,
+              section: places.sectionOf(hit.href),
+            }
+          : undefined,
+    });
+  }
+
+  const item = (row: Row) => (
+    <CommandItem key={row.value} value={row.value} onSelect={() => pick(row)}>
+      {row.icon}
+      <span className="min-w-0 shrink-0 truncate">{row.label}</span>
+      {row.detail && (
+        <span className="min-w-0 flex-1 truncate text-(--fr-text-muted) text-[12px]">
+          {row.detail}
+        </span>
+      )}
+    </CommandItem>
+  );
+
+  const typing = typed.length > 0;
+  const groups: { heading: string; rows: Row[]; best: number }[] = [];
+  if (typing) {
+    const goTo = ranked(
+      typed,
+      [...appRows.goTo, ...adminRows.places],
+      shown.places,
+    );
+    const actions = ranked(
+      typed,
+      [...adminRows.actions, ...appRows.actions],
+      shown.actions,
+    );
+    const switching = ranked(typed, appRows.switching, shown.organisations);
+    groups.push(
+      { heading: "Go to", ...goTo },
+      { heading: "Actions", ...actions },
+      { heading: "Switch organisation", ...switching },
+    );
+    // The group with the best match leads.
+    groups.sort((a, b) => b.best - a.best);
+  } else {
+    groups.push(
+      { heading: "Recent", rows: recents, best: 0 },
+      { heading: "Go to", rows: appRows.goTo, best: 0 },
+      ...(appRows.switching.length
+        ? [{ heading: "Switch organisation", rows: appRows.switching, best: 0 }]
+        : []),
+      {
+        heading: "Actions",
+        rows: [...adminRows.actions, ...appRows.actions],
+        best: 0,
+      },
+    );
+  }
+  const visible = groups.filter((group) => group.rows.length);
+  // With no place matching, "" lets cmdk pick the first record as it arrives.
+  const top = visible[0]?.rows[0]?.value ?? "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new query (or opening) moves the highlight back to the top.
+  useEffect(() => {
+    setSelected(top);
+  }, [typed, open]);
+  const searchesRecords =
+    admin && typing && typed.length >= adminSearchLimits.min;
+  // Until the records first answer (or their code loads), they're searching.
+  const recordsNow = !searchesRecords
+    ? "idle"
+    : records === "idle"
+      ? "searching"
+      : records;
+  const mac = isMac();
+
   return (
-    <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder="Search pages, organisations and actions…" />
-      <CommandList>
-        <CommandEmpty>Nothing matches that.</CommandEmpty>
-        <CommandGroup heading="Go to">
-          <CommandItem
-            onSelect={() => run(() => navigate({ to: "/dashboard" }))}
-          >
-            <LayoutDashboard />
-            Dashboard
-          </CommandItem>
-          <CommandItem
-            keywords={["settings", "logo", "name"]}
-            onSelect={() => run(() => navigate({ to: "/organisation" }))}
-          >
-            <Building2 />
-            Organisation settings
-          </CommandItem>
-          <CommandItem
-            onSelect={() =>
-              run(() => navigate({ to: "/organisation/members" }))
-            }
-          >
-            <Users />
-            Team and members
-          </CommandItem>
-          {activeId && (
-            <CommandItem
-              onSelect={() =>
-                run(() => navigate({ to: "/organisation/billing" }))
-              }
-            >
-              <CreditCard />
-              Billing and plans
-            </CommandItem>
-          )}
-          <CommandItem onSelect={() => run(() => navigate({ to: "/account" }))}>
-            <CircleUser />
-            Account settings
-          </CommandItem>
-          <CommandItem
-            keywords={["2fa", "passkey", "password", "two-factor"]}
-            onSelect={() =>
-              run(() =>
-                navigate({ to: "/account", search: { tab: "security" } }),
-              )
-            }
-          >
-            <ShieldCheck />
-            Security
-          </CommandItem>
-          <CommandItem
-            onSelect={() => run(() => navigate({ to: "/affiliates" }))}
-          >
-            <Gift />
-            Refer and earn
-          </CommandItem>
-          <CommandItem
-            onSelect={() =>
-              run(() => navigate({ to: "/$", params: { _splat: "changelog" } }))
-            }
-          >
-            <Sparkles />
-            What's new
-          </CommandItem>
-          <CommandItem
-            onSelect={() => run(() => navigate({ to: "/design-system" }))}
-          >
-            <Palette />
-            Design system
-          </CommandItem>
-          {entersAdmin(session.data?.user.role) && (
-            <CommandItem onSelect={() => run(() => navigate({ to: "/admin" }))}>
-              <Shield />
-              Admin panel
-            </CommandItem>
-          )}
-        </CommandGroup>
-        {(organisations.data?.length ?? 0) > 1 && (
-          <>
-            <CommandSeparator />
-            <CommandGroup heading="Switch organisation">
-              {organisations.data
-                ?.filter((org) => org.id !== activeId)
-                .map((org) => (
-                  <CommandItem
-                    key={org.id}
-                    value={`switch ${org.name} ${org.slug}`}
-                    onSelect={() =>
-                      run(() =>
-                        setActive
-                          .mutateAsync(org.id)
-                          .catch((error) =>
-                            toast.error(friendlyAuthError(error)),
-                          ),
-                      )
-                    }
-                  >
-                    <Avatar
-                      name={org.name}
-                      src={org.logo}
-                      shape="square"
-                      size="xs"
-                    />
-                    {org.name}
-                  </CommandItem>
-                ))}
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      label="Search"
+      className="sm:w-[min(620px,calc(100%-32px))] max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:flex max-sm:h-dvh max-sm:w-full max-sm:translate-x-0 max-sm:flex-col max-sm:rounded-none max-sm:data-[state=open]:animate-in-fade"
+      command={{
+        shouldFilter: false,
+        value: selected,
+        onValueChange: setSelected,
+        className: "max-sm:min-h-0 max-sm:flex-1",
+        onKeyDown: (event) => {
+          if (event.key === "Enter")
+            newTab.current = event.metaKey || event.ctrlKey;
+        },
+      }}
+      onCloseAutoFocus={(event) => {
+        if (moved.current) event.preventDefault();
+        moved.current = false;
+      }}
+    >
+      <CommandInput
+        value={query}
+        onValueChange={setQuery}
+        placeholder={
+          admin
+            ? "Search settings, pages and people…"
+            : "Search pages, organisations and actions…"
+        }
+        className="text-ellipsis max-sm:pr-20!"
+      />
+      <Button
+        variant="ghost"
+        size="lg"
+        className="absolute top-1 right-1 sm:hidden"
+        onClick={() => setOpen(false)}
+      >
+        Cancel
+      </Button>
+      <CommandList
+        className="sm:max-h-[min(440px,62vh)] max-sm:max-h-none max-sm:flex-1"
+        onClickCapture={(event) => {
+          newTab.current = event.metaKey || event.ctrlKey;
+        }}
+      >
+        {visible.map((group, at) => (
+          <div key={group.heading}>
+            {at > 0 && <CommandSeparator />}
+            <CommandGroup heading={group.heading}>
+              {group.rows.map(item)}
             </CommandGroup>
-          </>
+          </div>
+        ))}
+        {searchesRecords && (
+          <Suspense fallback={null}>
+            <Records query={typed} onPick={pickRecord} onState={onRecords} />
+          </Suspense>
         )}
-        <CommandSeparator />
-        <CommandGroup heading="Actions">
-          <CommandItem
-            onSelect={() =>
-              run(() =>
-                navigate({ to: "/organisation/members", hash: "invite" }),
-              )
-            }
+        {typing && !visible.length && recordsNow !== "found" && (
+          <p className="py-8 text-center text-muted-foreground" role="status">
+            {recordsNow === "searching"
+              ? "Searching…"
+              : recordsNow === "failed"
+                ? "Records couldn't be searched just now."
+                : `Nothing matches “${typed}”.`}
+          </p>
+        )}
+        {visible.length > 0 && recordsNow === "failed" && (
+          <p
+            className="px-2.5 py-2 text-(--fr-text-muted) text-[12px]"
+            role="status"
           >
-            <Plus />
-            Invite people
-          </CommandItem>
-          <CommandItem
-            value="organisation create new"
-            onSelect={() => run(() => setCreateOrganisationOpen(true))}
-          >
-            <Building2 />
-            Create organisation
-          </CommandItem>
-          <CommandItem
-            value="theme light"
-            onSelect={() => run(() => setTheme("light"))}
-          >
-            <Sun />
-            Light theme
-          </CommandItem>
-          <CommandItem
-            value="theme dark"
-            onSelect={() => run(() => setTheme("dark"))}
-          >
-            <Moon />
-            Dark theme
-          </CommandItem>
-          <CommandItem
-            value="theme system"
-            onSelect={() => run(() => setTheme("system"))}
-          >
-            <Monitor />
-            System theme
-          </CommandItem>
-          <CommandItem onSelect={() => run(() => signOut.mutate())}>
-            <LogOut />
-            Sign out
-          </CommandItem>
-        </CommandGroup>
+            Records couldn't be searched just now.
+          </p>
+        )}
       </CommandList>
-      <div className="flex items-center gap-3 border-(--fr-menu-separator) border-t px-4 py-2 text-(--fr-text-muted) text-[11px]">
+      <div className="flex items-center gap-3 border-(--fr-menu-separator) border-t px-4 py-2 text-(--fr-text-muted) text-[11px] max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd> to move
         </span>
         <span className="flex items-center gap-1">
           <Kbd>↵</Kbd> to open
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
+          <Kbd>↵</Kbd> in a new tab
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd>esc</Kbd> to close

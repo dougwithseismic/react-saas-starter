@@ -102,6 +102,7 @@ function MembersHomeForm({ saved }: { saved: Saved }) {
         </Alert>
       )}
       <Field
+        find="membersHome.path"
         label="Address"
         htmlFor={id}
         hint="Where each member finds their own page. A page or a language can't already use it."
@@ -118,7 +119,7 @@ function MembersHomeForm({ saved }: { saved: Saved }) {
           onChange={(event) => setPath(event.target.value)}
         />
       </Field>
-      <fieldset className="grid gap-2">
+      <fieldset data-find="membersHome.landing" className="grid gap-2">
         <legend className="mb-1.5 font-[550] text-foreground">
           After signing in from the site, members go to
         </legend>
@@ -173,6 +174,7 @@ export function MembersHomeCard() {
   return (
     <div id="members-home" className="scroll-mt-4">
       <SettingsCard
+        find="membersHome"
         title="Members' home"
         description="Each signed-in member's own page on your site: where to pick up their course, their downloads, orders, membership and newsletter."
       >

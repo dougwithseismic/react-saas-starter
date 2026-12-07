@@ -73,9 +73,11 @@ function ImageField({
   error,
   onChange,
   preview,
+  find,
 }: {
   label: string;
   hint: string;
+  find?: string;
   value: string;
   error: string | null;
   onChange: (value: string) => void;
@@ -88,6 +90,7 @@ function ImageField({
   const shown = !error && value.trim();
   return (
     <Field
+      find={find}
       label={label}
       htmlFor={id}
       optional
@@ -308,6 +311,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
         description="Used by search results, assistants that read your llms.txt, and link previews."
       >
         <Field
+          find="site.name"
           label="Site name"
           htmlFor={ids.name}
           hint="Empty uses your home page's title."
@@ -322,6 +326,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           />
         </Field>
         <Field
+          find="site.summary"
           label="Summary"
           htmlFor={ids.summary}
           hint="One line on what the site is. Empty uses your home page's description."
@@ -343,6 +348,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
         description="Overlays that show only on some dates, days or hours, and the coming soon and maintenance pages' times, follow the site's clock, wherever the visitor is."
       >
         <Field
+          find="site.timeZone"
           label="The site's time zone"
           htmlFor={ids.zone}
           error={issue("timeZone")}
@@ -367,6 +373,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           image={issue("shareImage") ? "" : draft.shareImage.trim()}
         />
         <ImageField
+          find="site.shareImage"
           label="Share image"
           hint="Empty draws a card for each page from its title and description, as above. Set one to use the same image everywhere; 1200×630 works best. A page can set its own in the editor."
           value={draft.shareImage}
@@ -381,6 +388,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
         className="gap-5"
       >
         <ImageField
+          find="site.favicon"
           label="Favicon"
           hint="A square PNG or SVG, 48×48 or larger."
           value={draft.favicon}
@@ -389,6 +397,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           preview
         />
         <ImageField
+          find="site.appIcon"
           label="App icon"
           hint="A square PNG from the media library, 512×512, without transparency: phones round its corners, and the installed app uses it."
           value={draft.appIcon}
@@ -416,6 +425,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
         }
       >
         <Field
+          find="site.googleVerification"
           label="Google Search Console"
           htmlFor={searchIds.token}
           optional
@@ -431,6 +441,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           />
         </Field>
         <Field
+          find="site.robots"
           label="Extra robots.txt lines"
           htmlFor={searchIds.robots}
           optional

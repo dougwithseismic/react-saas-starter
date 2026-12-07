@@ -38,6 +38,7 @@ function AddressForm({ saved }: { saved: string }) {
       }}
     >
       <Field
+        find="community.path"
         label="Address"
         htmlFor={id}
         hint={`Each space is at the address plus its own, like ${parsed.success ? parsed.data.path : saved}/general. Old links to the previous address stop working.`}

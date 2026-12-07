@@ -16,6 +16,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  Kbd,
   PanelRow,
   SidePanel,
   TopBar,
@@ -30,7 +31,13 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { AppWindow, ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  AppWindow,
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Search,
+} from "lucide-react";
 import {
   type AnchorHTMLAttributes,
   type ForwardedRef,
@@ -38,10 +45,13 @@ import {
   useState,
 } from "react";
 import { Loading } from "../../components/query-state";
+import { isMac } from "../../lib/platform";
 import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
+import { useLandOnSetting } from "../admin-search/land";
 import { sessionOptions } from "../auth/queries";
 import { InboxButton } from "../design/annotate/inbox";
+import { CommandMenu } from "../shell/command-menu";
 import { SiteStatusBar } from "../site-status/admin-bar";
 import {
   type AdminSection,
@@ -448,6 +458,25 @@ function AdminNav({
   );
 }
 
+/** Opens the command bar (PRD 139); on a phone, just the magnifier. */
+function SearchButton() {
+  const openCommand = useUiStore((state) => state.setCommandOpen);
+  const mac = isMac();
+  return (
+    <Button
+      variant="ghost"
+      aria-label="Search"
+      aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
+      onClick={() => openCommand(true)}
+      className="gap-1.5 text-muted-foreground max-sm:w-7.5 max-sm:px-0"
+    >
+      <Search aria-hidden />
+      <span className="max-sm:hidden">Search</span>
+      <Kbd className="ml-0.5 max-sm:hidden">{mac ? "⌘K" : "Ctrl K"}</Kbd>
+    </Button>
+  );
+}
+
 export function AdminShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
@@ -459,6 +488,7 @@ export function AdminShell() {
   const sections = writer ? contentEditorSections : adminSections;
   const section = currentSection(pathname);
   const allowed = !writer || contentEditorSections.includes(section);
+  useLandOnSetting();
 
   // ⌥1–9 switch to the first nine sections, as ⌥1–5 switch modes in Framer.
   useEffect(() => {
@@ -497,6 +527,7 @@ export function AdminShell() {
         }
         end={
           <span className="flex items-center gap-1">
+            <SearchButton />
             {!writer && <InboxButton />}
             {/* On a phone, an icon: the inbox beside it needs the room. */}
             <Button
@@ -533,6 +564,7 @@ export function AdminShell() {
           {allowed ? <Outlet /> : <ContentEditorRefusal />}
         </main>
       </div>
+      <CommandMenu />
     </div>
   );
 }

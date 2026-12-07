@@ -87,6 +87,7 @@ function Item({ item }: { item: SetupItem }) {
   return (
     <li
       aria-label={item.title}
+      data-find={`setup.${item.id}`}
       className="flex gap-3 border-(--fr-card-border) border-b py-3 first:pt-0.5 last:border-b-0 last:pb-0.5"
     >
       <StatusMark status={item.status} />

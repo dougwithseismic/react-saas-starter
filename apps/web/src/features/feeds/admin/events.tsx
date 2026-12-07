@@ -198,6 +198,7 @@ function PausedNotice({
 function Connection({ status }: { status: MetaStatus }) {
   return (
     <SettingsCard
+      find="meta.connection"
       title="Meta"
       description="Meta's keys are set on the server, never here, so nobody can read them from the admin. Each piece works once its variables are set."
     >
@@ -298,7 +299,7 @@ function PlatformCard({
   });
   const { counts } = status;
   return (
-    <SettingsCard title={label} description={copy.what}>
+    <SettingsCard find={platform} title={label} description={copy.what}>
       <span className="flex items-start gap-2.5">
         <StatusDot on={status.connected} />
         <span className="grid gap-0.5">
@@ -420,6 +421,7 @@ function SettingsForm({
       }}
     >
       <SettingsCard
+        find="meta"
         title="Meta's settings"
         description="How Meta's events are sent. The pixel and the server both follow these."
       >

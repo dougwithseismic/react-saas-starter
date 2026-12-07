@@ -352,6 +352,7 @@ export function FilesCard() {
   return (
     <div id="files" className="scroll-mt-4">
       <SettingsCard
+        find="files"
         title="Files"
         description="Put a file where a service looks for it: ads.txt for ad networks, security.txt for security researchers, app links for your mobile app, or a verification file."
         className="gap-0 p-0"

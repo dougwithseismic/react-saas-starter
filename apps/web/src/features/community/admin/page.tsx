@@ -540,6 +540,7 @@ function SpacesCard({
   const grouped = sections.filter((section) => section.group);
   return (
     <SettingsCard
+      find="community.spaces"
       title="Spaces"
       description="In the order members see them. A space with posts can't be deleted; move its posts first."
     >
@@ -765,6 +766,7 @@ function ModeratorsCard({
       : "Every space";
   return (
     <SettingsCard
+      find="community.moderators"
       title="Moderators"
       description="Moderators can hide, delete, restore, pin, close and move posts in their spaces, work the reports queue and mute members there; everything they do is in the audit log. Admins can always moderate."
     >

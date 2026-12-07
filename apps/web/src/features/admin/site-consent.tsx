@@ -119,7 +119,7 @@ function ConsentForm({ saved }: { saved: SiteConsent }) {
       />
       {shown && (
         <>
-          <div className="grid gap-1.5">
+          <div data-find="consent.regional" className="grid gap-1.5">
             <CheckboxField
               label="Only where the law expects it"
               description="Visitors in the EU, the EEA, the UK and Switzerland see the banner; everyone else doesn't. A visitor whose country isn't known is asked."
@@ -144,6 +144,7 @@ function ConsentForm({ saved }: { saved: SiteConsent }) {
             )}
           </div>
           <Field
+            find="consent.text"
             label="Banner text"
             htmlFor={textId}
             hint={`${draft.text.length}/${consentLimits.text}. Leave it empty for the default.`}
@@ -159,6 +160,7 @@ function ConsentForm({ saved }: { saved: SiteConsent }) {
             />
           </Field>
           <Field
+            find="consent.policyUrl"
             label="Cookie policy"
             htmlFor={policyId}
             hint="A page on your site or an https:// address. Shown as a link in the banner."
@@ -214,6 +216,7 @@ export function CookieBannerCard() {
   return (
     <div id="cookies" className="scroll-mt-4">
       <SettingsCard
+        find="consent"
         title="Cookie banner"
         description="Tell visitors about cookies, or ask before tracking them. With Ask first, analytics, A/B tests and your custom code wait for a yes, in the browser and on the server."
       >

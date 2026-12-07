@@ -472,10 +472,12 @@ function SettingsForm({ saved }: { saved: ReviewSettings }) {
         <fieldset disabled={readOnly} className="contents">
           <legend className="sr-only">Review settings</legend>
           <SettingsCard
+            find="review.asking"
             title="Asking"
             description="A student is asked when they finish a course's last lesson. Everyone is asked once per thing, in their members' home."
           >
             <Field
+              find="review.askAfterDays"
               label="Ask a buyer this many days after their order is paid"
               htmlFor={ids.ask}
               hint="Days. 0 asks as soon as the order is paid."
@@ -513,10 +515,12 @@ function SettingsForm({ saved }: { saved: ReviewSettings }) {
             </p>
           </SettingsCard>
           <SettingsCard
+            find="review.community"
             title="The community"
             description="A member's review says how long they'd been in it: “Member for 3 months”."
           >
             <Field
+              find="review.memberDays"
               label="A member can review the community after this many days in it"
               htmlFor={ids.member}
               hint="Days since their first visit to the community."

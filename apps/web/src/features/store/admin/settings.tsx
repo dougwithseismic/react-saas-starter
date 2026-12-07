@@ -84,6 +84,7 @@ function SettingsForm({
       }}
     >
       <Field
+        find="store.currency"
         label="Currency"
         htmlFor={ids.currency}
         hint={
@@ -121,7 +122,10 @@ function SettingsForm({
           currencies. Choose {planCurrency} to show one.
         </p>
       )}
-      <div className="flex items-start justify-between gap-3">
+      <div
+        data-find="store.pricesIncludeTax"
+        className="flex items-start justify-between gap-3"
+      >
         <label htmlFor={ids.tax} className="grid gap-0.5">
           <span className="text-foreground">Prices include tax</span>
           <span className="text-muted-foreground">
@@ -198,6 +202,7 @@ export default function AdminStoreSettingsPage() {
                 />
               </div>
               <SettingsCard
+                find="store.prices"
                 title="Prices"
                 description="Money is kept to the smallest unit (pence, cents) and shown in the visitor's own number style."
               >
@@ -208,6 +213,7 @@ export default function AdminStoreSettingsPage() {
                 />
               </SettingsCard>
               <SettingsCard
+                find="store.checkout"
                 title="Checkout"
                 description="Buyers pay on Stripe's form inside your site. These decide where you ship, what it costs and what the form asks for."
               >
@@ -224,6 +230,7 @@ export default function AdminStoreSettingsPage() {
                 />
               </SettingsCard>
               <SettingsCard
+                find="store.pages"
                 title="Store pages"
                 description="Two pages you design once in the editor show every product and every category. Blocks on them read the product or category at the address."
               >

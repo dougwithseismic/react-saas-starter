@@ -63,6 +63,7 @@ export function ModerationCard({
   const queue = communityHref.moderation(saved.path);
   return (
     <SettingsCard
+      find="community.moderation"
       title="Moderation"
       description="Members report posts to the space's moderators. A report nobody acts on goes to every admin, by email too, after the time below; a space with no moderator of its own sends its reports to admins at once."
     >

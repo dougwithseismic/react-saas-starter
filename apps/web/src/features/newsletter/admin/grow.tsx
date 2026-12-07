@@ -359,6 +359,7 @@ function WelcomeCard({
     void navigate({ search: { email }, replace: true });
   return (
     <SettingsCard
+      find="newsletter.welcome"
       title="Welcome emails"
       description="Up to three emails each, on their own delay. New subscribers get theirs once they confirm; members get the paid ones when they upgrade. They go through the same sending as posts, so suppressions, the warm-up and unsubscribes apply."
     >
@@ -424,6 +425,7 @@ function ReferralsCard({
   const { totals } = referrals;
   return (
     <SettingsCard
+      find="referral"
       title="Referrals"
       description="Each subscriber gets their own link and a page with their count; no one sees anyone else's. A referral counts once the friend confirms their address. Signing up yourself again, or from a throwaway inbox, doesn't count. Referrals never earn affiliate commission."
     >

@@ -89,6 +89,7 @@ function CountryForm({ saved }: { saved: SiteCountry }) {
       }}
     >
       <Field
+        find="countries.header"
         label="Country header"
         htmlFor={id}
         hint="The header your host adds with the visitor's two-letter country code. Leave it empty to turn this off."
@@ -165,6 +166,7 @@ export function CountryCard() {
   return (
     <div id="countries" className="scroll-mt-4">
       <SettingsCard
+        find="countries"
         title="Countries"
         description="Record each visitor's country from a header your host adds. Results break down by country, a finished test's variant can be shown to a country, and bandits can learn per country. There's no IP lookup: without the header, nothing changes."
       >

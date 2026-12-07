@@ -305,7 +305,11 @@ export default function AdminStoreProductsPage() {
       >
         <StoreTabs current="/admin/store" />
         {!readOnly && (
-          <Button onClick={() => setCreating(true)} aria-label="New product">
+          <Button
+            data-find="new.product"
+            onClick={() => setCreating(true)}
+            aria-label="New product"
+          >
             <Plus />
             <span className="max-sm:hidden">New product</span>
           </Button>

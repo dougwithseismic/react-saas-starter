@@ -371,6 +371,7 @@ export function HeadersCard() {
   return (
     <div id="headers" className="scroll-mt-4">
       <SettingsCard
+        find="headers"
         title="Response headers"
         description="Add headers to your live site's answers: a security policy, a search instruction for a section, or a link partners can see you sent them."
       >

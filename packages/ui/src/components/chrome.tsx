@@ -333,14 +333,21 @@ export function SettingsCard({
   description,
   className,
   children,
+  find,
 }: {
   title?: ReactNode;
   description?: ReactNode;
   className?: string;
   children?: ReactNode;
+  /** The setting's key, for the admin's ⌘K bar to land on (`data-find`). */
+  find?: string;
 }) {
   return (
-    <section data-slot="settings-card" className="grid gap-2.5">
+    <section
+      data-slot="settings-card"
+      data-find={find}
+      className="grid gap-2.5"
+    >
       {(title || description) && (
         <div className="grid gap-1">
           {title && (

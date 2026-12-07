@@ -208,6 +208,7 @@ export function ProfileFieldsCard({ readOnly }: { readOnly: boolean }) {
   return (
     <section id="profile-fields">
       <SettingsCard
+        find="community.profileFields"
         title="Profile fields"
         description="Questions members answer on their profile, such as what they do or where they're at. They show on members' pages and in the directory, where a list's answers filter it."
       >

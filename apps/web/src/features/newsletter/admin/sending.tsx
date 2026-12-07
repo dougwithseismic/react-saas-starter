@@ -72,6 +72,7 @@ const setOverview = (overview: SendingOverview) =>
 function ProviderCard({ provider }: { provider: SendingOverview["provider"] }) {
   return (
     <SettingsCard
+      find="newsletter.provider"
       title="Provider"
       description="Chosen by the server's environment, with its keys. It can't be changed here."
     >
@@ -103,6 +104,7 @@ function ProviderCard({ provider }: { provider: SendingOverview["provider"] }) {
         </dd>
       </dl>
       <Field
+        find="newsletter.webhook"
         label="Webhook address"
         hint="Point the provider's delivery, bounce and complaint events here. Opens and clicks are counted on your own domain."
       >
@@ -195,6 +197,7 @@ function SenderCard({
   const domain = draft.domain.trim() || "news.example.com";
   return (
     <SettingsCard
+      find="newsletter.sender"
       title="Sender"
       description="Who emails come from, and where replies go. Send from a subdomain, so newsletter mail can't hurt sign-in and receipt mail."
     >
@@ -215,6 +218,7 @@ function SenderCard({
           <legend className="sr-only">Sender</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
+              find="newsletter.fromName"
               label="From name"
               htmlFor={ids.fromName}
               optional
@@ -229,6 +233,7 @@ function SenderCard({
               />
             </Field>
             <Field
+              find="newsletter.domain"
               label="Sending domain"
               htmlFor={ids.domain}
               hint="A subdomain you own, like news.example.com."
@@ -243,6 +248,7 @@ function SenderCard({
               />
             </Field>
             <Field
+              find="newsletter.fromLocal"
               label="From address"
               htmlFor={ids.fromLocal}
               hint={`Sends as ${draft.fromLocal || "hello"}@${domain}.`}
@@ -257,6 +263,7 @@ function SenderCard({
               />
             </Field>
             <Field
+              find="newsletter.replyTo"
               label="Reply-to"
               htmlFor={ids.replyTo}
               optional
@@ -274,6 +281,7 @@ function SenderCard({
             </Field>
           </div>
           <Field
+            find="newsletter.postalAddress"
             label="Postal address"
             htmlFor={ids.postalAddress}
             hint="The law and every provider want one at the foot of each email. Nothing sends past the test list without it."
@@ -288,6 +296,7 @@ function SenderCard({
             />
           </Field>
           <Field
+            find="newsletter.testEmails"
             label="Test list"
             htmlFor={ids.testEmails}
             optional
@@ -443,6 +452,7 @@ function DnsCard({
   const domain = overview.settings.domain;
   return (
     <SettingsCard
+      find="newsletter.dkimTokens"
       title="Domain records"
       description={
         domain
@@ -553,6 +563,7 @@ function AccountDnsCard({
   const dns = account.dns;
   return (
     <SettingsCard
+      find="newsletter.accountDomain"
       title="Account mail's domain"
       description={`Password resets, invitations, orders and every other account email go from ${account.domain}. Add these at its DNS host too; the provider won't send from it until it's verified there.`}
     >
@@ -574,6 +585,7 @@ function WarmupCard({ warmup }: { warmup: SendingOverview["warmup"] }) {
   const { on, day, cap, sentToday } = warmup;
   return (
     <SettingsCard
+      find="newsletter.warmup"
       title="Warm-up"
       description={
         !on
@@ -703,6 +715,7 @@ function SuppressionsCard({
   );
   return (
     <SettingsCard
+      find="newsletter.suppressed"
       title="Suppressed addresses"
       description="Nothing is sent to these. Bounces and complaints are added by themselves and stay; only addresses an admin added can be taken off."
     >
