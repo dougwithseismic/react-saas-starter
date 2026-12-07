@@ -3,12 +3,13 @@
  * and the sidebar, and narrowed to what the signed-in person can open.
  * Loaded when the bar is first needed, so the app's first load stays small.
  */
-import { isReadOnly, opensAdmin } from "@repo/contracts";
+import { isContentEditor, isReadOnly, opensAdmin } from "@repo/contracts";
 import type { LucideIcon } from "lucide-react";
 import {
   type AdminSection,
   adminGroups,
   adminSections,
+  contentEditorSections,
   currentSection,
 } from "../admin/nav";
 import { type Searchable, searchable } from "./fuzzy";
@@ -110,11 +111,25 @@ export function allPlaces(): Place[] {
 
 /**
  * The sidebar sections this role opens, as the admin's sidebar shows them:
- * all of them for admins and viewers, none for anyone else.
+ * all of them for admins and viewers, Pages and Media for a content editor
+ * (PRD 83), none for anyone else.
  */
 export function sectionsFor(role: string | null | undefined): Set<string> {
-  if (!opensAdmin(role)) return new Set();
-  return new Set(adminSections.map((section) => section.to));
+  const open = isContentEditor(role)
+    ? contentEditorSections
+    : opensAdmin(role)
+      ? adminSections
+      : [];
+  return new Set(open.map((section) => section.to));
+}
+
+/**
+ * Whether the role starts things from the bar (New page and the rest): not
+ * a read-only account, nor a content editor, who changes the words and
+ * pictures of pages that exist.
+ */
+export function startsThings(role: string | null | undefined): boolean {
+  return opensAdmin(role) && !isReadOnly(role);
 }
 
 /** A sidebar section's icon, for the rows under it. */
@@ -135,11 +150,16 @@ export type AdminIndex = {
   searchable: (place: Place) => Searchable;
   /** Whether the role opens a sidebar section. */
   opens: (section: string) => boolean;
+  /** Whether the role starts things (`startsThings`). */
+  starts: boolean;
 };
 
 let all: { places: Place[]; words: Map<string, Searchable> } | null = null;
 
-/** The places this role can open; a read-only account starts nothing. */
+/**
+ * The places this role can open; a read-only account and a content editor
+ * start nothing.
+ */
 export function adminIndex(role: string | null | undefined): AdminIndex {
   if (!all) {
     const places = allPlaces();
@@ -150,9 +170,9 @@ export function adminIndex(role: string | null | undefined): AdminIndex {
   }
   const words = all.words;
   const sections = sectionsFor(role);
-  const readOnly = isReadOnly(role);
+  const starts = startsThings(role);
   const places = all.places.filter(
-    (place) => sections.has(place.section) && !(readOnly && place.writes),
+    (place) => sections.has(place.section) && (starts || !place.writes),
   );
   const byId = new Map(places.map((place) => [place.id, place]));
   return {
@@ -162,5 +182,6 @@ export function adminIndex(role: string | null | undefined): AdminIndex {
     ),
     searchable: (place) => words.get(place.id) ?? searchable(place),
     opens: (section) => sections.has(section),
+    starts,
   };
 }

@@ -1,8 +1,9 @@
 import {
   type AdminSearchHit,
   adminSearchLimits,
+  entersAdmin,
+  isContentEditor,
   isReadOnly,
-  opensAdmin,
 } from "@repo/contracts";
 import {
   Avatar,
@@ -190,7 +191,8 @@ export function CommandMenu() {
   const activeId = session.data?.session.activeOrganizationId;
   const userId = session.data?.user.id;
   const role = session.data?.user.role;
-  const admin = opensAdmin(role);
+  // A content editor's bar has the admin in it too, cut to what they open.
+  const admin = entersAdmin(role);
   const readOnly = isReadOnly(role);
   const places = usePlaces(admin);
   const remember = useRecentStore((state) => state.remember);
@@ -422,7 +424,8 @@ export function CommandMenu() {
     return recentsFor(
       recentState,
       userId,
-      (recent) => index.opens(recent.section) && !(readOnly && recent.writes),
+      (recent) =>
+        index.opens(recent.section) && (index.starts || !recent.writes),
     ).flatMap((recent): Row[] => {
       // A place comes from the index, as it's called now; a record as kept.
       if (placeKinds.has(recent.kind)) {
@@ -442,7 +445,7 @@ export function CommandMenu() {
         },
       ];
     });
-  }, [index, readOnly, adminRows, recentState, userId, places]);
+  }, [index, adminRows, recentState, userId, places]);
 
   function pick(row: Pick<Row, "href" | "run" | "recent">) {
     const inNewTab = newTab.current;
@@ -580,9 +583,11 @@ export function CommandMenu() {
         value={query}
         onValueChange={setQuery}
         placeholder={
-          admin
-            ? "Search settings, pages and people…"
-            : "Search pages, organisations and actions…"
+          isContentEditor(role)
+            ? "Search pages…"
+            : admin
+              ? "Search settings, pages and people…"
+              : "Search pages, organisations and actions…"
         }
         className="text-ellipsis max-sm:pr-20!"
       />

@@ -103,6 +103,12 @@ export const adminSearchPeopleKinds: readonly AdminSearchKind[] = [
   "orders",
 ];
 
+/**
+ * What a content editor's search finds (PRD 83): the pages they edit. Media
+ * has no record kind; the bar finds the Media screen as a place.
+ */
+export const contentEditorSearchKinds: readonly AdminSearchKind[] = ["pages"];
+
 export const adminSearchQuerySchema = z.object({
   q: z.string().trim().min(adminSearchLimits.min).max(adminSearchLimits.max),
 });

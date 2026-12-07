@@ -85,10 +85,15 @@ test("the admin's command bar finds records, as each role may see them", {
     const admin = await signup("asadmin");
     const viewer = await signup("asviewer");
     const member = await signup("asmember");
+    const editor = await signup("aseditor");
     await db
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    await db
+      .update(schema.user)
+      .set({ role: "content-editor" })
+      .where(eq(schema.user.id, editor.id));
     await db
       .update(schema.user)
       .set({ role: "viewer" })
@@ -267,7 +272,7 @@ test("the admin's command bar finds records, as each role may see them", {
     );
     assert.deepEqual(
       hitIds(all, "people").sort(),
-      [admin.id, member.id, sampleUserId, viewer.id].sort(),
+      [admin.id, member.id, sampleUserId, viewer.id, editor.id].sort(),
     );
     assert.deepEqual(hitIds(all, "affiliates"), [affiliateId]);
     assert.equal(
@@ -320,6 +325,29 @@ test("the admin's command bar finds records, as each role may see them", {
       "A member's own words.",
     ])
       assert.ok(!text.includes(secret), secret);
+
+    // A content editor finds the pages they edit, and nothing else, though
+    // every kind above matches the word.
+    const edits = await find(word, editor.cookie);
+    assert.deepEqual(
+      edits.groups.map((entry) => entry.kind),
+      ["pages"],
+    );
+    assert.equal(group(edits, "pages")?.hits.length, 5);
+    assert.equal(group(edits, "pages")?.more, true);
+    assert.ok(!hitIds(edits, "pages").includes(overlayId), "no overlays");
+    // Nor does a person's email or an affiliate's code find them anything.
+    assert.deepEqual((await find(member.email, editor.cookie)).groups, []);
+    assert.deepEqual((await find(`${word}code`, editor.cookie)).groups, []);
+    const edited = JSON.stringify(edits);
+    for (const other of [
+      member.email,
+      `${word} letter`,
+      `${word} mug`,
+      `${word} real question`,
+      `Buyer ${word}`,
+    ])
+      assert.ok(!edited.includes(other), other);
   } finally {
     await db
       .delete(schema.storeOrders)

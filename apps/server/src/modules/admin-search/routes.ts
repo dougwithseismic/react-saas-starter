@@ -1,7 +1,10 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminSearchKinds,
   adminSearchQuerySchema,
   adminSearchResultSchema,
+  contentEditorSearchKinds,
+  isContentEditor,
 } from "@repo/contracts";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
@@ -39,7 +42,7 @@ export function adminSearchRoutes(
       security: signedIn,
       summary: "Find records across the admin",
       description:
-        "What the command bar (⌘K) finds: pages, newsletter posts, products, courses, community posts, people, affiliates, orders, forms and experiments, up to five of each, grouped by kind. A read-only account's search on people matches the demo's rows only, as the lists do.",
+        "What the command bar (⌘K) finds: pages, newsletter posts, products, courses, community posts, people, affiliates, orders, forms and experiments, up to five of each, grouped by kind. A read-only account's search on people matches the demo's rows only, as the lists do. A content editor's search finds pages only.",
       request: { query: adminSearchQuerySchema },
       responses: {
         200: {
@@ -52,10 +55,17 @@ export function adminSearchRoutes(
     }),
     async (c) => {
       const { q } = c.req.valid("query");
-      const result = await search.search(q, {
-        privacy: privacyOf(c),
-        communityScope: () => requestScope(c, auth, community),
-      });
+      const kinds = isContentEditor(c.get("session").user.role)
+        ? contentEditorSearchKinds
+        : adminSearchKinds;
+      const result = await search.search(
+        q,
+        {
+          privacy: privacyOf(c),
+          communityScope: () => requestScope(c, auth, community),
+        },
+        kinds,
+      );
       return c.json(result, 200);
     },
   );

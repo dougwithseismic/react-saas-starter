@@ -239,6 +239,25 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
     assert.ok(
       list.pages.some((page: { id: string }) => page.id === created.id),
     );
+    // The command bar finds them pages, and only pages: the people whose
+    // emails hold the same word are an admin's to find.
+    const search = `/api/admin/search?q=${suffix}`;
+    const everything = await ok(await call("GET", search, admin.cookie));
+    assert.ok(
+      everything.groups.some(
+        (group: { kind: string }) => group.kind === "people",
+      ),
+    );
+    const found = await ok(await call("GET", search, editor.cookie));
+    assert.deepEqual(
+      found.groups.map((group: { kind: string }) => group.kind),
+      ["pages"],
+    );
+    assert.deepEqual(
+      found.groups[0].hits.map((hit: { id: string }) => hit.id),
+      [created.id],
+    );
+    assert.equal((await call("GET", search, member.cookie)).status, 403);
 
     // A text change and an image change are saved.
     const words = await ok(

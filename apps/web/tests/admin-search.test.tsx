@@ -22,7 +22,10 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createAppRouter } from "../src/app/router";
-import { adminSections } from "../src/features/admin/nav";
+import {
+  adminSections,
+  contentEditorSections,
+} from "../src/features/admin/nav";
 import { rank, score, searchable } from "../src/features/admin-search/fuzzy";
 import {
   controlOf,
@@ -248,6 +251,35 @@ describe("the admin's index", () => {
     expect(sections.every((place) => place.kind === "screen")).toBe(true);
     expect(adminIndex("viewer").sections.length).toBe(sections.length);
     expect(adminIndex("user").sections).toEqual([]);
+  });
+
+  it("gives a content editor Pages and Media, and nothing to start", () => {
+    const editor = adminIndex("content-editor");
+    const open: string[] = contentEditorSections.map((section) => section.to);
+    expect(open).toEqual(["/admin/pages", "/admin/media"]);
+    expect(editor.sections.map((place) => place.href)).toEqual(open);
+    expect(editor.places.every((place) => open.includes(place.section))).toBe(
+      true,
+    );
+    // Everything an admin has under those two, but New page: an admin has
+    // the action there, and the editor doesn't.
+    expect(
+      adminIndex("admin").places.some(
+        (place) => place.kind === "action" && place.section === "/admin/pages",
+      ),
+    ).toBe(true);
+    expect(editor.places.map((place) => place.id)).toEqual(
+      adminIndex("admin")
+        .places.filter(
+          (place) => open.includes(place.section) && place.kind !== "action",
+        )
+        .map((place) => place.id),
+    );
+    expect(editor.starts).toBe(false);
+    expect(editor.opens("/admin/pages")).toBe(true);
+    expect(editor.opens("/admin/users")).toBe(false);
+    expect(adminIndex("admin").starts).toBe(true);
+    expect(adminIndex("viewer").starts).toBe(false);
   });
 });
 
