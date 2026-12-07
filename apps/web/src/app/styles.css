@@ -5,6 +5,32 @@
 @import "@repo/ui/styles.css";
 @source "../../../../packages/ui/src";
 
+/* While a text field or editable text in the page has the focus: someone
+   writing (a live room's message box, a reply, the search). Read from the
+   page, not from focus events, so it ends when the field is removed too
+   (the room closing), which not every browser sends an event for. */
+@custom-variant writing (
+  :root:has(
+      :is(
+          textarea,
+          [contenteditable]:not([contenteditable="false"]),
+          input:not(
+            [type="button"],
+            [type="checkbox"],
+            [type="color"],
+            [type="file"],
+            [type="hidden"],
+            [type="image"],
+            [type="radio"],
+            [type="range"],
+            [type="reset"],
+            [type="submit"]
+          )
+        ):focus
+    )
+    &
+);
+
 /* The app's own classes sit in a layer so Tailwind utilities still win. */
 @layer components {
   .loading-bar {

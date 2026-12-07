@@ -39,7 +39,10 @@ Members get, at `/community`:
   [Members' home](members-home#profiles)). Mentions, the mention picker and the reactions list
   still show account names;
 - **unread markers** on each post and a count on each space, cleared when the thread is opened;
-- **search** over the posts and replies in the spaces they can read (`?q=` in the address);
+- **search** over the posts and replies in the spaces they can read (`?q=` in the address). Its
+  box shares the toolbar with the Spaces button and Messages, Moderation and Settings; where they
+  don't all fit beside it (a phone, a narrow column) those three take a row of their own, so the
+  box keeps room for its words. On a phone the Spaces button is its icon, as the others are;
 - **edits**: free for 15 minutes, then the post or reply says "edited". Every earlier version is
   kept, and the author and moderators can read them under Earlier versions;
 - **the bell** in the site header: replies to them, mentions, and reactions to their posts
@@ -341,7 +344,9 @@ PRD 124, part A lets the owner ask people a few questions before they join, and 
 
 - **turning it on**: Admin → Community → **Joining** (`#joining`), **Approve new members
   first**, with up to five questions, each a written answer (up to 1,000 characters) or one of a
-  list (2 to 10 answers), needed or optional. A space can ask its own the same way, in its
+  list (2 to 10 answers), needed or optional. A question just added waits to be written: what's
+  missing ("Question 1: Write the question", "Give at least two answers to choose from") shows
+  when **Save** is pressed, and nothing's saved until it's put right. A space can ask its own the same way, in its
   dialog (**Approve members first**), for the people its rule already lets in. Turning it on
   lets in everyone who already took part: for the community, everyone who has visited it; for a
   space, everyone who posted, replied, opened a thread, reacted, followed it or answered one of
@@ -353,7 +358,8 @@ PRD 124, part A lets the owner ask people a few questions before they join, and 
   says the request is waiting. Their answers are kept with the questions as they were asked,
   in order, and answers to questions no longer asked are dropped. Admins, the team and the
   read-only demo account are never asked; a moderator of any space isn't asked by the community,
-  and a space's own moderators aren't asked by it;
+  and a space's own moderators aren't asked by it. While the community asks, members-only
+  profiles open only to those it has let in (see [Members' home](members-home));
 - **deciding**: the request waits in the moderation queue under **Asking to join**, with who
   asked (their name linking to their page as their profile allows), where and their answers.
   Admins decide the community's, even before there are any spaces; a space's moderators (and
@@ -437,7 +443,9 @@ PRD 118 part A lets members write to each other one to one:
 ### Chat spaces
 
 PRD 118 part B adds a fourth kind of space, **Chat**, beside discussion, announcements and
-course. An admin picks it in Admin → Community. A chat space is read and opened by the same
+course. An admin picks it in Admin → Community, where the choice says what each kind is
+(`spaceTypeHints`: for chat, one running conversation, newest at the bottom, with a thread per
+message). A chat space is read and opened by the same
 access rule as any space, and its moderators, mutes, bans, slow mode and held first posts work
 as they do on posts:
 
@@ -506,7 +514,13 @@ Who sees the event sees the room; members who can write in its space chat and as
   stream link steps aside;
 - **Live now** (or **Opening soon** in the 15 minutes before) and **who's in the room**: their
   photos and "N here", from the page saying every 30 seconds that it's open;
-- **the host's pinned message**, one at a time, above the chat;
+- **the host's pinned message**, one at a time, above the chat and the Q&A, with who wrote it
+  and its **Unpin**, **Hide** and **Delete**. It shows only there: the chat and the questions
+  leave it out (`unpinned` in `room.tsx`; the Q&A tab's count too, and "No other questions
+  yet" shows when it's the only one), and it goes back to its place when it's unpinned. Pin,
+  Unpin, Hide and the others move or swap the button pressed, so the focus goes to the button
+  that undoes it where the message now is (the strip's Unpin after Pin, its Restore after Hide),
+  or to its tab when the open tab doesn't show it;
 - **Chat**: the latest 200 messages, oldest at the top, staying at the bottom as they arrive.
   Messages are plain text up to 500 characters; Enter sends;
 - **Q&A**: questions up to 300 characters, most upvoted first. A member upvotes others'
@@ -520,7 +534,9 @@ Who sees the event sees the room; members who can write in its space chat and as
   room says so. Reports aren't used in the room;
 - **on a phone** (the page under 810px) the stream sticks under the header while the chat below
   it scrolls, and to the top of the screen when the header slides away; a stream that plays on
-  its own site (Open the stream) doesn't stick;
+  its own site (Open the stream) doesn't stick. The admin's page toolbar (Edit page) steps
+  aside while the host writes in the room, so it never covers the message box (see
+  [Site editor](site-editor));
 - **afterwards** the room takes no more messages, and the pinned message, the top 10 questions
   and the chat become the event's **From the chat** summary, once, unless an admin wrote one.
   A replay made into a lesson carries it. **Who answered** marks who came;

@@ -507,12 +507,16 @@ test("a member joins a live event's room: the stream, the chat and the Q&A", asy
   // Opening the page says she's here.
   await expect.poll(() => fake.beats).toBeGreaterThan(0);
   await expect(room.getByText("1 here")).toBeVisible();
-  await expect(room.locator(".cm-live-pinned")).toContainText(
-    "Welcome! Questions go in the Q&A tab.",
-  );
+  // The pinned message shows once: above the chat, not in it as well.
+  const pinned = room.getByRole("region", { name: "Pinned by the host" });
+  await expect(pinned).toContainText("Welcome! Questions go in the Q&A tab.");
+  await expect(pinned).toContainText("Host");
+  await expect(
+    room.getByText("Welcome! Questions go in the Q&A tab."),
+  ).toHaveCount(1);
   await expect(
     chatOf(page).getByRole("article").filter({ hasText: "Welcome!" }),
-  ).toContainText("Host");
+  ).toHaveCount(0);
 
   // She chats, sending with Enter.
   const box = room.getByRole("textbox", { name: "Message the room" });
@@ -576,11 +580,25 @@ test("the host pins a message, marks a question answered and hides one", async (
     .getByRole("article")
     .filter({ hasText: "Can everyone hear the host?" });
   await hear.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(room.locator(".cm-live-pinned")).toContainText(
-    "Can everyone hear the host?",
-  );
-  await expect(hear.getByText("Pinned", { exact: true })).toBeVisible();
-  await expect(hear.getByRole("button", { name: "Unpin" })).toBeVisible();
+  // It moves above the chat, where the host can unpin it, and back after.
+  const pinned = room.getByRole("region", { name: "Pinned by the host" });
+  await expect(pinned).toContainText("Can everyone hear the host?");
+  await expect(hear).toHaveCount(0);
+  // The button pressed went with it: the focus follows, to what undoes it,
+  // so the host can carry on from the keyboard.
+  await expect(pinned.getByRole("button", { name: "Unpin" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(pinned).toHaveCount(0);
+  await expect(hear).toBeVisible();
+  await expect(hear.getByText("Pinned", { exact: true })).toHaveCount(0);
+  await expect(
+    hear.getByRole("button", { name: "Pin", exact: true }),
+  ).toBeFocused();
+  // Pinned again and hidden from the strip: back in the chat, at Restore.
+  await page.keyboard.press("Enter");
+  await pinned.getByRole("button", { name: "Hide" }).click();
+  await expect(pinned).toHaveCount(0);
+  await expect(hear.getByRole("button", { name: "Restore" })).toBeFocused();
 
   const spam = chatOf(page)
     .getByRole("article")
@@ -588,7 +606,7 @@ test("the host pins a message, marks a question answered and hides one", async (
   await spam.getByRole("button", { name: "Hide" }).click();
   // The host still sees it, marked, and can restore it.
   await expect(spam.getByText("Hidden", { exact: true })).toBeVisible();
-  await expect(spam.getByRole("button", { name: "Restore" })).toBeVisible();
+  await expect(spam.getByRole("button", { name: "Restore" })).toBeFocused();
 
   await room.getByRole("tab", { name: /^Q&A/ }).click();
   const roadmap = questionsOf(page)
@@ -598,11 +616,28 @@ test("the host pins a message, marks a question answered and hides one", async (
   await expect(roadmap.getByText("Answered", { exact: true })).toBeVisible();
   await expect(
     roadmap.getByRole("button", { name: "Not answered" }),
+  ).toBeFocused();
+  // Pinned, a question leaves the Q&A and its count: the tab doesn't say 1
+  // over an empty list.
+  const qa = room.getByRole("tab", { name: /^Q&A/ });
+  await expect(qa.locator(".cm-count")).toHaveText("1");
+  await roadmap.getByRole("button", { name: "Pin", exact: true }).click();
+  await expect(pinned).toContainText("What's on the roadmap?");
+  await expect(qa.locator(".cm-count")).toHaveCount(0);
+  await expect(
+    room.getByText(
+      "No other questions yet. Ask one, and upvote the ones you want answered.",
+    ),
   ).toBeVisible();
+  await expect(pinned.getByRole("button", { name: "Unpin" })).toBeFocused();
   expect(fake.actions.map((each) => each.action)).toEqual([
     "pin",
+    "unpin",
+    "pin",
+    "hide",
     "hide",
     "answer",
+    "pin",
   ]);
   expect(await overflowsSideways(page)).toBe(false);
 });

@@ -241,7 +241,7 @@ function SpaceDrawer({
         onClick={() => dialog.current?.showModal()}
       >
         <Menu size={16} aria-hidden="true" />
-        Spaces
+        <span className="cm-tool-label">Spaces</span>
       </button>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog */}
       <dialog

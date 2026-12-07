@@ -45,6 +45,6 @@ A sign-in that was sent somewhere, from a locked lesson, a paywall or the basket
 
 ## Privacy
 
-Each member's home is drawn on the server for them and never cached for anyone else, so one member never sees another's. It's never in search engines, your sitemap or your llms files. Profiles are members-only by default; a member can make theirs public or hidden.
+Each member's home is drawn on the server for them and never cached for anyone else, so one member never sees another's. It's never in search engines, your sitemap or your llms files. Profiles are members-only by default; a member can make theirs public or hidden. A members-only page opens to the members of your community: anyone signed in, or, when you [approve new members first](/docs/the-community#joining), only the people you've let in, and never to someone you've banned from it. The member always sees their own, and you and your moderators see every one.
 
 See [Courses](/docs/courses), [The store](/docs/the-store) and [The newsletter](/docs/the-newsletter) for the parts each section shows.

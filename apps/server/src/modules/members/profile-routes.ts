@@ -209,7 +209,7 @@ export function memberProfileRoutes(auth: Auth, profiles: Profiles) {
         responses: {
           200: {
             description:
-              "The profile at a handle as this visitor may see it: anyone a public one, signed-in accounts a members-only one, and only its member and admins a hidden one. An old handle answers `moved` with the current one. Never kept, and kept out of search engines.",
+              "The profile at a handle as this visitor may see it: anyone a public one, the community's members a members-only one (signed-in accounts, and where the community approves new members first, only those let in, with admins, moderators and the member), and only its member and admins a hidden one. An old handle answers `moved` with the current one. Never kept, and kept out of search engines.",
             content: json(profileViewSchema),
           },
           404: errorResponse(

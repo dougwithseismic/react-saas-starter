@@ -82,8 +82,12 @@
     gap: 20px;
     min-width: 0;
   }
+  /* Where the search, the drawer's button and the tools don't fit on one
+     row (a phone, a narrow column), the tools go to a row of their own
+     rather than squeeze the search to a sliver. */
   .cm-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     min-width: 0;
@@ -283,7 +287,7 @@
     outline-offset: 1px;
   }
   .cm-search-wrap {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
   }
   .cm-search {
@@ -964,6 +968,7 @@
     flex: none;
     align-items: center;
     gap: 8px;
+    margin-inline-start: auto;
   }
   .site .cm-tool[aria-current="page"] {
     border-color: var(--neutral);

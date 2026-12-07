@@ -574,17 +574,27 @@ test("an admin asks a question before people join, and adds a profile field", as
     .getByRole("switch", { name: /Approve new members first/ })
     .click();
   await joining.getByRole("button", { name: "Add a question" }).click();
-  // A blank question can't be saved.
-  await expect(joining.getByRole("alert")).toContainText("Question 1:");
-  await expect(joining.getByRole("button", { name: "Save" })).toBeDisabled();
+  // A question just added waits to be written without a complaint; saved
+  // blank, it says what's missing and nothing's saved.
+  await expect(joining.getByRole("alert")).toHaveCount(0);
+  await joining.getByRole("button", { name: "Save" }).click();
+  await expect(joining.getByRole("alert")).toHaveText(
+    "Question 1: Write the question",
+  );
+  expect(savedJoins).toEqual([]);
   await joining
     .getByLabel("Question 1", { exact: true })
     .fill("What do you sell?");
+  await expect(joining.getByRole("alert")).toHaveCount(0);
+  // Put right, the next thing missing waits for Save again.
   await joining.getByLabel("Answer", { exact: true }).selectOption("choice");
   await joining.getByLabel("Answers to choose from").fill("Prints");
+  await expect(joining.getByRole("alert")).toHaveCount(0);
+  await joining.getByRole("button", { name: "Save" }).click();
   await expect(joining.getByRole("alert")).toContainText(
     "Give at least two answers to choose from",
   );
+  expect(savedJoins).toEqual([]);
   await joining.getByLabel("Answers to choose from").fill("Prints\n\nCeramics");
   await joining.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => savedJoins.length).toBe(1);

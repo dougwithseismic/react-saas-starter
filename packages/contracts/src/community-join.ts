@@ -41,8 +41,8 @@ export const joinQuestionKindLabels: Record<JoinQuestionKind, string> = {
 };
 
 /** One line, not blank. */
-const line = (max: number) =>
-  oneLine(max).pipe(z.string().min(1, "Write something"));
+const line = (max: number, blank: string) =>
+  oneLine(max).pipe(z.string().min(1, blank));
 
 const questionId = z
   .string()
@@ -52,9 +52,11 @@ const questionId = z
 export const joinQuestionSchema = z
   .strictObject({
     id: questionId,
-    label: line(joinLimits.label),
+    label: line(joinLimits.label, "Write the question"),
     kind: joinQuestionKindSchema,
-    options: z.array(line(joinLimits.option)).max(joinLimits.options),
+    options: z
+      .array(line(joinLimits.option, "Write each answer"))
+      .max(joinLimits.options),
     required: z.boolean(),
   })
   .superRefine(checkChoices);

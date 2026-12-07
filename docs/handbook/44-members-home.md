@@ -232,11 +232,24 @@ Google one, say) shows where the profile's photo would.
 
 | Who sees it | Their page | Beside their posts |
 | --- | --- | --- |
-| Members only | signed-in accounts, the member and admins | name, photo and link for signed-in viewers |
+| Members only | the community's members (below), the member and admins | name, photo and link for the community's members |
 | Public | anyone with the link | name, photo and link |
 | Hidden | the member and admins only | name only, no photo or link |
 
 A banned member's page shows to admins only, and their posts show their name only.
+
+**The community's members**, for a members-only page, are every signed-in account while the
+community lets anyone in. Where it approves new members first ([Community](community#joining)),
+they're only those it has let in: someone who hasn't asked yet, or whose request waits or was
+declined, gets **No profile here**, as if signed out, and sees no photo or link beside posts.
+Someone banned from the community isn't one of them either way, unless they've since been made
+an admin. The member always sees their own page, and admins and the community's moderators (of
+any space) see every one. The server decides it: `memberFor` in `members/profiles.ts` asks
+`letIntoCommunity` (`community/service.ts`: the ban, then the same `joinGate` the community's
+spaces use) only when someone else's members-only page is in question, for the page
+(`GET /api/members/profiles/{handle}`) and for the photo and link beside posts (`cards`). The
+community's own pages (posts, the member directory, messages) already know where the viewer
+stands, so they pass it in (`member`, from `letIn(scope)`) rather than have it asked again.
 
 The read-only demo login (`viewer`, PRD 114) is anyone's, so a real member's members-only page
 doesn't open to it, as if it were signed out (`linksFor` asks `privacyFor(viewer).shows`): only

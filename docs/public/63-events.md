@@ -45,7 +45,7 @@ An online event's page becomes its live room from 15 minutes before the start un
 - **Chat.** Messages arrive as they're sent, newest at the bottom. Press Enter to send; what you type while one is sending stays in the box.
 - **Q&A.** Members ask questions and upvote the ones they want answered, so the most wanted rise to the top. They can't upvote their own.
 - **On a phone** the stream stays at the top of the screen while members scroll the chat under it.
-- **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own.
+- **The host's tools.** The host, the space's moderators and admins pin one message above the chat, mark questions **Answered**, hide or restore a message, and delete any. Members can delete their own. The pinned message shows once, at the top, with **Unpin** beside it, and goes back into the chat when it's unpinned. If you're an admin hosting, the **Edit page** bar at the bottom of the screen slides out of the way while you type in the room.
 
 The space's rules come with it: a muted or banned member can't write, and slow mode counts the room's messages too. With **Hold new members' first post** on, a new member joins the chat once one of their posts has been approved. When the event ends the room closes, and the pinned message, the top questions and the chat become its summary under **From the chat**, unless you wrote one yourself. Make the recording a lesson and the summary goes with it.
 

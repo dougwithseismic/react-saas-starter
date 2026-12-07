@@ -2194,7 +2194,13 @@ browser. Visitors never download Style panel code: blocks don't import their pan
 
 **On-page editing** (`features/site/live-editor.tsx`, a lazy chunk loaded only when the
 session's role is `admin`). It asks `GET /api/admin/pages`. Only if the server answers does a
-toolbar appear with "Edit page" and a link to the full editor. The tools wait for the page to
+toolbar appear with "Edit page" and a link to the full editor, fixed at the bottom of the
+screen. While the admin writes in the page (a text field or editable text has the focus: a live
+room's message box, a reply, the search), it slides away, so it never covers the field (on a
+phone, right above the keyboard), and comes back when the focus leaves or the field goes (the
+room closing). That's CSS, the `writing` variant in `app/styles.css` (`:root:has(...:focus)`),
+not focus events, which some browsers don't send when a focused field is removed. The tools
+wait for the page to
 hydrate (`useHydrated`), like the preview bar and the status pill: the server renders without the
 session, which can arrive before the page's Suspense boundary hydrates, and tools drawn then are
 markup the server never sent (React's #418). Editing turns header, page and

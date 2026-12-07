@@ -41,6 +41,7 @@ import {
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { standingOf } from "../community/points.js";
+import { letIntoCommunity } from "../community/service.js";
 import type { Media } from "../media/service.js";
 import { squareWebp } from "../media/square.js";
 import { createProfileFields } from "./profile-fields.js";
@@ -68,8 +69,16 @@ const {
 type Row = typeof profiles.$inferSelect;
 /** The member's account, as their session has it. */
 type ProfileAccount = { id: string; name: string; createdAt: Date };
-/** Who's looking: a signed-in account, or null for a visitor. */
-type ProfileViewer = { id: string; role?: string | null } | null;
+/**
+ * Who's looking: a signed-in account, or null for a visitor. `member` is
+ * whether the community lets them in, where the caller knows already (the
+ * community's own scope, `letIn`); otherwise it's asked when it matters.
+ */
+type ProfileViewer = {
+  id: string;
+  role?: string | null;
+  member?: boolean;
+} | null;
 
 /** The media library folder profile photos go in. */
 const profilesFolder = "Profiles";
@@ -91,33 +100,41 @@ const taken = () =>
 
 /**
  * Whether someone may see a profile's page: its member and admins always;
- * anyone for a public one, signed-in accounts for a members-only one, and
- * nobody else for a hidden one or a banned member's.
+ * anyone for a public one, the community's members for a members-only one,
+ * and nobody else for a hidden one or a banned member's.
  */
 function opensFor(
   row: Pick<Row, "userId" | "visibility">,
   banned: boolean | null,
   viewer: ProfileViewer,
+  member: boolean,
 ) {
   if (viewer && (viewer.id === row.userId || viewer.role === "admin"))
     return true;
-  return linksFor(row, banned, viewer);
+  return linksFor(row, banned, viewer, member);
 }
 /**
- * Whether a profile shows its photo and links to its page, to anyone. The
- * shared demo login (read-only) is anyone's, so a real member's
- * members-only profile opens to it only when public (PRD 114).
+ * Whether a profile shows its photo and links to its page, to anyone. A
+ * members-only one shows to the community's members (`member`: signed in,
+ * and let in where the community approves new members first, PRD 124) and
+ * to its own member. The shared demo login (read-only) is anyone's, so a
+ * real member's members-only profile opens to it only when public (PRD
+ * 114).
  */
 function linksFor(
   row: Pick<Row, "userId" | "visibility">,
   banned: boolean | null,
   viewer: ProfileViewer,
+  member: boolean,
 ) {
   if (banned) return false;
   const visibility = visibilityOf(row.visibility);
   if (visibility === "public") return true;
   return (
-    visibility === "members" && !!viewer && privacyFor(viewer).shows(row.userId)
+    visibility === "members" &&
+    !!viewer &&
+    (member || viewer.id === row.userId) &&
+    privacyFor(viewer).shows(row.userId)
   );
 }
 
@@ -137,6 +154,27 @@ export function createProfiles(
   },
 ) {
   const fieldsOf = createProfileFields(db, { now });
+  /**
+   * Whether the viewer is one of the community's members, for members-only
+   * profiles (PRD 124): asked of the community only when it decides
+   * something, a members-only profile of someone else's for a signed-in
+   * viewer who isn't an admin, and the caller didn't say.
+   */
+  async function memberFor(
+    viewer: ProfileViewer,
+    rows: readonly Pick<Row, "userId" | "visibility">[],
+  ) {
+    if (!viewer) return false;
+    const asks =
+      viewer.role !== "admin" &&
+      rows.some(
+        (row) =>
+          row.userId !== viewer.id &&
+          visibilityOf(row.visibility) === "members",
+      );
+    if (!asks) return true;
+    return viewer.member ?? letIntoCommunity(db, viewer, now());
+  }
   /** A member's filled-in fields as everyone may see them: not private ones. */
   async function publicFields(userId: string) {
     const found = await fieldsOf.valuesOf([userId]);
@@ -509,12 +547,19 @@ export function createProfiles(
           .innerJoin(profiles, eq(profiles.userId, redirects.userId))
           .innerJoin(users, eq(users.id, redirects.userId))
           .where(eq(redirects.handle, handle));
-        return moved && opensFor(moved.profile, moved.banned, viewer)
+        return moved &&
+          opensFor(
+            moved.profile,
+            moved.banned,
+            viewer,
+            await memberFor(viewer, [moved.profile]),
+          )
           ? { kind: "moved", handle: moved.profile.handle }
           : null;
       }
       const { profile, banned } = found;
-      if (!opensFor(profile, banned, viewer)) return null;
+      const member = await memberFor(viewer, [profile]);
+      if (!opensFor(profile, banned, viewer, member)) return null;
       const [avatar, { level, name }, fields] = await Promise.all([
         avatarOf(profile),
         standingOf(db, profile.userId, { now: now() }),
@@ -548,9 +593,9 @@ export function createProfiles(
     /**
      * How members show beside what they wrote, by id, for this viewer:
      * only those with a profile. A hidden one shows its name alone; a
-     * members-only one shows its photo and link to signed-in viewers. With
-     * no photo of its own, the account's picture (a Google one, say) shows
-     * where the profile's would.
+     * members-only one shows its photo and link to the community's
+     * members. With no photo of its own, the account's picture (a Google
+     * one, say) shows where the profile's would.
      */
     async cards(ids: readonly string[], viewer: ProfileViewer) {
       const cards = new Map<string, ProfileCard>();
@@ -566,8 +611,12 @@ export function createProfiles(
         .from(profiles)
         .innerJoin(users, eq(users.id, profiles.userId))
         .where(inArray(profiles.userId, wanted));
+      const member = await memberFor(
+        viewer,
+        rows.map((row) => row.profile),
+      );
       const linked = rows.filter((row) =>
-        linksFor(row.profile, row.banned, viewer),
+        linksFor(row.profile, row.banned, viewer, member),
       );
       const avatars = await media.dailyImagePaths(
         linked.flatMap((row) =>

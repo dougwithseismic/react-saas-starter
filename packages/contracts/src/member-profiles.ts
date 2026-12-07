@@ -20,7 +20,7 @@ export const profileVisibilityLabels: Record<ProfileVisibility, string> = {
 /** What each choice means, in the member's words. */
 export const profileVisibilityHints: Record<ProfileVisibility, string> = {
   members:
-    "Signed-in members see your page and your photo beside your posts. Search engines and visitors don't.",
+    "Members of the community see your page and your photo beside your posts (where the community approves new members, only those it has let in). Search engines and visitors don't.",
   public:
     "Anyone with the link sees your page. It's kept out of search engines.",
   hidden:

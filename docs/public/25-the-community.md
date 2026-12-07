@@ -41,7 +41,7 @@ Every space and thread moves with it: each space is at the address plus its own,
 ## Set up spaces
 
 1. Go to **Admin → Community** and choose **New space**.
-2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply), **chat** (members talk live, a message at a time) or **course** (for a course's students). Once a space has posts it can't become a chat, nor a chat stop being one.
+2. Give it a name, an address and an emoji, and pick its kind: **discussion** (anyone who reads it posts), **announcements** (only admins and moderators post; members reply), **chat** (one running conversation, newest at the bottom, where members reply to a message in its own thread) or **course** (for a course's students). Once a space has posts it can't become a chat, nor a chat stop being one.
 3. Choose who reads it: everyone signed in, any paid plan, some plans, a feature, or people who bought one of your store's products. A space can't be saved naming a product the store hasn't got.
 4. Set **slow mode** if you want members to wait between posts and replies there: from 10 seconds to an hour. Moderators and admins aren't slowed.
 
@@ -95,6 +95,10 @@ Push needs three server settings, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `V
 To let people in one by one, go to **Admin → Community → Joining** and turn on **Approve new members first**. Add up to five questions, each a written answer or one of a list, needed or optional. Until someone is approved, every space is locked to them, and the community shows your questions with **Ask to join**. Everyone who has already visited the community is let in when you turn it on, so nobody already taking part is shut out. A space that asks lets in everyone who can read it already.
 
 To add a question, choose **Add a question**, write it (up to 200 characters) and pick its **Answer**: a **Written answer**, up to 1,000 characters, or **One of a list**, with 2 to 10 **Answers to choose from**, one a line. **Needs an answer** is ticked to start with; untick it to make the question optional. With no questions, people ask to join with one click. Choose **Save** when you're done. A space asks its own questions the same way, in its settings.
+
+If a question is left blank, or a list has fewer than two answers, **Save** says which one needs fixing and saves nothing until it's put right.
+
+While the community asks, members-only profiles open only to the people you've let in (and to the member, you and your moderators), not to everyone signed in.
 
 Requests wait in the **Moderation** queue under **Asking to join**, with the answers. Admins decide them; a space's moderators decide requests for that space. **Approve** lets them in; **Decline** tells them, and they can ask again a week later. Either way they hear in the bell, by email and on their devices. Admins, moderators and your team are never asked. Turning it off lets in everyone still waiting. The **Joining** card shows how many requests are waiting, with **Open the moderation queue**.
 
