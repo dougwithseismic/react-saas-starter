@@ -7,6 +7,8 @@ import { requestSession } from "../lib/request-session.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
+import { adminSearchRoutes } from "../modules/admin-search/routes.js";
+import { createAdminSearch } from "../modules/admin-search/service.js";
 import { adsFromEnv } from "../modules/ads/index.js";
 import { adsRoutes } from "../modules/ads/routes.js";
 import type { Ads } from "../modules/ads/service.js";
@@ -995,6 +997,23 @@ export function apiRoutes(
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
+    .route(
+      "/api",
+      adminSearchRoutes(
+        auth,
+        createAdminSearch(
+          db,
+          {
+            admin: createAdmin(db),
+            store,
+            orders: storeOrders,
+            community,
+          },
+          { logger: createLogger(env) },
+        ),
+        community,
+      ),
+    )
     .route("/api", auditRoutes(auth, audit))
     .route("/api", workspaceAuditRoutes(auth, audit, billing))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
