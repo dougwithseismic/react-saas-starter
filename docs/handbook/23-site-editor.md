@@ -383,7 +383,9 @@ down:
 Each block's content paths come from the block registry, not a second list: `primitiveContent`
 and `primitivePictures` by hand for the primitives, `siteBlockContent` and `siteBlockPictures`
 (`content-fields.generated.ts`) from each site block's `schema.fields` through `contentPathsOf`
-and `picturePathsOf`, and a code block's from its props' fields at run time.
+and `picturePathsOf`, and a block from code's from its props' fields at run time
+(`appBlockContentPaths`), leaving out the same names: a text prop called `videoUrl`, `slug` or
+`formId` isn't words, whatever its field.
 `apps/web/tests/content-fields.test.ts` fails when a block's fields change without the
 generated tables (`WRITE_CONTENT_FIELDS=1` rewrites them), because the server can't load the
 React registry, and checks no path is an id, slug, address or download.
@@ -395,11 +397,17 @@ React registry, and checks no path is an id, slug, address or download.
   was a string may change; the parts that hold content paths (a list, an `image` object) keep
   their shape, so a key isn't added or dropped, an object doesn't stand in for a list, and a
   `*` (a list item's place) lets items change but not the list's length. Words keep their
-  links: `possibleLinkTargets` reads every address in them (Markdown links and references,
-  autolinks, bare web and email addresses, HTML `href`/`src`-like attributes), and those after
-  the save must be among those before, so a link's words change and where it goes doesn't. A
-  picture path takes only a media library address (`libraryPictureId`, `/media/<id>/<file>`),
-  and the service then checks each one is a public file in the library, not in its bin. The
+  links (`keepsLinkTargets`): every changed string is read three ways, whatever its field, and
+  in each the addresses after the save must be among those before, so a link's words change
+  and where it goes doesn't. Two readings are the site's own parsers, collecting the `url` of
+  every link, image and reference definition: `markdownTree` (GFM, as a Markdown field
+  renders: an address after a digit or `_`, a `www.` one, a definition on the next line, in a
+  quote or with entities) and `inlineMarkdownTree` (formatted text). The third,
+  `possibleLinkTargets`, reads loosely for what no parser makes a link: HTML `href`/`src`-like
+  attributes, a directive's `src`, and a bare address typed into plain words. A picture path
+  takes only a media library address (`libraryPictureId`, `/media/<id>/<file>`), and the
+  service then checks each one is a public image in the library (not a PDF or a video), not in
+  its bin. The
   first thing outside all this is a `ContentIssue` with a kind (`add`, `remove`, `move`,
   `items`, `parts`, `pictures`, `layout`, `styles`, `links`, `settings`, …) and a plain message
   ("Content editors can change words and pictures only, so you can't change where a link
@@ -3515,7 +3523,7 @@ then the new one, which looks the same.
 - `packages/contracts/src/page-versions.ts`: `pageVersionLimits`, `versionFields`, `versionFieldValue`, `pageVersionDiff`, `versionChanges`, `versionSummary` and the version DTOs; `apps/server/src/modules/pages/versions.ts` (`recordVersion`, `recordFirstVersions`, `prunePageVersions`, `createPageVersions`) and `version-routes.ts` (`/api/admin/pages/{pageId}/versions/*`); `apps/web/src/features/admin/page-history.tsx` (`PageHistoryDialog`, `PageHistorySection`) and `page-history-preview.tsx` (the lazy previews); `pageHistorySearch` in `features/admin/search.ts`.
 - Preview links and scheduling (PRD 81, part B): `packages/contracts/src/page-preview.ts` (`previewLinkLimits`, `previewPath`, `previewTokenSchema`, `previewTokenOf`, `previewExpiryCopy`, `isPreviewablePage`, `pageScheduleLimits`, `scheduleProblem` and the DTOs); `packages/db/src/schema/pages.ts` (`page_preview_links`, `page_schedules`); `apps/server/src/modules/pages/preview-links.ts` (`createPreviewLinks`, `previewTokenHash`), `preview-routes.ts` (`previewHeaders`), `schedules.ts` (`createPageSchedules`) and `schedule-routes.ts`; the runner in `apps/server/src/index.ts`; `apps/web/src/features/site/preview.tsx` and `preview-query.ts`; `apps/web/src/features/admin/page-share.tsx` and `page-schedule.tsx`; `apps/web/src/features/editor/publish-menu.tsx`.
 - Comments and presence (PRD 83, part A): `packages/contracts/src/page-comments.ts` (`commentLimits`, `presenceLimits`, `mentionOf`, `mentionedIds`, `commentParts`, `commentText`, `encodeMentions`, `decodeMentions`, the anchor, thread, people and presence DTOs); `packages/db/src/schema/page-comments.ts`; `apps/server/src/modules/pages/comments.ts` (`createPageComments`), `presence.ts` (`createPagePresence`) and `comment-routes.ts` (`pageCommentRoutes`, `commentPaths`); `apps/web/src/features/editor/comments/` (`state.ts`, `layer.tsx`, `thread.tsx`, `composer.tsx`, `panel.tsx`, `queries.ts`, `presence.tsx`); the editor's `?comment=` in `features/editor/search.ts`.
-- Content editors (PRD 83, part B): `packages/contracts/src/content-editor.ts` (`primitiveContent`, `primitivePictures`, `contentPathsOf`, `picturePathsOf`, `contentPaths`, `picturePaths`, `isContentPath`, `holdsContent`, `possibleLinkTargets`, `keepsLinkTargets`, `contentChanges`, `applyContentChanges`, `contentEditorSave`, `contentEditorPublish`, the messages and `contentEditorCode`), `libraryPictureId` in `media.ts`, and `content-fields.generated.ts` (`siteBlockContent`, `siteBlockPictures`); `refuseBeyondContent`, `refuseOutsidePictures` and `refuseBeyondContentPublish` in `apps/server/src/modules/pages/service.ts` and the publish check in `routes.ts`; `apps/web/src/features/site/kit/content-only.ts` (`ContentOnlyContext`, `useContentOnly`, `contentText`), `apps/web/src/features/editor/content-mode.ts` (`structuralShortcuts`, `sharedComponentNote`), `content-save.ts` (`contentSave`), `content-panel.tsx` (`ContentPanel`), `contentEditorHandlers` in `canvas-tools.tsx`, `PrimitiveContent` in `layout-panel.tsx`, `ContentPathsContext`, `contentShown`, `NoContentNote` and the content editor's `ImageField` in `features/site/kit/fields.tsx`, `EText` in `editable.tsx`, the `contentOnly` save and the `refused` state in `autosave.tsx`, and `ContentEditorBar` in `editor.tsx`.
+- Content editors (PRD 83, part B): `packages/contracts/src/content-editor.ts` (`primitiveContent`, `primitivePictures`, `contentPathsOf`, `picturePathsOf`, `contentPaths`, `picturePaths`, `isContentPath`, `holdsContent`, `appBlockContentPaths`, `possibleLinkTargets`, `keepsLinkTargets`, `contentChanges`, `applyContentChanges`, `contentEditorSave`, `contentEditorPublish`, the messages and `contentEditorCode`), `libraryPictureId` in `media.ts`, and `content-fields.generated.ts` (`siteBlockContent`, `siteBlockPictures`); `refuseBeyondContent`, `refuseOutsidePictures` and `refuseBeyondContentPublish` in `apps/server/src/modules/pages/service.ts` and the publish check in `routes.ts`; `apps/web/src/features/site/kit/content-only.ts` (`ContentOnlyContext`, `useContentOnly`, `contentText`), `apps/web/src/features/editor/content-mode.ts` (`structuralShortcuts`, `sharedComponentNote`), `content-save.ts` (`contentSave`), `content-panel.tsx` (`ContentPanel`), `contentEditorHandlers` in `canvas-tools.tsx`, `PrimitiveContent` in `layout-panel.tsx`, `ContentPathsContext`, `contentShown`, `NoContentNote` and the content editor's `ImageField` in `features/site/kit/fields.tsx`, `EText` in `editable.tsx`, the `contentOnly` save and the `refused` state in `autosave.tsx`, and `ContentEditorBar` in `editor.tsx`.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.

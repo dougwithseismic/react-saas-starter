@@ -144,11 +144,13 @@ sits above the canvas panels; an unknown `?comment=` clears itself.
   `contentEditorSave` against the locked draft it replaces, after the stale-draft check (409
   first): the same layers in the same places, and every changed prop a string on that block's
   content paths where there was one, words keeping their link targets (those after a subset of
-  those before) and pictures a public, unbinned file in the media library; else 403 with a
-  plain message naming what was refused. The paths are `primitiveContent` and
-  `primitivePictures` by hand, `siteBlockContent` and `siteBlockPictures` generated from the
-  block registry (a web test fails when they drift, and when a path is an id, slug, address or
-  download) and a code block's from its props. Publishing needs `canPublish`, publishes the
+  those before, as the site's Markdown parsers and a loose reading find them) and pictures a
+  public, unbinned image in the media library; else 403 with a plain message naming what was
+  refused. The paths are `primitiveContent` and `primitivePictures` by hand,
+  `siteBlockContent` and `siteBlockPictures` generated from the block registry (a web test
+  fails when they drift, and when a path is an id, slug, address or download) and a code
+  block's from its props, with the same names left out. The media library's reads show them
+  only public files outside the bin. Publishing needs `canPublish`, publishes the
   page alone, and is 403 "This page has changes only an admin can publish" unless the page was
   published before, no agent drafted it, and the draft differs from the live page only in
   words and pictures (title, description, head code, share image, noindex, search and
@@ -176,14 +178,20 @@ sits above the canvas panels; an unknown `?comment=` clears itself.
     instead).
   - A content editor reads comments but doesn't write them, and beats in presence.
   - (Security review.) Links: a content editor changes a link's words, never where it goes.
-    Every address in their words (Markdown links and references, autolinks, bare web and email
-    addresses, HTML attributes) after a save must be among those before, and a text's `format`
-    isn't theirs, so plain text can't become Markdown.
+    Every address in their words after a save must be among those before, and a text's `format`
+    isn't theirs, so plain text can't become Markdown. (Re-review.) What's a link is decided by
+    parsing, not patterns: every changed string is read by the site's own parsers (GFM for
+    Markdown fields, which links an address after a digit or `_`, a `www.` one and a
+    reference defined on the next line or in a quote; inline Markdown for formatted text),
+    collecting every link's, image's and definition's address, and loosely besides for HTML and
+    directive attributes and bare addresses in plain words.
   - Absent props stay absent: a content path changes only where the key is, with the same JSON
     type, and an object can't stand in for a list.
-  - Pictures come from this site's media library (public, not in the bin) or stay as they are.
+  - Pictures come from this site's media library (public images, not in the bin) or stay as
+    they are. (Re-review.) The library shows a content editor only its public files outside the
+    bin: not members' private profile photos or signed links to them.
   - GatedDownload's `download`, and any field named or ending id, slug, href, url or download,
-    isn't content.
+    isn't content; (re-review) the same names in a block from code aren't either.
   - Publishing: only pages an admin published before, with only words and pictures changed;
     never-published pages and agent drafts stay an admin's.
   - A media file's original (`GET /api/admin/media/:id/original`) was taken off the allow-list:

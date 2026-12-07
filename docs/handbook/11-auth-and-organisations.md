@@ -327,7 +327,7 @@ any other role. The change is audited as `user.role_changed` with `from`, `to` a
 switch was sent or the role change reset it, `canPublishFrom` and `canPublishTo`. Better Auth's
 own `/api/auth/admin/set-role` is refused for everyone, admins included (`admin-access.ts`
 grants admins only ban, impersonate and revoke), so Admin → Users is the one way to set a role.
-The server checks the role in three places:
+The server checks the role in four places:
 
 - `contentEditorGuard` (`middleware/content-editor.ts`, on `/api/*`) refuses a content editor
   every request to `/api/admin/*` and `/api/auth/admin/*` that `contentEditorMay` doesn't list,
@@ -345,8 +345,12 @@ The server checks the role in three places:
   draft it replaces, after the `baseUpdatedAt` check (a stale tab gets 409 `CONFLICT` first):
   anything but a word or picture change is 403 `CONTENT_EDITOR` with a plain message ("Content
   editors can change words and pictures only, so you can't …"), and each picture must be a
-  public file in the media library, not in its bin. See [Site editor](site-editor) for what
-  counts.
+  public image in the media library (not a PDF or a video), not in its bin. See
+  [Site editor](site-editor) for what counts.
+- The media library's reads (the list, one file, Select all's ids and the editor's manifest)
+  show a content editor only the public files outside the bin (`publicOnly` in
+  `modules/media/routes.ts`): no member's private profile photo or a signed link to it, and an
+  empty bin. An admin's view is unchanged.
 - Publishing (`POST …/publish`) needs `canPublish`, and publishes the page alone: its forms and
   components are an admin's to publish. It's also 403 ("This page has changes only an admin can
   publish") unless the page was published before, no agent drafted it, and its draft differs

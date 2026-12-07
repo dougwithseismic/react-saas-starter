@@ -196,7 +196,10 @@ metadata and all, and only admins can download them (`/api/admin/media/{id}/orig
 get 403). A viewer's library and `list_media` hold only the site's files, an admin's or the demo
 seed's uploads (`siteMedia` in `media/service.ts`): members' uploads, a community post's
 picture, are left out, and their detail answers 404 (PRD 114). So are profile photos (the
-**Profiles** folder), whoever uploaded them, an admin's own included. Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
+**Profiles** folder), whoever uploaded them, an admin's own included. A content editor's list,
+detail, Select all and manifest hold only the public files outside the bin (`publicOnly` in
+`media/routes.ts`, PRD 83 part B): private files and their signed links, and the bin, are left
+out, and their detail answers 404. Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
 without it, 5 minutes. Video and PDFs answer Range requests. `HEAD` answers with the headers
 alone and never opens the file or the bucket stream (Hono runs the GET handler for HEAD and drops
 the body without closing it, so the handlers check `c.req.method`). Responses carry `nosniff` and

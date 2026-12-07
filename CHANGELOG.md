@@ -19,7 +19,8 @@
 - Their changes save as a draft for you to publish. Turn on **Can publish** under their role to
   let them publish pages you've published before, when only words and pictures changed.
 - The server checks every save and publish, not just the app, and refuses every other part of
-  Admin. Role and Can publish changes are in the audit log.
+  Admin. Their media library shows your public files only, not members' private profile photos
+  or the bin. Role and Can publish changes are in the audit log.
 - Try it: Admin → Users, pick someone, choose **Content editor**, then sign in as them and open
   a page.
 
