@@ -398,11 +398,15 @@ export function pageText(content: Content): string {
   return [...new Set(lines)].join("\n");
 }
 
+// The blocks of questions and answers: the FAQ, and the Operator Stack's
+// questions (PRD 133).
+const faqBlocks = new Set(["FaqList", "QuestionStack"]);
+
 /** Question and answer pairs from every FAQ on the page. */
 export function faqItems(content: Content) {
   const items: { question: string; answer: string }[] = [];
   for (const node of walk(content)) {
-    if (node.type.resolvedName !== "FaqList") continue;
+    if (!faqBlocks.has(node.type.resolvedName)) continue;
     const list = node.props.items;
     if (!Array.isArray(list)) continue;
     for (const item of list) {
@@ -419,9 +423,10 @@ const textOf = (value: unknown) =>
 
 /**
  * Structured data for the use-case and integration blocks (PRD 55): a
- * "Try it in the demo" block (DemoSteps) is a HowTo with its steps, and a
- * list of solution cards (SolutionCards) is an ItemList of the pages it
- * links to. Blocks with no steps or no linked cards add nothing.
+ * "Try it in the demo" block (DemoSteps), or the dark band of steps
+ * (LaunchBand: a feature's "How it works", PRD 133), is a HowTo with its
+ * steps, and a list of solution cards (SolutionCards) is an ItemList of the
+ * pages it links to. Blocks with no steps or no linked cards add nothing.
  */
 export function solutionStructuredData(
   content: Content,
@@ -431,16 +436,22 @@ export function solutionStructuredData(
   const data: Record<string, unknown>[] = [];
   for (const node of walk(content)) {
     const props = node.props;
-    if (node.type.resolvedName === "DemoSteps") {
+    const block = node.type.resolvedName;
+    if (block === "DemoSteps" || block === "LaunchBand") {
+      // DemoSteps names a step `title`; LaunchBand, `name`.
       const steps = (Array.isArray(props.steps) ? props.steps : [])
         .map((step) => (step ?? {}) as Record<string, unknown>)
-        .map((step) => ({ name: textOf(step.title), text: textOf(step.text) }))
+        .map((step) => ({
+          name: textOf(step.title) || textOf(step.name),
+          text: textOf(step.text),
+        }))
         .filter((step) => step.name || step.text);
       if (steps.length === 0) continue;
       data.push({
         "@context": "https://schema.org",
         "@type": "HowTo",
-        name: textOf(props.title) || "Try it in the demo",
+        name:
+          textOf(props.title).replace(/\s*\n\s*/g, " ") || "Try it in the demo",
         ...(textOf(props.text) ? { description: textOf(props.text) } : {}),
         url: pageUrl,
         step: steps.map((step, index) => ({
@@ -658,10 +669,21 @@ function embedVideoStructuredData(
 }
 
 // The blocks whose demo clip is what the page is about (PRD 104): a
-// feature's page and clip, a Video block playing one, and the demos page.
-// The home page's bands and /features show many clips as previews, and
-// don't count.
-const clipBlocks = new Set(["FeatureHero", "FeatureClip", "VideoEmbed"]);
+// feature's page and clip, a Video block playing one, the tour, and the
+// demos page. The home page's bands and /features show many clips as
+// previews, and don't count; nor does a photo hero's card, which opens the
+// clip the page plays below it.
+const clipBlocks = new Set([
+  "FeatureHero",
+  "FeatureClip",
+  "VideoEmbed",
+  // The Operator Stack's (PRD 133): a feature's clip beside its points,
+  // named by `clipTitle`, and the tour, named by the media library.
+  "FeatureSplit",
+  "TourFilm",
+]);
+// The demos page's clips, each named by its feature.
+const libraryBlocks = new Set(["DemoLibrary", "ClipLibrary"]);
 
 // Without a title of its own, a clip is named by its description in the
 // media library (videoStructuredData). Not by the feature catalogue: that
@@ -681,16 +703,22 @@ export function pageVideos(content: Content): VideoMention[] {
   return walkStored(content).flatMap((node) => {
     const props = node.props ?? {};
     const block = node.type.resolvedName;
-    if (block === "DemoLibrary")
+    if (libraryBlocks.has(block))
       return (Array.isArray(props.items) ? props.items : []).flatMap(
         (item: { demo?: unknown; name?: unknown }) =>
           demoMention(item?.demo, item?.name),
       );
-    if (clipBlocks.has(block) && props.demo)
+    if (clipBlocks.has(block) && props.demo) {
+      if (block === "TourFilm") return demoMention(props.demo, "");
+      const title =
+        block === "FeatureSplit" && typeof props.clipTitle === "string"
+          ? props.clipTitle
+          : props.title;
       return demoMention(
         props.demo,
-        typeof props.title === "string" ? props.title.replace(/\n/g, " ") : "",
+        typeof title === "string" ? title.replace(/\n/g, " ") : "",
       );
+    }
     if (block !== "VideoEmbed" || !isLibraryVideo(props.src)) return [];
     const id = mediaIdOf(props.src);
     const title = typeof props.title === "string" ? props.title.trim() : "";

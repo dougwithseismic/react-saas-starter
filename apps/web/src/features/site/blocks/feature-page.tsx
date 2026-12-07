@@ -207,22 +207,23 @@ export type DemoLibraryProps = {
 };
 
 /** A name made into an address part: "Teach and community" is teach-and-community. */
-const groupSlug = (name: string) =>
+export const groupSlug = (name: string) =>
   name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-const groupName = (item: DemoLibraryItem) => item.group?.trim() || "Other";
+export const groupName = (item: DemoLibraryItem) =>
+  item.group?.trim() || "Other";
 /** An item's group in the address: its catalogue key, else its name's slug. */
-const groupOf = (item: DemoLibraryItem) =>
+export const groupOf = (item: DemoLibraryItem) =>
   item.groupKey?.trim() || groupSlug(groupName(item));
 
 /**
  * The chosen group, in the address for visitors (so a link opens the same
  * view) and in the block's own state in the editor.
  */
-function useGroupFilter() {
+export function useGroupFilter() {
   const editing = useEditing();
   const router = useRouter();
   const search = useRouterState({ select: (s) => s.location.searchStr });
@@ -301,7 +302,7 @@ function DemoCard({
  * (known on the server, so the list hydrates as it rendered): the library
  * only lists those.
  */
-function usePublished(items: DemoLibraryItem[]) {
+export function usePublished(items: DemoLibraryItem[]) {
   const { entries } = useContext(MediaContext);
   return items.map((item) =>
     Boolean(item.demo && entries[demoClipId(item.demo)]?.video),

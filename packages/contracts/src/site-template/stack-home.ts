@@ -379,7 +379,7 @@ export const stackHomeSections: BlockSpec[] = [
       anchor: "shop",
       eyebrow: "Shop",
       title: "From the shop on this site",
-      text: "Products, editions and bundles, paid through Stripe and run from the admin. Everything here is for sale on this site.",
+      text: "Products, editions and bundles, paid through Stripe and run from the admin.",
       more: { label: "Visit the shop", href: sitemap.shop },
       tight: true,
       cards: [

@@ -1,4 +1,11 @@
 // Every address in the site template, so sections link to pages that exist.
+
+/**
+ * The code itself: the public GitHub template this site is built from, for
+ * the header's and the footer's Get the code (PRD 133).
+ */
+export const codeRepo = "https://github.com/dougwithseismic/react-saas-starter";
+
 export const sitemap = {
   home: "/",
   about: "/about",

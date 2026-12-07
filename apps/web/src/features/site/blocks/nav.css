@@ -381,6 +381,18 @@
     animation: nav-rise 0.55s var(--ease-out-soft) both;
     animation-delay: calc(var(--i, 0) * 45ms + 60ms);
   }
+  /* Up to 1440 the nine links (with Get the code, PRD 133) are wider than
+     the room the centred row leaves beside the brand: they sit closer, in
+     the space between the brand and the buttons. */
+  @container page (min-width: 1280px) and (max-width: 1439.98px) {
+    .nav-bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 16px;
+    }
+    .nav-link {
+      padding-inline: 8px;
+    }
+  }
   /* Below 1280 the links fold into the drawer. */
   @container page (max-width: 1279.98px) {
     .nav-bar {

@@ -1717,7 +1717,7 @@ render.
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
 | Embeds and interactive (7) | `VideoEmbed`, `MapEmbed`, `HtmlEmbed`, `Tabs`, `Accordion`, `Slideshow` and their `Item` (PRD 79) | `primitives/embeds.tsx`, `interactive.tsx`; the Image lightbox in `lightbox.tsx` |
-| Site sections (67) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), the Operator Stack home's 13 (`PhotoHero`, `TourFilm`, `UsePicker`, `FeatureRows`, `PathCards`, `BadgeMarquee`, `CardGroup`, `FilmSplit`, `PlanRates`, `AgentBand`, `LaunchBand`, `ScreenMosaic`, `QuestionStack`; `blocks/stack/`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections`, `FeatureClip`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` (the features, their pages and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
+| Site sections (71) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), the Operator Stack home's 13 (`PhotoHero`, `TourFilm`, `UsePicker`, `FeatureRows`, `PathCards`, `BadgeMarquee`, `CardGroup`, `FilmSplit`, `PlanRates`, `AgentBand`, `LaunchBand`, `ScreenMosaic`, `QuestionStack`; `blocks/stack/`) and its selling pages' 4 (`FeatureSplit`, `FeatureGroup`, `ClipLibrary`, `PhotoBand`; PRD 133), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections`, `FeatureClip`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` (the features, their pages and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
@@ -2460,7 +2460,29 @@ earlier home page's sections lead `home.ts`'s `library`, with the other home blo
 tab. That earlier page is also `formerHomePage`, which the site patch's tests use as an
 installed home with a band per group and a `HomeHero`. An installed site whose home is still
 that page and was edited keeps it: the patch adds no sections to it, so `site-patch --replace
-home` is how it takes the new home (its old copy stays in page history). Inner pages open with `PageHero`: a white band with a soft yellow and blue glow, the title
+home` is how it takes the new home (its old copy stays in page history).
+
+The selling pages are in the same look (PRD 133, part A, template point 75): `/features`, every
+feature page and `/demos` (see [Feature pages and demos](feature-pages)). They open with
+`PhotoHero` at `size: "page"` (a shorter fold, 720px at most, with a deeper shade, and an
+optional breadcrumb, `crumbs`, over the title: each step a white link with "/" between, the
+last the page itself when it has no address, else the title for a screen reader), use one
+photograph rather than slides, and end with `PhotoBand` (`sections.tsx`: a rounded photograph
+with a heading, a line and two buttons on it in white; on a phone the title's own line break
+gives way). Between them: `FeatureSplit` (`catalogue.tsx`: a heading, numbered points and
+optional buttons on the left, the clip on the right once it's published, else the words take
+the width), `FeatureGroup` (a group's photograph with its title, its words and an index of its
+features, then each feature with its clip peeking on hover, its icon, name, pitch, up to five
+points, and a page and docs link) and `ClipLibrary` (the clips by group with a filter, as
+`DemoLibrary` does), with `LaunchBand`, which without pictures puts its steps on the right with
+an optional note under its buttons (`note`) and links under the steps (`docsTitle`, `docs`),
+and `CardGroup` for related features. The new blocks' rules are in `catalogue.css`, which
+`catalogue.tsx`, `hero.tsx` and `sections.tsx` import, so a page with any of them links it. Every
+clip there sits on white with a hairline, square, as the home page's do. Inner pages not yet
+ported (part B: pricing, the comparisons and the changelog; part C: docs, legal and the sign-in
+screens) keep the older blocks below.
+
+Inner pages open with `PageHero`: a white band with a soft yellow and blue glow, the title
 in ink (its old `variant`s are kept but draw the same thing), with an optional kicker and an
 image behind it under a dark shade (the words then turn white), so every page sets
 `nav: "transparent"` (an imported page gets it from `importNav` too). `buildContent` (`build.ts`) runs each through `expand`
@@ -2521,7 +2543,8 @@ template page against the stored one and, per page:
   (`sectionWordsKey`), so new words the owner turned down aren't offered again, however the
   counts change in later releases. An unedited home is replaced as a whole, as before.
   An edited footer gets the links a release adds to the template's footer that are listed in
-  `patchedFooterLinks` (template point 50: `/status`; PRD 106 part B: `/newsletter`) in the same draft (`withNewLinks`). Each
+  `patchedFooterLinks` (template point 50: `/status`; PRD 106 part B: `/newsletter`; template
+  point 75: Get the code, the public repository, `codeRepo`) in the same draft (`withNewLinks`). Each
   link goes into the column with the template's column's title (whatever the case), else the
   last column, after the link it follows in the template, else at the end. A column that already
   has 16 links gets none, and a footer that links to the address anywhere already has it. Its
@@ -2698,6 +2721,14 @@ pages about the product as a whole. The template builds from the list (`site-tem
   after the dialog's lazy chunk loads; the dialog only puts it on screen. The card's own clip
   rests (`LibraryVideo`'s `paused`) while the dialog is open.
   Every card links to its page and its docs.
+- **`FeatureGroup`** (`blocks/stack/catalogue.tsx`, PRD 133): the Operator Stack `/features`,
+  one per group under a `PhotoHero` (`allFeatureGroups`): the group's photograph, title, words
+  and an index of its features, then a row per feature (its clip peeking on hover and opening
+  with sound, its icon, name, pitch, up to five points, its page and docs). Each feature's
+  anchor (`#forms`) sits under the header. Its items come from the catalogue, so a feature
+  moved to another group moves with it; the block's own text is the group's title and words.
+  `FeatureSections`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` below are the older look,
+  still registered for pages that haven't taken template point 75.
 - **`FeatureSections`**: `/features`, a card per feature (its points, docs and page links, its
   clip) under an index of chips. Each card's anchor sits `--nav-space` below the top
   (`scroll-margin-top`), and cards fade in rather than rise, so `/features#forms` lands where the
@@ -2713,7 +2744,15 @@ pages about the product as a whole. The template builds from the list (`site-tem
   docs), `SolutionCards` (the related features) and `LetsTalk`. They're ordinary template pages:
   editing one changes that page only, and the site patch adds a new feature's page. `DemoSteps`
   has an optional second button (`cta2`), which a feature's `tryHere` fills: PRD 106's "Try it
-  here" goes there.
+  here" goes there. Since template point 75 (PRD 133) a feature's page is `PhotoHero` (the
+  group's photograph, a breadcrumb to `/features` and its group, Try it and Read the docs, and
+  a film card bottom right once the clip is published), `FeatureSplit` (what it is: the points
+  beside the clip), `LaunchBand` (how it works, with Try it, `tryHere` as its `secondary`
+  button, the demo account's note and the docs; a feature with nothing to open has no buttons),
+  `CardGroup` (related features) and a closing `PhotoBand`.
+- **`ClipLibrary`** (`blocks/stack/catalogue.tsx`, PRD 133): the Operator Stack `/demos`, the
+  same list, filter and address as `DemoLibrary` below, as square white clips on a hairline in
+  the Operator Stack type.
 - **`DemoLibrary`** (`/demos`): every live feature's clip, by group, each card linking to its
   feature's page and opening its clip full screen. A filter of group chips keeps its choice in
   the address by the group's key (`?group=sell`, from each item's `groupKey`, replaced, not
@@ -2817,7 +2856,11 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   **Join with a free account** would become the page's main button.
 - **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
   going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
-  Resources menu, the footer and the What's new bar. The Resources menu and the footer's
+  Resources menu, the footer and the What's new bar. Template point 75 (PRD 133) adds Get the
+  code, the public repository (`codeRepo` in `sitemap.ts`), as the last link on a wide screen and
+  in the footer's About column, and points the footer's GitHub mark at the same repository.
+  From 1280 to 1440 the links sit closer, in the room between the brand and the buttons rather
+  than centred on the bar (`nav.css`), so the longer row never runs over the brand. The Resources menu and the footer's
   Resources column link the newsletter after the blog (PRD 106 part B), and the newsletter
   archive's page has "Built with Newsletter" under it.
 - **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and

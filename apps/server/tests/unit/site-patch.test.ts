@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   featureGroupInfo,
+  formerFeaturesPage,
   formerHomePage,
   liveGroups,
   type PageContent,
@@ -57,6 +58,17 @@ const formerHome: TemplatePageRow = {
   title: formerHomePage.title,
   description: formerHomePage.description,
   content: templateContent(formerHomePage, { sampleSections: true }),
+};
+/**
+ * The features page before the Operator Stack look (PRD 133): the tour's
+ * clip and a section per group. The tests of new group sections use it;
+ * today's page has its groups in blocks no release adds to an edited page.
+ */
+const formerFeatures: TemplatePageRow = {
+  slug: formerFeaturesPage.slug,
+  title: formerFeaturesPage.title,
+  description: formerFeaturesPage.description,
+  content: templateContent(formerFeaturesPage, { sampleSections: true }),
 };
 /** The template with that home page in place of today's. */
 const formerRows = rows.map((page) =>
@@ -399,7 +411,7 @@ test("the report names each page and what happens to it", () => {
 });
 
 test("the features page gains its clip and every group in the template's order", () => {
-  const page = row("features");
+  const page = formerFeatures;
   const old = withoutClips(page);
   const next = withNewSections(
     // An owner's words in the hero, so it's matched by its layer name.
@@ -464,7 +476,7 @@ test("a feature that moved group leaves its old group's section in the same draf
     ["features", "FeatureSections"],
     ["home", "FeatureBand"],
   ] as const) {
-    const page = slug === "home" ? formerHome : row(slug);
+    const page = slug === "home" ? formerHome : formerFeatures;
     const next = withNewSections(beforeSellAndTeach(page, block), page.content);
     assert.ok(next, slug);
     assert.ok(next.added.includes("Sell features"), slug);
@@ -495,7 +507,7 @@ test("a feature that moved group leaves its old group's section in the same draf
 });
 
 test("a moved feature's card a person edited stays, and the report says so", () => {
-  const page = row("features");
+  const page = formerFeatures;
   const old = beforeSellAndTeach(page, "FeatureSections");
   const grow = Object.values(nodesOf(old)).find(
     (node) => node.props.anchor === "grow",

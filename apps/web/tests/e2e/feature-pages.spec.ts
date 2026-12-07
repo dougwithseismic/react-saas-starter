@@ -9,8 +9,9 @@ import {
 } from "@repo/contracts";
 import { published, stub } from "./clip-fixtures";
 
-// A feature's own page and /demos (PRD 104), from the template, with no
-// clip published and with some. The API is stubbed.
+// A feature's own page and /demos (PRD 104, in the Operator Stack look of
+// PRD 133), from the template, with no clip published and with some. The
+// API is stubbed.
 
 function watchErrors(page: Page) {
   const errors: string[] = [];
@@ -32,7 +33,7 @@ test("a feature's page opens with its name, then what it does, how it works with
   await stub(page);
   await page.goto(featureHref(forms));
 
-  const hero = page.locator(".fh");
+  const hero = page.locator(".os-fold");
   await expect(
     hero.getByRole("heading", { level: 1, name: forms.name }),
   ).toBeVisible();
@@ -50,12 +51,20 @@ test("a feature's page opens with its name, then what it does, how it works with
   await expect(
     hero.getByRole("link", { name: "Read the docs" }),
   ).toHaveAttribute("href", `/docs/${forms.docs}`);
-  // No clip is published: nothing in its place, not even an empty frame.
+  // No clip is published: nothing in its place, not even an empty frame,
+  // and no card on the photo.
   await expect(page.locator("[data-clip-slot]")).toHaveCount(0);
   await expect(page.locator(".fc-frame, .fc-hint")).toHaveCount(0);
+  await expect(hero.locator(".os-film-card")).toHaveCount(0);
 
+  // What it does, numbered, with the words across the width.
+  const what = page.locator("#what");
+  await expect(what.getByRole("heading", { level: 2 })).toHaveText(forms.short);
+  await expect(what.locator(".os-split-inner")).not.toHaveAttribute(
+    "data-clip",
+  );
   for (const point of forms.points)
-    await expect(page.getByText(point, { exact: true })).toBeVisible();
+    await expect(what.getByText(point, { exact: true })).toBeVisible();
 
   // Try it opens it in the demo account, as the steps' button does.
   await expect(hero.getByRole("link", { name: "Try it" })).toHaveAttribute(
@@ -71,16 +80,26 @@ test("a feature's page opens with its name, then what it does, how it works with
   ).toHaveAttribute("href", featureTryHref(forms) ?? "");
   for (const step of forms.steps)
     await expect(steps.getByText(step.title, { exact: true })).toBeVisible();
+  // The demo account is read-only, and the docs are a link under the steps.
+  await expect(steps).toContainText("read-only");
+  await expect(
+    steps.locator(`.os-dark-docs a[href="/docs/${forms.docs}"]`),
+  ).toHaveCount(1);
 
   // Three related features, each to its own page.
   for (const related of relatedFeatures(forms))
     await expect(
-      page.locator(`.mk-cases a[href="${featureHref(related)}"]`),
+      page.locator(`#related .os-cards a[href="${featureHref(related)}"]`),
     ).toHaveCount(1);
-  // One call to action at the end.
+  // One call to action at the end, on the photo band.
+  const closing = page.locator(".os-photoband");
+  await expect(closing).toHaveCount(1);
   await expect(
-    page.getByRole("link", { name: "Get in touch" }).last(),
+    closing.getByRole("link", { name: "Get in touch" }),
   ).toHaveAttribute("href", "/contact");
+  await expect(
+    closing.getByRole("link", { name: "Get started" }),
+  ).toHaveAttribute("href", "/get-started");
   expect(errors).toEqual([]);
 });
 
@@ -92,14 +111,25 @@ test("a feature tried on the site itself links straight there, and its page play
   await stub(page, published([store.clip]));
   await page.goto(featureHref(store));
 
-  const hero = page.locator(".fh");
+  const hero = page.locator(".os-fold");
   await expect(
     hero.getByRole("heading", { level: 1, name: store.name }),
   ).toBeVisible();
-  const clip = hero.locator(`[data-clip-slot="${store.clip}"]`);
+  // The card on the photo is the clip's poster, and opens it with sound.
+  await hero.getByRole("button", { name: "Watch it work" }).click();
+  const dialog = page.getByRole("dialog", { name: store.name });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // And it plays beside what the feature does.
+  const what = page.locator("#what");
+  await expect(what.locator(".os-split-inner")).toHaveAttribute(
+    "data-clip",
+    "",
+  );
+  const clip = what.locator(`[data-clip-slot="${store.clip}"]`);
   await expect(clip.locator("video")).toHaveCount(1);
   await clip.getByRole("button", { name: /Watch with sound/ }).click();
-  const dialog = page.getByRole("dialog", { name: store.name });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -121,7 +151,7 @@ test("a feature with nothing to open shows its steps instead, with no empty row 
   if (!quiet) throw new Error("Every feature has a Try it");
   await stub(page);
   await page.goto(featureHref(quiet));
-  const hero = page.locator(".fh");
+  const hero = page.locator(".os-fold");
   const button = hero.getByRole("link", { name: "See how it works" });
   await expect(button).toHaveAttribute("href", "#demo");
   await expect(hero.getByRole("link", { name: "Try it" })).toHaveCount(0);
@@ -130,7 +160,7 @@ test("a feature with nothing to open shows its steps instead, with no empty row 
   await expect(
     steps.getByRole("heading", { name: "How it works" }),
   ).toBeInViewport();
-  await expect(steps.locator(".mk-demo-actions")).toHaveCount(0);
+  await expect(steps.locator(".os-buttons")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -144,7 +174,7 @@ test("/demos says the clips are coming while none is published", async ({
     page.getByRole("heading", { level: 1, name: /Watch every\s*feature work/ }),
   ).toBeVisible();
   await expect(page.getByText(/The clips are being recorded/)).toBeVisible();
-  await expect(page.locator(".dl-chip")).toHaveCount(0);
+  await expect(page.locator(".os-lib-chip")).toHaveCount(0);
   await expect(page.locator("[data-clip-slot]")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -157,13 +187,13 @@ test("/demos lists the published clips by group, filters in the address, and ope
   await stub(page, published(keys));
   await page.goto("/demos");
 
-  const library = page.locator(".dl");
+  const library = page.locator(".os-lib");
   await expect(library.locator("[data-clip-slot]")).toHaveCount(keys.length);
   // A chip for every group with a clip, after All, which is chosen.
   const groups = [
     ...new Set(keys.map((key) => featureGroupInfo[feature(key).group].name)),
   ];
-  await expect(library.locator(".dl-chip")).toHaveText(["All", ...groups]);
+  await expect(library.locator(".os-lib-chip")).toHaveText(["All", ...groups]);
   await expect(library.getByRole("button", { name: "All" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -172,7 +202,7 @@ test("/demos lists the published clips by group, filters in the address, and ope
   // Each card links to its feature's page.
   for (const key of keys)
     await expect(
-      library.locator(`.dl-card a[href="${featureHref(feature(key))}"]`),
+      library.locator(`.os-lib-card a[href="${featureHref(feature(key))}"]`),
     ).not.toHaveCount(0);
 
   // Choosing a group narrows the list and keeps the choice in the address.

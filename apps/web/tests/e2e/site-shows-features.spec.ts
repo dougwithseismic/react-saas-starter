@@ -101,7 +101,9 @@ test("members' home has its own feature page, whose Try it makes an account that
   await stub(page);
   await page.goto(featureHref(home));
   await expect(
-    page.locator(".fh").getByRole("heading", { level: 1, name: home.name }),
+    page
+      .locator(".os-fold")
+      .getByRole("heading", { level: 1, name: home.name }),
   ).toBeVisible();
   await expect(
     page.locator("#demo").getByRole("link", { name: "Make a free account" }),

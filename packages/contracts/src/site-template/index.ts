@@ -4,6 +4,7 @@ import { withFeatureClips } from "./features.js";
 import { globalParts } from "./global.js";
 import { formerHome, homePage } from "./home.js";
 import { innerPages } from "./inner.js";
+import { formerFeatures } from "./pages/features.js";
 
 export { templateAnswers } from "./answers.js";
 export type {
@@ -35,12 +36,15 @@ export {
   sampleVideoLesson,
 } from "./course.js";
 export {
+  allFeatureGroups,
   allFeatureSections,
-  demoLibrary,
+  clipLibrary,
+  closingBand,
   featureBand,
   featureBands,
   featureClip,
   featureDocTitles,
+  featureGroup,
   featurePage,
   featureSections,
 } from "./features.js";
@@ -69,6 +73,7 @@ export {
   showcasePages,
 } from "./showcases.js";
 export {
+  codeRepo,
   railwayTemplate,
   sitemap,
   starterCode,
@@ -117,6 +122,8 @@ export const siteTemplate: TemplatePage[] = withFeatureClips([
 /** The home page before the Operator Stack, with its clips (home.ts). */
 export const formerHomePage: TemplatePage =
   withFeatureClips([formerHome])[0] ?? formerHome;
+/** The features page before the Operator Stack look (pages/features.ts). */
+export const formerFeaturesPage: TemplatePage = formerFeatures;
 /**
  * A template page's node tree. With `sampleSections`, as the site patch,
  * Install site template and site:reset write it: its stock Let's talk

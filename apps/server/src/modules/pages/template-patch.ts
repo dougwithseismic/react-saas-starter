@@ -86,6 +86,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  codeRepo,
   contentLinksTo,
   footerColumnLinks,
   glossaryPath,
@@ -523,11 +524,15 @@ export function withRefreshedSections(
 
 /**
  * The footer links a release adds that an edited footer gets in its draft:
- * the status page (PRD 72) and the newsletter's archive (PRD 106, part B).
- * Any other link a person may have removed on purpose, so only these are
- * offered.
+ * the status page (PRD 72), the newsletter's archive (PRD 106, part B) and
+ * Get the code, the public template on GitHub (PRD 133). Any other link a
+ * person may have removed on purpose, so only these are offered.
  */
-export const patchedFooterLinks = new Set([statusPagePath, newsletterPath]);
+export const patchedFooterLinks = new Set([
+  statusPagePath,
+  newsletterPath,
+  codeRepo,
+]);
 /** The audit key a footer link is offered under. */
 export const footerLinkKey = (href: string) => `SiteFooter:link:${href}`;
 

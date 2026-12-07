@@ -5,7 +5,7 @@
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
-import { email, facts, img } from "./common.js";
+import { facts, img } from "./common.js";
 
 export const aboutPage: TemplatePage = {
   slug: "about",
@@ -92,18 +92,6 @@ export const aboutPage: TemplatePage = {
             status: "Open",
             link: { label: "Discuss", href: sitemap.contact },
           },
-          {
-            title: "Image upload",
-            area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: sitemap.contact },
-          },
-          {
-            title: "Page version history",
-            area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: `mailto:${email}` },
-          },
         ],
       },
     },
@@ -114,7 +102,7 @@ export const aboutPage: TemplatePage = {
       props: {
         kicker: "What guides the code",
         title:
-          "A few rules that keep the starter easy to read, safe to change and ready to ship on the day you clone it.",
+          "A few rules that keep the Operator Stack easy to read, safe to change and ready to ship on the day you clone it.",
         items: [
           {
             icon: "lock",
