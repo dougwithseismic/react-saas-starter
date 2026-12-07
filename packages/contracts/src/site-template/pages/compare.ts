@@ -9,8 +9,7 @@ import { siteBlockNames } from "../../site.js";
 import type { TemplatePage } from "../build.js";
 import { canyon, canyonSlides, closingBand } from "../features.js";
 import { homeProps } from "../home.js";
-import { sitemap, starterCode } from "../sitemap.js";
-import { versusButtons } from "../versus/pages.js";
+import { codeAndDemo, sitemap, starterCode } from "../sitemap.js";
 import { facts, img } from "./common.js";
 
 const us = "Operator Stack";
@@ -40,7 +39,7 @@ export const comparisonPage: TemplatePage = {
               "of the code yours to change and keep, as if you'd written it",
           },
         ],
-        ...versusButtons,
+        ...codeAndDemo,
         ...canyon(2),
       },
     },
@@ -150,8 +149,7 @@ export const alternativesPage: TemplatePage = {
         ],
         title: "Alternatives to building\nfrom scratch",
         text: "Five ways to get a paid product to market, from a minimal boilerplate to an agency, with what each is best for and what it leaves you to do.",
-        primary: { label: "Get the code", href: starterCode },
-        secondary: { label: "Open the demo", href: sitemap.demo },
+        ...codeAndDemo,
         slides: canyonSlides(1),
       },
     },

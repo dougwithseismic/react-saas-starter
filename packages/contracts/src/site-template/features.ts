@@ -32,7 +32,7 @@ import {
   montageClip,
 } from "../feature-index.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
-import { sitemap, starterCode } from "./sitemap.js";
+import { codeAndDemo, sitemap } from "./sitemap.js";
 
 type Tone = "light" | "dark";
 
@@ -103,8 +103,11 @@ export function featureSections(group: FeatureGroup, tone: Tone): BlockSpec {
 export const allFeatureSections = () =>
   liveGroups.map((group, index) => featureSections(group, toneAt(index)));
 
-/** A photograph from /site/home, there to set the scene: no alt text. */
-const photo = (name: string) => ({ src: `/site/home/${name}.webp`, alt: "" });
+/** A photograph from /site/home, there to set the scene: no alt text, by default. */
+export const photo = (name: string, alt = "") => ({
+  src: `/site/home/${name}.webp`,
+  alt,
+});
 
 /** One of the home hero's canyons, with its smaller copy for phones. */
 export const canyon = (n: number) => ({
@@ -139,8 +142,7 @@ export const closingBand = (): BlockSpec => ({
     eyebrow: "Get the code",
     title: "Ready to build your product\non the Operator Stack?",
     text: "It's free: the code is on GitHub, yours to run on your own hosting. Or open the demo and try it as an admin first.",
-    primary: { label: "Get the code", href: starterCode },
-    secondary: { label: "Open the demo", href: sitemap.demo },
+    ...codeAndDemo,
   },
 });
 

@@ -31,7 +31,7 @@ import type { Field } from "../../kit/fields";
 import { useMediaImage } from "../../kit/media";
 import { prefersReducedMotion, useStill } from "../../kit/motion";
 import { Block, defineBlock } from "../../kit/ui";
-import { linkField, stackMarks } from "./shared";
+import { clipOf, linkField, stackMarks } from "./shared";
 // An inner page's fold and breadcrumb (PRD 133).
 import "./catalogue.css";
 
@@ -69,8 +69,11 @@ const smallOf = (slide: Slide) => {
     : undefined;
 };
 
-/** The pictures, cross-fading every 3.5s on the published page. */
-function Slides({ slides }: { slides: Slide[] }) {
+/**
+ * The pictures, cross-fading every 3.5s on the published page; one stays
+ * put (a comparison's photograph, versus.tsx).
+ */
+export function Slides({ slides }: { slides: Slide[] }) {
   const editing = useEditing();
   const still = useStill();
   const [active, setActive] = useState(0);
@@ -169,7 +172,7 @@ function FilmCard() {
   const [film] = useBlockProp<LinkValue>("film");
   const [image] = useBlockProp<ImageValue>("filmImage");
   const [demo] = useBlockProp<string>("demo");
-  const key = demo && demo !== "__none" ? demo : "";
+  const key = clipOf(demo) ?? "";
   const clip = useDemoClip(key || undefined);
   // The full-screen player is named for what plays (the feature), not the
   // card's call to watch it.
@@ -217,19 +220,16 @@ function Crumbs({ crumbs, title }: { crumbs: LinkValue[]; title?: string }) {
   return (
     <nav aria-label="Breadcrumb" className="os-crumbs">
       <ol>
-        {crumbs.map((crumb, i) =>
-          crumb.href ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: steps sit by position
-            <li key={i}>
+        {crumbs.map((crumb, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: steps sit by position
+          <li key={i} aria-current={crumb.href ? undefined : "page"}>
+            {crumb.href ? (
               <ELink path={`crumbs.${i}`} />
-            </li>
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: steps sit by position
-            <li key={i} aria-current="page">
+            ) : (
               <EText path={`crumbs.${i}.label`} />
-            </li>
-          ),
-        )}
+            )}
+          </li>
+        ))}
         {!here && title && (
           <li aria-current="page" className="sr-only">
             {title.replace(/\n/g, " ")}

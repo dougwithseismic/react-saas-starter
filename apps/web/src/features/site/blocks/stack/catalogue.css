@@ -96,10 +96,11 @@
     margin-bottom: 48px;
   }
 
-  .os-group-photo {
+  /* The group's photograph, and the photo band's (below). */
+  .os-group-photo,
+  .os-photoband-frame {
     position: relative;
     display: flex;
-    min-height: 320px;
     align-items: flex-end;
     overflow: hidden;
     border-radius: 30px;
@@ -107,7 +108,12 @@
     isolation: isolate;
   }
 
-  .os-group-photo img {
+  .os-group-photo {
+    min-height: 320px;
+  }
+
+  .os-group-photo img,
+  .os-photoband-frame img {
     object-fit: cover;
   }
 
@@ -196,14 +202,14 @@
   }
 
   /* Where /features#forms lands: the card's top, under the header. */
-  /* A feature's address lands it below the header, not behind it. */
   .os-feature-anchor {
     position: absolute;
     top: 0;
     scroll-margin-top: calc(var(--nav-space) + 16px);
   }
 
-  .os-feature > .fc-peek {
+  .os-feature > .fc-peek,
+  .os-lib-card > .fc-peek {
     margin-bottom: 8px;
   }
 
@@ -338,10 +344,6 @@
     gap: 6px;
   }
 
-  .os-lib-card > .fc-peek {
-    margin-bottom: 8px;
-  }
-
   .os .os-lib-card h3 {
     /* The 16px headings of lists and cards stay Geist. */
     font-family: var(--os-sans);
@@ -436,7 +438,9 @@
     text-decoration-color: currentColor;
   }
 
-  .os-crumbs a:focus-visible {
+  /* White rings on the photo hero and the dark band. */
+  .os-crumbs a:focus-visible,
+  .os-dark-docs a:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
   }
@@ -496,11 +500,6 @@
     color: var(--os-accent);
   }
 
-  .os-dark-docs a:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
-  }
-
   .os-dark-docs svg {
     flex: 0 0 auto;
     transition: transform 0.2s;
@@ -518,18 +517,7 @@
   }
 
   .os-photoband-frame {
-    position: relative;
-    display: flex;
     min-height: 520px;
-    align-items: flex-end;
-    overflow: hidden;
-    border-radius: 30px;
-    background: var(--os-night);
-    isolation: isolate;
-  }
-
-  .os-photoband-frame img {
-    object-fit: cover;
   }
 
   .os-photoband-shade {

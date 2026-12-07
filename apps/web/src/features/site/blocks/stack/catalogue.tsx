@@ -16,9 +16,8 @@
  *
  * Videos keep square corners; cards and photographs are rounded.
  */
-import { blockListLimits, clipOptions } from "@repo/contracts";
+import { blockListLimits } from "@repo/contracts";
 import { ArrowUpRight, Check } from "lucide-react";
-import type { CSSProperties } from "react";
 import {
   EImage,
   ELink,
@@ -30,37 +29,23 @@ import {
   useEditing,
 } from "../../kit/editable";
 import { ClipPeek, ClipPlayer, useDemoClip } from "../../kit/feature-clip";
-import type { Field } from "../../kit/fields";
-import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import {
+  clipLibraryItems,
   type DemoLibraryItem,
-  groupName,
-  groupOf,
-  groupSlug,
-  useGroupFilter,
-  usePublished,
+  useClipGroups,
 } from "../feature-page";
 import { type FeatureSectionsItem, useLandAfterFonts } from "../features";
-import { anchorField, linkField } from "./shared";
+import {
+  anchorField,
+  badgeTone,
+  clipField,
+  clipOf,
+  fill,
+  linkField,
+  TagIcon,
+} from "./shared";
 import "./catalogue.css";
-
-const fill: CSSProperties = { position: "absolute", inset: 0 };
-
-/** A clip key, or nothing for the editor's "No clip". */
-const clipOf = (demo?: string) =>
-  demo && demo !== "__none" ? demo : undefined;
-
-const clipField: Field = {
-  type: "choice",
-  key: "demo",
-  label: "Demo clip",
-  options: clipOptions,
-};
-
-// The discs behind the badges' icons, as in the features' marquee.
-const tones = ["#ffe270", "#a9d0ff", "#fff3b0", "#cfe2ff"];
-const toneAt = (index: number) => tones[index % tones.length] ?? "";
 
 /* ---------- FeatureSplit ---------- */
 
@@ -204,13 +189,7 @@ function FeatureEntry({
         />
       )}
       <div className="os-feature-head">
-        <span
-          className="os-tag-icon"
-          aria-hidden="true"
-          style={{ background: toneAt(index) }}
-        >
-          <FeatureIconView name={item.icon || "layers"} size={13} />
-        </span>
+        <TagIcon icon={item.icon || "layers"} index={index} />
         <h3>
           {page ? (
             <SiteLink href={page}>
@@ -288,16 +267,7 @@ function FeatureGroupView({ anchor, eyebrow, items = [] }: FeatureGroupProps) {
                   {named.map((item, i) => (
                     <li key={item.key}>
                       <SiteLink href={`#${item.key}`} className="os-tag">
-                        <span
-                          className="os-tag-icon"
-                          aria-hidden="true"
-                          style={{ background: toneAt(i) }}
-                        >
-                          <FeatureIconView
-                            name={item.icon || "layers"}
-                            size={13}
-                          />
-                        </span>
+                        <TagIcon icon={item.icon || "layers"} index={i} />
                         {item.name}
                       </SiteLink>
                     </li>
@@ -424,29 +394,8 @@ function ClipCard({
 
 function ClipLibraryView({ allLabel, items = [] }: ClipLibraryProps) {
   const editing = useEditing();
-  const published = usePublished(items);
-  const { chosen, choose } = useGroupFilter();
-  const listed = items
-    .map((item, index) => ({ item, index }))
-    .filter(({ index }) => editing || published[index]);
-  const groups: { name: string; slug: string }[] = [];
-  for (const { item } of listed) {
-    const slug = groupOf(item);
-    if (!groups.some((group) => group.slug === slug))
-      groups.push({ name: groupName(item), slug });
-  }
-  // A link from before groups had keys named the group by its label's slug
-  // (?group=teach-and-community): it opens the same group.
-  const active =
-    groups.find((group) => group.slug === chosen)?.slug ??
-    groups.find((group) => groupSlug(group.name) === chosen)?.slug ??
-    "";
-  const shownGroups = active
-    ? groups.filter((group) => group.slug === active)
-    : groups;
-  const count = listed.filter(
-    ({ item }) => !active || groupOf(item) === active,
-  ).length;
+  const { listed, groups, active, shownGroups, count, membersOf, choose } =
+    useClipGroups(items);
   return (
     <Block className="os os-section os-lib">
       <div className="os-shell">
@@ -469,13 +418,12 @@ function ClipLibraryView({ allLabel, items = [] }: ClipLibraryProps) {
                         type="button"
                         className="os-tag os-lib-chip"
                         aria-pressed={on}
-                        data-on={on || undefined}
                         onClick={() => choose(group.slug)}
                       >
                         <span
                           className="os-tag-icon"
                           aria-hidden="true"
-                          style={on ? undefined : { background: toneAt(i) }}
+                          style={on ? undefined : { background: badgeTone(i) }}
                         >
                           {on && <Check size={13} strokeWidth={3} />}
                         </span>
@@ -490,9 +438,7 @@ function ClipLibraryView({ allLabel, items = [] }: ClipLibraryProps) {
               {count === 1 ? "1 clip" : `${count} clips`}
             </p>
             {shownGroups.map((group) => {
-              const members = listed.filter(
-                ({ item }) => groupOf(item) === group.slug,
-              );
+              const members = membersOf(group.slug);
               return (
                 <section
                   key={group.slug}
@@ -532,26 +478,6 @@ export const ClipLibrary = defineBlock(ClipLibraryView, {
   label: "Clip library",
   fields: [
     { type: "text", key: "allLabel", label: "Every group's label" },
-    {
-      type: "list",
-      key: "items",
-      label: "Clips",
-      title: "name",
-      fields: [
-        { type: "text", key: "group", label: "Group" },
-        { type: "text", key: "name", label: "Name" },
-        { type: "text", key: "text", label: "Line", multiline: true },
-        clipField,
-        { type: "href", key: "href", label: "Feature page" },
-      ],
-      make: () => ({
-        group: "Build",
-        name: "A feature",
-        text: "What it does, in a line.",
-        demo: "",
-        href: "/features",
-      }),
-      max: blockListLimits.ClipLibrary.items,
-    },
+    clipLibraryItems(blockListLimits.ClipLibrary.items),
   ],
 });

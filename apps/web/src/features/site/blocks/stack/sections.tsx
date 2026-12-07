@@ -18,24 +18,23 @@ import {
   useBlockProp,
   useEditing,
 } from "../../kit/editable";
-import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import {
   anchorField,
   type Card,
   Cards,
   cardFields,
+  fill,
   Heading,
   headingFields,
   linkField,
   type Row,
   Rows,
   rowFields,
+  TagIcon,
 } from "./shared";
 // The dark band's steps without pictures, and the photo band (PRD 133).
 import "./catalogue.css";
-
-const fill: CSSProperties = { position: "absolute", inset: 0 };
 
 /* ---------- PathCards ---------- */
 
@@ -153,9 +152,6 @@ export type BadgeMarqueeProps = {
   badges?: Badge[];
 };
 
-// The discs behind the badges' icons: the page's yellows and blues in turn.
-const badgeTones = ["#ffe270", "#a9d0ff", "#fff3b0", "#cfe2ff"];
-
 function BadgeSet({ badges, hidden }: { badges: Badge[]; hidden?: boolean }) {
   return (
     <ul className="os-badges-set" aria-hidden={hidden || undefined}>
@@ -167,13 +163,7 @@ function BadgeSet({ badges, hidden }: { badges: Badge[]; hidden?: boolean }) {
             href={badge.href ?? ""}
             tabIndex={hidden ? -1 : undefined}
           >
-            <span
-              className="os-tag-icon"
-              aria-hidden="true"
-              style={{ background: badgeTones[i % badgeTones.length] }}
-            >
-              <FeatureIconView name={badge.icon ?? "sparkles"} size={13} />
-            </span>
+            <TagIcon icon={badge.icon ?? "sparkles"} index={i} />
             {hidden ? badge.label : <EText path={`badges.${i}.label`} />}
           </SiteLink>
         </li>
@@ -673,6 +663,12 @@ function LaunchBandView({
   const pictured = tiles.length > 0 || Boolean(wide?.src);
   // A feature with nothing to open has no buttons: no empty row for them.
   const buttons = editing || Boolean(primary?.label || secondary?.label);
+  const list = (
+    <>
+      <Steps stepLabel={stepLabel} steps={steps} />
+      <DocLinks docs={docs} />
+    </>
+  );
   return (
     <Block
       className={pictured ? "os os-dark" : "os os-dark os-dark--steps"}
@@ -692,16 +688,9 @@ function LaunchBandView({
             )}
             <EText path="note" as="p" multiline className="os-dark-note" />
           </div>
-          {pictured && <Steps stepLabel={stepLabel} steps={steps} />}
-          {pictured && <DocLinks docs={docs} />}
+          {pictured && list}
         </div>
-        {!pictured && (
-          <div className="os-dark-side">
-            <Steps stepLabel={stepLabel} steps={steps} />
-            <DocLinks docs={docs} />
-          </div>
-        )}
-        {pictured && (
+        {pictured ? (
           <div className="os-dark-media">
             <div className="os-dark-media-row">
               {tiles.slice(0, 2).map((_, i) => (
@@ -715,6 +704,8 @@ function LaunchBandView({
               <EImage path="wide" style={fill} />
             </div>
           </div>
+        ) : (
+          <div className="os-dark-side">{list}</div>
         )}
       </div>
     </Block>

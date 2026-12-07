@@ -1718,14 +1718,8 @@ export async function runSitePatch(
       templatePoint: point,
       ...(holds.length ? { held: holds } : {}),
     };
-    const formOptions = {
-      apply,
-      at,
-      adding,
-      actor: sitePatchActor,
-      details: run,
-    };
     const fixOptions = { apply, at, actor: sitePatchActor, details: run };
+    const formOptions = { ...fixOptions, adding };
     // The sample course, or (on a site that has it) its video lesson.
     const withCourse = async () => {
       const added = (await courses?.(tx, { apply, at })) ?? [];

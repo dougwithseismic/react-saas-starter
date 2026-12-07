@@ -16,7 +16,7 @@ import {
 } from "../../versus.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import { canyon, closingBand, featureClip } from "../features.js";
-import { sitemap, starterCode, versusPath } from "../sitemap.js";
+import { codeAndDemo, sitemap, versusPath } from "../sitemap.js";
 import { competitors } from "./competitors.js";
 import {
   type Competitor,
@@ -37,10 +37,6 @@ const groupCanyon: Record<CompetitorGroup, number> = {
   sites: 1,
   commerce: 3,
   builders: 2,
-};
-export const versusButtons = {
-  primary: { label: "Get the code", href: starterCode },
-  secondary: { label: "Open the demo", href: sitemap.demo },
 };
 
 /** What Operator Stack's side of the ownership grid says, unless an entry says otherwise. */
@@ -323,7 +319,7 @@ export function versusPage(entry: Competitor): TemplatePage {
           title: entry.hero.title,
           text: entry.hero.text,
           stats: entry.hero.stats,
-          ...versusButtons,
+          ...codeAndDemo,
           ...canyon(groupCanyon[entry.group]),
         },
       },
@@ -488,7 +484,7 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
               label: "for the site, courses, newsletter, community and store",
             },
           ],
-          ...versusButtons,
+          ...codeAndDemo,
           ...canyon(groupCanyon.creators),
         },
       },

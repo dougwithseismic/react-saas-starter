@@ -22,6 +22,7 @@ import { prefersReducedMotion, useStill } from "../kit/motion";
 import { Block, defineBlock, Kicker } from "../kit/ui";
 import { Section } from "./pages/shared";
 import { MarketingHead } from "./solutions";
+import { Slides } from "./stack/hero";
 import "./marketing.css";
 import "./versus.css";
 
@@ -58,30 +59,10 @@ function VersusPhotoHero({
   small,
 }: Pick<VersusHeroProps, "stats" | "image" | "small">) {
   const editing = useEditing();
-  // A photograph swapped in the Style panel has no smaller copy of its own.
-  const smaller =
-    small && image?.src && small.startsWith(image.src.replace(/\.\w+$/, ""))
-      ? small
-      : undefined;
   return (
     <Block className="os os-fold os-fold--page vs-fold">
       <div className="os-hero">
-        <div className="os-hero-bg" aria-hidden="true">
-          <div className="os-hero-slide is-active">
-            <img
-              src={image?.src}
-              srcSet={
-                smaller ? `${smaller} 1200w, ${image?.src} 2400w` : undefined
-              }
-              sizes={smaller ? "100vw" : undefined}
-              alt=""
-              width={2400}
-              height={1350}
-              loading="eager"
-              fetchPriority="high"
-            />
-          </div>
-        </div>
+        <Slides slides={[{ image, small }]} />
         <div className="os-hero-shade" aria-hidden="true" />
         <div className="os-shell os-hero-inner vs-fold-inner">
           <header className="os-hero-copy vs-fold-copy">

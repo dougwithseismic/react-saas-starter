@@ -672,15 +672,16 @@ function embedVideoStructuredData(
 // feature's page and clip, a Video block playing one, the tour, and the
 // demos page. The home page's bands and /features show many clips as
 // previews, and don't count; nor does a photo hero's card, which opens the
-// clip the page plays below it.
-const clipBlocks = new Set([
-  "FeatureHero",
-  "FeatureClip",
-  "VideoEmbed",
+// clip the page plays below it. Each with the props that may name its clip,
+// the first that's text winning.
+const clipBlocks = new Map<string, string[]>([
+  ["FeatureHero", ["title"]],
+  ["FeatureClip", ["title"]],
+  ["VideoEmbed", ["title"]],
   // The Operator Stack's (PRD 133): a feature's clip beside its points,
-  // named by `clipTitle`, and the tour, named by the media library.
-  "FeatureSplit",
-  "TourFilm",
+  // and the tour, which the media library names.
+  ["FeatureSplit", ["clipTitle", "title"]],
+  ["TourFilm", []],
 ]);
 // The demos page's clips, each named by its feature.
 const libraryBlocks = new Set(["DemoLibrary", "ClipLibrary"]);
@@ -708,12 +709,11 @@ export function pageVideos(content: Content): VideoMention[] {
         (item: { demo?: unknown; name?: unknown }) =>
           demoMention(item?.demo, item?.name),
       );
-    if (clipBlocks.has(block) && props.demo) {
-      if (block === "TourFilm") return demoMention(props.demo, "");
-      const title =
-        block === "FeatureSplit" && typeof props.clipTitle === "string"
-          ? props.clipTitle
-          : props.title;
+    const naming = clipBlocks.get(block);
+    if (naming && props.demo) {
+      const title = naming
+        .map((key) => props[key])
+        .find((value) => typeof value === "string");
       return demoMention(
         props.demo,
         typeof title === "string" ? title.replace(/\n/g, " ") : "",

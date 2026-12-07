@@ -92,6 +92,12 @@ export const versusPath = (key: string) =>
 export const starterCode =
   "https://github.com/dougwithseismic/react-saas-starter";
 
+/** The two buttons most pages lead with: the code, then the demo. */
+export const codeAndDemo = {
+  primary: { label: "Get the code", href: starterCode },
+  secondary: { label: "Open the demo", href: sitemap.demo },
+};
+
 /**
  * Operator Stack's one-click Railway template. The link carries Operator Stack's
  * Railway referral code, as the deploy docs say.

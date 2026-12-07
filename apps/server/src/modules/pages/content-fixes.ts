@@ -471,7 +471,6 @@ export async function runContentFixes(
       });
       continue;
     }
-    if (fix.kind !== "page-text") continue;
     const [page] = await tx
       .select({
         id: schema.pages.id,

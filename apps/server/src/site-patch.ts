@@ -123,26 +123,30 @@ for (let index = 0; index < args.length; index++) {
 // `--skip sample-components` the sample components (PRD 78, part A2),
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2) and
 // `--skip content-fixes` the content fixes (PRD 133).
-const skipGlossary = lists.skip.includes("glossary");
-const skipSamples = lists.skip.includes("store-samples");
-const skipCommunity = lists.skip.includes("community-samples");
-const skipEvents = lists.skip.includes("event-samples");
-const skipNewsletter = lists.skip.includes("newsletter-samples");
-const skipPolls = lists.skip.includes("poll-samples");
-const skipComponents = lists.skip.includes("sample-components");
-const skipAgents = lists.skip.includes("agent-samples");
-const skipFixes = lists.skip.includes("content-fixes");
+const steps = [
+  "glossary",
+  "store-samples",
+  "community-samples",
+  "event-samples",
+  "newsletter-samples",
+  "poll-samples",
+  "sample-components",
+  "agent-samples",
+  "content-fixes",
+] as const;
+const skipped = (step: (typeof steps)[number]) => lists.skip.includes(step);
+const skipGlossary = skipped("glossary");
+const skipSamples = skipped("store-samples");
+const skipCommunity = skipped("community-samples");
+const skipEvents = skipped("event-samples");
+const skipNewsletter = skipped("newsletter-samples");
+const skipPolls = skipped("poll-samples");
+const skipComponents = skipped("sample-components");
+const skipAgents = skipped("agent-samples");
+const skipFixes = skipped("content-fixes");
+// The rest are pages.
 const skip = lists.skip.filter(
-  (slug) =>
-    slug !== "glossary" &&
-    slug !== "store-samples" &&
-    slug !== "community-samples" &&
-    slug !== "event-samples" &&
-    slug !== "newsletter-samples" &&
-    slug !== "poll-samples" &&
-    slug !== "sample-components" &&
-    slug !== "agent-samples" &&
-    slug !== "content-fixes",
+  (slug) => !(steps as readonly string[]).includes(slug),
 );
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));

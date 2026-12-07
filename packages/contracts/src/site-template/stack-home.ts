@@ -28,14 +28,11 @@ import {
 import { siteBlockNames } from "../site.js";
 import { categoryPath } from "../store.js";
 import type { BlockSpec } from "./build.js";
+import { canyonSlides, photo } from "./features.js";
 import { freeLessonPath } from "./showcases.js";
-import { sitemap, starterCode, versusPath } from "./sitemap.js";
+import { codeAndDemo, sitemap, starterCode, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
-const photo = (name: string, alt = "") => ({
-  src: `/site/home/${name}.webp`,
-  alt,
-});
 const art = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 const live = featureIndex.filter(isLive);
 const months = affiliateTerms.commissionMonths ?? 12;
@@ -183,12 +180,8 @@ export const stackHomeSections: BlockSpec[] = [
       text: "Your site, newsletter, store, courses and community, in one best-practice codebase. Extend it with Claude Code, take new features into it when you want them, and run it all from the editor.",
       // Operator Stack is free with the code on GitHub (2026-12-07): the
       // code is the main next step, the demo the second.
-      primary: { label: "Get the code", href: starterCode },
-      secondary: { label: "Open the demo", href: sitemap.demo },
-      slides: [1, 2, 3, 4].map((n) => ({
-        image: photo(`hero-canyon-${n}`),
-        small: `/site/home/hero-canyon-${n}-1200.webp`,
-      })),
+      ...codeAndDemo,
+      slides: canyonSlides(1),
       film: { label: "Watch the demos", href: sitemap.demos },
       filmImage: photo("page-editor-dark", "The page editor in dark mode"),
       // The tour (PRD 91): the card opens it once it's published.

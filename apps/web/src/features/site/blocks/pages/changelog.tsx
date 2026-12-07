@@ -83,17 +83,18 @@ export function changelogPages(days: { entries: unknown[] }[]) {
  * The phone's page: the address's ?page=, else the page of the day the
  * address's #date names (What's new links to a day), else the first.
  */
-function usePhonePage(pages: number[][], dates: string[]) {
+function usePhonePage(pages: number[][], days: { date: string }[]) {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const hash = useRouterState({ select: (s) => s.location.hash });
+  const id = hash.replace(/^#/, "");
   const count = Math.max(1, ...pages.flat());
   const asked = Number(new URLSearchParams(search).get("page"));
   // The hash is only known in the browser, so its page follows hydration.
   const [hashPage, setHashPage] = useState<number | null>(null);
   useEffect(() => {
-    const day = dates.indexOf(hash.replace(/^#/, ""));
+    const day = days.findIndex((each) => each.date === id);
     setHashPage(day >= 0 ? (pages[day]?.[0] ?? null) : null);
-  }, [hash, dates, pages]);
+  }, [id, days, pages]);
   const page =
     Number.isInteger(asked) && asked >= 1 && asked <= count
       ? asked
@@ -102,10 +103,14 @@ function usePhonePage(pages: number[][], dates: string[]) {
   // scroll to it while it was hidden.
   useEffect(() => {
     if (!hashPage) return;
-    document.getElementById(hash.replace(/^#/, ""))?.scrollIntoView();
-  }, [hashPage, hash]);
+    document.getElementById(id)?.scrollIntoView();
+  }, [hashPage, id]);
   return { page, count };
 }
+
+/** The phone pager's Newer and Older links. */
+const pagerLink =
+  "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 
 function Entry({
   entry,
@@ -159,8 +164,7 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
   useMarkChangelogSeen(editing ? null : latest);
   const days = useMemo(() => data?.days ?? [], [data]);
   const pages = useMemo(() => changelogPages(days), [days]);
-  const dates = useMemo(() => days.map((day) => day.date), [days]);
-  const { page, count } = usePhonePage(pages, dates);
+  const { page, count } = usePhonePage(pages, days);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const pageHref = (n: number) =>
     `${pathname}${n > 1 ? `?page=${n}` : ""}#releases`;
@@ -233,10 +237,7 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
                 className="t-body mt-12 hidden items-center justify-between gap-4 @max-[768px]/page:flex"
               >
                 {page > 1 ? (
-                  <SiteLink
-                    href={pageHref(page - 1)}
-                    className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-                  >
+                  <SiteLink href={pageHref(page - 1)} className={pagerLink}>
                     ← {newer || "Newer"}
                   </SiteLink>
                 ) : (
@@ -246,10 +247,7 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
                   {page} / {count}
                 </span>
                 {page < count ? (
-                  <SiteLink
-                    href={pageHref(page + 1)}
-                    className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-                  >
+                  <SiteLink href={pageHref(page + 1)} className={pagerLink}>
                     {older || "Older"} →
                   </SiteLink>
                 ) : (
