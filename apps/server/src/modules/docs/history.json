@@ -46,8 +46,8 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "7d1b415a98faea05c5bc150bf735e61646fdbff3",
-      "date": "2026-12-07T14:54:26.000Z",
+      "hash": "533686a1061a11213db2f05bc21a6b68e6df70cd",
+      "date": "2026-12-07T15:58:31.000Z",
       "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
@@ -278,14 +278,14 @@
   },
   "changes": [
     {
-      "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-07T14:54:26.000Z",
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-07T15:58:31.000Z",
       "commit": null,
-      "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
+      "line": "Fix the checkout, demo, alias and Plan card issues from review",
       "added": false
     },
     {
-      "file": "docs/public/20-plans-and-billing.md",
+      "file": "docs/public/10-sign-in-and-accounts.md",
       "date": "2026-12-07T14:54:26.000Z",
       "commit": null,
       "line": "Record the plan kept to checkout, the demo's sample plans, Get started's ends, the member's home and one interruption at a time",
