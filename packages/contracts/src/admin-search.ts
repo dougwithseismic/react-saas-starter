@@ -55,11 +55,13 @@ export const adminSearchKindInfo: Record<
   courses: {
     label: "Courses",
     list: "Courses",
-    seeAll: () => "/admin/courses",
+    seeAll: (q) => `/admin/courses?q=${encodeURIComponent(q)}`,
   },
   community: {
     label: "Community posts",
     list: "Community",
+    // The admin lists no posts: the server sends the community's own
+    // search, under the address the community has.
     seeAll: () => "/admin/community",
   },
   people: {
@@ -70,7 +72,8 @@ export const adminSearchKindInfo: Record<
   affiliates: {
     label: "Affiliates",
     list: "Affiliates",
-    seeAll: () => "/admin/affiliates?tab=affiliates",
+    seeAll: (q) =>
+      `/admin/affiliates?tab=affiliates&q=${encodeURIComponent(q)}`,
   },
   orders: {
     label: "Orders",

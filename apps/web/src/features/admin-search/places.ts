@@ -129,6 +129,8 @@ export function sectionOf(href: string): string {
 
 export type AdminIndex = {
   places: readonly Place[];
+  /** The sidebar's sections this role opens, in its order. */
+  sections: readonly Place[];
   /** Each place's words, split once. */
   searchable: (place: Place) => Searchable;
   /** Whether the role opens a sidebar section. */
@@ -149,9 +151,14 @@ export function adminIndex(role: string | null | undefined): AdminIndex {
   const words = all.words;
   const sections = sectionsFor(role);
   const readOnly = isReadOnly(role);
+  const places = all.places.filter(
+    (place) => sections.has(place.section) && !(readOnly && place.writes),
+  );
+  const byId = new Map(places.map((place) => [place.id, place]));
   return {
-    places: all.places.filter(
-      (place) => sections.has(place.section) && !(readOnly && place.writes),
+    places,
+    sections: adminSections.flatMap(
+      (section) => byId.get(`screen:${section.to}`) ?? [],
     ),
     searchable: (place) => words.get(place.id) ?? searchable(place),
     opens: (section) => sections.has(section),

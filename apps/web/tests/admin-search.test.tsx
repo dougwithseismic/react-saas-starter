@@ -7,6 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as contracts from "@repo/contracts";
+import { Command, CommandList } from "@repo/ui";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,9 +17,12 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { createAppRouter } from "../src/app/router";
+import { adminSections } from "../src/features/admin/nav";
 import { rank, score, searchable } from "../src/features/admin-search/fuzzy";
 import {
   controlOf,
@@ -33,6 +38,7 @@ import {
   recentsFor,
   useRecentStore,
 } from "../src/features/admin-search/recent";
+import Records from "../src/features/admin-search/records";
 import {
   actions,
   recordRoutes,
@@ -41,33 +47,64 @@ import {
   settingsHomes,
   tabs,
 } from "../src/features/admin-search/registry";
+import { opensBar } from "../src/features/shell/command-menu";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/** Every admin address the router knows, read from its source. */
+/** Every admin address the app's router knows, from its built route tree. */
 function adminRoutes(): Set<string> {
-  const source = readFileSync(join(src, "app/router.tsx"), "utf8");
-  const routes = new Map<string, { parent: string; path: string }>();
-  for (const match of source.matchAll(
-    /const (\w+) = createRoute\(\{\s*getParentRoute: \(\) => (\w+),\s*(?:path: "([^"]*)"|id: "[^"]*")/g,
-  ))
-    routes.set(match[1] as string, {
-      parent: match[2] as string,
-      path: match[3] ?? "",
-    });
-  const full = (name: string): string => {
-    const route = routes.get(name);
-    return route ? `${full(route.parent)}/${route.path}` : "";
-  };
+  const router = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
   return new Set(
-    [...routes.keys()]
-      .map((name) =>
-        full(name)
-          .replace(/\/+/g, "/")
-          .replace(/(.)\/$/, "$1"),
-      )
+    Object.values(router.routesById)
+      .map((route) => route.fullPath.replace(/(.)\/$/, "$1"))
       .filter((path) => path === "/admin" || path.startsWith("/admin/")),
   );
+}
+
+/** A settings schema's field names, through any wrapper around its object. */
+function fieldsOf(schema: unknown): string[] {
+  let current = schema as {
+    shape?: Record<string, unknown>;
+    def?: { innerType?: unknown; in?: unknown; schema?: unknown };
+  } | null;
+  for (let depth = 0; current && depth < 6; depth += 1) {
+    if (current.shape) return Object.keys(current.shape);
+    current = (current.def?.innerType ??
+      current.def?.in ??
+      current.def?.schema ??
+      null) as typeof current;
+  }
+  throw new Error("Not an object schema");
+}
+
+/**
+ * Each settings schema by its Docs → Coverage key, with its fields: the
+ * input's, when it has one, as that's what the admin changes.
+ */
+function settingsSchemas(): Map<string, string[]> {
+  const exports = contracts as Record<string, unknown>;
+  const found = new Map<string, string[]>();
+  for (const name of Object.keys(exports)) {
+    const base = /^([a-z][A-Za-z0-9]*)Settings(?:Input)?Schema$/.exec(
+      name,
+    )?.[1];
+    if (!base) continue;
+    const key = base.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+    const schema =
+      exports[`${base}SettingsInputSchema`] ?? exports[`${base}SettingsSchema`];
+    found.set(key, fieldsOf(schema));
+  }
+  return found;
+}
+
+/** The fields of a settings schema its home neither maps nor explains. */
+function unaccounted(key: string, fields: readonly string[]): string[] {
+  const home = settingsHomes[key];
+  if (!home || "elsewhere" in home) return [];
+  const named = { ...home.fields, ...home.reported };
+  return fields.filter((field) => !(field in named));
 }
 
 const pathOf = (href: string) => new URL(href, "http://admin").pathname;
@@ -123,23 +160,40 @@ describe("the admin's index", () => {
   });
 
   it("finds a home for every settings schema", () => {
-    const schemas = new Set<string>();
-    for (const name of Object.keys(contracts)) {
-      const base = /^([a-z][A-Za-z0-9]*)Settings(?:Input)?Schema$/.exec(
-        name,
-      )?.[1];
-      if (base)
-        schemas.add(base.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase());
-    }
+    const schemas = settingsSchemas();
     expect(schemas.size).toBeGreaterThan(20);
-    expect([...schemas].filter((key) => !(key in settingsHomes))).toEqual([]);
+    expect(
+      [...schemas.keys()].filter((key) => !(key in settingsHomes)),
+    ).toEqual([]);
     expect(
       Object.keys(settingsHomes).filter((key) => !schemas.has(key)),
     ).toEqual([]);
-    const homeless = Object.values(settingsHomes).flatMap((home) =>
-      "keys" in home ? home.keys.filter((key) => !settingKeys.has(key)) : [],
-    );
-    expect(homeless).toEqual([]);
+  });
+
+  it("finds every settings field under a setting, or says why it has none", () => {
+    const missing: string[] = [];
+    const stale: string[] = [];
+    const unregistered: string[] = [];
+    for (const [key, fields] of settingsSchemas()) {
+      for (const field of unaccounted(key, fields))
+        missing.push(`${key}.${field}`);
+      const home = settingsHomes[key];
+      if (!home || "elsewhere" in home) continue;
+      for (const field of Object.keys({ ...home.fields, ...home.reported }))
+        if (!fields.includes(field)) stale.push(`${key}.${field}`);
+      for (const setting of Object.values(home.fields).flat())
+        if (!settingKeys.has(setting)) unregistered.push(setting);
+    }
+    expect(missing).toEqual([]);
+    expect(stale).toEqual([]);
+    expect(unregistered).toEqual([]);
+  });
+
+  it("notices a field added to a settings schema", () => {
+    const grown = contracts.siteSettingsInputSchema.extend({
+      footerNote: z.string(),
+    });
+    expect(unaccounted("site", fieldsOf(grown))).toEqual(["footerNote"]);
   });
 
   it("registers every field the code marks, and marks every one registered", () => {
@@ -184,6 +238,46 @@ describe("the admin's index", () => {
     );
     expect(adminIndex("user").places).toEqual([]);
     expect(adminIndex(null).places).toEqual([]);
+  });
+
+  it("offers the sidebar's screens, in its order, before anything is typed", () => {
+    const sections = adminIndex("admin").sections;
+    expect(sections.map((place) => place.href)).toEqual(
+      adminSections.map((section) => section.to),
+    );
+    expect(sections.every((place) => place.kind === "screen")).toBe(true);
+    expect(adminIndex("viewer").sections.length).toBe(sections.length);
+    expect(adminIndex("user").sections).toEqual([]);
+  });
+});
+
+describe("the key that opens the bar", () => {
+  const key = (init: Partial<KeyboardEvent>) => ({
+    key: "k",
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    ...init,
+  });
+
+  it("is ⌘K on a Mac and Ctrl+K elsewhere, with nothing else held", () => {
+    expect(opensBar(key({ metaKey: true }), true)).toBe(true);
+    expect(opensBar(key({ key: "K", metaKey: true }), true)).toBe(true);
+    expect(opensBar(key({ ctrlKey: true }), false)).toBe(true);
+    // The system key, where it gets that far, counts as Ctrl.
+    expect(opensBar(key({ metaKey: true }), false)).toBe(true);
+  });
+
+  it("leaves other chords to whoever uses them", () => {
+    expect(opensBar(key({ metaKey: true, shiftKey: true }), true)).toBe(false);
+    expect(opensBar(key({ ctrlKey: true, altKey: true }), false)).toBe(false);
+    expect(opensBar(key({ ctrlKey: true, shiftKey: true }), false)).toBe(false);
+    expect(opensBar(key({ ctrlKey: true }), true)).toBe(false);
+    expect(opensBar(key({ metaKey: true, ctrlKey: true }), true)).toBe(false);
+    expect(opensBar(key({ metaKey: true, ctrlKey: true }), false)).toBe(false);
+    expect(opensBar(key({ metaKey: true, key: "j" }), true)).toBe(false);
+    expect(opensBar(key({}), true)).toBe(false);
   });
 });
 
@@ -344,14 +438,65 @@ describe("landing on a setting", () => {
     vi.advanceTimersByTime(300);
     body.innerHTML = `<section data-find="consent"><input id="banner" role="switch"></section>`;
     vi.advanceTimersByTime(300);
-    // Not yet: the field itself may still be on its way.
+    // The card comes into view, but isn't marked: the field may be on its way.
+    expect(scrolled).toHaveBeenCalledOnce();
     expect(document.querySelector("[data-found]")).toBeNull();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(3900);
+    expect(document.querySelector("[data-found]")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    vi.advanceTimersByTime(600);
     expect(document.querySelector("[data-found]")).toHaveAttribute(
       "data-find",
       "consent",
     );
     expect(document.activeElement?.id).toBe("banner");
+  });
+
+  it("lands on a field drawn late rather than the card it's on", () => {
+    vi.useFakeTimers();
+    const body = page(
+      `<section data-find="consent"><input id="banner"></section>`,
+    );
+    land("consent.policyUrl");
+    vi.advanceTimersByTime(3000);
+    body
+      .querySelector("section")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        `<div data-find="consent.policyUrl"><input id="policy"></div>`,
+      );
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector("[data-found]")).toHaveAttribute(
+      "data-find",
+      "consent.policyUrl",
+    );
+    expect(document.activeElement?.id).toBe("policy");
+  });
+
+  it("leaves the page to the person once they type or click", () => {
+    vi.useFakeTimers();
+    const body = page("<p>Loading…</p>");
+    land("consent.text");
+    vi.advanceTimersByTime(200);
+    // Holding a modifier isn't typing; a key is.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    body.innerHTML = `<div data-find="consent.text"><input id="text"></div>`;
+    vi.advanceTimersByTime(6000);
+    expect(document.querySelector("[data-found]")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+
+    // A card already glowing keeps its glow, but its field, drawn after a
+    // click, isn't focused.
+    body.innerHTML = `<section data-find="consent"><p>Loading…</p></section>`;
+    land("consent");
+    expect(body.querySelector("section")).toHaveAttribute("data-found");
+    window.dispatchEvent(new MouseEvent("pointerdown"));
+    body
+      .querySelector("section")
+      ?.insertAdjacentHTML("beforeend", `<input id="late">`);
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("glows on a card still loading its fields, and focuses them when they come", () => {
@@ -460,5 +605,100 @@ describe("the landing hook", () => {
     );
     expect(pressed).toHaveBeenCalledOnce();
     expect(router.state.location.searchStr).toContain("folder=a");
+  });
+});
+
+describe("records from the server", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answer = (q: string, title: string) =>
+    Response.json({
+      q,
+      groups: [
+        {
+          kind: "pages",
+          hits: [
+            {
+              id: title,
+              kind: "pages",
+              title,
+              detail: "/",
+              href: `/admin/pages/${title}/edit`,
+            },
+          ],
+          more: false,
+          seeAll: `/admin/pages?q=${q}`,
+        },
+      ],
+    });
+
+  it("dims an older answer, and nothing in it can be chosen, until the new one comes", async () => {
+    const waiting = new Map<string, (response: Response) => void>();
+    // cmdk measures its list; jsdom draws nothing to measure.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    Element.prototype.scrollIntoView ??= () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (input: RequestInfo | URL) =>
+          new Promise<Response>((resolve) => {
+            const url = new URL(String(input), "http://admin");
+            waiting.set(url.searchParams.get("q") ?? "", resolve);
+          }),
+      ),
+    );
+    const client = new QueryClient();
+    const picked = vi.fn();
+    const fresh = vi.fn();
+    const bar = (query: string) => (
+      <QueryClientProvider client={client}>
+        <Command>
+          <CommandList>
+            <Records
+              query={query}
+              onPick={picked}
+              onState={() => undefined}
+              onFresh={fresh}
+            />
+          </CommandList>
+        </Command>
+      </QueryClientProvider>
+    );
+    const view = render(bar("cookie"));
+    await waitFor(() => expect(waiting.has("cookie")).toBe(true));
+    act(() => waiting.get("cookie")?.(answer("cookie", "Cookies")));
+    const old = (await view.findByText("Cookies")).closest("[cmdk-item]");
+    expect(old).toHaveAttribute("aria-disabled", "false");
+    expect(fresh).toHaveBeenLastCalledWith("record:pages:Cookies");
+
+    // The next key: the old answer stays in place but can't be opened.
+    view.rerender(bar("cookie banner"));
+    expect(old).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(old as Element);
+    expect(picked).not.toHaveBeenCalled();
+    await waitFor(() => expect(waiting.has("cookie banner")).toBe(true));
+    expect(view.getByText("Cookies").closest("[cmdk-item]")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    act(() =>
+      waiting.get("cookie banner")?.(answer("cookie banner", "Cookie banner")),
+    );
+    const now = (await view.findByText("Cookie banner")).closest("[cmdk-item]");
+    expect(now).toHaveAttribute("aria-disabled", "false");
+    expect(view.queryByText("Cookies")).toBeNull();
+    fireEvent.click(now as Element);
+    expect(picked).toHaveBeenCalledWith(
+      expect.objectContaining({ href: "/admin/pages/Cookie banner/edit" }),
+    );
+    expect(fresh).toHaveBeenLastCalledWith("record:pages:Cookie banner");
   });
 });

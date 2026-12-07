@@ -75,16 +75,23 @@ function useSettled(value: string, delay: number) {
 
 export type RecordsState = "idle" | "searching" | "found" | "none" | "failed";
 
+/** A record's value in the list. */
+export const recordValue = (hit: Pick<AdminSearchHit, "kind" | "id">) =>
+  `record:${hit.kind}:${hit.id}`;
+
 export default function Records({
   query,
   onPick,
   onState,
+  onFresh,
 }: {
   query: string;
   /** A record, or a kind's whole list (`seeAll`). */
   onPick: (pick: { hit?: AdminSearchHit; href: string }) => void;
   /** Whether anything came back, for the bar's own "nothing matches". */
   onState: (state: RecordsState) => void;
+  /** The first record, once the answer is for what's typed now. */
+  onFresh?: (first: string) => void;
 }) {
   const q = useSettled(query.trim(), recordsDelay);
   const enabled = q.length >= adminSearchLimits.min;
@@ -93,10 +100,16 @@ export default function Records({
     enabled,
     placeholderData: keepPreviousData,
   });
-  // Still typing, or the answer is for an older question.
-  const waiting =
-    query.trim() !== q || result.isFetching || result.isPlaceholderData;
+  // The answer shown is for an older question: still typing, or the new one
+  // is on its way. It stays in place, dimmed, and can't be chosen.
+  const stale = query.trim() !== q || result.isPlaceholderData;
+  const waiting = stale || result.isFetching;
   const groups = enabled ? (result.data?.groups ?? []) : [];
+  const first = !stale && groups[0]?.hits[0];
+  const firstValue = first ? recordValue(first) : "";
+  useEffect(() => {
+    if (firstValue) onFresh?.(firstValue);
+  }, [firstValue, onFresh]);
   const state: RecordsState = !enabled
     ? query.trim().length >= adminSearchLimits.min
       ? "searching"
@@ -118,7 +131,8 @@ export default function Records({
         {group.hits.map((hit) => (
           <CommandItem
             key={hit.id}
-            value={`record:${hit.kind}:${hit.id}`}
+            value={recordValue(hit)}
+            disabled={stale}
             onSelect={() => onPick({ hit, href: hit.href })}
           >
             <Icon />
@@ -133,6 +147,7 @@ export default function Records({
         {group.more && (
           <CommandItem
             value={`all:${group.kind}`}
+            disabled={stale}
             onSelect={() => onPick({ href: group.seeAll })}
             className="text-(--fr-text-muted)"
           >

@@ -299,6 +299,9 @@ export const recordRoutes: Record<string, string> = {
   "/admin/automations/people/$flowId": "A flow, from Automations",
   "/admin/automations/segments/$segmentId": "A segment, from Segments",
   "/admin/design/c/$id": "A component, from Design",
+  "/admin/design/compare": "Two sides of a component or page, from Design",
+  "/admin/design/frame": "What a component's view draws in its frames",
+  "/admin/design/compare/frame": "What Compare draws in each side's frame",
   "/admin/design/boards/$boardId": "A review board, from Design",
   "/admin/store/products/$productId": "Products in the records search",
   "/admin/store/orders/$orderId": "Orders in the records search",
@@ -1056,74 +1059,108 @@ export const settings: readonly SettingInfo[] = [
   })),
 ];
 
+/** Each field of a settings schema, as the setting it's changed under. */
+type Fields = Readonly<Record<string, string | readonly string[]>>;
+
 /**
  * Each settings schema's key (as Docs → Coverage names them) and where its
- * settings are found in the admin, or why they aren't there.
+ * settings are found in the admin, or why they aren't there. `fields` names
+ * the setting each field of the schema (its input, when it has one) is
+ * changed under; `reported` the fields the server only reports, and what
+ * they are. A new field needs one or the other: the tests hold it.
  */
 export const settingsHomes: Record<
   string,
-  { keys: readonly string[] } | { elsewhere: string }
+  | { fields: Fields; reported?: Readonly<Record<string, string>> }
+  | { elsewhere: string }
 > = {
-  alert: { keys: ["alert.webhook", "alert.events"] },
+  alert: {
+    fields: { webhook: "alert.webhook", events: "alert.events" },
+    reported: {
+      deliveries: "The latest deliveries, listed under the settings",
+      failed: "How many deliveries gave up, of all time",
+    },
+  },
   comment: {
-    keys: [
-      "comment.enabled",
-      "comment.moderation",
-      "comment.blockedWords",
-      "comment.linkHoldDays",
-      "comment.rate",
-    ],
+    fields: {
+      enabled: "comment.enabled",
+      posts: "comment.enabled",
+      holdFirst: "comment.moderation",
+      blockedWords: "comment.blockedWords",
+      linkHoldDays: "comment.linkHoldDays",
+      rateCount: "comment.rate",
+      rateMinutes: "comment.rate",
+    },
   },
   community: {
-    keys: ["community.path", "community.moderation", "join"],
+    fields: {
+      path: "community.path",
+      escalateHours: "community.moderation",
+      holdFirstPosts: "community.moderation",
+      join: "join",
+    },
   },
-  "event-platform": { keys: ["pinterest", "tiktok"] },
-  join: { keys: ["join"] },
-  "mcp-analytics": { keys: ["mcpAnalytics"] },
+  "event-platform": { fields: { testEventCode: ["pinterest", "tiktok"] } },
+  join: { fields: { on: "join", questions: "join" } },
+  "mcp-analytics": {
+    fields: {
+      captureArguments: "mcpAnalytics",
+      sendToPostHog: "mcpAnalytics",
+      contextParameter: "mcpAnalytics",
+    },
+    reported: {
+      posthogConfigured: "Whether the server has PostHog's key",
+      updatedAt: "When they were last saved",
+    },
+  },
   "members-home": {
-    keys: ["membersHome", "membersHome.path", "membersHome.landing"],
+    fields: { path: "membersHome.path", landing: "membersHome.landing" },
   },
-  meta: { keys: ["meta"] },
-  meter: { keys: ["meter.reads"] },
+  meta: { fields: { testEventCode: "meta", limitedDataUse: "meta" } },
+  meter: { fields: { reads: "meter.reads" } },
   newsletter: {
-    keys: [
-      "newsletter.fromName",
-      "newsletter.fromLocal",
-      "newsletter.domain",
-      "newsletter.replyTo",
-      "newsletter.postalAddress",
-      "newsletter.testEmails",
-      "newsletter.warmup",
-      "newsletter.dkimTokens",
-    ],
+    fields: {
+      fromName: "newsletter.fromName",
+      fromLocal: "newsletter.fromLocal",
+      domain: "newsletter.domain",
+      replyTo: "newsletter.replyTo",
+      postalAddress: "newsletter.postalAddress",
+      testEmails: "newsletter.testEmails",
+      warmup: "newsletter.warmup",
+      dkimTokens: "newsletter.dkimTokens",
+    },
   },
-  referral: { keys: ["referral"] },
+  referral: { fields: { on: "referral" } },
   review: {
-    keys: ["review.askAfterDays", "review.memberDays", "review.asking"],
+    fields: {
+      askAfterDays: "review.askAfterDays",
+      memberDays: "review.memberDays",
+      askByEmail: "review.asking",
+    },
   },
-  ship: { keys: ["ship.requireApproval"] },
+  ship: { fields: { requireApproval: "ship.requireApproval" } },
   site: {
-    keys: [
-      "site.name",
-      "site.summary",
-      "site.shareImage",
-      "site.favicon",
-      "site.appIcon",
-      "site.robots",
-      "site.googleVerification",
-      "site.timeZone",
-    ],
+    fields: {
+      name: "site.name",
+      summary: "site.summary",
+      shareImage: "site.shareImage",
+      favicon: "site.favicon",
+      appIcon: "site.appIcon",
+      robots: "site.robots",
+      googleVerification: "site.googleVerification",
+      timeZone: "site.timeZone",
+    },
   },
   store: {
-    keys: [
-      "store.currency",
-      "store.pricesIncludeTax",
-      "store.shippingZones",
-      "store.taxMode",
-      "store.promotionCodes",
-      "store.collectPhone",
-      "store.checkoutPreview",
-    ],
+    fields: {
+      currency: "store.currency",
+      pricesIncludeTax: "store.pricesIncludeTax",
+      shippingZones: "store.shippingZones",
+      taxMode: "store.taxMode",
+      promotionCodes: "store.promotionCodes",
+      collectPhone: "store.collectPhone",
+      checkoutPreview: "store.checkoutPreview",
+    },
   },
   form: { elsewhere: "Each form's own, in its editor's Settings tab" },
   group: { elsewhere: "Each affiliate group's own, under Affiliates → Groups" },

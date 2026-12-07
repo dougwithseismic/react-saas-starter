@@ -251,15 +251,19 @@ test("the admin's command bar finds records, as each role may see them", {
       `/admin/store/products/${ids.product}`,
     );
     assert.deepEqual(hitIds(all, "courses"), [ids.course]);
+    assert.equal(group(all, "courses")?.seeAll, `/admin/courses?q=${word}`);
     assert.deepEqual(hitIds(all, "forms"), [ids.form]);
     assert.deepEqual(hitIds(all, "experiments"), [ids.experiment]);
     assert.deepEqual(hitIds(all, "community").sort(), [
       realPostId,
       samplePostId,
     ]);
-    assert.match(
-      group(all, "community")?.hits[0]?.href ?? "",
-      new RegExp(`/as-space-${suffix}/`),
+    const postHref = group(all, "community")?.hits[0]?.href ?? "";
+    assert.match(postHref, new RegExp(`/as-space-${suffix}/`));
+    // The admin lists no posts, so "See all" is the community's own search.
+    assert.equal(
+      group(all, "community")?.seeAll,
+      `${postHref.split(`/as-space-${suffix}/`)[0]}?q=${word}`,
     );
     assert.deepEqual(
       hitIds(all, "people").sort(),
@@ -269,6 +273,10 @@ test("the admin's command bar finds records, as each role may see them", {
     assert.equal(
       group(all, "affiliates")?.hits[0]?.href,
       `/admin/affiliates?tab=affiliates&selected=${affiliateId}`,
+    );
+    assert.equal(
+      group(all, "affiliates")?.seeAll,
+      `/admin/affiliates?tab=affiliates&q=${word}`,
     );
     assert.deepEqual(hitIds(all, "orders").sort(), [orderId, sampleOrderId]);
 

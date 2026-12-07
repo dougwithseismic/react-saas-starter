@@ -17,7 +17,7 @@ import {
   toast,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Building2,
   CircleUser,
@@ -51,7 +51,7 @@ import {
 import { isMac } from "../../lib/platform";
 import { useUiStore } from "../../stores/ui-store";
 import { type Searchable, score, searchable } from "../admin-search/fuzzy";
-import { landAgain } from "../admin-search/land";
+import { findParam, landAgain } from "../admin-search/land";
 import {
   type Recent,
   recentsFor,
@@ -94,6 +94,25 @@ type Row = {
   run?: () => void;
   recent?: Recent;
 };
+
+/**
+ * ⌘K on a Mac, Ctrl+K elsewhere, and nothing else held: ⇧⌘K and Ctrl+Alt+K
+ * are other shortcuts', and a Mac's Ctrl+K deletes to the end of the line.
+ */
+export function opensBar(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"
+  >,
+  mac = isMac(),
+) {
+  if (event.key.toLowerCase() !== "k" || event.shiftKey || event.altKey)
+    return false;
+  // Elsewhere the system key, if it gets this far, counts as Ctrl.
+  return mac
+    ? event.metaKey && !event.ctrlKey
+    : event.metaKey !== event.ctrlKey;
+}
 
 function usePlaces(wanted: boolean) {
   const [places, setPlaces] = useState<Places | null>(null);
@@ -159,6 +178,11 @@ export function CommandMenu() {
     (state) => state.setCreateOrganisationOpen,
   );
   const navigate = useNavigate();
+  const inAdmin = useRouterState({
+    select: (state) =>
+      state.location.pathname === "/admin" ||
+      state.location.pathname.startsWith("/admin/"),
+  });
   const session = useQuery(sessionOptions);
   const organisations = useQuery({ ...organisationsOptions, enabled: open });
   const setActive = useSetActiveOrganisation();
@@ -167,6 +191,7 @@ export function CommandMenu() {
   const userId = session.data?.user.id;
   const role = session.data?.user.role;
   const admin = opensAdmin(role);
+  const readOnly = isReadOnly(role);
   const places = usePlaces(admin);
   const remember = useRecentStore((state) => state.remember);
   const recentState = useRecentStore();
@@ -178,19 +203,26 @@ export function CommandMenu() {
   // the rows follow a beat later (they're deferred), so the bar moves it to
   // the new top row itself once they've caught up.
   const [selected, setSelected] = useState("");
+  // With no place matching, the first record is highlighted when it comes.
+  const onFresh = useCallback(
+    (first: string) => setSelected((current) => current || first),
+    [],
+  );
   // ⌘↵ or ⌘-click: the next pick opens in a new tab.
   const newTab = useRef(false);
   // A pick moved on: focus stays where it landed, not on what opened the bar.
   const moved = useRef(false);
 
   useEffect(() => {
-    // Another view's own ⌘K (a canvas's find, an editor's link) comes first:
-    // the bar opens only when nothing else took the keys. They're kept from
-    // the browser at once, and the decision waits for the others to hear it.
+    // Another view's own ⌘K comes first: the bar hears the keys last, as they
+    // reach the window, and leaves them to an editor's link box or anything
+    // else that took them on the way. A view listening on the window too (a
+    // design canvas's find) may hear them after the bar, so they're kept
+    // from the browser at once and the bar waits to see if it takes them.
     function onKey(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey))
+      if (event.defaultPrevented || event.isComposing || !opensBar(event))
         return;
-      let taken = event.defaultPrevented;
+      let taken = false;
       const prevent = event.preventDefault.bind(event);
       event.preventDefault = () => {
         taken = true;
@@ -201,9 +233,8 @@ export function CommandMenu() {
         if (!taken) setOpen(!useUiStore.getState().commandOpen);
       });
     }
-    window.addEventListener("keydown", onKey, { capture: true });
-    return () =>
-      window.removeEventListener("keydown", onKey, { capture: true });
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [setOpen]);
 
   useEffect(() => {
@@ -215,13 +246,15 @@ export function CommandMenu() {
     [places, admin, role],
   );
   const adminRows = useMemo(() => {
-    if (!index || !places) return { places: [], actions: [] };
+    if (!index || !places) return { places: [], actions: [], sections: [] };
     const rows = index.places.map((place) =>
       placeRow(place, places, index.searchable(place)),
     );
+    const byId = new Map(rows.map((row) => [row.value, row]));
     return {
       places: rows.filter((_, i) => index.places[i]?.kind !== "action"),
       actions: rows.filter((_, i) => index.places[i]?.kind === "action"),
+      sections: index.sections.flatMap((place) => byId.get(place.id) ?? []),
     };
   }, [index, places]);
 
@@ -315,21 +348,27 @@ export function CommandMenu() {
       run,
       match: searchable({ label, words }),
     });
+    // A read-only account changes nothing: it sees the theme and signing out.
+    const writes: Row[] = readOnly
+      ? []
+      : [
+          go(
+            "app:invite",
+            "Invite someone",
+            "/organisation/members#invite",
+            <UserPlus />,
+            ["invite people", "add member", "teammate"],
+          ),
+          act(
+            "app:create-organisation",
+            "Create organisation",
+            <Building2 />,
+            ["new organisation", "organization", "team"],
+            () => setCreateOrganisationOpen(true),
+          ),
+        ];
     const actions: Row[] = [
-      go(
-        "app:invite",
-        "Invite someone",
-        "/organisation/members#invite",
-        <UserPlus />,
-        ["invite people", "add member", "teammate"],
-      ),
-      act(
-        "app:create-organisation",
-        "Create organisation",
-        <Building2 />,
-        ["new organisation", "organization", "team"],
-        () => setCreateOrganisationOpen(true),
-      ),
+      ...writes,
       act("app:theme-light", "Light theme", <Sun />, ["theme", "mode"], () =>
         setTheme("light"),
       ),
@@ -368,6 +407,7 @@ export function CommandMenu() {
   }, [
     activeId,
     admin,
+    readOnly,
     organisations.data,
     setActive,
     setCreateOrganisationOpen,
@@ -377,7 +417,6 @@ export function CommandMenu() {
 
   const recents = useMemo(() => {
     if (!index) return [];
-    const readOnly = isReadOnly(role);
     const byId = new Map(adminRows.places.map((row) => [row.value, row]));
     for (const row of adminRows.actions) byId.set(row.value, row);
     return recentsFor(
@@ -403,7 +442,7 @@ export function CommandMenu() {
         },
       ];
     });
-  }, [index, role, adminRows, recentState, userId, places]);
+  }, [index, readOnly, adminRows, recentState, userId, places]);
 
   function pick(row: Pick<Row, "href" | "run" | "recent">) {
     const inNewTab = newTab.current;
@@ -418,12 +457,13 @@ export function CommandMenu() {
     setOpen(false);
     if (row.href) {
       const url = new URL(row.href, window.location.origin);
-      const find = url.searchParams.get("find");
+      const find = url.searchParams.get(findParam);
+      // The same page and key: the landing doesn't see a change (a filter
+      // beside the key may come or go), so it's asked to land again.
       const here =
         url.pathname === window.location.pathname &&
-        url.search === window.location.search;
+        find === new URLSearchParams(window.location.search).get(findParam);
       void navigate({ href: row.href });
-      // Already there: land on it again, as nothing in the address changed.
       if (find && here) landAgain(find);
       return;
     }
@@ -481,9 +521,13 @@ export function CommandMenu() {
     // The group with the best match leads.
     groups.sort((a, b) => b.best - a.best);
   } else {
+    // In the admin, its own screens, as the sidebar lists them; the app's
+    // pages are still found by typing.
+    const goTo =
+      inAdmin && adminRows.sections.length ? adminRows.sections : appRows.goTo;
     groups.push(
       { heading: "Recent", rows: recents, best: 0 },
-      { heading: "Go to", rows: appRows.goTo, best: 0 },
+      { heading: "Go to", rows: goTo, best: 0 },
       ...(appRows.switching.length
         ? [{ heading: "Switch organisation", rows: appRows.switching, best: 0 }]
         : []),
@@ -566,7 +610,12 @@ export function CommandMenu() {
         ))}
         {searchesRecords && (
           <Suspense fallback={null}>
-            <Records query={typed} onPick={pickRecord} onState={onRecords} />
+            <Records
+              query={typed}
+              onPick={pickRecord}
+              onState={onRecords}
+              onFresh={onFresh}
+            />
           </Suspense>
         )}
         {typing && !visible.length && recordsNow !== "found" && (

@@ -685,6 +685,17 @@ test.describe("on a desktop", () => {
     await expect(palette).toBeHidden();
     await expect(row(page, /Divider/)).toHaveAttribute("aria-pressed", "true");
     await expect(style(page)).toContainText("Divider");
+
+    // ⌘K is quick actions here, so the admin's search is one step on.
+    const search = page.getByRole("dialog", { name: "Search" });
+    await expect(search).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.getByRole("combobox").fill("search the admin");
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(search).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(search).toBeHidden();
   });
 
   test("? opens the keyboard shortcuts", async ({ page }) => {

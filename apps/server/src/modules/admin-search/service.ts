@@ -37,7 +37,8 @@ export type AdminSearchContext = {
   communityScope: () => Promise<CommunityScope>;
 };
 
-type Found = { hits: AdminSearchHit[]; more: boolean };
+/** `seeAll` when the kind's list lives somewhere only the server knows. */
+type Found = { hits: AdminSearchHit[]; more: boolean; seeAll?: string };
 type Source = (q: string, context: AdminSearchContext) => Promise<Found>;
 
 export type AdminSearchDeps = {
@@ -211,6 +212,8 @@ export function createAdminSearch(
           ),
         })),
         more: found.more || found.hits.length > adminSearchLimit,
+        // The community's own search, as the posts open on the site.
+        seeAll: `${communityHref.home(settings.path)}?q=${encodeURIComponent(q)}`,
       };
     },
 
@@ -379,7 +382,7 @@ export function createAdminSearch(
           kind,
           hits: result.value.hits,
           more: result.value.more,
-          seeAll: adminSearchKindInfo[kind].seeAll(q),
+          seeAll: result.value.seeAll ?? adminSearchKindInfo[kind].seeAll(q),
         });
       });
       return { q, groups };

@@ -170,20 +170,35 @@ export function AdminRefusal() {
 // The admin and viewer roles decide who sees this; the server checks it on
 // every call and refuses a viewer's changes. A content editor (PRD 83, part
 // B) gets in only where `contentEditors` says so: the admin shell, which
-// shows them Pages and Media, and the page editor.
+// shows them Pages and Media, and the page editor. `search` brings the
+// admin's ⌘K and `?find=` to a full-window view outside the shell (an
+// editor).
 export function AdminGate({
   children,
   contentEditors = false,
+  search = false,
 }: {
   children: React.ReactNode;
   contentEditors?: boolean;
+  search?: boolean;
 }) {
   const session = useQuery(sessionOptions);
   if (session.isPending) return <Loading />;
   const role = session.data?.user.role;
-  if (contentEditors && isContentEditor(role)) return children;
-  if (!opensAdmin(role)) return <AdminRefusal />;
-  return children;
+  if (!(contentEditors && isContentEditor(role)) && !opensAdmin(role))
+    return <AdminRefusal />;
+  if (!search) return children;
+  return (
+    <>
+      {children}
+      <AdminSearch />
+    </>
+  );
+}
+
+function AdminSearch() {
+  useLandOnSetting();
+  return <CommandMenu />;
 }
 
 /** What a content editor sees in place of a section their role can't use. */

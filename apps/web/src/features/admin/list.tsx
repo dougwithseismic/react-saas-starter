@@ -30,14 +30,6 @@ export function ListToolbar({
   titleOnPhones?: boolean;
   children?: ReactNode;
 }) {
-  const [value, setValue] = useState(search ?? "");
-  useEffect(() => setValue(search ?? ""), [search]);
-  // Waits for a pause in typing before the URL (and the query) changes.
-  useEffect(() => {
-    if (!onSearch || value === (search ?? "")) return;
-    const timer = setTimeout(() => onSearch(value.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [value, search, onSearch]);
   return (
     <div className="flex h-12.75 shrink-0 items-center gap-2.5 border-border border-b px-2.5">
       <h1
@@ -51,16 +43,46 @@ export function ListToolbar({
       {total !== undefined && <Badge variant="count">{total}</Badge>}
       <div className="flex-1" />
       {onSearch && (
-        <SearchField
-          aria-label={searchLabel ?? `Search ${title.toLowerCase()}`}
-          placeholder="Search…"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
+        <ListSearch
+          search={search}
+          onSearch={onSearch}
+          label={searchLabel ?? `Search ${title.toLowerCase()}`}
           className="w-50 max-sm:w-36"
         />
       )}
       {children}
     </div>
+  );
+}
+
+/** A list's search box, kept in the URL as `q` once typing pauses. */
+export function ListSearch({
+  search,
+  onSearch,
+  label,
+  className,
+}: {
+  search?: string;
+  onSearch: (value: string) => void;
+  label: string;
+  className?: string;
+}) {
+  const [value, setValue] = useState(search ?? "");
+  useEffect(() => setValue(search ?? ""), [search]);
+  // Waits for a pause in typing before the URL (and the query) changes.
+  useEffect(() => {
+    if (value === (search ?? "")) return;
+    const timer = setTimeout(() => onSearch(value.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [value, search, onSearch]);
+  return (
+    <SearchField
+      aria-label={label}
+      placeholder="Search…"
+      value={value}
+      onChange={(event) => setValue(event.target.value)}
+      className={className}
+    />
   );
 }
 
