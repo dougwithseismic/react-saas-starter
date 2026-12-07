@@ -2,6 +2,28 @@
 
 ## 2026-12-07
 
+### The features page, every feature's page and the demos in the Operator Stack look (PRD 133) · Improved
+- **Features** opens on a full-width photograph, then takes each group of features in turn: its
+  own photograph, a list to jump to any feature in it, and each feature's clip, points, page and
+  docs side by side.
+- Each feature's page opens on its group's photograph, with a trail back to Features and the
+  group, then shows what it does beside its clip, how it works in three steps, related features
+  and a closing photograph with **Get in touch** and **Get started**.
+- Once a feature's clip is published it plays in a small card on the photograph and opens full
+  screen with sound. Until then there's no empty frame for it.
+- **Demos** lists every clip by group on white, with the same filter as before.
+- **Get the code** in the header and the footer opens the code on GitHub, and so does the
+  footer's GitHub icon.
+- These pages, the header's menus and About now say Operator Stack instead of "the starter".
+  About no longer lists image upload and page history as still to build, and its Explore
+  sticker no longer covers the heading. The home page's shop line no longer says everything
+  there is for sale.
+- Grey text on these pages is darker and easier to read. On a phone nothing scrolls sideways
+  and headings wrap between words.
+- Pages you haven't edited take the new look; a page you've edited keeps your words. Either way
+  you edit them in the page editor like the home page.
+- Try it: open **Features**, then a feature such as **Forms**, on a phone and on a computer.
+
 ### Give a copywriter a seat that changes words and pictures, not your design (PRD 83) · New
 - A new **Content editor** role in Admin → Users, like Framer's content editor seat. A content
   editor changes the words and pictures on your pages, blog posts, header and footer, and
