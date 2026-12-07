@@ -2,6 +2,12 @@
 
 ## 2026-12-07
 
+### Charts with nothing to show no longer repeat an amount on their axis · Fixed
+- An empty trend chart draws its zero line alone, where **Analytics → Revenue** with no MRR
+  yet read £0.00, £0.01, £0.01 up its axis. A chart whose top is one penny shows two amounts,
+  not the same one twice.
+- Try it: Admin → Analytics → Revenue before the first paid subscription.
+
 ### See a payment plan and an order bump on the sample products (PRD 126) · Improved
 - The sample product Investor Update Templates can be paid for in three monthly payments. Its
   page says "or 3 monthly payments of £3.00 (£9.00 in all)" under the price, and the cart
