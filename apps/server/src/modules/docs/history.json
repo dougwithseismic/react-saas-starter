@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "c9af740e61",
-    "date": "2026-12-07T10:22:09.000Z"
+    "commit": "2507a193dd",
+    "date": "2026-12-07T11:07:36.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "73a238282d1382458c2c967ab2a4956649d63350",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -67,12 +67,12 @@
     },
     "docs/public/24-courses.md": {
       "hash": "87175aa09e7871745442dccfe9b675f5bb650231",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     },
     "docs/public/25-the-community.md": {
-      "hash": "28ea20f0803dc16751d2a2263df15e6d11f17c54",
-      "date": "2026-12-07T10:23:00.000Z",
+      "hash": "61a2484530e160bc4bf2b919d6661356f6721085",
+      "date": "2026-12-07T11:20:41.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -177,8 +177,8 @@
     },
     "docs/public/50-the-admin-panel.md": {
       "hash": "98efcebce3081f154dd1054a9e0604e3f211cdff",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -222,8 +222,8 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "8af0fc15894671ce42ff0d76f8f8d4e771bb6b54",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -237,8 +237,8 @@
     },
     "docs/public/62-members-home.md": {
       "hash": "5586ab65859d1f5f3c0633ea08a01902ecf7a72d",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     },
     "docs/public/63-events.md": {
       "hash": "a43a1b4ef6823a8316167c57a896a3fa91451b06",
@@ -272,59 +272,66 @@
     },
     "docs/public/69-verified-reviews.md": {
       "hash": "d0467d1b485117c477bcb36a537c14013eeb034a",
-      "date": "2026-12-07T10:23:03.000Z",
-      "commit": null
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc"
     }
   },
   "changes": [
     {
-      "file": "docs/public/69-verified-reviews.md",
-      "date": "2026-12-07T10:23:03.000Z",
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T11:20:41.000Z",
       "commit": null,
-      "line": "Reviews: fixes from the PR review",
-      "added": true
+      "line": "Messages picker: offer only members who've shown themselves, and page past those it can't offer",
+      "added": false
     },
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
     },
     {
       "file": "docs/public/24-courses.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
     },
     {
       "file": "docs/public/25-the-community.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
     },
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
     },
     {
       "file": "docs/public/59-the-store.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
     },
     {
       "file": "docs/public/62-members-home.md",
-      "date": "2026-12-07T10:23:00.000Z",
-      "commit": null,
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
       "line": "Verified reviews from buyers, students and members",
       "added": false
+    },
+    {
+      "file": "docs/public/69-verified-reviews.md",
+      "date": "2026-12-07T10:56:34.000Z",
+      "commit": "f1e94882bc",
+      "line": "Verified reviews from buyers, students and members",
+      "added": true
     },
     {
       "file": "docs/public/52-automations.md",
@@ -2579,6 +2586,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "f1e94882bc",
+        "date": "2026-12-07T10:56:34.000Z",
+        "line": "Verified reviews from buyers, students and members",
+        "files": ["apps/server/src/modules/auth/email.ts"],
+        "more": 0
+      },
+      {
         "commit": "c9af740e61",
         "date": "2026-12-07T10:22:09.000Z",
         "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
@@ -2607,6 +2621,18 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/web/src/features/site/paywall/paywall.css"],
+        "more": 0
+      }
+    ],
+    "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "f1e94882bc",
+        "date": "2026-12-07T10:56:34.000Z",
+        "line": "Verified reviews from buyers, students and members",
+        "files": [
+          "apps/server/src/modules/pages/routes.ts",
+          "apps/web/src/features/editor/icons.tsx"
+        ],
         "more": 0
       }
     ],
@@ -2640,6 +2666,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "f1e94882bc",
+        "date": "2026-12-07T10:56:34.000Z",
+        "line": "Verified reviews from buyers, students and members",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "c602694333",
         "date": "2026-12-07T03:47:19.000Z",
