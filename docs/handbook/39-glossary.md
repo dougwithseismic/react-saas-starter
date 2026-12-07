@@ -334,7 +334,10 @@ published page or a free tool the site has; otherwise the term uses the site's d
 patch (`apps/server/src/site-patch.ts`) adds new ones the same way, on a site the template is
 installed on or is being added to, and skips a term someone deleted or renamed away (it reads
 `glossary.deleted` and `glossary.renamed` in the audit log), so edits are never overwritten.
-`--skip glossary` leaves the terms out. The template's menu (Resources) and footer link to
+`--skip glossary` leaves the terms out. Its content fixes (PRD 133, `--skip content-fixes` to
+leave them out) change a term's explanation that still said "the starter" to today's words,
+only while it's exactly the words the template released (see [Site editor](site-editor)), as
+a `glossary.updated` entry by the site patch. The template's menu (Resources) and footer link to
 `/glossary`.
 
 **The reserved address.** The glossary answers at `/glossary` and every address under it. A
@@ -444,7 +447,8 @@ prompt; the agent's draft waits for you to review and publish.
 - Admin routes check `role` on the server, and every admin write needs an audit rule.
 - Agents never publish. `draft_glossary_term` and `save_glossary_term_translation` write
   drafts and revisions only, through the link guard.
-- The template install and the site patch never overwrite a term, name or redirect that exists.
+- The template install and the site patch never overwrite a term, name or redirect that exists;
+  the patch's content fixes change only a field that's still exactly as the template released it.
 - Nothing else may live at `/glossary` or under it.
 
 ## Check it

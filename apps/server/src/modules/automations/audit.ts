@@ -196,6 +196,14 @@ export function treeIds(tree: Tree) {
     if (name === "FaqList") prefixes.add(`${anchor || "faq"}-`);
     // The demo steps section always lands at #demo.
     if (name === "DemoSteps") ids.add("demo");
+    // A feature's card on /features is at its key (/features#forms).
+    if (
+      (name === "FeatureGroup" || name === "FeatureSections") &&
+      Array.isArray(props.items)
+    )
+      for (const item of props.items as { key?: unknown }[])
+        if (typeof item?.key === "string" && item.key.trim())
+          ids.add(item.key.trim());
     // An article's ## and ### headings get ids as the answers do.
     for (const value of Object.values(props))
       if (typeof value === "string" && value.includes("#"))

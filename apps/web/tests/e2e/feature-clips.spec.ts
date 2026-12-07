@@ -7,8 +7,9 @@ import {
 } from "@repo/contracts";
 import { published, stub } from "./clip-fixtures";
 
-// The home page's feature rows and /features (PRD 91, PRD 104), from the
-// template, with no clip published and with two. The API is stubbed.
+// The home page's feature rows and /features (PRD 91, PRD 104, PRD 133),
+// from the template, with no clip published and with two. The API is
+// stubbed.
 
 const nameOf = (key: string) => featureByKey(key)?.name ?? key;
 const hrefOf = (key: string) => {
@@ -150,7 +151,7 @@ test("/features has a card per feature, each at its own address", async ({
   await page.goto("/features#webhooks");
   for (const feature of liveFeatures)
     await expect(page.locator(`[id="${feature.key}"]`)).toHaveCount(1);
-  const card = page.locator(".fs-item").filter({
+  const card = page.locator(".os-feature").filter({
     has: page.locator('[id="webhooks"]'),
   });
   await expect(card).toBeInViewport();
@@ -165,10 +166,10 @@ test("/features has a card per feature, each at its own address", async ({
     .poll(async () => (await card.boundingBox())?.y ?? 0)
     .toBeGreaterThanOrEqual(space);
   // The index above each group jumps to its cards.
-  await page.locator('.fs-index a[href="#forms"]').click();
+  await page.locator('.os-group-index a[href="#forms"]').click();
   await expect(page).toHaveURL(/\/features#forms$/);
   await expect(
-    page.locator(".fs-item").filter({ has: page.locator('[id="forms"]') }),
+    page.locator(".os-feature").filter({ has: page.locator('[id="forms"]') }),
   ).toBeInViewport();
 });
 
@@ -177,7 +178,7 @@ test("Back to a card's address leaves /features where the visitor left it", asyn
 }) => {
   await stub(page);
   await page.goto("/features#webhooks");
-  const card = page.locator(".fs-item").filter({
+  const card = page.locator(".os-feature").filter({
     has: page.locator('[id="webhooks"]'),
   });
   await expect(card).toBeInViewport();
@@ -191,7 +192,7 @@ test("Back to a card's address leaves /features where the visitor left it", asyn
   // Up the page, to the first card, and from its link to its page.
   const forms = featureCatalogue.find((each) => each.key === "forms");
   const href = forms ? featureHref(forms) : "";
-  const link = page.locator(`.fs-item a[href="${href}"]`).first();
+  const link = page.locator(`.os-feature a[href="${href}"]`).first();
   await link.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const left = await page.evaluate(() => Math.round(window.scrollY));
   // A click from script, so nothing scrolls the link into view first.

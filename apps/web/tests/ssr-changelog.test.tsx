@@ -9,6 +9,10 @@ import { readFileSync } from "node:fs";
 import { parseChangelog, siteTemplate, templateContent } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
+import {
+  changelogPages,
+  changelogPhonePage,
+} from "../src/features/site/blocks/pages/changelog";
 
 const changelog = parseChangelog(
   readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8"),
@@ -34,10 +38,10 @@ const escaped = (text: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#x27;");
 
-async function renderChangelog(answer: () => Response) {
+async function renderChangelog(answer: () => Response, url = "/changelog") {
   const asked: string[] = [];
   const result = await render({
-    url: "/changelog",
+    url,
     origin: "https://example.com",
     fetch: async (url: string) => {
       const parsed = new URL(url, "http://ssr.local");
@@ -80,6 +84,30 @@ describe("the changelog page, server-rendered", () => {
     ).queries;
     const cached = queries.find((query) => query.queryKey[0] === "changelog");
     expect(cached?.state.data).toEqual(changelog);
+  });
+
+  it("pages the feed on a phone, with every entry still in the HTML", async () => {
+    const pages = changelogPages(changelog.days);
+    const count = Math.max(...pages.flat());
+    // Ten entries a page, in order, by day.
+    expect(pages.flat()).toEqual(
+      pages.flat().map((_, i) => Math.floor(i / changelogPhonePage) + 1),
+    );
+    expect(count).toBeGreaterThan(2);
+    const { html } = await renderChangelog(
+      () => Response.json(changelog),
+      "/changelog?page=2",
+    );
+    expect(html).toContain(`aria-label="Changelog pages, page 2 of ${count}"`);
+    expect(html).toContain('href="/changelog#releases"');
+    expect(html).toContain('href="/changelog?page=3#releases"');
+    // The page's entries show; the others hide at a phone's width only.
+    const oldest = changelog.days.at(-1)?.entries.at(-1);
+    expect(html).toContain(escaped(oldest?.title ?? ""));
+    const hiddenOnPhone = html.match(/@max-\[768px\]\/page:hidden/g) ?? [];
+    expect(hiddenOnPhone.length).toBeGreaterThanOrEqual(
+      pages.flat().length - changelogPhonePage,
+    );
   });
 
   it("draws no New marker the browser might not", async () => {

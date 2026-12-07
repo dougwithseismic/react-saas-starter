@@ -10,14 +10,22 @@ order: 44
 Every feature the product ships has, from its entry in `packages/contracts/src/feature-index.ts`
 and its copy in `feature-catalogue.ts` (PRD 104, part A):
 
-- **its own page** at `/features/<slug>`: a breadcrumb (Features / its group / the page, the
-  last for screen readers), the name and pitch with its clip, what it does, how it works with
-  Try it, three related features and one call to action;
+- **its own page** at `/features/<slug>`, in the Operator Stack look (PRD 133): its group's
+  photograph full width with a breadcrumb (Features / its group / the page, the last for screen
+  readers), the name, pitch, Try it and Read the docs, and a small card bottom right that opens
+  its clip with sound; what it does, numbered, beside its clip; how it works on the dark band
+  with Try it, its steps and its docs; three related features; and the photo band that ends
+  every selling page (Get the code, the public repository, then Open the demo: Operator Stack
+  is free with the code on GitHub, docs/DECISIONS.md 2026-12-07; `/features` and `/demos` open
+  with the same two buttons);
 - **a place in the header's Features menu**: on a computer, a panel with the groups as columns
   (each feature's name and a few words), then "All features" and "Watch the demos"; on a phone,
   a fold per group in the drawer. On a feature's own page its entry is marked as the current
   page;
-- **a card in its group's band** on the home page and on `/features`, each linking to its page;
+- **a row in its group** on the home page, and **an entry in its group on `/features`**: each
+  group opens with its photograph and title, its words and an index of its features (each a
+  jump to its entry), then every feature with its clip, name, pitch, points, Learn more and
+  Read the docs;
 - **its clip on `/demos`**, every published clip by group, with a filter whose choice is in the
   address by the group's key (`/demos?group=sell`; an older link by the group's name,
   `?group=teach-and-community`, still opens it) and each opening full screen;
@@ -27,7 +35,8 @@ The groups are Build, Grow, Sell, Teach and community, and Run (`featureGroupInf
 Features column has every lead feature, group by group, so each group has at least one link,
 then All features and Demos; the About column links Integrations.
 
-Before a clip is published, every place that plays it shows nothing: no frame, no gap. The pages
+Before a clip is published, every place that plays it shows nothing: no frame, no gap. On a
+feature's page the photograph has no card, and what it does takes the full width. The pages
 and the test work the same with none, some or all of the clips published.
 
 ## Ship a feature
@@ -79,21 +88,37 @@ is `"sideEffects": false` so a page's bundle keeps only what it uses. The split 
 of the public pages entirely.
 
 The site template builds the pages from the catalogue (`site-template/features.ts`):
-`featurePage` per live feature, `featureBands` for the home page, `allFeatureSections` for
-`/features` and `demoLibrary` for `/demos`. They're stored like any template page, so an admin
-edits each in place, and the site patch adds a new feature's page to a live site. The blocks are
-`FeatureHero`, `FeaturePoints` and `DemoLibrary` (`apps/web/src/features/site/blocks/feature-page.tsx`),
-with the use-case pages' `DemoSteps` and `SolutionCards`; see [Site editor](site-editor) for each.
+`featurePage` per live feature, `allFeatureGroups` (a `featureGroup` per live group) for
+`/features`, `clipLibrary` for `/demos` and `closingBand` for the photo band that ends all
+three. They're stored like any template page, so an admin edits each in place, and the site
+patch adds a new feature's page to a live site. The blocks are the Operator Stack's
+(`apps/web/src/features/site/blocks/stack/`, PRD 133):
 
-The hero's Try it goes where the steps' Try it does (`featureTryHref`): the page on this site, or
-sign-in with the demo screen as its encoded `redirect`. A feature with nothing to open shows See
-how it works instead, down to its steps, and its steps have no empty row where the buttons
-would be. At tablet width the points sit two across, and an odd last one takes the whole row.
+- a feature's page: `PhotoHero` (with `size: "page"`, its breadcrumb and its clip on the card),
+  `FeatureSplit`, `LaunchBand` (its steps on the right when it has no pictures, with its docs
+  under them), `CardGroup` and `PhotoBand`;
+- `/features`: `PhotoHero`, `TourFilm` (the montage, with counts read from the code),
+  `FeatureGroup` per group, `QuestionStack` and `PhotoBand`;
+- `/demos`: `PhotoHero` and `ClipLibrary`, then `PhotoBand`.
 
-On `/features` each card has its own anchor (`/features#webhooks`). The router scrolls to it as
-soon as the page renders, often before the web fonts arrive, and the cards above get shorter
-when the fonts land. Safari's scroll anchoring can then leave the card under the header. So
-`FeatureSections` scrolls to the card again once `document.fonts.status` reads `loaded`
+The pictures are the home page's photographs (`apps/web/public/site/home/`), each group with
+its own (`groupPhotos`), so a group's page and its section on `/features` match. See
+[Site editor](site-editor) for each block's fields. The older blocks (`FeatureHero`,
+`FeaturePoints`, `FeatureSections`, `DemoLibrary`, in `blocks/feature-page.tsx` and
+`blocks/features.tsx`) stay registered, so a page that still holds them draws as before.
+
+The hero's Try it goes where the dark band's Try it does (`featureTryHref`): the page on this
+site, or sign-in with the demo screen as its encoded `redirect`. A feature with nothing to open
+shows See how it works instead, down to its steps, and the band has no empty row where the
+buttons would be. The card on the photograph is the clip's poster and opens the clip full
+screen, named for the feature; it shows once the clip is published.
+
+On `/features` each feature has its own anchor (`/features#webhooks`), and each group its
+group's key (`/features#sell`, which a feature page's breadcrumb links). The router scrolls to
+it as soon as the page renders, often before the web fonts arrive, and the entries above get
+shorter when the fonts land. Safari's scroll anchoring can then leave the entry under the
+header. So `FeatureGroup` (as `FeatureSections` did) scrolls to it again once
+`document.fonts.status` reads `loaded`
 (`useLandAfterFonts` in `blocks/features.tsx`), checked each frame from the second, or after 10
 seconds if a font never arrives. It doesn't wait on `document.fonts.ready`, which Safari
 resolves while fonts are still loading. It doesn't land if the visitor has already scrolled,
@@ -115,17 +140,31 @@ The older feature pages (`features/authentication`, `organisations`, `billing`, 
 `featurePage` at the same addresses. The site patch replaces one a site never edited, and leaves
 an edited one with its words and says so, since the new page shares none of its sections;
 `--replace features/<slug>` brings the new one in over the edits. An edited `/features` or home
-page gets the new groups' sections in its draft, for a person to publish, and the features that
-moved into them (the store from Run; members-only content, product feeds and the newsletter
-from Grow) leave their old group's section in the same draft, unless a person edited their card
-there. The report lists each move, and each edited card left behind.
+page in the older look gets the new groups' sections in its draft, for a person to publish, and
+the features that moved into them (the store from Run; members-only content, product feeds and
+the newsletter from Grow) leave their old group's section in the same draft, unless a person
+edited their card there. The report lists each move, and each edited card left behind.
 
-A feature's page, `/demos` and a `FeatureClip` describe their published clips to search engines
-as `VideoObject`s; see [Search engines and assistants](seo-and-crawlers). Every feature page is
-in the sitemap and the llms files like any published page.
+**The Operator Stack look (PRD 133, part A, template point 76).** `/features`, every feature
+page and `/demos` were rebuilt from the stack blocks above. The site patch replaces each one a
+site never edited, draft and published, keeping the old copy in the page's history. An edited
+one is left alone and the report says it has no new sections for it: the new blocks aren't
+among the sections a release drafts into an edited page (`newSectionBlocks`), since a
+`FeatureGroup` drafted beside an older page's `FeatureSections` would list every feature twice.
+`--replace features`, `--replace demos` or `--replace features/<slug>` brings the new one in over
+the edits. The same point makes the header's button Get the code (the public repository,
+`starterCode` in `sitemap.ts`), with Open the demo as its last link, and gives the footer Get the
+code in its first column; an edited footer gets it in its draft, as the status page's link
+came.
+
+A feature's page (its `FeatureSplit`), `/features` (the `TourFilm`'s montage), `/demos` and a
+`FeatureClip` describe their published clips to search engines as `VideoObject`s; a feature's
+steps are a `HowTo` and `/features`' questions a `FAQPage`; see
+[Search engines and assistants](seo-and-crawlers). Every feature page is in the sitemap and the
+llms files like any published page.
 
 **Try it here (PRD 106).** A feature's `tryHere` (`{ label, href }`) shows as a second button
-beside Try it, in its page's steps (`DemoSteps`' `cta2`), and runs the feature in place with
+beside Try it, on its page's dark band (`LaunchBand`'s `secondary`), and runs the feature in place with
 something the template installs: Overlays opens `#overlay-try-it`, a modal only a link opens;
 Forms opens `#overlay-try-a-form`, a sandbox form whose answers stay in its own inbox; the store's
 goes to Fit for Business, members-only content's to the members' guide and the courses' to the
@@ -156,11 +195,16 @@ shows with no edit once the catalogue lists `community` as live; the editor stil
 - `packages/contracts/src/feature-catalogue.ts`: `featureCopy`, and `featureCatalogue` (each
   entry with its copy), `liveFeatures`, `featuresIn`, `featureByKey`, `featureTryHref`,
   `relatedFeatures`.
-- `packages/contracts/src/site-template/features.ts`: `featurePage`, `featureBands`,
-  `allFeatureSections`, `demoLibrary`, `featureDocTitles`; `pages/features.ts`: `/features`,
-  the feature pages and `/demos`; `global.ts`: the header's Features entry and the footer.
-- `apps/web/src/features/site/blocks/feature-page.tsx` and `feature-page.css`; the menu in
-  `blocks/nav.tsx` and `nav.css`; `apps/web/src/lib/arrival.ts`;
+- `packages/contracts/src/site-template/features.ts`: `featurePage`, `featureGroup`,
+  `allFeatureGroups`, `clipLibrary`, `closingBand`, `canyonSlides`, `featureDocTitles`, and the
+  older look's `featureBands` and `allFeatureSections`; `pages/features.ts`: `/features`, the
+  feature pages, `/demos` and `formerFeatures` (the older `/features`, for the site patch's
+  tests); `global.ts`: the header's Features entry and the footer.
+- `apps/web/src/features/site/blocks/stack/catalogue.tsx` and `catalogue.css` (`FeatureSplit`,
+  `FeatureGroup`, `ClipLibrary`, the inner page's fold and the photo band's styles),
+  `stack/hero.tsx` (`PhotoHero`'s breadcrumb and clip card) and `stack/sections.tsx`
+  (`LaunchBand`, `PhotoBand`); the older `blocks/feature-page.tsx` and `feature-page.css`; the
+  menu in `blocks/nav.tsx` and `nav.css`; `apps/web/src/lib/arrival.ts`;
   `apps/web/src/features/site/template-props.ts`; `blocks/built-with.tsx` and
   `spotting/` (PRD 106).
 - `packages/contracts/src/site-template/showcases.ts`: what Try it here opens

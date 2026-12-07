@@ -1,7 +1,10 @@
 // The changelog page. Its entries come from CHANGELOG.md through the
-// ChangelogFeed block, so the page lists exactly what shipped.
+// ChangelogFeed block, so the page lists exactly what shipped. It opens and
+// closes in the Operator Stack look (PRD 133, part B), and on a phone the
+// feed comes in pages.
 import type { TemplatePage } from "../build.js";
-import { homeProps } from "../home.js";
+import { canyonSlides, closingBand } from "../features.js";
+import { codeAndDemo } from "../sitemap.js";
 
 export const changelogPage: TemplatePage = {
   slug: "changelog",
@@ -11,10 +14,13 @@ export const changelogPage: TemplatePage = {
   nav: "transparent",
   sections: [
     {
-      block: "PageHero",
+      block: "PhotoHero",
       props: {
+        size: "page",
         title: "What we\nshipped",
-        text: "Every change to the starter, newest first, with a link to try each one.",
+        text: "Every change to Operator Stack, newest first, with a link to try each one.",
+        ...codeAndDemo,
+        slides: canyonSlides(3),
       },
     },
     {
@@ -23,8 +29,10 @@ export const changelogPage: TemplatePage = {
         tryLabel: "Try it:",
         empty: "Nothing has shipped yet. Check back soon.",
         error: "The changelog couldn't load. Refresh the page to try again.",
+        newer: "Newer",
+        older: "Older",
       },
     },
-    { block: "LetsTalk", props: homeProps("LetsTalk") },
+    closingBand(),
   ],
 };

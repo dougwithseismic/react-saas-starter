@@ -428,7 +428,7 @@ test("admins manage users and pages; everyone else is refused", {
       "Checked on the server",
       "Pages without a deploy",
       "The story behind\nthe Operator Stack",
-      "Ready to build your product\non the starter?",
+      "Ready to build your product\non the Operator Stack?",
     ])
       assert.equal(
         nodes.filter(

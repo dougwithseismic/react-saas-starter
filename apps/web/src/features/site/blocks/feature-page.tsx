@@ -308,7 +308,13 @@ function usePublished(items: DemoLibraryItem[]) {
   );
 }
 
-function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
+/**
+ * A clip library's clips by group (the demo library's and the Operator
+ * Stack's): those listed (published, or all of them in the editor), their
+ * groups, the chosen one and the groups it shows, how many clips that is,
+ * and each group's clips.
+ */
+export function useClipGroups(items: DemoLibraryItem[]) {
   const editing = useEditing();
   const published = usePublished(items);
   const { chosen, choose } = useGroupFilter();
@@ -333,6 +339,38 @@ function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
   const count = listed.filter(
     ({ item }) => !active || groupOf(item) === active,
   ).length;
+  const membersOf = (slug: string) =>
+    listed.filter(({ item }) => groupOf(item) === slug);
+  return { listed, groups, active, shownGroups, count, membersOf, choose };
+}
+
+/** A clip library's list of clips, up to `max`. */
+export const clipLibraryItems = (max: number): Field => ({
+  type: "list",
+  key: "items",
+  label: "Clips",
+  title: "name",
+  fields: [
+    { type: "text", key: "group", label: "Group" },
+    { type: "text", key: "name", label: "Name" },
+    { type: "text", key: "text", label: "Line", multiline: true },
+    clipField,
+    { type: "href", key: "href", label: "Feature page" },
+  ],
+  make: () => ({
+    group: "Build",
+    name: "A feature",
+    text: "What it does, in a line.",
+    demo: "",
+    href: "/features",
+  }),
+  max,
+});
+
+function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
+  const editing = useEditing();
+  const { listed, groups, active, shownGroups, count, membersOf, choose } =
+    useClipGroups(items);
 
   return (
     <Section className="mk-section bg-white dl">
@@ -366,9 +404,7 @@ function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
               {count === 1 ? "1 clip" : `${count} clips`}
             </p>
             {shownGroups.map((group) => {
-              const members = listed.filter(
-                ({ item }) => groupOf(item) === group.slug,
-              );
+              const members = membersOf(group.slug);
               return (
                 <section
                   key={group.slug}
@@ -412,26 +448,6 @@ export const DemoLibrary = defineBlock(DemoLibraryView, {
   label: "Demo library",
   fields: [
     { type: "text", key: "allLabel", label: "Every group's label" },
-    {
-      type: "list",
-      key: "items",
-      label: "Clips",
-      title: "name",
-      fields: [
-        { type: "text", key: "group", label: "Group" },
-        { type: "text", key: "name", label: "Name" },
-        { type: "text", key: "text", label: "Line", multiline: true },
-        clipField,
-        { type: "href", key: "href", label: "Feature page" },
-      ],
-      make: () => ({
-        group: "Build",
-        name: "A feature",
-        text: "What it does, in a line.",
-        demo: "",
-        href: "/features",
-      }),
-      max: blockListLimits.DemoLibrary.items,
-    },
+    clipLibraryItems(blockListLimits.DemoLibrary.items),
   ],
 });

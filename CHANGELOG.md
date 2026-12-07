@@ -2,6 +2,55 @@
 
 ## 2026-12-07
 
+### The comparisons and the changelog in the Operator Stack look, and the changelog in pages on a phone (PRD 133) · Improved
+- **Compare** and every comparison open on a photograph, with the two names in white and the
+  figures in cards beside them, then **Get the code** and **Open the demo**. They end on the
+  same photograph and buttons as the feature pages.
+- The comparisons call the product Operator Stack, and the cost chart shows it as free: its bar
+  is the $20 a month of hosting on Railway and Stripe's fees in your own account, as before.
+- **Alternatives**, the comparison with building it yourself and the **Changelog** take the
+  same look. The case study of this site calls the product by its name too.
+- **Pricing** opens on "Free. The code is on GitHub", with **Get the code** and **Open the
+  demo**. Its Free, Pro and Team plans are the demo's samples of what your own product can
+  charge through Stripe, and they work as before.
+- Contact, the blog, the guides, use cases, integrations, the answers, the glossary and the
+  "Ready to build your product" band at the end of many pages now say Operator Stack instead of
+  "the starter". **Partners** says it's the affiliate programme your own product gets, running
+  here as a sample.
+- A site that's already running gets these words in its answers and glossary when its site
+  patch runs, along with a corrected paragraph on **Get started**'s second step and a clearer
+  note in the free guide popup. Get started's answers lead to the code, the demo or a new
+  account instead of the old feature pages. Anything you've changed keeps your words.
+- On a phone the changelog comes ten entries at a time, with **Newer** and **Older** under them,
+  instead of one very long page. A link to a day opens the page that day is on. Computers still
+  list everything.
+- Try it: open **Compare**, then **Operator Stack vs Kajabi**, and the **Changelog** on a phone.
+
+### The features page, every feature's page and the demos in the Operator Stack look (PRD 133) · Improved
+- **Features** opens on a full-width photograph, then takes each group of features in turn: its
+  own photograph, a list to jump to any feature in it, and each feature's clip, points, page and
+  docs side by side.
+- Each feature's page opens on its group's photograph, with a trail back to Features and the
+  group, then shows what it does beside its clip, how it works in three steps, related features
+  and a closing photograph with **Get the code** and **Open the demo**.
+- Once a feature's clip is published it plays in a small card on the photograph and opens full
+  screen with sound. Until then there's no empty frame for it.
+- **Demos** lists every clip by group on white, with the same filter as before.
+- Operator Stack is free, and its code is on GitHub. **Get the code** is now the first button on
+  the home page, Features, Demos, About and at the end of every feature's page, with **Open the
+  demo** beside it. It's the header's button too, and it's in the footer, where the GitHub icon
+  goes there as well. **Open the demo** now signs you into the demo without another click.
+- The home page calls its shop and plans what they are: the **sample shop** and the demo's
+  **sample plans**, showing what your own site can sell.
+- These pages, the header's menus and About now say Operator Stack instead of "the starter".
+  About no longer lists image upload and page history as still to build, and its Explore
+  sticker no longer covers the heading.
+- Grey text on these pages is darker and easier to read. On a phone nothing scrolls sideways
+  and headings wrap between words.
+- Pages you haven't edited take the new look; a page you've edited keeps your words. Either way
+  you edit them in the page editor like the home page.
+- Try it: open **Features**, then a feature such as **Forms**, on a phone and on a computer.
+
 ### Give a copywriter a seat that changes words and pictures, not your design (PRD 83) · New
 - A new **Content editor** role in Admin → Users, like Framer's content editor seat. A content
   editor changes the words and pictures on your pages, blog posts, header and footer, and

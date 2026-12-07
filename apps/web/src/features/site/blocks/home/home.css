@@ -399,7 +399,9 @@
     white-space: pre-line;
   }
   /* A zero-width mark at the end of the last line, a line tall, that the
-     stamp hangs off: 60px past the line's end, 40px below it. */
+     stamp hangs off: from the line's end, 40px below it. (The reference
+     tucked it 20px over the last letter; in Tanker that hid the letter, so
+     it starts where the line ends, inside the wipe's padding.) */
   .home-stamp-anchor {
     position: relative;
     display: inline-block;
@@ -409,7 +411,7 @@
   }
   .home-stamp-anchor .home-stamp {
     position: absolute;
-    right: -60px;
+    left: 0;
     bottom: -40px;
     z-index: 1;
     line-height: 1.35;
@@ -1873,7 +1875,6 @@
   }
   @container page (min-width: 1920px) {
     .home-stamp-anchor .home-stamp {
-      right: -55px;
       bottom: -20px;
     }
     .home-meet-details {
@@ -1926,7 +1927,6 @@
       padding: 0 64px 56px;
     }
     .home-stamp-anchor .home-stamp {
-      right: -50px;
       bottom: -25px;
     }
     .home-match {
@@ -2065,7 +2065,6 @@
       padding: 0 48px 40px;
     }
     .home-stamp-anchor .home-stamp {
-      right: -40px;
       bottom: -20px;
     }
     .home-match-head {
@@ -2199,7 +2198,7 @@
   }
   @container page (max-width: 479.98px) {
     .home-stamp-wipe {
-      padding: 0 40px 40px;
+      padding: 0 48px 40px;
     }
     .home-stamp-anchor .home-stamp {
       bottom: -25px;

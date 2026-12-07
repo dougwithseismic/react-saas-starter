@@ -1,23 +1,36 @@
 // The features page, every live feature in the catalogue at its own
 // anchor (PRD 91); a page per feature at /features/<slug>, made from its
 // catalogue entry (PRD 104); and /demos, every feature's clip by group.
-// Facts come from the feature catalogue
-// (packages/contracts/src/feature-catalogue.ts).
+// All three in the Operator Stack look (PRD 133, part A). Facts come from
+// the feature catalogue (packages/contracts/src/feature-catalogue.ts).
 import { liveFeatures } from "../../feature-catalogue.js";
-import type { BlockSpec, TemplatePage } from "../build.js";
+import { liveGroups, montageClip } from "../../feature-index.js";
+import { siteBlockNames } from "../../site.js";
+import type { TemplatePage } from "../build.js";
 import {
+  allFeatureGroups,
   allFeatureSections,
-  demoLibrary,
+  canyonSlides,
+  clipLibrary,
+  closingBand,
   featureClip,
   featurePage,
 } from "../features.js";
 import { homeProps } from "../home.js";
-import { sitemap } from "../sitemap.js";
-
-const letsTalk: BlockSpec = { block: "LetsTalk", props: homeProps("LetsTalk") };
+import { codeAndDemo, sitemap } from "../sitemap.js";
 
 export const featurePages: TemplatePage[] = liveFeatures.map((feature) =>
-  featurePage(feature, letsTalk),
+  featurePage(feature, closingBand()),
+);
+
+type Question = { question: string; answer: string };
+
+/**
+ * The questions /features has always answered (the FAQ the home page had
+ * before the Operator Stack look), which call the product by its name.
+ */
+const questions = ((homeProps("FaqList").items ?? []) as Question[]).map(
+  ({ question, answer }) => ({ question, answer }),
 );
 
 export const featuresPage: TemplatePage = {
@@ -25,6 +38,61 @@ export const featuresPage: TemplatePage = {
   title: "Features",
   description:
     "Every feature in the Operator Stack: the site builder, the growth tools, the shop and courses, and the accounts, billing and admin underneath, each with its page, docs and demo.",
+  nav: "transparent",
+  sections: [
+    {
+      block: "PhotoHero",
+      props: {
+        size: "page",
+        title: "What you get\nwhen you clone",
+        text: `Every feature in the Operator Stack, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
+        ...codeAndDemo,
+        slides: canyonSlides(2),
+        film: { label: "Watch the tour", href: sitemap.demos },
+        demo: montageClip.key,
+      },
+    },
+    {
+      block: "TourFilm",
+      props: {
+        anchor: "tour",
+        eyebrow: "See it work",
+        title: montageClip.name,
+        text: montageClip.text,
+        more: { label: "All the demos", href: sitemap.demos },
+        demo: montageClip.key,
+        // Counted from the code.
+        stats: [
+          { value: String(liveFeatures.length), label: "Features" },
+          { value: String(liveGroups.length), label: "Groups" },
+          { value: String(siteBlockNames.length), label: "Site blocks" },
+        ],
+      },
+    },
+    ...allFeatureGroups(),
+    {
+      block: "QuestionStack",
+      props: {
+        anchor: "faqs",
+        title: "Questions,",
+        titleEnd: "answered",
+        items: questions,
+      },
+    },
+    closingBand(),
+  ],
+};
+
+/**
+ * The features page before the Operator Stack look: the tour's clip and a
+ * section per group, as installed sites may still have it (one a person
+ * edited keeps it, and the site patch drafts a new group's section into
+ * it). The site patch's tests of new sections use it; today's page has none.
+ */
+export const formerFeatures: TemplatePage = {
+  slug: featuresPage.slug,
+  title: featuresPage.title,
+  description: featuresPage.description,
   nav: "transparent",
   sections: [
     {
@@ -51,19 +119,22 @@ export const demosPage: TemplatePage = {
   nav: "transparent",
   sections: [
     {
-      block: "PageHero",
+      block: "PhotoHero",
       props: {
+        size: "page",
         crumbs: [
           { label: "Features", href: sitemap.features },
           { label: "Demos" },
         ],
         title: "Watch every\nfeature work",
         text: "A short clip of each feature, recorded from the product on its sample data. Pick a group, press a clip to watch it with captions, or open its page.",
-        cta: { label: "Start for free", href: sitemap.signUp },
-        cta2: { label: "All features", href: sitemap.features },
+        ...codeAndDemo,
+        slides: canyonSlides(3),
+        film: { label: "Watch the tour", href: sitemap.features },
+        demo: montageClip.key,
       },
     },
-    demoLibrary(),
-    letsTalk,
+    clipLibrary(),
+    closingBand(),
   ],
 };

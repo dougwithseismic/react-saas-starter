@@ -10,12 +10,14 @@
 import type { ChangelogEntry, ChangelogKind } from "@repo/contracts";
 import { latestChangelogDate } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import {
   changelogOptions,
   useMarkChangelogSeen,
 } from "../../../changelog/queries";
-import { EText, Reveal, useEditing } from "../../kit/editable";
+import { EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
 import { defineBlock } from "../../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./shared";
 
@@ -23,6 +25,9 @@ export type ChangelogFeedProps = {
   tryLabel?: string;
   empty?: string;
   error?: string;
+  /** The phone's pager: "Newer" and "Older" unless they're set. */
+  newer?: string;
+  older?: string;
 };
 
 const kindTone: Record<ChangelogKind, string> = {
@@ -57,12 +62,74 @@ function Inline({ text }: { text: string }) {
   );
 }
 
-function Entry({ entry, index }: { entry: ChangelogEntry; index: number }) {
+/**
+ * On a phone the feed is paged (PRD 133, part B): the whole changelog was
+ * one page about 225,000px long. Wider screens list every entry, so the
+ * pager and the paging show only at a phone's width; the page is in the
+ * address (?page=2), and every entry is still in the page for search
+ * engines and link previews.
+ */
+export const changelogPhonePage = 10;
+
+/** Which page of the phone's pages each entry is on, from 1, by day. */
+export function changelogPages(days: { entries: unknown[] }[]) {
+  let seen = 0;
+  return days.map((day) =>
+    day.entries.map(() => Math.floor(seen++ / changelogPhonePage) + 1),
+  );
+}
+
+/**
+ * The phone's page: the address's ?page=, else the page of the day the
+ * address's #date names (What's new links to a day), else the first.
+ */
+function usePhonePage(pages: number[][], days: { date: string }[]) {
+  const search = useRouterState({ select: (s) => s.location.searchStr });
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const id = hash.replace(/^#/, "");
+  const count = Math.max(1, ...pages.flat());
+  const asked = Number(new URLSearchParams(search).get("page"));
+  // The hash is only known in the browser, so its page follows hydration.
+  const [hashPage, setHashPage] = useState<number | null>(null);
+  useEffect(() => {
+    const day = days.findIndex((each) => each.date === id);
+    setHashPage(day >= 0 ? (pages[day]?.[0] ?? null) : null);
+  }, [id, days, pages]);
+  const page =
+    Number.isInteger(asked) && asked >= 1 && asked <= count
+      ? asked
+      : (hashPage ?? 1);
+  // Once that day is shown, bring it into view: the browser couldn't
+  // scroll to it while it was hidden.
+  useEffect(() => {
+    if (!hashPage) return;
+    document.getElementById(id)?.scrollIntoView();
+  }, [hashPage, id]);
+  return { page, count };
+}
+
+/** The phone pager's Newer and Older links. */
+const pagerLink =
+  "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
+
+function Entry({
+  entry,
+  index,
+  shown,
+}: {
+  entry: ChangelogEntry;
+  index: number;
+  /** On the phone's current page. */
+  shown: boolean;
+}) {
   return (
     <Reveal
       as="article"
       delay={Math.min(index, 3) * 0.2}
-      className="info-entry flex flex-col items-start gap-4 rounded-[4px] p-(--info-card-pad)"
+      className={cx(
+        "info-entry flex flex-col items-start gap-4 rounded-[4px] p-(--info-card-pad)",
+        !shown && "@max-[768px]/page:hidden",
+      )}
       style={{ background: kindTone[entry.kind], color: "var(--neutral)" }}
     >
       <span className="t-tag rounded-[4px] bg-(--neutral) px-2 py-1 text-(--off-white)">
@@ -89,13 +156,18 @@ function Entry({ entry, index }: { entry: ChangelogEntry; index: number }) {
   );
 }
 
-function ChangelogFeedView(_: ChangelogFeedProps) {
+function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
   const editing = useEditing();
   const { data, isPending, isError } = useQuery(changelogOptions);
   const latest = data ? latestChangelogDate(data) : null;
   // An admin arranging the page in the editor hasn't read it.
   useMarkChangelogSeen(editing ? null : latest);
-  const days = data?.days ?? [];
+  const days = useMemo(() => data?.days ?? [], [data]);
+  const pages = useMemo(() => changelogPages(days), [days]);
+  const { page, count } = usePhonePage(pages, days);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const pageHref = (n: number) =>
+    `${pathname}${n > 1 ? `?page=${n}` : ""}#releases`;
 
   return (
     <Section className={cx("bg-white", PAD_Y)}>
@@ -109,36 +181,81 @@ function ChangelogFeedView(_: ChangelogFeedProps) {
             className="t-lg mx-auto max-w-[680px] text-center"
           />
         ) : (
-          <ol className="flex flex-col" aria-label="Releases">
-            {days.map((day, i) => (
-              <li
-                key={day.date}
-                // What's new links here (PRD 95, part B).
-                id={day.date}
-                className={cx(
-                  "grid grid-cols-(--info-day-cols) gap-x-10 gap-y-5",
-                  i > 0 &&
-                    "mt-(--info-day-gap) border-t border-dashed pt-(--info-day-gap)",
-                )}
-                style={{ borderColor: "#11111133" }}
-              >
-                <Reveal>
-                  <time
-                    dateTime={day.date}
-                    className="t-h4 sticky top-[calc(var(--nav-space)+24px)] block @max-[992px]/page:static"
-                    style={{ color: "var(--neutral)" }}
+          <>
+            <ol
+              id="releases"
+              className="flex scroll-mt-[calc(var(--nav-space)+24px)] flex-col"
+              aria-label="Releases"
+            >
+              {days.map((day, i) => {
+                const onPage = pages[i]?.includes(page) ?? false;
+                // The first day shown on a phone's page draws no rule over it.
+                const firstOnPage =
+                  i === 0 || !(pages[i - 1]?.includes(page) ?? false);
+                return (
+                  <li
+                    key={day.date}
+                    // What's new links here (PRD 95, part B).
+                    id={day.date}
+                    className={cx(
+                      "grid grid-cols-(--info-day-cols) gap-x-10 gap-y-5",
+                      i > 0 &&
+                        "mt-(--info-day-gap) border-t border-dashed pt-(--info-day-gap)",
+                      !onPage && "@max-[768px]/page:hidden",
+                      onPage &&
+                        firstOnPage &&
+                        "@max-[768px]/page:mt-0 @max-[768px]/page:border-t-0 @max-[768px]/page:pt-0",
+                    )}
+                    style={{ borderColor: "#11111133" }}
                   >
-                    {longDate(day.date)}
-                  </time>
-                </Reveal>
-                <div className="flex flex-col gap-5">
-                  {day.entries.map((entry, j) => (
-                    <Entry key={entry.title} entry={entry} index={j} />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
+                    <Reveal>
+                      <time
+                        dateTime={day.date}
+                        className="t-h4 sticky top-[calc(var(--nav-space)+24px)] block @max-[992px]/page:static"
+                        style={{ color: "var(--neutral)" }}
+                      >
+                        {longDate(day.date)}
+                      </time>
+                    </Reveal>
+                    <div className="flex flex-col gap-5">
+                      {day.entries.map((entry, j) => (
+                        <Entry
+                          key={entry.title}
+                          entry={entry}
+                          index={j}
+                          shown={pages[i]?.[j] === page}
+                        />
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            {count > 1 && (
+              <nav
+                aria-label={`Changelog pages, page ${page} of ${count}`}
+                className="t-body mt-12 hidden items-center justify-between gap-4 @max-[768px]/page:flex"
+              >
+                {page > 1 ? (
+                  <SiteLink href={pageHref(page - 1)} className={pagerLink}>
+                    ← {newer || "Newer"}
+                  </SiteLink>
+                ) : (
+                  <span />
+                )}
+                <span aria-hidden="true">
+                  {page} / {count}
+                </span>
+                {page < count ? (
+                  <SiteLink href={pageHref(page + 1)} className={pagerLink}>
+                    {older || "Older"} →
+                  </SiteLink>
+                ) : (
+                  <span />
+                )}
+              </nav>
+            )}
+          </>
         )}
       </div>
     </Section>
@@ -151,5 +268,7 @@ export const ChangelogFeed = defineBlock(ChangelogFeedView, {
     { type: "text", key: "tryLabel", label: "Before where to try it" },
     { type: "text", key: "empty", label: "When there's nothing yet" },
     { type: "text", key: "error", label: "When it can't load" },
+    { type: "text", key: "newer", label: "On a phone, the newer page" },
+    { type: "text", key: "older", label: "On a phone, the older page" },
   ],
 });

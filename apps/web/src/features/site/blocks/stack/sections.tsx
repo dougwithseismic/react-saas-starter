@@ -3,9 +3,10 @@
  * the three photo paths and their counters, the features' marquee, card
  * groups (a group of features, the values, the solutions, the notes), the
  * film between the free lesson and the community, the plans, the agents
- * band with its terminal, the dark launch band, the screens and the
- * questions.
+ * band with its terminal, the dark launch band (a feature's steps, too),
+ * the screens, the questions and the photo band that closes a page.
  */
+import { ArrowUpRight } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
   EImage,
@@ -15,23 +16,25 @@ import {
   type LinkValue,
   SiteLink,
   useBlockProp,
+  useEditing,
 } from "../../kit/editable";
-import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import {
   anchorField,
   type Card,
   Cards,
   cardFields,
+  fill,
   Heading,
   headingFields,
   linkField,
   type Row,
   Rows,
   rowFields,
+  TagIcon,
 } from "./shared";
-
-const fill: CSSProperties = { position: "absolute", inset: 0 };
+// The dark band's steps without pictures, and the photo band (PRD 133).
+import "./catalogue.css";
 
 /* ---------- PathCards ---------- */
 
@@ -149,9 +152,6 @@ export type BadgeMarqueeProps = {
   badges?: Badge[];
 };
 
-// The discs behind the badges' icons: the page's yellows and blues in turn.
-const badgeTones = ["#ffe270", "#a9d0ff", "#fff3b0", "#cfe2ff"];
-
 function BadgeSet({ badges, hidden }: { badges: Badge[]; hidden?: boolean }) {
   return (
     <ul className="os-badges-set" aria-hidden={hidden || undefined}>
@@ -163,13 +163,7 @@ function BadgeSet({ badges, hidden }: { badges: Badge[]; hidden?: boolean }) {
             href={badge.href ?? ""}
             tabIndex={hidden ? -1 : undefined}
           >
-            <span
-              className="os-tag-icon"
-              aria-hidden="true"
-              style={{ background: badgeTones[i % badgeTones.length] }}
-            >
-              <FeatureIconView name={badge.icon ?? "sparkles"} size={13} />
-            </span>
+            <TagIcon icon={badge.icon ?? "sparkles"} index={i} />
             {hidden ? badge.label : <EText path={`badges.${i}.label`} />}
           </SiteLink>
         </li>
@@ -590,59 +584,129 @@ export type LaunchBandProps = {
   text?: string;
   primary?: LinkValue;
   secondary?: LinkValue;
+  /** A small line under the buttons (a feature's page: the demo account). */
+  note?: string;
   stepLabel?: string;
   steps?: { name?: string; text?: string }[];
+  /** Links under the steps, like a feature's docs (PRD 133). */
+  docsTitle?: string;
+  docs?: LinkValue[];
   tiles?: { image?: ImageValue }[];
   wide?: ImageValue;
 };
 
+function Steps({
+  stepLabel,
+  steps,
+}: {
+  stepLabel: string;
+  steps: LaunchBandProps["steps"] & {};
+}) {
+  return (
+    <ol className="os-steps">
+      {steps.map((_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: steps sit by position
+        <li key={i}>
+          <span className="os-eyebrow">
+            {stepLabel} {i + 1}
+          </span>
+          <div>
+            <EText path={`steps.${i}.name`} as="h3" />
+            <EText path={`steps.${i}.text`} as="p" multiline />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The links under the steps, each on its own line with an arrow. */
+function DocLinks({ docs }: { docs: LinkValue[] }) {
+  const [docsTitle] = useBlockProp<string>("docsTitle");
+  if (!docs.length) return null;
+  return (
+    <div className="os-dark-docs">
+      {docsTitle !== undefined && (
+        <EText path="docsTitle" as="p" className="os-eyebrow" />
+      )}
+      <ul>
+        {docs.map((doc, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: links sit by position
+          <li key={i}>
+            <SiteLink href={doc.href ?? ""}>
+              <EText path={`docs.${i}.label`} placeholder="Link" />
+              <ArrowUpRight aria-hidden="true" size={18} />
+            </SiteLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The dark band of steps. With pictures (the home page's launch) the
+ * steps go under the heading and the screens on the right; without, the
+ * steps take the right (a feature's "How it works", PRD 133).
+ */
 function LaunchBandView({
   anchor,
+  primary,
+  secondary,
   stepLabel = "Step",
   steps = [],
+  docs = [],
   tiles = [],
+  wide,
 }: LaunchBandProps) {
+  const editing = useEditing();
+  const pictured = tiles.length > 0 || Boolean(wide?.src);
+  // A feature with nothing to open has no buttons: no empty row for them.
+  const buttons = editing || Boolean(primary?.label || secondary?.label);
+  const list = (
+    <>
+      <Steps stepLabel={stepLabel} steps={steps} />
+      <DocLinks docs={docs} />
+    </>
+  );
   return (
-    <Block className="os os-dark" id={anchor}>
+    <Block
+      className={pictured ? "os os-dark" : "os os-dark os-dark--steps"}
+      id={anchor}
+    >
       <div className="os-shell os-dark-inner">
         <div className="os-dark-copy">
           <div className="os-dark-heading">
             <EText path="eyebrow" as="p" className="os-eyebrow" />
             <EText path="title" as="h2" multiline />
             <EText path="text" as="p" multiline className="os-body-md" />
-            <div className="os-buttons">
-              <ELink path="primary" variant="light" />
-              <ELink path="secondary" variant="outline-light" />
+            {buttons && (
+              <div className="os-buttons">
+                <ELink path="primary" variant="light" />
+                <ELink path="secondary" variant="outline-light" />
+              </div>
+            )}
+            <EText path="note" as="p" multiline className="os-dark-note" />
+          </div>
+          {pictured && list}
+        </div>
+        {pictured ? (
+          <div className="os-dark-media">
+            <div className="os-dark-media-row">
+              {tiles.slice(0, 2).map((_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: tiles sit by position
+                <div className="os-dark-tile" key={i}>
+                  <EImage path={`tiles.${i}.image`} style={fill} />
+                </div>
+              ))}
+            </div>
+            <div className="os-dark-wide">
+              <EImage path="wide" style={fill} />
             </div>
           </div>
-          <ol className="os-steps">
-            {steps.map((_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: steps sit by position
-              <li key={i}>
-                <span className="os-eyebrow">
-                  {stepLabel} {i + 1}
-                </span>
-                <div>
-                  <EText path={`steps.${i}.name`} as="h3" />
-                  <EText path={`steps.${i}.text`} as="p" multiline />
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="os-dark-media">
-          <div className="os-dark-media-row">
-            {tiles.slice(0, 2).map((_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: tiles sit by position
-              <div className="os-dark-tile" key={i}>
-                <EImage path={`tiles.${i}.image`} style={fill} />
-              </div>
-            ))}
-          </div>
-          <div className="os-dark-wide">
-            <EImage path="wide" style={fill} />
-          </div>
-        </div>
+        ) : (
+          <div className="os-dark-side">{list}</div>
+        )}
       </div>
     </Block>
   );
@@ -657,6 +721,7 @@ export const LaunchBand = defineBlock(LaunchBandView, {
     { type: "text", key: "text", label: "Text", multiline: true },
     linkField("primary", "Main button"),
     linkField("secondary", "Second button"),
+    { type: "text", key: "note", label: "Under the buttons", multiline: true },
     { type: "text", key: "stepLabel", label: "Step label" },
     {
       type: "list",
@@ -670,6 +735,20 @@ export const LaunchBand = defineBlock(LaunchBandView, {
       make: () => ({ name: "New step", text: "" }),
       max: 6,
     },
+    { type: "text", key: "docsTitle", label: "Over the links" },
+    {
+      type: "list",
+      key: "docs",
+      label: "Links under the steps",
+      title: "label",
+      fields: [
+        { type: "text", key: "label", label: "Label" },
+        { type: "href", key: "href", label: "Link" },
+      ],
+      make: () => ({ label: "Read the docs", href: "/docs" }),
+      max: 4,
+    },
+    // With no pictures the steps take the right of the band.
     {
       type: "list",
       key: "tiles",
@@ -679,7 +758,59 @@ export const LaunchBand = defineBlock(LaunchBandView, {
       make: () => ({ image: { src: "/site/home-admin.webp", alt: "" } }),
       max: 2,
     },
-    { type: "image", key: "wide", label: "Wide picture" },
+    { type: "image", key: "wide", label: "Wide picture", optional: true },
+  ],
+});
+
+/* ---------- PhotoBand ---------- */
+
+export type PhotoBandProps = {
+  anchor?: string;
+  image?: ImageValue;
+  eyebrow?: string;
+  title?: string;
+  text?: string;
+  primary?: LinkValue;
+  secondary?: LinkValue;
+};
+
+/**
+ * The call that closes a page (PRD 133): a landscape photograph with the
+ * heading, a line and the buttons in white at its foot, as the photo hero
+ * opens one.
+ */
+function PhotoBandView({ anchor }: PhotoBandProps) {
+  return (
+    <Block className="os os-section os-photoband" id={anchor}>
+      <div className="os-shell">
+        <div className="os-photoband-frame">
+          <EImage path="image" style={fill} />
+          <div className="os-photoband-shade" aria-hidden="true" />
+          <div className="os-photoband-copy">
+            <EText path="eyebrow" as="p" className="os-eyebrow" />
+            <EText path="title" as="h2" multiline placeholder="Heading" />
+            <EText path="text" as="p" multiline className="os-body-md" />
+            <div className="os-buttons">
+              <ELink path="primary" variant="accent" />
+              <ELink path="secondary" variant="outline-light" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Block>
+  );
+}
+
+export const PhotoBand = defineBlock(PhotoBandView, {
+  label: "Photo band",
+  fields: [
+    anchorField,
+    { type: "image", key: "image", label: "Picture" },
+    { type: "text", key: "eyebrow", label: "Label" },
+    { type: "text", key: "title", label: "Heading", multiline: true },
+    { type: "text", key: "text", label: "Text", multiline: true },
+    linkField("primary", "Main button"),
+    linkField("secondary", "Second button"),
   ],
 });
 

@@ -1,4 +1,5 @@
 // Every address in the site template, so sections link to pages that exist.
+
 export const sitemap = {
   home: "/",
   about: "/about",
@@ -62,8 +63,8 @@ export const sitemap = {
     mcp: "/integrations/mcp-clients",
     railway: "/integrations/railway",
   },
-  /** The sign-in page offers the read-only demo login. */
-  demo: "/sign-in",
+  /** The read-only demo: the sign-in page opens it without a click. */
+  demo: "/sign-in?demo=1",
   /** The demo login, going straight into its guided tour (PRD 56). */
   tour: "/sign-in?tour=edit",
   affiliates: "/affiliates",
@@ -84,12 +85,21 @@ export const sitemap = {
 export const versusPath = (key: string) =>
   `${sitemap.compare.hub}/starter-vs-${key}`;
 
-/** The starter's code, public on GitHub. */
+/**
+ * The code itself: the public GitHub template this site is built from, for
+ * the header's and the footer's Get the code (PRD 133) and Get started's end.
+ */
 export const starterCode =
   "https://github.com/dougwithseismic/react-saas-starter";
 
+/** The two buttons most pages lead with: the code, then the demo. */
+export const codeAndDemo = {
+  primary: { label: "Get the code", href: starterCode },
+  secondary: { label: "Open the demo", href: sitemap.demo },
+};
+
 /**
- * The starter's one-click Railway template. The link carries the starter's
+ * Operator Stack's one-click Railway template. The link carries Operator Stack's
  * Railway referral code, as the deploy docs say.
  */
 export const railwayTemplate =

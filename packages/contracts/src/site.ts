@@ -42,6 +42,13 @@ export const siteBlockNames = [
   "TourFilm",
   "UsePicker",
   "FeatureRows",
+  // The selling pages in the same look (PRD 133, part A): a feature with
+  // its clip, a group of features on /features, the demos library and the
+  // photo band that closes a page.
+  "FeatureSplit",
+  "FeatureGroup",
+  "ClipLibrary",
+  "PhotoBand",
   // Inner pages
   "PageHero",
   "PricingPlans",
@@ -184,6 +191,9 @@ export const blockListLimits = {
   FeatureSections: { items: 60 },
   FeaturePoints: { items: 6 },
   DemoLibrary: { items: 80 },
+  FeatureSplit: { points: 6 },
+  FeatureGroup: { items: 60 },
+  ClipLibrary: { items: 80 },
 } as const satisfies Partial<Record<SiteBlockName, Record<string, number>>>;
 
 /**

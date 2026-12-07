@@ -1,6 +1,6 @@
 ---
 title: Comparisons and case studies
-summary: Site blocks and pages for "the starter vs X" against named platforms and "alternatives to Y", with honest per-row verdicts, a cost chart with its workings, and case studies that can't be published until the client approves them.
+summary: Site blocks and pages for "Operator Stack vs X" against named platforms and "alternatives to Y", with honest per-row verdicts, a cost chart with its workings, and case studies that can't be published until the client approves them.
 area: Product
 order: 29
 ---
@@ -22,6 +22,12 @@ has seven blocks for those pages, each in the page editor's Insert tab:
   it can't be published.
 - **Versus hero** (`VersusHero`, PRD 115): the two names facing each other in plain type with a
   "vs" between them, the one-line answer under them, up to three stat tiles and two buttons.
+  With a **Photograph** (`image`, and `small` for its 1200px copy) it opens like the other
+  Operator Stack pages (PRD 133, part B): the inner pages' shorter photo fold, the label, the
+  names in white with "vs" in the accent, the answer, the line and the buttons at the bottom
+  left, and the figures as dark glass cards on the right. Under 1120px the cards go under the
+  buttons, three across; on a phone, one under another with the figure beside its label.
+  Without a photograph it keeps the older look.
 - **Own vs rent** (`OwnVsRent`): what you rent on their platform against what you own here,
   topic by topic (code, members, payments, domain, roadmap, design, leaving), a row each with
   the topic's icon. Each item has an optional `label` that replaces the topic's name.
@@ -39,20 +45,31 @@ The template ships these pages built from them:
 
 | Page | Address |
 | --- | --- |
-| Compare the starter (the hub) | `/compare` |
-| The starter vs Kajabi | `/compare/starter-vs-kajabi` |
-| The starter vs Skool | `/compare/starter-vs-skool` |
-| The starter vs Substack | `/compare/starter-vs-substack` |
-| The starter vs Circle | `/compare/starter-vs-circle` |
-| The starter vs Ghost | `/compare/starter-vs-ghost` |
-| The starter vs Webflow | `/compare/starter-vs-webflow` |
-| The starter vs Framer | `/compare/starter-vs-framer` |
-| The starter vs WordPress | `/compare/starter-vs-wordpress` |
-| The starter vs Shopify | `/compare/starter-vs-shopify` |
-| The starter vs Lovable | `/compare/starter-vs-lovable` |
-| The starter vs building it yourself | `/compare/starter-vs-building-it-yourself` |
+| Compare Operator Stack (the hub) | `/compare` |
+| Operator Stack vs Kajabi | `/compare/starter-vs-kajabi` |
+| Operator Stack vs Skool | `/compare/starter-vs-skool` |
+| Operator Stack vs Substack | `/compare/starter-vs-substack` |
+| Operator Stack vs Circle | `/compare/starter-vs-circle` |
+| Operator Stack vs Ghost | `/compare/starter-vs-ghost` |
+| Operator Stack vs Webflow | `/compare/starter-vs-webflow` |
+| Operator Stack vs Framer | `/compare/starter-vs-framer` |
+| Operator Stack vs WordPress | `/compare/starter-vs-wordpress` |
+| Operator Stack vs Shopify | `/compare/starter-vs-shopify` |
+| Operator Stack vs Lovable | `/compare/starter-vs-lovable` |
+| Operator Stack vs building it yourself | `/compare/starter-vs-building-it-yourself` |
 | Alternatives to building from scratch | `/alternatives` |
-| How this site runs on the starter it sells | `/customers/this-site` |
+| How this site runs on Operator Stack | `/customers/this-site` |
+
+The addresses keep `starter-vs-` so links and search results from before the name still work.
+
+**In the Operator Stack look** (PRD 133, part B). Every comparison, the hub and the
+do-it-yourself page open with the Versus hero on a photograph (a canyon per group: creators 4,
+sites 1, commerce 3, builders 2), and `/alternatives` with the inner pages' Photo hero and a
+trail back to Compare. Their buttons are **Get the code** (the repository on GitHub) then **Open
+the demo** (`versusButtons` in `versus/pages.ts`), and each ends with the photo band that ends
+the feature pages (`closingBand`) instead of the dark "Ready to build" band. Operator Stack is
+free, so the cost chart's bar for it (`ourCost`) is named "Free, hosted on Railway": the $20 of
+hosting and Stripe's fees in your own account, as before.
 
 The hub carries the brand line "Everything you'd stitch together from Framer, Substack, Kajabi
 and Skool." in its hero. That line is the hub's alone: no other page uses it, and a test checks

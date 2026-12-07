@@ -1,8 +1,17 @@
 // The template's sections that sell the features (PRD 91), made from the
-// feature catalogue: a band per group on the home page, a group of cards
-// per group on /features, a page per feature at /features/<slug> and the
-// clips on /demos (PRD 104), and a clip under a heading for each other page
-// about one feature (or about the product as a whole, with the montage).
+// feature catalogue: a band per group on the home page, a group per group
+// on /features, a page per feature at /features/<slug> and the clips on
+// /demos (PRD 104), and a clip under a heading for each other page about
+// one feature (or about the product as a whole, with the montage).
+//
+// /features, the feature pages and /demos are in the Operator Stack look
+// (PRD 133, part A): a photo hero, the stack's sections and a photo band
+// to close. The photographs are the home page's (stack-home.ts), from
+// Unsplash, free under the Unsplash licence: the canyons by Iris Yan
+// (3YegXfTuamo), Kush Dwivedi (HFwgjFuayZU), Ashim D'Silva (WeYamle9fDM)
+// and Irina Shishkina (oCraqR8vXlc); the dunes by Zetong Li (HEf0fKgJA1Q),
+// Monument Valley by Gantavya Bhatt (Kdv_L0dPn54) and the road to it by
+// Halie West (Hgerap2hcXg).
 import { demoKeysIn } from "../demo-clip.js";
 import {
   type CatalogueFeature,
@@ -23,7 +32,7 @@ import {
   montageClip,
 } from "../feature-index.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
-import { sitemap } from "./sitemap.js";
+import { codeAndDemo, sitemap } from "./sitemap.js";
 
 type Tone = "light" | "dark";
 
@@ -94,6 +103,82 @@ export function featureSections(group: FeatureGroup, tone: Tone): BlockSpec {
 export const allFeatureSections = () =>
   liveGroups.map((group, index) => featureSections(group, toneAt(index)));
 
+/** A photograph from /site/home, there to set the scene: no alt text, by default. */
+export const photo = (name: string, alt = "") => ({
+  src: `/site/home/${name}.webp`,
+  alt,
+});
+
+/** One of the home hero's canyons, with its smaller copy for phones. */
+export const canyon = (n: number) => ({
+  image: photo(`hero-canyon-${n}`),
+  small: `/site/home/hero-canyon-${n}-1200.webp`,
+});
+
+/** The four canyons in turn, from the nth: a hero's cross-fading slides. */
+export const canyonSlides = (first: number) =>
+  [0, 1, 2, 3].map((step) => canyon(((first - 1 + step) % 4) + 1));
+
+/** Each group's pictures: its banner on /features, its pages' hero. */
+const groupPhotos: Record<FeatureGroup, { banner: string; hero: number }> = {
+  build: { banner: "path-build", hero: 1 },
+  grow: { banner: "hero-canyon-2-1200", hero: 2 },
+  sell: { banner: "path-sell", hero: 3 },
+  teach: { banner: "hero-canyon-4-1200", hero: 4 },
+  run: { banner: "hero-canyon-1-1200", hero: 2 },
+};
+
+/**
+ * The band that ends /features, each feature's page and /demos: the road,
+ * the question, and the two ways in. Operator Stack is free with the code on
+ * GitHub (docs/DECISIONS.md, 2026-12-07), so the code comes first and the
+ * demo second.
+ */
+export const closingBand = (): BlockSpec => ({
+  block: "PhotoBand",
+  props: {
+    anchor: "start",
+    image: photo("path-run"),
+    eyebrow: "Get the code",
+    title: "Ready to build your product\non the Operator Stack?",
+    text: "It's free: the code is on GitHub, yours to run on your own hosting. Or open the demo and try it as an admin first.",
+    ...codeAndDemo,
+  },
+});
+
+/**
+ * A group on /features (PRD 133): its picture with its name over it, its
+ * features as badges that jump to each, and a card per feature at its own
+ * anchor (/features#forms) with its clip, points, page and docs.
+ */
+export function featureGroup(group: FeatureGroup): BlockSpec {
+  const info = featureGroupInfo[group];
+  return {
+    block: "FeatureGroup",
+    name: `${info.name} features`,
+    props: {
+      anchor: group,
+      image: photo(groupPhotos[group].banner),
+      eyebrow: info.name,
+      title: info.title,
+      text: info.text,
+      items: featuresIn(group).map((feature) => ({
+        key: feature.key,
+        name: feature.name,
+        text: feature.pitch,
+        icon: feature.icon,
+        demo: feature.clip,
+        points: feature.points.map((text) => ({ text })),
+        page: { label: "Learn more", href: featureHref(feature) },
+        docs: docsLink(feature),
+      })),
+    },
+  };
+}
+
+/** Every live group, for /features. */
+export const allFeatureGroups = () => liveGroups.map(featureGroup);
+
 // The docs pages' titles, for the link on each feature's page; a feature
 // whose docs aren't listed links as "<name> docs". The catalogue's test
 // holds these to the files' own titles (docs/public).
@@ -148,10 +233,11 @@ const demoNote =
   "The demo is a shared read-only account: every screen opens, but nothing you change is saved.";
 
 /**
- * A feature's own page, /features/<slug> (PRD 104): the promise and its
- * clip, what it does, how it works with a way to try it, the features that
- * go with it, and one call to action. `closing` is the section that ends
- * every page (the home page's Let's talk).
+ * A feature's own page, /features/<slug> (PRD 104), in the Operator Stack
+ * look (PRD 133): the photo hero with its name, its line and Try it, and
+ * its clip on the card; what it does beside the clip; how it works on the
+ * dark band, with Try it and the docs; the features that go with it; and
+ * `closing`, the band that ends the selling pages.
  */
 export function featurePage(
   feature: CatalogueFeature,
@@ -170,64 +256,81 @@ export function featurePage(
     nav: "transparent",
     sections: [
       {
-        block: "FeatureHero",
+        block: "PhotoHero",
         props: {
-          parent: { label: "Features", href: sitemap.features },
-          group: {
-            label: info.name,
-            href: `${sitemap.features}#${feature.group}`,
-          },
+          size: "page",
+          crumbs: [
+            { label: "Features", href: sitemap.features },
+            {
+              label: info.name,
+              href: `${sitemap.features}#${feature.group}`,
+            },
+          ],
           title: feature.name,
           text: feature.pitch,
           // Try it opens the feature (in the demo account, or on this site);
           // a feature with nothing to open shows its steps instead.
-          cta: tryHref
+          primary: tryHref
             ? { label: "Try it", href: tryHref }
             : { label: "See how it works", href: "#demo" },
-          docs: { label: "Read the docs", href: docs.href },
+          secondary: { label: "Read the docs", href: docs.href },
+          slides: [canyon(groupPhotos[feature.group].hero)],
+          // The card is the clip's poster and opens it with sound: none
+          // until it's published.
+          film: { label: "Watch it work", href: "#what" },
           demo: feature.clip,
         },
       },
       {
-        block: "FeaturePoints",
+        block: "FeatureSplit",
         props: {
-          kicker: "What it does",
+          anchor: "what",
+          eyebrow: "What it does",
           title: feature.short,
-          items: feature.points.map((text) => ({ text })),
+          points: feature.points.map((text) => ({ text })),
+          demo: feature.clip,
+          clipTitle: feature.name,
         },
       },
       {
-        block: "DemoSteps",
+        block: "LaunchBand",
         props: {
-          kicker: feature.name,
+          anchor: "demo",
+          eyebrow: feature.name,
           title: "How it works",
           ...(feature.tryIt && tryHref
             ? {
                 text: feature.tryIt.demo
                   ? "Open it in the demo account and follow the steps."
                   : "See it on this site, then follow the steps.",
-                cta: { label: feature.tryIt.label, href: tryHref },
+                primary: { label: feature.tryIt.label, href: tryHref },
                 ...(feature.tryIt.demo ? { note: demoNote } : {}),
               }
             : {}),
           // PRD 106's "Try it here", beside Try it, once a feature has one.
-          ...(feature.tryHere ? { cta2: feature.tryHere } : {}),
-          steps: feature.steps,
+          ...(feature.tryHere ? { secondary: feature.tryHere } : {}),
+          stepLabel: "Step",
+          steps: feature.steps.map((step) => ({
+            name: step.title,
+            text: step.text,
+          })),
           docsTitle: "Read the docs",
           docs: [docs],
         },
       },
       {
-        block: "SolutionCards",
+        block: "CardGroup",
         props: {
-          kicker: "Related features",
+          anchor: "related",
+          eyebrow: "Related features",
           title: `Works well with\n${feature.name}`,
+          more: { label: "All features", href: sitemap.features },
           cards: relatedFeatures(feature).map((related) => ({
-            label: featureGroupInfo[related.group].name,
-            icon: related.icon,
-            title: related.name,
+            name: related.name,
+            tag: featureGroupInfo[related.group].name,
             text: related.pitch,
-            link: { label: "See the feature", href: featureHref(related) },
+            href: featureHref(related),
+            icon: related.icon,
           })),
         },
       },
@@ -237,9 +340,9 @@ export function featurePage(
 }
 
 /** Every live feature's clip, by group, each linking to its page (PRD 104). */
-export function demoLibrary(): BlockSpec {
+export function clipLibrary(): BlockSpec {
   return {
-    block: "DemoLibrary",
+    block: "ClipLibrary",
     props: {
       allLabel: "All",
       items: liveFeatures.map((feature) => ({

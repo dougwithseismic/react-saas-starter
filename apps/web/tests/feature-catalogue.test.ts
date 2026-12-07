@@ -496,7 +496,7 @@ describe("the template pages that sell a feature", () => {
 });
 
 describe("a feature's page", () => {
-  it("opens with its name and clip, then its points, its steps with Try it, its related features and one call to action", () => {
+  it("opens with its name and clip, then its points beside the clip, its steps with Try it, its related features and one call to action", () => {
     for (const feature of liveFeatures) {
       const found = page(featurePageSlug(feature));
       expect(found, feature.key).toBeDefined();
@@ -507,18 +507,25 @@ describe("a feature's page", () => {
         found.sections.map((section) => section.block),
         feature.key,
       ).toEqual([
-        "FeatureHero",
-        "FeaturePoints",
-        "DemoSteps",
-        "SolutionCards",
-        "LetsTalk",
+        "PhotoHero",
+        "FeatureSplit",
+        "LaunchBand",
+        "CardGroup",
+        "PhotoBand",
       ]);
-      const [hero, points, steps, cards] = found.sections.map(
+      const [hero, split, steps, cards] = found.sections.map(
         (section) => section.props as Record<string, unknown>,
       );
+      expect(hero?.title, feature.key).toBe(feature.name);
       expect(hero?.demo, feature.key).toBe(feature.clip);
+      // The breadcrumb names the feature's group, linked to its anchor.
+      expect(hero?.crumbs, feature.key).toEqual([
+        expect.objectContaining({ href: "/features" }),
+        expect.objectContaining({ href: `/features#${feature.group}` }),
+      ]);
+      expect(split?.demo, feature.key).toBe(feature.clip);
       expect(
-        (points?.items as unknown[] | undefined)?.length,
+        (split?.points as unknown[] | undefined)?.length,
         feature.key,
       ).toBe(feature.points.length);
       expect((steps?.steps as unknown[] | undefined)?.length, feature.key).toBe(
@@ -529,10 +536,10 @@ describe("a feature's page", () => {
       ]);
       if (feature.tryIt)
         expect(
-          (steps?.cta as { label?: string } | undefined)?.label,
+          (steps?.primary as { label?: string } | undefined)?.label,
           feature.key,
         ).toBe(feature.tryIt.label);
-      else expect(steps?.cta, feature.key).toBeUndefined();
+      else expect(steps?.primary, feature.key).toBeUndefined();
       expect((cards?.cards as unknown[] | undefined)?.length, feature.key).toBe(
         3,
       );

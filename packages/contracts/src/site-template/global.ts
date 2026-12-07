@@ -2,7 +2,7 @@ import { liveFeatures } from "../feature-catalogue.js";
 import { featureHref } from "../feature-index.js";
 import { newsletterPath } from "../newsletter-site.js";
 import type { TemplatePage } from "./build.js";
-import { sitemap, versusPath } from "./sitemap.js";
+import { sitemap, starterCode, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
 const brand = "Operator Stack";
@@ -34,7 +34,7 @@ export const navProps = {
       href: sitemap.useCases,
       kicker: "Solutions",
       intro:
-        "What teams run on the starter, and the services it connects to, each with a demo to try.",
+        "What teams run on the Operator Stack, and the services it connects to, each with a demo to try.",
       more: "All use cases",
       items: [
         {
@@ -139,7 +139,7 @@ export const navProps = {
         },
         {
           label: "Blog",
-          text: "Notes and updates from building the starter.",
+          text: "Notes and updates from building the Operator Stack.",
           icon: "book",
           href: sitemap.blog,
         },
@@ -181,12 +181,13 @@ export const navProps = {
       label: "Company",
       href: sitemap.about,
       kicker: "Company",
-      intro: "Who builds the starter, who it's for and how to work with us.",
+      intro:
+        "Who builds the Operator Stack, who it's for and how to work with us.",
       more: "About us",
       items: [
         {
           label: "About",
-          text: "Why the starter exists and how it's made.",
+          text: "Why the Operator Stack exists and how it's made.",
           icon: "globe",
           href: sitemap.about,
         },
@@ -211,17 +212,19 @@ export const navProps = {
       ],
       feature: {
         tag: "Let's talk",
-        title: "Building something on the starter?",
+        title: "Building something on the Operator Stack?",
         text: "Tell us what you're making and how we can help.",
         image: img("talk", "A woman pinning shapes to a glass wall"),
         href: sitemap.contact,
       },
     },
     { label: "Pricing", href: sitemap.pricing },
+    // The read-only demo, beside the button (PRD 133).
+    { label: "Open the demo", href: sitemap.demo },
   ],
-  // Get started asks what they're building and sends them to the right
-  // pages (PRD 106), with Create your account beside it.
-  cta: { label: "Get started", href: sitemap.getStarted },
+  // Operator Stack is free and its code is the public template on GitHub
+  // (docs/DECISIONS.md, 2026-12-07): the code is the site's main next step.
+  cta: { label: "Get the code", href: starterCode },
 };
 
 export const footerProps = {
@@ -231,7 +234,7 @@ export const footerProps = {
   newsletterButton: "Subscribe",
   newsletterSource: "footer",
   socials: [
-    { label: "GitHub", href: "https://github.com", icon: "github" },
+    { label: "GitHub", href: starterCode, icon: "github" },
     { label: "X", href: "https://x.com", icon: "x" },
     { label: "LinkedIn", href: "https://linkedin.com", icon: "linkedin" },
   ],
@@ -246,6 +249,7 @@ export const footerProps = {
         { label: "Integrations", href: sitemap.integrations },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
+        { label: "Get the code", href: starterCode },
         { label: "Sign in", href: sitemap.signIn },
       ],
     },

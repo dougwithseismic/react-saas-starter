@@ -19,6 +19,8 @@
     --os-night: var(--night, #0b1226);
     --os-line: var(--line-soft, #ebebec);
     --os-muted: rgba(20, 27, 51, 0.72);
+    /* The quiet grey of tags and docs links: 6:1 on white (it was 3.6:1). */
+    --os-soft: #5e606a;
     --os-inner: min(var(--container), calc(100% - (2 * var(--gutter))));
     --os-sans: var(--font-body);
     --os-display: var(--font-display);
@@ -731,7 +733,7 @@
   .os-card-tag {
     flex: 0 0 auto;
     margin-left: auto;
-    color: rgb(135, 135, 142);
+    color: var(--os-soft);
     font-size: 12px;
     font-weight: 600;
     line-height: 16px;
@@ -800,7 +802,7 @@
   .os a.os-docs:not(.site-btn) {
     position: relative;
     z-index: 1;
-    color: rgb(135, 135, 142);
+    color: var(--os-soft);
     font-size: 13px;
     font-weight: 500;
     line-height: 20px;
@@ -1298,8 +1300,11 @@
     gap: var(--os-stack);
   }
 
+  /* Two long labels (a feature's Try it and Try it here) take a line each
+     on a narrow phone rather than pushing the band past the screen. */
   .os-dark-heading .os-buttons {
     margin-top: 8px;
+    flex-wrap: wrap;
   }
 
   .os-dark-heading .os-eyebrow,
@@ -1740,7 +1745,9 @@
     .os-paths-grid,
     .os-band-inner,
     .os-dark-inner {
-      grid-template-columns: 1fr;
+      /* minmax(0, …): a plain 1fr track grows to its widest item, and the
+         dark band's photographs are wider than a 360px phone. */
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .os-dark-copy {
@@ -1751,7 +1758,8 @@
       order: 1;
     }
 
-    .os-dark-media {
+    .os-dark-media,
+    .os-dark-side {
       order: 2;
     }
 

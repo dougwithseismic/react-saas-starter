@@ -15,8 +15,10 @@
 // spaces and the first issue a poll each (PRD 120, part B), the site the
 // sample components the about page's cards are made of (PRD 78, part A2),
 // unless an admin deleted them, the showcases' pages come with the forms they use
-// (PRD 106), and MCP analytics gets the sample agent activity once
-// (PRD 113, part A2). A dry run unless told
+// (PRD 106), MCP analytics gets the sample agent activity once
+// (PRD 113, part A2), and words installed once that a release changes get
+// their content fixes where they're still exactly as they were (PRD 133;
+// see modules/pages/content-fixes.ts). A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -30,6 +32,7 @@
 //   node apps/server/dist/site-patch.mjs --skip poll-samples  # no sample polls
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
+//   node apps/server/dist/site-patch.mjs --skip content-fixes  # leave old words be
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -69,6 +72,10 @@ import {
   describeNewsletterSamples,
   installNewsletterSamples,
 } from "./modules/newsletter/samples.js";
+import {
+  describeContentFixes,
+  runContentFixes,
+} from "./modules/pages/content-fixes.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -113,26 +120,33 @@ for (let index = 0; index < args.length; index++) {
 // `--skip event-samples` its sample events (PRD 102, part E),
 // `--skip newsletter-samples` the newsletter's first issue (PRD 106, part B),
 // `--skip poll-samples` the sample polls (PRD 120, part B),
-// `--skip sample-components` the sample components (PRD 78, part A2) and
-// `--skip agent-samples` the sample agent activity (PRD 113, part A2).
-const skipGlossary = lists.skip.includes("glossary");
-const skipSamples = lists.skip.includes("store-samples");
-const skipCommunity = lists.skip.includes("community-samples");
-const skipEvents = lists.skip.includes("event-samples");
-const skipNewsletter = lists.skip.includes("newsletter-samples");
-const skipPolls = lists.skip.includes("poll-samples");
-const skipComponents = lists.skip.includes("sample-components");
-const skipAgents = lists.skip.includes("agent-samples");
+// `--skip sample-components` the sample components (PRD 78, part A2),
+// `--skip agent-samples` the sample agent activity (PRD 113, part A2) and
+// `--skip content-fixes` the content fixes (PRD 133).
+const steps = [
+  "glossary",
+  "store-samples",
+  "community-samples",
+  "event-samples",
+  "newsletter-samples",
+  "poll-samples",
+  "sample-components",
+  "agent-samples",
+  "content-fixes",
+] as const;
+const skipped = (step: (typeof steps)[number]) => lists.skip.includes(step);
+const skipGlossary = skipped("glossary");
+const skipSamples = skipped("store-samples");
+const skipCommunity = skipped("community-samples");
+const skipEvents = skipped("event-samples");
+const skipNewsletter = skipped("newsletter-samples");
+const skipPolls = skipped("poll-samples");
+const skipComponents = skipped("sample-components");
+const skipAgents = skipped("agent-samples");
+const skipFixes = skipped("content-fixes");
+// The rest are pages.
 const skip = lists.skip.filter(
-  (slug) =>
-    slug !== "glossary" &&
-    slug !== "store-samples" &&
-    slug !== "community-samples" &&
-    slug !== "event-samples" &&
-    slug !== "newsletter-samples" &&
-    slug !== "poll-samples" &&
-    slug !== "sample-components" &&
-    slug !== "agent-samples",
+  (slug) => !(steps as readonly string[]).includes(slug),
 );
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
@@ -295,6 +309,15 @@ try {
       ? undefined
       : (tx, { apply, at }) =>
           sitePatchSampleActivity(tx, { apply, at, actor: sitePatchActor }),
+    // The content fixes (PRD 133), each where the words are still exactly
+    // as they were.
+    fixes: skipFixes
+      ? undefined
+      : async (tx, options) =>
+          describeContentFixes(
+            await runContentFixes(tx, options),
+            options.apply,
+          ),
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -322,6 +345,9 @@ try {
       agents: skipAgents
         ? "MCP analytics: sample agent activity left out, as --skip agent-samples asks."
         : patch.agents,
+      fixes: skipFixes
+        ? "Content fixes: left out, as --skip content-fixes asks."
+        : patch.fixes,
     }),
   );
 } catch (error) {

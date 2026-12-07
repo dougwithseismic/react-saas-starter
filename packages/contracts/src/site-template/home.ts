@@ -371,7 +371,7 @@ const library: BlockSpec[] = [
   {
     block: "TeamList",
     props: {
-      title: "Meet the modules\ninside the starter",
+      title: "Meet the modules\ninside Operator Stack",
       explore: { label: "Explore", href: sitemap.features },
       rows: [
         {
@@ -463,7 +463,7 @@ const library: BlockSpec[] = [
     block: "FeatureTabs",
     props: {
       title: "Wired from\nend to end",
-      text: "Three parts of the starter, each working on the day you clone it.",
+      text: "Three parts of Operator Stack, each working on the day you clone it.",
       tabs: [
         {
           icon: "shield",
@@ -599,7 +599,7 @@ const library: BlockSpec[] = [
       ),
       title:
         "From an empty repository to a product people can pay for, without the plumbing.",
-      text: "The starter keeps server routes in modules, shared types in a contracts package and the schema in a database package, so every feature has an obvious home as your product grows.",
+      text: "Operator Stack keeps server routes in modules, shared types in a contracts package and the schema in a database package, so every feature has an obvious home as your product grows.",
       primary: { label: "See features", href: sitemap.features },
       secondary: { label: "Read guides", href: sitemap.guides },
       checks: [
@@ -655,7 +655,7 @@ const library: BlockSpec[] = [
         {
           tag: "Deploy",
           image: img("case-c", "A woman on a phone call by an office window"),
-          title: "Deploy the starter to Railway in one click",
+          title: "Deploy Operator Stack to Railway in one click",
           text: "Postgres, the API and the web proxy on one private network, with migrations run before each deploy.",
           link: { label: "Read guide", href: sitemap.guide.deploy },
         },
@@ -686,7 +686,7 @@ const library: BlockSpec[] = [
       cta: { label: "Ask us", href: sitemap.contact },
       items: [
         {
-          question: "What do I get when I clone the starter?",
+          question: "What do I get when I clone Operator Stack?",
           answer:
             "A React app and a Hono API with accounts, organisations, Stripe billing, an affiliate programme, an admin panel and a page editor, plus the schema, migrations and tests.",
         },
@@ -761,7 +761,7 @@ const library: BlockSpec[] = [
       projectPlaceholder: "example.com",
       topicLabel: "What is it about?",
       topics: [
-        { text: "Setting up the starter" },
+        { text: "Setting up Operator Stack" },
         { text: "Billing and plans" },
         { text: "The affiliate programme" },
         { text: "The page editor" },
@@ -778,7 +778,7 @@ const library: BlockSpec[] = [
   {
     block: "LetsTalk",
     props: {
-      title: "Ready to build your product\non the starter?",
+      title: "Ready to build your product\non the Operator Stack?",
       cta: { label: "Get in touch", href: sitemap.contact },
       tone: "dark",
     },

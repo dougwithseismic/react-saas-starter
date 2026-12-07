@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   type PageContent,
   siteTemplate,
+  starterCode,
   templateContent,
 } from "@repo/contracts";
 import { and, count, createDatabase, eq, inArray, schema } from "@repo/db";
@@ -1473,7 +1474,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const [, sharperB] = sharper.variants;
     assert.equal(sharper.variants[0]?.content, null);
     assert.equal(titleOf(sharperB?.content)?.title, "Ship it this week");
-    // The page's main button is the photo hero's "Get started".
+    // The page's main button is the photo hero's "Get the code".
     const ctaOf = (content: PageContent | null | undefined) =>
       Object.values(content ?? {}).find(
         (node) => node.type.resolvedName === "PhotoHero",
@@ -1487,7 +1488,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
     });
     assert.deepEqual(ctaOf(button.variants[1]?.content)?.primary, {
       label: "Try it free",
-      href: "/get-started",
+      href: starterCode,
     });
     const buttonDetail = await ok<{ kind: string; goal: unknown }>(
       await call("GET", `/api/admin/experiments/${button.id}`, {
@@ -1502,7 +1503,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       events: [
         {
           name: "link_clicked",
-          filter: { op: "equals", value: "/get-started" },
+          filter: { op: "equals", value: starterCode },
         },
       ],
     });

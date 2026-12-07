@@ -1,4 +1,4 @@
-// The starter versus Lovable (PRD 115). Lovable's facts are from
+// Operator Stack versus Lovable (PRD 115). Lovable's facts are from
 // docs/market/creators-ai.md ("Lovable", researched 2026-12-03); each
 // one's source is below.
 import type { Competitor } from "./types.js";
@@ -11,12 +11,12 @@ export const lovable: Competitor = {
   group: "builders",
   icon: "sparkles",
   what: "An AI builder that writes and hosts apps from a prompt, on Lovable Cloud.",
-  title: "The starter vs Lovable",
+  title: "Operator Stack vs Lovable",
   description:
-    "Lovable and the starter compared: both build with AI. One generates an app from prompts on credits; one starts from a tested business codebase you own.",
+    "Lovable and Operator Stack compared: both build with AI. One generates an app from prompts on credits; one starts from a tested business codebase you own.",
   hero: {
     title: "Start from a tested business, not a blank prompt.",
-    text: "Both are AI-assisted ways to build. Lovable generates an app from prompts on a credit balance. The starter is a best-practice codebase with payments, admin and an editor already built and tested, extended with Claude Code.",
+    text: "Both are AI-assisted ways to build. Lovable generates an app from prompts on a credit balance. Operator Stack is a best-practice codebase with payments, admin and an editor already built and tested, extended with Claude Code.",
     stats: [
       {
         value: "$25",
@@ -53,7 +53,7 @@ export const lovable: Competitor = {
     {
       topic: "roadmap",
       them: "Lovable's. Since 18 Jun 2026 one credit balance pays for building, Cloud hosting and AI inside your app.",
-      us: "Yours. Building and hosting are paid for separately, and you take new features from the starter when you want them.",
+      us: "Yours. Building and hosting are paid for separately, and you take new features from Operator Stack when you want them.",
     },
     {
       topic: "design",
@@ -83,7 +83,7 @@ export const lovable: Competitor = {
     },
     {
       feature: "Sales tax handled for you",
-      note: "Paddle handles tax as merchant of record. The starter can turn on Stripe Tax.",
+      note: "Paddle handles tax as merchant of record. Operator Stack can turn on Stripe Tax.",
       us: "partly",
       usText: "Stripe Tax",
       them: "yes",
@@ -183,7 +183,7 @@ export const lovable: Competitor = {
   switching: [
     {
       title: "Start from your repository",
-      text: "Your Lovable code is already in your Git repository, and disconnecting keeps its history. It's React, so your agent can move the screens you want into the starter's app, which also uses TanStack Router.",
+      text: "Your Lovable code is already in your Git repository, and disconnecting keeps its history. It's React, so your agent can move the screens you want into Operator Stack's app, which also uses TanStack Router.",
       icon: "code",
     },
     {
@@ -209,9 +209,9 @@ export const lovable: Competitor = {
   ],
   faqs: [
     {
-      question: "Isn't the starter just another AI builder?",
+      question: "Isn't Operator Stack just another AI builder?",
       answer:
-        "No. It's a codebase, not a hosted builder. You build with Claude Code or any agent you like, and no AI model runs on the starter's servers. What you start from is a typed, tested business core with a handbook page for every part.",
+        "No. It's a codebase, not a hosted builder. You build with Claude Code or any agent you like, and no AI model runs on Operator Stack's servers. What you start from is a typed, tested business core with a handbook page for every part.",
     },
     {
       question: "Do I need to know how to code?",
@@ -226,7 +226,7 @@ export const lovable: Competitor = {
     {
       question: "Both have MCP servers. What's different?",
       answer:
-        "Lovable's MCP server lets outside agents create projects and prompt Lovable's own agent. In the starter your agent works directly on the code and database you own, and the live site's tools are there for content and data.",
+        "Lovable's MCP server lets outside agents create projects and prompt Lovable's own agent. In Operator Stack your agent works directly on the code and database you own, and the live site's tools are there for content and data.",
     },
     {
       question: "When is Lovable the better choice?",

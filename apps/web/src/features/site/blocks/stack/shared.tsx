@@ -13,6 +13,7 @@
  */
 
 import { clipOptions } from "@repo/contracts";
+import type { CSSProperties } from "react";
 import {
   type SimpleIcon,
   siDocker,
@@ -87,8 +88,29 @@ export function Heading({ more = true }: { more?: boolean }) {
 }
 
 /** A clip key, or nothing for the editor's "No clip". */
-const clipOf = (demo?: string) =>
+export const clipOf = (demo?: string) =>
   demo && demo !== "__none" ? demo : undefined;
+
+/** A picture laid over the whole of its box. */
+export const fill: CSSProperties = { position: "absolute", inset: 0 };
+
+// The discs behind badges' icons: the page's yellows and blues in turn.
+const badgeTones = ["#ffe270", "#a9d0ff", "#fff3b0", "#cfe2ff"];
+export const badgeTone = (index: number) =>
+  badgeTones[index % badgeTones.length] ?? "";
+
+/** A badge's icon on its disc, the index-th tone. */
+export function TagIcon({ icon, index }: { icon: string; index: number }) {
+  return (
+    <span
+      className="os-tag-icon"
+      aria-hidden="true"
+      style={{ background: badgeTone(index) }}
+    >
+      <FeatureIconView name={icon} size={13} />
+    </span>
+  );
+}
 
 /** A card's picture, or its icon when it has none. */
 function CardPicture({ path, card }: { path: string; card: Card }) {
@@ -251,7 +273,7 @@ export const anchorField: Field = {
   label: "Anchor id",
 };
 /** A feature's demo clip, played once it's published. */
-const clipField: Field = {
+export const clipField: Field = {
   type: "choice",
   key: "demo",
   label: "Demo clip",

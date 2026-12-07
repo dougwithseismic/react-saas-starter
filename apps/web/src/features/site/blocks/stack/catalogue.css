@@ -1,0 +1,649 @@
+/*
+ * The selling pages' sections (catalogue.tsx, PRD 133 part A) in the
+ * Operator Stack look: a feature beside its clip, a group of features under
+ * its photograph, and the library of clips; then what the selling pages add
+ * to the home page's blocks: the photo hero's shorter fold and breadcrumb,
+ * the dark band's steps without pictures, and the photo band that closes a
+ * page. Measures and colours are the .os block's own (stack.css). Videos
+ * are square, with a hairline (the user, 2026-12-06: no rounded corners on
+ * any video); photographs and cards are rounded.
+ */
+@layer components {
+  /* ---------- a feature beside its clip ---------- */
+
+  .os-split-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .os-split-inner[data-clip] {
+    align-items: center;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 64px;
+  }
+
+  .os-split-copy {
+    display: flex;
+    max-width: 720px;
+    flex-direction: column;
+    gap: var(--os-stack);
+  }
+
+  .os-split-copy h2 {
+    max-width: 520px;
+  }
+
+  .os-split-copy > .os-buttons {
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .os-points {
+    display: flex;
+    flex-direction: column;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-points li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--os-line);
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .os-points li:last-child {
+    border-bottom: 1px solid var(--os-line);
+  }
+
+  .os-points-n {
+    color: var(--os-muted);
+    font-family: var(--os-mono);
+    font-size: 12px;
+    line-height: 24px;
+  }
+
+  /* White behind the clips: they're recordings of white screens, so where
+     a clip's shape leaves a sliver of frame, it doesn't show. */
+  .os-split-film .fc-frame,
+  .os-feature > .fc-peek,
+  .os-lib-card > .fc-peek {
+    overflow: hidden;
+    border: 1px solid var(--os-line);
+    background: var(--os-white);
+  }
+  .os .os-split-film .lp-libvideo,
+  .os .os-split-film .lp-libvideo-media {
+    background: var(--os-white);
+  }
+
+  /* ---------- a group of features ---------- */
+
+  .os-group {
+    padding: 64px 0;
+  }
+
+  .os-group-head {
+    display: grid;
+    align-items: end;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 40px;
+    margin-bottom: 48px;
+  }
+
+  /* The group's photograph, and the photo band's (below). */
+  .os-group-photo,
+  .os-photoband-frame {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    border-radius: 30px;
+    background: var(--os-night);
+    isolation: isolate;
+  }
+
+  .os-group-photo {
+    min-height: 320px;
+  }
+
+  .os-group-photo img,
+  .os-photoband-frame img {
+    object-fit: cover;
+  }
+
+  /* A shade from the foot, so the white name reads on any picture. */
+  .os-group-photo::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      0deg,
+      rgba(11, 18, 38, 0.78) 0%,
+      rgba(11, 18, 38, 0.36) 55%,
+      rgba(11, 18, 38, 0.08) 100%
+    );
+    content: "";
+    pointer-events: none;
+  }
+
+  .os-group-photo--none {
+    min-height: 0;
+    background: none;
+  }
+
+  .os-group-photo--none::after {
+    display: none;
+  }
+
+  .os-group-title {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 32px;
+  }
+
+  .os-group-photo--none .os-group-title {
+    padding: 0;
+  }
+
+  .os .os-group-photo:not(.os-group-photo--none) :is(h2, p) {
+    color: #fff;
+  }
+
+  .os .os-group-title h2 {
+    font-size: 40px;
+    line-height: 44px;
+  }
+
+  .os-group-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-bottom: 8px;
+  }
+
+  .os-group-intro > p {
+    color: var(--os-muted);
+    text-wrap: pretty;
+  }
+
+  .os-group-index ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-group-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 56px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-feature {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Where /features#forms lands: the card's top, under the header. */
+  .os-feature-anchor {
+    position: absolute;
+    top: 0;
+    scroll-margin-top: calc(var(--nav-space) + 16px);
+  }
+
+  .os-feature > .fc-peek,
+  .os-lib-card > .fc-peek {
+    margin-bottom: 8px;
+  }
+
+  .os-feature-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .os-feature-head .os-tag-icon {
+    width: 28px;
+    height: 28px;
+    color: var(--os-ink);
+  }
+
+  .os-feature h3 a {
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 5px;
+    transition: text-decoration-color 0.15s;
+  }
+
+  .os-feature h3 a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .os-feature-pitch {
+    max-width: 560px;
+    font-size: 16px;
+    line-height: 24px;
+    text-wrap: pretty;
+  }
+
+  .os-feature-points {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-feature-points li {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 8px;
+    color: var(--os-muted);
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .os-feature-points svg {
+    margin-top: 4px;
+    color: var(--os-ink);
+  }
+
+  .os-feature-links {
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+
+  /* ---------- the library of clips ---------- */
+
+  .os-lib {
+    padding-top: 64px;
+  }
+
+  .os-lib-empty {
+    max-width: 640px;
+  }
+
+  .os-lib-filter {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 48px;
+    padding: 0;
+    border: 0;
+  }
+
+  .os-lib-chip {
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .os .os-lib-chip[aria-pressed="true"] {
+    border-color: var(--os-ink);
+    background: var(--os-ink);
+    color: #fff;
+  }
+
+  .os-lib-chip[aria-pressed="true"] .os-tag-icon {
+    background: var(--os-accent);
+    color: var(--os-ink);
+  }
+
+  .os-lib-group + .os-lib-group {
+    margin-top: 64px;
+  }
+
+  .os-lib-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--os-line);
+  }
+
+  .os-lib-count {
+    flex: 0 0 auto;
+    color: var(--os-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .os-lib-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 40px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os-lib-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .os .os-lib-card h3 {
+    /* The 16px headings of lists and cards stay Geist. */
+    font-family: var(--os-sans);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  .os-lib-card h3 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .os-lib-card > p {
+    color: var(--os-muted);
+    font-size: 14px;
+    line-height: 20px;
+    text-wrap: pretty;
+  }
+
+  .os a.os-lib-more {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.15s;
+  }
+
+  .os a.os-lib-more:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* ---------- the stack's blocks, as the selling pages use them ---------- */
+
+  /* An inner page's hero (PRD 133): shorter than the screen, with no logos
+     under it, and a deeper shade so its smaller words read on any picture. */
+
+  .os-fold--page {
+    min-height: min(var(--site-screen, 100svh), 720px);
+  }
+
+  .os-fold--page .os-hero-shade {
+    background:
+      linear-gradient(180deg, rgba(20, 27, 51, 0.5) 0%, rgba(20, 27, 51, 0) 24%),
+      linear-gradient(
+        0deg,
+        rgba(11, 18, 38, 0.82) 0%,
+        rgba(11, 18, 38, 0.6) 40%,
+        rgba(11, 18, 38, 0) 85%
+      );
+  }
+
+  .os-crumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    line-height: 20px;
+    list-style: none;
+  }
+
+  .os-crumbs li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #fff;
+  }
+
+  .os-crumbs li + li::before {
+    color: rgba(255, 255, 255, 0.72);
+    content: "/";
+  }
+
+  .os .os-crumbs a {
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.45);
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.15s;
+  }
+
+  .os .os-crumbs a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* White rings on the photo hero and the dark band. */
+  .os-crumbs a:focus-visible,
+  .os-dark-docs a:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+
+  /* With no pictures (a feature's "How it works", PRD 133): the heading on
+     the left, the steps and the docs on the right. */
+
+  .os-dark--steps .os-dark-inner {
+    align-items: start;
+  }
+
+  .os-dark-side {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  .os-dark-heading > .os-dark-note {
+    max-width: 460px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .os-dark-docs {
+    display: flex;
+    max-width: 700px;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .os-dark-docs .os-eyebrow {
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .os-dark-docs ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .os .os-dark-docs a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 16px;
+    line-height: 24px;
+    transition: color 0.15s;
+  }
+
+  .os .os-dark-docs a:hover {
+    color: var(--os-accent);
+  }
+
+  .os-dark-docs svg {
+    flex: 0 0 auto;
+    transition: transform 0.2s;
+  }
+
+  .os-dark-docs a:hover svg {
+    transform: translate(2px, -2px);
+  }
+
+  /* The call that closes a page (PRD 133): a photograph, rounded, with the
+     words in white at its foot. */
+
+  .os-photoband {
+    padding-top: 40px;
+  }
+
+  .os-photoband-frame {
+    min-height: 520px;
+  }
+
+  .os-photoband-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      0deg,
+      rgba(11, 18, 38, 0.86) 0%,
+      rgba(11, 18, 38, 0.55) 45%,
+      rgba(11, 18, 38, 0.1) 100%
+    );
+    pointer-events: none;
+  }
+
+  .os-photoband-copy {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    max-width: 680px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--os-stack);
+    padding: 56px;
+  }
+
+  .os.os-photoband .os-photoband-copy :is(h2, p) {
+    color: #fff;
+  }
+
+  .os .os-photoband-copy h2 {
+    font-size: 48px;
+    line-height: 52px;
+  }
+
+  .os-photoband-copy .os-buttons {
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+
+  /* ---------- breakpoints, as stack.css sets them ---------- */
+
+  @container page (max-width: 1120px) {
+    .os-group-head {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+
+    .os-lib-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container page (max-width: 920px) {
+    .os-split-inner[data-clip] {
+      grid-template-columns: 1fr;
+      gap: 40px;
+    }
+  }
+
+  @container page (max-width: 800px) {
+    .os-group-list {
+      grid-template-columns: 1fr;
+      gap: 48px;
+    }
+  }
+
+  @container page (max-width: 700px) {
+    .os-dark-side {
+      gap: 32px;
+    }
+
+    .os-fold--page {
+      min-height: min(var(--site-screen, 100svh), 640px);
+    }
+
+    .os-photoband {
+      padding-top: 24px;
+    }
+
+    .os-photoband-frame {
+      min-height: 460px;
+      border-radius: 20px;
+    }
+
+    .os-photoband-copy {
+      padding: 32px 24px;
+    }
+
+    /* The title's own line break is for a wide band: a phone flows it. */
+    .os .os-photoband-copy h2 {
+      font-size: 36px;
+      line-height: 40px;
+      white-space: normal;
+    }
+
+    .os-group {
+      padding: 48px 0;
+    }
+
+    .os-group-photo {
+      min-height: 240px;
+      border-radius: 20px;
+    }
+
+    .os-group-title {
+      padding: 24px;
+    }
+
+    .os .os-group-title h2 {
+      font-size: 32px;
+      line-height: 36px;
+    }
+
+    .os-lib {
+      padding-top: 48px;
+    }
+
+    .os-lib-filter {
+      margin-bottom: 40px;
+    }
+  }
+
+  @container page (max-width: 640px) {
+    .os-lib-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+}

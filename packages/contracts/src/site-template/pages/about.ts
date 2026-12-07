@@ -1,11 +1,11 @@
-// The about page: what the starter is, why it is organised the way it is,
+// The about page: what Operator Stack is, why it is organised the way it is,
 // what it counts, the gaps still open (PRD 20's "Open" list) and the ideas
 // behind it. Its stats and its feature grid's items are instances of the
 // template's sample components (site-template/components.ts).
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
-import { sitemap } from "../sitemap.js";
-import { email, facts, img } from "./common.js";
+import { codeAndDemo, sitemap } from "../sitemap.js";
+import { facts, img } from "./common.js";
 
 export const aboutPage: TemplatePage = {
   slug: "about",
@@ -92,18 +92,6 @@ export const aboutPage: TemplatePage = {
             status: "Open",
             link: { label: "Discuss", href: sitemap.contact },
           },
-          {
-            title: "Image upload",
-            area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: sitemap.contact },
-          },
-          {
-            title: "Page version history",
-            area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: `mailto:${email}` },
-          },
         ],
       },
     },
@@ -114,7 +102,7 @@ export const aboutPage: TemplatePage = {
       props: {
         kicker: "What guides the code",
         title:
-          "A few rules that keep the starter easy to read, safe to change and ready to ship on the day you clone it.",
+          "A few rules that keep the Operator Stack easy to read, safe to change and ready to ship on the day you clone it.",
         items: [
           {
             icon: "lock",
@@ -158,8 +146,7 @@ export const aboutPage: TemplatePage = {
           },
         ],
         text: "Read the code before you commit to it",
-        primary: { label: "Start for free", href: sitemap.signUp },
-        secondary: { label: "Pricing", href: sitemap.pricing },
+        ...codeAndDemo,
       },
     },
     { block: "LetsTalk", props: homeProps("LetsTalk") },

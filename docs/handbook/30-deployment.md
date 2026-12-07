@@ -184,6 +184,20 @@ The store's Product and Category pages (PRD 93, template point 26) arrive the sa
 the patch (or Admin → Store's "Add it") adds them, `/products/…` and `/shop/…` answer 404 and
 the store is left out of the sitemap. The same release updates the home and
 `customers/this-site` pages where a site hasn't edited them, since they count the site's blocks.
+Template point 76 (PRD 133) is a look, not new pages: it replaces `/features`, every
+`/features/<slug>` and `/demos` with their Operator Stack copies where a site hasn't edited
+them, along with the header and footer (Get the code), `/about`, the home page and the other
+pages whose copy changed with it. An edited footer gets Get the code in a draft; an edited
+features page gets nothing new, so `--replace features` (or `demos`, `features/<slug>`) is how
+it takes the new look, its old copy kept in the page's history.
+The same point brings content fixes: words outside the pages that still read the way the
+template once wrote them. The Get started form's step 2 paragraph and its ends (the code, the
+demo or an account, not the old feature pages), the free-guide popup's note, and the answers
+and glossary terms that still said "the starter" for Operator Stack. Each changes only while
+its stored words are still the old ones, a form or popup copy by copy (draft and live); a copy
+a person changed is listed as left alone. They're recorded in the audit log as "Site patch"
+like the pages, the popup's old live copy stays in its history, and `--skip content-fixes`
+leaves the old words be.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue (on the web only, never
 emailed), the sample polls, the sample components and MCP analytics' sample calls. Each has a line in the report,

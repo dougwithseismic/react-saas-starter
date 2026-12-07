@@ -365,7 +365,7 @@ const fontsWait = 10_000;
  * moved the page by then. Back, Forward and a reload put the page where
  * the visitor left it, so it stays there.
  */
-function useLandAfterFonts(keys: string[], editing: boolean) {
+export function useLandAfterFonts(keys: string[], editing: boolean) {
   const wanted = keys.join(" ");
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));

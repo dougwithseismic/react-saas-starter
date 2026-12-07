@@ -871,7 +871,7 @@ test("Open in editor lands on the block, on a breakpoint that shows it", async (
   // in-page links land on among them.
   await expect(page.getByLabel("Anchor id")).toHaveValue("faqs");
   await expect(
-    page.getByText("What do I get when I clone the starter?").first(),
+    page.getByText("What do I get when I clone Operator Stack?").first(),
   ).toBeInViewport();
 });
 

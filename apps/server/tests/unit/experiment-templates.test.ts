@@ -11,6 +11,7 @@ import {
   pageContentSchema,
   sampleSizePerVariant,
   siteTemplate,
+  starterCode,
   templateContent,
 } from "@repo/contracts";
 
@@ -28,11 +29,12 @@ test("templates find their target on the template's pages", () => {
   assert.ok(headline);
   assert.match(home[headline.id]?.type.resolvedName ?? "", /Hero$/);
   assert.equal(headline.key, "title");
-  // The page's main button is the photo hero's "Get started", not the free
-  // lesson's call-out further down.
+  // The page's main button is the photo hero's "Get the code" (Operator
+  // Stack is free, the code on GitHub), not the free lesson's call-out
+  // further down.
   const cta = findPrimaryCta(home);
   assert.ok(cta);
-  assert.equal(cta.href, "/get-started");
+  assert.equal(cta.href, starterCode);
   assert.equal(home[cta.id]?.type.resolvedName, "PhotoHero");
   const lesson = Object.entries(home).find(
     ([, node]) =>
@@ -75,7 +77,7 @@ test("applying a template changes only Variant B's target", () => {
     label: string;
     href: string;
   };
-  assert.deepEqual(link, { label: "Try it free", href: "/get-started" });
+  assert.deepEqual(link, { label: "Try it free", href: starterCode });
 
   const pricing = page("pricing");
   const plans = applyExperimentTemplate(pricing, {

@@ -61,7 +61,7 @@ test("a use-case page walks through the demo and links the docs", async ({
   ).toBeVisible();
   await expect(
     demo.getByRole("link", { name: /Open the demo/ }),
-  ).toHaveAttribute("href", "/sign-in");
+  ).toHaveAttribute("href", "/sign-in?demo=1");
   await expect(
     demo.getByRole("link", { name: /A\/B and bandit tests/ }),
   ).toHaveAttribute("href", "/docs/ab-and-bandit-tests");
