@@ -498,7 +498,7 @@ cohorts and events), public events (waiting on the user's call).
   125 A)
 - [x] PRD 128 (LIVE 2026-12-05 3c69e9c2 (#240, migration 0133_lesson_chapters, template point 70: /features and /features/courses patched): controls under a lesson's video (15-second skips, speed 0.75–2× kept per browser, keys), YouTube and Vimeo driven by postMessage, Listen with the lock screen, resume across devices, chapters in the editor and the `set_lesson_chapters` tool, `?t=` links, VideoObject with hasPart clips; open: the sample course has no video lesson, so production shows no player yet (demo row below); 4 public docs fell behind (01, 32, 39, 51), refreshing in the lead) — The lesson player on phones: speed, skips, chapters, lock-screen audio, resume on
   another device
-- [ ] PRD 126 demo — A sample download with a payment plan and a sample product with an order bump, set on a site
+- [~] (building since 2026-12-07, builder agent, branch `autopilot/126-demo`, no migration expected) PRD 126 demo — A sample download with a payment plan and a sample product with an order bump, set on a site
   that still has them as added (site patch), so production shows "or 3 monthly payments" and the bump at checkout
 - [x] PRD 128 demo (LIVE 2026-12-05 e11c9fe4 (#248, no migration, no template point; the site patch gave production's sample lesson the courses clip and 5 chapters)) — A free-preview sample lesson
   in Zero to One Growth that plays a media-library video with chapters, so production shows the player
