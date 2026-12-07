@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f5a60bf072",
-    "date": "2026-12-07T11:21:18.000Z"
+    "commit": "34ab00b478",
+    "date": "2026-12-07T11:41:15.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -71,9 +71,9 @@
       "commit": "f1e94882bc"
     },
     "docs/public/25-the-community.md": {
-      "hash": "61a2484530e160bc4bf2b919d6661356f6721085",
-      "date": "2026-12-07T11:21:18.000Z",
-      "commit": "f5a60bf072"
+      "hash": "832fdab6d150fd81ef7f705f338b3d08ac025f21",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -236,14 +236,14 @@
       "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
-      "hash": "5586ab65859d1f5f3c0633ea08a01902ecf7a72d",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "124254aea79489509e7cc836d80ec0db9e17553e",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null
     },
     "docs/public/63-events.md": {
-      "hash": "a43a1b4ef6823a8316167c57a896a3fa91451b06",
-      "date": "2026-12-06T20:03:33.000Z",
-      "commit": "785b282986"
+      "hash": "b56391386b858a628d0334b83bbfc7b54ebb9311",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -277,6 +277,27 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null,
+      "line": "Community fixes: phone search, live room, join questions, members-only pages",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null,
+      "line": "Community fixes: phone search, live room, join questions, members-only pages",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-07T11:43:48.000Z",
+      "commit": null,
+      "line": "Community fixes: phone search, live room, join questions, members-only pages",
+      "added": false
+    },
     {
       "file": "docs/public/25-the-community.md",
       "date": "2026-12-07T11:21:18.000Z",
