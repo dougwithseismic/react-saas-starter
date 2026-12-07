@@ -74,7 +74,7 @@ const answers: SeedAnswer[] = [
 
 ## Choose the page and the goal
 
-Start with a page that gets steady traffic and a goal you can count. In the starter that's **Admin → Experiments → New experiment**: pick a published page, then build the goal from events, such as a sign-up or a click on the main button. One goal per test. If you measure five things, one of them will look like a winner by chance.
+Start with a page that gets steady traffic and a goal you can count. In Operator Stack that's **Admin → Experiments → New experiment**: pick a published page, then build the goal from events, such as a sign-up or a click on the main button. One goal per test. If you measure five things, one of them will look like a winner by chance.
 
 ## Change one thing
 
@@ -92,7 +92,7 @@ Each visitor is assigned one variant and sees it on every visit, so nobody flips
 
 ## Call it and ship it
 
-The starter suggests a winner once every variant has at least 100 visitors and one has a 95% or better chance to be best. You still make the call. Applying the winner writes it into the page's draft; publish the page and every visitor gets it.
+Operator Stack suggests a winner once every variant has at least 100 visitors and one has a 95% or better chance to be best. You still make the call. Applying the winner writes it into the page's draft; publish the page and every visitor gets it.
 
 If nothing wins, that's an answer too: the change didn't matter enough to measure. Keep the original and test something bolder.`,
     author: "sam-rivera",
@@ -103,10 +103,10 @@ If nothing wins, that's an answer too: the change didn't matter enough to measur
     slug: "how-long-should-an-ab-test-run",
     question: "How long should an A/B test run?",
     shortAnswer:
-      "Until every version has enough visitors and one is clearly ahead, not until a date. In the starter that means at least 100 visitors per variant and a 95% chance that one is best. Before you start, the estimate tells you how many visitors and days your page needs, based on its own conversion rate.",
-    body: `The honest answer is "until the numbers settle", and the starter turns that into rules you can see.
+      "Until every version has enough visitors and one is clearly ahead, not until a date. In Operator Stack that means at least 100 visitors per variant and a 95% chance that one is best. Before you start, the estimate tells you how many visitors and days your page needs, based on its own conversion rate.",
+    body: `The honest answer is "until the numbers settle", and Operator Stack turns that into rules you can see.
 
-## The rule the starter uses
+## The rule Operator Stack uses
 
 A winner is suggested when both of these are true:
 
@@ -119,7 +119,7 @@ The chance to be best comes from 20,000 simulated draws over each variant's resu
 
 ## Estimate before you start
 
-On the New experiment page, the starter estimates how many visitors the test needs and how many days that takes. It starts from the page's conversion rate for your goal over the last 28 days, so the estimate fits your traffic rather than a textbook example. If it says 90 days, test a bigger change: small tweaks need far more visitors to detect.
+On the New experiment page, Operator Stack estimates how many visitors the test needs and how many days that takes. It starts from the page's conversion rate for your goal over the last 28 days, so the estimate fits your traffic rather than a textbook example. If it says 90 days, test a bigger change: small tweaks need far more visitors to detect.
 
 ## Don't stop the moment it looks good
 
@@ -136,7 +136,7 @@ If a test runs 28 days without a suggested winner, the experiments dashboard fla
     slug: "what-to-ab-test-first",
     question: "What should I A/B test first on a SaaS site?",
     shortAnswer:
-      "Test the three things nearly every visitor sees before deciding: the hero headline, the label on your main button and which plan your pricing page highlights. They're cheap to change, every visitor meets them, and a win moves sign-ups directly. The starter ships each as a ready-made experiment template.",
+      "Test the three things nearly every visitor sees before deciding: the hero headline, the label on your main button and which plan your pricing page highlights. They're cheap to change, every visitor meets them, and a win moves sign-ups directly. Operator Stack ships each as a ready-made experiment template.",
     body: `The best first test is the one with the most visitors and the clearest goal. On most SaaS sites, that's the top of the home page and the pricing page.
 
 ## 1. The hero headline
@@ -153,7 +153,7 @@ Marking one plan as **Most popular** tells undecided buyers where to look. Test 
 
 ## Start from a template
 
-In **Admin → Experiments → New experiment**, choose a template and the starter writes Variant B for you, ready to start: a new hero headline, a new main button label, or the pricing page's middle plan highlighted. Edit the copy, check the estimate, and start.
+In **Admin → Experiments → New experiment**, choose a template and Operator Stack writes Variant B for you, ready to start: a new hero headline, a new main button label, or the pricing page's middle plan highlighted. Edit the copy, check the estimate, and start.
 
 ## What not to test first
 
@@ -171,7 +171,7 @@ Colours, fonts and small layout shifts rarely move a number you can measure at e
 
 ## Plans side by side
 
-Three plans is the usual shape: a free or entry plan, the one most customers pick, and one for larger teams. The starter's example plans are Free, Pro and Team. For each, show:
+Three plans is the usual shape: a free or entry plan, the one most customers pick, and one for larger teams. Operator Stack's sample plans are Free, Pro and Team. For each, show:
 
 - the price, and what it's per (month, seat, organisation);
 - one line on who it's for;
@@ -179,11 +179,11 @@ Three plans is the usual shape: a free or entry plan, the one most customers pic
 
 ## One plan highlighted
 
-Mark the plan most customers choose. Undecided buyers follow the crowd, and the highlight gives them permission to stop comparing. If you're not sure which plan to highlight, test it: highlighting the middle plan is one of the starter's experiment templates.
+Mark the plan most customers choose. Undecided buyers follow the crowd, and the highlight gives them permission to stop comparing. If you're not sure which plan to highlight, test it: highlighting the middle plan is one of Operator Stack's experiment templates.
 
 ## Trial terms in plain words
 
-Say what happens when the trial ends before anyone has to ask. In the starter, paid plans get a 14-day trial on an organisation's first subscription, and checkout goes through Stripe, which shows the exact amount before anyone pays.
+Say what happens when the trial ends before anyone has to ask. In Operator Stack, paid plans get a 14-day trial on an organisation's first subscription, and checkout goes through Stripe, which shows the exact amount before anyone pays.
 
 ## Answer the objections
 
@@ -207,7 +207,7 @@ The price on the page is a label you write; the amount in checkout comes from yo
 
 A visitor arrives through an affiliate's link and is remembered for the cookie window. If they sign up and their organisation pays, the affiliate earns a share of each paid invoice for a set number of months.
 
-The starter's example terms, which you should replace with your own before inviting anyone:
+Operator Stack's example terms, which you should replace with your own before inviting anyone:
 
 | Term | Example |
 | --- | --- |
@@ -270,7 +270,7 @@ This library is built on those rules: one question per page, the answer first, a
     nextStep: {
       label: "Read the guides",
       href: sitemap.guides,
-      text: "Step-by-step guides for setting the starter up and putting your site live.",
+      text: "Step-by-step guides for setting Operator Stack up and putting your site live.",
     },
     daysAgo: 27,
   },

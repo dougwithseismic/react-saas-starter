@@ -86,7 +86,7 @@ const found: ArticleGuide = {
   },
   description:
     "The monthly check for search and AI assistants: verify the site in Google Search Console, compare it with the content report and ask the assistants.",
-  lead: "Buyers find products two ways now: a search engine, and an assistant that answers their question and cites a few pages. The starter does the technical part. This is the check to run once a month.",
+  lead: "Buyers find products two ways now: a search engine, and an assistant that answers their question and cites a few pages. Operator Stack does the technical part. This is the check to run once a month.",
   markdown: `## What's already done
 
 Every published page is served as HTML, with its title, description and share image in the head. The sitemap, \`robots.txt\` and \`llms.txt\` are built from what's published, and robots lets the assistants' crawlers in by default. Renaming a page or an answer keeps its old address working with a permanent redirect.

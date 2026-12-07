@@ -1,5 +1,5 @@
 // The blog and its three posts. The cards are the home page's; each post
-// describes a part of the starter as the code and PRDs 19-21 define it.
+// describes a part of Operator Stack as the code and PRDs 19-21 define it.
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
@@ -67,7 +67,7 @@ const articles: Article[] = [
   {
     slug: "blog/affiliate-program-built-in",
     href: sitemap.post.affiliates,
-    lead: "Most products add a referral programme once they have customers, and most of that work is the same every time: links, attribution, commissions, refunds and payouts. The starter ships it, wired to billing from the first paid invoice.",
+    lead: "Most products add a referral programme once they have customers, and most of that work is the same every time: links, attribution, commissions, refunds and payouts. Operator Stack ships it, wired to billing from the first paid invoice.",
     paragraphs: [
       [
         "Applying and sharing a link",
@@ -105,7 +105,7 @@ const articles: Article[] = [
   {
     slug: "blog/pages-without-a-deploy",
     href: sitemap.post.pages,
-    lead: "Marketing pages change more often than the product. This site is built in the starter's own page editor, so a heading, a price or a new page goes live from the admin panel instead of a pull request.",
+    lead: "Marketing pages change more often than the product. This site is built in Operator Stack's own page editor, so a heading, a price or a new page goes live from the admin panel instead of a pull request.",
     paragraphs: [
       [
         "Blocks you edit in place",
@@ -153,7 +153,7 @@ export const blogPage: TemplatePage = {
         placeholder: "you@example.com",
         button: "Subscribe",
         consent:
-          "One email a month about the starter. Unsubscribe in one click, any time.",
+          "One email a month about Operator Stack. Unsubscribe in one click, any time.",
         source: "blog",
         successTitle: "Check your inbox",
       },

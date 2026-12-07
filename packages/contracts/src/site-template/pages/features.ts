@@ -27,13 +27,10 @@ type Question = { question: string; answer: string };
 
 /**
  * The questions /features has always answered (the FAQ the home page had
- * before the Operator Stack look), with the product called by its name.
+ * before the Operator Stack look), which call the product by its name.
  */
 const questions = ((homeProps("FaqList").items ?? []) as Question[]).map(
-  ({ question, answer }) => ({
-    question: question.replace(/\bthe starter\b/g, "the Operator Stack"),
-    answer: answer.replace(/\bthe starter\b/g, "the Operator Stack"),
-  }),
+  ({ question, answer }) => ({ question, answer }),
 );
 
 export const featuresPage: TemplatePage = {

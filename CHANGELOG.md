@@ -10,6 +10,10 @@
   is the $20 a month of hosting on Railway and Stripe's fees in your own account, as before.
 - **Alternatives**, the comparison with building it yourself and the **Changelog** take the
   same look. The case study of this site calls the product by its name too.
+- Contact, the blog, the guides, use cases, integrations, the answers, the glossary and the
+  "Ready to build your product" band at the end of many pages now say Operator Stack instead of
+  "the starter". **Partners** says it's the affiliate programme your own product gets, running
+  here as a sample.
 - On a phone the changelog comes ten entries at a time, with **Newer** and **Older** under them,
   instead of one very long page. A link to a day opens the page that day is on. Computers still
   list everything.

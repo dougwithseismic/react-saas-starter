@@ -27,8 +27,9 @@ applies them to production through the site patch without overwriting a page any
   owner edits the new look in the page editor like any other page; a page's content stays and
   only its look changes.
 - Text on the `.os` pages meets 4.5:1 contrast (3:1 for large text).
-- On a phone nothing scrolls sideways and no heading breaks mid-word. The header's phone
-  Get started (PR #277) stays.
+- On a phone nothing scrolls sideways and no heading breaks mid-word. The header's button,
+  on a phone too, is Get the code (the lead, 2026-12-07; PR #277's phone Get started became
+  it).
 - Production gets each part through a template point and the site patch: unedited pages are
   replaced, edited pages keep their copy and get only new sections or links in a draft.
 - Operator Stack is free, with the code on GitHub (owner, 2026-12-07: "Operator Stack is free,
@@ -103,7 +104,7 @@ Cross-part items from the deep UX pass of 2026-12-07:
 | Contrast of `.os` text | A (done, `--os-soft`) |
 | Pricing's empty band and a price on a phone's first screen | B |
 | Sign-in and sign-up | C |
-| The free guide popup's copy | Not in the template: Admin → Overlays; its behaviour is the launch small ones' |
+| The free guide popup's copy, and the Get started form's paragraph | A's guarded content fix after the launch small ones (#282): each changes only while the stored text is still the old default, listed in the site patch's dry run; the popup's behaviour is the launch small ones' |
 | Demo clips in the old orange interface, the pricing clip's $0/$19/$10 | Re-record after A lands (`pnpm demos:record <feature>`, recipes in `apps/web/tests/demos/recipes`), publish with `pnpm demos:publish --apply` on production (the lead's) |
 
 ## Implementation Notes (Part A)
@@ -158,6 +159,28 @@ three more use cases, `/ui-kit`, `/overlays/launch-checklist`, `/about`'s closin
 starter?", and the answers library and glossary. Parts B and C take the pages they port; the
 rest (guides, blog, integrations, use cases, answers, glossary) need a copy pass of their own.
 
+## Implementation Notes (Part B)
+
+- **Comparisons** (`versus/pages.ts`, `pages/compare.ts`): `VersusHero` takes a photograph
+  (`image`, `small`): the inner pages' fold with the names in white, "vs" in the accent and the
+  figures as glass cards on the right (under the buttons below 1120px). Every comparison, the hub
+  and the do-it-yourself page use it, a canyon per group; `/alternatives` opens with the Photo
+  hero and a trail back to Compare. Buttons are Get the code then Open the demo
+  (`versusButtons`), and each page ends with `closingBand`. The product is Operator Stack in
+  every entry; the cost chart's bar for it is "Free, hosted on Railway" (the $20 of hosting and
+  Stripe's fees kept). Addresses keep `starter-vs-`.
+- **Changelog**: the Photo hero and `closingBand`; on a phone `ChangelogFeed` shows ten entries a
+  page (`?page=`, Newer and Older), a day's `#date` opening the page it starts on; wider screens
+  and the HTML keep every entry.
+- **Copy pass**: the block library's reused sections (Let's talk's "on the Operator Stack?", the
+  FAQ, modules, deploy), contact, blog, articles, solutions (use cases and integrations), guides,
+  partners (the affiliate programme as the one your own product gets, running here as a sample),
+  polls, the case study, the answers library and the glossary say Operator Stack. Answers and
+  glossary entries are installed once and never overwritten, so an installed site keeps their
+  old words until a content fix brings the unedited ones across.
+
 ## Status
 
 - Part A: building since 2026-12-07 on `autopilot/133-site-port`.
+- Part B: building since 2026-12-07 on `autopilot/133b-site-port`, stacked on part A; pricing
+  after the launch small ones (#282).

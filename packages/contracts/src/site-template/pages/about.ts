@@ -1,4 +1,4 @@
-// The about page: what the starter is, why it is organised the way it is,
+// The about page: what Operator Stack is, why it is organised the way it is,
 // what it counts, the gaps still open (PRD 20's "Open" list) and the ideas
 // behind it. Its stats and its feature grid's items are instances of the
 // template's sample components (site-template/components.ts).

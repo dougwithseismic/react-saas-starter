@@ -207,7 +207,7 @@ const guides: Guide[] = [
       {
         title: "Overview",
         paragraphs: [
-          "The Railway template deploys the starter with no input. It creates three services on one private network: Postgres, the Hono API and Caddy, which serves the app and proxies the API.",
+          "The Railway template deploys Operator Stack with no input. It creates three services on one private network: Postgres, the Hono API and Caddy, which serves the app and proxies the API.",
           "Only the web service has a public domain, so the app and the API share one HTTPS origin and the auth cookies stay first-party.",
         ],
       },
@@ -259,7 +259,7 @@ export const guidesPage: TemplatePage = {
   slug: "guides",
   title: "Guides",
   description:
-    "Step-by-step guides to changing and running the starter: plans, page blocks, deploys, writing and getting found.",
+    "Step-by-step guides to changing and running Operator Stack: plans, page blocks, deploys, writing and getting found.",
   nav: "transparent",
   sections: [
     {

@@ -96,7 +96,7 @@ export const starterCode =
   "https://github.com/dougwithseismic/react-saas-starter";
 
 /**
- * The starter's one-click Railway template. The link carries the starter's
+ * Operator Stack's one-click Railway template. The link carries Operator Stack's
  * Railway referral code, as the deploy docs say.
  */
 export const railwayTemplate =
