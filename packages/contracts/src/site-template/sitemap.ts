@@ -84,6 +84,10 @@ export const sitemap = {
 export const versusPath = (key: string) =>
   `${sitemap.compare.hub}/starter-vs-${key}`;
 
+/** The starter's code, public on GitHub. */
+export const starterCode =
+  "https://github.com/dougwithseismic/react-saas-starter";
+
 /**
  * The starter's one-click Railway template. The link carries the starter's
  * Railway referral code, as the deploy docs say.
