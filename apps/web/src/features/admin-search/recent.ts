@@ -3,12 +3,20 @@
  * opened from it, shown first while the box is empty. Kept in this browser
  * for the person who opened them, and never a record that names someone.
  */
-import { type AdminSearchKind, adminSearchPeopleKinds } from "@repo/contracts";
+import {
+  type AdminSearchHit,
+  type AdminSearchKind,
+  adminSearchPeopleKinds,
+} from "@repo/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { PlaceKind } from "./registry";
 
 export const recentLimit = 8;
+
+/** A record's id among the recents, and its row's value in the bar. */
+export const recordId = (hit: Pick<AdminSearchHit, "kind" | "id">) =>
+  `record:${hit.kind}:${hit.id}`;
 
 export type Recent = {
   id: string;
@@ -32,7 +40,7 @@ type RecentState = {
 };
 
 /** Whether a place may be kept: records that name people never are. */
-export function keeps(kind: Recent["kind"]) {
+function keeps(kind: Recent["kind"]) {
   return !(adminSearchPeopleKinds as readonly string[]).includes(kind);
 }
 

@@ -750,17 +750,16 @@ export function PagesList({
   const order = rows.flatMap((row) =>
     row.kind === "page" && pageHasAddress(row.page.slug) ? [row.page.id] : [],
   );
-  // Design opens pages rather than selecting them: it has no inspector,
-  // and nor has a content editor.
-  const selected =
-    onOpen || writer
-      ? undefined
-      : all.find((page) => page.id === search.selected);
   const select = (id: string | undefined) => onView({ selected: id });
   const edit = (page: PageSummary) =>
     void go({ to: "/admin/pages/$pageId/edit", params: { pageId: page.id } });
-  const open = (page: PageSummary) =>
-    onOpen ? onOpen(page) : writer ? edit(page) : select(page.id);
+  // Design opens pages rather than selecting them: it has no inspector,
+  // and nor has a content editor, whose click opens the editor.
+  const opens = onOpen ?? (writer ? edit : undefined);
+  const selected = opens
+    ? undefined
+    : all.find((page) => page.id === search.selected);
+  const open = (page: PageSummary) => (opens ? opens(page) : select(page.id));
   const dimmed = (page: PageSummary) =>
     marked ? !marked.ids.has(page.id) : false;
   const tick = (ids: string[], on: boolean) =>
@@ -926,10 +925,16 @@ export function PagesList({
                   selected={selected?.id}
                   marked={marked?.ids}
                   onOpen={open}
-                  onEdit={onOpen ? undefined : edit}
+                  // As the list's rows: where the click opens the page, a
+                  // double-click has nothing more to do.
+                  onEdit={opens ? undefined : edit}
                   status={(page) => <PageStatus page={page} />}
                   openLabel={(page) =>
-                    onOpen ? `Open ${page.title}'s map` : `Select ${page.title}`
+                    onOpen
+                      ? `Open ${page.title}'s map`
+                      : opens
+                        ? `Open ${page.title}`
+                        : `Select ${page.title}`
                   }
                   after={screens?.grid}
                 />
@@ -1011,9 +1016,7 @@ export function PagesList({
                         onSelect={() => open(page)}
                         // In Design the click has opened the map already,
                         // and a content editor's opens the editor.
-                        onDoubleClick={
-                          onOpen || writer ? undefined : () => edit(page)
-                        }
+                        onDoubleClick={opens ? undefined : () => edit(page)}
                         aria-label={
                           onOpen ? `Open ${page.title}'s map` : undefined
                         }

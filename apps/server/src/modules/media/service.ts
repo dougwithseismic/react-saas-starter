@@ -1701,7 +1701,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         and(
           inArray(mediaAssets.id, ids),
           eq(mediaAssets.visibility, "public"),
-          publicOnly ? isNull(mediaAssets.deletedAt) : undefined,
+          publicOnly ? inLibrary : undefined,
         ),
       );
     const companions = await companionsOf(rows, { publicOnly: true });
@@ -2734,8 +2734,7 @@ export function createMedia(db: Database, options: MediaOptions) {
 
     async get(
       id: string,
-      privacy: Privacy = fullView,
-      { publicOnly = false }: Pick<MediaScope, "publicOnly"> = {},
+      { privacy = fullView, publicOnly = false }: MediaScope = {},
     ) {
       const row = await find(id);
       if (!row) throw notFound();

@@ -47,9 +47,7 @@ import { sessionOptions } from "../../../auth/queries";
 import {
   goesToSignUp,
   markCheckout,
-  planCheckoutOf,
   planCheckoutPath,
-  signUpFor,
 } from "../../../billing/plan-checkout";
 import { billingPlansOptions } from "../../../billing/queries";
 import { giftOffersOptions } from "../../../gifts/queries";
@@ -65,6 +63,7 @@ import {
 import type { Field } from "../../kit/fields";
 import { PeriodSwitch } from "../../kit/period";
 import { defineBlock } from "../../kit/ui";
+import { signUpHref } from "../../paywall/actions";
 import { cx, PAD_Y, Section, WRAP } from "./shared";
 
 type Link = { label?: string; href?: string };
@@ -139,16 +138,19 @@ function GiftLink({ plan }: { plan: string | null }) {
 function CheckoutButton({
   path,
   variant,
-  to,
+  plan,
+  interval,
 }: {
   path: string;
   variant: ButtonVariant;
-  to: string;
+  plan: PaidPlanId;
+  interval: BillingInterval;
 }) {
   const session = useQuery(sessionOptions);
   const client = useQueryClient();
   const router = useRouter();
-  const signUp = signUpFor(to);
+  const to = planCheckoutPath(plan, interval);
+  const signUp = signUpHref(to);
   const where = (user: { role?: string | null } | null | undefined) =>
     user && !isReadOnly(user.role) ? to : signUp;
   return (
@@ -166,8 +168,7 @@ function CheckoutButton({
           event.altKey
         )
           return;
-        const picked = planCheckoutOf(to);
-        if (picked) markCheckout(picked.plan, picked.interval);
+        markCheckout(plan, interval);
         if (!session.isPending) return;
         event.preventDefault();
         void client
@@ -194,14 +195,13 @@ function PricingPlansView({
   // The period a plan's button buys: yearly where it's sold yearly.
   const periodOf = (plan: PaidPlanId): BillingInterval =>
     period === "year" && yearlyPlans.includes(plan) ? "year" : "month";
-  /** Where a paid card's sign-up button goes instead: the plan in Billing. */
+  /** The plan a paid card's sign-up button goes to in Billing instead. */
   const checkoutOf = (
     id: string | null,
     href: string | undefined,
-  ): string | null => {
+  ): PaidPlanId | null => {
     const paid = paidPlanIdSchema.safeParse(id).data;
-    if (enabled || !paid || !goesToSignUp(href)) return null;
-    return planCheckoutPath(paid, periodOf(paid));
+    return enabled || !paid || !goesToSignUp(href) ? null : paid;
   };
   const bound = pricingBindings(
     { plans },
@@ -223,7 +223,7 @@ function PricingPlansView({
             const tone = cardTone(plan.tone, i, featured);
             const dark = tone === "dark";
             const id = pricingCardPlan(plan);
-            const to = checkoutOf(id, plan.cta?.href);
+            const checkout = checkoutOf(id, plan.cta?.href);
             const saving =
               period === "year" && id && yearlyPlans.includes(id)
                 ? planYearlySaving(billingPlans[id])
@@ -311,11 +311,12 @@ function PricingPlansView({
                     }}
                   />
                   <div className="pages-price-top">
-                    {to ? (
+                    {checkout ? (
                       <CheckoutButton
                         path={`plans.${i}.cta`}
                         variant={dark ? "accent" : "dark"}
-                        to={to}
+                        plan={checkout}
+                        interval={periodOf(checkout)}
                       />
                     ) : (
                       <ELink

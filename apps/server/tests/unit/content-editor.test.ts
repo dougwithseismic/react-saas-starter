@@ -7,7 +7,6 @@ import {
   contentChanges,
   contentEditorPublish,
   contentEditorSave,
-  contentEditorSaveIssue,
   contentPaths,
   contentPathsOf,
   defineAppBlock,
@@ -686,21 +685,21 @@ test("a page save: settings and code are refused, the same values pass", () => {
     inSiteSearch: true,
     content: page(),
   };
-  assert.equal(contentEditorSaveIssue(current, { title: "Home" }), null);
+  assert.equal(contentEditorSave(current, { title: "Home" }).issue, null);
   assert.equal(
-    contentEditorSaveIssue(current, { title: "Welcome" })?.kind,
+    contentEditorSave(current, { title: "Welcome" }).issue?.kind,
     "page",
   );
   assert.equal(
-    contentEditorSaveIssue(current, { slug: "welcome" })?.kind,
+    contentEditorSave(current, { slug: "welcome" }).issue?.kind,
     "page",
   );
   assert.equal(
-    contentEditorSaveIssue(current, { noindex: true })?.kind,
+    contentEditorSave(current, { noindex: true }).issue?.kind,
     "page",
   );
   assert.equal(
-    contentEditorSaveIssue(current, { headCode: "<script></script>" })?.kind,
+    contentEditorSave(current, { headCode: "<script></script>" }).issue?.kind,
     "code",
   );
   const words = page();
@@ -713,7 +712,7 @@ test("a page save: settings and code are refused, the same values pass", () => {
   const layout = page();
   props(layout, "hero").style.desktop.padding = "0";
   assert.equal(
-    contentEditorSaveIssue(current, { content: layout })?.kind,
+    contentEditorSave(current, { content: layout }).issue?.kind,
     "layout",
   );
 });

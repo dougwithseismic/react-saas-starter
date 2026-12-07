@@ -24,7 +24,7 @@ import {
   plans,
   samplePlanNote,
 } from "@repo/contracts";
-import { planCheckoutOf } from "../billing/plan-checkout";
+import { pickedPlan, planCheckoutOf } from "../billing/plan-checkout";
 import { safeRedirect } from "./queries";
 
 export type AuthIntent =
@@ -108,7 +108,7 @@ export function signUpCopy(
   switch (intent.kind) {
     case "plan": {
       const name = plans[intent.plan].name;
-      const picked = `${name}${intent.yearly ? ", billed yearly" : ""}`;
+      const picked = pickedPlan(intent.plan, intent.yearly ? "year" : "month");
       const title = samples
         ? `Create your account to try ${name}`
         : `Create your account to start ${name}`;

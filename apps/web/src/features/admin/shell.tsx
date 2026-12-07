@@ -66,7 +66,16 @@ import {
 import { overviewOptions } from "./queries";
 
 // Framer's mode menu (Canvas, CMS, …), here switching admin sections.
-function ModeMenu({ label, writer }: { label: string; writer: boolean }) {
+function ModeMenu({
+  label,
+  writer,
+  sections,
+}: {
+  label: string;
+  writer: boolean;
+  /** The role's sections, in the order ⌥1–9 switch to them. */
+  sections: readonly AdminSection[];
+}) {
   const navigate = useNavigate();
   const ui = useUiStore();
   const groups = writer
@@ -90,9 +99,7 @@ function ModeMenu({ label, writer }: { label: string; writer: boolean }) {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       );
-    const index = (writer ? contentEditorSections : adminSections).indexOf(
-      section,
-    );
+    const index = sections.indexOf(section);
     return (
       <DropdownMenuItem
         key={section.to}
@@ -527,7 +534,11 @@ export function AdminShell() {
     <div className="flex h-dvh flex-col bg-panel text-foreground">
       <TopBar
         start={
-          <ModeMenu label={allowed ? section.label : "Admin"} writer={writer} />
+          <ModeMenu
+            label={allowed ? section.label : "Admin"}
+            writer={writer}
+            sections={sections}
+          />
         }
         center={
           <span className="flex items-center gap-2 truncate">

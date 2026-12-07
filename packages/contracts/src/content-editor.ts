@@ -692,7 +692,7 @@ export function contentChanges(
 }
 
 /** The library assets a content editor's changes set as pictures. */
-export function picturesSet(changes: readonly ContentChange[]): string[] {
+function picturesSet(changes: readonly ContentChange[]): string[] {
   const ids = new Set<string>();
   for (const change of changes) {
     const id = change.picture ? libraryPictureId(change.value) : null;
@@ -702,7 +702,7 @@ export function picturesSet(changes: readonly ContentChange[]): string[] {
 }
 
 /** The page's own fields a content editor may not change (PRD 80's). */
-export const pageSettingKeys = [
+const pageSettingKeys = [
   "title",
   "slug",
   "description",
@@ -736,14 +736,6 @@ export function contentEditorSave(
     input.content as ContentTree,
   );
   return { issue: found.issue, pictures: picturesSet(found.changes) };
-}
-
-/** What's wrong with a content editor's page save, or null. */
-export function contentEditorSaveIssue(
-  current: Record<string, unknown> & { content: unknown },
-  input: Record<string, unknown>,
-): ContentIssue | null {
-  return contentEditorSave(current, input).issue;
 }
 
 /** A page's live copy, as the server keeps it (pages.published). */

@@ -6,7 +6,7 @@
  */
 
 /** Lower case, accents off, punctuation as spaces. */
-export function normalise(value: string): string {
+function normalise(value: string): string {
   return value
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -137,7 +137,10 @@ const weights = { label: 1, words: 0.85, trail: 0.5 } as const;
  * The whole name starting with what was typed scores highest of all.
  */
 export function score(query: string, row: Searchable): number {
-  const typed = wordsOf(query);
+  return scoreTyped(wordsOf(query), row);
+}
+
+function scoreTyped(typed: string[], row: Searchable): number {
   if (!typed.length) return 0;
   let total = 0;
   for (const word of typed) {
@@ -159,15 +162,24 @@ export function score(query: string, row: Searchable): number {
   return result;
 }
 
+/** The rows that match with their scores, best first; ties keep their order. */
+export function matches<T>(
+  query: string,
+  rows: readonly T[],
+  of: (row: T) => Searchable,
+) {
+  const typed = wordsOf(query);
+  return rows
+    .map((row, index) => ({ row, index, value: scoreTyped(typed, of(row)) }))
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value || a.index - b.index);
+}
+
 /** The rows that match, best first; ties keep their order. */
 export function rank<T>(
   query: string,
   rows: readonly T[],
   of: (row: T) => Searchable,
 ): T[] {
-  return rows
-    .map((row, index) => ({ row, index, value: score(query, of(row)) }))
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value || a.index - b.index)
-    .map((item) => item.row);
+  return matches(query, rows, of).map((item) => item.row);
 }

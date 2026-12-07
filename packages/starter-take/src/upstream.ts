@@ -11,7 +11,7 @@
  * upstream's own planning notes and are never listed or taken.
  */
 import { spawnSync } from "node:child_process";
-import type { Git } from "./git.ts";
+import { type Git, resolveCommit } from "./git.ts";
 import { migrationTag } from "./paths.ts";
 
 export const starterUrl =
@@ -85,7 +85,7 @@ export function fetchUpstream(git: Git, upstream: Upstream) {
     );
 }
 
-function isAncestor(git: Git, ancestor: string, of: string) {
+export function isAncestor(git: Git, ancestor: string, of: string) {
   return git.run(["merge-base", "--is-ancestor", ancestor, of]).ok;
 }
 
@@ -101,17 +101,11 @@ export function findBase(
   options: { flag?: string; recorded?: string },
 ): Base {
   if (options.flag) {
-    const result = git.run([
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `${options.flag}^{commit}`,
-    ]);
-    if (!result.ok)
+    const sha = resolveCommit(git, options.flag);
+    if (sha === null)
       throw new Error(
         `--base ${options.flag} isn't a commit in this repository.`,
       );
-    const sha = result.stdout.trim();
     if (!isAncestor(git, sha, ref))
       throw new Error(`--base ${options.flag} isn't on upstream's branch.`);
     return { sha, how: "given with --base" };
@@ -234,6 +228,9 @@ export function readChanges(git: Git, base: string, ref: string): Change[] {
 export function migrationChanges(git: Git, change: Change) {
   const added: string[] = [];
   const edited: string[] = [];
+  const paths = change.files.filter((path) => migrationTag(path));
+  // With no paths, git would diff the whole change only to drop every line.
+  if (paths.length === 0) return { added, edited };
   const lines = git.lines([
     "diff",
     "--name-status",
@@ -241,7 +238,7 @@ export function migrationChanges(git: Git, change: Change) {
     change.parent,
     change.sha,
     "--",
-    ...change.files.filter((path) => migrationTag(path)),
+    ...paths,
   ]);
   for (const line of lines) {
     const [status, path] = line.split("\t");

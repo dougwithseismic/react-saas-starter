@@ -44,7 +44,7 @@ import {
 } from "../auth/queries";
 import { type OnboardingStep, onboardingSteps } from "../auth/search";
 import { markCheckout, planCheckoutOf } from "../billing/plan-checkout";
-import { billingPlansOptions } from "../billing/queries";
+import { useBillingPlans } from "../billing/queries";
 import { CreateOrganisationForm } from "../organisations/create";
 
 const steps = ["About you", "Workspace", "Invite", "Done"];
@@ -562,13 +562,12 @@ function CheckoutWorkspace({ redirect }: { redirect: string }) {
   // A pricing card's plan that checkout doesn't sell (payments not
   // connected) waits in Billing, which says so: no promise of checkout.
   const picked = planCheckoutOf(redirect);
-  const plans = useQuery(billingPlansOptions).data;
-  const sold = plans?.sold;
+  const { sold, samples } = useBillingPlans();
   const toBilling = !!picked && !!sold && !sold.includes(picked.plan);
   return (
     <StepFrame
       title="Name your workspace"
-      description={`${plans?.samples ? `${samplePlanNote} ` : ""}A plan is billed to a workspace: just you, or your team. Name it and you're on to ${toBilling ? "Billing" : "checkout"}.`}
+      description={`${samples ? `${samplePlanNote} ` : ""}A plan is billed to a workspace: just you, or your team. Name it and you're on to ${toBilling ? "Billing" : "checkout"}.`}
     >
       {error !== null && (
         <Alert tone="danger">{friendlyAuthError(error)}</Alert>

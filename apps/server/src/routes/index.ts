@@ -907,11 +907,12 @@ export function apiRoutes(
       : undefined;
   // Admin → Analytics' numbers; Revenue says when Stripe's keys aren't set.
   const metrics = createMetrics(db, undefined, () => billing.enabled);
+  const admin = createAdmin(db);
   const agentTools = createAgentTools(
     db,
     {
       auth,
-      admin: createAdmin(db),
+      admin,
       affiliates,
       billing,
       experiments,
@@ -996,7 +997,7 @@ export function apiRoutes(
     )
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
-    .route("/api", adminRoutes(auth, createAdmin(db)))
+    .route("/api", adminRoutes(auth, admin))
     .route(
       "/api",
       adminSearchRoutes(
@@ -1004,7 +1005,7 @@ export function apiRoutes(
         createAdminSearch(
           db,
           {
-            admin: createAdmin(db),
+            admin,
             store,
             orders: storeOrders,
             community,

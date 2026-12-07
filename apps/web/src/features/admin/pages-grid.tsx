@@ -118,7 +118,12 @@ export function GridCard({
         type="button"
         aria-label={label}
         aria-pressed={selected}
-        onClick={onOpen}
+        onClick={(event) => {
+          // Where one click opens it, a double-click's second click would
+          // open it again.
+          if (!onDoubleClick && event.detail > 1) return;
+          onOpen();
+        }}
         onDoubleClick={onDoubleClick}
         className="absolute inset-0 rounded-(--fr-radius-card) outline-none focus-visible:ring-2 focus-visible:ring-tint focus-visible:ring-inset"
       />

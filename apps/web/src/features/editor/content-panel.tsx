@@ -16,6 +16,7 @@ import { blockPanelFields } from "../app-blocks/fields";
 import {
   ContentPathsContext,
   NoContentNote,
+  PanelNote,
   SchemaSettings,
 } from "../site/kit/fields";
 import type { BlockSchema } from "../site/kit/ui";
@@ -48,8 +49,6 @@ function LayerContent({ type, block }: { type: string; block: unknown }) {
     />
   ) : null;
 }
-
-const note = "px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]";
 
 export function ContentPanel({ rootLabel }: { rootLabel?: string }) {
   const { selected } = useEditor((state) => {
@@ -85,16 +84,16 @@ export function ContentPanel({ rootLabel }: { rootLabel?: string }) {
       </div>
       {selected && <Breadcrumb id={selected.id} rootLabel={rootLabel} />}
       {!selected ? (
-        <p className={note}>
+        <PanelNote>
           Select some text or a picture on the canvas, or in Layers, to change
           it here. You can also type straight into text on the canvas.
-        </p>
+        </PanelNote>
       ) : selected.type === componentInstanceBlock ? (
-        <p className={note}>{sharedComponentNote}</p>
+        <PanelNote>{sharedComponentNote}</PanelNote>
       ) : selected.type === "SplitTest" ? (
-        <p className={note}>
+        <PanelNote>
           This is a split test: an admin changes its versions.
-        </p>
+        </PanelNote>
       ) : paths.length === 0 ? (
         <NoContentNote />
       ) : (

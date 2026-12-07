@@ -312,13 +312,22 @@ export const ContentPathsContext = createContext<readonly string[] | null>(
 
 const pathParts = (path: string) => (path === "" ? [] : path.split("."));
 
+/** A note in a content editor's panel, in place of fields. */
+export function PanelNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
+      {children}
+    </p>
+  );
+}
+
 /** Said in a content editor's panel for a layer with nothing of theirs. */
 export function NoContentNote() {
   return (
-    <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
+    <PanelNote>
       This layer has no words or pictures of its own to change. Select the text
       or picture inside it.
-    </p>
+    </PanelNote>
   );
 }
 
@@ -1523,11 +1532,11 @@ export function SchemaSettings({
       !own(field) && (!paths || showsContent(field, field.key, paths, props)),
   );
   const lists = fields.filter(own);
-  const nothing =
-    paths !== null &&
-    plain.length === 0 &&
-    !lists.some((field) => contentShown(field, field.key, paths, props));
-  if (nothing) return <NoContentNote />;
+  if (
+    paths &&
+    !fields.some((field) => contentShown(field, field.key, paths, props))
+  )
+    return <NoContentNote />;
   return (
     <BoundContext.Provider value={bound ? bound(props) : {}}>
       {plain.length > 0 && (

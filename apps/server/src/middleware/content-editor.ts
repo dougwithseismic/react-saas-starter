@@ -4,6 +4,7 @@ import {
   isContentEditor,
 } from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
 import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
@@ -17,7 +18,7 @@ import type { Auth } from "../modules/auth/auth.js";
  * any other.
  *
  * The routes themselves check the rest: a page save is held to the
- * content allow-list (`contentEditorSaveIssue`, in the pages service) and
+ * content allow-list (`contentEditorSave`, in the pages service) and
  * a publish to the user's `canPublish`.
  */
 const page = "/api/admin/pages/[^/]+";
@@ -62,11 +63,6 @@ export function contentEditorMay(method: string, path: string): boolean {
 const adminArea = /^\/api\/(admin|auth\/admin)(\/|$)/;
 const stopImpersonating = "/api/auth/admin/stop-impersonating";
 
-/** Whether this request is to a part of the API that's an admin's. */
-export function isAdminArea(path: string) {
-  return adminArea.test(path);
-}
-
 /**
  * Refuses a content editor anything in the admin area that isn't listed
  * above, before any route runs. `requireAdmin` asks the same question, so
@@ -75,7 +71,7 @@ export function isAdminArea(path: string) {
 export function contentEditorGuard(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const path = c.req.path;
-    if (!isAdminArea(path) || c.req.method === "OPTIONS") return next();
+    if (!adminArea.test(path) || c.req.method === "OPTIONS") return next();
     const session = await requestSession(c, auth);
     if (!isContentEditor(session?.user.role)) return next();
     if (contentEditorMay(c.req.method, path)) return next();
@@ -91,15 +87,9 @@ export function contentEditorGuard(auth: Auth) {
         { code: contentEditorCode, message: contentEditorMessage },
         403,
       );
-    return c.json(
-      {
-        error: {
-          code: contentEditorCode,
-          message: contentEditorMessage,
-          requestId: c.get("requestId"),
-        },
-      },
-      403,
-    );
+    throw new HTTPException(403, {
+      message: contentEditorMessage,
+      cause: { code: contentEditorCode },
+    });
   });
 }

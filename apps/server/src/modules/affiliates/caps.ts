@@ -2,6 +2,7 @@ import {
   type CapRoom,
   type CapRooms,
   type CommissionCaps,
+  capsOrNull,
   monthBounds,
   monthOf,
 } from "@repo/contracts";
@@ -42,9 +43,7 @@ export type Customer = {
 // The caps that bind a commission in this currency, or null: none set, or
 // another currency, which is neither capped nor counted.
 export function capsFor(caps: CommissionCaps | null, currency: string) {
-  if (!caps || caps.currency !== currency) return null;
-  if (caps.perCustomer === null && caps.perMonth === null) return null;
-  return caps;
+  return caps?.currency === currency ? capsOrNull(caps) : null;
 }
 
 // Two payments for the same affiliate can arrive together. A lock per
@@ -101,32 +100,40 @@ const total = (where: SQL | undefined) =>
     Number,
   );
 
-// The room under each cap on a commission about to be written: none when
-// the group has no caps or the commission is in another currency. Call it
-// after lockAffiliate, in the same transaction.
+// What the commissions add up to in a calendar month (YYYY-MM).
+function monthTotal(month: string) {
+  const { earnedAt } = schema.affiliateCommissions;
+  const { start, end } = monthBounds(month);
+  return total(and(gte(earnedAt, start), lt(earnedAt, end)));
+}
+
+// The affiliate's commissions in the caps' currency: the ones that count.
+const counted = (affiliateId: string, currency: string) =>
+  and(
+    eq(schema.affiliateCommissions.affiliateId, affiliateId),
+    eq(schema.affiliateCommissions.currency, currency),
+  );
+
+// The room under each cap on a commission about to be written, under the
+// caps that bind it (capsFor). Call it after lockAffiliate, in the same
+// transaction.
 export async function capRooms(
   reader: Reader,
   input: {
     affiliateId: string;
-    caps: CommissionCaps | null;
-    currency: string;
+    caps: CommissionCaps;
     paidAt: Date;
     customer: Customer;
   },
 ): Promise<CapRoom[]> {
-  const caps = capsFor(input.caps, input.currency);
-  if (!caps) return [];
-  const c = schema.affiliateCommissions;
-  const { start, end } = monthBounds(monthOf(input.paidAt));
+  const { caps } = input;
   const [row] = await reader
     .select({
-      month: total(and(gte(c.earnedAt, start), lt(c.earnedAt, end))),
+      month: monthTotal(monthOf(input.paidAt)),
       customer: total(ofCustomer(reader, input.customer)),
     })
-    .from(c)
-    .where(
-      and(eq(c.affiliateId, input.affiliateId), eq(c.currency, caps.currency)),
-    );
+    .from(schema.affiliateCommissions)
+    .where(counted(input.affiliateId, caps.currency));
   const rooms: CapRoom[] = [];
   if (caps.perCustomer !== null)
     rooms.push({
@@ -156,11 +163,7 @@ export async function roomFor(
   const referrals = schema.affiliateReferrals;
   const orders = schema.storeOrders;
   const month = monthOf(now);
-  const { start, end } = monthBounds(month);
-  const mine = and(
-    eq(c.affiliateId, affiliateId),
-    eq(c.currency, caps.currency),
-  );
+  const mine = counted(affiliateId, caps.currency);
   const room = (limit: number, earned: number) => ({
     limit,
     earned,
@@ -169,9 +172,7 @@ export async function roomFor(
   let perMonth: CapRooms["perMonth"] = null;
   if (caps.perMonth !== null) {
     const [row] = await db
-      .select({
-        earned: total(and(gte(c.earnedAt, start), lt(c.earnedAt, end))),
-      })
+      .select({ earned: monthTotal(month) })
       .from(c)
       .where(mine);
     perMonth = room(caps.perMonth, row?.earned ?? 0);

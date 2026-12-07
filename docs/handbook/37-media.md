@@ -197,7 +197,7 @@ get 403). A viewer's library and `list_media` hold only the site's files, an adm
 seed's uploads (`siteMedia` in `media/service.ts`): members' uploads, a community post's
 picture, are left out, and their detail answers 404 (PRD 114). So are profile photos (the
 **Profiles** folder), whoever uploaded them, an admin's own included. A content editor's list,
-detail, Select all and manifest hold only the public files outside the bin (`publicOnly` in
+detail, Select all and manifest hold only the public files outside the bin (`publicOnly` from `scopeOf` in
 `media/routes.ts`, PRD 83 part B): private files and their signed links, and the bin, are left
 out, and their detail answers 404. Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
 without it, 5 minutes. Video and PDFs answer Range requests. `HEAD` answers with the headers

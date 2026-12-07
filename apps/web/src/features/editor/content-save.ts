@@ -42,9 +42,10 @@ export function contentSave(
   const made = applyContentChanges(stored, found.changes);
   const reason =
     found.issue?.message ?? (made.missed > 0 ? contentEditorMessage : null);
+  const sent = made.made.length > 0;
   return {
-    content: made.made.length > 0 ? made.tree : null,
-    baseline: applyContentChanges(baseline, made.made).tree,
+    content: sent ? made.tree : null,
+    baseline: sent ? applyContentChanges(baseline, made.made).tree : baseline,
     refused: reason ? refusedWith(reason, leftOutNote) : null,
   };
 }

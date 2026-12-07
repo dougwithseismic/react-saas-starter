@@ -63,7 +63,7 @@ import {
   billingOptions,
   billingPath,
   invoicesOptions,
-  useSamplePlans,
+  useBillingPlans,
 } from "./queries";
 import { type BillingSearch, billingSearch } from "./search";
 
@@ -166,7 +166,7 @@ export default function BillingPage() {
   // leaves the address first, so Back from Stripe doesn't open it again.
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
-  const samples = useSamplePlans();
+  const { samples } = useBillingPlans();
   const [picked, setPicked] = useState<{
     plan: PaidPlanId;
     interval: BillingInterval;

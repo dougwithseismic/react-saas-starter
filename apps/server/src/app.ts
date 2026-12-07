@@ -529,6 +529,13 @@ export function createApp(
     components,
   );
   const published = publishedPages(pages);
+  /** The published page at an address, in any language, from the cached list. */
+  const publishedAt = async (path: string) => {
+    const at = await pages.address(path);
+    return at
+      ? (await published()).find((page) => page.slug === at.slug)
+      : undefined;
+  };
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
     // Library videos in an answer's body (PRD 97 part B).
@@ -561,12 +568,7 @@ export function createApp(
     secure: env.NODE_ENV === "production",
     timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
     audience,
-    title: async (path) => {
-      const at = await pages.address(path);
-      const listed =
-        at && (await published()).find((page) => page.slug === at.slug);
-      return listed?.title || null;
-    },
+    title: async (path) => (await publishedAt(path))?.title || null,
   });
   // A confirm link from a paywall's "Free with your email" opens the
   // browser it names for good.
@@ -934,12 +936,7 @@ export function createApp(
       redirects: siteRedirects.resolve,
       files: siteFiles.serve,
       // A page published at an address the app took since (/login, /signup).
-      published: async (path) => {
-        const at = await pages.address(path);
-        return (
-          !!at && (await published()).some((page) => page.slug === at.slug)
-        );
-      },
+      published: async (path) => !!(await publishedAt(path)),
       renderer,
       logger,
       siteStatus: {
@@ -956,9 +953,7 @@ export function createApp(
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash.
-        const at = await pages.address(path);
-        const listed =
-          at && (await published()).find((page) => page.slug === at.slug);
+        const listed = await publishedAt(path);
         const gate = listed?.asksForPassword && (await pages.gate(listed.slug));
         return gate ? access.allows(c, gate) : false;
       },
@@ -996,9 +991,7 @@ export function createApp(
           if (!answer) return false;
           metered = answer.meter === true;
         } else if (!coded) {
-          const at = await pages.address(path);
-          const listed =
-            at && (await published()).find((page) => page.slug === at.slug);
+          const listed = await publishedAt(path);
           if (!listed?.locked) return false;
           metered = listed.metered === true;
         }
@@ -1020,10 +1013,7 @@ export function createApp(
       lifts: async (path, c) => {
         const answer = await answerLockAt(path, c);
         if (answer !== undefined) return answer?.opensAt ?? null;
-        const at = await pages.address(path);
-        const listed =
-          at && (await published()).find((page) => page.slug === at.slug);
-        return listed?.lifts ?? null;
+        return (await publishedAt(path))?.lifts ?? null;
       },
     }),
   );

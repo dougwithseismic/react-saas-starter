@@ -12,8 +12,9 @@ import {
   gitAt,
   headSha,
   operationInProgress,
+  resolveCommit,
 } from "./git.ts";
-import { leftOut, migrationTag } from "./paths.ts";
+import { isDependencyFile, leftOut, migrationTag } from "./paths.ts";
 import {
   readRecord,
   readState,
@@ -21,7 +22,15 @@ import {
   type Target,
   writeState,
 } from "./record.ts";
-import { abortTake, type Context, continueTake, runTake } from "./take.ts";
+import {
+  abortTake,
+  type Context,
+  continueTake,
+  onlyLeftOut,
+  runTake,
+  short,
+  titled,
+} from "./take.ts";
 import {
   type Change,
   fetchUpstream,
@@ -60,8 +69,6 @@ Options:
 It never pushes, and never changes your current branch.`;
 
 class UsageError extends Error {}
-
-const short = (sha: string) => sha.slice(0, 7);
 
 export function parseTarget(text: string): Target {
   const prd = /^(?:PRD[\s-]?)?(\d{1,4})$/i.exec(text.trim());
@@ -180,17 +187,11 @@ async function survey(
     yes: values.yes,
   });
   if (!values["no-fetch"]) fetchUpstream(git, upstream);
-  const tipResult = git.run([
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `${upstream.ref}^{commit}`,
-  ]);
-  if (!tipResult.ok)
+  const tip = resolveCommit(git, upstream.ref);
+  if (tip === null)
     throw new Error(
       `${upstream.remote}/${upstream.branch} hasn't been fetched: run this again without --no-fetch.`,
     );
-  const tip = tipResult.stdout.trim();
   const base = findBase(git, upstream.ref, {
     flag: values.base,
     recorded: record.base,
@@ -352,7 +353,7 @@ function dryRun(
   header(context, git, found);
   io.out("");
   io.out(
-    `Taking ${plan.label}${plan.title ? ` (${plan.title})` : ""} would make the branch ${plan.branch} and commit, in order:`,
+    `Taking ${titled(plan)} would make the branch ${plan.branch} and commit, in order:`,
   );
   toTake.forEach((change, index) => {
     io.out("");
@@ -399,11 +400,7 @@ function dryRun(
   const after: string[] = [];
   if (
     toTake.some((change) =>
-      change.files.some(
-        (path) =>
-          !leftOut(path) &&
-          /(^|\/)package\.json$|^pnpm-(lock|workspace)\.yaml$/.test(path),
-      ),
+      change.files.some((path) => !leftOut(path) && isDependencyFile(path)),
     )
   )
     after.push("pnpm install");
@@ -491,10 +488,7 @@ export async function main(argv: string[], context: Context): Promise<number> {
       const state = mark(found, change);
       if (state)
         skipped.push({ sha: change.sha, subject: change.subject, why: state });
-      else if (
-        change.files.every((path) => leftOut(path)) &&
-        change.migrations.length === 0
-      )
+      else if (onlyLeftOut(change) && change.migrations.length === 0)
         skipped.push({
           sha: change.sha,
           subject: change.subject,
@@ -503,9 +497,7 @@ export async function main(argv: string[], context: Context): Promise<number> {
       else toTake.push(change);
     }
     if (toTake.length === 0) {
-      io.out(
-        `Nothing to take: ${plan.label}${plan.title ? ` (${plan.title})` : ""} is already in your copy.`,
-      );
+      io.out(`Nothing to take: ${titled(plan)} is already in your copy.`);
       for (const skip of skipped)
         io.out(`  ${short(skip.sha)} ${skip.subject} (${skip.why})`);
       return 0;
@@ -534,9 +526,7 @@ export async function main(argv: string[], context: Context): Promise<number> {
     };
     git.out(["switch", "--quiet", "--create", branch]);
     writeState(git, state);
-    io.out(
-      `Taking ${plan.label}${plan.title ? ` (${plan.title})` : ""} on the new branch ${branch}.`,
-    );
+    io.out(`Taking ${titled(plan)} on the new branch ${branch}.`);
     return runTake(context, git, state, false);
   } catch (error) {
     io.err((error as Error).message);

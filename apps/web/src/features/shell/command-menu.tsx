@@ -51,11 +51,12 @@ import {
 } from "react";
 import { isMac } from "../../lib/platform";
 import { useUiStore } from "../../stores/ui-store";
-import { type Searchable, score, searchable } from "../admin-search/fuzzy";
+import { matches, type Searchable, searchable } from "../admin-search/fuzzy";
 import { findParam, landAgain } from "../admin-search/land";
 import {
   type Recent,
   recentsFor,
+  recordId,
   useRecentStore,
 } from "../admin-search/recent";
 import type { RecordsState } from "../admin-search/records";
@@ -133,10 +134,7 @@ function usePlaces(wanted: boolean) {
 
 /** The rows that match, best first, with the best one's score. */
 function ranked(query: string, rows: readonly Row[], limit: number) {
-  const matched = rows
-    .map((row, index) => ({ row, index, value: score(query, row.match) }))
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value || a.index - b.index);
+  const matched = matches(query, rows, (row) => row.match);
   return {
     rows: matched.slice(0, limit).map((item) => item.row),
     best: matched[0]?.value ?? 0,
@@ -186,8 +184,9 @@ export function CommandMenu() {
   });
   const session = useQuery(sessionOptions);
   const organisations = useQuery({ ...organisationsOptions, enabled: open });
-  const setActive = useSetActiveOrganisation();
-  const signOut = useSignOut();
+  // Their functions are stable between renders; the mutation objects aren't.
+  const { mutateAsync: switchTo } = useSetActiveOrganisation();
+  const { mutate: signOut } = useSignOut();
   const activeId = session.data?.session.activeOrganizationId;
   const userId = session.data?.user.id;
   const role = session.data?.user.role;
@@ -200,7 +199,6 @@ export function CommandMenu() {
   const [query, setQuery] = useState("");
   const typed = useDeferredValue(query).trim();
   const [records, setRecords] = useState<RecordsState>("idle");
-  const onRecords = useCallback((state: RecordsState) => setRecords(state), []);
   // The highlighted row. cmdk picks the first row as the query changes, but
   // the rows follow a beat later (they're deferred), so the bar moves it to
   // the new top row itself once they've caught up.
@@ -248,15 +246,20 @@ export function CommandMenu() {
     [places, admin, role],
   );
   const adminRows = useMemo(() => {
-    if (!index || !places) return { places: [], actions: [], sections: [] };
-    const rows = index.places.map((place) =>
-      placeRow(place, places, index.searchable(place)),
-    );
-    const byId = new Map(rows.map((row) => [row.value, row]));
+    const byId = new Map<string, Row>();
+    const rows: Row[] = [];
+    const actions: Row[] = [];
+    if (!index || !places) return { places: rows, actions, sections: [], byId };
+    for (const place of index.places) {
+      const row = placeRow(place, places, index.searchable(place));
+      byId.set(row.value, row);
+      (place.kind === "action" ? actions : rows).push(row);
+    }
     return {
-      places: rows.filter((_, i) => index.places[i]?.kind !== "action"),
-      actions: rows.filter((_, i) => index.places[i]?.kind === "action"),
+      places: rows,
+      actions,
       sections: index.sections.flatMap((place) => byId.get(place.id) ?? []),
+      byId,
     };
   }, [index, places]);
 
@@ -385,7 +388,7 @@ export function CommandMenu() {
         () => setTheme("system"),
       ),
       act("app:sign-out", "Sign out", <LogOut />, ["log out", "logout"], () =>
-        signOut.mutate(),
+        signOut(),
       ),
     ];
     const switching: Row[] = (organisations.data ?? [])
@@ -401,9 +404,9 @@ export function CommandMenu() {
           words: [org.slug, "switch organisation"],
         }),
         run: () =>
-          void setActive
-            .mutateAsync(org.id)
-            .catch((error) => toast.error(friendlyAuthError(error))),
+          void switchTo(org.id).catch((error) =>
+            toast.error(friendlyAuthError(error)),
+          ),
       }));
     return { goTo, actions, switching };
   }, [
@@ -411,16 +414,14 @@ export function CommandMenu() {
     admin,
     readOnly,
     organisations.data,
-    setActive,
     setCreateOrganisationOpen,
     setTheme,
     signOut,
+    switchTo,
   ]);
 
   const recents = useMemo(() => {
     if (!index) return [];
-    const byId = new Map(adminRows.places.map((row) => [row.value, row]));
-    for (const row of adminRows.actions) byId.set(row.value, row);
     return recentsFor(
       recentState,
       userId,
@@ -429,7 +430,7 @@ export function CommandMenu() {
     ).flatMap((recent): Row[] => {
       // A place comes from the index, as it's called now; a record as kept.
       if (placeKinds.has(recent.kind)) {
-        const row = byId.get(recent.id);
+        const row = adminRows.byId.get(recent.id);
         return row ? [{ ...row, value: `recent:${row.value}` }] : [];
       }
       const Icon = places?.sectionIcon(recent.section) ?? Clock;
@@ -479,7 +480,7 @@ export function CommandMenu() {
       recent:
         hit && places
           ? {
-              id: `record:${hit.kind}:${hit.id}`,
+              id: recordId(hit),
               kind: hit.kind,
               label: hit.title,
               detail: hit.detail,
@@ -503,45 +504,57 @@ export function CommandMenu() {
   );
 
   const typing = typed.length > 0;
-  const groups: { heading: string; rows: Row[]; best: number }[] = [];
-  if (typing) {
-    const goTo = ranked(
-      typed,
-      [...appRows.goTo, ...adminRows.places],
-      shown.places,
-    );
-    const actions = ranked(
-      typed,
-      [...adminRows.actions, ...appRows.actions],
-      shown.actions,
-    );
-    const switching = ranked(typed, appRows.switching, shown.organisations);
-    groups.push(
-      { heading: "Go to", ...goTo },
-      { heading: "Actions", ...actions },
-      { heading: "Switch organisation", ...switching },
-    );
-    // The group with the best match leads.
-    groups.sort((a, b) => b.best - a.best);
-  } else {
-    // In the admin, its own screens, as the sidebar lists them; the app's
-    // pages are still found by typing.
-    const goTo =
-      inAdmin && adminRows.sections.length ? adminRows.sections : appRows.goTo;
-    groups.push(
-      { heading: "Recent", rows: recents, best: 0 },
-      { heading: "Go to", rows: goTo, best: 0 },
-      ...(appRows.switching.length
-        ? [{ heading: "Switch organisation", rows: appRows.switching, best: 0 }]
-        : []),
-      {
-        heading: "Actions",
-        rows: [...adminRows.actions, ...appRows.actions],
-        best: 0,
-      },
-    );
-  }
-  const visible = groups.filter((group) => group.rows.length);
+  // Ranked again only as what's typed or the rows change, not as the
+  // highlight moves.
+  const visible = useMemo(() => {
+    const groups: { heading: string; rows: Row[]; best: number }[] = [];
+    if (typed) {
+      const goTo = ranked(
+        typed,
+        [...appRows.goTo, ...adminRows.places],
+        shown.places,
+      );
+      const actions = ranked(
+        typed,
+        [...adminRows.actions, ...appRows.actions],
+        shown.actions,
+      );
+      const switching = ranked(typed, appRows.switching, shown.organisations);
+      groups.push(
+        { heading: "Go to", ...goTo },
+        { heading: "Actions", ...actions },
+        { heading: "Switch organisation", ...switching },
+      );
+      // The group with the best match leads.
+      groups.sort((a, b) => b.best - a.best);
+    } else {
+      // In the admin, its own screens, as the sidebar lists them; the app's
+      // pages are still found by typing.
+      const goTo =
+        inAdmin && adminRows.sections.length
+          ? adminRows.sections
+          : appRows.goTo;
+      groups.push(
+        { heading: "Recent", rows: recents, best: 0 },
+        { heading: "Go to", rows: goTo, best: 0 },
+        ...(appRows.switching.length
+          ? [
+              {
+                heading: "Switch organisation",
+                rows: appRows.switching,
+                best: 0,
+              },
+            ]
+          : []),
+        {
+          heading: "Actions",
+          rows: [...adminRows.actions, ...appRows.actions],
+          best: 0,
+        },
+      );
+    }
+    return groups.filter((group) => group.rows.length);
+  }, [typed, appRows, adminRows, recents, inAdmin]);
   // With no place matching, "" lets cmdk pick the first record as it arrives.
   const top = visible[0]?.rows[0]?.value ?? "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new query (or opening) moves the highlight back to the top.
@@ -618,7 +631,7 @@ export function CommandMenu() {
             <Records
               query={typed}
               onPick={pickRecord}
-              onState={onRecords}
+              onState={setRecords}
               onFresh={onFresh}
             />
           </Suspense>
