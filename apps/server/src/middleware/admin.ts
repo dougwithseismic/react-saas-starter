@@ -1,4 +1,5 @@
 import {
+  contentEditorCode,
   contentEditorMessage,
   isContentEditor,
   opensAdmin,
@@ -24,7 +25,10 @@ export function requireAdmin(auth: Auth) {
       throw new HTTPException(401, { message: "Sign in to continue" });
     if (isContentEditor(session.user.role)) {
       if (!contentEditorMay(c.req.method, c.req.path))
-        throw new HTTPException(403, { message: contentEditorMessage });
+        throw new HTTPException(403, {
+          message: contentEditorMessage,
+          cause: { code: contentEditorCode },
+        });
     } else {
       if (!opensAdmin(session.user.role))
         throw new HTTPException(403, {

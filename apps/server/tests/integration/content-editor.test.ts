@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  contentEditorAdminPublishMessage,
   contentEditorCode,
   contentEditorMessage,
   contentEditorPublishMessage,
   type PageContent,
   readOnlyMessage,
 } from "@repo/contracts";
-import { and, createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, desc, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { contentEditorMay } from "../../src/middleware/content-editor.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { CookieJar } from "../fixtures/passkey.js";
 
 // PRD 83, part B: a content editor changes the words and pictures on pages,
 // publishes when an admin let them, and gets nothing else in Admin. The
@@ -19,10 +21,10 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
 type Content = Record<string, { props: Record<string, any>; nodes: string[] }>;
+type Layer = Content[string];
 
-test("a content editor changes words and pictures, and nothing else in Admin", {
-  skip: !process.env.TEST_DATABASE_URL,
-}, async () => {
+/** The app, people in it, a page with a picture, and calls to make. */
+async function harness() {
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -38,6 +40,7 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const pageIds: string[] = [];
+  const mediaIds: string[] = [];
 
   async function call(
     method: string,
@@ -91,31 +94,50 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
     else if (message) assert.match(error.message, message);
     return error.message as string;
   }
+  /** A file in the media library, and its address as the picker sets it. */
+  async function libraryFile(
+    options: { binned?: boolean; private?: boolean } = {},
+  ) {
+    const id = crypto.randomUUID().replaceAll("-", "");
+    await db.insert(schema.mediaAssets).values({
+      id,
+      kind: "image",
+      filename: `${id}.png`,
+      mime: "image/webp",
+      bytes: 100,
+      revision: "1",
+      ...(options.private ? { visibility: "private" } : {}),
+      ...(options.binned ? { deletedAt: new Date() } : {}),
+    });
+    mediaIds.push(id);
+    return `/media/${id}/original.webp`;
+  }
 
-  try {
-    const admin = await signup("admin", "admin");
-    const editor = await signup("editor", "content-editor");
-    const member = await signup("member");
-    const viewer = await signup("viewer", "viewer");
-    // Admin changes need a passkey sign-in in the last 15 minutes; a
-    // content editor's don't (their changes are held to the allow-list).
-    await db
-      .update(schema.session)
-      .set({ passkeyVerifiedAt: new Date() })
-      .where(eq(schema.session.userId, admin.id));
+  const admin = await signup("admin", "admin");
+  const editor = await signup("editor", "content-editor");
+  // Admin changes need a passkey sign-in in the last 15 minutes; a content
+  // editor's don't (their changes are held to the allow-list).
+  await db
+    .update(schema.session)
+    .set({ passkeyVerifiedAt: new Date() })
+    .where(eq(schema.session.userId, admin.id));
 
-    // A page with a hero: a heading, a paragraph, a button and a picture.
+  /**
+   * A page with a hero: a heading, a paragraph, a button and a picture
+   * from another site (an admin may use one), and its draft's helpers.
+   */
+  async function page(name: string) {
     const created = await ok(
       await call("POST", "/api/admin/pages", admin.cookie, {
-        title: "Launch",
-        slug: `launch-${suffix}`,
+        title: name,
+        slug: `${name.toLowerCase()}-${suffix}`,
       }),
       201,
     );
     pageIds.push(created.id);
-    const pagePath = `/api/admin/pages/${created.id}`;
+    const path = `/api/admin/pages/${created.id}`;
     const start = structuredClone(created.content) as Content;
-    (start.hero as Content[string]).nodes.push("picture");
+    (start.hero as Layer).nodes.push("picture");
     start.picture = {
       type: { resolvedName: "Image" },
       isCanvas: false,
@@ -126,21 +148,81 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       nodes: [],
       linkedNodes: {},
       parent: "hero",
-    } as unknown as Content[string];
-    await ok(await call("PATCH", pagePath, admin.cookie, { content: start }));
-
-    const draft = async () =>
-      (await ok(await call("GET", pagePath, editor.cookie))) as {
+    } as unknown as Layer;
+    await ok(await call("PATCH", path, admin.cookie, { content: start }));
+    const draft = async (cookie = editor.cookie) =>
+      (await ok(await call("GET", path, cookie))) as {
         content: Content;
         updatedAt: string;
+        status: string;
+        hasUnpublishedChanges: boolean;
+        draftedByAgent: boolean;
       };
-    const save = async (change: (content: Content) => void) => {
-      const { content } = await draft();
+    /** Saves the draft with a change, as `cookie` (the editor's). */
+    const save = async (
+      change: (content: Content) => void,
+      cookie = editor.cookie,
+    ) => {
+      const { content } = await draft(cookie);
       change(content);
-      return call("PATCH", pagePath, editor.cookie, {
+      return call("PATCH", path, cookie, {
         content: content as unknown as PageContent,
       });
     };
+    return { id: created.id as string, path, draft, save };
+  }
+
+  return {
+    db,
+    pool,
+    app,
+    suffix,
+    call,
+    signup,
+    ok,
+    refused,
+    libraryFile,
+    admin,
+    editor,
+    page,
+    async cleanup() {
+      if (pageIds.length)
+        await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+      if (mediaIds.length)
+        await db
+          .delete(schema.mediaAssets)
+          .where(inArray(schema.mediaAssets.id, mediaIds));
+      if (users.length)
+        await db.delete(schema.user).where(inArray(schema.user.id, users));
+      await pool.end();
+    },
+  };
+}
+
+test("a content editor changes words and pictures, and nothing else in Admin", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const {
+    db,
+    app,
+    suffix,
+    call,
+    signup,
+    ok,
+    refused,
+    libraryFile,
+    admin,
+    editor,
+    page,
+    cleanup,
+  } = await harness();
+  try {
+    const member = await signup("member");
+    const viewer = await signup("viewer", "viewer");
+    const launch = await page("Launch");
+    const created = { id: launch.id };
+    const pagePath = launch.path;
+    const { draft, save } = launch;
 
     // The pages list and a page open.
     const list = await ok(await call("GET", "/api/admin/pages", editor.cookie));
@@ -157,17 +239,14 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
     );
     assert.equal(words.content.heading.props.text, "Launch day");
     assert.equal(words.content.cta.props.label, "Join us");
+    const two = await libraryFile();
     const picture = await ok(
       await save((content) => {
-        (content.picture as Content[string]).props.src =
-          "https://example.com/two.png";
+        (content.picture as Content[string]).props.src = two;
         (content.picture as Content[string]).props.alt = "The launch";
       }),
     );
-    assert.equal(
-      picture.content.picture.props.src,
-      "https://example.com/two.png",
-    );
+    assert.equal(picture.content.picture.props.src, two);
     assert.equal(picture.content.picture.props.alt, "The launch");
     // Recorded in the audit log under the editor's name.
     const [saved] = await db
@@ -205,7 +284,7 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       await save((content) => {
         (content.cta as Content[string]).props.href = "https://example.com";
       }),
-      /where links go/,
+      /can't change where a link goes/,
     );
     await refused(
       await save((content) => {
@@ -269,10 +348,16 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       }),
     );
 
-    // Publishing needs an admin's say-so.
+    // Publishing needs an admin's say-so, and a page that's live.
     await refused(
       await call("POST", `${pagePath}/publish`, editor.cookie),
       contentEditorPublishMessage,
+    );
+    await ok(await call("POST", `${pagePath}/publish`, admin.cookie));
+    await ok(
+      await save((content) => {
+        (content.heading as Content[string]).props.text = "Launch week";
+      }),
     );
     const granted = await ok(
       await call("PATCH", `/api/admin/users/${editor.id}`, admin.cookie, {
@@ -308,6 +393,7 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       await call("POST", `${pagePath}/publish`, editor.cookie),
     );
     assert.ok(published.publishedAt);
+    assert.equal(published.hasUnpublishedChanges, false);
     // Left out, the switch stays as it was; another role turns it off.
     const kept = await ok(
       await call("PATCH", `/api/admin/users/${editor.id}`, admin.cookie, {
@@ -427,10 +513,316 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
     assert.equal(viewerSave.status, 403);
     assert.equal((await viewerSave.json()).error.message, readOnlyMessage);
   } finally {
-    if (pageIds.length)
-      await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
-    if (users.length)
-      await db.delete(schema.user).where(inArray(schema.user.id, users));
-    await pool.end();
+    await cleanup();
+  }
+});
+
+test("a content editor's words keep their links, their pictures come from the library, and only words go live", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const {
+    db,
+    call,
+    signup,
+    ok,
+    refused,
+    libraryFile,
+    admin,
+    editor,
+    page,
+    cleanup,
+  } = await harness();
+  try {
+    const { id, path, draft, save } = await page("Guide");
+    // The admin writes formatted words with a link, and adds a gated
+    // download, whose file is named by its slug.
+    await ok(
+      await save((content) => {
+        const intro = content.intro as Layer;
+        intro.props.text = "Read [the guide](/guide) first.";
+        intro.props.format = "markdown";
+        (content.hero as Layer).nodes.push("gate");
+        content.gate = {
+          type: { resolvedName: "GatedDownload" },
+          isCanvas: false,
+          props: { title: "Get the guide", download: "guide", button: "Send" },
+          displayName: "Gated download",
+          custom: {},
+          hidden: false,
+          nodes: [],
+          linkedNodes: {},
+          parent: "hero",
+        } as unknown as Layer;
+      }, admin.cookie),
+    );
+
+    /* Links in the words ---------------------------------------------------- */
+
+    // The link's words change; where it goes doesn't, and none is added.
+    const words = await ok(
+      await save((content) => {
+        (content.intro as Layer).props.text = "Read [our guide](/guide) first.";
+      }),
+    );
+    assert.equal(
+      words.content.intro.props.text,
+      "Read [our guide](/guide) first.",
+    );
+    for (const text of [
+      "Read [our guide](https://evil.test/guide) first.",
+      "Read [our guide](/guide) or [this](/elsewhere).",
+      "Read [our guide](/guide), <https://evil.test>.",
+      'Read <a href="https://evil.test">this</a>.',
+    ])
+      await refused(
+        await save((content) => {
+          (content.intro as Layer).props.text = text;
+        }),
+        "Content editors can change words and pictures only, so you can't change where a link goes (Text).",
+      );
+    // Whether the words are formatted stays as stored.
+    for (const format of [undefined, "plain"])
+      await refused(
+        await save((content) => {
+          const props = (content.intro as Layer).props;
+          if (format === undefined) delete props.format;
+          else props.format = format;
+        }),
+        /change a layer's settings/,
+      );
+
+    /* Nothing added, words stay words --------------------------------------- */
+
+    const picture = await libraryFile();
+    for (const change of [
+      // A picture where there was none, a key of their own, alt text taken
+      // away.
+      (content: Content) => {
+        (content.hero as Layer).props.image = { src: picture, alt: "Sky" };
+      },
+      (content: Content) => {
+        (content.heading as Layer).props.subtitle = "New";
+      },
+      (content: Content) => {
+        delete (content.picture as Layer).props.alt;
+      },
+    ])
+      await refused(
+        await save(change),
+        /add or remove a layer's words or pictures|settings/,
+      );
+    for (const value of [["Guide"], { text: "Guide" }, 5])
+      await refused(
+        await save((content) => {
+          (content.heading as Layer).props.text = value;
+        }),
+        /settings/,
+      );
+
+    /* A download's slug ------------------------------------------------------ */
+
+    await ok(
+      await save((content) => {
+        (content.gate as Layer).props.title = "Get our guide";
+      }),
+    );
+    await refused(
+      await save((content) => {
+        (content.gate as Layer).props.download = "price-list";
+      }),
+      /settings/,
+    );
+
+    /* Pictures from the library --------------------------------------------- */
+
+    // (A script, data or protocol-relative address is refused for
+    // everyone, as an unsafe link.)
+    const binned = await libraryFile({ binned: true });
+    const hidden = await libraryFile({ private: true });
+    for (const src of [
+      "https://evil.test/one.png",
+      `https://evil.test${picture}`,
+      // Shaped like the library's, but not one of its files.
+      `/media/${"0".repeat(32)}/original.webp`,
+      binned,
+      hidden,
+    ])
+      await refused(
+        await save((content) => {
+          (content.picture as Layer).props.src = src;
+        }),
+        /so you can't use a picture from outside the media library/,
+      );
+    const chosen = await ok(
+      await save((content) => {
+        (content.picture as Layer).props.src = picture;
+      }),
+    );
+    assert.equal(chosen.content.picture.props.src, picture);
+    // The address from another site an admin set stays when they change
+    // something else (it isn't theirs to put back, either).
+    await ok(
+      await save((content) => {
+        (content.picture as Layer).props.src = "https://example.com/one.png";
+      }, admin.cookie),
+    );
+    await ok(
+      await save((content) => {
+        (content.picture as Layer).props.alt = "The guide";
+      }),
+    );
+
+    /* A draft that moved underneath ------------------------------------------ */
+
+    // A save from an editor opened before someone else's is a conflict,
+    // whatever it changes, not a refusal of their change.
+    const stale = await draft();
+    await ok(
+      await save((content) => {
+        (content.heading as Layer).props.text = "Guide, again";
+      }, admin.cookie),
+    );
+    const conflict = await call("PATCH", path, editor.cookie, {
+      content: (() => {
+        const content = structuredClone(stale.content);
+        (content.hero as Layer).props.style.desktop.paddingTop = 8;
+        return content;
+      })(),
+      baseUpdatedAt: stale.updatedAt,
+    });
+    assert.equal(conflict.status, 409, await conflict.clone().text());
+    assert.equal((await conflict.json()).error.code, "CONFLICT");
+
+    /* Publishing: only words and pictures away from the live page ----------- */
+
+    await ok(
+      await call("PATCH", `/api/admin/users/${editor.id}`, admin.cookie, {
+        role: "content-editor",
+        canPublish: true,
+      }),
+    );
+    const publish = () => call("POST", `${path}/publish`, editor.cookie);
+    // Never published: an admin's to put live.
+    await refused(await publish(), contentEditorAdminPublishMessage);
+    await ok(await call("POST", `${path}/publish`, admin.cookie));
+    // Their words go live.
+    await ok(
+      await save((content) => {
+        (content.heading as Layer).props.text = "The guide";
+        (content.picture as Layer).props.src = picture;
+      }),
+    );
+    const live = await ok(await publish());
+    assert.equal(live.hasUnpublishedChanges, false);
+    // An admin's layout change since, under their words, stays an admin's
+    // to publish, and so does a new title.
+    await ok(
+      await save((content) => {
+        (content.hero as Layer).props.style.desktop.paddingTop = 64;
+      }, admin.cookie),
+    );
+    await ok(
+      await save((content) => {
+        (content.heading as Layer).props.text = "The whole guide";
+      }),
+    );
+    await refused(await publish(), contentEditorAdminPublishMessage);
+    await ok(await call("POST", `${path}/publish`, admin.cookie));
+    await ok(await call("PATCH", path, admin.cookie, { title: "Guide (new)" }));
+    await refused(await publish(), contentEditorAdminPublishMessage);
+    await ok(await call("POST", `${path}/publish`, admin.cookie));
+    // An agent's draft stays the agent's, under their words too.
+    await db
+      .update(schema.pages)
+      .set({ agentDraftedAt: new Date(), updatedAt: new Date() })
+      .where(eq(schema.pages.id, id));
+    await ok(
+      await save((content) => {
+        (content.heading as Layer).props.text = "The guide, by an agent";
+      }),
+    );
+    assert.equal((await draft()).draftedByAgent, true);
+    await refused(await publish(), contentEditorAdminPublishMessage);
+    // The refusal kept the live page as it was.
+    const [row] = await db
+      .select({ published: schema.pages.published })
+      .from(schema.pages)
+      .where(eq(schema.pages.id, id));
+    assert.equal(
+      (row?.published?.content as Content | undefined)?.heading?.props.text,
+      "The whole guide",
+    );
+
+    /* Roles and impersonating ------------------------------------------------ */
+
+    // Another role turns the switch off, and the audit entry says so.
+    await ok(
+      await call("PATCH", `/api/admin/users/${editor.id}`, admin.cookie, {
+        role: "viewer",
+      }),
+    );
+    const changes = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "user.role_changed"),
+          eq(schema.auditLog.targetId, editor.id),
+        ),
+      )
+      .orderBy(desc(schema.auditLog.createdAt));
+    assert.deepEqual(changes[0]?.details, {
+      from: "content-editor",
+      to: "viewer",
+      canPublishFrom: true,
+      canPublishTo: false,
+    });
+    await ok(
+      await call("PATCH", `/api/admin/users/${editor.id}`, admin.cookie, {
+        role: "content-editor",
+      }),
+    );
+    // Better Auth's own role change is refused, an admin's too: roles
+    // change through the route above.
+    const member = await signup("member");
+    const setRole = await call(
+      "POST",
+      "/api/auth/admin/set-role",
+      admin.cookie,
+      {
+        userId: member.id,
+        role: "admin",
+      },
+    );
+    assert.equal(setRole.status, 403, await setRole.clone().text());
+    // An admin acting as a content editor is one, and can stop.
+    const impersonated = await call(
+      "POST",
+      "/api/auth/admin/impersonate-user",
+      admin.cookie,
+      { userId: editor.id },
+    );
+    assert.equal(impersonated.status, 200, await impersonated.clone().text());
+    const jar = new CookieJar(impersonated);
+    await refused(
+      await call("GET", "/api/admin/users", jar.header()),
+      contentEditorMessage,
+    );
+    const stopped = jar.take(
+      await call("POST", "/api/auth/admin/stop-impersonating", jar.header()),
+    );
+    assert.equal(stopped.status, 200, await stopped.clone().text());
+    const back = await ok(
+      await call("GET", "/api/auth/get-session", jar.header()),
+    );
+    assert.equal(back.user.id, admin.id);
+    assert.equal(back.session.impersonatedBy ?? null, null);
+    // Without an impersonation, it's refused like the rest.
+    await refused(
+      await call("POST", "/api/auth/admin/stop-impersonating", editor.cookie),
+      contentEditorMessage,
+    );
+  } finally {
+    await cleanup();
   }
 });

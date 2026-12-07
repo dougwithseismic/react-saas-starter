@@ -177,14 +177,26 @@ export function auditChanges(auth: Auth, audit: Audit) {
       ? {}
       : summarizeBody(body);
     if (plan.action === "user.role_changed") {
-      details = { from: before?.state.role ?? null, to: pick(body, "role") };
-      // A content editor's publish switch (PRD 83, part B), when it was sent.
-      const canPublish = (body as { canPublish?: unknown } | null)?.canPublish;
-      if (typeof canPublish === "boolean")
+      const role = pick(body, "role");
+      details = { from: before?.state.role ?? null, to: role };
+      // A content editor's publish switch (PRD 83, part B), when it was
+      // sent or the new role turned it off. Any role but content editor
+      // turns it off; left out, it stays.
+      const sent = (body as { canPublish?: unknown } | null)?.canPublish;
+      const was = before?.state.canPublish;
+      const now = !isContentEditor(role)
+        ? false
+        : typeof sent === "boolean"
+          ? sent
+          : was;
+      if (
+        typeof sent === "boolean" ||
+        (typeof was === "boolean" && now !== was)
+      )
         details = {
           ...details,
-          canPublishFrom: before?.state.canPublish ?? null,
-          canPublishTo: canPublish,
+          canPublishFrom: was ?? null,
+          canPublishTo: now ?? null,
         };
     }
     // Better Auth takes one role or several.

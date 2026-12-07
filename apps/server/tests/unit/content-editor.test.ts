@@ -4,22 +4,39 @@ import {
   applyContentChanges,
   type ContentTree,
   contentChanges,
+  contentEditorPublish,
+  contentEditorSave,
   contentEditorSaveIssue,
   contentPaths,
   contentPathsOf,
   entersAdmin,
   isContentEditor,
   isContentPath,
+  keepsLinkTargets,
+  libraryPictureId,
   opensAdmin,
+  picturePaths,
+  picturePathsOf,
+  possibleLinkTargets,
   siteBlockContent,
+  siteBlockPictures,
   userRoles,
 } from "@repo/contracts";
+import { Hono } from "hono";
+import type { AppEnv } from "../../src/lib/context.js";
+import type { Logger } from "../../src/lib/logger.js";
+import { requireAdmin } from "../../src/middleware/admin.js";
+import { errorHandler } from "../../src/middleware/error-handler.js";
+import type { Auth } from "../../src/modules/auth/auth.js";
 
 // PRD 83, part B: a content editor changes words and pictures only. The
 // server holds every page save of theirs to `contentChanges`; the routes
 // are tested against a database in tests/integration/content-editor.test.ts.
 
 type Node = ContentTree[string];
+/** A file in the media library, by one hex digit repeated as its id. */
+const library = (digit: string, file = "original.webp") =>
+  `/media/${digit.repeat(32)}/${file}`;
 const node = (
   name: string,
   parent: string | null,
@@ -61,7 +78,7 @@ function page(): ContentTree {
     }),
     text: node("Text", "hero", { text: "In an afternoon." }),
     picture: node("Image", "hero", {
-      src: "/media/a/one.png",
+      src: library("a"),
       alt: "The editor",
       style: { desktop: { width: "100%" } },
     }),
@@ -71,9 +88,9 @@ function page(): ContentTree {
       variant: "primary",
     }),
     callout: node("ImageCallout", "ROOT", {
-      image: { src: "/media/b/two.png", alt: "A team" },
+      image: { src: library("b"), alt: "A team" },
       title: "Work together",
-      text: "Comments and presence.",
+      text: "Comments and [presence](/presence).",
       cta: { label: "See how", href: "/features" },
       icons: [{ icon: "layers" }],
     }),
@@ -117,7 +134,6 @@ test("a text change is a content editor's", () => {
   const { changes, issue } = edit((tree) => {
     props(tree, "heading").text = "Build your shop";
     props(tree, "text").text = "In **one** afternoon.";
-    props(tree, "text").format = "markdown";
     props(tree, "button").label = "Begin";
   });
   assert.equal(issue, null);
@@ -126,32 +142,172 @@ test("a text change is a content editor's", () => {
     [
       ["heading", "text", "Build your shop"],
       ["text", "text", "In **one** afternoon."],
-      ["text", "format", "markdown"],
       ["button", "label", "Begin"],
     ],
   );
+  // Whether a text is formatted stays as it is.
+  assert.equal(
+    edit((tree) => {
+      props(tree, "text").format = "markdown";
+    }).issue?.kind,
+    "settings",
+  );
 });
 
-test("an image change is a content editor's", () => {
+test("an image change is a content editor's, to a picture in the library", () => {
   const { changes, issue } = edit((tree) => {
-    props(tree, "picture").src = "/media/c/three.png";
+    props(tree, "picture").src = library("c", "photo.png");
     props(tree, "picture").alt = "A new screenshot";
-    props(tree, "callout").image = { src: "/media/d/four.png", alt: "" };
-    // A background picture where there was none.
-    props(tree, "hero").image = { src: "/media/e/five.png", alt: "Sky" };
+    props(tree, "callout").image = { src: library("d"), alt: "" };
   });
   assert.equal(issue, null);
   assert.deepEqual(
-    changes.map(({ node, path }) => `${node}:${path.join(".")}`).sort(),
+    changes.map(({ node, path, picture }) => [
+      `${node}:${path.join(".")}`,
+      picture ?? false,
+    ]),
     [
-      "callout:image.alt",
-      "callout:image.src",
-      "hero:image.alt",
-      "hero:image.src",
-      "picture:alt",
-      "picture:src",
+      ["picture:src", true],
+      ["picture:alt", false],
+      ["callout:image.src", true],
+      ["callout:image.alt", false],
     ],
   );
+  // Anywhere else, or something that only ends like a library address, is
+  // refused: another site, a data URL, a script, another path here.
+  for (const src of [
+    "https://example.com/photo.png",
+    `https://example.com${library("c")}`,
+    `//example.com${library("c")}`,
+    "data:image/png;base64,AAAA",
+    "javascript:alert(1)",
+    "/media/c/three.png",
+    "/uploads/photo.png",
+    `${library("c")}#x`,
+  ]) {
+    const found = edit((tree) => {
+      props(tree, "picture").src = src;
+    });
+    assert.equal(found.issue?.kind, "pictures", src);
+    assert.equal(
+      found.issue?.message,
+      "Content editors can change words and pictures only, so you can't use a picture from outside the media library (Image).",
+    );
+  }
+  // An address that was there already can stay, whatever it is.
+  const kept = page();
+  props(kept, "picture").src = "https://example.com/old.png";
+  const after = structuredClone(kept);
+  props(after, "picture").alt = "Old";
+  assert.equal(contentChanges(kept, after).issue, null);
+  assert.equal(
+    libraryPictureId(library("e", "original.webp?v=3")),
+    "e".repeat(32),
+  );
+  assert.deepEqual(picturePaths(page().picture as Node), ["src"]);
+  assert.deepEqual(picturePaths(page().callout as Node), ["image.src"]);
+});
+
+test("words and pictures change where there are some, and aren't added or taken away", () => {
+  // A background picture where there was none.
+  assert.equal(
+    edit((tree) => {
+      props(tree, "hero").image = { src: library("e"), alt: "Sky" };
+    }).issue?.kind,
+    "parts",
+  );
+  // A picture's alt text taken away.
+  assert.equal(
+    edit((tree) => {
+      delete props(tree, "picture").alt;
+    }).issue?.kind,
+    "parts",
+  );
+  // An empty string is still words.
+  assert.equal(
+    edit((tree) => {
+      props(tree, "text").text = "";
+    }).issue,
+    null,
+  );
+  // A list item's link where it had none, or a key of their own.
+  assert.equal(
+    edit((tree) => {
+      props(tree, "faq").items[1].link = { label: "Export" };
+    }).issue?.kind,
+    "parts",
+  );
+  assert.equal(
+    edit((tree) => {
+      props(tree, "faq").items[0].extra = "x";
+    }).issue?.kind,
+    "settings",
+  );
+  // Words stay strings: not a number, an object or a list of them.
+  for (const value of [5, { text: "x" }, ["x"], null])
+    assert.equal(
+      edit((tree) => {
+        props(tree, "heading").text = value;
+      }).issue?.kind,
+      "settings",
+      JSON.stringify(value),
+    );
+  // A list stays a list, never an object with the same keys.
+  assert.equal(
+    edit((tree) => {
+      const items = props(tree, "faq").items as unknown[];
+      props(tree, "faq").items = { ...items };
+    }).issue?.kind,
+    "settings",
+  );
+  // An object on the way to words stays one.
+  assert.equal(
+    edit((tree) => {
+      props(tree, "callout").cta = "See how";
+    }).issue?.kind,
+    "settings",
+  );
+});
+
+test("links in the words: their words change, where they go doesn't", () => {
+  const words = (text: string) =>
+    edit((tree) => {
+      props(tree, "callout").text = text;
+    });
+  // The link's words, or the words around it.
+  assert.equal(words("Comments and [who's here](/presence).").issue, null);
+  assert.equal(words("Work together: [presence](/presence).").issue, null);
+  // A link taken out is fine.
+  assert.equal(words("Comments and presence.").issue, null);
+  // A new one, or the same one going somewhere else, isn't, however it's
+  // written.
+  for (const text of [
+    "Comments and [presence](/elsewhere).",
+    "Comments and [presence](/presence) and [more](https://example.com).",
+    "Comments and [presence](</presence> ) [x](<https://evil.test>).",
+    "Comments and [presence][p].\n\n[p]: https://example.com",
+    "Comments and <https://example.com>.",
+    "Comments, presence and https://example.com.",
+    "Comments, presence and www.example.com.",
+    "Write to <someone@example.com>.",
+    "Write to someone@example.com.",
+    'Comments <a href="https://example.com">here</a>.',
+    "![A picture](https://example.com/p.png)",
+    '::video{src="media:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+  ]) {
+    const found = words(text);
+    assert.equal(found.issue?.kind, "links", text);
+    assert.match(found.issue?.message ?? "", /can't change where a link goes/);
+  }
+  // Read loosely: more than the page would link counts, never less.
+  const targets = possibleLinkTargets(
+    '[a](/x "Title") and [b](<y z>) and <mailto:m@n.io>',
+  );
+  for (const target of ["/x", "y z", "mailto:m@n.io", "m@n.io"])
+    assert.ok(targets.has(target), target);
+  assert.ok(!targets.has("Title"));
+  assert.equal(keepsLinkTargets("[a](/x) [b](/y)", "[b](/y)"), true);
+  assert.equal(keepsLinkTargets("[a](/x)", "[a](/x) [b](/x)"), true);
 });
 
 test("adding, removing, swapping or moving a layer is refused", () => {
@@ -301,13 +457,11 @@ test("a list's items: their words change, the list doesn't grow or shrink", () =
   const words = edit((tree) => {
     props(tree, "faq").items[1].answer = "Whenever you like.";
     props(tree, "faq").items[0].link.label = "How";
-    // An item without a link gets one's words: still words.
-    props(tree, "faq").items[1].link = { label: "Export" };
   });
   assert.equal(words.issue, null);
   assert.deepEqual(
     words.changes.map(({ path }) => path.join(".")),
-    ["items.0.link.label", "items.1.answer", "items.1.link.label"],
+    ["items.0.link.label", "items.1.answer"],
   );
 
   const more = edit((tree) => {
@@ -368,6 +522,7 @@ test("a block from code: its text props change, its choices don't", () => {
     "props.role",
     "props.photo",
   ]);
+  assert.deepEqual(picturePaths(tree().quote as Node), ["props.photo"]);
   const words = tree();
   props(words, "quote").props.quote = "Very fast.";
   assert.equal(contentChanges(tree(), words).issue, null);
@@ -430,7 +585,11 @@ test("a page save: settings and code are refused, the same values pass", () => {
   );
   const words = page();
   props(words, "heading").text = "Hello";
-  assert.equal(contentEditorSaveIssue(current, { content: words }), null);
+  props(words, "picture").src = library("f");
+  assert.deepEqual(contentEditorSave(current, { content: words }), {
+    issue: null,
+    pictures: ["f".repeat(32)],
+  });
   const layout = page();
   props(layout, "hero").style.desktop.padding = "0";
   assert.equal(
@@ -444,24 +603,26 @@ test("changes found in the editor's copy are made on the stored draft", () => {
   // fills them in on load); only the words go across.
   const stored = page();
   delete props(stored, "button").variant;
+  delete props(stored, "picture").alt;
   const loaded = page();
   props(loaded, "text").placeholder = "Type here";
   const edited = structuredClone(loaded);
   props(edited, "heading").text = "Hello";
   props(edited, "callout").image.alt = "";
-  delete props(edited, "picture").alt;
-  props(edited, "hero").image = { src: "/media/f/six.png", alt: "" };
+  // Alt text the editor filled in on load, which the stored draft hasn't.
+  props(edited, "picture").alt = "A screenshot";
   const { changes, issue } = contentChanges(loaded, edited);
   assert.equal(issue, null);
-  const { tree, missed } = applyContentChanges(stored, changes);
-  assert.equal(missed, 0);
+  const { tree, missed, made } = applyContentChanges(stored, changes);
+  // Never added: it's missed, and the rest are made.
+  assert.equal(missed, 1);
+  assert.deepEqual(
+    made.map(({ node, path }) => `${node}:${path.join(".")}`),
+    ["heading:text", "callout:image.alt"],
+  );
   assert.equal(props(tree, "heading").text, "Hello");
   assert.equal(props(tree, "callout").image.alt, "");
   assert.equal("alt" in props(tree, "picture"), false);
-  assert.deepEqual(props(tree, "hero").image, {
-    src: "/media/f/six.png",
-    alt: "",
-  });
   // Nothing else moved: the stored draft's own props are as they were.
   assert.equal("variant" in props(tree, "button"), false);
   assert.equal("placeholder" in props(tree, "text"), false);
@@ -470,10 +631,91 @@ test("changes found in the editor's copy are made on the stored draft", () => {
   // The stored draft itself is untouched.
   assert.equal(props(stored, "heading").text, "Build your site");
 
-  const gone = applyContentChanges({ ROOT: node("Page", null) }, [
-    { node: "heading", path: ["text"], value: "Hi" },
+  // No layer, no parent, or something other than words there: missed,
+  // and nothing made on the way.
+  const missing = applyContentChanges(page(), [
+    { node: "gone", path: ["text"], value: "Hi" },
+    { node: "hero", path: ["image", "alt"], value: "Sky" },
+    { node: "faq", path: ["items", 5, "answer"], value: "No" },
+    { node: "faq", path: ["items", 0, "link"], value: "x" },
   ]);
-  assert.equal(gone.missed, 1);
+  assert.equal(missing.missed, 4);
+  assert.deepEqual(missing.made, []);
+  assert.equal("image" in props(missing.tree, "hero"), false);
+  assert.equal(props(missing.tree, "faq").items.length, 2);
+});
+
+test("with all, the changes that are theirs come back beside the first that isn't", () => {
+  const before = page();
+  const after = structuredClone(before);
+  props(after, "heading").text = "Hello";
+  props(after, "hero").style.desktop.padding = "0";
+  props(after, "callout").title = "Together";
+  props(after, "callout").text = "See [more](https://example.com).";
+  props(after, "picture").src = "https://example.com/x.png";
+  const strict = contentChanges(before, after);
+  assert.equal(strict.issue?.kind, "layout");
+  assert.deepEqual(strict.changes, []);
+  const all = contentChanges(before, after, { all: true });
+  assert.equal(all.issue?.kind, "layout");
+  assert.deepEqual(
+    all.changes.map(({ node, path }) => `${node}:${path.join(".")}`),
+    ["heading:text", "callout:title"],
+  );
+});
+
+test("publishing: only a live page, and only its words and pictures", () => {
+  const live = { title: "Home", description: "", content: page() };
+  const draft = {
+    ...live,
+    headCode: "",
+    shareImage: "",
+    noindex: false,
+    inSiteSearch: true,
+    content: page(),
+  };
+  // Never published: an admin's.
+  assert.equal(contentEditorPublish(draft, null).may, false);
+  assert.deepEqual(contentEditorPublish(draft, live), {
+    may: true,
+    pictures: [],
+  });
+  const words = structuredClone(draft);
+  props(words.content, "heading").text = "Hello";
+  props(words.content, "picture").src = library("9");
+  assert.deepEqual(contentEditorPublish(words, live), {
+    may: true,
+    pictures: ["9".repeat(32)],
+  });
+  // Anything an admin changed beyond words and pictures since, or a page
+  // setting: an admin publishes it.
+  const layout = structuredClone(draft);
+  props(layout.content, "hero").style.desktop.padding = "0";
+  assert.equal(contentEditorPublish(layout, live).may, false);
+  const outside = structuredClone(draft);
+  props(outside.content, "picture").src = "https://example.com/p.png";
+  assert.equal(contentEditorPublish(outside, live).may, false);
+  for (const change of [
+    { title: "Welcome" },
+    { description: "New" },
+    { headCode: "<script></script>" },
+    { shareImage: "/share.png" },
+    { noindex: true },
+    { inSiteSearch: false },
+  ])
+    assert.equal(
+      contentEditorPublish({ ...draft, ...change }, live).may,
+      false,
+      JSON.stringify(change),
+    );
+  // The live copy leaves defaults out; the draft's columns have them.
+  assert.equal(
+    contentEditorPublish(
+      { ...draft, headCode: null, shareImage: null, noindex: null },
+      { ...live, inSiteSearch: true },
+    ).may,
+    true,
+  );
 });
 
 test("paths: list items by place, nothing else", () => {
@@ -520,7 +762,59 @@ test("paths: list items by place, nothing else", () => {
       "items.*.source",
     ],
   );
+  // Addresses, ids, slugs and downloads aren't words, whatever they're
+  // called.
+  assert.deepEqual(
+    contentPathsOf([
+      { type: "text", key: "slug" },
+      { type: "text", key: "id" },
+      { type: "text", key: "download" },
+      { type: "text", key: "formId" },
+      { type: "text", key: "videoUrl" },
+      { type: "text", key: "pdfDownload" },
+      { type: "text", key: "paid" },
+    ]),
+    ["paid"],
+  );
+  assert.deepEqual(
+    picturePathsOf([
+      { type: "image", key: "image" },
+      { type: "image", key: "logo", srcOnly: true },
+      { type: "list", key: "cards", fields: [{ type: "image", key: "image" }] },
+    ]),
+    ["image.src", "logo", "cards.*.image.src"],
+  );
   // Site blocks come from the registry (checked by the web's tests).
   assert.ok(siteBlockContent.FaqList?.includes("items.*.question"));
   assert.ok(!siteBlockContent.FaqList?.includes("anchor"));
+  // A gated download's file is named by its slug: an admin's.
+  assert.ok(siteBlockContent.GatedDownload?.includes("title"));
+  assert.ok(!siteBlockContent.GatedDownload?.includes("download"));
+  assert.deepEqual(siteBlockPictures.GatedDownload, ["image.src"]);
+});
+
+test("an admin route mounted on its own refuses a content editor with the role's code", async () => {
+  // As if the global guard weren't in front: `requireAdmin` asks the same
+  // question and answers the same way.
+  const auth = {
+    api: {
+      getSession: async () => ({
+        session: { id: "session_1" },
+        user: { id: "user_1", role: "content-editor" },
+      }),
+    },
+  } as unknown as Auth;
+  const app = new Hono<AppEnv>();
+  app.onError(errorHandler({ error() {}, warn() {} } as unknown as Logger));
+  app.use("/api/admin/*", requireAdmin(auth));
+  app.get("/api/admin/pages", (c) => c.json({ ok: true }));
+  app.get("/api/admin/users", (c) => c.json({ ok: true }));
+  const request = (path: string) =>
+    app.request(path, { headers: { cookie: "session=1" } });
+
+  assert.equal((await request("/api/admin/pages")).status, 200);
+  const closed = await request("/api/admin/users");
+  assert.equal(closed.status, 403);
+  const body = (await closed.json()) as { error: { code: string } };
+  assert.equal(body.error.code, "CONTENT_EDITOR");
 });

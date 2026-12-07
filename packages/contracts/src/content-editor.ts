@@ -10,14 +10,24 @@
  * web's tests) and a code block's from its props' fields. `contentChanges`
  * compares two page trees and either lists the changes, all on those paths,
  * or names the first thing outside them. The server runs it on every page
- * save a content editor makes; the editor runs it before saving, to say so
- * sooner and to save only those changes onto the stored draft.
+ * save a content editor makes, and on the draft against the live page when
+ * one publishes; the editor runs it before saving, to say so sooner and to
+ * save only those changes onto the stored draft.
+ *
+ * On those paths, words stay words: a string changes to a string where
+ * there was one, and nothing is added or taken away. The places links go in
+ * the words stay as they were (some may go, none are added or changed), and
+ * a picture's address is one of the media library's.
  */
 
 import type { AppBlockField } from "./app-block-define.js";
 import { appBlockName } from "./app-block-define.js";
 import { appBlockFields, appBlockOf } from "./app-blocks.js";
-import { siteBlockContent } from "./content-fields.generated.js";
+import {
+  siteBlockContent,
+  siteBlockPictures,
+} from "./content-fields.generated.js";
+import { libraryPictureId } from "./media.js";
 import { sameTree } from "./tree-diff.js";
 
 /** Said for a page or a part of Admin a content editor can't open. */
@@ -26,18 +36,26 @@ export const contentEditorMessage =
 /** Said when a content editor without the publish switch publishes. */
 export const contentEditorPublishMessage =
   "Ask an admin to publish this page, or to let you publish";
+/**
+ * Said when a content editor publishes a page whose draft differs from the
+ * live page in more than words and pictures, or that was never published,
+ * or that an agent drafted.
+ */
+export const contentEditorAdminPublishMessage =
+  "This page has changes only an admin can publish";
 /** The error code of every refusal a content editor gets. */
 export const contentEditorCode = "CONTENT_EDITOR";
 
 /**
  * The prop paths a content editor may change in each primitive: its words,
  * an image's address and alt text, and a container's background picture.
- * `format` is a text's inline Markdown switch (bold, italic, links in the
- * words). A path's `*` stands for a list item's place.
+ * A text's `format` (whether it's inline Markdown) stays as it is: they
+ * change formatted words, never whether they're formatted. A path's `*`
+ * stands for a list item's place.
  */
 export const primitiveContent: Readonly<Record<string, readonly string[]>> = {
-  Heading: ["text", "format"],
-  Text: ["text", "format"],
+  Heading: ["text"],
+  Text: ["text"],
   Button: ["label"],
   Image: ["src", "alt"],
   Section: ["image.src", "image.alt"],
@@ -46,6 +64,14 @@ export const primitiveContent: Readonly<Record<string, readonly string[]>> = {
   // A tab's, question's or slide's name, and the tab list's.
   Item: ["label"],
   Tabs: ["label"],
+};
+
+/** Which of the primitives' content paths are a picture's address. */
+export const primitivePictures: Readonly<Record<string, readonly string[]>> = {
+  Image: ["src"],
+  Section: ["image.src"],
+  Stack: ["image.src"],
+  Grid: ["image.src"],
 };
 
 /** The parts of a field a content editor may change, as prop paths. */
@@ -65,8 +91,10 @@ const joined = (base: string, key: string) =>
  * words: a section's anchor and a feature's anchor id, a glossary or
  * answers topic's address, the cost chart's currency code, an agent's
  * connect command, how many rows show before the button and a tile's
- * shape. A block's own `source` is the tag new subscribers get; inside a
- * list's item it's who said a quote, so only the first is left out.
+ * shape, and any slug, id, link, address or download (a gated download's
+ * file, by its slug), whatever the block calls it. A block's own `source`
+ * is the tag new subscribers get; inside a list's item it's who said a
+ * quote, so only the first is left out.
  */
 const notWords = new Set([
   "anchor",
@@ -78,8 +106,17 @@ const notWords = new Set([
   "aspect",
   "phoneAspect",
   "newsletterSource",
+  "slug",
+  "id",
+  "href",
+  "url",
+  "download",
 ]);
+// A camel-cased name for one of those: `formId`, `videoUrl`, `pdfDownload`.
+const addressName = /(Id|Slug|Href|Url|Download)$/;
 const isTag = (base: string, key: string) => !base && key === "source";
+const isWordsKey = (base: string, key: string, last: string) =>
+  !notWords.has(last) && !addressName.test(last) && !isTag(base, key);
 
 /**
  * A site block's content paths from its fields: words (text, Markdown, a
@@ -101,8 +138,7 @@ export function contentPathsOf(
       case "text":
         if (
           !("parse" in field && field.parse) &&
-          !notWords.has(last) &&
-          !isTag(base, field.key)
+          isWordsKey(base, field.key, last)
         )
           paths.push(at);
         break;
@@ -125,15 +161,40 @@ export function contentPathsOf(
   return paths;
 }
 
+/**
+ * Which of a site block's content paths are a picture's address: an image
+ * field's, and the same inside a list's items.
+ */
+export function picturePathsOf(
+  fields: readonly ContentFieldLike[],
+  base = "",
+): string[] {
+  const paths: string[] = [];
+  for (const field of fields) {
+    const at = joined(base, field.key);
+    if (field.type === "image")
+      paths.push("srcOnly" in field && field.srcOnly ? at : joined(at, "src"));
+    else if (field.type === "list" && "fields" in field)
+      paths.push(...picturePathsOf(field.fields, joined(at, "*")));
+  }
+  return paths;
+}
+
 const appTextKinds = new Set(["text", "multiline", "markdown", "image"]);
 
-function appBlockPaths(fields: AppBlockField[], base: string): string[] {
+function appBlockPaths(
+  fields: AppBlockField[],
+  base: string,
+  kinds: ReadonlySet<string> = appTextKinds,
+): string[] {
   return fields.flatMap((field) => {
     const at = joined(base, field.key);
-    if (field.kind === "list") return appBlockPaths(field.fields, `${at}.*`);
-    return appTextKinds.has(field.kind) ? [at] : [];
+    if (field.kind === "list")
+      return appBlockPaths(field.fields, `${at}.*`, kinds);
+    return kinds.has(field.kind) ? [at] : [];
   });
 }
+const appPictureKinds = new Set(["image"]);
 
 type NodeLike = {
   type: { resolvedName: string };
@@ -156,6 +217,52 @@ export function contentPaths(node: Pick<NodeLike, "type" | "props">) {
     return block ? appBlockPaths(appBlockFields(block), "props") : [];
   }
   return primitiveContent[name] ?? siteBlockContent[name] ?? [];
+}
+
+/** Which of this layer's content paths are a picture's address. */
+export function picturePaths(node: Pick<NodeLike, "type" | "props">) {
+  const name = node.type.resolvedName;
+  if (name === appBlockName) {
+    const block = appBlockOf(node.props.block);
+    return block
+      ? appBlockPaths(appBlockFields(block), "props", appPictureKinds)
+      : [];
+  }
+  return primitivePictures[name] ?? siteBlockPictures[name] ?? [];
+}
+
+/*
+ * Where links in words go: a Markdown link's or picture's target, a
+ * reference's, an autolink's, a bare web address or email address, and an
+ * HTML or directive attribute's (href, src and the like). Read loosely, so
+ * anything that might become a link counts; the same reading on both sides
+ * of a change is what matters.
+ */
+const targetPatterns = [
+  /\]\(\s*<([^>\n]*)>/g,
+  /\]\(\s*([^\s)]+)/g,
+  /^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)/gm,
+  /<([a-z][a-z\d+.-]{1,31}:[^\s<>]*)>/gi,
+  /\b((?:https?:\/\/|www\.)[^\s<>"'()[\]]+)/gi,
+  /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g,
+  /\b(?:href|src|srcset|action|formaction|poster|data|xlink:href)\s*=\s*["']?([^"'\s>}]+)/gi,
+];
+
+/** Every place a link or picture in these words could go. */
+export function possibleLinkTargets(text: string): Set<string> {
+  const targets = new Set<string>();
+  for (const pattern of targetPatterns)
+    for (const match of text.matchAll(pattern))
+      if (match[1]) targets.add(match[1]);
+  return targets;
+}
+
+/** Whether the words after a change link nowhere the words before didn't. */
+export function keepsLinkTargets(before: string, after: string) {
+  const was = possibleLinkTargets(before);
+  for (const target of possibleLinkTargets(after))
+    if (!was.has(target)) return false;
+  return true;
 }
 
 type Path = (string | number)[];
@@ -189,6 +296,8 @@ export type ContentIssueKind =
   | "rename"
   | "hide"
   | "items"
+  | "parts"
+  | "pictures"
   | "layout"
   | "styles"
   | "links"
@@ -204,9 +313,11 @@ const issueWords: Record<ContentIssueKind, string> = {
   rename: "rename layers",
   hide: "show or hide layers",
   items: "add or remove a list's items",
+  parts: "add or remove a layer's words or pictures",
+  pictures: "use a picture from outside the media library",
   layout: "change a layer's layout",
   styles: "change a layer's styles",
-  links: "change where links go",
+  links: "change where a link goes",
   code: "change code",
   settings: "change a layer's settings",
   page: "change the page's settings",
@@ -219,7 +330,11 @@ export type ContentIssue = {
   message: string;
 };
 
-function issue(kind: ContentIssueKind, layer?: string): ContentIssue {
+/** A refusal of this kind, about this layer when it is one. */
+export function contentIssue(
+  kind: ContentIssueKind,
+  layer?: string,
+): ContentIssue {
   return {
     kind,
     layer,
@@ -331,127 +446,185 @@ function propKind(path: Path): ContentIssueKind {
 
 const isPlain = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const isWords = (value: unknown) =>
-  value === undefined || typeof value === "string";
 
-/** One change a content editor made: a string set, or cleared, at a path. */
+/**
+ * One change a content editor made: a string, at a path where there was
+ * one. `picture` marks a picture's new address, one of the library's.
+ */
 export type ContentChange = {
   node: string;
   path: Path;
-  value: string | undefined;
+  value: string;
+  picture?: true;
 };
 
 /**
- * The changes between two props, all on the layer's content paths, or the
- * first that isn't. A list keeps its length; an object that's missing on
- * one side reads as empty, so a picture added where none was is a change of
- * its address.
+ * What a change outside the content paths is, by the first place inside it
+ * that differs (a padding inside a style is layout, not styles). An object
+ * missing on one side reads as empty here: this only names the change.
  */
-function propChanges(
-  node: string,
-  paths: readonly string[],
-  before: unknown,
-  after: unknown,
-  path: Path,
-  changes: ContentChange[],
-): ContentIssueKind | null {
-  if (sameTree(before, after)) return null;
-  if (isPlain(before) || isPlain(after)) {
-    if (
-      (before !== undefined && !isPlain(before)) ||
-      (after !== undefined && !isPlain(after))
-    )
-      return propKind(path);
+function kindOf(before: unknown, after: unknown, path: Path): ContentIssueKind {
+  const objectish = (value: unknown) => value === undefined || isPlain(value);
+  if (
+    (isPlain(before) || isPlain(after)) &&
+    objectish(before) &&
+    objectish(after)
+  ) {
     const left = (before ?? {}) as Record<string, unknown>;
     const right = (after ?? {}) as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-      const found = propChanges(
-        node,
-        paths,
-        left[key],
-        right[key],
-        [...path, key],
-        changes,
-      );
-      if (found) return found;
-    }
-    return null;
+    for (const key of new Set([...Object.keys(left), ...Object.keys(right)]))
+      if (!sameTree(left[key], right[key]))
+        return kindOf(left[key], right[key], [...path, key]);
   }
-  if (Array.isArray(before) || Array.isArray(after)) {
-    const left = before ?? [];
-    const right = after ?? [];
-    if (!Array.isArray(left) || !Array.isArray(right)) return propKind(path);
-    if (left.length !== right.length)
-      return holdsContent(paths, path) ? "items" : propKind(path);
-    for (const [index, item] of right.entries()) {
-      const found = propChanges(
-        node,
-        paths,
-        left[index],
-        item,
-        [...path, index],
-        changes,
-      );
-      if (found) return found;
-    }
-    return null;
-  }
-  if (isContentPath(paths, path) && isWords(before) && isWords(after)) {
-    changes.push({ node, path, value: after as string | undefined });
-    return null;
-  }
+  if (
+    Array.isArray(before) &&
+    Array.isArray(after) &&
+    before.length === after.length
+  )
+    for (const [index, item] of after.entries())
+      if (!sameTree(before[index], item))
+        return kindOf(before[index], item, [...path, index]);
   return propKind(path);
+}
+
+/** Where a walk through one layer's props keeps what it finds. */
+type Walk = {
+  node: string;
+  paths: readonly string[];
+  pictures: readonly string[];
+  changes: ContentChange[];
+  /** What's refused, in the order found. */
+  issues: ContentIssueKind[];
+};
+
+/**
+ * Compares a layer's props, adding each change on its content paths to the
+ * walk's and each refusal to its issues; true when it refused something.
+ * On the way to a content path both sides have the same shape: the same
+ * keys, a list as long, an object where there was one. On it, a string
+ * changes to a string, its words linking nowhere new, and a picture's
+ * address to one of the library's.
+ */
+function walk(at: Walk, before: unknown, after: unknown, path: Path): boolean {
+  if (sameTree(before, after)) return false;
+  const refuse = (kind: ContentIssueKind) => {
+    at.issues.push(kind);
+    return true;
+  };
+  if (isContentPath(at.paths, path)) {
+    if (typeof before !== "string" || typeof after !== "string")
+      return refuse(
+        before === undefined || after === undefined ? "parts" : "settings",
+      );
+    if (isContentPath(at.pictures, path)) {
+      if (libraryPictureId(after) === null) return refuse("pictures");
+      at.changes.push({ node: at.node, path, value: after, picture: true });
+      return false;
+    }
+    if (!keepsLinkTargets(before, after)) return refuse("links");
+    at.changes.push({ node: at.node, path, value: after });
+    return false;
+  }
+  if (path.length > 0 && !holdsContent(at.paths, path))
+    return refuse(kindOf(before, after, path));
+  if (isPlain(before) && isPlain(after)) {
+    let refused = false;
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)]))
+      refused = walk(at, before[key], after[key], [...path, key]) || refused;
+    return refused;
+  }
+  if (Array.isArray(before) && Array.isArray(after)) {
+    if (before.length !== after.length) return refuse("items");
+    let refused = false;
+    for (const [index, item] of after.entries())
+      refused = walk(at, before[index], item, [...path, index]) || refused;
+    return refused;
+  }
+  return refuse(
+    before === undefined || after === undefined ? "parts" : "settings",
+  );
 }
 
 /**
  * Every change from one page tree to the next, when each is a content
  * editor's to make, or the first that isn't: a layer added, removed, moved,
- * renamed, shown or hidden, or a prop outside its content paths.
+ * renamed, shown or hidden, or a prop outside its content paths. With
+ * `all`, the changes that are theirs come back beside the first that isn't,
+ * so the editor can save those and say why the rest can't be.
  */
 export function contentChanges(
   before: ContentTree,
   after: ContentTree,
+  { all = false }: { all?: boolean } = {},
 ): { changes: ContentChange[]; issue: ContentIssue | null } {
   const changes: ContentChange[] = [];
-  const refuse = (kind: ContentIssueKind, node?: NodeLike) => ({
-    changes: [],
-    issue: issue(kind, node ? layerName(node) : undefined),
+  let first: ContentIssue | null = null;
+  // Notes a refusal; true when that's the end of it.
+  const refused = (kind: ContentIssueKind, node?: NodeLike) => {
+    first ??= contentIssue(kind, node ? layerName(node) : undefined);
+    return !all;
+  };
+  const result = () => ({
+    changes: first && !all ? [] : changes,
+    issue: first,
   });
   for (const [id, node] of Object.entries(after))
-    if (!Object.hasOwn(before, id)) return refuse("add", node);
+    if (!Object.hasOwn(before, id) && refused("add", node)) return result();
   for (const [id, node] of Object.entries(before))
-    if (!Object.hasOwn(after, id)) return refuse("remove", node);
+    if (!Object.hasOwn(after, id) && refused("remove", node)) return result();
   for (const [id, was] of Object.entries(before)) {
-    const now = after[id] as NodeLike;
-    if (was.type.resolvedName !== now.type.resolvedName)
-      return refuse("replace", now);
+    const now = after[id];
+    if (!now) continue;
+    if (was.type.resolvedName !== now.type.resolvedName) {
+      if (refused("replace", now)) return result();
+      continue;
+    }
     if (
-      !sameTree(was.nodes, now.nodes) ||
-      (was.parent ?? null) !== (now.parent ?? null) ||
-      !sameTree(was.linkedNodes ?? {}, now.linkedNodes ?? {}) ||
-      Boolean(was.isCanvas) !== Boolean(now.isCanvas)
+      (!sameTree(was.nodes, now.nodes) ||
+        (was.parent ?? null) !== (now.parent ?? null) ||
+        !sameTree(was.linkedNodes ?? {}, now.linkedNodes ?? {}) ||
+        Boolean(was.isCanvas) !== Boolean(now.isCanvas)) &&
+      refused("move", now)
     )
-      return refuse("move", now);
-    if (Boolean(was.hidden) !== Boolean(now.hidden)) return refuse("hide", now);
+      return result();
+    if (Boolean(was.hidden) !== Boolean(now.hidden) && refused("hide", now))
+      return result();
     if (
-      (was.displayName ?? "") !== (now.displayName ?? "") ||
-      (was.custom?.displayName ?? "") !== (now.custom?.displayName ?? "")
+      ((was.displayName ?? "") !== (now.displayName ?? "") ||
+        (was.custom?.displayName ?? "") !== (now.custom?.displayName ?? "")) &&
+      refused("rename", now)
     )
-      return refuse("rename", now);
+      return result();
     const { displayName: _was, ...wasCustom } = was.custom ?? {};
     const { displayName: _now, ...nowCustom } = now.custom ?? {};
-    if (!sameTree(wasCustom, nowCustom)) return refuse("settings", now);
-    const kind = propChanges(
-      id,
-      contentPaths(was),
+    if (!sameTree(wasCustom, nowCustom) && refused("settings", now))
+      return result();
+    const issues: ContentIssueKind[] = [];
+    walk(
+      {
+        node: id,
+        paths: contentPaths(was),
+        pictures: picturePaths(was),
+        changes,
+        issues,
+      },
       was.props,
       now.props,
       [],
-      changes,
     );
-    if (kind) return refuse(kind, now);
+    if (issues[0] && refused(issues[0], now)) return result();
   }
-  return { changes, issue: null };
+  return result();
+}
+
+/** The library assets a content editor's changes set as pictures. */
+export function picturesSet(changes: readonly ContentChange[]): string[] {
+  const ids = new Set<string>();
+  for (const change of changes) {
+    const id = change.picture ? libraryPictureId(change.value) : null;
+    if (id) ids.add(id);
+  }
+  return [...ids];
 }
 
 /** The page's own fields a content editor may not change (PRD 80's). */
@@ -465,59 +638,127 @@ export const pageSettingKeys = [
 ] as const;
 
 /**
- * What's wrong with a content editor's page save, given the draft it
- * replaces, or null: its page settings and code must be left as they are,
- * and its content changed only where `contentChanges` allows.
+ * A content editor's page save, given the draft it replaces: what's wrong
+ * with it, or null, and the library pictures it sets (the server checks
+ * they're there). Its page settings and code must be left as they are, and
+ * its content changed only where `contentChanges` allows.
  */
-export function contentEditorSaveIssue(
+export function contentEditorSave(
   current: Record<string, unknown> & { content: unknown },
   input: Record<string, unknown>,
-): ContentIssue | null {
+): { issue: ContentIssue | null; pictures: string[] } {
+  const refused = (found: ContentIssue) => ({ issue: found, pictures: [] });
   for (const key of pageSettingKeys)
     if (input[key] !== undefined && !sameTree(input[key], current[key]))
-      return issue("page");
+      return refused(contentIssue("page"));
   if (
     input.headCode !== undefined &&
     !sameTree(input.headCode, current.headCode)
   )
-    return issue("code");
-  if (input.content === undefined) return null;
-  return contentChanges(
+    return refused(contentIssue("code"));
+  if (input.content === undefined) return { issue: null, pictures: [] };
+  const found = contentChanges(
     current.content as ContentTree,
     input.content as ContentTree,
-  ).issue;
+  );
+  return { issue: found.issue, pictures: picturesSet(found.changes) };
+}
+
+/** What's wrong with a content editor's page save, or null. */
+export function contentEditorSaveIssue(
+  current: Record<string, unknown> & { content: unknown },
+  input: Record<string, unknown>,
+): ContentIssue | null {
+  return contentEditorSave(current, input).issue;
+}
+
+/** A page's live copy, as the server keeps it (pages.published). */
+type LiveCopy = {
+  title: string;
+  description: string;
+  content: unknown;
+  headCode?: string;
+  shareImage?: string;
+  noindex?: boolean;
+  inSiteSearch?: boolean;
+};
+
+/**
+ * Whether a content editor may publish this draft over the live page, and
+ * the library pictures it puts live: only when the page is live already
+ * and the draft differs from it in words and pictures alone, by the same
+ * rules as their saves. Its title, description, head code, share image,
+ * search settings and layers are the live page's. (Never-published pages
+ * and an agent's drafts are an admin's to publish; the server checks the
+ * agent.)
+ */
+export function contentEditorPublish(
+  draft: {
+    title: string;
+    description: string;
+    content: unknown;
+    headCode?: string | null;
+    shareImage?: string | null;
+    noindex?: boolean | null;
+    inSiteSearch?: boolean | null;
+  },
+  live: LiveCopy | null,
+): { may: boolean; pictures: string[] } {
+  const no = { may: false, pictures: [] };
+  if (!live) return no;
+  if (
+    draft.title !== live.title ||
+    draft.description !== live.description ||
+    (draft.headCode || "") !== (live.headCode || "") ||
+    (draft.shareImage || "") !== (live.shareImage || "") ||
+    Boolean(draft.noindex) !== Boolean(live.noindex) ||
+    (draft.inSiteSearch !== false) !== (live.inSiteSearch !== false)
+  )
+    return no;
+  const found = contentChanges(
+    live.content as ContentTree,
+    draft.content as ContentTree,
+  );
+  return found.issue ? no : { may: true, pictures: picturesSet(found.changes) };
 }
 
 /**
  * The tree with each change made in it: a content editor's changes, found
  * in the editor's own copy, made on the stored draft so nothing else the
- * editor would have tidied on load goes with them. `missed` counts the
- * changes whose layer isn't in the tree.
+ * editor would have tidied on load goes with them. A change is made only
+ * where the stored draft has a string at its path, so nothing is added:
+ * `missed` counts the others (a layer that's gone, or a part the editor
+ * filled in on load that the stored draft doesn't have), and `made` lists
+ * the ones made.
  */
 export function applyContentChanges<T extends ContentTree>(
   tree: T,
   changes: readonly ContentChange[],
-): { tree: T; missed: number } {
+): { tree: T; missed: number; made: ContentChange[] } {
   const next = structuredClone(tree);
+  const made: ContentChange[] = [];
   let missed = 0;
   for (const change of changes) {
-    const node = next[change.node];
-    if (!node) {
+    let at: unknown = next[change.node]?.props;
+    for (const part of change.path.slice(0, -1))
+      at =
+        typeof at === "object" && at !== null
+          ? (at as Record<string | number, unknown>)[part]
+          : undefined;
+    const last = change.path[change.path.length - 1];
+    const parent = at as Record<string | number, unknown> | null | undefined;
+    if (
+      last === undefined ||
+      typeof parent !== "object" ||
+      parent === null ||
+      !Object.hasOwn(parent, last) ||
+      typeof parent[last] !== "string"
+    ) {
       missed++;
       continue;
     }
-    let at: Record<string | number, unknown> = node.props;
-    change.path.forEach((part, index) => {
-      if (index === change.path.length - 1) {
-        if (change.value === undefined) delete at[part];
-        else at[part] = change.value;
-        return;
-      }
-      const child = at[part];
-      if (typeof child !== "object" || child === null)
-        at[part] = typeof change.path[index + 1] === "number" ? [] : {};
-      at = at[part] as Record<string | number, unknown>;
-    });
+    parent[last] = change.value;
+    made.push(change);
   }
-  return { tree: next, missed };
+  return { tree: next, missed, made };
 }

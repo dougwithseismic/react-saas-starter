@@ -33,10 +33,12 @@ const routes: [methods: string[], path: RegExp][] = [
   [["GET"], new RegExp(`^${page}/comments$`)],
   [["POST"], new RegExp(`^${page}/comments/read$`)],
   [["GET"], /^\/api\/admin\/page-comment-people$/],
-  // The media library: choosing a picture, and uploading one.
+  // The media library: choosing a picture, and uploading one. Not a
+  // file's original (its route is an admin's: originals keep metadata
+  // such as where a photo was taken).
   [["GET", "POST"], /^\/api\/admin\/media$/],
   [["GET"], /^\/api\/admin\/media\/(ids|manifest)$/],
-  [["GET"], /^\/api\/admin\/media\/[^/]+(\/original)?$/],
+  [["GET"], /^\/api\/admin\/media\/[^/]+$/],
   // What the canvas draws a page with: its components, forms and the
   // site's styles, read only.
   [["GET"], /^\/api\/admin\/components(\/[^/]+)?$/],
@@ -56,6 +58,7 @@ export function contentEditorMay(method: string, path: string): boolean {
 // Auth's admin endpoints. A buyer's own routes (PRD 105) guard themselves
 // with their `requireAdmin`, which a content editor doesn't pass.
 const adminArea = /^\/api\/(admin|auth\/admin)(\/|$)/;
+const stopImpersonating = "/api/auth/admin/stop-impersonating";
 
 /** Whether this request is to a part of the API that's an admin's. */
 export function isAdminArea(path: string) {
@@ -74,6 +77,13 @@ export function contentEditorGuard(auth: Auth) {
     const session = await requestSession(c, auth);
     if (!isContentEditor(session?.user.role)) return next();
     if (contentEditorMay(c.req.method, path)) return next();
+    // An admin impersonating a content editor goes back to being themself.
+    if (
+      session?.session.impersonatedBy &&
+      c.req.method === "POST" &&
+      path === stopImpersonating
+    )
+      return next();
     if (path.startsWith("/api/auth/"))
       return c.json(
         { code: contentEditorCode, message: contentEditorMessage },
