@@ -97,8 +97,9 @@ indexes that exist, or reserves the next migration number at merge.
   search for courses, affiliates and community posts; only plain ⌘K opens the bar; a
   read-only account gets no Invite someone in the app's bar; the admin's empty box lists its
   screens.
-- [ ] After #279 (the content editor) merges: rebase, let `sectionsFor` give a content editor
-  Pages and Media only, and allow `GET /api/admin/search` for them with the pages kind only.
+- [x] With #279 (the content editor): `sectionsFor` gives a content editor Pages and Media only
+  and no actions (`startsThings`), and `GET /api/admin/search` is on the content-editor
+  allow-list and finds them pages only (`contentEditorSearchKinds`).
 
 ## Implementation notes
 
@@ -131,8 +132,11 @@ indexes that exist, or reserves the next migration number at merge.
   courses, forms, experiments and affiliates use a light `ILIKE`, because their list functions
   are heavy or (affiliates) approve what's due as they read. No migration: there are no trigram
   indexes to reuse, and the lists already search with `ILIKE`.
-- **Roles.** Until #279, the bar's places follow the admin sidebar (`opensAdmin`), and actions
-  are hidden from read-only accounts. Records are decided on the server.
+- **Roles.** The bar's places follow the admin sidebar: every section for an admin or the
+  viewer, `contentEditorSections` (Pages and Media) for a content editor (`entersAdmin`).
+  Actions are for admins only (`startsThings`): the viewer changes nothing, and a content editor
+  changes the words and pictures of pages that exist. Records are decided on the server, and a
+  content editor's search covers pages only. Media has no record kind; its screen is a place.
 - **Actions.** New page, New product and New post open their list with `?find=new.<thing>`,
   which presses the page's own button; New experiment, New form and New overlay have their own
   screens. Invite someone opens the organisation's invite. The themes and Sign out stay.

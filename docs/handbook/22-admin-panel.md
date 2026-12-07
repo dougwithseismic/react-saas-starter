@@ -122,7 +122,8 @@ helpers are in `packages/contracts/src/admin.ts`.
 `/admin` on Pages, shows "Content editor" in the top bar with a note of what the role allows
 (publish, or drafts for an admin to publish) in place of the site status bar and the inbox, and
 answers any other section with "Not part of your role". Their Admin link shows in the app's user
-menu, command menu and sidebar (`entersAdmin`). The server's checks are in
+menu, command menu and sidebar (`entersAdmin`). Their command bar (⌘K, below) finds the Pages
+and Media screens and their pages, and starts nothing. The server's checks are in
 [Auth and organisations](auth-and-organisations).
 
 **Read-only accounts.** `readOnlyAccounts(auth)` in `apps/server/src/middleware/read-only.ts`
@@ -955,7 +956,9 @@ with **Cancel** at the top.
   ("Site settings › Cookie banner") and the words people use. `places.ts` turns them into rows
   and loads with the bar for anyone who opens the admin, as its own chunk. `adminIndex(role)`
   keeps the rows whose sidebar section the role opens (`sectionsFor`: every section for an
-  admin or a viewer, none for anyone else) and drops actions for a read-only account. The app's
+  admin or a viewer, Pages and Media for a content editor, none for anyone else) and drops
+  actions for anyone but an admin (`startsThings`): a viewer changes nothing, and a content
+  editor changes the words and pictures of pages that exist. The app's
   own places (Dashboard, Account, Security, the organisation switcher, themes, Sign out, Invite
   someone) are ranked with them; a read-only account gets no Invite someone or Create
   organisation anywhere. With the box empty, Go to lists the sidebar's screens in its order
@@ -983,7 +986,9 @@ with **Cancel** at the top.
   when it closes after a pick, so the field keeps it.
 - **Records** come from `GET /api/admin/search?q=` (`apps/server/src/modules/admin-search`,
   DTOs in `packages/contracts/src/admin-search.ts`), behind `requireAdmin`, so admins and
-  viewers only. `q` is 2 to 100 characters after trimming. Each kind is asked at once
+  viewers, and content editors through their allow-list (`content-editor.ts`), who get the
+  pages kind only (`contentEditorSearchKinds`; media has no record kind, and the Media screen
+  is a place). `q` is 2 to 100 characters after trimming. Each kind is asked at once
   (`Promise.allSettled`); one that fails is logged and left out, and only kinds with a match
   come back, in `adminSearchKinds` order, each with up to five hits, `more`, and `seeAll` (its
   list, filtered by `q`: Courses and the Affiliates tab filter by it in the browser, and
@@ -1212,8 +1217,8 @@ with **Cancel** at the top.
   has no feature imports; screens pass the media library and link search in.
 - Navigable state (search, page, selection, tabs) goes in the URL through `validateSearch`.
   Remote data goes through TanStack Query. Zustand holds UI preferences only.
-- The command bar never deletes anything: its actions start something, and a read-only account
-  doesn't see them. Its records come only from `GET /api/admin/search`, which asks each module
+- The command bar never deletes anything: its actions start something, and only an admin sees
+  them. Its records come only from `GET /api/admin/search`, which asks each module
   with that module's own access rules; recent places never keep a record that names someone.
 
 ## Check it

@@ -57,7 +57,7 @@ Press **⌘K** (Ctrl+K on Windows and Linux) anywhere in the admin, or **Search*
 
 Choosing a setting opens its page, scrolls to it, puts the cursor in it and makes it glow for a moment; the address carries `?find=` with where you landed, so Back and a shared link work. An empty box lists the last eight places you opened, then the admin's screens. In a formatted text field ⌘K still makes a link; the page editor keeps ⌘K for its quick actions, where **Search the admin** opens the bar. ↑ and ↓ move, Enter opens, ⌘Enter (Ctrl+Enter) opens in a new tab and Escape closes. On a phone the bar fills the screen, with **Cancel** at the top. The app's own ⌘K menu finds the same things for anyone who can open the admin.
 
-The bar shows only what your account can open, and the server decides which records you find: a viewer finds no actions, and the read-only demo finds its sample people and orders, never real ones.
+The bar shows only what your account can open, and the server decides which records you find: a viewer finds no actions, the read-only demo finds its sample people and orders, never real ones, and a content editor finds the Pages and Media screens and your pages, nothing else.
 
 ## Admins, viewers and content editors
 

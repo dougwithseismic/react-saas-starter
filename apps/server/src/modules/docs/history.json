@@ -176,8 +176,8 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "4bb683ac3dda1c153a9939684429c696e2127c13",
-      "date": "2026-12-07T19:05:24.300Z",
+      "hash": "5ede9adb31d1db092f3c3e31a55d6fb0ecc39347",
+      "date": "2026-12-07T19:14:53.138Z",
       "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
@@ -279,7 +279,7 @@
   "changes": [
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-07T19:05:24.300Z",
+      "date": "2026-12-07T19:14:53.138Z",
       "commit": null,
       "line": "Updated",
       "added": false

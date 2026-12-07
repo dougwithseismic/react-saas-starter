@@ -335,8 +335,9 @@ The server checks the role in four places:
   this", before the route runs. The list is an allow-list, so a route added later is closed to
   them until it's listed: the pages list, reading and saving a page, publishing it, presence,
   reading comments, the media library (list, read, upload; not a file's original, which keeps
-  its metadata and stays an admin's), and reads of components, forms and the site's styles and
-  settings that the canvas draws with. The one auth route is
+  its metadata and stays an admin's), reads of components, forms and the site's styles and
+  settings that the canvas draws with, and the command bar's `GET /api/admin/search`, which
+  finds them pages only (`contentEditorSearchKinds`). The one auth route is
   `POST /api/auth/admin/stop-impersonating`, and only in a session an admin impersonates
   (`session.impersonatedBy`), so an admin trying the role can get back. `requireAdmin` asks the
   same question and answers with the same `CONTENT_EDITOR` code, so an admin route mounted

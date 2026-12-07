@@ -81,9 +81,10 @@
   a moment. The address says where you landed, so Back and a shared link work.
 - People, orders and the rest come from the server, five of each kind with **See all in …**
   for the rest, and only what your account may see: the read-only demo finds its sample
-  people, never real ones.
-- **New page**, **New product**, **New post**, **New experiment** and **Invite someone** start
-  from the bar, for accounts that can make changes.
+  people, never real ones, and a content editor finds the Pages and Media screens and your
+  pages.
+- **New page**, **New product**, **New post** and **New experiment** start from the bar for
+  admins, and **Invite someone** for any account that can make changes.
 - An empty box lists the last eight places you opened, then the admin's screens. **⌘Enter**
   opens a result in a new tab.
 - In a formatted text field ⌘K still makes a link. The full-screen editors have the bar too;
