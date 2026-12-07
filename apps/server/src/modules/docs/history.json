@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f5a60bf072",
-    "date": "2026-12-07T11:21:18.000Z"
+    "commit": "6ef4d2aa06",
+    "date": "2026-12-07T11:24:48.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -141,9 +141,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/43-overlays.md": {
-      "hash": "0c586058cbccac27deeff4968ccb5c809182eaa1",
-      "date": "2026-12-06T12:23:26.000Z",
-      "commit": "244a315a9d"
+      "hash": "84f7563ba6885829fdc69215f78c5d051da8baea",
+      "date": "2026-12-07T11:29:29.000Z",
+      "commit": null
     },
     "docs/public/44-page-history.md": {
       "hash": "72c2d412a7aed87792ba4be3ff334754de634665",
@@ -277,6 +277,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/43-overlays.md",
+      "date": "2026-12-07T11:29:29.000Z",
+      "commit": null,
+      "line": "Site header: a phone keeps the visitor's Get started beside the menu, and a top bar leaves out Built with",
+      "added": false
+    },
     {
       "file": "docs/public/25-the-community.md",
       "date": "2026-12-07T11:21:18.000Z",

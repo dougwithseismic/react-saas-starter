@@ -2,6 +2,14 @@
 
 ## 2026-12-07
 
+### Phones show "Get started" on the first screen · Improved
+- A visitor on a phone now sees the site's **Get started** button in the header, beside the
+  menu, instead of only inside the menu. A long site name shortens to make room.
+- Someone signed in still finds **Your account** in the menu.
+- An announcement bar across the top of a phone leaves out its "Built with" line, so it takes
+  less of the first screen.
+- Try it: open the site's home page on a phone.
+
 ### Members start a private message by typing a name · Improved
 - **New message** in a member's community inbox finds people as they type a name (two letters
   or more) and opens a conversation with the one they pick. Before, the only way in was

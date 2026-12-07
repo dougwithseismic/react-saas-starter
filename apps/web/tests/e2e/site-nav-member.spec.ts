@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   signedInAttribute,
   signedInHintKey,
@@ -8,7 +8,8 @@ import {
 } from "@repo/contracts";
 
 // The site header's button: "Get started" for a visitor, "Your account"
-// for someone signed in, on the bar and in the phone menu. Both are in the
+// for someone signed in, on the bar and in the phone menu (a phone's bar
+// keeps the visitor's only). Both are in the
 // page; `<html data-signed-in>` (set before the first paint from a hint
 // this browser keeps) shows one, and each read of the session corrects it.
 // The API is stubbed.
@@ -125,7 +126,11 @@ const seen = (page: Page) =>
 const storedHint = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), signedInHintKey);
 
-/** The header's buttons where this screen shows them: the bar, or the menu. */
+/**
+ * The header's buttons where this screen shows them: the visitor's on the
+ * bar at every width, and on a phone someone signed in finds theirs in the
+ * menu.
+ */
 async function buttons(page: Page, isMobile: boolean) {
   if (isMobile) {
     const burger = page.getByRole("button", { name: "Open menu" });
@@ -134,10 +139,48 @@ async function buttons(page: Page, isMobile: boolean) {
   const header = page.getByRole("banner");
   // Exact: the menu's "Terms & privacy" item mentions "your account" too.
   return {
-    cta: header.getByRole("link", { name: "Get started", exact: true }),
+    cta: header
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Get started", exact: true }),
     member: header.getByRole("link", { name: "Your account", exact: true }),
   };
 }
+
+const box = async (locator: Locator) => {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error("Not on screen");
+  return found;
+};
+
+test("on a phone the visitor's Get started is on the bar beside the menu, and the name gives way", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone's bar");
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const errors = await site(page);
+    const bar = page
+      .getByRole("banner")
+      .getByRole("navigation", { name: "Main" });
+    const cta = bar.getByRole("link", { name: "Get started", exact: true });
+    await expect(cta).toBeVisible();
+    const brand = await box(bar.getByRole("link", { name: "Home" }));
+    const button = await box(cta);
+    const burger = await box(page.getByRole("button", { name: "Open menu" }));
+    expect(brand.x + brand.width).toBeLessThanOrEqual(button.x);
+    expect(button.x + button.width).toBeLessThanOrEqual(burger.x);
+    expect(burger.x + burger.width).toBeLessThanOrEqual(width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    // Someone signed in has theirs in the menu, not on the phone's bar.
+    await expect(
+      bar.getByRole("link", { name: "Your account", exact: true }),
+    ).toBeHidden();
+    expect(errors).toEqual([]);
+  }
+});
 
 test("a visitor sees Get started, and never Your account", async ({
   page,

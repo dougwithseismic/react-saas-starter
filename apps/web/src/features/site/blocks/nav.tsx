@@ -169,11 +169,14 @@ const CLOSE_DELAY = 200;
 /** The mark (an ink disc round a white square) and the name in Geist. */
 function Brand() {
   return (
-    <span className="nav-brand flex h-[34px] items-center gap-2">
-      <SiteMark hole="nav-brand-hole size-2 rounded-[2px]" />
+    <span className="nav-brand flex h-[34px] min-w-0 items-center gap-2">
+      <SiteMark
+        className="size-[22px] shrink-0"
+        hole="nav-brand-hole size-2 rounded-[2px]"
+      />
       <EText
         path="brand"
-        className="whitespace-nowrap font-semibold text-[17px] leading-[26px] tracking-[-0.02em]"
+        className="min-w-0 truncate font-semibold text-[17px] leading-[26px] tracking-[-0.02em]"
       />
     </span>
   );
@@ -812,7 +815,7 @@ function SiteNavView({ links = [], search = false, member }: NavProps) {
               <SiteLink
                 href="/"
                 aria-label="Home"
-                className="justify-self-start"
+                className="min-w-0 justify-self-start"
               >
                 <Brand />
               </SiteLink>
@@ -901,11 +904,12 @@ function SiteNavView({ links = [], search = false, member }: NavProps) {
                   );
                 })}
               </ul>
-              <div className="flex items-center justify-end gap-3.5">
+              <div className="flex shrink-0 items-center justify-end gap-3.5">
                 {search && <NavSearchButton />}
                 <NavBellButton />
                 <NavCartButton />
-                <span className="@max-[992px]/page:hidden">
+                {/* On a phone too: the first screen's way in (see nav.css). */}
+                <span className="nav-bar-button">
                   <NavButton member={member} />
                 </span>
                 <button
@@ -1147,7 +1151,8 @@ function SiteNavView({ links = [], search = false, member }: NavProps) {
                       );
                     })}
                   </ul>
-                  {/* The bar shows the button from 992px up. */}
+                  {/* The full-width button; the bar's keeps to a visitor's on a
+                      phone. */}
                   <div
                     className="nav-drawer-row mt-6 @min-[992px]/page:hidden [&_a]:w-full [&_a]:justify-center"
                     style={{ "--i": links.length } as never}
