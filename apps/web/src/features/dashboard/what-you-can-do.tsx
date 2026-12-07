@@ -4,7 +4,11 @@
  * answer's `samples`, starter-demo.ts), a small card offers the code to
  * whoever wants it for their own product.
  */
-import { defaultCommunityPath, starterCode } from "@repo/contracts";
+import {
+  coursesPath,
+  defaultCommunityPath,
+  starterCode,
+} from "@repo/contracts";
 import { Button, Card, CardContent, CardHeader } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import {
@@ -63,7 +67,11 @@ export function WhatYouCanDo({ demo = false }: { demo?: boolean }) {
               </Link>
             </li>
             <li>
-              <Link to="/$" params={{ _splat: "courses" }} className={tile}>
+              <Link
+                to="/$"
+                params={{ _splat: coursesPath.slice(1) }}
+                className={tile}
+              >
                 <Body icon={<BookOpen />} title="Courses">
                   Learn at your own pace, with your progress kept.
                 </Body>

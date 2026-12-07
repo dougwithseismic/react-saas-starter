@@ -27,9 +27,9 @@ import {
 } from "@repo/contracts";
 import { safeRedirect } from "../auth/queries";
 
-export const billingPagePath = "/organisation/billing";
+const billingPagePath = "/organisation/billing";
 /** Billing's param naming the plan whose checkout opens on arrival. */
-export const checkoutPlanParam = "plan";
+const checkoutPlanParam = "plan";
 
 /** Billing, opening the plan's checkout at the period; yearly only when asked. */
 export function planCheckoutPath(
@@ -40,10 +40,6 @@ export function planCheckoutPath(
   if (interval === "year") search.set("interval", interval);
   return `${billingPagePath}?${search}`;
 }
-
-/** Sign up, then on to the address. */
-export const signUpFor = (path: string) =>
-  `/sign-up?redirect=${encodeURIComponent(path)}`;
 
 /** The plan checkout a safe `redirect` is on its way to, or null. */
 export function planCheckoutOf(
@@ -171,14 +167,6 @@ export function checkoutBlocker(
     ? `${name} isn't sold ${interval === "year" ? "yearly" : "monthly"} here. Choose it below.`
     : `${name} isn't for sale here yet.`;
 }
-
-/** Whether Billing can open the plan's checkout at the period on arrival. */
-export const opensCheckout = (
-  summary: BillingSummary,
-  plan: PaidPlanId,
-  interval: BillingInterval,
-  readOnly = false,
-) => checkoutBlocker(summary, plan, interval, readOnly) === null;
 
 /** The plan as the buyer picked it: "Pro", or "Pro, billed yearly". */
 export const pickedPlan = (plan: PaidPlanId, interval: BillingInterval) =>

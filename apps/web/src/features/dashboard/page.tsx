@@ -34,7 +34,7 @@ import {
   passkeysOptions,
   sessionOptions,
 } from "../auth/queries";
-import { billingOptions, useSamplePlans } from "../billing/queries";
+import { billingOptions, useBillingPlans } from "../billing/queries";
 import { InvitationsCard } from "../organisations/invitations";
 import { organisationOptions } from "../organisations/queries";
 import { AppPage } from "../shell/app-shell";
@@ -97,7 +97,7 @@ export default function DashboardPage() {
   const activeId = session.data?.session.activeOrganizationId;
   const organisation = useQuery(organisationOptions(activeId));
   const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
-  const samples = useSamplePlans();
+  const { samples } = useBillingPlans();
   const hidden = useUiStore((state) => state.checklistHidden);
   const hide = useUiStore((state) => state.hideChecklist);
   const createOrganisation = useUiStore(

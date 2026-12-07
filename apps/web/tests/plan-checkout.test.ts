@@ -15,13 +15,12 @@ import {
   checkoutMarkLife,
   goesToSignUp,
   markCheckout,
-  opensCheckout,
   pickedPlan,
   planCheckoutOf,
   planCheckoutPath,
-  signUpFor,
   takeCheckoutMark,
 } from "../src/features/billing/plan-checkout";
+import { signUpHref } from "../src/features/site/paywall/actions";
 
 const summary = (overrides: Partial<BillingSummary> = {}): BillingSummary => ({
   enabled: true,
@@ -71,7 +70,7 @@ describe("a pricing card's checkout address", () => {
     expect(planCheckoutPath("pro", "year")).toBe(
       "/organisation/billing?plan=pro&interval=year",
     );
-    expect(signUpFor(planCheckoutPath("team", "year"))).toBe(
+    expect(signUpHref(planCheckoutPath("team", "year"))).toBe(
       "/sign-up?redirect=%2Forganisation%2Fbilling%3Fplan%3Dteam%26interval%3Dyear",
     );
   });
@@ -120,7 +119,6 @@ describe("whether Billing opens the picked checkout on arrival", () => {
   it("opens it at the picked period when checkout sells it", () => {
     expect(checkoutBlocker(summary(), "pro", "year")).toBeNull();
     expect(checkoutBlocker(summary(), "team", "month")).toBeNull();
-    expect(opensCheckout(summary(), "pro", "year")).toBe(true);
   });
 
   it("never swaps the period: says so, and shows the plans", () => {
@@ -168,7 +166,6 @@ describe("whether Billing opens the picked checkout on arrival", () => {
     expect(checkoutBlocker(summary(), "pro", "year", true)).toBe(
       "The demo account is read-only, so it can't buy a plan. Sign up to try one.",
     );
-    expect(opensCheckout(summary(), "pro", "year", true)).toBe(false);
   });
 });
 

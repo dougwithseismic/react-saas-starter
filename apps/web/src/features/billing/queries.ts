@@ -40,9 +40,11 @@ export const billingPlansOptions = queryOptions({
 });
 
 /**
- * Whether the plans are the starter demo's samples (`samples`, the server
- * has DEMO_EMAIL set). False until known, and on any other site.
+ * The paid plans checkout sells (`sold`, unknown until loaded), and whether
+ * they're the starter demo's samples (`samples`, the server has DEMO_EMAIL
+ * set): false until known, and on any other site.
  */
-export function useSamplePlans(enabled = true) {
-  return useQuery({ ...billingPlansOptions, enabled }).data?.samples === true;
+export function useBillingPlans(enabled = true) {
+  const plans = useQuery({ ...billingPlansOptions, enabled }).data;
+  return { sold: plans?.sold, samples: plans?.samples === true };
 }

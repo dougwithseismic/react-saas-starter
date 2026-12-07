@@ -38,7 +38,7 @@ import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { useUiStore } from "../../stores/ui-store";
-import { billingPlansOptions } from "../billing/queries";
+import { useBillingPlans } from "../billing/queries";
 import {
   joinsCommunity,
   landingAfterSignIn,
@@ -47,7 +47,7 @@ import {
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
-import { type AuthIntent, authIntent, signInLine, signUpCopy } from "./intent";
+import { authIntent, signInLine, signUpCopy } from "./intent";
 import { AuthLayout } from "./layout";
 import {
   authMethodsOptions,
@@ -65,19 +65,6 @@ const providers: Record<Provider, { label: string; icon: ReactNode }> = {
 };
 
 const minPassword = 12;
-
-/**
- * The paid plans checkout sells, and whether they're the starter demo's
- * samples, asked only on the way to one, so the page promises checkout only
- * where there is one (intent.ts).
- */
-function useSoldPlans(intent: AuthIntent) {
-  const plans = useQuery({
-    ...billingPlansOptions,
-    enabled: intent.kind === "plan",
-  }).data;
-  return { sold: plans?.sold, samples: plans?.samples === true };
-}
 
 function readSearch() {
   const search = new URLSearchParams(window.location.search);
@@ -417,7 +404,9 @@ function DemoAccount({
 function SignIn() {
   const methods = useQuery(authMethodsOptions);
   const intent = authIntent(readSearch().redirect);
-  const { sold, samples } = useSoldPlans(intent);
+  // Asked only on the way to a plan, so the page promises checkout only
+  // where there is one (intent.ts).
+  const { sold, samples } = useBillingPlans(intent.kind === "plan");
   const signedIn = useSignedIn();
   const emailId = useId();
   const passwordId = useId();
@@ -732,7 +721,9 @@ function SignUp() {
   const navigate = useNavigate();
   const reset = useResetAuthState();
   const intent = authIntent(readSearch().redirect);
-  const { sold, samples } = useSoldPlans(intent);
+  // Asked only on the way to a plan, so the page promises checkout only
+  // where there is one (intent.ts).
+  const { sold, samples } = useBillingPlans(intent.kind === "plan");
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
