@@ -423,7 +423,7 @@ const roleNotes: Record<UserRole, string> = {
   user: "Uses the app. Can't open Admin.",
   viewer: "Sees all of Admin, read only.",
   "content-editor":
-    "Content editor: changes the words and pictures on pages and uploads media. No layout, styles, code, settings or users.",
+    "Changes the words and pictures on pages and uploads media. No layout, styles, links' addresses, code, settings or users.",
   admin: "Everything, including other people's roles.",
 };
 
@@ -501,7 +501,13 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
               >
                 <SegmentedItem value="user">User</SegmentedItem>
                 <SegmentedItem value="viewer">Viewer</SegmentedItem>
-                <SegmentedItem value="content-editor">Editor</SegmentedItem>
+                {/* The longest name: room for it, from the others. */}
+                <SegmentedItem
+                  value="content-editor"
+                  className="flex-[1.8] whitespace-nowrap"
+                >
+                  Content editor
+                </SegmentedItem>
                 <SegmentedItem value="admin">Admin</SegmentedItem>
               </Segmented>
               <p className="text-muted-foreground">

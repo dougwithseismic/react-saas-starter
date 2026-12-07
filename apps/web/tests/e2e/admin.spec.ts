@@ -207,6 +207,15 @@ test("an admin searches users and changes a role", async ({ page }) => {
   await page.getByRole("row", { name: /Ada Lovelace/ }).click();
   await expect(page).toHaveURL(/selected=user_ada/);
   await expect(page.getByText("Analytical")).toBeVisible();
+  // Every role's name fits its button, the content editor's too.
+  for (const name of ["User", "Viewer", "Content editor", "Admin"]) {
+    const radio = page.getByRole("radio", { name, exact: true });
+    await expect(radio).toBeVisible();
+    expect(
+      await radio.evaluate((item) => item.scrollWidth <= item.clientWidth),
+      `"${name}" fits`,
+    ).toBe(true);
+  }
   await page.getByRole("radio", { name: "Admin" }).click();
   await expect.poll(() => role).toBe("admin");
 });

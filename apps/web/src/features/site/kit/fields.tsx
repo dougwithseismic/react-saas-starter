@@ -867,18 +867,27 @@ function ImageField({
   const at = (key: string) => (srcOnly ? path : path ? `${path}.${key}` : key);
   const [src, setSrc] = usePath<string>(at("src"));
   const [image, setImage] = usePath<object | undefined>(path);
+  const [alt] = usePath<unknown>(at("alt"));
   const { actions } = useNode();
   const { entries } = useContext(MediaContext);
   const [picking, setPicking] = useState(false);
+  // A content editor (PRD 83, part B) picks or uploads a picture from the
+  // library, and nothing else: no address, no template art, no removing.
+  const contentOnly = useContext(ContentPathsContext) !== null;
   const bundled = siteImages.includes(src ?? "");
   const libraryId = mediaIdOf(src);
   // An optional image can be cleared, which drops the whole prop.
   const empty = optional && path !== "" && image === undefined;
-  // A new image takes the library's alt text unless the block sets its own.
+  // A new image takes the library's alt text unless the block sets its own;
+  // for a content editor, only where there's alt text to replace.
   const choose = (asset: MediaAsset) => {
     actions.setProp((props: Props) => {
       setPath(props, at("src"), asset.url);
-      if (!srcOnly) setPath(props, at("alt"), "");
+      if (
+        !srcOnly &&
+        (!contentOnly || typeof getPath(props, at("alt")) === "string")
+      )
+        setPath(props, at("alt"), "");
     }, 0);
   };
   const uploads = useUploads({ onUploaded: choose });
@@ -930,38 +939,40 @@ function ImageField({
               {title ?? "Choose…"}
             </span>
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`More for ${name}`}
-                className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Ellipsis className="size-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {/* Off while the image already is an address: choosing it
-                  would only empty the one typed. */}
-              <DropdownMenuItem
-                disabled={!empty && !bundled && !libraryId}
-                onSelect={() => setSrc("", 0)}
-              >
-                Use an address…
-              </DropdownMenuItem>
-              {removable && (
-                <DropdownMenuItem
-                  disabled={empty}
-                  onSelect={() => setImage(undefined, 0)}
+          {!contentOnly && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`More for ${name}`}
+                  className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Remove
+                  <Ellipsis className="size-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {/* Off while the image already is an address: choosing it
+                  would only empty the one typed. */}
+                <DropdownMenuItem
+                  disabled={!empty && !bundled && !libraryId}
+                  onSelect={() => setSrc("", 0)}
+                >
+                  Use an address…
                 </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {removable && (
+                  <DropdownMenuItem
+                    disabled={empty}
+                    onSelect={() => setImage(undefined, 0)}
+                  >
+                    Remove
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </PropertyRow>
-      {!empty && !bundled && !libraryId && (
+      {!contentOnly && !empty && !bundled && !libraryId && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
             id={id}
@@ -1007,7 +1018,7 @@ function ImageField({
           />
         ))}
       </div>
-      {!empty && !srcOnly && (
+      {!empty && !srcOnly && (!contentOnly || typeof alt === "string") && (
         <TextField
           path={at("alt")}
           label="Alt text"
@@ -1018,8 +1029,13 @@ function ImageField({
         open={picking}
         onOpenChange={setPicking}
         onPick={choose}
-        bundled={templateArt}
-        onPickBundled={(art) => setSrc(art.src, 0)}
+        {...(contentOnly
+          ? {}
+          : {
+              bundled: templateArt,
+              onPickBundled: (art: (typeof templateArt)[number]) =>
+                setSrc(art.src, 0),
+            })}
       />
     </>
   );

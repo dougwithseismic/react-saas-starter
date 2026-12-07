@@ -139,6 +139,7 @@ import {
   inOverlay,
   isTyping,
   type Persist,
+  type SaveState,
   SaveStatus,
   saveDraft,
   settingsSaved,
@@ -1348,16 +1349,53 @@ function LanguageMenu({
   );
 }
 
-/** What a content editor's role allows, said once under the top bar. */
-function ContentEditorBar({ canPublish }: { canPublish: boolean }) {
+/**
+ * What a content editor's role allows, said once under the top bar; while a
+ * change isn't saved, why, at every width (the save status is desktop only).
+ */
+function ContentEditorBar({
+  canPublish,
+  state,
+  error,
+  reload,
+}: {
+  canPublish: boolean;
+  state: SaveState;
+  error: string | null;
+  reload: () => Promise<void>;
+}) {
   // A component instance is locked to them: said here, where a phone sees
   // it too (the Content panel is desktop only).
-  const { shared } = useEditor((state) => {
-    const [id] = state.events.selected;
+  const { shared } = useEditor((editor) => {
+    const [id] = editor.events.selected;
     return {
-      shared: !!id && state.nodes[id]?.data.name === componentInstanceBlock,
+      shared: !!id && editor.nodes[id]?.data.name === componentInstanceBlock,
     };
   });
+  const [busy, setBusy] = useState(false);
+  if (state === "refused" || state === "error")
+    return (
+      <div className="flex items-center justify-center gap-2.5 border-border border-b bg-panel px-3 py-1.5">
+        <p role="alert" className="min-w-0 text-destructive leading-[1.5]">
+          {error ?? "Your changes aren't saved."}
+        </p>
+        {/* Puts the draft as saved back on the canvas, without the change. */}
+        {state === "refused" && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void reload().finally(() => setBusy(false));
+            }}
+          >
+            Reload
+          </Button>
+        )}
+      </div>
+    );
   return (
     <p
       role="status"
@@ -2021,18 +2059,25 @@ function EditorChrome({
                 </Button>
               )}
             {/* Without the switch, a content editor's changes wait as a
-                draft for an admin to publish. */}
-            {!variant && !canPublish && (
-              <Tooltip content="An admin publishes your changes, or lets you publish">
-                <Badge
-                  tabIndex={0}
-                  variant="outline"
-                  className="h-7 px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Saved as a draft
+                draft for an admin to publish; while a save fails, the bar
+                below says why. */}
+            {!variant &&
+              !canPublish &&
+              (autosave.state === "refused" || autosave.state === "error" ? (
+                <Badge variant="destructive" className="h-7 px-2">
+                  Not saved
                 </Badge>
-              </Tooltip>
-            )}
+              ) : (
+                <Tooltip content="An admin publishes your changes, or lets you publish">
+                  <Badge
+                    tabIndex={0}
+                    variant="outline"
+                    className="h-7 px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Saved as a draft
+                  </Badge>
+                </Tooltip>
+              ))}
             {!variant && canPublish && (
               <PublishControls
                 page={page}
@@ -2069,7 +2114,14 @@ function EditorChrome({
           </>
         }
       />
-      {writer && <ContentEditorBar canPublish={canPublish} />}
+      {writer && (
+        <ContentEditorBar
+          canPublish={canPublish}
+          state={autosave.state}
+          error={autosave.error}
+          reload={reloadDraft}
+        />
+      )}
       <SoftLockBanner lock={lock} noun={variant?.presence?.noun} />
       <StyleStateProvider component={variant?.componentStates}>
         {variant?.bar}

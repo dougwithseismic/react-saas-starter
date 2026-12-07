@@ -64,7 +64,10 @@ async function signedIn(page: BrowserPage, canPublish = false) {
   );
 }
 
-/** The pages list and one page, with every save kept. */
+/**
+ * The pages list and one page, with every save kept; `refuseNext` has the
+ * next save refused as the server refuses a content editor's.
+ */
 async function stubPage(page: BrowserPage, content: PageContent) {
   let draft = {
     id: "page_about",
@@ -83,15 +86,31 @@ async function stubPage(page: BrowserPage, content: PageContent) {
     return route.fulfill({ json: { pages: [summary] } });
   });
   const saves: { content?: PageContent }[] = [];
+  let refusal: string | null = null;
   await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
     if (route.request().method() === "PATCH") {
+      if (refusal) {
+        const message = refusal;
+        refusal = null;
+        return route.fulfill({
+          status: 403,
+          json: { error: { code: "CONTENT_EDITOR", message } },
+        });
+      }
       const body = route.request().postDataJSON();
       saves.push(body);
       draft = { ...draft, ...body };
     }
     return route.fulfill({ json: draft });
   });
-  return { id: draft.id, saves, latest: () => draft.content };
+  return {
+    id: draft.id,
+    saves,
+    latest: () => draft.content,
+    refuseNext: (message: string) => {
+      refusal = message;
+    },
+  };
 }
 
 /** The page editor, its canvas drawn and its editors loaded. */
@@ -124,6 +143,27 @@ async function wordAt(target: Locator, word: string) {
   }, word);
   if (!point) throw new Error(`No "${word}" to double-click`);
   return point;
+}
+
+/**
+ * Writes `text` over a plain text layer on the canvas: a double-click on
+ * `word` types in it, and Escape keeps what was typed.
+ */
+async function write(
+  page: BrowserPage,
+  target: Locator,
+  word: string,
+  text: string,
+) {
+  await target.click();
+  const point = await wordAt(target, word);
+  await page.mouse.dblclick(point.x, point.y);
+  const typing = page.locator(".page-editor-frame [data-editing]");
+  await expect(typing).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type(text);
+  await page.keyboard.press("Escape");
+  await expect(typing).toHaveCount(0);
 }
 
 /** Content without one node's text, to compare everything else. */
@@ -238,17 +278,10 @@ test("in the editor a content editor changes the words, and the layout stays put
   await expect(page.getByText("Saved as a draft")).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
 
-  // Writing on the canvas changes that text and nothing else.
+  // Writing on the canvas changes that text and nothing else. Plain text
+  // stays plain: no formatting menu, which would change its format.
   const intro = frame.locator("p", { hasText: "Say who this page is for" });
-  await intro.click();
-  const word = await wordAt(intro, "Say");
-  await page.mouse.dblclick(word.x, word.y);
-  const editor = frame.locator("[data-inline-editor]");
-  await expect(editor).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.type("We count what matters.");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await write(page, intro, "Say", "We count what matters.");
   await expect(frame.locator("[data-inline-editor]")).toHaveCount(0);
   await expect
     .poll(() => latest().intro?.props.text)
@@ -265,6 +298,73 @@ test("in the editor a content editor changes the words, and the layout stays put
   await page.waitForTimeout(1500);
   expect(saves.length).toBe(sent);
   expect(Object.keys(latest()).sort()).toEqual(Object.keys(original).sort());
+});
+
+test("a change that isn't a content editor's is left out with the reason, at every width, and the rest still save", async ({
+  page,
+}) => {
+  // The narrowest phone too: the reason is under the top bar, not in it.
+  if (test.info().project.name === "mobile")
+    await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page);
+  const original = starterPageContent("About us");
+  const { id, latest, refuseNext } = await stubPage(page, original);
+  const frame = await openEditor(page, id);
+  const reason = page.getByRole("alert").filter({ hasText: "won't be saved" });
+
+  // An address typed into their words is where a link goes: left out.
+  const intro = frame.locator("p", { hasText: "Say who this page is for" });
+  await write(page, intro, "Say", "Read more at https://elsewhere.test");
+  await expect(reason).toContainText(
+    "Content editors can change words and pictures only, so you can't change where a link goes",
+  );
+  await expect(reason).toContainText(
+    "That change won't be saved; your others are.",
+  );
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved as a draft")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("left-out.png") });
+
+  // Their other words still save; the address doesn't.
+  const heading = frame.locator("h1", { hasText: "About us" });
+  await write(page, heading, "About", "About the team");
+  await expect.poll(() => latest().heading?.props.text).toBe("About the team");
+  expect(latest().intro?.props.text).toBe(original.intro?.props.text);
+  await expect(reason).toBeVisible();
+
+  // Taking the address out saves the words, and the reason goes.
+  await write(
+    page,
+    frame.locator("p", { hasText: "Read more at" }),
+    "Read",
+    "We count what matters.",
+  );
+  await expect
+    .poll(() => latest().intro?.props.text)
+    .toBe("We count what matters.");
+  await expect(reason).toHaveCount(0);
+  await expect(page.getByText("Saved as a draft")).toBeVisible();
+
+  // A save the server refuses (a picture no longer in the library, say)
+  // says why and offers the draft as saved.
+  refuseNext(
+    "Content editors can change words and pictures only, so you can't use a picture from outside the media library.",
+  );
+  await write(
+    page,
+    frame.locator("h1", { hasText: "About the team" }),
+    "team",
+    "About the people",
+  );
+  const refused = page.getByRole("alert").filter({ hasText: "Undo" });
+  await expect(refused).toHaveText(
+    "Content editors can change words and pictures only, so you can't use a picture from outside the media library. Undo your last change to keep saving.",
+  );
+  await page.screenshot({ path: test.info().outputPath("refused.png") });
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(refused).toHaveCount(0);
+  await expect(frame.locator("h1")).toHaveText("About the team");
+  expect(latest().heading?.props.text).toBe("About the team");
 });
 
 test("the editor's panels give a content editor words and pictures, without Insert, Styles or layer moves", async ({

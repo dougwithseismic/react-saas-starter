@@ -43,6 +43,7 @@ import {
 import type { InlineValue } from "../../../components/rich-text/inline";
 import { TermSegments, useTermPlan } from "../../glossary/links";
 import { useCanvasEditors } from "./canvas-text";
+import { contentText, useContentOnly } from "./content-only";
 import { ButtonArrow } from "./glyph";
 import { type InlineLink, InlineMarkdown } from "./inline-text";
 import { useMediaImage } from "./media";
@@ -246,6 +247,11 @@ type TextEffect = "fill" | "chars" | "count";
  * canvas's editors load (or if they can't), formatted text isn't typed into
  * as plain text, which would show its Markdown: a double-click goes to its
  * field in the panel instead.
+ *
+ * A content editor (PRD 83, part B) types only in a layer's words (its
+ * content paths): other text, like a command, stays as it is. Their text
+ * keeps its format: formatted text edits with the menu, without adding
+ * links, and plain text stays plain.
  */
 export function EText({
   path,
@@ -296,18 +302,22 @@ export function EText({
   const text = resolvePlanTokens(raw);
   const markdown =
     formattable && bound === undefined && isMarkdownFormat(format);
-  const { id, selected, actions } = useNode((node) => ({
+  const { id, selected, actions, words } = useNode((node) => ({
     selected: node.events.selected,
+    words: contentText(node.data.name, node.data.props as Props, path),
   }));
+  const contentOnly = useContentOnly();
+  // Text a content editor can't change: not typed in at all.
+  const fixed = contentOnly && !words;
   const canvasEditors = useCanvasEditors();
   // Formatted, with no formatting editor to type it in.
   const panelOnly = markdown && !canvasEditors;
-  // "rich" with the canvas's formatting editor, else plain text.
+  // "rich" with the canvas's formatting editor, else plain text. A content
+  // editor's plain text stays plain: formatting it would change its format.
+  const rich = formattable && !!canvasEditors && (!contentOnly || markdown);
   const [editing, setEditingState] = useState<false | "plain" | "rich">(false);
   const setEditing = (on: boolean) =>
-    setEditingState(
-      on ? (formattable && canvasEditors ? "rich" : "plain") : false,
-    );
+    setEditingState(on ? (rich ? "rich" : "plain") : false);
   // Where the double-click was, for the formatting editor's cursor.
   const focusAt = useRef<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLElement | null>(null);
@@ -423,11 +433,15 @@ export function EText({
     );
   }
 
-  /** Saves the formatting editor's text and whether it's Markdown, as one step. */
+  /**
+   * Saves the formatting editor's text and whether it's Markdown, as one
+   * step. A content editor's text stays Markdown, as it was.
+   */
   function save(next: InlineValue) {
     try {
       actions.setProp((props: Props) => {
         setPath(props, path, next.text);
+        if (contentOnly) return;
         if (next.markdown) props.format = inlineMarkdownFormat;
         else delete props.format;
       });
@@ -450,7 +464,8 @@ export function EText({
         attributes={attributes}
         rootRef={mergeRefs(ref, rootRef)}
         label={placeholder}
-        insideLink={insideLink}
+        // A content editor keeps the links there are and adds none.
+        insideLink={insideLink || contentOnly}
         focusAt={focusAt.current}
         onChange={save}
         onDone={() => setEditing(false)}
@@ -487,14 +502,16 @@ export function EText({
       title={
         bound !== undefined
           ? "Set by billing.ts"
-          : panelOnly
-            ? "Formatted text: edit it in the panel's Text field"
-            : undefined
+          : fixed
+            ? "Only an admin can change this"
+            : panelOnly
+              ? "Formatted text: edit it in the panel's Text field"
+              : undefined
       }
       onDoubleClick={(event: MouseEvent) => {
         event.stopPropagation();
         focusAt.current = { x: event.clientX, y: event.clientY };
-        if (bound !== undefined) return;
+        if (bound !== undefined || fixed) return;
         if (panelOnly) focusPanelField(markdownFieldId(id, path));
         else setEditing(true);
       }}

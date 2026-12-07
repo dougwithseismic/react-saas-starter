@@ -2,16 +2,14 @@
  * The page editor for a content editor (PRD 83, part B): the words and
  * pictures of the layers there are, nothing else. Layers selects but never
  * moves, renames, hides or locks; the canvas selects but never drags; the
- * fields shown are the layer's content paths. The server holds every save
- * to the same allow-list (`contentEditorSaveIssue`), so these only spare the
- * person a refusal.
+ * fields shown are the layer's content paths, and text on the canvas is
+ * typed in only there. The server holds every save to the same allow-list
+ * (`contentEditorSave`), so these only spare the person a refusal.
  */
-import { createContext, useContext } from "react";
-
-/** Whether the editor is in content mode. */
-export const ContentOnlyContext = createContext(false);
-
-export const useContentOnly = () => useContext(ContentOnlyContext);
+export {
+  ContentOnlyContext,
+  useContentOnly,
+} from "../site/kit/content-only";
 
 /** What a content editor is told when they select a component instance. */
 export const sharedComponentNote =
