@@ -1033,7 +1033,23 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "price_interval",
           "price_currency",
           "cancellation_reason",
+          "cancellation_feedback",
           "store_order_id",
+        ],
+      ],
+      [
+        schema.subscriptionChanges,
+        [
+          "subscription_id",
+          "organization_id",
+          "previous_status",
+          "previous_plan",
+          "previous_interval",
+          "previous_currency",
+          "status",
+          "plan",
+          "interval",
+          "currency",
         ],
       ],
       [

@@ -19,6 +19,7 @@ import {
 } from "@repo/contracts";
 import { type Database, not, type SQL, sql } from "@repo/db";
 import { overlayPages } from "../overlays/site.js";
+import { type RevenueInput, revenueReport } from "./revenue.js";
 import { storeFunnel } from "./store-funnel.js";
 
 // Traffic, sessions, bounces and conversions, computed in SQL over UTC days
@@ -68,6 +69,8 @@ const int = (value: unknown) => Number(value ?? 0);
 export function createMetrics(
   db: Database,
   now: () => Date = () => new Date(),
+  // Whether Stripe's keys are set: Revenue says so when they aren't.
+  billing: () => boolean = () => false,
 ) {
   async function rows<T extends Row>(query: SQL) {
     const result = await db.execute<T>(query);
@@ -80,6 +83,9 @@ export function createMetrics(
       contentReport(db, input, now()),
     /** The store's funnel (PRD 93, part C). */
     store: (days: AnalyticsWindow) => storeFunnel(db, days, now()),
+    /** MRR, its movements and what else was paid (PRD 127). */
+    revenue: (input: Omit<RevenueInput, "now" | "billing">) =>
+      revenueReport(db, { ...input, now: now(), billing: billing() }),
     async overview(days: AnalyticsWindow): Promise<AnalyticsOverview> {
       const range = windowDays(days, now());
       const since = new Date(`${range[0]}T00:00:00Z`);

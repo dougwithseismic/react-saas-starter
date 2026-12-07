@@ -96,6 +96,8 @@ After Checkout succeeds, the page checks every 2 seconds for up to a minute unti
 
 Only Stripe's webhook writes subscription state. No request from the browser can set a plan. Each event is verified against its signature, recorded once, and applied in one transaction, so a redelivered event changes nothing and an older event arriving late can't roll a subscription back. If anything fails, nothing is recorded, the webhook answers 500 and Stripe retries.
 
+The webhook also keeps each change to a subscription's status, plan, price or seats, and the reason a subscriber picks when cancelling in Stripe's portal. Admin → Analytics → Revenue reads those for MRR, churn and revenue by plan; see [Analytics and the audience](/docs/analytics-and-the-audience#revenue).
+
 When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api/billing/webhook` on API version `2026-10-28.endive`, for exactly these events:
 
 - `checkout.session.completed`

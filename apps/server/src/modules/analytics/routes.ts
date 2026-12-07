@@ -13,6 +13,9 @@ import {
   firstTouchResponseSchema,
   isReadOnly,
   isSitePath,
+  revenueQuerySchema,
+  revenueReportSchema,
+  revenueWindowSchema,
   speedQuerySchema,
   speedSummarySchema,
   speedWindowSchema,
@@ -24,6 +27,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -270,6 +274,35 @@ export function analyticsRoutes(
       async (c) => {
         const days = analyticsWindowSchema.parse(c.req.valid("query").days);
         return c.json(await metrics.store(days), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/revenue",
+        tags,
+        security: signedIn,
+        request: { query: revenueQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Monthly recurring revenue over the last 6, 12 or 24 UTC months (PRD 127), from the subscriptions Stripe's webhook wrote: MRR (a yearly price a twelfth a month; active and past_due only), ARR, and new, reactivated, expansion, contraction and churned MRR by month and by plan, optionally for one plan and in one currency; plan invoices, store, course and gift takings less refunds and lost chargebacks beside it, with what the newsletter is credited with; cancellations by the reason given in Stripe's portal; and the latest movements, without the customer's name for a read-only account. Reads only.",
+            content: json(revenueReportSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const query = c.req.valid("query");
+        return c.json(
+          await metrics.revenue({
+            months: revenueWindowSchema.parse(query.months),
+            plan: query.plan,
+            currency: query.currency,
+            privacy: privacyOf(c),
+          }),
+          200,
+        );
       },
     )
     .openapi(
