@@ -496,10 +496,11 @@ as they do on posts:
   In the thread panel a message and its replies have reactions, **Edit**, **Delete**,
   **Report** and **Earlier versions** (for the author and moderators), and for moderators
   **Approve**, **Hide**, **Show again**, **Restore** and **Mute**; the message also has
-  **Pin**/**Unpin** and **Close**/**Reopen**. **Edit** there is a box like the chat's,
-  holding the text with mentions as `@Name`: Enter saves (as an edit, so the 15-minute rule
-  and earlier versions apply), Escape or **Cancel** leaves it as it was, and either way focus
-  goes back to **Edit**. A chat thread has no title, quotes or answers;
+  **Pin**/**Unpin** and **Close**/**Reopen**. **Edit**, in the chat and in the panel, is a box
+  like the one members write in, holding the text with mentions as `@Name`: Enter saves (as
+  an edit, so the 15-minute rule and earlier versions apply), Escape or **Cancel** leaves it
+  as it was, and either way focus goes back to **Edit**. A chat thread has no title, quotes or
+  answers;
 - **unread**: the space's count in the spaces list is others' messages since the member last
   read the chat, which opening it (while it's on screen) marks;
 - **left out on purpose**: chat messages don't appear in the home feed, the "new since your
@@ -1126,12 +1127,13 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   capture-phase `keydown` and cleared on the next task; WebKit sends one even after the page
   took the key), so it never closes the thread around a draft; any other close request, such
   as a back gesture, still closes it. `ConfirmButton` takes Escape itself to put its button
-  back. Editing is `ChatEditBox` (`chat.tsx`): a plain box holding the body with its mention
-  links turned back into `@Name` (and written back on save), `PATCH /api/community/posts/{id}`
-  with the body, as `EditComposer` sends; Escape is taken there. Pin and close are `useModerate`
-  (`POST`/`DELETE …/pin` and `…/close`) on `post.can.moderate`, earlier versions are the post
-  page's `History` on `can.edit || can.moderate`; `move` refuses a chat message, so there's
-  no **Move**. The panel marks the thread read with `POST …/read` when it opens and whenever
+  back. Editing, in the chat's messages and the panel alike, is `ChatEditBox` with
+  `useEditInPlace` (`chat.tsx`, which puts focus back on Edit): a plain box holding the body
+  with its mention links turned back into `@Name` (and written back on save), `PATCH
+  /api/community/posts/{id}` with the body, as `EditComposer` sends; Escape is taken there.
+  Pin and close are `useModerate` (`POST`/`DELETE …/pin` and `…/close`) on
+  `post.can.moderate`, earlier versions are the post page's `History` on
+  `can.edit || can.moderate`; `move` refuses a chat message, so there's no **Move**. The panel marks the thread read with `POST …/read` when it opens and whenever
   another member's latest visible reply changes, only while `document.visibilityState` isn't
   `hidden` (a `visibilitychange` checks again), then reads the overview and the feeds again.
   `useNewReplies` keeps the **New** flags: replies `unread` in the first read, or first seen
@@ -1588,9 +1590,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   reply, Escape keeping a draft, the close button after a link, Back, a missing message, a
   phone's Back button, a failed refetch keeping the thread and draft (a 404 not), the draft
   across the phone's width and a close, the links' `aria-expanded`, Escape taking a delete's
-  question back, a thread opened straight after Escape, editing a reply in the plain box
-  (Escape and Enter, focus back on **Edit**), a moderator's **Pin** and **Close**, a
-  member's closed note, and marking read (and **New**) as replies arrive in view and once a
+  question back, a thread opened straight after Escape, editing a message in the chat and a
+  reply in the panel in the plain box (Escape and Enter, focus back on **Edit**), a
+  moderator's **Pin** and **Close**, a member's closed note, and marking read (and **New**) as replies arrive in view and once a
   hidden tab is shown.
 - `pnpm --filter @repo/web exec vitest run tests/realtime.test.tsx`: one stream per tab,
   topics reopening it from the last event, the backoff, a hidden tab closing and reopening,

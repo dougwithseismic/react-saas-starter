@@ -17,8 +17,8 @@
   too. Someone signed out comes back to the same thread after signing in.
 - The thread has the chat's own actions: reactions, edit, delete, report and earlier versions,
   and for moderators approve, hide, restore and mute.
-- Edit your message or reply right in the thread, in a box like the chat's: Enter saves and
-  Escape leaves it as it was.
+- Edit a message in the chat, or a reply in its thread, in the same box you write in: Enter
+  saves and Escape leaves it as it was.
 - Moderators pin or close a message from its thread. A closed thread says "Replies are closed."
   where the box was.
 - Replies that came in while you weren't looking say **New**, and the thread counts as read
