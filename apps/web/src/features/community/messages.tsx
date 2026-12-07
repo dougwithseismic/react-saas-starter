@@ -1,7 +1,7 @@
 /*
  * Direct messages (PRD 118, part A), at the community's `/messages`: the
- * inbox, newest first with unread counts, and a conversation with one other
- * member. Only the two of them read it; moderators see a message, with the
+ * inbox, newest first with unread counts, with New message to find a member
+ * by name and start one, and a conversation with one other member. Only the two of them read it; moderators see a message, with the
  * few around it, only when one of them reports it. Each person can remove
  * what they sent and block the other, who isn't told. New messages arrive
  * over the real-time channel (live.tsx); an open conversation is marked
@@ -21,6 +21,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { Search, SquarePen } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -41,11 +43,14 @@ import {
   conversationOptions,
   inboxOptions,
   messageSettingsOptions,
+  messagesKey,
   readConversation,
+  recipientsOptions,
   refreshInbox,
   removeMessage,
   reportMessage,
   sendMessage,
+  startConversation,
   unblockMember,
   withMessage,
   withRemoved,
@@ -79,8 +84,123 @@ function lastLine(last: DirectMessage | null, me: string | null) {
   return last.senderId === me ? `You: ${last.body}` : last.body;
 }
 
+/** "?new=1": the inbox with its new-message picker open, so it can be linked to. */
+const pickerOpen = (searchStr: string) =>
+  new URLSearchParams(searchStr).has("new");
+
+/**
+ * The new-message picker: type part of a member's name, pick them, and the
+ * conversation opens (started if need be). The server offers only members
+ * this member may message now, by name and photo, and says why when they
+ * can't write to anyone.
+ */
+function NewMessage({ base, onClose }: { base: string; onClose: () => void }) {
+  const id = useId();
+  const router = useRouter();
+  const client = useQueryClient();
+  const [text, setText] = useState("");
+  const [term, setTerm] = useState("");
+  // A search when typing pauses, not on every key.
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(text.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const found = useQuery(recipientsOptions(term));
+  const start = useMutation({
+    mutationFn: (userId: string) => startConversation(userId),
+    onSuccess: ({ id: conversationId }) => {
+      void client.invalidateQueries({ queryKey: messagesKey });
+      void router.navigate({
+        href: communityHref.conversation(base, conversationId),
+      });
+    },
+  });
+  const typed = text.trim();
+  const tooShort = typed.length < directMessageLimits.searchMin;
+  const current = !tooShort && term === typed ? found.data : undefined;
+  const people = current?.people ?? [];
+  const status = tooShort
+    ? `Type at least ${directMessageLimits.searchMin} letters of their name.`
+    : found.isError && term === typed
+      ? problemOf(found.error)
+      : !current
+        ? "Searching…"
+        : current.cannotSend
+          ? current.cannotSend
+          : people.length === 0
+            ? "Nobody you can message has that name. People who haven't opened the community yet, or who don't take messages from you, don't show."
+            : people.length === 1
+              ? "1 member"
+              : `${people.length} members`;
+  return (
+    <section className="cm-card cm-new-message" aria-labelledby={`${id}-title`}>
+      <div className="cm-new-message-head">
+        <h2 id={`${id}-title`} className="cm-strong">
+          New message
+        </h2>
+        <button type="button" className="cm-action" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+      <div className="cm-field">
+        <label htmlFor={`${id}-to`}>To</label>
+        <div className="cm-search">
+          <Search size={16} aria-hidden="true" className="cm-search-icon" />
+          <input
+            id={`${id}-to`}
+            type="search"
+            className="cm-input"
+            value={text}
+            maxLength={directMessageLimits.searchMax}
+            placeholder="A member's name"
+            autoComplete="off"
+            aria-describedby={`${id}-status`}
+            // biome-ignore lint/a11y/noAutofocus: the picker opens to search
+            autoFocus
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") onClose();
+            }}
+          />
+        </div>
+      </div>
+      <p id={`${id}-status`} className="cm-muted cm-small" role="status">
+        {status}
+      </p>
+      {people.length > 0 && (
+        <ul
+          className="cm-people cm-recipients"
+          aria-label="Members you can message"
+        >
+          {people.map((person) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                aria-label={`Message ${person.name}`}
+                disabled={start.isPending}
+                onClick={() => start.mutate(person.id)}
+              >
+                <Avatar author={person} size={32} />
+                <span>{person.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {start.isError && (
+        <p role="alert" className="cm-problem">
+          {problemOf(start.error)}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function InboxView({ base }: { base: string }) {
   const viewer = useViewer();
+  const router = useRouter();
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const picking = pickerOpen(searchStr);
   const inbox = useQuery(inboxOptions);
   if (inbox.isPending)
     return (
@@ -101,11 +221,33 @@ export function InboxView({ base }: { base: string }) {
       </div>
     );
   const { conversations, readOnly } = inbox.data;
+  // The demo account reads, and can't start anything.
+  const canStart = !readOnly && !viewer.readOnly;
+  const setPicking = (open: boolean) =>
+    void router.navigate({
+      href: open
+        ? communityHref.newMessage(base)
+        : communityHref.messages(base),
+    });
   return (
     <div className="cm-thread">
       <Crumbs base={base} />
       <header className="cm-space-head">
-        <h1 className="cm-space-title">Messages</h1>
+        <div className="cm-inbox-head">
+          <h1 className="cm-space-title">Messages</h1>
+          {canStart && (
+            <button
+              type="button"
+              className="site-btn"
+              data-variant="dark"
+              aria-expanded={picking}
+              onClick={() => setPicking(!picking)}
+            >
+              <SquarePen size={16} aria-hidden="true" />
+              New message
+            </button>
+          )}
+        </div>
         <p className="cm-muted cm-small">
           Conversations with other members. Only the two of you read them;
           moderators see a message only if one of you reports it. Who can
@@ -125,12 +267,21 @@ export function InboxView({ base }: { base: string }) {
           can't send any.
         </p>
       )}
+      {canStart && picking && (
+        <NewMessage base={base} onClose={() => setPicking(false)} />
+      )}
       {conversations.length === 0 ? (
         <div className="cm-empty">
-          <p>
-            No messages yet. Start one from a member's card in Members, or from
-            their profile.
-          </p>
+          {canStart ? (
+            <p>
+              No messages yet. To start a conversation, choose{" "}
+              <span className="cm-strong">New message</span> and type the name
+              of the member you want to write to. You can also use Message on a
+              member's card in Members, or on their profile.
+            </p>
+          ) : (
+            <p>No messages yet.</p>
+          )}
           <SiteLink
             href={communityHref.members(base)}
             className="cm-link-button"

@@ -16,6 +16,11 @@
  *   blocked person isn't told: what they send is kept as `withheld`, shown
  *   only to them, with no unread count, push, email or live event for the
  *   member who blocked them.
+ * - The new-message picker (`recipients`) finds, by name, members who've
+ *   opened the community and whom the viewer may message now. It leaves out
+ *   hidden profiles and never searches or returns an email. Someone who blocked
+ *   the viewer is still offered, as starting a conversation with them still
+ *   works (withheld), so the picker tells nobody about a block.
  * - Admins don't read messages. A reported message goes to the moderation
  *   queue with the few around it, as they were then, and that excerpt is
  *   all a moderator sees. Reports go to admins and moderators of every
@@ -32,6 +37,7 @@ import {
   type DirectMessageExcerpt,
   type DirectMessageReportItem,
   type DirectPerson,
+  type DirectRecipients,
   type DirectReportInput,
   type DirectSettings,
   directMessageExcerptSchema,
@@ -49,8 +55,10 @@ import {
   desc,
   eq,
   gt,
+  ilike,
   inArray,
   isNull,
+  ne,
   or,
   type SQL,
   schema,
@@ -69,13 +77,16 @@ import type { Realtime } from "../realtime/hub.js";
 import { unreadMessages, unreadOf } from "./counts.js";
 
 const {
+  communityBans,
   communityMemberSettings,
   communityMutes,
+  communityVisits,
   directConversations,
   directMessageReports,
   directMessages,
   directParticipants,
   memberBlocks,
+  memberProfiles,
   realtimeEvents,
   user: users,
 } = schema;
@@ -299,6 +310,30 @@ export function createMessages(
   }
 
   /**
+   * Staff and moderators of every space can't be muted, as in spaces: a
+   * row left from before counts for nothing.
+   */
+  const unmutable = (scope: CommunityScope, me: string) =>
+    scope.viewer.staff ||
+    scope.moderators.some((row) => row.userId === me && row.spaceId === null);
+
+  /**
+   * Why the viewer can't write to anyone now, or null: the demo, a mute in
+   * every space, or taking messages from nobody. `sendable` checks each of
+   * these too, for one person.
+   */
+  async function cannotWrite(scope: CommunityScope, me: string) {
+    if (scope.readOnly) return "The demo can't send messages.";
+    const [mine, muted] = await Promise.all([
+      whoCanMessageOf(me),
+      unmutable(scope, me) ? null : mutedEverywhere(me),
+    ]);
+    if (muted) return muted;
+    if (mine === "nobody") return nobodyText;
+    return null;
+  }
+
+  /**
    * Whether `me` can write to `otherId` now, why not, and whether what
    * they write is withheld (the other blocked them, which nothing says).
    */
@@ -311,17 +346,12 @@ export function createMessages(
     | { canSend: true; withheld: boolean }
     | { canSend: false; reason: string; iBlocked: boolean }
   > {
-    // Staff and moderators of every space can't be muted, as in spaces: a
-    // row left from before counts for nothing.
-    const unmutable =
-      scope.viewer.staff ||
-      scope.moderators.some((row) => row.userId === me && row.spaceId === null);
     const [other, who, mine, blocks, muted] = await Promise.all([
       personOf(otherId),
       whoCanMessageOf(otherId),
       whoCanMessageOf(me),
       blocksBetween(me, otherId),
-      unmutable ? null : mutedEverywhere(me),
+      unmutable(scope, me) ? null : mutedEverywhere(me),
     ]);
     const refuse = (reason: string) => ({
       canSend: false as const,
@@ -565,6 +595,75 @@ export function createMessages(
         ]);
         return { id };
       });
+    },
+
+    /**
+     * The new-message picker: members whose name, as it shows beside their
+     * posts, starts with what was typed (or has a word that does), whom the
+     * viewer may message now, by name, at most `searchResults`. Only people
+     * who've opened the community and are in it now (`reachable`: not
+     * banned, not read-only, let in where it asks first); never a hidden
+     * profile, someone the viewer blocked, someone taking messages from
+     * nobody, or from people they've messaged when they haven't written to
+     * the viewer. Someone who blocked the viewer is offered like anyone, as
+     * `start` lets them write (withheld). The email is read for the scope
+     * alone: never searched or returned. Starting the conversation checks
+     * it all again.
+     */
+    async recipients(
+      scope: CommunityScope,
+      q: string,
+      privacy: Privacy,
+    ): Promise<DirectRecipients> {
+      const me = member(scope);
+      const refusal = await cannotWrite(scope, me.id);
+      if (refusal) return { people: [], cannotSend: refusal };
+      const term = `${q.trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      const shown = sql<string>`coalesce(nullif(${memberProfiles.displayName}, ''), ${users.name})`;
+      const who = sql`coalesce((select s.who_can_message from ${communityMemberSettings} s where s.user_id = ${users.id}), 'everyone')`;
+      const rows = await db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+          banned: users.banned,
+        })
+        .from(users)
+        .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+        .where(
+          and(
+            ne(users.id, me.id),
+            or(ilike(shown, term), ilike(shown, `% ${term}`)),
+            sql`coalesce(${users.banned}, false) = false`,
+            or(
+              isNull(memberProfiles.visibility),
+              ne(memberProfiles.visibility, "hidden"),
+            ),
+            sql`exists (select 1 from ${communityVisits} v where v.user_id = ${users.id})`,
+            sql`not exists (select 1 from ${communityBans} ban where ban.user_id = ${users.id})`,
+            sql`not exists (select 1 from ${memberBlocks} b where b.blocker_id = ${me.id} and b.blocked_id = ${users.id})`,
+            sql`${who} <> 'nobody'`,
+            sql`(${who} <> 'messaged' or exists (
+              select 1 from ${directParticipants} p
+              join ${directMessages} m on m.conversation_id = p.conversation_id
+              where p.user_id = ${me.id} and p.other_id = ${users.id}
+                and m.sender_id = ${users.id}
+            ))`,
+          ),
+        )
+        .orderBy(asc(shown), asc(users.id))
+        .limit(directMessageLimits.searchResults * 3);
+      const ids: string[] = [];
+      for (const row of rows) {
+        if (ids.length >= directMessageLimits.searchResults) break;
+        if (await reachable(row)) ids.push(row.id);
+      }
+      const people = await peopleOf(scope, ids, privacy);
+      return {
+        people: ids.map((id) => people.get(id) ?? someone(id)),
+        cannotSend: null,
+      };
     },
 
     /** Sends a message, if the viewer can write here now. */

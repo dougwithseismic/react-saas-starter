@@ -11,6 +11,8 @@ import {
   directMessageLimits,
   directMessageReportItemSchema,
   directMessageSchema,
+  directRecipientsQuerySchema,
+  directRecipientsSchema,
   directReportInputSchema,
   directReportSchema,
   directResolveInputSchema,
@@ -86,6 +88,11 @@ export function messageRoutes(
     }),
     report: fixedWindow({ limit: 20, windowMs: 10 * 60_000 }),
     change: fixedWindow({ limit: 120, windowMs: 60_000 }),
+    // The new-message picker, a search on each pause in typing.
+    search: fixedWindow({
+      limit: directMessageLimits.searchesPerMinute,
+      windowMs: 60_000,
+    }),
   };
   function spend(
     c: Context<AppEnv>,
@@ -160,6 +167,35 @@ export function messageRoutes(
         },
       )
       // Before `{conversationId}`, which these addresses would match.
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/messages/people",
+          tags,
+          security: signedIn,
+          request: { query: directRecipientsQuerySchema },
+          responses: {
+            200: {
+              description: `The new-message picker: up to ${directMessageLimits.searchResults} members whose name matches (${directMessageLimits.searchMin} letters at least) and whom this member may message now, by their name and photo, never an email. Hidden profiles, banned and read-only accounts, people not let in yet, people this member blocked and people not taking messages from them are left out. Empty, with why, when this member can't write to anyone.`,
+              content: json(directRecipientsSchema),
+            },
+            ...errors,
+            429: errorResponse("Too many searches in a minute"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "search", person.id);
+          return c.json(
+            await messages.recipients(
+              scope,
+              c.req.valid("query").q,
+              privacyOf(c),
+            ),
+            200,
+          );
+        },
+      )
       .openapi(
         createRoute({
           method: "get",

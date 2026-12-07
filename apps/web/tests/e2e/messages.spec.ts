@@ -102,6 +102,10 @@ class FakeMessages {
     suppressed: false,
   };
   preferenceSaves: CommunityPreferencesInput[] = [];
+  /** A new community: nobody has saved a profile the directory shows. */
+  noProfiles = false;
+  /** What the new-message picker searched for. */
+  searches: string[] = [];
 
   other(conversation: Conversation, me = this.who) {
     return conversation.members[0].id === me.id
@@ -306,7 +310,7 @@ class FakeMessages {
     if (method === "GET" && path === "/directory")
       return json({
         members: people
-          .filter((each) => each.id !== this.who.id)
+          .filter((each) => !this.noProfiles && each.id !== this.who.id)
           .map((each) => ({
             ...person(each),
             level: 2,
@@ -318,7 +322,7 @@ class FakeMessages {
             fields: [],
           })),
         fields: [],
-        total: 2,
+        total: this.noProfiles ? 0 : 2,
         page: 1,
         pages: 1,
       });
@@ -351,6 +355,27 @@ class FakeMessages {
     }
 
     /* Messages */
+    if (method === "GET" && path === "/messages/people") {
+      // The picker: by the start of any word of a name, never the member
+      // themselves or someone they blocked.
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      this.searches.push(q);
+      if (q.length < 2) return refuse(400, "Type at least 2 letters");
+      return json({
+        people: people
+          .filter(
+            (each) =>
+              each.id !== this.who.id &&
+              !this.blocked(this.who, each.id) &&
+              each.name
+                .toLowerCase()
+                .split(" ")
+                .some((word) => word.startsWith(q)),
+          )
+          .map(person),
+        cannotSend: null,
+      });
+    }
     if (path === "/messages/settings") {
       if (method === "PUT") {
         this.whoCanMessage = body().whoCanMessage as WhoCanMessage;
@@ -597,7 +622,11 @@ test("a member messages another from the directory, and replies arrive live", as
   await expect(
     page.getByRole("heading", { level: 1, name: "Messages" }),
   ).toBeVisible();
-  await expect(page.getByText("No messages yet. Start one")).toBeVisible();
+  await expect(
+    page.getByText(
+      "No messages yet. To start a conversation, choose New message",
+    ),
+  ).toBeVisible();
 
   // From Bo's card in the directory.
   await page.getByRole("link", { name: "Find members" }).click();
@@ -655,6 +684,76 @@ test("a member messages another from the directory, and replies arrive live", as
   await row.click();
   await expect(page.getByText("Bring snacks")).toBeVisible();
   await expect(bell(page)).toHaveAccessibleName("Notifications, none unread");
+});
+
+test("a member starts a conversation from the inbox's New message, in a community with no profiles", async ({
+  page,
+}) => {
+  const fake = await messages(page);
+  fake.noProfiles = true;
+
+  // Nobody has a profile yet, so the directory points to the picker.
+  await page.goto(`${base}/members`);
+  await expect(page.getByText("No member profiles yet.")).toBeVisible();
+  await page.getByRole("link", { name: "Message a member by name" }).click();
+  await expect(page).toHaveURL(`${base}/messages?new=1`);
+  const picker = page.getByRole("region", { name: "New message" });
+  const to = picker.getByRole("searchbox", { name: "To" });
+  await expect(to).toBeFocused();
+  await expect(
+    page.getByText(
+      "No messages yet. To start a conversation, choose New message",
+    ),
+  ).toBeVisible();
+
+  // Cancel closes it, and New message opens it again.
+  await picker.getByRole("button", { name: "Cancel" }).click();
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(`${base}/messages`);
+  const open = page.getByRole("button", { name: "New message", exact: true });
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await open.click();
+  await expect(page).toHaveURL(`${base}/messages?new=1`);
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+
+  // One letter isn't a search; a name nobody has says so.
+  const status = picker.getByRole("status");
+  await to.fill("B");
+  await expect(status).toHaveText("Type at least 2 letters of their name.");
+  await to.fill("Zed");
+  await expect(status).toContainText("Nobody you can message has that name.");
+  await to.fill("bo");
+  await expect(status).toHaveText("1 member");
+  const choices = picker.getByRole("list", {
+    name: "Members you can message",
+  });
+  await expect(choices.getByRole("button")).toHaveCount(1);
+  expect(await overflowsSideways(page)).toBe(false);
+  expect(fake.searches).not.toContain("b");
+
+  // Picking Bo opens the conversation, ready to write.
+  await choices.getByRole("button", { name: "Message Bo Lind" }).click();
+  await expect(page).toHaveURL(/\/community\/messages\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Bo Lind" }),
+  ).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Message Bo Lind" });
+  await box.fill("Hi Bo, welcome to the community");
+  await box.press("Enter");
+  await expect(
+    page
+      .getByRole("list", { name: "Messages, oldest first" })
+      .getByText("Hi Bo, welcome to the community"),
+  ).toBeVisible();
+  expect(fake.conversations).toHaveLength(1);
+
+  // Picking him again opens the same conversation.
+  const first = page.url();
+  await page.goto(`${base}/messages?new=1`);
+  await page.getByRole("searchbox", { name: "To" }).fill("Lind");
+  await page.getByRole("button", { name: "Message Bo Lind" }).click();
+  await expect(page).toHaveURL(first);
+  expect(fake.conversations).toHaveLength(1);
 });
 
 test("a member reports and blocks, sets who can message them, and a moderator acts on the report", async ({

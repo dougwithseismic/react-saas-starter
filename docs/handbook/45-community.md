@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators. PRD 118 part C - an online event's live room: its YouTube or Vimeo stream on the page, a live chat and a Q&A with upvotes and answered questions, the host's pinned message and who's in the room, then the pinned message, top questions and chat in the event's summary and replay.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts and a new-message picker by name, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators. PRD 118 part C - an online event's live room: its YouTube or Vimeo stream on the page, a live chat and a Q&A with upvotes and answered questions, the host's pinned message and who's in the room, then the pinned message, top questions and chat in the event's summary and replay.
 area: Product
 order: 45
 ---
@@ -385,6 +385,19 @@ PRD 118 part A lets members write to each other one to one:
 - **starting one**: **Message** on a member's card in the directory and on their profile page
   opens the conversation (one per pair of members; a second Message opens the same one). It's
   only offered to a signed-in member who can write, never for themselves;
+- **New message** in the inbox (`/community/messages?new=1`) opens a picker: type at least 2
+  letters of a member's name and it offers up to 8 members, by the name and photo they show,
+  and picking one opens the conversation (started if need be). It offers only members who've
+  opened the community and whom this member may message now: not themselves, nobody banned,
+  waiting on the join questions, the demo account or someone with a hidden profile, nobody this
+  member blocked, nobody taking messages from nobody, and someone taking messages only from
+  people they've messaged once they've written. A name matches from the start of any word;
+  emails are never searched or shown. Someone who blocked the member still shows (and what's
+  sent is withheld), so the picker tells nobody about a block. A member who can't write (muted,
+  taking messages from nobody, the demo) is told why instead of being shown names. The empty
+  inbox says how to start a conversation, and the directory's empty state links to the picker
+  (**Message a member by name**), so a new community with no profiles still has a way in.
+  Searches are limited to 60 a minute;
 - **the inbox** (`/community/messages`, the **Messages** link in the community's toolbar and
   at the top of the Notifications page) lists conversations newest first, each with the other
   person, the last message and how many are unread. It updates while it's open;
@@ -970,6 +983,19 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   (`stillReaches` in `counts.ts`, which push and email use too, so a block or a ban stops them
   for messages already sent). The bell's count (`GET /api/community/notifications/count`)
   carries it as `messages`.
+- **The new-message picker.** `GET /api/community/messages/people?q=` (`recipients` in the
+  service; 2 to 60 characters, 60 searches a minute) answers `{ people, cannotSend }`. A
+  member who can't write at all (the demo, muted everywhere, on **Nobody**: `cannotWrite`)
+  gets no names and the reason in `cannotSend`; a banned member or one waiting on the join
+  questions is refused like the other message routes. Otherwise it matches the shown name
+  (the profile's display name, else the account's) from the start of any word, never the
+  email or an account name behind a display name, among people with a `community_visits`
+  row, without a hidden profile, a site or community ban, a block by the searcher or a
+  `whoCanMessage` that refuses them, then keeps the first 8 that `reachable()` lets in (which
+  leaves out the read-only role and anyone still waiting on the join questions), as
+  `DirectPerson`s. A block the other way isn't filtered, so the picker can't reveal one.
+  Picking someone calls `POST /api/community/messages`, which checks every rule again. The web
+  app keeps the picker open in the URL (`?new=1`).
 - **Reports.** `direct_message_reports` keeps the reason, the note and the excerpt (the five
   messages before and two after, with names, as they were), unique per reporter and message;
   a second report from the same member answers `{ already: true }`. `GET
@@ -1418,6 +1444,13 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   `Last-Event-ID`, `reset`, the demo's masked events) and the agent tools.
   `demo-privacy.test.ts` checks the demo login sees no message text; `member-profiles.test.ts`
   that a profile gives its account's id only to a signed-in member who can write.
+  `message-picker.test.ts` checks the new-message picker: the query's length, a name found
+  without a profile and by its display name, never by an email, wildcards taken literally,
+  and left out (and refused on start where it applies): someone who never opened the
+  community, a hidden profile, **Nobody**, **People I've messaged** until they've written,
+  someone the searcher blocked, a banned member, the demo account and a member waiting on the
+  join questions; someone who blocked the searcher still offered; the demo, a muted member and
+  one on **Nobody** told why; 8 at most; and picking twice opening the same conversation.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
   tests/integration/community-chat.test.ts` (PRD 118 part B): a chat space, a title, a link or
   a long message refused, the stream's `space:` topic for a chat only and `chat.changed` with
@@ -1446,13 +1479,16 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - `pnpm --filter @repo/web exec playwright test messages`: a member messages another from the
   directory, the reply arrives live and is read, the inbox, the bell and its Messages row; a
   report, a block, who can message me, unblocking, the email preference, and a moderator of
-  every space muting everywhere and removing the reported message. `install` checks the tab
+  every space muting everywhere and removing the reported message; and starting one from the
+  inbox's **New message** (the hint under 2 letters, picking a name, the conversation opening,
+  Cancel, and the directory's empty state linking to the picker). `install` checks the tab
   bar's badge counts messages too.
 - By hand: in Admin → Community make a space for everyone signed in and name a member as its
   moderator, then open `/community` as that member in another browser. For push, set the VAPID
   keys (see the deployment page), add the site to a phone's home screen, turn notifications on
   and reply to that member from another account. For messages, open `/community/members` as
-  two members in two browsers and message one from the other. For a chat space, make one in
+  two members in two browsers and message one from the other, or choose **New message** in
+  the inbox and type the other's name. For a chat space, make one in
   Admin → Community (kind **Chat**) and open it as two members side by side. For the live
   room, add an online event starting in the next few minutes with a YouTube stream link and
   open its page as a member and as its host.

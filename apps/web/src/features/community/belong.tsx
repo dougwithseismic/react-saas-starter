@@ -406,10 +406,21 @@ export function MembersView({
               </SiteLink>
             </>
           ) : (
-            <p>
-              No member profiles yet. Members show here once they save a profile
-              that members can see.
-            </p>
+            <>
+              <p>
+                No member profiles yet. Members show here once they save a
+                profile that members can see.
+              </p>
+              {!overview.readOnly && (
+                // Members without a profile can still be messaged by name.
+                <SiteLink
+                  href={communityHref.newMessage(base)}
+                  className="cm-link-button"
+                >
+                  Message a member by name
+                </SiteLink>
+              )}
+            </>
           )}
         </div>
       ) : (

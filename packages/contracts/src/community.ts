@@ -450,6 +450,8 @@ export const communityHref = {
   members: (base: string) => `${base}/members`,
   leaderboard: (base: string) => `${base}/leaderboard`,
   messages: (base: string) => `${base}/messages`,
+  /** The inbox with its new-message picker open. */
+  newMessage: (base: string) => `${base}/messages?new=1`,
   conversation: (base: string, id: string) => `${base}/messages/${id}`,
   space: (base: string, space: string) => `${base}/${space}`,
   post: (base: string, space: string, post: string, reply?: string) =>

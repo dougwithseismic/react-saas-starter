@@ -1738,6 +1738,44 @@
     color: var(--grey);
     font-size: 13px;
   }
+  /* The inbox's title with New message, and the picker it opens. */
+  .cm-inbox-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .cm-inbox-head .site-btn {
+    gap: 8px;
+  }
+  .cm-new-message-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .site .cm-new-message-head h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .cm-recipients {
+    max-height: 320px;
+  }
+  .site .cm-recipients button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  .site .cm-recipients button:hover,
+  .site .cm-recipients button:focus-visible {
+    background: var(--page);
+  }
+  .site .cm-recipients button:disabled {
+    cursor: progress;
+  }
   .cm-chat-head {
     display: flex;
     flex-wrap: wrap;
