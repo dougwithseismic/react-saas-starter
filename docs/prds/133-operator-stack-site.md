@@ -180,7 +180,9 @@ rest (guides, blog, integrations, use cases, answers, glossary) need a copy pass
   old words until a content fix brings the unedited ones across.
 - **Pricing** (`pages/pricing.ts`), on the launch small ones (#282): the Page hero says "Free.
   The code is on GitHub" with Get the code then Open the demo, and calls the plans the demo's
-  samples; the plan cards and #282's yearly prices and checkout are unchanged.
+  samples; the plan cards and #282's yearly prices and checkout are unchanged. With buttons,
+  the hero stays a plain section rather than an instance of the Page hero component, whose
+  props are only a title and an intro (PRD 78 B3); pricing's Let's talk is still one.
   Pricing's empty band and a price on a phone's first screen are not done.
 
 ## Implementation Notes (Content Fixes)
