@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "b2b149b224",
-    "date": "2026-12-07T19:26:14.000Z"
+    "commit": "e1636a1ce6",
+    "date": "2026-12-07T20:03:15.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -22,8 +22,8 @@
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
-      "date": "2026-12-07T16:06:37.000Z",
-      "commit": null
+      "date": "2026-12-07T19:04:29.000Z",
+      "commit": "75fd3c07c9"
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "e418b58a48b388ed3948d1fd0c6e22a4671ce838",
@@ -52,8 +52,8 @@
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
-      "date": "2026-12-07T15:07:16.000Z",
-      "commit": null
+      "date": "2026-12-07T19:04:23.000Z",
+      "commit": "3fdd0d3df3"
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -177,8 +177,8 @@
     },
     "docs/public/50-the-admin-panel.md": {
       "hash": "5ede9adb31d1db092f3c3e31a55d6fb0ecc39347",
-      "date": "2026-12-07T19:18:22.000Z",
-      "commit": null
+      "date": "2026-12-07T19:24:02.000Z",
+      "commit": "04b9b8e24c"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -279,9 +279,23 @@
   "changes": [
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-07T19:18:22.000Z",
-      "commit": null,
-      "line": "The content editor's command bar, and PRD 139 status",
+      "date": "2026-12-07T19:24:02.000Z",
+      "commit": "04b9b8e24c",
+      "line": "Find admin screens, settings and records with Cmd-K",
+      "added": false
+    },
+    {
+      "file": "docs/public/04-take-new-features.md",
+      "date": "2026-12-07T19:04:29.000Z",
+      "commit": "75fd3c07c9",
+      "line": "Bring one feature across from upstream with pnpm starter:take",
+      "added": false
+    },
+    {
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-07T19:04:23.000Z",
+      "commit": "3fdd0d3df3",
+      "line": "Cap what one referral or one month can earn",
       "added": false
     },
     {
@@ -324,20 +338,6 @@
       "date": "2026-12-07T18:52:08.000Z",
       "commit": "39f3c2beac",
       "line": "Give a copywriter a seat that changes words and pictures, not your design",
-      "added": false
-    },
-    {
-      "file": "docs/public/04-take-new-features.md",
-      "date": "2026-12-07T16:06:37.000Z",
-      "commit": null,
-      "line": "Document taking features from the starter with pnpm starter:take",
-      "added": false
-    },
-    {
-      "file": "docs/public/21-the-affiliate-program.md",
-      "date": "2026-12-07T15:07:16.000Z",
-      "commit": null,
-      "line": "Cap what one referral or one month can earn",
       "added": false
     },
     {
@@ -2675,6 +2675,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "75fd3c07c9",
+        "date": "2026-12-07T19:04:29.000Z",
+        "line": "Bring one feature across from upstream with pnpm starter:take",
+        "files": ["package.json"],
+        "more": 0
+      },
+      {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
         "line": "Yearly on the pricing page now carries through sign-up to checkout",
@@ -2683,6 +2690,13 @@
       }
     ],
     "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "75fd3c07c9",
+        "date": "2026-12-07T19:04:29.000Z",
+        "line": "Bring one feature across from upstream with pnpm starter:take",
+        "files": ["package.json"],
+        "more": 0
+      },
       {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
@@ -2707,7 +2721,23 @@
         "more": 0
       }
     ],
+    "docs/public/21-the-affiliate-program.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/affiliates.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/22-members-only-content.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/paywalls/overview.tsx"],
+        "more": 0
+      },
       {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
@@ -2725,6 +2755,13 @@
     ],
     "docs/public/24-courses.md": [
       {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/courses/admin/list.tsx"],
+        "more": 0
+      },
+      {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
         "line": "Yearly on the pricing page now carries through sign-up to checkout",
@@ -2735,7 +2772,34 @@
         "more": 0
       }
     ],
+    "docs/public/25-the-community.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/community/admin/address.tsx",
+          "apps/web/src/features/community/admin/join.tsx",
+          "apps/web/src/features/community/admin/levels.tsx",
+          "apps/web/src/features/community/admin/moderation.tsx",
+          "apps/web/src/features/community/admin/page.tsx",
+          "apps/web/src/features/community/admin/profile-fields.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/command-palette.tsx",
+          "apps/web/src/features/editor/editor.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "39f3c2beac",
         "date": "2026-12-07T18:52:08.000Z",
@@ -2769,6 +2833,13 @@
     ],
     "docs/public/32-search-engines-and-assistants.md": [
       {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-settings.tsx"],
+        "more": 0
+      },
+      {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
         "line": "Yearly on the pricing page now carries through sign-up to checkout",
@@ -2794,6 +2865,39 @@
         "more": 0
       }
     ],
+    "docs/public/35-redirects-and-custom-code.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/admin/site-code.tsx",
+          "apps/web/src/features/admin/site-redirects.tsx"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/36-cookie-banner.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-consent.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/37-headers-and-files.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/admin/site-files.tsx",
+          "apps/web/src/features/admin/site-headers.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/38-site-search.md": [
       {
         "commit": "e20a72d192",
@@ -2804,6 +2908,13 @@
       }
     ],
     "docs/public/40-ab-and-bandit-tests.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-country.tsx"],
+        "more": 0
+      },
       {
         "commit": "f719113f33",
         "date": "2026-12-07T18:52:26.000Z",
@@ -2825,6 +2936,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "3fdd0d3df3",
+        "date": "2026-12-07T19:04:23.000Z",
+        "line": "Cap what one referral or one month can earn",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "39f3c2beac",
         "date": "2026-12-07T18:52:08.000Z",
@@ -2852,12 +2970,39 @@
         "more": 0
       }
     ],
+    "docs/public/48-languages-and-translations.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-languages.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/49-coming-soon-and-maintenance-mode.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-status.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/51-agents-and-the-api.md": [
       {
         "commit": "c9af740e61",
         "date": "2026-12-07T10:22:09.000Z",
         "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
         "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/53-webhooks-and-alerts.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/alerts.tsx"],
         "more": 0
       }
     ],
@@ -2875,10 +3020,43 @@
     ],
     "docs/public/56-the-newsletter.md": [
       {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/newsletter/admin/grow.tsx",
+          "apps/web/src/features/newsletter/admin/posts.tsx",
+          "apps/web/src/features/newsletter/admin/sending.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "c9af740e61",
         "date": "2026-12-07T10:22:09.000Z",
         "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
         "files": ["packages/contracts/src/podcast.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/58-product-feeds-and-meta.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/feeds/admin/events.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": [
+          "apps/web/src/features/store/admin/checkout-settings.tsx",
+          "apps/web/src/features/store/admin/products.tsx",
+          "apps/web/src/features/store/admin/settings.tsx"
+        ],
         "more": 0
       }
     ],
@@ -2890,6 +3068,51 @@
         "files": [
           "apps/web/src/features/editor/components/page-components.tsx"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/61-mcp-analytics.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/agents-analytics.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/62-members-home.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/64-comments.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/comments/admin.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/design/ship/reviews-view.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/69-verified-reviews.md": [
+      {
+        "commit": "04b9b8e24c",
+        "date": "2026-12-07T19:24:02.000Z",
+        "line": "Find admin screens, settings and records with Cmd-K",
+        "files": ["apps/web/src/features/reviews/admin.tsx"],
         "more": 0
       }
     ]
