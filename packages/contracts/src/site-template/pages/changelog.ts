@@ -4,7 +4,7 @@
 // feed comes in pages.
 import type { TemplatePage } from "../build.js";
 import { canyonSlides, closingBand } from "../features.js";
-import { codeRepo, sitemap } from "../sitemap.js";
+import { sitemap, starterCode } from "../sitemap.js";
 
 export const changelogPage: TemplatePage = {
   slug: "changelog",
@@ -19,7 +19,7 @@ export const changelogPage: TemplatePage = {
         size: "page",
         title: "What we\nshipped",
         text: "Every change to Operator Stack, newest first, with a link to try each one.",
-        primary: { label: "Get the code", href: codeRepo },
+        primary: { label: "Get the code", href: starterCode },
         secondary: { label: "Open the demo", href: sitemap.demo },
         slides: canyonSlides(3),
       },

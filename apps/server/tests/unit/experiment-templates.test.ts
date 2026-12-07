@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyExperimentTemplate,
-  codeRepo,
   experimentCreateSchema,
   findHeadline,
   findPricing,
@@ -12,6 +11,7 @@ import {
   pageContentSchema,
   sampleSizePerVariant,
   siteTemplate,
+  starterCode,
   templateContent,
 } from "@repo/contracts";
 
@@ -34,7 +34,7 @@ test("templates find their target on the template's pages", () => {
   // further down.
   const cta = findPrimaryCta(home);
   assert.ok(cta);
-  assert.equal(cta.href, codeRepo);
+  assert.equal(cta.href, starterCode);
   assert.equal(home[cta.id]?.type.resolvedName, "PhotoHero");
   const lesson = Object.entries(home).find(
     ([, node]) =>
@@ -77,7 +77,7 @@ test("applying a template changes only Variant B's target", () => {
     label: string;
     href: string;
   };
-  assert.deepEqual(link, { label: "Try it free", href: codeRepo });
+  assert.deepEqual(link, { label: "Try it free", href: starterCode });
 
   const pricing = page("pricing");
   const plans = applyExperimentTemplate(pricing, {

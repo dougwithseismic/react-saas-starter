@@ -2,7 +2,7 @@ import { liveFeatures } from "../feature-catalogue.js";
 import { featureHref } from "../feature-index.js";
 import { newsletterPath } from "../newsletter-site.js";
 import type { TemplatePage } from "./build.js";
-import { codeRepo, sitemap, versusPath } from "./sitemap.js";
+import { sitemap, starterCode, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
 const brand = "Operator Stack";
@@ -224,7 +224,7 @@ export const navProps = {
   ],
   // Operator Stack is free and its code is the public template on GitHub
   // (docs/DECISIONS.md, 2026-12-07): the code is the site's main next step.
-  cta: { label: "Get the code", href: codeRepo },
+  cta: { label: "Get the code", href: starterCode },
 };
 
 export const footerProps = {
@@ -234,7 +234,7 @@ export const footerProps = {
   newsletterButton: "Subscribe",
   newsletterSource: "footer",
   socials: [
-    { label: "GitHub", href: codeRepo, icon: "github" },
+    { label: "GitHub", href: starterCode, icon: "github" },
     { label: "X", href: "https://x.com", icon: "x" },
     { label: "LinkedIn", href: "https://linkedin.com", icon: "linkedin" },
   ],
@@ -249,7 +249,7 @@ export const footerProps = {
         { label: "Integrations", href: sitemap.integrations },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
-        { label: "Get the code", href: codeRepo },
+        { label: "Get the code", href: starterCode },
         { label: "Sign in", href: sitemap.signIn },
       ],
     },

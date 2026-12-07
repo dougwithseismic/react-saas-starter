@@ -1,11 +1,5 @@
 // Every address in the site template, so sections link to pages that exist.
 
-/**
- * The code itself: the public GitHub template this site is built from, for
- * the header's and the footer's Get the code (PRD 133).
- */
-export const codeRepo = "https://github.com/dougwithseismic/react-saas-starter";
-
 export const sitemap = {
   home: "/",
   about: "/about",
@@ -91,7 +85,10 @@ export const sitemap = {
 export const versusPath = (key: string) =>
   `${sitemap.compare.hub}/starter-vs-${key}`;
 
-/** The starter's code, public on GitHub. */
+/**
+ * The code itself: the public GitHub template this site is built from, for
+ * the header's and the footer's Get the code (PRD 133) and Get started's end.
+ */
 export const starterCode =
   "https://github.com/dougwithseismic/react-saas-starter";
 

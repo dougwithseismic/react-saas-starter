@@ -86,7 +86,6 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
-  codeRepo,
   contentLinksTo,
   footerColumnLinks,
   glossaryPath,
@@ -97,6 +96,7 @@ import {
   pagePath,
   sampleCourseId,
   siteTemplate,
+  starterCode,
   statusPagePath,
   templateContent,
   unsafeContentLink,
@@ -531,7 +531,7 @@ export function withRefreshedSections(
 export const patchedFooterLinks = new Set([
   statusPagePath,
   newsletterPath,
-  codeRepo,
+  starterCode,
 ]);
 /** The audit key a footer link is offered under. */
 export const footerLinkKey = (href: string) => `SiteFooter:link:${href}`;

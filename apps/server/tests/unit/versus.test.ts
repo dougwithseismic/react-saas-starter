@@ -5,7 +5,6 @@ import {
   type Competitor,
   type CostPlatform,
   checkCompetitors,
-  codeRepo,
   competitorIssues,
   competitors,
   costRows,
@@ -15,6 +14,7 @@ import {
   platformCost,
   siteBlockNames,
   siteTemplate,
+  starterCode,
   theirWins,
   versusPage,
   versusPath,
@@ -232,7 +232,7 @@ test("a competitor's page is built from its entry, in the page's order", () => {
   };
   assert.equal(hero.us, "Operator Stack");
   assert.match(hero.image?.src ?? "", /hero-canyon-\d\.webp$/);
-  assert.equal(hero.primary.href, codeRepo);
+  assert.equal(hero.primary.href, starterCode);
   assert.equal(hero.secondary.href, "/sign-in?demo=1");
   assert.ok(!/\bthe starter\b/i.test(JSON.stringify(page)));
   assert.equal(

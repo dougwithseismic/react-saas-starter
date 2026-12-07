@@ -1,5 +1,5 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
-import { codeRepo, siteTemplate, templateContent } from "@repo/contracts";
+import { siteTemplate, starterCode, templateContent } from "@repo/contracts";
 
 // The comparison, alternatives and case study pages of the site template,
 // served from a stubbed API with the template's header and footer.
@@ -133,7 +133,7 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   const hero = page.locator(".vs-fold");
   await expect(
     hero.getByRole("link", { name: "Get the code" }),
-  ).toHaveAttribute("href", codeRepo);
+  ).toHaveAttribute("href", starterCode);
   await expect(
     hero.getByRole("link", { name: "Open the demo" }),
   ).toHaveAttribute("href", "/sign-in?demo=1");

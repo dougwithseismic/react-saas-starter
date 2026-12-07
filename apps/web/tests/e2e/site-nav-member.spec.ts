@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
-  codeRepo,
   signedInAttribute,
   signedInHintKey,
   siteTemplate,
+  starterCode,
   starterPageContent,
   templateContent,
 } from "@repo/contracts";
@@ -190,7 +190,7 @@ test("a visitor sees Get the code, and never Your account", async ({
   const errors = await site(page);
   const { cta, member } = await buttons(page, isMobile);
   await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute("href", codeRepo);
+  await expect(cta).toHaveAttribute("href", starterCode);
   await expect(member).toBeHidden();
   await expect(page.locator("html")).not.toHaveAttribute(signedInAttribute);
   // The session has answered by now (signed out), and nothing swapped.

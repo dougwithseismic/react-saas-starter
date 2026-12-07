@@ -7,9 +7,9 @@
  */
 import {
   agentCommand,
-  codeRepo,
   competitors,
   siteTemplate,
+  starterCode,
   templateContent,
   versusPath,
 } from "@repo/contracts";
@@ -61,7 +61,7 @@ describe("comparison pages on the server", () => {
     // ownership grid.
     expect(html).toContain("vs-fold-names");
     expect(html).toContain("/site/home/hero-canyon-4.webp");
-    expect(html).toContain(`href="${codeRepo}"`);
+    expect(html).toContain(`href="${starterCode}"`);
     expect(html).toContain('href="/sign-in?demo=1"');
     expect(html).not.toContain("The starter");
     expect(html).toContain("vs-own-rows");

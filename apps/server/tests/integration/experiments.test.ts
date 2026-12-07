@@ -3,9 +3,9 @@ import { createHmac, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  codeRepo,
   type PageContent,
   siteTemplate,
+  starterCode,
   templateContent,
 } from "@repo/contracts";
 import { and, count, createDatabase, eq, inArray, schema } from "@repo/db";
@@ -1488,7 +1488,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
     });
     assert.deepEqual(ctaOf(button.variants[1]?.content)?.primary, {
       label: "Try it free",
-      href: codeRepo,
+      href: starterCode,
     });
     const buttonDetail = await ok<{ kind: string; goal: unknown }>(
       await call("GET", `/api/admin/experiments/${button.id}`, {
@@ -1503,7 +1503,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       events: [
         {
           name: "link_clicked",
-          filter: { op: "equals", value: codeRepo },
+          filter: { op: "equals", value: starterCode },
         },
       ],
     });

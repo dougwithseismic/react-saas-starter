@@ -16,7 +16,7 @@ import {
 } from "../../versus.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import { canyon, closingBand, featureClip } from "../features.js";
-import { codeRepo, sitemap, versusPath } from "../sitemap.js";
+import { sitemap, starterCode, versusPath } from "../sitemap.js";
 import { competitors } from "./competitors.js";
 import {
   type Competitor,
@@ -39,7 +39,7 @@ const groupCanyon: Record<CompetitorGroup, number> = {
   builders: 2,
 };
 export const versusButtons = {
-  primary: { label: "Get the code", href: codeRepo },
+  primary: { label: "Get the code", href: starterCode },
   secondary: { label: "Open the demo", href: sitemap.demo },
 };
 

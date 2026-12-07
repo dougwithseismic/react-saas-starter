@@ -29,7 +29,7 @@ import { siteBlockNames } from "../site.js";
 import { categoryPath } from "../store.js";
 import type { BlockSpec } from "./build.js";
 import { freeLessonPath } from "./showcases.js";
-import { codeRepo, sitemap, versusPath } from "./sitemap.js";
+import { sitemap, starterCode, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
 const photo = (name: string, alt = "") => ({
@@ -183,7 +183,7 @@ export const stackHomeSections: BlockSpec[] = [
       text: "Your site, newsletter, store, courses and community, in one best-practice codebase. Extend it with Claude Code, take new features into it when you want them, and run it all from the editor.",
       // Operator Stack is free with the code on GitHub (2026-12-07): the
       // code is the main next step, the demo the second.
-      primary: { label: "Get the code", href: codeRepo },
+      primary: { label: "Get the code", href: starterCode },
       secondary: { label: "Open the demo", href: sitemap.demo },
       slides: [1, 2, 3, 4].map((n) => ({
         image: photo(`hero-canyon-${n}`),
@@ -349,7 +349,7 @@ export const stackHomeSections: BlockSpec[] = [
             "webhooks",
             "hooks",
           ),
-          primary: { label: "Get the code", href: codeRepo },
+          primary: { label: "Get the code", href: starterCode },
           secondary: {
             label: "How it works",
             href: sitemap.feature.adminPanel,
@@ -487,7 +487,7 @@ export const stackHomeSections: BlockSpec[] = [
       eyebrow: "Get going",
       title: "From a fresh clone\nto a live product",
       text: "How a fresh copy of the Operator Stack becomes a product taking payments.",
-      primary: { label: "Get the code", href: codeRepo },
+      primary: { label: "Get the code", href: starterCode },
       secondary: { label: "Deploy guide", href: sitemap.guide.deploy },
       stepLabel: "Step",
       steps: [

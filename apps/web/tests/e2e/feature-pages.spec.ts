@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
-  codeRepo,
   featureByKey,
   featureGroupInfo,
   featureHref,
@@ -8,6 +7,7 @@ import {
   liveFeatures,
   relatedFeatures,
   sitemap,
+  starterCode,
 } from "@repo/contracts";
 import { published, stub } from "./clip-fixtures";
 
@@ -98,7 +98,7 @@ test("a feature's page opens with its name, then what it does, how it works with
   const closing = page.locator(".os-photoband");
   await expect(closing).toHaveCount(1);
   const code = closing.getByRole("link", { name: "Get the code" });
-  await expect(code).toHaveAttribute("href", codeRepo);
+  await expect(code).toHaveAttribute("href", starterCode);
   await expect(code).toHaveAttribute("target", "_blank");
   await expect(
     closing.getByRole("link", { name: "Open the demo" }),

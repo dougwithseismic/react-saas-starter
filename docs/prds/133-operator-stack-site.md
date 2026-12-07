@@ -78,7 +78,7 @@ applies them to production through the site patch without overwriting a page any
 
 - **Part A, the selling pages**: `/features`, every `/features/<slug>` and `/demos`; Get the
   code in the header and footer; the name, the copy fixes and contrast on the pages it
-  touches (home, `/about`, the header and footer). Template point 75.
+  touches (home, `/about`, the header and footer). Template point 76.
 - **Part B, pricing, comparisons and the changelog**: `/pricing` (after the launch small ones
   land: the pricing card's interval and the plan through sign-up), leading with "Free. The
   code is on GitHub" and a Get the code button, the £0, £15 and £8-a-seat plans under a plain
@@ -121,7 +121,7 @@ Cross-part items from the deep UX pass of 2026-12-07:
   (`allFeatureGroups`, `groupPhotos`), `/demos` (`clipLibrary`) and `closingBand` build the new
   pages from the feature catalogue, so a feature's content is unchanged. `formerFeatures`
   keeps the point-73 features page for the site patch's tests.
-- **Header and footer**: `codeRepo` in `sitemap.ts`; Get the code is the header's button
+- **Header and footer**: `starterCode` in `sitemap.ts`; Get the code is the header's button
   (the lead, 2026-12-07), with Open the demo as its last link, and Get the code is in the
   footer's About column; the GitHub mark points at it. From 1280 to 1440 the
   header's links sit in the room between the brand and the buttons (`nav.css`), so the longer
@@ -131,7 +131,7 @@ Cross-part items from the deep UX pass of 2026-12-07:
   site can sell", and its plans "the demo's sample plans"; `/about`'s Careers rows no longer
   list shipped work as still to build; the Explore sticker moves off `/about`'s heading
   (`home.css`).
-- **Buttons** (free, the code on GitHub): Get the code (`codeRepo`) then Open the demo
+- **Buttons** (free, the code on GitHub): Get the code (`starterCode`) then Open the demo
   (`sitemap.demo`, `/sign-in?demo=1`, which signs into the read-only demo without a click) on
   the header, the home hero, `/features`, `/demos`, `/about`'s "Read the code before you commit
   to it" and `closingBand`; Get the code on the home page's launch band ("From a fresh clone")

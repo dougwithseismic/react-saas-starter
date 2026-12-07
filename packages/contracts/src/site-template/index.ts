@@ -73,7 +73,6 @@ export {
   showcasePages,
 } from "./showcases.js";
 export {
-  codeRepo,
   railwayTemplate,
   sitemap,
   starterCode,

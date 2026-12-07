@@ -145,7 +145,7 @@ the features that moved into them (the store from Run; members-only content, pro
 the newsletter from Grow) leave their old group's section in the same draft, unless a person
 edited their card there. The report lists each move, and each edited card left behind.
 
-**The Operator Stack look (PRD 133, part A, template point 75).** `/features`, every feature
+**The Operator Stack look (PRD 133, part A, template point 76).** `/features`, every feature
 page and `/demos` were rebuilt from the stack blocks above. The site patch replaces each one a
 site never edited, draft and published, keeping the old copy in the page's history. An edited
 one is left alone and the report says it has no new sections for it: the new blocks aren't
@@ -153,7 +153,7 @@ among the sections a release drafts into an edited page (`newSectionBlocks`), si
 `FeatureGroup` drafted beside an older page's `FeatureSections` would list every feature twice.
 `--replace features`, `--replace demos` or `--replace features/<slug>` brings the new one in over
 the edits. The same point makes the header's button Get the code (the public repository,
-`codeRepo` in `sitemap.ts`), with Open the demo as its last link, and gives the footer Get the
+`starterCode` in `sitemap.ts`), with Open the demo as its last link, and gives the footer Get the
 code in its first column; an edited footer gets it in its draft, as the status page's link
 came.
 

@@ -9,7 +9,7 @@ import { siteBlockNames } from "../../site.js";
 import type { TemplatePage } from "../build.js";
 import { canyon, canyonSlides, closingBand } from "../features.js";
 import { homeProps } from "../home.js";
-import { codeRepo, sitemap } from "../sitemap.js";
+import { sitemap, starterCode } from "../sitemap.js";
 import { versusButtons } from "../versus/pages.js";
 import { facts, img } from "./common.js";
 
@@ -150,7 +150,7 @@ export const alternativesPage: TemplatePage = {
         ],
         title: "Alternatives to building\nfrom scratch",
         text: "Five ways to get a paid product to market, from a minimal boilerplate to an agency, with what each is best for and what it leaves you to do.",
-        primary: { label: "Get the code", href: codeRepo },
+        primary: { label: "Get the code", href: starterCode },
         secondary: { label: "Open the demo", href: sitemap.demo },
         slides: canyonSlides(1),
       },
@@ -166,7 +166,7 @@ export const alternativesPage: TemplatePage = {
             name: us,
             bestFor: "Selling a product soon",
             text: "Sign-in, organisations, billing, an admin panel, an editable site, A/B tests and affiliates, working together, and free on GitHub. You build what makes your product different.",
-            link: { label: "Get the code", href: codeRepo },
+            link: { label: "Get the code", href: starterCode },
             ours: true,
           },
           {

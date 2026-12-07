@@ -17,7 +17,7 @@ import {
   featurePage,
 } from "../features.js";
 import { homeProps } from "../home.js";
-import { codeRepo, sitemap } from "../sitemap.js";
+import { sitemap, starterCode } from "../sitemap.js";
 
 export const featurePages: TemplatePage[] = liveFeatures.map((feature) =>
   featurePage(feature, closingBand()),
@@ -46,7 +46,7 @@ export const featuresPage: TemplatePage = {
         size: "page",
         title: "What you get\nwhen you clone",
         text: `Every feature in the Operator Stack, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
-        primary: { label: "Get the code", href: codeRepo },
+        primary: { label: "Get the code", href: starterCode },
         secondary: { label: "Open the demo", href: sitemap.demo },
         slides: canyonSlides(2),
         film: { label: "Watch the tour", href: sitemap.demos },
@@ -129,7 +129,7 @@ export const demosPage: TemplatePage = {
         ],
         title: "Watch every\nfeature work",
         text: "A short clip of each feature, recorded from the product on its sample data. Pick a group, press a clip to watch it with captions, or open its page.",
-        primary: { label: "Get the code", href: codeRepo },
+        primary: { label: "Get the code", href: starterCode },
         secondary: { label: "Open the demo", href: sitemap.demo },
         slides: canyonSlides(3),
         film: { label: "Watch the tour", href: sitemap.features },

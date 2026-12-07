@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
-  codeRepo,
   competitors,
   formerHomePage,
   pagePath,
   showcaseFormIds,
   showcaseForms,
   showcaseOverlayIds,
+  starterCode,
   storePageSlugs,
   templateAnswers,
   templateContent,
@@ -1547,8 +1547,8 @@ test("a showcase whose form can't be added is left out, and a moved one still ge
   }
 });
 
-// From PRD 106 to template point 74 the header's Get started went to a
-// showcase page (since point 75 its button is Get the code). On a site
+// From PRD 106 to template point 75 the header's Get started went to a
+// showcase page (since point 76 its button is Get the code). On a site
 // that can't have that page yet (a form of its own is at its form's
 // address), the header's update waits with it rather than publish a link
 // to a missing page. The run says what it held back in its audit details,
@@ -1583,11 +1583,11 @@ test("the header's update waits for a Get started page that can't be added", {
     ) as PageContent,
   });
   // The header with its button going to Get started, as it was until
-  // point 74.
+  // point 75.
   const header =
     current &&
     getStarted &&
-    relink(current, codeRepo, pagePath(getStarted.slug));
+    relink(current, starterCode, pagePath(getStarted.slug));
   // A page the first run adds, so it writes to the audit log: one no
   // release had, so it stays out of template-versions.json's `earlier`
   // (which would count it as deleted) as the template moves on.

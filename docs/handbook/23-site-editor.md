@@ -2469,7 +2469,7 @@ installed home with a band per group and a `HomeHero`. An installed site whose h
 that page and was edited keeps it: the patch adds no sections to it, so `site-patch --replace
 home` is how it takes the new home (its old copy stays in page history).
 
-The selling pages are in the same look (PRD 133, part A, template point 75): `/features`, every
+The selling pages are in the same look (PRD 133, part A, template point 76): `/features`, every
 feature page and `/demos` (see [Feature pages and demos](feature-pages)). They open with
 `PhotoHero` at `size: "page"` (a shorter fold, 720px at most, with a deeper shade, and an
 optional breadcrumb, `crumbs`, over the title: each step a white link with "/" between, the
@@ -2551,7 +2551,7 @@ template page against the stored one and, per page:
   counts change in later releases. An unedited home is replaced as a whole, as before.
   An edited footer gets the links a release adds to the template's footer that are listed in
   `patchedFooterLinks` (template point 50: `/status`; PRD 106 part B: `/newsletter`; template
-  point 75: Get the code, the public repository, `codeRepo`) in the same draft (`withNewLinks`). Each
+  point 76: Get the code, the public repository, `starterCode`) in the same draft (`withNewLinks`). Each
   link goes into the column with the template's column's title (whatever the case), else the
   last column, after the link it follows in the template, else at the end. A column that already
   has 16 links gets none, and a footer that links to the address anywhere already has it. Its
@@ -2735,7 +2735,7 @@ pages about the product as a whole. The template builds from the list (`site-tem
   anchor (`#forms`) sits under the header. Its items come from the catalogue, so a feature
   moved to another group moves with it; the block's own text is the group's title and words.
   `FeatureSections`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` below are the older look,
-  still registered for pages that haven't taken template point 75.
+  still registered for pages that haven't taken template point 76.
 - **`FeatureSections`**: `/features`, a card per feature (its points, docs and page links, its
   clip) under an index of chips. Each card's anchor sits `--nav-space` below the top
   (`scroll-margin-top`), and cards fade in rather than rise, so `/features#forms` lands where the
@@ -2751,7 +2751,7 @@ pages about the product as a whole. The template builds from the list (`site-tem
   docs), `SolutionCards` (the related features) and `LetsTalk`. They're ordinary template pages:
   editing one changes that page only, and the site patch adds a new feature's page. `DemoSteps`
   has an optional second button (`cta2`), which a feature's `tryHere` fills: PRD 106's "Try it
-  here" goes there. Since template point 75 (PRD 133) a feature's page is `PhotoHero` (the
+  here" goes there. Since template point 76 (PRD 133) a feature's page is `PhotoHero` (the
   group's photograph, a breadcrumb to `/features` and its group, Try it and Read the docs, and
   a film card bottom right once the clip is published), `FeatureSplit` (what it is: the points
   beside the clip), `LaunchBand` (how it works, with Try it, `tryHere` as its `secondary`
@@ -2864,8 +2864,8 @@ Install site template, `site:reset` and the site patch bring them, and a person'
 - **The header**: Shop, Courses, then Community once it's live (`whenLive`). The changelog's
   top-level link gives way to them; it's still in the Resources menu, the footer and the What's
   new bar. Operator Stack is free and its code is the public template (docs/DECISIONS.md,
-  2026-12-07), so from template point 75 (PRD 133) the header's button is **Get the code**, the
-  public repository (`codeRepo` in `sitemap.ts`), on the bar at every width, with **Open the
+  2026-12-07), so from template point 76 (PRD 133) the header's button is **Get the code**, the
+  public repository (`starterCode` in `sitemap.ts`), on the bar at every width, with **Open the
   demo** (`sitemap.demo`, `/sign-in?demo=1`, which signs into the read-only demo without a
   click) as the last link on a wide screen. Get the code is in the footer's About column too,
   and the footer's GitHub mark points at the same repository.

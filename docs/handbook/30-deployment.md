@@ -184,7 +184,7 @@ The store's Product and Category pages (PRD 93, template point 26) arrive the sa
 the patch (or Admin → Store's "Add it") adds them, `/products/…` and `/shop/…` answer 404 and
 the store is left out of the sitemap. The same release updates the home and
 `customers/this-site` pages where a site hasn't edited them, since they count the site's blocks.
-Template point 75 (PRD 133) is a look, not new pages: it replaces `/features`, every
+Template point 76 (PRD 133) is a look, not new pages: it replaces `/features`, every
 `/features/<slug>` and `/demos` with their Operator Stack copies where a site hasn't edited
 them, along with the header and footer (Get the code), `/about`, the home page and the other
 pages whose copy changed with it. An edited footer gets Get the code in a draft; an edited
