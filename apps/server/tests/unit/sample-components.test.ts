@@ -197,7 +197,8 @@ test("every template page's stock Let's talk and plain hero are instances", () =
         );
     }
   }
-  assert.ok(talks > 50, `${talks} Let's talk sections`);
+  // The feature pages close on a photograph band since PRD 133, not Let's talk.
+  assert.ok(talks > 30, `${talks} Let's talk sections`);
   assert.ok(heroes > 5, `${heroes} page heroes`);
   // Without sampleSections (a preview or test with no components to read)
   // they stay plain sections.

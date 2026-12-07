@@ -398,7 +398,7 @@ test("the home page shows the shop's newest products, and nothing of the shop, i
   const asked = await visit(page);
   await page.goto("/");
   const heading = page.getByRole("heading", {
-    name: "From the shop on this site",
+    name: "From the sample shop",
   });
   const mark = page.getByRole("link", {
     name: `Built with ${store?.name}`,

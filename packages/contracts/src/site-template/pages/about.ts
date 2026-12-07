@@ -4,7 +4,7 @@
 // template's sample components (site-template/components.ts).
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
-import { sitemap } from "../sitemap.js";
+import { codeRepo, sitemap } from "../sitemap.js";
 import { facts, img } from "./common.js";
 
 export const aboutPage: TemplatePage = {
@@ -146,8 +146,8 @@ export const aboutPage: TemplatePage = {
           },
         ],
         text: "Read the code before you commit to it",
-        primary: { label: "Start for free", href: sitemap.signUp },
-        secondary: { label: "Pricing", href: sitemap.pricing },
+        primary: { label: "Get the code", href: codeRepo },
+        secondary: { label: "Open the demo", href: sitemap.demo },
       },
     },
     { block: "LetsTalk", props: homeProps("LetsTalk") },

@@ -29,7 +29,7 @@ import { siteBlockNames } from "../site.js";
 import { categoryPath } from "../store.js";
 import type { BlockSpec } from "./build.js";
 import { freeLessonPath } from "./showcases.js";
-import { sitemap, versusPath } from "./sitemap.js";
+import { codeRepo, sitemap, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
 const photo = (name: string, alt = "") => ({
@@ -181,8 +181,10 @@ export const stackHomeSections: BlockSpec[] = [
       // stay out of the hero; the uses picker names them (2026-12-06).
       title: "The platform you own,\ndown to the code.",
       text: "Your site, newsletter, store, courses and community, in one best-practice codebase. Extend it with Claude Code, take new features into it when you want them, and run it all from the editor.",
-      primary: { label: "Get started", href: sitemap.getStarted },
-      secondary: { label: "See the features", href: sitemap.features },
+      // Operator Stack is free with the code on GitHub (2026-12-07): the
+      // code is the main next step, the demo the second.
+      primary: { label: "Get the code", href: codeRepo },
+      secondary: { label: "Open the demo", href: sitemap.demo },
       slides: [1, 2, 3, 4].map((n) => ({
         image: photo(`hero-canyon-${n}`),
         small: `/site/home/hero-canyon-${n}-1200.webp`,
@@ -378,9 +380,11 @@ export const stackHomeSections: BlockSpec[] = [
     props: {
       anchor: "shop",
       eyebrow: "Shop",
-      title: "From the shop on this site",
-      text: "Products, editions and bundles, paid through Stripe and run from the admin.",
-      more: { label: "Visit the shop", href: sitemap.shop },
+      title: "From the sample shop",
+      // The shop is the demo's: it shows what a buyer's own site can sell
+      // (docs/DECISIONS.md, 2026-12-07).
+      text: "The sample shop shows what your own site can sell: products, editions and bundles, paid through Stripe and run from the admin.",
+      more: { label: "Visit the sample shop", href: sitemap.shop },
       tight: true,
       cards: [
         shopCard(
@@ -439,7 +443,7 @@ export const stackHomeSections: BlockSpec[] = [
       eyebrow: "Pricing",
       title:
         "Plans live in one file, and only Stripe's webhook writes a subscription.",
-      text: "These are the plans this site sells. In your copy they are whatever you put in the plans file.",
+      text: "These are the demo's sample plans: what your own product can sell with the billing that's built in. In your copy they are whatever you put in the plans file.",
       primary: { label: "See pricing", href: sitemap.pricing },
       secondary: { label: "How billing works", href: sitemap.feature.billing },
       rows: planIds.map((id) => ({
@@ -483,7 +487,7 @@ export const stackHomeSections: BlockSpec[] = [
       eyebrow: "Get going",
       title: "From a fresh clone\nto a live product",
       text: "How a fresh copy of the Operator Stack becomes a product taking payments.",
-      primary: { label: "Get started", href: sitemap.getStarted },
+      primary: { label: "Get the code", href: codeRepo },
       secondary: { label: "Deploy guide", href: sitemap.guide.deploy },
       stepLabel: "Step",
       steps: [
@@ -600,7 +604,7 @@ export const stackHomeSections: BlockSpec[] = [
       anchor: "screens",
       title: "Screens from the product",
       text: "The admin panel, the page editor, tests, the affiliate dashboard, answers and the free tools, as they ship.",
-      primary: { label: "Get started", href: sitemap.getStarted },
+      primary: { label: "Open the demo", href: sitemap.demo },
       secondary: { label: "Watch the demos", href: sitemap.demos },
       tiles: [
         tile("admin-overview-light", "The admin overview", "360 / 317", 1, [

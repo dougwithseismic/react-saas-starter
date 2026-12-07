@@ -1,11 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  codeRepo,
   featureByKey,
   featureGroupInfo,
   featureHref,
   featureTryHref,
   liveFeatures,
   relatedFeatures,
+  sitemap,
 } from "@repo/contracts";
 import { published, stub } from "./clip-fixtures";
 
@@ -91,15 +93,16 @@ test("a feature's page opens with its name, then what it does, how it works with
     await expect(
       page.locator(`#related .os-cards a[href="${featureHref(related)}"]`),
     ).toHaveCount(1);
-  // One call to action at the end, on the photo band.
+  // One call to action at the end, on the photo band: the code, which is
+  // free on GitHub, then the demo.
   const closing = page.locator(".os-photoband");
   await expect(closing).toHaveCount(1);
+  const code = closing.getByRole("link", { name: "Get the code" });
+  await expect(code).toHaveAttribute("href", codeRepo);
+  await expect(code).toHaveAttribute("target", "_blank");
   await expect(
-    closing.getByRole("link", { name: "Get in touch" }),
-  ).toHaveAttribute("href", "/contact");
-  await expect(
-    closing.getByRole("link", { name: "Get started" }),
-  ).toHaveAttribute("href", "/get-started");
+    closing.getByRole("link", { name: "Open the demo" }),
+  ).toHaveAttribute("href", sitemap.demo);
   expect(errors).toEqual([]);
 });
 

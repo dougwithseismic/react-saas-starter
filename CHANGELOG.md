@@ -8,16 +8,19 @@
   docs side by side.
 - Each feature's page opens on its group's photograph, with a trail back to Features and the
   group, then shows what it does beside its clip, how it works in three steps, related features
-  and a closing photograph with **Get in touch** and **Get started**.
+  and a closing photograph with **Get the code** and **Open the demo**.
 - Once a feature's clip is published it plays in a small card on the photograph and opens full
   screen with sound. Until then there's no empty frame for it.
 - **Demos** lists every clip by group on white, with the same filter as before.
-- **Get the code** in the header and the footer opens the code on GitHub, and so does the
-  footer's GitHub icon.
+- Operator Stack is free, and its code is on GitHub. **Get the code** is now the first button on
+  the home page, Features, Demos, About and at the end of every feature's page, with **Open the
+  demo** beside it. It's also in the header and the footer, and the footer's GitHub icon goes
+  there too.
+- The home page calls its shop and plans what they are: the **sample shop** and the demo's
+  **sample plans**, showing what your own site can sell.
 - These pages, the header's menus and About now say Operator Stack instead of "the starter".
   About no longer lists image upload and page history as still to build, and its Explore
-  sticker no longer covers the heading. The home page's shop line no longer says everything
-  there is for sale.
+  sticker no longer covers the heading.
 - Grey text on these pages is darker and easier to read. On a phone nothing scrolls sideways
   and headings wrap between words.
 - Pages you haven't edited take the new look; a page you've edited keeps your words. Either way

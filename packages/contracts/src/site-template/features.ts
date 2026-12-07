@@ -32,7 +32,7 @@ import {
   montageClip,
 } from "../feature-index.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
-import { sitemap } from "./sitemap.js";
+import { codeRepo, sitemap } from "./sitemap.js";
 
 type Tone = "light" | "dark";
 
@@ -127,18 +127,20 @@ const groupPhotos: Record<FeatureGroup, { banner: string; hero: number }> = {
 
 /**
  * The band that ends /features, each feature's page and /demos: the road,
- * the question, and the two ways in.
+ * the question, and the two ways in. Operator Stack is free with the code on
+ * GitHub (docs/DECISIONS.md, 2026-12-07), so the code comes first and the
+ * demo second.
  */
 export const closingBand = (): BlockSpec => ({
   block: "PhotoBand",
   props: {
     anchor: "start",
     image: photo("path-run"),
-    eyebrow: "Get started",
+    eyebrow: "Get the code",
     title: "Ready to build your product\non the Operator Stack?",
-    text: "Tell us what you're making and how we can help.",
-    primary: { label: "Get started", href: sitemap.getStarted },
-    secondary: { label: "Get in touch", href: sitemap.contact },
+    text: "It's free: the code is on GitHub, yours to run on your own hosting. Or open the demo and try it as an admin first.",
+    primary: { label: "Get the code", href: codeRepo },
+    secondary: { label: "Open the demo", href: sitemap.demo },
   },
 });
 

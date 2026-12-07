@@ -31,6 +31,13 @@ applies them to production through the site patch without overwriting a page any
   Get started (PR #277) stays.
 - Production gets each part through a template point and the site patch: unedited pages are
   replaced, edited pages keep their copy and get only new sections or links in a draft.
+- Operator Stack is free, with the code on GitHub (owner, 2026-12-07: "Operator Stack is free,
+  the code's on GitHub"; docs/DECISIONS.md). **Get the code**
+  (https://github.com/dougwithseismic/react-saas-starter) is the site's main call to action,
+  in the header, the hero and the footer, with **Open the demo** beside it as the second. The
+  plans, the shop's products and checkout are the demo's samples, showing what a buyer's own
+  site can sell; the copy says so wherever it shows them and never words anything as if a
+  visitor pays for Operator Stack.
 
 ## Acceptance criteria
 
@@ -42,7 +49,7 @@ applies them to production through the site patch without overwriting a page any
 2. WHEN a visitor opens `/features/<slug>` THE SYSTEM SHALL show the feature's group photograph
    with a breadcrumb to `/features` and its group, its name, pitch, Try it and Read the docs;
    what it is beside its clip; how it works with its steps, buttons and docs; related features;
-   and a closing band with Get in touch and Get started.
+   and a closing band with Get the code and Open the demo.
 3. WHEN a feature's clip is published THE SYSTEM SHALL show it in a card on the hero and beside
    the points, and open it full screen with sound, named for the feature; WHEN it isn't, THE
    SYSTEM SHALL draw no empty frame for it.
@@ -53,14 +60,18 @@ applies them to production through the site patch without overwriting a page any
 6. WHEN a visitor views these pages at 390px THE SYSTEM SHALL not scroll sideways and SHALL
    not break a heading mid-word.
 7. WHEN a visitor looks for the code THE SYSTEM SHALL offer Get the code, the public repository
-   on GitHub, in the header on a wide screen and in the footer, and the footer's GitHub mark
-   SHALL go to the same repository.
+   on GitHub, in the header, as the first button of each ported page's hero and closing band
+   (with Open the demo second) and in the footer, and the footer's GitHub mark SHALL go to the
+   same repository.
 8. WHEN the site patch runs after a part's template point THE SYSTEM SHALL replace the pages a
    site hasn't edited, keep the replaced copy in the page's history, and leave an edited page's
    copy alone (new links in a draft; `--replace <slug>` to take the new look).
 9. WHEN a visitor reads a page this PRD reaches THE SYSTEM SHALL call the product Operator
    Stack, and SHALL not claim what the site can't do (a shop line while checkout is off, roles
-   it isn't hiring for).
+   it isn't hiring for), and SHALL call the plans, shop and checkout the demo's samples, never
+   something a visitor buys Operator Stack with.
+10. WHEN a comparison page compares prices THE SYSTEM SHALL show Operator Stack as free (you
+    run it on your own hosting), keeping the hosting cost where the page already counts it.
 
 ## Parts
 
@@ -68,10 +79,12 @@ applies them to production through the site patch without overwriting a page any
   code in the header and footer; the name, the copy fixes and contrast on the pages it
   touches (home, `/about`, the header and footer). Template point 75.
 - **Part B, pricing, comparisons and the changelog**: `/pricing` (after the launch small ones
-  land: the pricing card's interval and the plan through sign-up), with Get the code there too
-  and the plans labelled as the demo's samples until the owner says what Operator Stack costs
-  (BACKLOG, Needs you); `/compare` and every comparison, `/alternatives`, `/changelog` (paged
-  on a phone).
+  land: the pricing card's interval and the plan through sign-up), leading with "Free. The
+  code is on GitHub" and a Get the code button, the £0, £15 and £8-a-seat plans under a plain
+  heading saying they're the demo's sample plans (what your own product can sell with the
+  billing that's built in); `/compare` and every comparison (Operator Stack's price is free,
+  the hosting cost kept where a page counts it), `/alternatives`, `/changelog` (paged on a
+  phone).
 - **Part C, docs, legal and the sign-in screens**: `/docs`, the legal pages, sign-in and
   sign-up (titled for Operator Stack, the site's colours, 4.5:1 buttons and links, the demo
   as the main button on a phone).
@@ -81,6 +94,9 @@ Cross-part items from the deep UX pass of 2026-12-07:
 | Item | Part |
 |---|---|
 | Get the code in the header and footer, the footer's GitHub mark | A (done) |
+| Get the code as the main button, Open the demo second (owner, 2026-12-07: free, code on GitHub) | A (done) on the home hero and its launch band, `/features`, `/demos`, every feature page's closing band and `/about`; B on `/pricing`, the comparisons and the rest |
+| The plans, shop and checkout called the demo's samples | A (done) on the home page (the sample shop, the sample plans); B on `/pricing` |
+| Operator Stack's price on the comparisons: free, hosting kept | B |
 | Get the code on `/pricing` | B |
 | One name on the pages reached | A for its pages, `/about` and the header; B and C for the rest (list below) |
 | The home page's shop line, `/about`'s Careers rows, the Explore sticker over `/about`'s heading | A (done) |
@@ -109,9 +125,15 @@ Cross-part items from the deep UX pass of 2026-12-07:
   header's links sit in the room between the brand and the buttons (`nav.css`), so the longer
   row never runs over the brand.
 - **Copy**: "the starter" becomes Operator Stack in the header's menus, `/about`, the home page
-  and every feature page; the home page's shop line no longer promises a working checkout;
-  `/about`'s Careers rows no longer list shipped work as still to build; the Explore sticker
-  moves off `/about`'s heading (`home.css`).
+  and every feature page; the home page's shop is "the sample shop" that "shows what your own
+  site can sell", and its plans "the demo's sample plans"; `/about`'s Careers rows no longer
+  list shipped work as still to build; the Explore sticker moves off `/about`'s heading
+  (`home.css`).
+- **Buttons** (free, the code on GitHub): Get the code (`codeRepo`) then Open the demo
+  (`sitemap.demo`, the sign-in page's read-only demo) on the home hero, `/features`, `/demos`,
+  `/about`'s "Read the code before you commit to it" and `closingBand`; Get the code on the
+  home page's launch band ("From a fresh clone"), Open the demo on its screens. The header's
+  own button stays Get started, the launch small ones' get-started flow.
 - **Contrast**: `.os` secondary text uses `--os-soft` (#5e606a on white, 6.3:1).
 - **Template point 75** (`template-versions.json`). Locally the site patch's dry run says
   56 to replace and 60 up to date: the header, footer, home, `/about`, `/features`, every
