@@ -38,14 +38,14 @@ function trailOf(path: string): string[] {
 }
 
 /** A setting's address: its page, with `find` naming the field. */
-export function settingHref(page: string, key: string, search?: string) {
+function settingHref(page: string, key: string, search?: string) {
   const params = new URLSearchParams(search);
   params.set("find", key);
   return `${page}?${params.toString()}`;
 }
 
 /** Every place in the admin, before anyone's role narrows it. */
-export function allPlaces(): Place[] {
+function allPlaces(): Place[] {
   const places: Place[] = [];
   for (const [path, info] of Object.entries(screens))
     places.push({
@@ -114,7 +114,7 @@ export function allPlaces(): Place[] {
  * all of them for admins and viewers, Pages and Media for a content editor
  * (PRD 83), none for anyone else.
  */
-export function sectionsFor(role: string | null | undefined): Set<string> {
+function sectionsFor(role: string | null | undefined): Set<string> {
   const open = isContentEditor(role)
     ? contentEditorSections
     : opensAdmin(role)
@@ -128,7 +128,7 @@ export function sectionsFor(role: string | null | undefined): Set<string> {
  * a read-only account, nor a content editor, who changes the words and
  * pictures of pages that exist.
  */
-export function startsThings(role: string | null | undefined): boolean {
+function startsThings(role: string | null | undefined): boolean {
   return opensAdmin(role) && !isReadOnly(role);
 }
 

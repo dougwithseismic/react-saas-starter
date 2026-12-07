@@ -33,11 +33,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { recordId } from "./recent";
 
 /** How long typing must pause before the server is asked. */
-export const recordsDelay = 150;
+const recordsDelay = 150;
 
-export const adminSearchOptions = (q: string) =>
+const adminSearchOptions = (q: string) =>
   queryOptions({
     queryKey: ["admin", "search", q],
     queryFn: ({ signal }) =>
@@ -49,7 +50,7 @@ export const adminSearchOptions = (q: string) =>
     staleTime: 30_000,
   });
 
-export const kindIcons: Record<AdminSearchKind, LucideIcon> = {
+const kindIcons: Record<AdminSearchKind, LucideIcon> = {
   pages: FileText,
   posts: Newspaper,
   products: ShoppingBag,
@@ -74,10 +75,6 @@ function useSettled(value: string, delay: number) {
 }
 
 export type RecordsState = "idle" | "searching" | "found" | "none" | "failed";
-
-/** A record's value in the list. */
-export const recordValue = (hit: Pick<AdminSearchHit, "kind" | "id">) =>
-  `record:${hit.kind}:${hit.id}`;
 
 export default function Records({
   query,
@@ -106,7 +103,7 @@ export default function Records({
   const waiting = stale || result.isFetching;
   const groups = enabled ? (result.data?.groups ?? []) : [];
   const first = !stale && groups[0]?.hits[0];
-  const firstValue = first ? recordValue(first) : "";
+  const firstValue = first ? recordId(first) : "";
   useEffect(() => {
     if (firstValue) onFresh?.(firstValue);
   }, [firstValue, onFresh]);
@@ -131,7 +128,7 @@ export default function Records({
         {group.hits.map((hit) => (
           <CommandItem
             key={hit.id}
-            value={recordValue(hit)}
+            value={recordId(hit)}
             disabled={stale}
             onSelect={() => onPick({ hit, href: hit.href })}
           >
