@@ -91,7 +91,9 @@ export function WhatYouCanDo({ demo = starterDemo }: { demo?: boolean }) {
       </Card>
       {demo && (
         <Card>
+          {/* A header alone: it pads its own foot, as content would. */}
           <CardHeader
+            className="pb-4"
             icon={<Code />}
             title="Want this for your own product?"
             description="The starter behind this site is free, and its code is on GitHub."

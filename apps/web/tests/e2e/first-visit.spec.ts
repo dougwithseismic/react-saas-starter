@@ -83,11 +83,17 @@ async function publicSite(
   );
 }
 
-const shoot = async (page: Page, name: string, isMobile: boolean) => {
+const shoot = async (
+  page: Page,
+  name: string,
+  isMobile: boolean,
+  fullPage = false,
+) => {
   if (!shots) return;
   await page.waitForTimeout(600);
   await page.screenshot({
     path: `${shots}/${name}-${isMobile ? "390" : "desktop"}.png`,
+    fullPage,
   });
 };
 
@@ -266,5 +272,5 @@ test("a new account's dashboard says what they can do here, with links", async (
   ).toHaveAttribute("href", starterCode);
   // Billing off: the plan card says why, in a member's words.
   await expect(page.getByText("Payments aren't connected yet")).toBeVisible();
-  await shoot(page, "dashboard", isMobile);
+  await shoot(page, "dashboard", isMobile, true);
 });
