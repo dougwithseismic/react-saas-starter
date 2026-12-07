@@ -19,6 +19,7 @@
     "docs:coverage": "pnpm --filter @repo/server docs:coverage",
     "prepare": "lefthook install",
     "db:generate": "pnpm --filter @repo/db db:generate",
+    "starter:take": "node packages/starter-take/src/cli.ts",
     "hooks:fire": "pnpm --filter @repo/server hooks:fire",
     "jobs:run": "pnpm --filter @repo/server jobs:run",
     "db:migrate": "pnpm --filter @repo/db db:migrate",
