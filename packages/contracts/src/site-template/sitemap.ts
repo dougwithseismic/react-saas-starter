@@ -69,8 +69,8 @@ export const sitemap = {
     mcp: "/integrations/mcp-clients",
     railway: "/integrations/railway",
   },
-  /** The sign-in page offers the read-only demo login. */
-  demo: "/sign-in",
+  /** The read-only demo: the sign-in page opens it without a click. */
+  demo: "/sign-in?demo=1",
   /** The demo login, going straight into its guided tour (PRD 56). */
   tour: "/sign-in?tour=edit",
   affiliates: "/affiliates",

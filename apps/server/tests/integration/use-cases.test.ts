@@ -144,7 +144,10 @@ test("the site template publishes use-case and integration pages", {
       assert.ok(
         docs.length > 0 && docs.every((doc) => doc.href.startsWith("/docs/")),
       );
-      assert.equal((demo.props.cta as { href: string }).href, "/sign-in");
+      assert.equal(
+        (demo.props.cta as { href: string }).href,
+        "/sign-in?demo=1",
+      );
       assert.ok((demo.props.steps as unknown[]).length >= 3);
     }
     for (const slug of ["use-cases", "integrations"])

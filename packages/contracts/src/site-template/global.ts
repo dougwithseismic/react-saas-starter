@@ -219,12 +219,12 @@ export const navProps = {
       },
     },
     { label: "Pricing", href: sitemap.pricing },
-    // The public template on GitHub (PRD 133): the code is the product.
-    { label: "Get the code", href: codeRepo },
+    // The read-only demo, beside the button (PRD 133).
+    { label: "Open the demo", href: sitemap.demo },
   ],
-  // Get started asks what they're building and sends them to the right
-  // pages (PRD 106), with Create your account beside it.
-  cta: { label: "Get started", href: sitemap.getStarted },
+  // Operator Stack is free and its code is the public template on GitHub
+  // (docs/DECISIONS.md, 2026-12-07): the code is the site's main next step.
+  cta: { label: "Get the code", href: codeRepo },
 };
 
 export const footerProps = {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
+  codeRepo,
   competitors,
   formerHomePage,
   pagePath,
@@ -1546,7 +1547,8 @@ test("a showcase whose form can't be added is left out, and a moved one still ge
   }
 });
 
-// The header's Get started goes to a showcase page (PRD 106). On a site
+// From PRD 106 to template point 74 the header's Get started went to a
+// showcase page (since point 75 its button is Get the code). On a site
 // that can't have that page yet (a form of its own is at its form's
 // address), the header's update waits with it rather than publish a link
 // to a missing page. The run says what it held back in its audit details,
@@ -1561,11 +1563,31 @@ test("the header's update waits for a Get started page that can't be added", {
   const made = await emptyDatabases([`site_patch_waits_${suffix}`]);
   if (!made) return t.skip("the test database's user can't create databases");
   const rows = templateRows();
-  const header = rows.find((page) => page.slug === "site-header");
+  const current = rows.find((page) => page.slug === "site-header");
   const form = showcaseForms.find(
     (item) => item.id === showcaseFormIds.getStarted,
   );
   const getStarted = rows.find((page) => page.slug === form?.usedBy);
+  /** A page with every link to `from` going to `to` instead. */
+  const relink = <Page extends { content: PageContent }>(
+    page: Page,
+    from: string,
+    to: string,
+  ): Page => ({
+    ...page,
+    content: JSON.parse(
+      JSON.stringify(page.content).replaceAll(
+        JSON.stringify(from),
+        JSON.stringify(to),
+      ),
+    ) as PageContent,
+  });
+  // The header with its button going to Get started, as it was until
+  // point 74.
+  const header =
+    current &&
+    getStarted &&
+    relink(current, codeRepo, pagePath(getStarted.slug));
   // A page the first run adds, so it writes to the audit log: one no
   // release had, so it stays out of template-versions.json's `earlier`
   // (which would count it as deleted) as the template moves on.
@@ -1573,16 +1595,12 @@ test("the header's update waits for a Get started page that can't be added", {
   const hub = compare && { ...compare, slug: `patch-hub-${suffix}` };
   assert.ok(header && form && getStarted && hub);
   const path = pagePath(getStarted.slug);
+  assert.ok(JSON.stringify(header.content).includes(JSON.stringify(path)));
   // The header as the release before had it: Get started went to sign-up.
   const old = {
     title: header.title,
     description: header.description,
-    content: JSON.parse(
-      JSON.stringify(header.content).replaceAll(
-        JSON.stringify(path),
-        JSON.stringify("/sign-up"),
-      ),
-    ) as PageContent,
+    content: relink(header, path, "/sign-up").content,
   };
   assert.notEqual(pageFingerprint(old), pageFingerprint(header));
   const options = {

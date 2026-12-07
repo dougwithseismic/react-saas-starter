@@ -14,8 +14,8 @@
 - **Demos** lists every clip by group on white, with the same filter as before.
 - Operator Stack is free, and its code is on GitHub. **Get the code** is now the first button on
   the home page, Features, Demos, About and at the end of every feature's page, with **Open the
-  demo** beside it. It's also in the header and the footer, and the footer's GitHub icon goes
-  there too.
+  demo** beside it. It's the header's button too, and it's in the footer, where the GitHub icon
+  goes there as well. **Open the demo** now signs you into the demo without another click.
 - The home page calls its shop and plans what they are: the **sample shop** and the demo's
   **sample plans**, showing what your own site can sell.
 - These pages, the header's menus and About now say Operator Stack instead of "the starter".

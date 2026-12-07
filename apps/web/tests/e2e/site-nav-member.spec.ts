@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  codeRepo,
   signedInAttribute,
   signedInHintKey,
   siteTemplate,
@@ -7,7 +8,7 @@ import {
   templateContent,
 } from "@repo/contracts";
 
-// The site header's button: "Get started" for a visitor, "Your account"
+// The site header's button: "Get the code" for a visitor, "Your account"
 // for someone signed in, on the bar and in the phone menu (a phone's bar
 // keeps the visitor's only). Both are in the
 // page; `<html data-signed-in>` (set before the first paint from a hint
@@ -141,7 +142,7 @@ async function buttons(page: Page, isMobile: boolean) {
   return {
     cta: header
       .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Get started", exact: true }),
+      .getByRole("link", { name: "Get the code", exact: true }),
     member: header.getByRole("link", { name: "Your account", exact: true }),
   };
 }
@@ -152,7 +153,7 @@ const box = async (locator: Locator) => {
   return found;
 };
 
-test("on a phone the visitor's Get started is on the bar beside the menu, and the name gives way", async ({
+test("on a phone the visitor's Get the code is on the bar beside the menu, and the name gives way", async ({
   page,
   isMobile,
 }) => {
@@ -163,7 +164,7 @@ test("on a phone the visitor's Get started is on the bar beside the menu, and th
     const bar = page
       .getByRole("banner")
       .getByRole("navigation", { name: "Main" });
-    const cta = bar.getByRole("link", { name: "Get started", exact: true });
+    const cta = bar.getByRole("link", { name: "Get the code", exact: true });
     await expect(cta).toBeVisible();
     const brand = await box(bar.getByRole("link", { name: "Home" }));
     const button = await box(cta);
@@ -182,14 +183,14 @@ test("on a phone the visitor's Get started is on the bar beside the menu, and th
   }
 });
 
-test("a visitor sees Get started, and never Your account", async ({
+test("a visitor sees Get the code, and never Your account", async ({
   page,
   isMobile,
 }) => {
   const errors = await site(page);
   const { cta, member } = await buttons(page, isMobile);
   await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute("href", "/get-started");
+  await expect(cta).toHaveAttribute("href", codeRepo);
   await expect(member).toBeHidden();
   await expect(page.locator("html")).not.toHaveAttribute(signedInAttribute);
   // The session has answered by now (signed out), and nothing swapped.
@@ -199,7 +200,7 @@ test("a visitor sees Get started, and never Your account", async ({
   expect(errors).toEqual([]);
 });
 
-test("someone signed in sees Your account from the first paint, before the session is read, and never Get started", async ({
+test("someone signed in sees Your account from the first paint, before the session is read, and never Get the code", async ({
   page,
   isMobile,
 }) => {

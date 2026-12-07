@@ -1083,14 +1083,14 @@ Features entry folds open into one fold per group (48px rows with the count, 44p
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
 puts focus back on the menu button, as it does on a menu's trigger; it's handled on `document`
 and marked taken (`preventDefault`), so the same press doesn't also end Feature spotting. Below 992px the button is
-also full width at the foot of the drawer, and the bar keeps the visitor's "Get started" beside the
+also full width at the foot of the drawer, and the bar keeps the visitor's "Get the code" beside the
 menu button (`.nav-bar-button` in `nav.css`), so a phone's first screen has a way in; someone
 signed in has "Your account" in the drawer only. To make room the brand's name truncates
 (`min-w-0 truncate`) before anything overlaps, down to 320px. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
 **The header's button when signed in.** Someone signed in doesn't see the visitor's button
-(`cta`, "Get started"): they see `member` ("Button when signed in" in the Style panel, "Your
+(`cta`, "Get the code"): they see `member` ("Button when signed in" in the Style panel, "Your
 account" when empty), on the bar and in the drawer. Site pages are rendered without cookies and
 shared by every visitor, so both buttons are in the HTML (`.nav-cta`, `.nav-member`) and
 `<html data-signed-in>` picks one in `nav.css`, before the first paint: `index.html`'s inline
@@ -2809,8 +2809,8 @@ Install site template, `site:reset` and the site patch bring them, and a person'
 
   `tests/unit/showcases.test.ts` holds them to the hard limits: every overlay's settings save,
   and at most one modal or slide-in opens by itself.
-- **Get started** (`/get-started`, the header's button): the two-step "What are you building?"
-  form, whose title is the page's h1 (the Form block's `heading: "h1"`, "Heading level" in
+- **Get started** (`/get-started`, the header's button until template point 76): the two-step
+  "What are you building?" form, whose title is the page's h1 (the Form block's `heading: "h1"`, "Heading level" in
   the Style panel), with Create your account beside it. The starter is free and its code is
   on GitHub (DECISIONS, 2026-12-07), so the code (`starterCode`) is the usual end: building it
   now or already selling goes there (the form's `redirectUrl`). Its routes (`getStartedRoutes`)
@@ -2854,11 +2854,14 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
   "Let's talk". So the community's mark is a band under its section, never inside it: inside, its
   **Join with a free account** would become the page's main button.
-- **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
-  going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
-  Resources menu, the footer and the What's new bar. Template point 75 (PRD 133) adds Get the
-  code, the public repository (`codeRepo` in `sitemap.ts`), as the last link on a wide screen and
-  in the footer's About column, and points the footer's GitHub mark at the same repository.
+- **The header**: Shop, Courses, then Community once it's live (`whenLive`). The changelog's
+  top-level link gives way to them; it's still in the Resources menu, the footer and the What's
+  new bar. Operator Stack is free and its code is the public template (docs/DECISIONS.md,
+  2026-12-07), so from template point 75 (PRD 133) the header's button is **Get the code**, the
+  public repository (`codeRepo` in `sitemap.ts`), on the bar at every width, with **Open the
+  demo** (`sitemap.demo`, `/sign-in?demo=1`, which signs into the read-only demo without a
+  click) as the last link on a wide screen. Get the code is in the footer's About column too,
+  and the footer's GitHub mark points at the same repository.
   From 1280 to 1440 the links sit closer, in the room between the brand and the buttons rather
   than centred on the bar (`nav.css`), so the longer row never runs over the brand. The Resources menu and the footer's
   Resources column link the newsletter after the blog (PRD 106 part B), and the newsletter

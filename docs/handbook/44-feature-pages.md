@@ -152,9 +152,10 @@ one is left alone and the report says it has no new sections for it: the new blo
 among the sections a release drafts into an edited page (`newSectionBlocks`), since a
 `FeatureGroup` drafted beside an older page's `FeatureSections` would list every feature twice.
 `--replace features`, `--replace demos` or `--replace features/<slug>` brings the new one in over
-the edits. The same point gives the header a Get the code link (the public repository,
-`codeRepo` in `sitemap.ts`) and the footer one in its first column; an edited footer gets it in
-its draft, as the status page's link came.
+the edits. The same point makes the header's button Get the code (the public repository,
+`codeRepo` in `sitemap.ts`), with Open the demo as its last link, and gives the footer Get the
+code in its first column; an edited footer gets it in its draft, as the status page's link
+came.
 
 A feature's page (its `FeatureSplit`), `/features` (the `TourFilm`'s montage), `/demos` and a
 `FeatureClip` describe their published clips to search engines as `VideoObject`s; a feature's

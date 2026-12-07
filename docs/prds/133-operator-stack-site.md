@@ -93,7 +93,7 @@ Cross-part items from the deep UX pass of 2026-12-07:
 
 | Item | Part |
 |---|---|
-| Get the code in the header and footer, the footer's GitHub mark | A (done) |
+| Get the code as the header's button, in the footer, the footer's GitHub mark | A (done) |
 | Get the code as the main button, Open the demo second (owner, 2026-12-07: free, code on GitHub) | A (done) on the home hero and its launch band, `/features`, `/demos`, every feature page's closing band and `/about`; B on `/pricing`, the comparisons and the rest |
 | The plans, shop and checkout called the demo's samples | A (done) on the home page (the sample shop, the sample plans); B on `/pricing` |
 | Operator Stack's price on the comparisons: free, hosting kept | B |
@@ -120,8 +120,9 @@ Cross-part items from the deep UX pass of 2026-12-07:
   (`allFeatureGroups`, `groupPhotos`), `/demos` (`clipLibrary`) and `closingBand` build the new
   pages from the feature catalogue, so a feature's content is unchanged. `formerFeatures`
   keeps the point-73 features page for the site patch's tests.
-- **Header and footer**: `codeRepo` in `sitemap.ts`; Get the code as the header's last link
-  and in the footer's About column; the GitHub mark points at it. From 1280 to 1440 the
+- **Header and footer**: `codeRepo` in `sitemap.ts`; Get the code is the header's button
+  (the lead, 2026-12-07), with Open the demo as its last link, and Get the code is in the
+  footer's About column; the GitHub mark points at it. From 1280 to 1440 the
   header's links sit in the room between the brand and the buttons (`nav.css`), so the longer
   row never runs over the brand.
 - **Copy**: "the starter" becomes Operator Stack in the header's menus, `/about`, the home page
@@ -130,10 +131,10 @@ Cross-part items from the deep UX pass of 2026-12-07:
   list shipped work as still to build; the Explore sticker moves off `/about`'s heading
   (`home.css`).
 - **Buttons** (free, the code on GitHub): Get the code (`codeRepo`) then Open the demo
-  (`sitemap.demo`, the sign-in page's read-only demo) on the home hero, `/features`, `/demos`,
-  `/about`'s "Read the code before you commit to it" and `closingBand`; Get the code on the
-  home page's launch band ("From a fresh clone"), Open the demo on its screens. The header's
-  own button stays Get started, the launch small ones' get-started flow.
+  (`sitemap.demo`, `/sign-in?demo=1`, which signs into the read-only demo without a click) on
+  the header, the home hero, `/features`, `/demos`, `/about`'s "Read the code before you commit
+  to it" and `closingBand`; Get the code on the home page's launch band ("From a fresh clone")
+  and its SaaS path, Open the demo on its screens.
 - **Contrast**: `.os` secondary text uses `--os-soft` (#5e606a on white, 6.3:1).
 - **Template point 75** (`template-versions.json`). Locally the site patch's dry run says
   56 to replace and 60 up to date: the header, footer, home, `/about`, `/features`, every

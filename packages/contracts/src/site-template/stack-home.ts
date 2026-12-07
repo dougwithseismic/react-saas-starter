@@ -349,7 +349,7 @@ export const stackHomeSections: BlockSpec[] = [
             "webhooks",
             "hooks",
           ),
-          primary: { label: "Get started", href: sitemap.getStarted },
+          primary: { label: "Get the code", href: codeRepo },
           secondary: {
             label: "How it works",
             href: sitemap.feature.adminPanel,
