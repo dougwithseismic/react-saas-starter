@@ -70,6 +70,27 @@
   are expected, what works with no third-party keys, and storage for uploads on Railway.
 - Try it: on the pricing page, choose **Yearly**, then **Start free trial** on Pro, and sign up.
 
+### Cap what one referral or one month can earn · New
+- An affiliate group can now cap commission: **Cap per referred customer** is the most an
+  affiliate earns from one customer they refer, ever, and **Cap per month** is the most they
+  earn in a calendar month. Set either or both, or neither. Groups start with no caps and pay
+  exactly as before.
+- A commission past a cap is cut to what's left under it, down to nothing. The affiliate sees it
+  on their dashboard with what it would have been and why: "This month's limit of £500.00 was
+  reached".
+- An affiliate's page in Admin → Affiliates shows their caps, the room left this month and on
+  each customer they referred, and the commissions a cap cut. The commissions table and its
+  drawer show the amount before the cap.
+- A new cap applies to payments from then on and shows in the group's rate history with who
+  set it. Commissions already earned keep their amount.
+- A refund still shrinks a capped commission in proportion, and frees room for later payments.
+  Two payments landing at the same moment can't pass a cap together.
+- Course sales count toward both caps. Caps are in the programme's currency (GBP); commission
+  in another currency isn't capped.
+- The default group's caps are the programme's: affiliates see them with their terms, and the
+  partner page mentions a cap only when there is one.
+- Try it: open a group in Admin → Affiliates → Groups, fill in **Cap per month**, and save.
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

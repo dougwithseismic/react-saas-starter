@@ -843,3 +843,141 @@ test("an admin makes a group and lands on its own address", async ({
     page.getByText(/codes give 20% off for 3 months/).first(),
   ).toBeVisible();
 });
+
+test("an admin caps a group's commission and sees why one was cut", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  const caps = { currency: "gbp", perCustomer: 5000, perMonth: 40000 };
+  const partnerGroup = { id: "g_partners", slug: "partners", name: "Partners" };
+  let capped = false;
+  const partners = () =>
+    groupRow({
+      ...partnerGroup,
+      isDefault: false,
+      joinLink: "http://127.0.0.1:4300/affiliates?group=partners",
+      caps: capped ? caps : null,
+    });
+  const member = { ...ada, status: "approved", group: partnerGroup };
+  const groupDetail = () => ({
+    group: partners(),
+    rateHistory: capped
+      ? [
+          {
+            id: "change_caps",
+            rate: null,
+            caps,
+            changedAt: "2026-12-07T10:00:00.000Z",
+            changedBy: { id: "user_e2e", name: "Grace" },
+          },
+        ]
+      : [],
+    members: [member],
+  });
+  await page.route("**/api/admin/affiliates/groups", (route) =>
+    route.fulfill({ json: { groups: [groupRow(), partners()] } }),
+  );
+  await page.route("**/api/admin/affiliates/groups/g_partners", (route) => {
+    if (route.request().method() === "PATCH") {
+      expect(route.request().postDataJSON()).toMatchObject({
+        name: "Partners",
+        rate: null,
+        caps: { perCustomer: 5000, perMonth: 40000 },
+      });
+      capped = true;
+    }
+    return route.fulfill({ json: groupDetail() });
+  });
+  // Ada's page once the cap has cut one of her commissions.
+  await page.route(`**/api/admin/affiliates/${ada.id}`, (route) =>
+    route.fulfill({
+      json: {
+        affiliate: {
+          ...member,
+          code: "ada-1f2e3d",
+          link: "http://127.0.0.1:4300/?ref=ada-1f2e3d",
+        },
+        rate: {
+          commissionPercent: 20,
+          commissionMonths: 12,
+          custom: false,
+          source: "group",
+          changedAt: null,
+          changedBy: null,
+        },
+        rateHistory: [],
+        flags: [],
+        tags: [],
+        links: [],
+        caps,
+        capRoom: {
+          currency: "gbp",
+          month: "2026-12",
+          perMonth: { limit: 40000, earned: 6000, left: 34000 },
+          customers: [
+            {
+              customer: { id: "user_kim", name: "Kim" },
+              limit: 5000,
+              earned: 5000,
+              left: 0,
+            },
+          ],
+        },
+        capped: [
+          {
+            ...commission,
+            currency: "gbp",
+            earned: 1000,
+            amount: 1000,
+            status: "pending",
+            approvedAt: null,
+            earnedAt: "2026-12-07T11:00:00.000Z",
+            cap: { kind: "customer", limit: 5000, uncapped: 2000 },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(`**/api/admin/affiliates/${ada.id}/coupons`, (route) =>
+    route.fulfill({
+      json: { coupons: [], discount: null, limit: 5, available: false },
+    }),
+  );
+
+  await page.goto("/admin/affiliates?tab=groups&group=g_partners");
+  await expect(page.getByRole("heading", { name: "Partners" })).toBeVisible();
+  await expect(page.getByLabel(/Cap per referred customer/)).toHaveValue("");
+  await expect(page.getByLabel(/Cap per month/)).toHaveValue("");
+  await page.getByLabel(/Cap per referred customer/).fill("50");
+  await page.getByLabel(/Cap per month/).fill("400");
+  await page.getByRole("button", { name: "Save group" }).click();
+  await expect(page.getByText("Group saved.")).toBeVisible();
+  await expect(
+    page.getByText("Capped at £50.00 a customer and £400.00 a month", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText(/by Grace/)).toBeVisible();
+  await expect(page.getByLabel(/Cap per referred customer/)).toHaveValue(
+    "50.00",
+  );
+
+  await page.getByRole("link", { name: "Ada", exact: true }).click();
+  await expect(page).toHaveURL(/tab=affiliates&selected=affiliate_ada/);
+  await expect(
+    page.getByText(
+      "Partners: capped at £50.00 a customer and £400.00 a month.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("December 2026: £60.00 earned of £400.00, £340.00 left."),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /This customer's limit of £50.00 was reached; it would have been £20.00/,
+    ),
+  ).toBeVisible();
+});

@@ -69,6 +69,22 @@ export function programFacts(terms = affiliateTerms) {
   ];
 }
 
+// The default group's caps (PRD 138) as one line under the facts; null when
+// it has none, so the page only mentions a cap the program has.
+export function programCaps(terms = affiliateTerms) {
+  const caps = terms.caps;
+  if (!caps) return null;
+  const parts = [
+    caps.perCustomer !== null &&
+      `${money(caps.perCustomer, caps.currency)} from each customer you refer`,
+    caps.perMonth !== null &&
+      `${money(caps.perMonth, caps.currency)} in a calendar month`,
+  ].filter(Boolean);
+  return parts.length
+    ? `Commission is capped at ${parts.join(" and ")}.`
+    : null;
+}
+
 /** The timeline cards' fills, in the reference's order. */
 const pastels = ["var(--sky)", "var(--mint)", "var(--rose)", "var(--lemon)"];
 
@@ -80,6 +96,7 @@ function AffiliateProgramView({
   const enabled = useEditing();
   const program = useQuery({ ...programOptions({}), staleTime: 300_000 });
   const terms = program.data?.terms ?? affiliateTerms;
+  const caps = programCaps(terms);
   return (
     <Section className={cx("bg-white", PAD_Y)}>
       <div className={WRAP}>
@@ -99,6 +116,11 @@ function AffiliateProgramView({
             </Reveal>
           ))}
         </dl>
+        {caps && (
+          <p className="t-body mt-5" style={{ color: "var(--dark-text)" }}>
+            {caps}
+          </p>
+        )}
         {steps.length > 0 && (
           <ol className="mt-5 grid grid-cols-(--info-cols-3) gap-5">
             {steps.map((_, i) => (

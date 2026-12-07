@@ -285,7 +285,6 @@ const billing = createBilling(db, env, {
   analytics,
   logger,
   hooks: combineHooks(
-    affiliates.hooks,
     experiments.hooks,
     attribution.hooks,
     alerts.hooks,
@@ -321,11 +320,15 @@ const billing = createBilling(db, env, {
         billing.storeGateway?.voidInvoice?.(input) ??
         Promise.reject(new Error("Stripe isn't set up")),
     }),
-    // Commissions on courses sold alone (PRD 99, part C1), from the order
-    // the writer above has just marked paid or refunded.
-    affiliates.orderHooks,
     // Meta's Purchase (PRD 103), once the order writer has marked it paid.
     meta.hooks,
+    // The affiliate program's last (PRD 138): a commission under a cap takes
+    // a lock per affiliate, and taking it after every other listener's locks
+    // keeps two webhooks for one buyer (a course sale and an invoice) from
+    // deadlocking. Then commissions on courses sold alone (PRD 99, part C1),
+    // from the order the writer above has just marked paid or refunded.
+    affiliates.hooks,
+    affiliates.orderHooks,
   ),
 });
 // Product feeds (PRD 103): one for the schedule below and the admin's

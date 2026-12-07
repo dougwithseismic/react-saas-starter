@@ -97,6 +97,18 @@ export function affiliateView(privacy: Privacy) {
       rate: rate(detail.rate),
       rateHistory: detail.rateHistory.map(rate),
       flags: detail.flags.map(flag),
+      // Referred customers are people or their organisations (PRD 138).
+      capRoom: detail.capRoom && {
+        ...detail.capRoom,
+        customers: detail.capRoom.customers.map((row) => ({
+          ...row,
+          customer: {
+            ...row.customer,
+            name: privacy.name(row.customer.name, row.customer.id),
+          },
+        })),
+      },
+      capped: detail.capped?.map(commission),
     }),
     group: (detail: GroupDetail): GroupDetail => ({
       ...detail,

@@ -63,6 +63,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import {
+  capReason,
   commissionLabels,
   currentMonth,
   formatDate,
@@ -101,7 +102,8 @@ const statusHints: Record<CommissionStatus | "all", string> = {
   pending: "in the refund window",
   approved: "owed, not yet paid",
   paid: "recorded as paid",
-  reversed: "refunded or voided",
+  // A commission a cap cut to nothing is kept as reversed (PRD 138).
+  reversed: "refunded, voided or capped",
 };
 const rangeLabels: Record<CommissionRange | "any", string> = {
   any: "Any time",
@@ -468,6 +470,15 @@ export function CommissionsTab() {
                               {formatMoney(row.earned, row.currency)}
                             </span>
                           )}
+                          {row.cap && (
+                            <span
+                              className="block whitespace-nowrap text-(--fr-text-muted)"
+                              title={capReason(row.cap, row.currency)}
+                            >
+                              capped from{" "}
+                              {formatMoney(row.cap.uncapped, row.currency)}
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums max-lg:hidden">
                           {formatMoney(row.base, row.currency)}
@@ -572,6 +583,8 @@ function statusNote(row: AdminCommission) {
     case "paid":
       return row.paidAt ? `paid ${formatDate(row.paidAt)}` : "";
     case "reversed":
+      // A cap left no room (PRD 138): kept as reversed so it's never paid.
+      if (row.cap && row.earned === 0) return "capped to nothing";
       return row.reversedAt ? `on ${formatDate(row.reversedAt)}` : "";
   }
 }
@@ -1046,6 +1059,12 @@ function CommissionDrawer({
         <Fact label="Tax">{money(c.tax)}</Fact>
         <Fact label="Base">{money(c.base)}</Fact>
         <Fact label="Rate">{rateLabel(c.rateBasisPoints)}</Fact>
+        {c.cap && (
+          <>
+            <Fact label="Before the cap">{money(c.cap.uncapped)}</Fact>
+            <Fact label="Capped">{capReason(c.cap, c.currency)}</Fact>
+          </>
+        )}
         <Fact label="Earned">{money(c.earned)}</Fact>
         {c.refunded > 0 && <Fact label="Refunded">{money(c.refunded)}</Fact>}
         <Fact label="Commission">{money(c.amount)}</Fact>

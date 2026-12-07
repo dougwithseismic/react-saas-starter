@@ -22,7 +22,8 @@ import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
 import {
-  commissionLabels,
+  capFact,
+  commissionLabel,
   formatDate,
   formatMoney,
   payoutDetailsHint,
@@ -612,7 +613,7 @@ function PayoutPanel({
 
 function CommissionRow({ commission }: { commission: Commission }) {
   const facts = [
-    commissionLabels[commission.status],
+    commissionLabel(commission),
     `earned ${formatDate(commission.earnedAt)}`,
     commission.tag && `via ${commission.tag}`,
     `on ${formatMoney(commission.base, commission.currency)} after tax`,
@@ -628,6 +629,11 @@ function CommissionRow({ commission }: { commission: Commission }) {
       <div>
         <b>{formatMoney(commission.amount, commission.currency)}</b>
         <p>{facts.join(" · ")}</p>
+        {commission.cap && (
+          <p className="helper">
+            {capFact(commission.cap, commission.currency)}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -416,11 +416,16 @@ first invoice that a store bundle shared (PRD 93, part D2) carries `storeOneTime
 the plan's share earns. Listeners run
 inside the webhook transaction with a `tx` and a `context.afterCommit(task)` for side effects.
 A listener that throws rolls the whole event back. `combineHooks` joins several modules' sets;
-`apps/server/src/index.ts` passes `combineHooks(affiliates.hooks, experiments.hooks, …)` to
-`createBilling`, with the store's order writer (`storeOrderHooks`) and then
-`affiliates.orderHooks` (commissions on courses sold alone, PRD 99 part C1, which read the order
-the writer has just marked paid or refunded) near the end. The affiliate and experiment listeners
-wrap their work in a savepoint and never throw, so billing still commits if they fail. The experiments listener marks the subscribe goal and, for revenue bandits
+`apps/server/src/index.ts` (and `app.ts`) passes `combineHooks(experiments.hooks, …)` to
+`createBilling`, with the store's order writer (`storeOrderHooks`) near the end, then
+`affiliates.hooks` and `affiliates.orderHooks` (commissions on courses sold alone, PRD 99 part
+C1, which read the order the writer has just marked paid or refunded) last. The affiliate
+listeners go last because a capped commission takes a lock per affiliate (PRD 138), which must
+be the last lock a webhook takes, or a course sale and an invoice for one buyer can deadlock
+(see the affiliates page). The affiliate and experiment listeners wrap their work in a savepoint
+and never throw, so billing still commits if they fail, except that the affiliate listeners
+rethrow a deadlock or serialization failure, so the event fails and Stripe retries it instead
+of a commission being lost. The experiments listener marks the subscribe goal and, for revenue bandits
 (PRD 53), copies the first paid invoice's `amountPaid − tax` and currency onto the members'
 test assignments; its `invoiceRefunded` listener takes refunds and lost chargebacks back out of
 that revenue (PRD 62). It never writes billing state. The app's events (PRD 105, `appEvents.hooks`)

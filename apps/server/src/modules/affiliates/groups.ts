@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AffiliateGroup,
-  AffiliateTerms,
-  CommissionRate,
-  CouponDiscount,
-  CreateGroup,
-  GroupRef,
-  UpdateGroup,
+import {
+  type AffiliateGroup,
+  type AffiliateTerms,
+  type CapsInput,
+  type CommissionCaps,
+  type CommissionRate,
+  type CouponDiscount,
+  type CreateGroup,
+  capCurrency,
+  capsOrNull,
+  type GroupRef,
+  type UpdateGroup,
 } from "@repo/contracts";
 import {
   and,
@@ -36,6 +40,14 @@ const conflict = (message: string) => new HTTPException(409, { message });
 // the invoice was paid.
 const sameDiscount = (a: CouponDiscount | null, b: CouponDiscount | null) =>
   a?.percentOff === b?.percentOff && a?.months === b?.months;
+// Caps as an admin sets them, in the program's currency (PRD 138). Neither
+// amount set is no caps.
+const capsFrom = (input: CapsInput | null): CommissionCaps | null =>
+  capsOrNull(input && { ...input, currency: capCurrency });
+const sameCaps = (a: CommissionCaps | null, b: CommissionCaps | null) =>
+  a?.currency === b?.currency &&
+  a?.perCustomer === b?.perCustomer &&
+  a?.perMonth === b?.perMonth;
 
 export function createGroups(
   db: Database,
@@ -110,11 +122,12 @@ export function createGroups(
     cookieDays: row.cookieDays ?? terms.cookieDays,
   });
   // The terms a member of the group works to: the group's rate and cookie
-  // over the program's.
+  // over the program's, and the group's caps, which their own rate leaves.
   const termsFor = (row: GroupRow, own?: CommissionRate | null) => ({
     ...terms,
     ...effective(row),
     ...(own ?? {}),
+    caps: capsOrNull(row.caps),
   });
   const joinLink = (row: GroupRow) =>
     row.isDefault
@@ -145,6 +158,7 @@ export function createGroups(
       landingPath: row.landingPath,
       maxLinks: row.maxLinks,
       couponDiscount: row.couponDiscount,
+      caps: capsOrNull(row.caps),
       isDefault: row.isDefault,
       archivedAt: row.archivedAt?.toISOString() ?? null,
       members,
@@ -153,16 +167,19 @@ export function createGroups(
     };
   }
 
+  // A change to a group's rate or caps, recorded with both as they now
+  // stand, so a commission reads them together as of its payment.
   async function recordRate(
     writer: Writer,
     groupId: string,
-    rate: CommissionRate | null,
+    change: { rate: CommissionRate | null; caps: CommissionCaps | null },
     adminId: string | null,
   ) {
     await writer.insert(schema.affiliateGroupRateChanges).values({
       id: randomUUID(),
       groupId,
-      rate,
+      rate: change.rate,
+      caps: change.caps,
       changedBy: adminId,
       changedAt: now(),
     });
@@ -205,7 +222,7 @@ export function createGroups(
         )
         .map((row) => dto(row, counts.get(row.id) ?? 0));
     },
-    // A group's rate changes, newest first, with who made them.
+    // A group's rate and cap changes, newest first, with who made them.
     async rateHistory(groupId: string) {
       const rows = await db
         .select({
@@ -222,6 +239,7 @@ export function createGroups(
       return rows.map(({ change, name }) => ({
         id: change.id,
         rate: change.rate,
+        caps: capsOrNull(change.caps),
         changedAt: change.changedAt.toISOString(),
         changedBy: change.changedBy
           ? { id: change.changedBy, name: name ?? "" }
@@ -230,20 +248,22 @@ export function createGroups(
     },
     async create(input: CreateGroup, adminId: string) {
       const id = randomUUID();
+      const caps = capsFrom(input.caps ?? null);
       await db.transaction(async (tx) => {
         // Settings left out take the columns' defaults.
         const [row] = await tx
           .insert(schema.affiliateGroups)
-          .values({ id, ...input })
+          .values({ id, ...input, caps })
           .onConflictDoNothing({ target: schema.affiliateGroups.slug })
           .returning({ id: schema.affiliateGroups.id });
         if (!row) throw conflict("Another group already uses that slug");
-        if (input.rate) await recordRate(tx, id, input.rate, adminId);
+        if (input.rate || caps)
+          await recordRate(tx, id, { rate: input.rate ?? null, caps }, adminId);
       });
       return id;
     },
-    // Changes a group's settings. A new rate applies to invoices paid from
-    // now on and is kept in the history.
+    // Changes a group's settings. A new rate or cap applies to invoices paid
+    // from now on and is kept in the history.
     async update(id: string, input: UpdateGroup, adminId: string) {
       await db.transaction(async (tx) => {
         const [row] = await tx
@@ -253,12 +273,18 @@ export function createGroups(
           .for("update")
           .limit(1);
         if (!row) throw groupNotFound();
+        const rate = input.rate === undefined ? row.rate : input.rate;
+        const caps =
+          input.caps === undefined
+            ? capsOrNull(row.caps)
+            : capsFrom(input.caps);
         await tx
           .update(schema.affiliateGroups)
           .set({
             name: input.name,
             description: input.description,
             rate: input.rate,
+            caps: input.caps === undefined ? undefined : caps,
             cookieDays: input.cookieDays,
             applications: input.applications,
             landingPath: input.landingPath,
@@ -272,8 +298,8 @@ export function createGroups(
               : {}),
           })
           .where(eq(schema.affiliateGroups.id, id));
-        if (input.rate !== undefined && !sameRate(row.rate, input.rate))
-          await recordRate(tx, id, input.rate, adminId);
+        if (!sameRate(row.rate, rate) || !sameCaps(capsOrNull(row.caps), caps))
+          await recordRate(tx, id, { rate, caps }, adminId);
       });
     },
     // Makes a group the one people join without a link or an invite.

@@ -1130,14 +1130,14 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [
         schema.affiliateCommissions,
-        ["invoice_id", "stripe_event_id", "tag", "currency", "status"],
+        ["invoice_id", "stripe_event_id", "tag", "currency", "status", "cap"],
       ],
       [
         schema.affiliateCoupons,
         ["code", "stripe_promotion_code_id", "stripe_coupon_id", "discount"],
       ],
       [schema.affiliateFlags, ["kind", "subject", "reason", "status"]],
-      [schema.affiliateGroupRateChanges, ["rate"]],
+      [schema.affiliateGroupRateChanges, ["rate", "caps"]],
       [schema.affiliateInvites, ["token", "email"]],
       [schema.affiliatePayouts, ["month", "currency", "method", "reference"]],
       [schema.affiliateRateChanges, ["rate"]],
