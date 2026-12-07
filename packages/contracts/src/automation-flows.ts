@@ -471,6 +471,14 @@ export const flowCountsSchema = z.object({
   left: z.number().int(),
 });
 
+/**
+ * Why nothing on this site can set the trigger off as the site is now
+ * (billing is off, there's no course), in a sentence; null when it can.
+ * The server decides (`triggerCantFire`). It's a warning: the automation
+ * can still be made and turned on, and starts people once it can.
+ */
+const flowCantFireSchema = z.string().nullable().default(null);
+
 export const flowSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -483,6 +491,7 @@ export const flowSummarySchema = z.object({
   counts: flowCountsSchema,
   updatedAt: z.string(),
   updatedBy: flowPersonSchema.nullable(),
+  cantFire: flowCantFireSchema,
 });
 export type FlowSummary = z.infer<typeof flowSummarySchema>;
 
@@ -504,6 +513,7 @@ export const flowSchema = z.object({
   enabledAt: z.string().nullable(),
   /** What stops it being turned on, or null. */
   problem: z.string().nullable(),
+  cantFire: flowCantFireSchema,
 });
 export type Flow = z.infer<typeof flowSchema>;
 
@@ -638,6 +648,7 @@ export const flowStarterSchema = z.object({
   description: z.string(),
   /** An automation made from it already, if any. */
   usedBy: z.string().nullable(),
+  cantFire: flowCantFireSchema,
 });
 export type FlowStarterSummary = z.infer<typeof flowStarterSchema>;
 
@@ -653,10 +664,38 @@ export type FlowList = z.infer<typeof flowListSchema>;
 
 /**
  * Ready-made automations, made as drafts to read and change before
- * turning on: a welcome for each paid plan, a win-back after a
- * cancellation and a nudge for a course left unfinished.
+ * turning on: a welcome for everyone who signs up (which any site can
+ * use, with no billing or courses), a welcome for each paid plan, a
+ * win-back after a cancellation, a nudge for a course left unfinished and
+ * a failed payment's reminders.
  */
 export const flowStarters: readonly (FlowInput & { id: string })[] = [
+  {
+    id: "welcome-member",
+    name: "Welcome a new member",
+    description:
+      "Two emails for everyone who signs up: a welcome with where to begin, then a check-in three days later. Works on any site, with no billing or courses.",
+    trigger: { type: "signed_up" },
+    conditions: [],
+    repeat: false,
+    steps: [
+      {
+        id: "welcome",
+        type: "email",
+        subject: "Welcome, {{first_name}}",
+        preheader: "Here's where to start.",
+        body: "Hi {{first_name}},\n\nThanks for joining. Your account is ready, and you can sign in any time to pick up where you left off.\n\nA good place to start is to have a look around and say hello.\n\nReply to this email if you get stuck: a person reads every one.",
+      },
+      { id: "wait-3-days", type: "wait", amount: 3, unit: "days" },
+      {
+        id: "check-in",
+        type: "email",
+        subject: "How are you getting on?",
+        preheader: "One line is plenty.",
+        body: "Hi {{first_name}},\n\nYou joined a few days ago, so this is a quick check-in.\n\nIf there's something you were hoping to find and haven't, reply and tell us. One line is plenty, and it helps us make this better for you.",
+      },
+    ],
+  },
   {
     id: "welcome-pro",
     name: "Welcome to Pro",

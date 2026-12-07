@@ -69,7 +69,9 @@ import {
   emailConfigured,
   type SendEmail,
 } from "../auth/email.js";
+import { missingBillingSettings } from "../billing/config.js";
 import type { Transport } from "../email/transport.js";
+import { type FlowSiteState, triggerCantFire } from "./can-fire.js";
 import { createFlowEngine, readFlow } from "./flow-engine.js";
 import {
   readFlowEmailToken,
@@ -102,8 +104,18 @@ const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
 export function createAutomationFlows(
   db: Database,
-  env: EmailEnv & Pick<Environment, "BETTER_AUTH_SECRET">,
+  env: EmailEnv &
+    Pick<
+      Environment,
+      "BETTER_AUTH_SECRET" | "STRIPE_SECRET_KEY" | "STRIPE_WEBHOOK_SECRET"
+    >,
   deps: {
+    /**
+     * Whether billing is on, for what a trigger can't do without it
+     * (can-fire.ts). From the Stripe keys when not given, as billing reads
+     * them.
+     */
+    billing?: () => boolean;
     /** The newsletter's provider: automations' emails go through it. */
     transport: () => Transport | null;
     block: () => Promise<string | null>;
@@ -131,6 +143,18 @@ export function createAutomationFlows(
     now,
   });
 
+  const billingOn =
+    deps.billing ?? (() => missingBillingSettings(env).length === 0);
+
+  /** What the site has that a trigger may need (can-fire.ts). */
+  async function siteState(): Promise<FlowSiteState> {
+    const rows = await db.select({ id: courses.id }).from(courses);
+    return {
+      billing: billingOn(),
+      courseIds: new Set(rows.map((row) => row.id)),
+    };
+  }
+
   const creators = alias(users, "creators");
   const editors = alias(users, "editors");
 
@@ -151,7 +175,10 @@ export function createAutomationFlows(
   const personOf = (id: string | null, name: string | null, agent: boolean) =>
     id && name ? { name, agent } : null;
 
-  function flowOf({ flow: row, createdByName, updatedByName }: Named): Flow {
+  function flowOf(
+    { flow: row, createdByName, updatedByName }: Named,
+    site: FlowSiteState,
+  ): Flow {
     const read = readFlow(row);
     const fields = read ?? {
       trigger: { type: "signed_up" as const },
@@ -176,6 +203,7 @@ export function createAutomationFlows(
       problem: read
         ? flowProblem(read)
         : "This automation can't be read. Save it again.",
+      cantFire: read ? triggerCantFire(read.trigger, site) : null,
     };
   }
 
@@ -183,6 +211,12 @@ export function createAutomationFlows(
     const [found] = await withPeople().where(eq(flows.id, id));
     if (!found) throw notFound();
     return found;
+  }
+
+  /** An automation as the API gives it. */
+  async function flowAt(id: string) {
+    const [found, site] = await Promise.all([named(id), siteState()]);
+    return flowOf(found, site);
   }
 
   async function countsOf(flowIds: string[]) {
@@ -473,9 +507,12 @@ export function createAutomationFlows(
 
     async list(): Promise<FlowList> {
       const rows = await withPeople().orderBy(desc(flows.updatedAt));
-      const counts = await countsOf(rows.map((row) => row.flow.id));
+      const [counts, site] = await Promise.all([
+        countsOf(rows.map((row) => row.flow.id)),
+        siteState(),
+      ]);
       const summaries: FlowSummary[] = rows.map((row) => {
-        const flow = flowOf(row);
+        const flow = flowOf(row, site);
         return {
           id: flow.id,
           name: flow.name,
@@ -490,6 +527,7 @@ export function createAutomationFlows(
           counts: counts.get(flow.id) ?? { active: 0, done: 0, left: 0 },
           updatedAt: flow.updatedAt,
           updatedBy: flow.updatedBy,
+          cantFire: flow.cantFire,
         };
       });
       return {
@@ -501,6 +539,7 @@ export function createAutomationFlows(
           usedBy:
             [...rows].reverse().find((row) => row.flow.starter === starter.id)
               ?.flow.id ?? null,
+          cantFire: triggerCantFire(starter.trigger, site),
         })),
         options: await options(rows.map((row) => row.flow)),
         email: await emailReady(),
@@ -513,11 +552,11 @@ export function createAutomationFlows(
     },
 
     async flow(id: string): Promise<Flow> {
-      return flowOf(await named(id));
+      return flowAt(id);
     },
 
     async detail(id: string): Promise<FlowDetail> {
-      const flow = flowOf(await named(id));
+      const flow = await flowAt(id);
       const [counts, stats, email] = await Promise.all([
         countsOf([id]),
         statsOf(flow),
@@ -559,7 +598,7 @@ export function createAutomationFlows(
           updatedAt: at,
         });
       });
-      return flowOf(await named(id));
+      return flowAt(id);
     },
 
     /**
@@ -637,7 +676,7 @@ export function createAutomationFlows(
           .set({ claimId: randomUUID() })
           .where(and(eq(runs.flowId, id), isNotNull(runs.claimId)));
       });
-      return flowOf(await named(id));
+      return flowAt(id);
     },
 
     async turn(actor: Actor, id: string, turn: FlowTurn): Promise<Flow> {
@@ -676,7 +715,7 @@ export function createAutomationFlows(
             })
             .where(eq(flows.id, id));
         });
-        return flowOf(await named(id));
+        return flowAt(id);
       }
       const row = await load(id);
       if (row.status !== "on") throw conflict("This automation isn't on.");
@@ -701,7 +740,7 @@ export function createAutomationFlows(
             finishedAt: at,
           })
           .where(and(eq(runs.flowId, id), eq(runs.status, "active")));
-      return flowOf(await named(id));
+      return flowAt(id);
     },
 
     async remove(id: string) {

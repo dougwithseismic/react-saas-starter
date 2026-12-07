@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "aae22f6ded",
-    "date": "2026-12-07T04:26:34.000Z"
+    "commit": "deae7fe8fc",
+    "date": "2026-12-07T05:10:54.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -186,9 +186,9 @@
       "commit": "c602694333"
     },
     "docs/public/52-automations.md": {
-      "hash": "e0f9d14b2af9175c935ee409b8efce23408eb772",
-      "date": "2026-12-05T12:50:34.000Z",
-      "commit": "d6cf0ada51"
+      "hash": "f9e41fecf45acf8ec20600e8ed7a402f97dbf111",
+      "date": "2026-12-07T09:10:28.000Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -272,6 +272,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-07T09:10:28.000Z",
+      "commit": null,
+      "line": "Automations: a welcome starter for new members, and a warning when a trigger can't fire",
+      "added": false
+    },
     {
       "file": "docs/public/03-deploy-to-railway.md",
       "date": "2026-12-07T04:23:48.000Z",

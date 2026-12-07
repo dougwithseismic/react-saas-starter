@@ -30,6 +30,7 @@ import { AutomationsTabs } from "../admin/automations-tabs";
 import { useReadOnly } from "../admin/export-link";
 import { flowListOptions, flowsApi, flowsKey } from "./queries";
 import {
+  CantFireNote,
   countsText,
   EmailNotice,
   plural,
@@ -79,6 +80,10 @@ function FlowRow({ flow, list }: { flow: FlowSummary; list: FlowList }) {
           {flow.name}
         </Link>
         <StatusBadge status={flow.status} />
+        {/* On, with a trigger nothing can set off: it isn't doing anything. */}
+        {flow.status === "on" && flow.cantFire && (
+          <Badge variant="warning">Can't start anyone yet</Badge>
+        )}
         {flow.updatedBy?.agent && (
           <Badge variant="tint">
             <Bot aria-hidden className="mr-1 size-3" />
@@ -89,6 +94,7 @@ function FlowRow({ flow, list }: { flow: FlowSummary; list: FlowList }) {
       <p className="text-foreground">
         {triggerText(flow.trigger, list.options)}
       </p>
+      {flow.cantFire && <CantFireNote reason={flow.cantFire} />}
       <p className="text-(--fr-text-muted) leading-[1.5]">
         {plural(flow.steps, "step")} · {plural(flow.emails, "email")} ·{" "}
         {countsText(flow.counts)}
@@ -125,6 +131,8 @@ function StarterRow({
         <span className="text-(--fr-text-muted) leading-[1.5]">
           {starter.description}
         </span>
+        {/* Said before it's used: its draft would start nobody yet. */}
+        {starter.cantFire && <CantFireNote reason={starter.cantFire} />}
       </div>
       {starter.usedBy ? (
         <Link

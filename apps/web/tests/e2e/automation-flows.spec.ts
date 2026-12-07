@@ -7,6 +7,7 @@ import {
   type FlowList,
   type FlowRun,
   type FlowStepStats,
+  type FlowTrigger,
   flowProblem,
   flowStarter,
   flowStarters,
@@ -34,9 +35,21 @@ function makeFlow(id: string, input: FlowInput, extra: Partial<Flow> = {}) {
     updatedAt: hourAgo,
     enabledAt: null,
     problem: flowProblem(input),
+    cantFire: null,
     ...extra,
   } satisfies Flow;
 }
+
+// What the server says of a trigger billing sets off while billing is off
+// (apps/server's can-fire.ts decides; its unit test holds the words).
+const billingOff =
+  "Billing is switched off, so nobody can start a paid plan yet. Add your Stripe keys to switch it on.";
+const needsBilling = new Set<FlowTrigger["type"]>([
+  "plan_started",
+  "plan_cancelled",
+  "plan_changed",
+  "payment_failed",
+]);
 
 /** On, from an agent's draft: a thank-you a day after a store order. */
 const thankBuyers = makeFlow(
@@ -153,12 +166,22 @@ async function stub(
     role = "admin",
     flows = [thankBuyers, courseNudge],
     email = { ready: true, reason: null },
+    billing = true,
   }: {
     role?: "admin" | "viewer";
     flows?: Flow[];
     email?: FlowList["email"];
+    /** Off: plan and payment triggers can't fire, and the server says so. */
+    billing?: boolean;
   } = {},
 ) {
+  const cantFire = (trigger: FlowTrigger) =>
+    !billing && needsBilling.has(trigger.type) ? billingOff : null;
+  /** A flow as the server sends it: with what its saved trigger waits for. */
+  const sent = (flow: Flow): Flow => ({
+    ...flow,
+    cantFire: cantFire(flow.trigger),
+  });
   const state = new Map(flows.map((flow) => [flow.id, structuredClone(flow)]));
   const usedBy = new Map<string, string>();
   const creates: unknown[] = [];
@@ -210,18 +233,20 @@ async function stub(
       counts: counts(flow),
       updatedAt: flow.updatedAt,
       updatedBy: flow.updatedBy,
+      cantFire: cantFire(flow.trigger),
     })),
     starters: flowStarters.map((starter) => ({
       id: starter.id,
       name: starter.name,
       description: starter.description,
       usedBy: usedBy.get(starter.id) ?? null,
+      cantFire: cantFire(starter.trigger),
     })),
     options: optionsNow(),
     email,
   });
   const detail = (flow: Flow): FlowDetail => ({
-    flow,
+    flow: sent(flow),
     counts: counts(flow),
     stats: flow.steps.map((step) =>
       flow.id === thankBuyers.id && step.id === "wait-1"
@@ -318,7 +343,7 @@ async function stub(
           usedBy.set(starterId, id);
         } else flow = makeFlow(id, body);
         state.set(id, flow);
-        return route.fulfill({ status: 201, json: flow });
+        return route.fulfill({ status: 201, json: sent(flow) });
       }
       const [, flowId, action] =
         url.pathname.match(
@@ -361,7 +386,7 @@ async function stub(
           updatedAt: new Date().toISOString(),
           problem: flowProblem(body),
         });
-        return route.fulfill({ json: flow });
+        return route.fulfill({ json: sent(flow) });
       }
       if (!action && method === "DELETE") {
         if (flow.status === "on")
@@ -383,7 +408,7 @@ async function stub(
           });
         flow.status = body.on ? "on" : "off";
         if (body.on) flow.enabledAt = new Date().toISOString();
-        return route.fulfill({ json: flow });
+        return route.fulfill({ json: sent(flow) });
       }
       if (action === "test") {
         tests.push(request.postDataJSON());
@@ -1124,4 +1149,95 @@ test("an automation email's link asks, then stops the emails; a bad link says so
     ).toBeVisible({ timeout: 2_000 });
   }).toPass();
   await expect(page.getByText("That link isn't valid.")).toBeVisible();
+});
+
+test("a starter says when nothing can set it off yet, Turn on asks first, and the list shows one that's on and waiting", async ({
+  page,
+}) => {
+  const api = await stub(page, { billing: false });
+  await page.goto("/admin/automations/people");
+
+  // The welcome for everyone who signs up works on any site, and comes
+  // first; the ones billing sets off say so before they're used.
+  const starters = page.getByRole("list", { name: "Starters" });
+  const first = starters.getByRole("listitem").first();
+  await expect(first).toHaveAccessibleName("Welcome a new member");
+  await expect(first).toContainText("Works on any site");
+  await expect(first).not.toContainText("Billing is switched off");
+  const pro = starters.getByRole("listitem", { name: "Welcome to Pro" });
+  await expect(pro).toContainText(billingOff);
+  await expect(
+    starters.getByRole("listitem", { name: "Recover a failed payment" }),
+  ).toContainText("Billing is switched off");
+  // What's already there and can fire says nothing.
+  const flows = page.getByRole("list", { name: "Automations" });
+  await expect(
+    flows.getByRole("listitem", { name: "Thank buyers" }),
+  ).not.toContainText("Can't start anyone yet");
+
+  // Its draft says so too, and Turn on asks before it goes on.
+  await pro.getByRole("button", { name: "Use this" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Welcome to Pro", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nothing can set it off yet" }),
+  ).toContainText(billingOff);
+  const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
+  await expect(turnOn).toBeEnabled();
+  await turnOn.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Turn on “Welcome to Pro” anyway?");
+  await expect(dialog).toContainText(billingOff);
+  await expect(dialog).toContainText("it starts people once that changes");
+  await dialog.getByRole("button", { name: "Not yet" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.turns).toEqual([]);
+  await turnOn.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Turn on anyway" })
+    .click();
+  await expect.poll(() => api.turns.length).toBe(1);
+  expect(api.turns[0]).toMatchObject({ on: true });
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "It's on, but nothing can set it off yet" }),
+  ).toContainText(billingOff);
+
+  // On and waiting: the list says so, beside its status.
+  await page
+    .getByRole("navigation", { name: "Automations" })
+    .getByRole("link", { name: "For people" })
+    .click();
+  const made = flows.getByRole("listitem", { name: "Welcome to Pro" });
+  await expect(made).toContainText("On");
+  await expect(made).toContainText("Can't start anyone yet");
+  await expect(made).toContainText(billingOff);
+});
+
+test("with billing on, Turn on goes straight on and nothing is said to wait", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people");
+  await expect(
+    page.getByRole("list", { name: "Starters" }).getByRole("listitem").first(),
+  ).toBeVisible();
+  await expect(page.getByText("Billing is switched off")).toHaveCount(0);
+  await page
+    .getByRole("list", { name: "Starters" })
+    .getByRole("listitem", { name: "Welcome a new member" })
+    .getByRole("button", { name: "Use this" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Welcome a new member", level: 1 }),
+  ).toBeVisible();
+  expect(api.creates).toEqual([{ starter: "welcome-member" }]);
+  await expect(page.getByText("Nothing can set it off yet")).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect.poll(() => api.turns.length).toBe(1);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("On since")).toBeVisible();
 });
