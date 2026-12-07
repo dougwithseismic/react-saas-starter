@@ -3,7 +3,7 @@ import {
   billingSummarySchema,
   invoiceListSchema,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export const billingPath = (organisationId: string) =>
@@ -38,3 +38,11 @@ export const billingPlansOptions = queryOptions({
     api("/api/billing/plans", billingPlansSchema, signal),
   staleTime: 5 * 60_000,
 });
+
+/**
+ * Whether the plans are the starter demo's samples (`samples`, the server
+ * has DEMO_EMAIL set). False until known, and on any other site.
+ */
+export function useSamplePlans(enabled = true) {
+  return useQuery({ ...billingPlansOptions, enabled }).data?.samples === true;
+}

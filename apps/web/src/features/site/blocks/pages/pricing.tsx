@@ -19,14 +19,16 @@
  * those cards show the yearly price and what it saves.
  *
  * A paid plan's button that goes to sign-up goes on to the plan in Billing
- * instead, at the period the card shows: through sign-up when signed out,
- * straight there when signed in. Billing opens its checkout, or says why
- * it can't (billing/plan-checkout.ts). Anything else keeps the card's link.
+ * instead, at the period the card shows: through sign-up when signed out
+ * or in the read-only demo account, straight there when signed in. Billing
+ * opens its checkout, or says why it can't (billing/plan-checkout.ts).
+ * Anything else keeps the card's link.
  */
 import {
   type BillingInterval,
   plans as billingPlans,
   currencySymbol,
+  isReadOnly,
   type PaidPlanId,
   paidPlanIdSchema,
   planCurrency,
@@ -44,6 +46,8 @@ import { useState } from "react";
 import { sessionOptions } from "../../../auth/queries";
 import {
   goesToSignUp,
+  markCheckout,
+  planCheckoutOf,
   planCheckoutPath,
   signUpFor,
 } from "../../../billing/plan-checkout";
@@ -127,9 +131,10 @@ function GiftLink({ plan }: { plan: string | null }) {
 /**
  * A paid plan's button, on to its checkout at the period shown. A link, so
  * it works before the page's code has loaded: signed out (or not known
- * yet) it signs up first; signed in it goes straight to Billing, which
- * opens the checkout. Clicked before the session is known, it asks first,
- * as a paywall's plan does.
+ * yet), or in the read-only demo account, it signs up first; signed in it
+ * goes straight to Billing. A click marks the checkout as this tab's, so
+ * Billing opens it by itself (plan-checkout.ts). Clicked before the session
+ * is known, it asks first, as a paywall's plan does.
  */
 function CheckoutButton({
   path,
@@ -144,15 +149,16 @@ function CheckoutButton({
   const client = useQueryClient();
   const router = useRouter();
   const signUp = signUpFor(to);
+  const where = (user: { role?: string | null } | null | undefined) =>
+    user && !isReadOnly(user.role) ? to : signUp;
   return (
     <ELink
       path={path}
       variant={variant}
       className="pages-block-btn"
-      href={session.data?.user ? to : signUp}
+      href={where(session.data?.user)}
       onClick={(event) => {
         if (
-          !session.isPending ||
           event.button !== 0 ||
           event.metaKey ||
           event.ctrlKey ||
@@ -160,13 +166,14 @@ function CheckoutButton({
           event.altKey
         )
           return;
+        const picked = planCheckoutOf(to);
+        if (picked) markCheckout(picked.plan, picked.interval);
+        if (!session.isPending) return;
         event.preventDefault();
         void client
           .ensureQueryData(sessionOptions)
           .catch(() => null)
-          .then((known) =>
-            router.navigate({ href: known?.user ? to : signUp }),
-          );
+          .then((known) => router.navigate({ href: where(known?.user) }));
       }}
     />
   );

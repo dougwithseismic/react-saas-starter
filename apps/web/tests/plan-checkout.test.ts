@@ -1,7 +1,8 @@
 /*
  * A pricing card's plan, kept through sign-up into checkout (PRD 125): the
  * card's address, what the sign-up and onboarding pages read back from the
- * redirect, and why Billing can or can't open that checkout on arrival.
+ * redirect, why Billing can or can't open that checkout on arrival, and
+ * the tab's own mark that lets it open by itself.
  */
 import {
   type BillingSubscription,
@@ -11,12 +12,15 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   checkoutBlocker,
+  checkoutMarkLife,
   goesToSignUp,
+  markCheckout,
   opensCheckout,
   pickedPlan,
   planCheckoutOf,
   planCheckoutPath,
   signUpFor,
+  takeCheckoutMark,
 } from "../src/features/billing/plan-checkout";
 
 const summary = (overrides: Partial<BillingSummary> = {}): BillingSummary => ({
@@ -101,6 +105,7 @@ describe("a pricing card's checkout address", () => {
       "/organisation/members?plan=pro",
       "https://evil.example/organisation/billing?plan=pro",
       "//evil.example/organisation/billing?plan=pro",
+      "/\t/evil.example/organisation/billing?plan=pro",
     ])
       expect(planCheckoutOf(redirect), String(redirect)).toBeNull();
   });
@@ -157,5 +162,96 @@ describe("whether Billing opens the picked checkout on arrival", () => {
         "month",
       ),
     ).toBe("To change plans, use Manage billing.");
+  });
+
+  it("never opens one for the read-only demo account", () => {
+    expect(checkoutBlocker(summary(), "pro", "year", true)).toBe(
+      "The demo account is read-only, so it can't buy a plan. Sign up to try one.",
+    );
+    expect(opensCheckout(summary(), "pro", "year", true)).toBe(false);
+  });
+});
+
+/** A tab's sessionStorage, in memory. */
+function tab(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, String(value));
+    },
+  };
+}
+
+describe("the tab's mark that Billing may open the checkout by itself", () => {
+  const at = Date.parse("2026-12-07T10:00:00Z");
+
+  it("is set by this tab's card or workspace step, and opens one checkout", () => {
+    const storage = tab();
+    markCheckout("pro", "year", storage, at);
+    expect(takeCheckoutMark("pro", "year", storage, at + 5 * 60_000)).toBe(
+      true,
+    );
+    // Used up: a reload, or the address bookmarked, asks with a button.
+    expect(takeCheckoutMark("pro", "year", storage, at + 6 * 60_000)).toBe(
+      false,
+    );
+  });
+
+  it("isn't there for a link from an email or a bookmark", () => {
+    expect(takeCheckoutMark("pro", "year", tab(), at)).toBe(false);
+  });
+
+  it("must be the same plan and period", () => {
+    for (const [plan, interval] of [
+      ["team", "year"],
+      ["pro", "month"],
+    ] as const) {
+      const storage = tab();
+      markCheckout("pro", "year", storage, at);
+      expect(takeCheckoutMark(plan, interval, storage, at)).toBe(false);
+      // A mismatch uses it up too.
+      expect(takeCheckoutMark("pro", "year", storage, at)).toBe(false);
+    }
+  });
+
+  it("goes stale after an hour, and ignores a mark from the future or garbage", () => {
+    const stale = tab();
+    markCheckout("pro", "month", stale, at);
+    expect(takeCheckoutMark("pro", "month", stale, at + checkoutMarkLife)).toBe(
+      false,
+    );
+    const ahead = tab();
+    markCheckout("pro", "month", ahead, at + 60_000);
+    expect(takeCheckoutMark("pro", "month", ahead, at)).toBe(false);
+    const junk = tab();
+    junk.setItem("plan-checkout", "{not json");
+    expect(takeCheckoutMark("pro", "month", junk, at)).toBe(false);
+    junk.setItem(
+      "plan-checkout",
+      JSON.stringify({ plan: "pro", interval: "month", at: "now" }),
+    );
+    expect(takeCheckoutMark("pro", "month", junk, at)).toBe(false);
+  });
+
+  it("asks with a button when storage is refused", () => {
+    const refused = tab();
+    refused.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    refused.getItem = () => {
+      throw new Error("SecurityError");
+    };
+    expect(() => markCheckout("pro", "year", refused, at)).not.toThrow();
+    expect(takeCheckoutMark("pro", "year", refused, at)).toBe(false);
+    expect(takeCheckoutMark("pro", "year", null, at)).toBe(false);
   });
 });

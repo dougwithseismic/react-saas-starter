@@ -132,6 +132,9 @@ test("Get started ends at a next step that fits the answers", async ({
   page,
   isMobile,
 }) => {
+  // Four answers, each a fresh load of the page: 20 seconds alone, more
+  // beside other workers.
+  test.slow();
   await publicSite(page);
   await page.route("https://github.com/**", (route) =>
     route.fulfill({
@@ -165,9 +168,8 @@ test("Get started ends at a next step that fits the answers", async ({
   // community and courses as a member.
   await page.goto("/get-started");
   await answer("A course or a membership", "Still an idea");
-  await expect(page).toHaveURL(
-    `/sign-up?redirect=${encodeURIComponent("/dashboard")}`,
-  );
+  // Plain sign-up: a new account isn't told "Back to where you were".
+  await expect(page).toHaveURL("/sign-up");
 });
 
 test("/login and /signup go to sign-in and sign-up, the rest of the address kept", async ({
@@ -186,22 +188,79 @@ test("/login and /signup go to sign-in and sign-up, the rest of the address kept
   ).toBeVisible();
 });
 
-test("a new account's dashboard says what they can do here, with links", async ({
+test("a page published at /signup before it was reserved keeps answering there", async ({
   page,
-  isMobile,
 }) => {
-  const org = { id: "org_new", name: "Ada's team" };
+  await publicSite(page);
+  await page.route(
+    (url) =>
+      url.pathname === "/api/pages" &&
+      url.searchParams.get("path") === "/signup",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            ...stored("pricing"),
+            slug: "signup",
+            title: "Our old sign-up offer",
+          },
+          header: stored("site-header"),
+          footer: stored("site-footer"),
+          experiments: [],
+        },
+      }),
+  );
+  await page.goto("/signup");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Plans that grow with you" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL("/signup");
+  // /login holds no page, so it still moves on.
+  await page.goto("/login");
+  await expect(page).toHaveURL("/sign-in");
+});
+
+const org = { id: "org_new", name: "Ada's team" };
+/** Billing off for the workspace: no Stripe keys on this site. */
+const billingOff = {
+  enabled: false,
+  organization: org,
+  canManage: true,
+  plan: "free",
+  entitlements: { seats: 1, projects: 3, features: [] },
+  subscription: null,
+  paymentFailed: false,
+  hasBillingAccount: false,
+  trialAvailable: true,
+  purchasable: [],
+  seats: {
+    pricing: "flat",
+    used: 1,
+    invited: 0,
+    limit: 1,
+    enforced: true,
+    paid: null,
+    gaveUp: false,
+    lastChange: null,
+  },
+};
+
+/**
+ * A new account, signed in, in its workspace unless it has none. `samples`
+ * is the starter's demo (DEMO_EMAIL set on the server).
+ */
+async function member(page: Page, { workspace = true, samples = true } = {}) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND" } } }),
   );
-  await stubShell(page, [org]);
+  await stubShell(page, workspace ? [org] : []);
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
         session: {
           id: "session_new",
           userId: "user_new",
-          activeOrganizationId: org.id,
+          activeOrganizationId: workspace ? org.id : null,
           expiresAt: "2027-01-01T00:00:00.000Z",
           createdAt: now,
           updatedAt: now,
@@ -219,31 +278,23 @@ test("a new account's dashboard says what they can do here, with links", async (
       },
     }),
   );
+  await page.route("**/api/billing/plans", (route) =>
+    route.fulfill({ json: { sold: [], yearly: [], samples } }),
+  );
+}
+
+const planCard = (page: Page) =>
+  page.locator("[data-slot=card]").filter({
+    has: page.getByText("Plan", { exact: true }),
+  });
+
+test("a new account's dashboard says what they can do here, with links", async ({
+  page,
+  isMobile,
+}) => {
+  await member(page);
   await page.route(`**/api/organizations/${org.id}/billing`, (route) =>
-    route.fulfill({
-      json: {
-        enabled: false,
-        organization: org,
-        canManage: true,
-        plan: "free",
-        entitlements: { seats: 1, projects: 3, features: [] },
-        subscription: null,
-        paymentFailed: false,
-        hasBillingAccount: false,
-        trialAvailable: true,
-        purchasable: [],
-        seats: {
-          pricing: "flat",
-          used: 1,
-          invited: 0,
-          limit: 1,
-          enforced: true,
-          paid: null,
-          gaveUp: false,
-          lastChange: null,
-        },
-      },
-    }),
+    route.fulfill({ json: billingOff }),
   );
   await page.goto("/dashboard");
   // A member's home: the community, courses, purchases and account.
@@ -271,6 +322,59 @@ test("a new account's dashboard says what they can do here, with links", async (
     code.getByRole("link", { name: "Get the code" }),
   ).toHaveAttribute("href", starterCode);
   // Billing off: the plan card says why, in a member's words.
-  await expect(page.getByText("Payments aren't connected yet")).toBeVisible();
+  await expect(
+    planCard(page).getByText("Payments aren't connected yet"),
+  ).toBeVisible();
   await shoot(page, "dashboard", isMobile, true);
+});
+
+test("a buyer's own product leaves the code card out", async ({ page }) => {
+  await member(page, { samples: false });
+  await page.route(`**/api/organizations/${org.id}/billing`, (route) =>
+    route.fulfill({ json: billingOff }),
+  );
+  const plans = page.waitForResponse("**/api/billing/plans");
+  await page.goto("/dashboard");
+  await plans;
+  await expect(
+    page.getByText("What you can do here", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Want this for your own product?")).toHaveCount(
+    0,
+  );
+});
+
+test("the Plan card says payments aren't connected only when Billing says so", async ({
+  page,
+  isMobile,
+}) => {
+  // A failed load is its own state, with a way to try again.
+  await member(page);
+  let fails = true;
+  await page.route(`**/api/organizations/${org.id}/billing`, (route) =>
+    fails
+      ? route.fulfill({ status: 500, json: { error: { message: "Down" } } })
+      : route.fulfill({ json: billingOff }),
+  );
+  await page.goto("/dashboard");
+  const card = planCard(page);
+  await expect(card.getByText("The plan couldn't load")).toBeVisible();
+  await expect(card.getByText("Payments aren't connected yet")).toHaveCount(0);
+  await shoot(page, "dashboard-plan-error", isMobile);
+  fails = false;
+  await card.getByRole("button", { name: "Try again" }).click();
+  await expect(card.getByText("Payments aren't connected yet")).toBeVisible();
+});
+
+test("with no workspace, the Plan card offers one, not a payments notice", async ({
+  page,
+}) => {
+  await member(page, { workspace: false });
+  await page.goto("/dashboard");
+  const card = planCard(page);
+  await expect(card.getByText("No workspace yet")).toBeVisible();
+  await expect(card.getByText("A plan belongs to a workspace.")).toBeVisible();
+  await expect(card.getByText("Payments aren't connected yet")).toHaveCount(0);
+  await card.getByRole("button", { name: "Create a workspace" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

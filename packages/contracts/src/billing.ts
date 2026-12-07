@@ -633,10 +633,13 @@ export const yearlySwitchSchema = z.object({ requested: z.literal(true) });
 // sellable, as its STRIPE_PRICE_*_YEARLY may not be set. `sold` is every
 // paid plan checkout sells at all, so the sign-up page promises checkout
 // only when there's one to open (and Billing otherwise); an older server
-// leaves it out, which reads as selling, as before.
+// leaves it out, which reads as selling, as before. `samples` is true on
+// the starter's demo (DEMO_EMAIL set, starter-demo.ts), whose plans show
+// how a buyer's product bills; left out, they're the site's own.
 export const billingPlansSchema = z.object({
   sold: z.array(paidPlanIdSchema).optional(),
   yearly: z.array(paidPlanIdSchema),
+  samples: z.boolean().optional(),
 });
 export type BillingPlans = z.infer<typeof billingPlansSchema>;
 // How long before a monthly renewal the yearly offer is made, and how

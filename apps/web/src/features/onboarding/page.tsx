@@ -1,8 +1,4 @@
-import {
-  paywallResumeParam,
-  samplePlanNote,
-  starterDemo,
-} from "@repo/contracts";
+import { paywallResumeParam, samplePlanNote } from "@repo/contracts";
 import {
   Alert,
   Avatar,
@@ -47,7 +43,7 @@ import {
   sessionOptions,
 } from "../auth/queries";
 import { type OnboardingStep, onboardingSteps } from "../auth/search";
-import { planCheckoutOf } from "../billing/plan-checkout";
+import { markCheckout, planCheckoutOf } from "../billing/plan-checkout";
 import { billingPlansOptions } from "../billing/queries";
 import { CreateOrganisationForm } from "../organisations/create";
 
@@ -566,13 +562,13 @@ function CheckoutWorkspace({ redirect }: { redirect: string }) {
   // A pricing card's plan that checkout doesn't sell (payments not
   // connected) waits in Billing, which says so: no promise of checkout.
   const picked = planCheckoutOf(redirect);
-  const sold = useQuery({ ...billingPlansOptions, enabled: !!picked }).data
-    ?.sold;
+  const plans = useQuery(billingPlansOptions).data;
+  const sold = plans?.sold;
   const toBilling = !!picked && !!sold && !sold.includes(picked.plan);
   return (
     <StepFrame
       title="Name your workspace"
-      description={`${starterDemo ? `${samplePlanNote} ` : ""}A plan is billed to a workspace: just you, or your team. Name it and you're on to ${toBilling ? "Billing" : "checkout"}.`}
+      description={`${plans?.samples ? `${samplePlanNote} ` : ""}A plan is billed to a workspace: just you, or your team. Name it and you're on to ${toBilling ? "Billing" : "checkout"}.`}
     >
       {error !== null && (
         <Alert tone="danger">{friendlyAuthError(error)}</Alert>
@@ -592,6 +588,9 @@ function CheckoutWorkspace({ redirect }: { redirect: string }) {
             if (!session.data?.user.onboardedAt)
               unwrap(await authClient.updateUser({ onboardedAt: new Date() }));
             await client.invalidateQueries({ queryKey: sessionKey });
+            // This workspace is the one the plan bills: Billing opens its
+            // checkout by itself.
+            if (picked) markCheckout(picked.plan, picked.interval);
             const destination = new URL(redirect, window.location.origin);
             await navigate({
               to: destination.pathname,

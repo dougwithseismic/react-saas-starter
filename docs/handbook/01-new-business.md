@@ -32,7 +32,7 @@ The product name appears as plain strings. Replace each one:
 | `apps/server/src/modules/docs/routes.ts` | `info.title` ("Account API") of the OpenAPI document. |
 | `packages/contracts/src/site-template/global.ts` | `brand`, nav links, footer, `ticker` and `credit`. |
 | `packages/contracts/src/site-template/home.ts`, `pages/*.ts` | The template's page copy. |
-| `packages/contracts/src/starter-demo.ts` | Set `starterDemo` to false. While it's true, the app calls your plans the starter demo's samples ("Sample plan: this is how your customers would subscribe.") and the dashboard offers the starter's code. |
+| `DEMO_EMAIL` on `server` | Leave it unset unless you run a public read-only demo. It marks the starter's own demo: while it's set, the app calls your plans samples ("Sample plan: this is how your customers would subscribe.", on Stripe Checkout too) and the dashboard offers the starter's code. Unset, none of that shows. |
 
 The site template files only set what step 5 installs into the database. Once pages are
 installed, edit them in the editor; changing the template files does not change them.

@@ -194,7 +194,9 @@ const building: [value: string, label: string][] = [
  * GitHub (DECISIONS, 2026-12-07), so the code is the usual end (the form's
  * `redirectUrl`). Still an idea opens the read-only demo to look around
  * first, and an idea for a course or a membership an account, to try the
- * community and courses as a member would.
+ * community and courses as a member would. Plain sign-up: a new account
+ * ends onboarding on its dashboard, the member's home, without being told
+ * it's going back to where it was.
  */
 const getStartedRoutes = [
   {
@@ -206,7 +208,7 @@ const getStartedRoutes = [
         { field: "f1", op: "equals" as const, value: "course" },
       ],
     },
-    to: `${sitemap.signUp}?redirect=${encodeURIComponent("/dashboard")}`,
+    to: sitemap.signUp,
   },
   { id: "r2", when: when("f2", "equals", "idea"), to: "/sign-in?demo=1" },
 ];

@@ -1,5 +1,4 @@
 import {
-  appAliases,
   headFor,
   isCompareShareFrame,
   isPreviewLinkPath,
@@ -2053,17 +2052,6 @@ const legacyPage = createRoute({
     throw redirect({ href: `/${params.slug}`, replace: true });
   },
 });
-// /login and /signup (`appAliases`): the server answers 301 behind Caddy;
-// here for the dev server and links inside the app.
-const aliasRoutes = Object.entries(appAliases).map(([path, to]) =>
-  createRoute({
-    getParentRoute: () => root,
-    path,
-    beforeLoad: ({ location }) => {
-      throw redirect({ href: `${to}${location.searchStr}`, replace: true });
-    },
-  }),
-);
 const invitation = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/invitations/$invitationId",
@@ -2099,7 +2087,6 @@ const routeTree = root.addChildren([
   toolsIndex,
   ...toolRoutes,
   legacyPage,
-  ...aliasRoutes,
   answersLibrary,
   answerRoute,
   translatedAnswer,

@@ -23,13 +23,21 @@ import {
   paywallResumeParam,
   plans,
   samplePlanNote,
-  starterDemo,
 } from "@repo/contracts";
 import { planCheckoutOf } from "../billing/plan-checkout";
 import { safeRedirect } from "./queries";
 
 export type AuthIntent =
-  | { kind: "plan"; plan: PaidPlanId; yearly: boolean }
+  | {
+      kind: "plan";
+      plan: PaidPlanId;
+      yearly: boolean;
+      /**
+       * What sent them: a pricing card, on to Billing, or a paywall, back to
+       * its page and its checkout.
+       */
+      from: "pricing" | "paywall";
+    }
   | { kind: "community" }
   | { kind: "course" }
   | { kind: "none" };
@@ -51,6 +59,7 @@ export function authIntent(redirect: string | null | undefined): AuthIntent {
       kind: "plan",
       plan: checkout.plan,
       yearly: checkout.interval === "year",
+      from: "pricing",
     };
   const plan = url.searchParams.get(paywallResumeParam);
   if (plan && (paidPlanIds as readonly string[]).includes(plan))
@@ -58,6 +67,7 @@ export function authIntent(redirect: string | null | undefined): AuthIntent {
       kind: "plan",
       plan: plan as PaidPlanId,
       yearly: url.searchParams.get(paywallIntervalParam) === "year",
+      from: "paywall",
     };
   const first = `/${url.pathname.split("/").filter(Boolean)[0] ?? ""}`;
   if (first === "/community") return { kind: "community" };
@@ -73,24 +83,27 @@ type Copy = {
 };
 
 /**
- * Whether checkout sells the plan: unknown (`sold` not loaded) counts as
- * yes, the usual case and the one paywalls only ever send.
+ * Whether the plan's next step is checkout: unknown (`sold` not loaded)
+ * counts as yes, the usual case. Only a pricing card's plan waits in
+ * Billing when checkout doesn't sell it; a paywall's goes back to its page.
  */
-const selling = (plan: PaidPlanId, sold?: readonly PaidPlanId[]) =>
-  !sold || sold.includes(plan);
+const toCheckout = (
+  intent: Extract<AuthIntent, { kind: "plan" }>,
+  sold?: readonly PaidPlanId[],
+) => intent.from !== "pricing" || !sold || sold.includes(intent.plan);
 
 /**
  * The sign-up page's heading, line and reassurances. `sold` is the paid
- * plans checkout sells (`GET /api/billing/plans`): a plan it doesn't, with
- * payments not connected, is promised in Billing, not at checkout. On the
- * starter's demo (`samples`, starter-demo.ts) the plan is a sample, and
- * the page says so: the visitor is trying how a product bills, not paying
- * for the starter.
+ * plans checkout sells (`GET /api/billing/plans`): a pricing card's plan it
+ * doesn't, with payments not connected, is promised in Billing, not at
+ * checkout. On the starter's demo (`samples`, from the same answer) the
+ * plan is a sample, and the page says so: the visitor is trying how a
+ * product bills, not paying for the starter.
  */
 export function signUpCopy(
   intent: AuthIntent,
   sold?: readonly PaidPlanId[],
-  samples = starterDemo,
+  samples = false,
 ): Copy {
   switch (intent.kind) {
     case "plan": {
@@ -100,7 +113,7 @@ export function signUpCopy(
         ? `Create your account to try ${name}`
         : `Create your account to start ${name}`;
       const sample = samples ? `${samplePlanNote} ` : "";
-      if (!selling(intent.plan, sold))
+      if (!toCheckout(intent, sold))
         return {
           title,
           description: `${sample}Your account comes first, then Billing, with ${name} picked${intent.yearly ? " and billed yearly" : ""}. Payments aren't connected here yet, so nothing is charged.`,
@@ -139,13 +152,13 @@ export function signUpCopy(
 export function signInLine(
   intent: AuthIntent,
   sold?: readonly PaidPlanId[],
-  samples = starterDemo,
+  samples = false,
 ): string {
   switch (intent.kind) {
     case "plan": {
       const name = plans[intent.plan].name;
       const sample = samples ? ", a sample plan" : "";
-      return selling(intent.plan, sold)
+      return toCheckout(intent, sold)
         ? `Sign in to carry on to checkout for ${name}${sample}.`
         : `Sign in to carry on to ${name}${sample}${sample && ","} in Billing.`;
     }

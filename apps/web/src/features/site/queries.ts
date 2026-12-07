@@ -1,4 +1,5 @@
 import {
+  appAliases,
   contentLinksTo,
   notFoundSlug,
   pageMovedSchema,
@@ -206,6 +207,12 @@ export async function loadSite(
     if (moved?.to)
       throw redirect({ href: withQuery(moved.to, search), replace: true });
   }
+  // /login and /signup (`appAliases`) where no page answers: on to sign-in
+  // and sign-up, as the server's 301 does for a full load. A page an owner
+  // published there before keeps the address.
+  const alias = appAliases[pathname.replace(/\/+$/, "").toLowerCase()];
+  if (alias && (!data || data.missing) && !preload && !ssrContext())
+    throw redirect({ href: withQuery(alias, search), replace: true });
   const ids = experimentIdsFor(data?.experiments ?? [], search);
   // A server render shows the control: bots get it, and the browser swaps in
   // the visitor's arm before showing the test (see SplitTest).

@@ -19,7 +19,6 @@ import {
   prepaidRenewable,
   samplePlanNote,
   seatCheckoutMessage,
-  starterDemo,
   stripeLocale,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
@@ -114,6 +113,9 @@ export function createBilling(
   const hooks = options.hooks ?? {};
   const prices = planPrices(env);
   const enabled = missingBillingSettings(env).length === 0;
+  // The starter's own demo, the site with the shared read-only login: its
+  // plans are samples of how a buyer's product bills (starter-demo.ts).
+  const samples = !!env.DEMO_EMAIL;
   const stripe =
     enabled && env.STRIPE_SECRET_KEY
       ? createStripeClient(env.STRIPE_SECRET_KEY)
@@ -472,9 +474,10 @@ export function createBilling(
       organizationEntitlements(db, organizationId),
     /**
      * The plans checkout sells, and those it sells yearly; none while
-     * billing is off.
+     * billing is off. And whether they're the starter demo's samples.
      */
     plans: (): BillingPlans => ({
+      samples,
       sold: enabled
         ? paidPlanIds.filter((id) => planIntervals(prices, id).length > 0)
         : [],
@@ -625,7 +628,7 @@ export function createBilling(
           locale: stripeLocale(language),
           ...(from ? { metadata: from.metadata } : {}),
           // The starter's demo sells sample plans: Checkout says so.
-          ...(starterDemo ? { note: samplePlanNote } : {}),
+          ...(samples ? { note: samplePlanNote } : {}),
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {

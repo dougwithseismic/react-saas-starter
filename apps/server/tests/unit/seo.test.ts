@@ -396,6 +396,34 @@ test("/login and /signup go to sign-in and sign-up for good, with the query kept
   assert.ok((reservedPaths as readonly string[]).includes("signup"));
 });
 
+test("a page published at /signup before it was reserved keeps answering there", async () => {
+  const asked: string[] = [];
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: renderer(async () => result()),
+      published: async (path) => {
+        asked.push(path);
+        return path === "/signup";
+      },
+    }),
+  );
+  const kept = await root.request("/signup", page);
+  assert.equal(kept.status, 200);
+  assert.equal(kept.headers.get("Location"), null);
+  // /login holds no page, so it still moves on to sign-in.
+  const login = await root.request("/login?redirect=%2Fdashboard", page);
+  assert.equal(login.status, 301);
+  assert.equal(login.headers.get("Location"), "/sign-in?redirect=%2Fdashboard");
+  assert.deepEqual(asked, ["/signup", "/login"]);
+  // Anything else isn't asked about.
+  await root.request("/pricing", page);
+  assert.deepEqual(asked, ["/signup", "/login"]);
+});
+
 test("a preview link gets the shell, kept by no one and never indexed (PRD 81, part B)", async () => {
   const rendered: string[] = [];
   const server = app(async ({ url }) => {

@@ -2657,8 +2657,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   the Style panel), with Create your account beside it. The starter is free and its code is
   on GitHub (DECISIONS, 2026-12-07), so the code (`starterCode`) is the usual end: building it
   now or already selling goes there (the form's `redirectUrl`). Its routes (`getStartedRoutes`)
-  take the rest first: an idea for a course or a membership signs up
-  (`/sign-up?redirect=/dashboard`), to try the community and courses as a member, and any
+  take the rest first: an idea for a course or a membership signs up (plain `/sign-up`, so
+  onboarding ends on the new account's dashboard rather than "Back to where you were"), to try
+  the community and courses as a member, and any
   other idea opens the read-only demo (`/sign-in?demo=1`) to look around. A site installed
   before this keeps its form as it was (`installShowcaseForms` only adds missing ones): update
   its routes and redirect in Admin → Forms.

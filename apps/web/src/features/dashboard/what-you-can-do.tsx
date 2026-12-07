@@ -1,13 +1,10 @@
 /*
  * A new account's first screen: a member's home, with what the account
- * opens here and its links. On the starter's demo (starter-demo.ts), a
- * small card offers the code to whoever wants it for their own product.
+ * opens here and its links. On the starter's demo (`demo`: the plans
+ * answer's `samples`, starter-demo.ts), a small card offers the code to
+ * whoever wants it for their own product.
  */
-import {
-  defaultCommunityPath,
-  starterCode,
-  starterDemo,
-} from "@repo/contracts";
+import { defaultCommunityPath, starterCode } from "@repo/contracts";
 import { Button, Card, CardContent, CardHeader } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import {
@@ -43,7 +40,7 @@ function Body({
   );
 }
 
-export function WhatYouCanDo({ demo = starterDemo }: { demo?: boolean }) {
+export function WhatYouCanDo({ demo = false }: { demo?: boolean }) {
   return (
     <>
       <Card>

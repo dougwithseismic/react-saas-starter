@@ -34,11 +34,12 @@ import {
   passkeysOptions,
   sessionOptions,
 } from "../auth/queries";
-import { billingOptions } from "../billing/queries";
+import { billingOptions, useSamplePlans } from "../billing/queries";
 import { InvitationsCard } from "../organisations/invitations";
 import { organisationOptions } from "../organisations/queries";
 import { AppPage } from "../shell/app-shell";
 import { seesDeveloperNotes } from "./developer";
+import { planCardLine, planCardState } from "./plan-card";
 import { WhatYouCanDo } from "./what-you-can-do";
 
 function greeting() {
@@ -96,6 +97,7 @@ export default function DashboardPage() {
   const activeId = session.data?.session.activeOrganizationId;
   const organisation = useQuery(organisationOptions(activeId));
   const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
+  const samples = useSamplePlans();
   const hidden = useUiStore((state) => state.checklistHidden);
   const hide = useUiStore((state) => state.hideChecklist);
   const createOrganisation = useUiStore(
@@ -179,6 +181,7 @@ export default function DashboardPage() {
   const seats = plan?.enabled ? plan.entitlements.seats : undefined;
   const first = user.name.split(/\s+/)[0];
   const developer = seesDeveloperNotes(user.role);
+  const planCard = planCardState(!!activeId, billing);
   return (
     <AppPage
       title={`${greeting()}, ${first}`}
@@ -218,7 +221,7 @@ export default function DashboardPage() {
           }
         />
       )}
-      <WhatYouCanDo />
+      <WhatYouCanDo demo={samples} />
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader
@@ -262,11 +265,7 @@ export default function DashboardPage() {
           <CardHeader
             icon={<CreditCard />}
             title="Plan"
-            description={
-              plan?.enabled
-                ? "Billing for this workspace"
-                : "Payments aren't connected yet"
-            }
+            description={planCardLine[planCard]}
             action={
               plan?.enabled && (
                 <Badge variant={plan.plan === "free" ? "outline" : "success"}>
@@ -282,7 +281,32 @@ export default function DashboardPage() {
                 {new Date(plan.subscription.trialEnd).toLocaleDateString()}
               </p>
             )}
-            {plan?.enabled && activeId ? (
+            {planCard === "no-workspace" ? (
+              <>
+                <p className="text-muted-foreground">
+                  A plan belongs to a workspace.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  onClick={() => createOrganisation(true)}
+                >
+                  Create a workspace
+                </Button>
+              </>
+            ) : planCard === "loading" ? (
+              <Skeleton className="h-8 w-32" />
+            ) : planCard === "error" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => void billing.refetch()}
+              >
+                Try again
+              </Button>
+            ) : plan?.enabled && activeId ? (
               plan.canManage ? (
                 <Button
                   asChild

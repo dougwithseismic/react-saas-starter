@@ -3,8 +3,10 @@ import { siteTemplate, templateContent } from "@repo/contracts";
 
 // A pricing card's plan, kept through sign-up to checkout (PRD 125): the
 // card's button goes to Billing with the plan and the period it showed,
-// signing up first when signed out, and Billing opens that checkout. The API
-// and Stripe are stubbed: the server side is billing-yearly.test.ts.
+// signing up first when signed out (or in the read-only demo account), and
+// Billing opens that checkout because this tab's own flow asked; a link from
+// anywhere else asks first. The API and Stripe are stubbed: the server side
+// is billing-yearly.test.ts.
 const now = "2026-12-07T10:00:00.000Z";
 const shots = process.env.LS_SHOTS;
 const org = { id: "org_buyer", name: "Ada's team", slug: "adas-team" };
@@ -24,13 +26,13 @@ function stored(slug: string) {
   };
 }
 
-const user = (onboarded: boolean) => ({
+const user = (onboarded: boolean, role = "user") => ({
   id: "user_buyer",
   name: "Ada",
   email: "ada@example.com",
   emailVerified: false,
   onboardedAt: onboarded ? now : null,
-  role: "user",
+  role,
   createdAt: now,
   updatedAt: now,
 });
@@ -38,12 +40,15 @@ const user = (onboarded: boolean) => ({
 /**
  * The public site with the template's pricing page, sign-up, onboarding's
  * workspace step and Billing. `selling` is false for a site without Stripe
- * keys: checkout sells nothing and Billing says payments are off.
+ * keys: checkout sells nothing and Billing says payments are off. `samples`
+ * is the starter's demo (DEMO_EMAIL set on the server); a buyer's own copy
+ * has it off.
  */
-async function site(page: Page, selling = true) {
+async function site(page: Page, { selling = true, samples = true } = {}) {
   const state = {
     signedIn: false,
     onboarded: false,
+    role: "user",
     workspaces: [] as string[],
     checkouts: [] as unknown[],
   };
@@ -77,7 +82,7 @@ async function site(page: Page, selling = true) {
               createdAt: now,
               updatedAt: now,
             },
-            user: user(state.onboarded),
+            user: user(state.onboarded, state.role),
           },
         })
       : route.fulfill({ contentType: "application/json", body: "null" }),
@@ -146,8 +151,8 @@ async function site(page: Page, selling = true) {
   await page.route("**/api/billing/plans", (route) =>
     route.fulfill({
       json: selling
-        ? { sold: ["pro", "team"], yearly: ["pro", "team"] }
-        : { sold: [], yearly: [] },
+        ? { sold: ["pro", "team"], yearly: ["pro", "team"], samples }
+        : { sold: [], yearly: [], samples },
     }),
   );
   const billing = `**/api/organizations/${org.id}/billing`;
@@ -297,7 +302,7 @@ test("without payments, the plan waits in Billing, picked, with why", async ({
   page,
   isMobile,
 }) => {
-  const state = await site(page, false);
+  const state = await site(page, { selling: false });
   await page.goto("/pricing");
   const button = card(page, "Pro").locator(".pages-block-btn").first();
   await expect(button).toHaveAttribute(
@@ -337,4 +342,87 @@ test("without payments, the plan waits in Billing, picked, with why", async ({
     page.getByText("Sample plans: this is how your customers would subscribe."),
   ).toBeVisible();
   await shoot(page, "billing-picked", isMobile);
+});
+
+test("a link to a plan's checkout from anywhere else asks first, naming the plan and the workspace", async ({
+  page,
+  isMobile,
+}) => {
+  const state = await site(page);
+  state.signedIn = true;
+  state.onboarded = true;
+  state.workspaces.push(org.name);
+  // An emailed or bookmarked address: no card or workspace step in this tab.
+  await page.goto(
+    `/organisation/billing?plan=pro&interval=year&organisationId=${org.id}`,
+  );
+  const go = page.getByRole("button", {
+    name: "Continue to checkout: Pro, billed yearly, for Ada's team",
+  });
+  await expect(go).toBeVisible();
+  await expect(page.getByText("You picked Pro, billed yearly.")).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]plan=/);
+  expect(state.checkouts).toEqual([]);
+  await shoot(page, "billing-asks", isMobile);
+  await go.click();
+  await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
+  expect(state.checkouts).toEqual([{ plan: "pro", interval: "year" }]);
+});
+
+test("the read-only demo account picks a plan: sign-up, with the plan kept, and never checkout", async ({
+  page,
+}) => {
+  const state = await site(page);
+  state.signedIn = true;
+  state.onboarded = true;
+  state.role = "viewer";
+  state.workspaces.push(org.name);
+  const session = page.waitForResponse("**/api/auth/get-session*");
+  await page.goto("/pricing");
+  await session;
+  await page
+    .getByRole("group", { name: "Prices" })
+    .getByRole("radio", { name: "Yearly" })
+    .click();
+  const billing = "/organisation/billing?plan=pro&interval=year";
+  const button = card(page, "Pro").locator(".pages-block-btn").first();
+  await expect(button).toHaveAttribute(
+    "href",
+    `/sign-up?redirect=${encodeURIComponent(billing)}`,
+  );
+  await button.click();
+  await expect(page).toHaveURL(/\/sign-up\?/);
+  await expect(
+    page.getByRole("heading", { name: "Create your account to try Pro" }),
+  ).toBeVisible();
+
+  // Even with the card's mark in this tab, Billing never opens a checkout
+  // for the demo account: it says why.
+  await page.goto(billing);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "You picked Pro, billed yearly." })
+      .filter({ hasText: "The demo account is read-only" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Continue to checkout/ }),
+  ).toHaveCount(0);
+  expect(state.checkouts).toEqual([]);
+});
+
+test("a buyer's own product says nothing of sample plans", async ({ page }) => {
+  await site(page, { samples: false });
+  // The plans answer, read before the words are checked.
+  const plans = page.waitForResponse("**/api/billing/plans");
+  await page.goto("/pricing");
+  await plans;
+  await card(page, "Pro").locator(".pages-block-btn").first().click();
+  await expect(
+    page.getByRole("heading", { name: "Create your account to start Pro" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Your account comes first, then checkout for Pro."),
+  ).toBeVisible();
+  await expect(page.getByText(/sample plan/i)).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { type Invoice, samplePlanNote } from "@repo/contracts";
+import type { Invoice } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -260,8 +260,8 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       cancelUrl: `http://localhost:4300/organisation/billing?organisationId=${org.id}&checkout=cancelled`,
       // No language sent (a default-language page): Stripe chooses ("auto").
       locale: undefined,
-      // The starter's demo sells sample plans, and Checkout says so.
-      note: samplePlanNote,
+      // No note: without DEMO_EMAIL this is a buyer's own product, whose
+      // plans are real (the starter's demo says so: billing-yearly.test.ts).
     });
     assert.ok(
       captured.some(

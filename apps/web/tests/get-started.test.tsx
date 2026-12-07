@@ -12,7 +12,6 @@ import {
   showcaseForms,
   showcasePages,
   starterCode,
-  starterDemo,
 } from "@repo/contracts";
 import {
   createMemoryHistory,
@@ -25,6 +24,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Honeypot } from "../src/features/audience/fields";
 import { seesDeveloperNotes } from "../src/features/dashboard/developer";
+import {
+  planCardLine,
+  planCardState,
+} from "../src/features/dashboard/plan-card";
 import { WhatYouCanDo } from "../src/features/dashboard/what-you-can-do";
 
 const form = showcaseForms.find(
@@ -66,9 +69,9 @@ describe("Get started's answers", () => {
   });
 
   it("sign up an idea for a course or a membership, to try them as a member", () => {
-    expect(to({ building: "course", stage: "idea" })).toBe(
-      "/sign-up?redirect=%2Fdashboard",
-    );
+    // Plain sign-up: a new account ends onboarding on its dashboard, not
+    // "back to where you were".
+    expect(to({ building: "course", stage: "idea" })).toBe("/sign-up");
   });
 
   it("has the page's title as its h1", () => {
@@ -124,8 +127,7 @@ describe("a new account's first screen", () => {
   });
 
   it("offers the code on the starter's demo", async () => {
-    expect(starterDemo).toBe(true);
-    await first({});
+    await first({ demo: true });
     expect(screen.getByText("Want this for your own product?")).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Get the code" }).getAttribute("href"),
@@ -141,8 +143,33 @@ describe("a new account's first screen", () => {
   });
 
   it("leaves the code out of someone's own product", async () => {
-    await first({ demo: false });
+    // Off by default: only the plans answer's `samples` (DEMO_EMAIL set on
+    // the server) turns it on.
+    await first({});
     expect(screen.queryByText("Want this for your own product?")).toBeNull();
     expect(screen.queryByRole("link", { name: "Get the code" })).toBeNull();
+  });
+});
+
+describe("the dashboard's Plan card", () => {
+  const off = { isError: false, data: { enabled: false } };
+  const on = { isError: false, data: { enabled: true } };
+
+  it("says payments aren't connected only when Billing says so", () => {
+    expect(planCardState(true, off)).toBe("off");
+    expect(planCardLine.off).toBe("Payments aren't connected yet");
+    expect(planCardState(true, on)).toBe("on");
+  });
+
+  it("words loading, a failed load and no workspace as themselves", () => {
+    expect(planCardState(true, { isError: false })).toBe("loading");
+    expect(planCardState(true, { isError: true })).toBe("error");
+    // No workspace: the billing query never runs, so it looks like loading.
+    expect(planCardState(false, { isError: false })).toBe("no-workspace");
+    expect(planCardState(false, off)).toBe("no-workspace");
+    const lines = new Set(Object.values(planCardLine));
+    expect(lines.size).toBe(Object.keys(planCardLine).length);
+    for (const state of ["loading", "error", "no-workspace"] as const)
+      expect(planCardLine[state]).not.toMatch(/connected/);
   });
 });

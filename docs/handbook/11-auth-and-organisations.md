@@ -369,11 +369,14 @@ The screens, in `apps/web/src/features/`:
   and the verification email links back to it; onboarding waits until they open the app, where
   the protected routes ask for it.
 - **Their words** (`auth/intent.ts`) come from what the `redirect` leads to, and only a redirect
-  that would be followed (`safeRedirect`) counts: a paid plan's checkout (`?paywall-plan=`, from a
+  that would be followed (`safeRedirect`: a same-site path, never `//`, a backslash or a control
+  character such as a tab or line break, which a URL parser drops) counts: a paid plan's checkout (`?paywall-plan=`, from a
   paywall) gets "Create your account to start Pro", with "Checkout is the next step" and "Cancel
   any time" under the form (on the starter's own demo, where the plans are samples, "Create your
   account to try Pro" and "Sample plan: this is how your customers would subscribe.": see
-  [Billing](20-billing.md)); a page under `/community` gets "Join the community"; a page under
+  [Billing](20-billing.md)). A pricing card's plan (Billing's `?plan=`) reads the same, unless
+  checkout doesn't sell it: then Billing comes next. A paywall's plan always says checkout, as
+  it goes back to its page (`AuthIntent.from`). A page under `/community` gets "Join the community"; a page under
   `/courses` gets "Create your account to start learning"; anything else gets "Create your
   account" and "It's free and takes a minute.", with nothing under the form. The sign-in page's
   line follows the same way ("Sign in to get back to the community."). Nothing promises a free
@@ -401,9 +404,12 @@ The screens, in `apps/web/src/features/`:
   getting-started checklist (verify, workspace, invite, secure, plan when billing is on) the
   user can hide (`checklistHidden` in the UI store, per user id), **What you can do here**, a
   member's home (`what-you-can-do.tsx`: Community, Courses, Purchases and Account, each a
-  link), on the starter's own demo (`starterDemo`) a small "Want this for your own product?"
-  card with Get the code (the GitHub repo), and team, plan and security cards. The plan card
-  says payments aren't connected while billing is off; "Add Stripe keys" and the "Your product
+  link), on the starter's own demo (`samples` from `GET /api/billing/plans`, true while the
+  server has `DEMO_EMAIL`) a small "Want this for your own product?" card with Get the code
+  (the GitHub repo), and team, plan and security cards. The plan card (`dashboard/plan-card.ts`)
+  says payments aren't connected only when Billing says billing is off; while it loads it shows
+  "Checking this workspace's plan", a failed load "The plan couldn't load" with Try again, and
+  no workspace "No workspace yet" with Create a workspace. "Add Stripe keys" and the "Your product
   goes here" note are for developers only (`seesDeveloperNotes` in `dashboard/developer.ts`:
   dev builds and admins). The banner, the verify step and the account page's "send
   verification email" only show when `/api/auth-methods` says the verification email can be

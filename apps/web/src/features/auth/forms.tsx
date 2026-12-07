@@ -67,12 +67,16 @@ const providers: Record<Provider, { label: string; icon: ReactNode }> = {
 const minPassword = 12;
 
 /**
- * The paid plans checkout sells, asked only on the way to one, so the page
- * promises checkout only where there is one (intent.ts).
+ * The paid plans checkout sells, and whether they're the starter demo's
+ * samples, asked only on the way to one, so the page promises checkout only
+ * where there is one (intent.ts).
  */
 function useSoldPlans(intent: AuthIntent) {
-  return useQuery({ ...billingPlansOptions, enabled: intent.kind === "plan" })
-    .data?.sold;
+  const plans = useQuery({
+    ...billingPlansOptions,
+    enabled: intent.kind === "plan",
+  }).data;
+  return { sold: plans?.sold, samples: plans?.samples === true };
 }
 
 function readSearch() {
@@ -413,7 +417,7 @@ function DemoAccount({
 function SignIn() {
   const methods = useQuery(authMethodsOptions);
   const intent = authIntent(readSearch().redirect);
-  const sold = useSoldPlans(intent);
+  const { sold, samples } = useSoldPlans(intent);
   const signedIn = useSignedIn();
   const emailId = useId();
   const passwordId = useId();
@@ -552,7 +556,7 @@ function SignIn() {
           ? "Enter your work email. We'll send you to your organisation's sign-in page, then bring you back."
           : adding
             ? "Sign in to a second account. You can switch between them from your avatar."
-            : signInLine(intent, sold)
+            : signInLine(intent, sold, samples)
       }
       footer={
         <>
@@ -728,7 +732,7 @@ function SignUp() {
   const navigate = useNavigate();
   const reset = useResetAuthState();
   const intent = authIntent(readSearch().redirect);
-  const sold = useSoldPlans(intent);
+  const { sold, samples } = useSoldPlans(intent);
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
@@ -787,7 +791,7 @@ function SignUp() {
   });
   // What they're on the way to (the community, a course, a paid plan's
   // checkout) words the page; anything else gets words that fit any site.
-  const copy = signUpCopy(intent, sold);
+  const copy = signUpCopy(intent, sold, samples);
   return (
     <AuthLayout
       title={copy.title}

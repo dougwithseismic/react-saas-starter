@@ -93,8 +93,11 @@ wildcard that covers a published page is skipped for that page when serving.
 **The app's old addresses.** `/login` and `/signup`, where people and password managers look,
 answer `301` to `/sign-in` and `/sign-up`, the query kept (`appAliases` in
 `packages/contracts/src/seo.ts`), on the server's catch-all after the admins' redirects and with
-rendering on or off, and in the app's router for a click inside it (`aliasRoutes` in
-`app/router.tsx`). Both are in `reservedPaths`, so no page takes them.
+rendering on or off, and in the site's page loader for a click inside the app (`loadSite` in
+`site/queries.ts`, once the page answer says there's no page there). Both are in
+`reservedPaths`, so no new page takes them; a page published at either before they were
+reserved keeps answering there instead, as `reservedPaths` promises (the server's `published`
+dependency in `app.ts`, read through `pages.address` and the cached published list).
 
 **Custom code (PRD 80).** Admin → Site settings → Custom code holds code for every page of the
 live site in two boxes, "In the head" and "End of the body" (20,000 characters each), for

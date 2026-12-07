@@ -7,21 +7,30 @@
   sign-up and naming their workspace straight to checkout at the yearly price. Before, the choice
   was lost at sign-up and the billing page opened on Monthly. Someone already signed in goes
   straight to checkout.
+- Checkout opens by itself only after that button was clicked in the same tab. A link to the
+  billing page with a plan in it, from an email or a bookmark, now shows the plan and the
+  workspace with a **Continue to checkout** button, so nobody lands on Stripe unasked.
 - Sign-up names the plan they picked: "then checkout for Pro, billed yearly". On a site that
   hasn't connected payments yet, it says the billing page comes next, and that page opens with
   the plan picked and a line saying payments aren't connected, so nothing promises a checkout
-  that can't open.
+  that can't open. A paywall's plan still says checkout, as it goes back to the article.
+- The read-only demo account choosing a plan goes to sign-up with the plan kept, where before
+  it reached a billing page it couldn't use.
 - On the starter's own demo, the plans are samples of how your product would bill, and sign-up,
   naming the workspace, the billing page and Stripe's checkout now say so: "Sample plan: this is
-  how your customers would subscribe." The starter itself is free.
+  how your customers would subscribe." The starter itself is free. It shows only where
+  `DEMO_EMAIL` is set for a read-only demo login, so your own product never says it.
 - **Get started** now ends at a real next step. Building it now or already selling opens the
   code on GitHub; still an idea opens the demo to look around, or, for a course or a
   membership, sign-up to try the community and courses as a member. Its question is the page's
   main heading.
 - A new account's dashboard starts with **What you can do here**, a member's home with the
-  community, courses, purchases and account, each a link, and a small card offering the code to
-  anyone who wants this for their own product. The note about Stripe keys and where your
-  product goes now shows only to admins and in development.
+  community, courses, purchases and account, each a link, and on the starter's demo a small
+  card offering the code to anyone who wants this for their own product. The note about Stripe
+  keys and where your product goes now shows only to admins and in development.
+- The dashboard's Plan card says payments aren't connected only when that's so. While it loads,
+  if it can't load (with **Try again**), or with no workspace yet (with **Create a workspace**),
+  it says that instead.
 - One interruption at a time: popups that open by themselves, such as the free guide offer,
   wait until the cookie banner is answered, including where it only asks in some regions, and
   don't open on the pricing page unless you made them for it. On a phone, one that slides up
@@ -29,7 +38,8 @@
 - On a computer the cookie banner sits in the bottom right corner, clear of the home page's
   **Get started** and **See the features**.
 - A lesson on a phone has the site's narrow side margins instead of the desktop's wide ones.
-- `/login` and `/signup` go to the sign-in and sign-up pages.
+- `/login` and `/signup` go to the sign-in and sign-up pages, unless you published a page there
+  before: that page keeps its address.
 - The demo tour's conversion rate no longer fails with "not allowed" for the demo account.
 - A finished A/B test without a winner says "No clear winner" and why, instead of "No clear
   winner yet" beside **Completed**.
