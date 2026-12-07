@@ -37,6 +37,11 @@ export interface BillingGateway {
      * checkout names the paywall, page, device and source (PRD 94).
      */
     metadata?: Record<string, string>;
+    /**
+     * A line Checkout shows above its pay button: the starter demo's
+     * "Sample plan" note (starter-demo.ts).
+     */
+    note?: string;
   }): Promise<string>;
   createPortal(input: {
     customerId: string;
@@ -302,6 +307,9 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         cancel_url: input.cancelUrl,
         locale: (input.locale ??
           "auto") as Stripe.Checkout.SessionCreateParams.Locale,
+        ...(input.note
+          ? { custom_text: { submit: { message: input.note } } }
+          : {}),
       });
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;

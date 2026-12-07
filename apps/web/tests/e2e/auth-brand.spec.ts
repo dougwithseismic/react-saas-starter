@@ -157,7 +157,7 @@ test("sign-up carries the site's brand from its first paint, and words that fit 
   expect(errors).toEqual([]);
 });
 
-test("with a paid plan chosen, sign-up names the plan and says it can be cancelled", async ({
+test("with a paid plan chosen, sign-up names the plan, says it is the demo's sample, and that it can be cancelled", async ({
   page,
 }) => {
   const errors = await site(page);
@@ -166,11 +166,13 @@ test("with a paid plan chosen, sign-up names the plan and says it can be cancell
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Create your account to start Pro",
+      name: "Create your account to try Pro",
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Your account comes first, then checkout for Pro."),
+    page.getByText(
+      "Sample plan: this is how your customers would subscribe. Your account comes first, then checkout for Pro.",
+    ),
   ).toBeVisible();
   const points = page.getByRole("list", { name: "Good to know" });
   await expect(points.getByRole("listitem")).toHaveText([
@@ -192,7 +194,7 @@ test("with a paid plan chosen, sign-up names the plan and says it can be cancell
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/sign-in\?redirect=/);
   await expect(
-    page.getByText("Sign in to carry on to checkout for Team."),
+    page.getByText("Sign in to carry on to checkout for Team, a sample plan."),
   ).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);

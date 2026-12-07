@@ -4,8 +4,10 @@
  * and nothing is promised that doesn't apply:
  *
  * - a paid plan, when a paywall sent them to sign up before its checkout
- *   (`?paywall-plan=pro`, yearly with `paywall-interval=year`): only then
- *   does the page talk about checkout and cancelling;
+ *   (`?paywall-plan=pro`, yearly with `paywall-interval=year`), or a
+ *   pricing card did before Billing opens it
+ *   (`/organisation/billing?plan=pro&interval=year`): only then does the
+ *   page talk about checkout and cancelling;
  * - the community (anything under /community);
  * - a course (anything under /courses);
  * - nothing in particular: neutral words that fit any site.
@@ -20,7 +22,10 @@ import {
   paywallIntervalParam,
   paywallResumeParam,
   plans,
+  samplePlanNote,
+  starterDemo,
 } from "@repo/contracts";
+import { planCheckoutOf } from "../billing/plan-checkout";
 import { safeRedirect } from "./queries";
 
 export type AuthIntent =
@@ -40,6 +45,13 @@ export function authIntent(redirect: string | null | undefined): AuthIntent {
   } catch {
     return none;
   }
+  const checkout = planCheckoutOf(redirect);
+  if (checkout)
+    return {
+      kind: "plan",
+      plan: checkout.plan,
+      yearly: checkout.interval === "year",
+    };
   const plan = url.searchParams.get(paywallResumeParam);
   if (plan && (paidPlanIds as readonly string[]).includes(plan))
     return {
@@ -60,14 +72,43 @@ type Copy = {
   points: string[];
 };
 
-/** The sign-up page's heading, line and reassurances. */
-export function signUpCopy(intent: AuthIntent): Copy {
+/**
+ * Whether checkout sells the plan: unknown (`sold` not loaded) counts as
+ * yes, the usual case and the one paywalls only ever send.
+ */
+const selling = (plan: PaidPlanId, sold?: readonly PaidPlanId[]) =>
+  !sold || sold.includes(plan);
+
+/**
+ * The sign-up page's heading, line and reassurances. `sold` is the paid
+ * plans checkout sells (`GET /api/billing/plans`): a plan it doesn't, with
+ * payments not connected, is promised in Billing, not at checkout. On the
+ * starter's demo (`samples`, starter-demo.ts) the plan is a sample, and
+ * the page says so: the visitor is trying how a product bills, not paying
+ * for the starter.
+ */
+export function signUpCopy(
+  intent: AuthIntent,
+  sold?: readonly PaidPlanId[],
+  samples = starterDemo,
+): Copy {
   switch (intent.kind) {
     case "plan": {
       const name = plans[intent.plan].name;
+      const picked = `${name}${intent.yearly ? ", billed yearly" : ""}`;
+      const title = samples
+        ? `Create your account to try ${name}`
+        : `Create your account to start ${name}`;
+      const sample = samples ? `${samplePlanNote} ` : "";
+      if (!selling(intent.plan, sold))
+        return {
+          title,
+          description: `${sample}Your account comes first, then Billing, with ${name} picked${intent.yearly ? " and billed yearly" : ""}. Payments aren't connected here yet, so nothing is charged.`,
+          points: [],
+        };
       return {
-        title: `Create your account to start ${name}`,
-        description: `Your account comes first, then checkout for ${name}${intent.yearly ? ", billed yearly" : ""}.`,
+        title,
+        description: `${sample}Your account comes first, then checkout for ${picked}.`,
         points: ["Checkout is the next step", "Cancel any time"],
       };
     }
@@ -95,10 +136,19 @@ export function signUpCopy(intent: AuthIntent): Copy {
 }
 
 /** The line under "Welcome back" on the sign-in page. */
-export function signInLine(intent: AuthIntent): string {
+export function signInLine(
+  intent: AuthIntent,
+  sold?: readonly PaidPlanId[],
+  samples = starterDemo,
+): string {
   switch (intent.kind) {
-    case "plan":
-      return `Sign in to carry on to checkout for ${plans[intent.plan].name}.`;
+    case "plan": {
+      const name = plans[intent.plan].name;
+      const sample = samples ? ", a sample plan" : "";
+      return selling(intent.plan, sold)
+        ? `Sign in to carry on to checkout for ${name}${sample}.`
+        : `Sign in to carry on to ${name}${sample}${sample && ","} in Billing.`;
+    }
     case "community":
       return "Sign in to get back to the community.";
     case "course":

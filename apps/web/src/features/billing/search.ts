@@ -1,4 +1,4 @@
-import { billingIntervalSchema } from "@repo/contracts";
+import { billingIntervalSchema, paidPlanIdSchema } from "@repo/contracts";
 import { z } from "zod";
 export const billingSearch = z.object({
   // Stripe sends people back here from Checkout with the outcome.
@@ -8,5 +8,8 @@ export const billingSearch = z.object({
   interval: billingIntervalSchema.optional().catch(undefined),
   // Set by Switch to yearly while Stripe's webhook confirms it.
   switch: z.enum(["yearly"]).optional().catch(undefined),
+  // A plan whose checkout opens on arrival, at `interval` (the site's
+  // pricing cards, plan-checkout.ts). Taken out of the address once read.
+  plan: paidPlanIdSchema.optional().catch(undefined),
 });
 export type BillingSearch = z.infer<typeof billingSearch>;

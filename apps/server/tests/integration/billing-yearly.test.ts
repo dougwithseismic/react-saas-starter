@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { samplePlanNote, starterDemo } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -177,11 +178,15 @@ test("monthly or yearly: checkout, Switch to yearly through Stripe, and the offe
     await new Promise((done) => setImmediate(done));
   }
   try {
-    // Site pricing cards and paywalls ask, signed out, which plans are sold
-    // yearly: Pro, not Team, whose yearly label has no Stripe price here.
+    // Site pricing cards, paywalls and the sign-up page ask, signed out,
+    // which plans checkout sells (Pro and Team), and which yearly: Pro, not
+    // Team, whose yearly label has no Stripe price here.
     const sold = await app.request("/api/billing/plans");
     assert.equal(sold.status, 200);
-    assert.deepEqual(await sold.json(), { yearly: ["pro"] });
+    assert.deepEqual(await sold.json(), {
+      sold: ["pro", "team"],
+      yearly: ["pro"],
+    });
     // None while billing is off, labels or not.
     const off = readEnvironment({
       DATABASE_URL: process.env.TEST_DATABASE_URL,
@@ -192,7 +197,10 @@ test("monthly or yearly: checkout, Switch to yearly through Stripe, and the offe
       LOG_LEVEL: "silent",
       STRIPE_PRICE_PRO_YEARLY: "price_pro_yearly_test",
     });
-    assert.deepEqual(createBilling(db, off).plans(), { yearly: [] });
+    assert.deepEqual(createBilling(db, off).plans(), {
+      sold: [],
+      yearly: [],
+    });
 
     const owner = await signup("owner", 0);
     const member = await signup("member", 1);
@@ -238,6 +246,9 @@ test("monthly or yearly: checkout, Switch to yearly through Stripe, and the offe
     );
     assert.equal(checkouts[0]?.priceId, "price_pro_yearly_test");
     assert.equal(checkouts[0]?.usagePriceIds, undefined);
+    // The starter's demo sells sample plans, and Checkout says so.
+    assert.equal(starterDemo, true);
+    assert.equal(checkouts[0]?.note, samplePlanNote);
     // Monthly, as before: the monthly price with its metered one.
     assert.equal(
       (await call(`${billingPath}/checkout`, owner.cookie, { plan: "pro" }))

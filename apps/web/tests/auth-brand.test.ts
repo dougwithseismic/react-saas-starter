@@ -6,6 +6,7 @@
 import {
   type PageContent,
   siteTemplate,
+  starterDemo,
   templateContent,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,9 @@ import {
   signUpCopy,
 } from "../src/features/auth/intent";
 import type { SiteResult } from "../src/features/site/queries";
+
+/** A buyer's own product, whose plans aren't the starter demo's samples. */
+const mine = false;
 
 describe("what a visitor on the sign-in pages is on the way to", () => {
   it("reads the community, a course and a paid plan from the redirect", () => {
@@ -90,7 +94,11 @@ describe("the sign-up page's words", () => {
   });
 
   it("talks about checkout and cancelling only with a paid plan chosen", () => {
-    const pro = signUpCopy(authIntent("/guide?paywall-plan=pro"));
+    const pro = signUpCopy(
+      authIntent("/guide?paywall-plan=pro"),
+      undefined,
+      mine,
+    );
     expect(pro.title).toBe("Create your account to start Pro");
     expect(pro.description).toBe(
       "Your account comes first, then checkout for Pro.",
@@ -100,8 +108,11 @@ describe("the sign-up page's words", () => {
       "Cancel any time",
     ]);
     expect(
-      signUpCopy(authIntent("/x?paywall-plan=team&paywall-interval=year"))
-        .description,
+      signUpCopy(
+        authIntent("/x?paywall-plan=team&paywall-interval=year"),
+        undefined,
+        mine,
+      ).description,
     ).toBe("Your account comes first, then checkout for Team, billed yearly.");
     for (const copy of all.slice(0, 3)) {
       expect(copy.points).toEqual([]);
@@ -128,8 +139,91 @@ describe("the sign-up page's words", () => {
     expect(signInLine({ kind: "course" })).toBe(
       "Sign in to get back to your course.",
     );
+    expect(
+      signInLine({ kind: "plan", plan: "pro", yearly: false }, undefined, mine),
+    ).toBe("Sign in to carry on to checkout for Pro.");
+  });
+});
+
+describe("a pricing card's plan on the way through sign-up", () => {
+  it("reads the plan and its period from Billing's checkout address", () => {
+    expect(authIntent("/organisation/billing?plan=pro&interval=year")).toEqual({
+      kind: "plan",
+      plan: "pro",
+      yearly: true,
+    });
+    expect(authIntent("/organisation/billing?plan=team")).toEqual({
+      kind: "plan",
+      plan: "team",
+      yearly: false,
+    });
+    // Not a plan checkout: Billing alone, or a plan it doesn't sell.
+    expect(authIntent("/organisation/billing").kind).toBe("none");
+    expect(authIntent("/organisation/billing?plan=free").kind).toBe("none");
+  });
+
+  it("names the picked plan and its period, and the checkout next", () => {
+    const yearly = signUpCopy(
+      authIntent("/organisation/billing?plan=pro&interval=year"),
+      ["pro", "team"],
+      mine,
+    );
+    expect(yearly.title).toBe("Create your account to start Pro");
+    expect(yearly.description).toBe(
+      "Your account comes first, then checkout for Pro, billed yearly.",
+    );
+    // Not known yet: checkout, as before.
+    expect(
+      signUpCopy({ kind: "plan", plan: "pro", yearly: false }, undefined, mine)
+        .description,
+    ).toBe("Your account comes first, then checkout for Pro.");
+  });
+
+  it("promises Billing, not a checkout, when payments aren't connected", () => {
+    const off = signUpCopy(
+      { kind: "plan", plan: "pro", yearly: true },
+      [],
+      mine,
+    );
+    expect(off.title).toBe("Create your account to start Pro");
+    expect(off.description).toBe(
+      "Your account comes first, then Billing, with Pro picked and billed yearly. Payments aren't connected here yet, so nothing is charged.",
+    );
+    expect(off.points).toEqual([]);
+    expect(
+      signInLine({ kind: "plan", plan: "team", yearly: false }, [], mine),
+    ).toBe("Sign in to carry on to Team in Billing.");
+    expect(
+      signInLine({ kind: "plan", plan: "team", yearly: false }, ["team"], mine),
+    ).toBe("Sign in to carry on to checkout for Team.");
+  });
+});
+
+describe("on the starter's demo, a plan is a sample", () => {
+  it("says so, and never that they're paying for the starter", () => {
+    expect(starterDemo).toBe(true);
+    const yearly = signUpCopy(
+      authIntent("/organisation/billing?plan=pro&interval=year"),
+      ["pro", "team"],
+    );
+    expect(yearly.title).toBe("Create your account to try Pro");
+    expect(yearly.description).toBe(
+      "Sample plan: this is how your customers would subscribe. Your account comes first, then checkout for Pro, billed yearly.",
+    );
+    const off = signUpCopy({ kind: "plan", plan: "pro", yearly: false }, []);
+    expect(off.title).toBe("Create your account to try Pro");
+    expect(off.description).toBe(
+      "Sample plan: this is how your customers would subscribe. Your account comes first, then Billing, with Pro picked. Payments aren't connected here yet, so nothing is charged.",
+    );
     expect(signInLine({ kind: "plan", plan: "pro", yearly: false })).toBe(
-      "Sign in to carry on to checkout for Pro.",
+      "Sign in to carry on to checkout for Pro, a sample plan.",
+    );
+    expect(signInLine({ kind: "plan", plan: "team", yearly: false }, [])).toBe(
+      "Sign in to carry on to Team, a sample plan, in Billing.",
+    );
+    // Words for anything else are the same either way.
+    expect(signUpCopy({ kind: "community" })).toEqual(
+      signUpCopy({ kind: "community" }, undefined, mine),
     );
   });
 });

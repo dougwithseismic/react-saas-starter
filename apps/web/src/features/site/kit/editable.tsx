@@ -634,6 +634,8 @@ export function ELink({
   className,
   arrow = false,
   children,
+  href,
+  onClick,
 }: {
   path: string;
   /** A pill button in this style; plain text link when left out. */
@@ -641,6 +643,9 @@ export function ELink({
   className?: string;
   arrow?: boolean;
   children?: ReactNode;
+  /** Where it goes when the block decides (a pricing card's checkout). */
+  href?: string;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const enabled = useEditing();
   const [value] = useBlockProp<LinkValue>(path);
@@ -648,7 +653,8 @@ export function ELink({
   const pill = variant !== undefined;
   return (
     <SiteLink
-      href={value?.href ?? ""}
+      href={href ?? value?.href ?? ""}
+      onClick={onClick}
       className={[pill ? "site-btn" : undefined, className]
         .filter(Boolean)
         .join(" ")}

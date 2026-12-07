@@ -1,4 +1,8 @@
-import { paywallResumeParam } from "@repo/contracts";
+import {
+  paywallResumeParam,
+  samplePlanNote,
+  starterDemo,
+} from "@repo/contracts";
 import {
   Alert,
   Avatar,
@@ -43,6 +47,8 @@ import {
   sessionOptions,
 } from "../auth/queries";
 import { type OnboardingStep, onboardingSteps } from "../auth/search";
+import { planCheckoutOf } from "../billing/plan-checkout";
+import { billingPlansOptions } from "../billing/queries";
 import { CreateOrganisationForm } from "../organisations/create";
 
 const steps = ["About you", "Workspace", "Invite", "Done"];
@@ -532,16 +538,22 @@ function Done({ redirect }: { redirect?: string }) {
   );
 }
 
-/** Whether a safe `redirect` resumes a paywall's checkout (PRD 94). */
+/**
+ * Whether a safe `redirect` resumes a paywall's checkout (PRD 94), or a
+ * pricing card's in Billing (PRD 125).
+ */
 function checkoutRedirect(redirect: string | undefined) {
   if (!redirect || safeRedirect(redirect) !== redirect) return null;
   const url = new URL(redirect, "http://site.invalid");
-  return url.searchParams.has(paywallResumeParam) ? redirect : null;
+  return url.searchParams.has(paywallResumeParam) || planCheckoutOf(redirect)
+    ? redirect
+    : null;
 }
 
 /**
- * On the way to a paywall's checkout: only the workspace it bills, named
- * in one step, then straight back to the page, where checkout picks up.
+ * On the way to a plan's checkout: only the workspace it bills, named in
+ * one step, then straight back to the page (or Billing), where checkout
+ * picks up.
  * The rest of onboarding waits: they came to subscribe.
  */
 function CheckoutWorkspace({ redirect }: { redirect: string }) {
@@ -551,17 +563,23 @@ function CheckoutWorkspace({ redirect }: { redirect: string }) {
   const setActive = useSetActiveOrganisation();
   const [error, setError] = useState<unknown>(null);
   const firstName = session.data?.user.name.split(/\s+/)[0];
+  // A pricing card's plan that checkout doesn't sell (payments not
+  // connected) waits in Billing, which says so: no promise of checkout.
+  const picked = planCheckoutOf(redirect);
+  const sold = useQuery({ ...billingPlansOptions, enabled: !!picked }).data
+    ?.sold;
+  const toBilling = !!picked && !!sold && !sold.includes(picked.plan);
   return (
     <StepFrame
       title="Name your workspace"
-      description="Your plan is billed to a workspace: just you, or your team. Name it and you're on to checkout."
+      description={`${starterDemo ? `${samplePlanNote} ` : ""}A plan is billed to a workspace: just you, or your team. Name it and you're on to ${toBilling ? "Billing" : "checkout"}.`}
     >
       {error !== null && (
         <Alert tone="danger">{friendlyAuthError(error)}</Alert>
       )}
       <CreateOrganisationForm
         size="lg"
-        submitLabel="Continue to checkout"
+        submitLabel={toBilling ? "Continue to Billing" : "Continue to checkout"}
         defaultName={firstName ? `${firstName}'s team` : ""}
         onCreated={async (organisation) => {
           setError(null);

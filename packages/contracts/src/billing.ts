@@ -630,8 +630,12 @@ export const billingRedirectSchema = z.object({ url: z.url() });
 export const yearlySwitchSchema = z.object({ requested: z.literal(true) });
 // The plans checkout sells yearly, for the site's pricing cards and paywalls
 // (PRD 125). Public: a plan's yearlyPrice label alone doesn't make it
-// sellable, as its STRIPE_PRICE_*_YEARLY may not be set.
+// sellable, as its STRIPE_PRICE_*_YEARLY may not be set. `sold` is every
+// paid plan checkout sells at all, so the sign-up page promises checkout
+// only when there's one to open (and Billing otherwise); an older server
+// leaves it out, which reads as selling, as before.
 export const billingPlansSchema = z.object({
+  sold: z.array(paidPlanIdSchema).optional(),
   yearly: z.array(paidPlanIdSchema),
 });
 export type BillingPlans = z.infer<typeof billingPlansSchema>;

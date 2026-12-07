@@ -29,11 +29,12 @@ export const invoicesOptions = (organisationId: string) =>
         )
       ).invoices,
   });
-// The plans checkout sells yearly (PRD 125), for the site's pricing cards
-// and paywalls: a plan with a yearly label but no yearly Stripe price isn't.
+// The plans checkout sells, and those it sells yearly (PRD 125), for the
+// site's pricing cards and paywalls: a plan with a yearly label but no
+// yearly Stripe price isn't sold yearly.
 export const billingPlansOptions = queryOptions({
   queryKey: ["billing-plans"] as const,
-  queryFn: async ({ signal }) =>
-    (await api("/api/billing/plans", billingPlansSchema, signal)).yearly,
+  queryFn: ({ signal }) =>
+    api("/api/billing/plans", billingPlansSchema, signal),
   staleTime: 5 * 60_000,
 });

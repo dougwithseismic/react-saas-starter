@@ -17,7 +17,9 @@ import {
   prepaidCovers,
   prepaidMessage,
   prepaidRenewable,
+  samplePlanNote,
   seatCheckoutMessage,
+  starterDemo,
   stripeLocale,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
@@ -468,8 +470,14 @@ export function createBilling(
     storeGateway,
     entitlements: (organizationId: string) =>
       organizationEntitlements(db, organizationId),
-    /** The plans checkout sells yearly; none while billing is off. */
+    /**
+     * The plans checkout sells, and those it sells yearly; none while
+     * billing is off.
+     */
     plans: (): BillingPlans => ({
+      sold: enabled
+        ? paidPlanIds.filter((id) => planIntervals(prices, id).length > 0)
+        : [],
       yearly: enabled
         ? paidPlanIds.filter((id) => checkoutPrice(prices, id, "year") !== null)
         : [],
@@ -616,6 +624,8 @@ export function createBilling(
             : `${billingUrl(organizationId)}&checkout=cancelled`,
           locale: stripeLocale(language),
           ...(from ? { metadata: from.metadata } : {}),
+          // The starter's demo sells sample plans: Checkout says so.
+          ...(starterDemo ? { note: samplePlanNote } : {}),
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {

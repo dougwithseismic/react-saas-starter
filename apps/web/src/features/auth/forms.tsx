@@ -38,6 +38,7 @@ import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { useUiStore } from "../../stores/ui-store";
+import { billingPlansOptions } from "../billing/queries";
 import {
   joinsCommunity,
   landingAfterSignIn,
@@ -46,7 +47,7 @@ import {
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
-import { authIntent, signInLine, signUpCopy } from "./intent";
+import { type AuthIntent, authIntent, signInLine, signUpCopy } from "./intent";
 import { AuthLayout } from "./layout";
 import {
   authMethodsOptions,
@@ -64,6 +65,15 @@ const providers: Record<Provider, { label: string; icon: ReactNode }> = {
 };
 
 const minPassword = 12;
+
+/**
+ * The paid plans checkout sells, asked only on the way to one, so the page
+ * promises checkout only where there is one (intent.ts).
+ */
+function useSoldPlans(intent: AuthIntent) {
+  return useQuery({ ...billingPlansOptions, enabled: intent.kind === "plan" })
+    .data?.sold;
+}
 
 function readSearch() {
   const search = new URLSearchParams(window.location.search);
@@ -402,6 +412,8 @@ function DemoAccount({
 
 function SignIn() {
   const methods = useQuery(authMethodsOptions);
+  const intent = authIntent(readSearch().redirect);
+  const sold = useSoldPlans(intent);
   const signedIn = useSignedIn();
   const emailId = useId();
   const passwordId = useId();
@@ -540,7 +552,7 @@ function SignIn() {
           ? "Enter your work email. We'll send you to your organisation's sign-in page, then bring you back."
           : adding
             ? "Sign in to a second account. You can switch between them from your avatar."
-            : signInLine(authIntent(readSearch().redirect))
+            : signInLine(intent, sold)
       }
       footer={
         <>
@@ -715,6 +727,8 @@ function SignIn() {
 function SignUp() {
   const navigate = useNavigate();
   const reset = useResetAuthState();
+  const intent = authIntent(readSearch().redirect);
+  const sold = useSoldPlans(intent);
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
@@ -773,7 +787,7 @@ function SignUp() {
   });
   // What they're on the way to (the community, a course, a paid plan's
   // checkout) words the page; anything else gets words that fit any site.
-  const copy = signUpCopy(authIntent(readSearch().redirect));
+  const copy = signUpCopy(intent, sold);
   return (
     <AuthLayout
       title={copy.title}

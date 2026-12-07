@@ -160,6 +160,7 @@ export * from "./site-styles.js";
 export * from "./site-template/index.js";
 export * from "./social-proof.js";
 export * from "./sso.js";
+export * from "./starter-demo.js";
 export * from "./status.js";
 export * from "./store.js";
 export * from "./store-checkout.js";

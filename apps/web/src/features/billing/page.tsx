@@ -16,7 +16,9 @@ import {
   planYearlySaving,
   prepaidCovers,
   prepaidMessage,
+  samplePlansNote,
   savingLabel,
+  starterDemo,
   yearlySwitchSchema,
 } from "@repo/contracts";
 import {
@@ -54,6 +56,7 @@ import {
   usageStatus,
   yearlyCopy,
 } from "./copy";
+import { checkoutBlocker, pickedPlan } from "./plan-checkout";
 import {
   billingKey,
   billingOptions,
@@ -153,6 +156,26 @@ export default function BillingPage() {
     viewed.current = true;
     analytics.track("billing_plans_viewed", { plan: data.plan });
   }, [data]);
+  // A pricing card's plan (PRD 125): its checkout opens at once, at the
+  // period the card showed, where this workspace can buy it; where it
+  // can't, the plans show at that period and a line says why. The plan
+  // leaves the address first, so Back from Stripe doesn't open it again.
+  const [picked, setPicked] = useState<{
+    plan: PaidPlanId;
+    interval: BillingInterval;
+    blocker: string | null;
+  } | null>(null);
+  const arrived = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on arrival with a plan
+  useEffect(() => {
+    if (!search.plan || !data || arrived.current) return;
+    arrived.current = true;
+    const chosen = { plan: search.plan, interval: search.interval ?? "month" };
+    setSearch({ plan: undefined });
+    const blocker = checkoutBlocker(data, chosen.plan, chosen.interval);
+    setPicked({ ...chosen, blocker });
+    if (blocker === null) startCheckout.mutate(chosen);
+  }, [search.plan, data]);
   const busy =
     startCheckout.isPending ||
     startCheckout.isSuccess ||
@@ -165,6 +188,19 @@ export default function BillingPage() {
   const usualInterval: BillingInterval = paidYearly ? "year" : "month";
   return (
     <div className="grid gap-4">
+      {picked &&
+        (picked.blocker !== null ? (
+          <p className="feedback" role="status">
+            You picked {pickedPlan(picked.plan, picked.interval)}.{" "}
+            {picked.blocker}
+          </p>
+        ) : (
+          !startCheckout.isError && (
+            <p className="feedback" role="status">
+              Opening checkout for {pickedPlan(picked.plan, picked.interval)}…
+            </p>
+          )
+        ))}
       {checkout === "cancelled" && (
         <p className="feedback" role="status">
           Checkout was cancelled. Nothing was charged.
@@ -405,6 +441,7 @@ export function BillingDetails({
       )}
       <section className="wide">
         <Panel title="Plans">
+          {starterDemo && <p className="helper">{samplePlansNote}</p>}
           {canManage && enabled && open && (
             <p className="helper">
               To switch plans, use Manage billing. Changes are prorated.
