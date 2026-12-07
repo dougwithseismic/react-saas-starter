@@ -424,6 +424,18 @@ test("⌘K links the selection to a page found by name, and refuses javascript:"
   await expect(field.getByRole("link", { name: "plans" })).toBeVisible();
   await expect.poll(savedBody(state)).toBe("See our [plans](/pricing) first.");
   expect(JSON.stringify(state.saves)).not.toContain("javascript");
+
+  // Out of the text the same keys open the admin's search (PRD 139), which
+  // the full-screen editors have too.
+  const search = page.getByRole("dialog", { name: "Search" });
+  await expect(search).toHaveCount(0);
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(search).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
 });
 
 test("the link box lists the best match first, names topics and never offers the answer itself", async ({

@@ -677,6 +677,7 @@ export function SiteStatusCards() {
   return (
     <>
       <SettingsCard
+        find="status.mode"
         title="Site status"
         description="Show visitors a coming soon or maintenance page instead of your site. You design both pages in the editor."
       >
@@ -687,10 +688,10 @@ export function SiteStatusCards() {
           readOnly={readOnly}
         />
       </SettingsCard>
-      <SettingsCard title="Who sees the real site">
+      <SettingsCard find="status.preview" title="Who sees the real site">
         <PreviewLinks readOnly={readOnly} />
       </SettingsCard>
-      <SettingsCard title="Pages that stay open">
+      <SettingsCard find="status.open" title="Pages that stay open">
         <OpenPages saved={status.data} />
       </SettingsCard>
     </>

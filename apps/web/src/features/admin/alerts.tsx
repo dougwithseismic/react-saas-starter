@@ -79,6 +79,7 @@ function WebhookForm({
       className="grid gap-3"
     >
       <Field
+        find="alert.webhook"
         label="Webhook address"
         htmlFor={id}
         error={error}
@@ -138,6 +139,7 @@ function Destination({ settings }: { settings: AlertSettings }) {
   if (!webhook || changing)
     return (
       <SettingsCard
+        find="alert.webhook"
         title="Where alerts go"
         description="Alerts are off until there's somewhere to send them."
       >
@@ -151,7 +153,7 @@ function Destination({ settings }: { settings: AlertSettings }) {
       </SettingsCard>
     );
   return (
-    <SettingsCard title="Where alerts go">
+    <SettingsCard find="alert.webhook" title="Where alerts go">
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--fr-input) text-muted-foreground [&_svg]:size-4">
           <Webhook aria-hidden />
@@ -212,6 +214,7 @@ function Events({ settings }: { settings: AlertSettings }) {
     .map((event) => event.id);
   return (
     <SettingsCard
+      find="alert.events"
       title="What to send"
       description="New kinds of alert start on. Each moment is sent once."
     >
@@ -278,7 +281,7 @@ function Deliveries({ settings }: { settings: AlertSettings }) {
     onError: (error) => toast.error(error.message),
   });
   return (
-    <SettingsCard title="Recent alerts">
+    <SettingsCard find="alert.deliveries" title="Recent alerts">
       {settings.deliveries.length === 0 ? (
         <div className="grid justify-items-center gap-1.5 px-4 py-6 text-center">
           <BellRing aria-hidden className="size-5 text-(--fr-text-muted)" />

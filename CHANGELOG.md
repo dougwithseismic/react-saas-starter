@@ -109,6 +109,29 @@
   so it isn't taken twice, even a fix you cherry-picked yourself.
 - Try it: in your copy, run `pnpm starter:take`, then `pnpm starter:take <PRD> --dry-run`.
 
+### Find anything in the admin with ⌘K (PRD 139) · New
+- Press **⌘K** (Ctrl+K on Windows) anywhere in the admin, or **Search** in its header, and type
+  what you're after: a screen, a tab, a setting, or a page, product, course, post, person,
+  affiliate, order, form or experiment.
+- Settings are found by the words people use, not only their names: "gdpr" finds the cookie
+  banner, "smtp" the newsletter's email provider, "favicon" the site's icons, "tax" the
+  store's tax settings. A slip still finds it: "cokie" and "redirct" work.
+- Choosing a setting opens its page, scrolls to it, puts the cursor in it and makes it glow for
+  a moment. The address says where you landed, so Back and a shared link work.
+- People, orders and the rest come from the server, five of each kind with **See all in …**
+  for the rest, and only what your account may see: the read-only demo finds its sample
+  people, never real ones, and a content editor finds the Pages and Media screens and your
+  pages.
+- **New page**, **New product**, **New post** and **New experiment** start from the bar for
+  admins, and **Invite someone** for any account that can make changes.
+- An empty box lists the last eight places you opened, then the admin's screens. **⌘Enter**
+  opens a result in a new tab.
+- In a formatted text field ⌘K still makes a link. The full-screen editors have the bar too;
+  in the page editor ⌘K stays quick actions, where **Search the admin** opens it.
+- Courses and the Affiliates tab gained a search box, which **See all** fills in.
+- On a phone the bar fills the screen, with **Cancel** at the top.
+- Try it: open the admin, press ⌘K and type "cookie".
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

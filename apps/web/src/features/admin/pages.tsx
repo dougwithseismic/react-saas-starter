@@ -854,7 +854,10 @@ export function PagesList({
           {!onOpen && !writer && <InstallTemplate />}
           {!onOpen && !writer && <ImportWithAgentDialog />}
           {!writer && (
-            <Button onClick={() => setCreating(search.folder ?? "")}>
+            <Button
+              data-find="new.page"
+              onClick={() => setCreating(search.folder ?? "")}
+            >
               <Plus />
               <span className="max-sm:sr-only">New page</span>
             </Button>

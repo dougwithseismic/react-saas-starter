@@ -577,4 +577,28 @@
         color-mix(in srgb, var(--version-mark, var(--fr-tint)) 35%, transparent);
     }
   }
+
+  /* The setting the command bar landed on (PRD 139), glowing for a moment. */
+  [data-find] {
+    scroll-margin-block: 96px;
+  }
+  [data-found] {
+    animation: found 1.8s ease-out;
+  }
+  @keyframes found {
+    0%,
+    45% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--fr-tint) 40%, transparent);
+      background-color: color-mix(in srgb, var(--fr-tint) 7%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-found] {
+      animation: none;
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--fr-tint) 40%, transparent);
+    }
+  }
 }

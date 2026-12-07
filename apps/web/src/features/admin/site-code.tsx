@@ -68,6 +68,7 @@ function CodeForm({ saved, readOnly }: { saved: SiteCode; readOnly: boolean }) {
       {slots.map((slot) => (
         <Field
           key={slot.key}
+          find={`code.${slot.key}`}
           label={slot.label}
           htmlFor={ids[slot.key]}
           hint={slot.hint}
@@ -134,6 +135,7 @@ export function CodeCard() {
   return (
     <div id="custom-code" className="scroll-mt-4">
       <SettingsCard
+        find="code"
         title="Custom code"
         description="Add analytics, a chat widget or a verification tag to every page of your live site. It never runs in the app, the admin or the editor."
       >

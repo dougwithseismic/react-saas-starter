@@ -289,6 +289,7 @@ export function JoiningCard({
   return (
     <section id="joining">
       <SettingsCard
+        find="join"
         title="Joining"
         description="Ask people a few questions before they join, and let each one in from the moderation queue. Turning it on lets in everyone who's already taken part; turning it off lets in everyone waiting. A space can ask its own questions too, in its settings."
       >

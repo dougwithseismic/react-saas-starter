@@ -601,6 +601,7 @@ export function RedirectsCard() {
   return (
     <div id="redirects" className="scroll-mt-4">
       <SettingsCard
+        find="redirects"
         title="Redirects"
         description="Send old addresses to new ones, on this site or another, so links and search rankings carry over. A published page always wins over a redirect."
         className="gap-0 p-0"
@@ -747,6 +748,7 @@ export function RenamedPagesCard() {
   });
   return (
     <SettingsCard
+      find="redirects.renamed"
       title="Renamed pages"
       description="When you change a published page's address, its old address sends visitors and search engines to the new one, so links keep working."
       className="gap-0 p-0"

@@ -229,6 +229,7 @@ export function Field({
   htmlFor,
   labelAction,
   optional,
+  find,
 }: {
   label: ReactNode;
   hint?: ReactNode;
@@ -240,6 +241,8 @@ export function Field({
   /** Something at the end of the label row, such as "Forgot password?". */
   labelAction?: ReactNode;
   optional?: boolean;
+  /** The setting's key, for the admin's ⌘K bar to land on (`data-find`). */
+  find?: string;
 }) {
   const heading = (
     <span className="flex items-center justify-between gap-2">
@@ -263,7 +266,11 @@ export function Field({
   ) : null;
   if (htmlFor || labelAction)
     return (
-      <div data-slot="field" className={cn("grid gap-2", className)}>
+      <div
+        data-slot="field"
+        data-find={find}
+        className={cn("grid gap-2", className)}
+      >
         {htmlFor ? (
           <span className="flex items-center justify-between gap-2">
             <label htmlFor={htmlFor} className="block text-foreground">
@@ -283,7 +290,11 @@ export function Field({
     );
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: the control is a child
-    <label data-slot="field" className={cn("grid gap-2", className)}>
+    <label
+      data-slot="field"
+      data-find={find}
+      className={cn("grid gap-2", className)}
+    >
       {heading}
       {children}
       {message}

@@ -39,6 +39,7 @@ import {
   Redo2,
   Save,
   Scissors,
+  Search,
   Send,
   Settings2,
   Trash2,
@@ -49,6 +50,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { useUiStore } from "../../stores/ui-store";
 import { pagesOptions } from "../admin/queries";
 import { insertGroups } from "./blocks";
 import { writeLayersAsync } from "./clipboard";
@@ -263,6 +265,15 @@ export function CommandPalette({
             act.sheet,
             ["help", "keys"],
           )}
+          {/* ⌘K is this box here, so the admin's search is one step on. */}
+          <CommandItem
+            value="search the admin"
+            keywords={["settings", "go to", "find", "people", "records"]}
+            onSelect={run(() => useUiStore.getState().setCommandOpen(true))}
+          >
+            <Search />
+            Search the admin
+          </CommandItem>
         </CommandGroup>
         {edits && (
           <CommandGroup heading="Edit">

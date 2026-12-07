@@ -277,6 +277,7 @@ export function LevelsCard({ readOnly }: { readOnly: boolean }) {
   return (
     <section id="levels">
       <SettingsCard
+        find="community.levels"
         title="Levels"
         description="Members earn points when others find what they post useful, and climb nine levels. Points are counted from what happened, so a removed post or a reaction taken back takes its points with it, and new values here apply to everything already earned. A space or a course can open at a level."
       >

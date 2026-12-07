@@ -69,6 +69,7 @@ function LanguagesForm({ saved }: { saved: SiteLanguages }) {
   return (
     <>
       <Field
+        find="languages.default"
         label="Default language"
         htmlFor={ids.default}
         hint="The language your pages are written in. They keep their addresses."
@@ -191,6 +192,7 @@ export function LanguagesCard() {
   const languages = useQuery(siteLanguagesOptions);
   return (
     <SettingsCard
+      find="languages"
       title="Languages"
       description={
         <>

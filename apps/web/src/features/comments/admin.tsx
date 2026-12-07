@@ -558,7 +558,7 @@ function SettingsForm({ saved }: { saved: CommentSettings }) {
       >
         <fieldset disabled={readOnly} className="contents">
           <legend className="sr-only">Comment settings</legend>
-          <SettingsCard title="Who comments">
+          <SettingsCard find="comment.enabled" title="Who comments">
             <span className="flex items-center gap-2.5">
               <Switch
                 id={ids.enabled}
@@ -592,6 +592,7 @@ function SettingsForm({ saved }: { saved: CommentSettings }) {
             </div>
           </SettingsCard>
           <SettingsCard
+            find="comment.moderation"
             title="Moderation"
             description="Held comments wait in the queue, seen only by their author and admins, and admins hear about each one in their alerts."
           >
@@ -606,6 +607,7 @@ function SettingsForm({ saved }: { saved: CommentSettings }) {
               </label>
             </span>
             <Field
+              find="comment.blockedWords"
               label="Blocked words"
               htmlFor={ids.words}
               optional
@@ -623,6 +625,7 @@ function SettingsForm({ saved }: { saved: CommentSettings }) {
               />
             </Field>
             <Field
+              find="comment.linkHoldDays"
               label="Hold links from accounts younger than"
               htmlFor={ids.days}
               hint="Days. 0 never holds a comment for its links."
@@ -643,7 +646,7 @@ function SettingsForm({ saved }: { saved: CommentSettings }) {
                 }
               />
             </Field>
-            <div className="grid gap-2">
+            <div data-find="comment.rate" className="grid gap-2">
               <span className="text-foreground">Slow down busy commenters</span>
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor={ids.count} className="sr-only">

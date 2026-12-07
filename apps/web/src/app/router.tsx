@@ -1515,7 +1515,7 @@ const formEditor = createRoute({
   path: "/admin/forms/$formId",
   validateSearch: (search) => formSearch.parse(search),
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <div className="flex h-dvh flex-col bg-panel text-foreground">
         <FormPage />
       </div>
@@ -1590,6 +1590,7 @@ const adminCourses = createRoute({
   getParentRoute: () => adminRoute,
   path: "courses",
   component: AdminCoursesPage,
+  validateSearch: (search) => adminListSearch.parse(search),
 });
 const adminCourse = createRoute({
   getParentRoute: () => adminRoute,
@@ -1930,7 +1931,7 @@ const designCompare = createRoute({
   path: comparePath,
   validateSearch: (search) => designCompareSearch.parse(search),
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <DesignCompare />
     </AdminGate>
   ),
@@ -1957,7 +1958,7 @@ const pageEditor = createRoute({
   path: "/admin/pages/$pageId/edit",
   validateSearch: (search) => pageEditorSearch.parse(search),
   component: () => (
-    <AdminGate contentEditors>
+    <AdminGate contentEditors search>
       <PageEditor />
     </AdminGate>
   ),
@@ -1970,7 +1971,7 @@ const variantEditor = createRoute({
   path: "/admin/experiments/$experimentId/variants/$variantId/edit",
   validateSearch: (search) => variantEditorSearch.parse(search),
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <VariantEditor />
     </AdminGate>
   ),
@@ -1983,7 +1984,7 @@ const compareVariants = createRoute({
   getParentRoute: () => root,
   path: "/admin/experiments/$experimentId/compare",
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <CompareVariants />
     </AdminGate>
   ),
@@ -1997,7 +1998,7 @@ const answerEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/answers/$answerId/edit",
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <AnswerEditor />
     </AdminGate>
   ),
@@ -2010,7 +2011,7 @@ const glossaryEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/glossary/$termId/edit",
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <GlossaryEditor />
     </AdminGate>
   ),
@@ -2023,7 +2024,7 @@ const glossaryTranslationEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/glossary/$termId/translations/$language",
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <GlossaryTranslationEditor />
     </AdminGate>
   ),
@@ -2036,7 +2037,7 @@ const answerTranslationEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/answers/$answerId/translations/$language",
   component: () => (
-    <AdminGate>
+    <AdminGate search>
       <AnswerTranslationEditor />
     </AdminGate>
   ),

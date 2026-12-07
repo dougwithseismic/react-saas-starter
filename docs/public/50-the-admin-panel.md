@@ -8,7 +8,7 @@ covers-settings: alert
 covers-tools: get_admin_overview
 covers-api: Admin
 covers-env: ADMIN_PASSKEY_STEP_UP, DEMO_EMAIL, DEMO_PASSWORD
-sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx, apps/server/src/middleware/content-editor.ts
+sources: apps/server/src/modules/admin/**, apps/server/src/modules/audit/middleware.ts, apps/server/src/modules/audit/routes.ts, apps/server/src/modules/audit/agent-tools.ts, apps/server/src/modules/alerts/**, packages/contracts/src/admin.ts, apps/web/src/features/admin/nav.ts, apps/web/src/features/admin/users.tsx, apps/server/src/middleware/content-editor.ts, apps/server/src/modules/admin-search/**, packages/contracts/src/admin-search.ts, apps/web/src/features/admin-search/**, apps/web/src/features/shell/command-menu.tsx
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it, and a content editor opens its Pages and Media. The server checks the role on every request; hiding the panel in the web app is not what protects it.
@@ -46,6 +46,18 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 The sidebar groups the screens under Site, SEO, Growth, Customers and Settings. Click a group's heading to fold it away; your browser remembers, and a folded group still shows the screen you're on. ⌥1 to ⌥9 switch to the first nine screens, in sidebar order. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
 
 The full-window page editor and variant editor open from Pages and Experiments. See [Edit pages in place](/docs/edit-pages-in-place) and [A/B and bandit tests](/docs/ab-and-bandit-tests).
+
+## Find anything with ⌘K
+
+Press **⌘K** (Ctrl+K on Windows and Linux) anywhere in the admin, or **Search** in its top bar, and type what you're after. The bar finds:
+
+- **Screens, tabs and settings**, by their names and the words people use for them: "gdpr" finds the cookie banner, "smtp" the newsletter's email provider, "webhook" the Stripe webhook and where alerts go. A slip still finds it ("cokie", "redirct"). Each row says where it is, such as "Site settings › Cookie banner".
+- **Records**: pages, newsletter posts, products, courses, community posts, people, affiliates, orders, forms and experiments, by title, name, email, code or number. Each kind shows five, with **See all in …** for its whole list, searched for the same words (community posts open the community's own search).
+- **Actions**: New page, New product, New post, New experiment, New form, New overlay and Invite someone.
+
+Choosing a setting opens its page, scrolls to it, puts the cursor in it and makes it glow for a moment; the address carries `?find=` with where you landed, so Back and a shared link work. An empty box lists the last eight places you opened, then the admin's screens. In a formatted text field ⌘K still makes a link; the page editor keeps ⌘K for its quick actions, where **Search the admin** opens the bar. ↑ and ↓ move, Enter opens, ⌘Enter (Ctrl+Enter) opens in a new tab and Escape closes. On a phone the bar fills the screen, with **Cancel** at the top. The app's own ⌘K menu finds the same things for anyone who can open the admin.
+
+The bar shows only what your account can open, and the server decides which records you find: a viewer finds no actions, the read-only demo finds its sample people and orders, never real ones, and a content editor finds the Pages and Media screens and your pages, nothing else.
 
 ## Admins, viewers and content editors
 

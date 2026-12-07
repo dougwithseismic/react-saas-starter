@@ -31,13 +31,13 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { FileUp, GraduationCap, ImageOff, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
-import { ClickableRow, ListToolbar } from "../../admin/list";
+import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
 import { finalSlug, typedSlug, useReadOnly } from "../../store/admin/shared";
 import { adminCourses, adminCoursesOptions } from "../queries";
@@ -278,17 +278,35 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 export default function AdminCoursesPage() {
   const navigate = useNavigate();
+  const search = useSearch({ from: "/admin/courses" });
   const readOnly = useReadOnly();
   const [creating, setCreating] = useState(false);
   const query = useQuery(adminCoursesOptions);
   const data = query.data;
   const empty = data && data.courses.length === 0;
+  const term = search.q?.toLowerCase() ?? "";
+  const shown = (data?.courses ?? []).filter(
+    (row) =>
+      !term ||
+      row.title.toLowerCase().includes(term) ||
+      row.slug.includes(term),
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
         title="Courses"
         total={data?.courses.length}
         titleOnPhones={false}
+        search={search.q}
+        onSearch={
+          data?.courses.length
+            ? (q) =>
+                void navigate({
+                  to: "/admin/courses",
+                  search: (prev) => ({ ...prev, q: q || undefined }),
+                })
+            : undefined
+        }
       >
         {!readOnly && (
           <>
@@ -338,7 +356,10 @@ export default function AdminCoursesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.courses.map((row) => (
+              {shown.length === 0 && (
+                <EmptyRow columns={6}>No courses match.</EmptyRow>
+              )}
+              {shown.map((row) => (
                 <ClickableRow
                   key={row.id}
                   onActivate={() =>

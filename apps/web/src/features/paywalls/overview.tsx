@@ -92,7 +92,7 @@ function FreeReads({ data }: { data: PaywallOverview }) {
       title="Free reads"
       hint={`Counted per account, or per browser for visitors not signed in. Months start on the 1st in ${meter.timeZone}.`}
     >
-      <div className="grid gap-4 px-5 pb-5">
+      <div data-find="meter.reads" className="grid gap-4 px-5 pb-5">
         <form
           className="flex flex-wrap items-end gap-2.5"
           onSubmit={(event) => {

@@ -174,6 +174,7 @@ function ApprovalSetting() {
   return (
     <div
       data-ship-setting="approval"
+      data-find="ship.requireApproval"
       className="flex items-start gap-3 rounded-lg bg-panel p-3 shadow-card"
     >
       <Switch

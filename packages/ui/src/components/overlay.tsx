@@ -89,11 +89,20 @@ export function CommandDialog({
   onOpenChange,
   children,
   label = "Command menu",
+  className,
+  command,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
   label?: string;
+  /** The dialog's box, such as a full-screen layout on a phone. */
+  className?: string;
+  /** cmdk's own props, such as `shouldFilter={false}` for a custom ranking. */
+  command?: Omit<ComponentProps<typeof CommandPrimitive>, "children">;
+  /** Prevent it to leave focus where the chosen item put it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -101,12 +110,18 @@ export function CommandDialog({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in-fade" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed top-[18vh] left-1/2 z-50 w-[min(560px,calc(100%-32px))] -translate-x-1/2 overflow-hidden rounded-2xl shadow-(--fr-modal-shadow) outline-none data-[state=open]:animate-in-pop"
+          onCloseAutoFocus={onCloseAutoFocus}
+          className={cn(
+            "fixed top-[18vh] left-1/2 z-50 w-[min(560px,calc(100%-32px))] -translate-x-1/2 overflow-hidden rounded-2xl shadow-(--fr-modal-shadow) outline-none data-[state=open]:animate-in-pop",
+            className,
+          )}
         >
           <DialogPrimitive.Title className="sr-only">
             {label}
           </DialogPrimitive.Title>
-          <Command loop>{children}</Command>
+          <Command loop {...command}>
+            {children}
+          </Command>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

@@ -12,7 +12,7 @@ import {
 import { Button, Feedback, Panel } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { api, post } from "../../lib/api";
@@ -39,6 +39,7 @@ import { GroupsTab, InvitesTab } from "./affiliate-groups";
 import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
 import { ExportLink } from "./export-link";
 import { LoadedGroupSelect } from "./group-select";
+import { ListSearch } from "./list";
 import { type AdminTab, adminTabs, affiliateAdminSearch } from "./search";
 
 const tabNames: Record<AdminTab, string> = {
@@ -86,7 +87,7 @@ export default function AffiliateAdminPage() {
         (search.selected ? (
           <AffiliateDetailTab affiliateId={search.selected} />
         ) : (
-          <Affiliates groupId={search.group} />
+          <Affiliates groupId={search.group} q={search.q} />
         ))}
       {tab === "groups" && <GroupsTab groupId={search.group} />}
       {tab === "invites" && <InvitesTab />}
@@ -256,9 +257,18 @@ function Applications({ groupId }: { groupId?: string }) {
   );
 }
 
-function Affiliates({ groupId }: { groupId?: string }) {
+function Affiliates({ groupId, q }: { groupId?: string; q?: string }) {
+  const navigate = useNavigate();
   const affiliates = useQuery(affiliatesOptions(groupId));
   const decide = useDecision();
+  const onSearch = useCallback(
+    (next: string) =>
+      void navigate({
+        to: "/admin/affiliates",
+        search: (prev) => ({ ...prev, q: next || undefined }),
+      }),
+    [navigate],
+  );
   if (affiliates.isPending) return <Loading />;
   if (affiliates.error)
     return (
@@ -272,16 +282,35 @@ function Affiliates({ groupId }: { groupId?: string }) {
     suspended: ["reinstate", "Reinstate"],
     rejected: ["approve", "Approve"],
   };
-  const shown = affiliates.data;
+  // The search matches a name, an email or a code, as ⌘K's does.
+  const term = q?.toLowerCase() ?? "";
+  const shown = affiliates.data.filter(
+    (affiliate) =>
+      !term ||
+      [affiliate.name, affiliate.email, affiliate.code].some((text) =>
+        text?.toLowerCase().includes(term),
+      ),
+  );
   return (
     <Panel title="Affiliates">
-      <GroupFilter tab="affiliates" groupId={groupId} />
+      <div className="actions items-end">
+        <GroupFilter tab="affiliates" groupId={groupId} />
+        {affiliates.data.length > 0 && (
+          <ListSearch
+            search={q}
+            label="Search affiliates"
+            onSearch={onSearch}
+          />
+        )}
+      </div>
       <Feedback error={decide.error?.message} />
       {shown.length === 0 ? (
         <p>
-          {groupId
-            ? "Nobody in this group."
-            : "No affiliates yet. Approve an application or send an invite."}
+          {term
+            ? "No affiliates match."
+            : groupId
+              ? "Nobody in this group."
+              : "No affiliates yet. Approve an application or send an invite."}
         </p>
       ) : (
         <div>

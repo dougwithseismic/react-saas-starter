@@ -251,7 +251,11 @@ export default function AdminNewsletterPage() {
       >
         <NewsletterTabs current="/admin/newsletter" />
         {!readOnly && (
-          <Button onClick={() => setCreating(true)} aria-label="New post">
+          <Button
+            data-find="new.post"
+            onClick={() => setCreating(true)}
+            aria-label="New post"
+          >
             <Plus />
             <span className="max-sm:hidden">New post</span>
           </Button>

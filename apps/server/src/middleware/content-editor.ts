@@ -33,6 +33,8 @@ const routes: [methods: string[], path: RegExp][] = [
   [["GET"], new RegExp(`^${page}/comments$`)],
   [["POST"], new RegExp(`^${page}/comments/read$`)],
   [["GET"], /^\/api\/admin\/page-comment-people$/],
+  // The command bar's records search, which finds them pages only.
+  [["GET"], /^\/api\/admin\/search$/],
   // The media library: choosing a picture, and uploading one. Not a
   // file's original (its route is an admin's: originals keep metadata
   // such as where a photo was taken).

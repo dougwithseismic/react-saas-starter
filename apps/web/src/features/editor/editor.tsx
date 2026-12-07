@@ -1785,7 +1785,12 @@ function EditorChrome({
         if (!lock.locked) void autosave.save().catch(() => undefined);
         return;
       }
-      if (isTyping(event.target)) return;
+      if (isTyping(event.target)) {
+        // ⌘K stays the editor's, so the admin's search doesn't open over
+        // someone typing either (Quick actions opens it).
+        if (id === "palette") event.preventDefault();
+        return;
+      }
       if (comments.onKey(event)) return;
       // The comments pane keeps its own keys.
       const target = event.target instanceof Element ? event.target : null;

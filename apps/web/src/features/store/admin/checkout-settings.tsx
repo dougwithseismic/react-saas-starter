@@ -57,16 +57,18 @@ function Toggle({
   checked,
   disabled,
   onChange,
+  find,
 }: {
   label: string;
   hint: ReactNode;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
+  find?: string;
 }) {
   const id = useId();
   return (
-    <div className="flex items-start justify-between gap-3">
+    <div data-find={find} className="flex items-start justify-between gap-3">
       <label htmlFor={id} className="grid gap-0.5">
         <span className="text-foreground">{label}</span>
         <span className="text-muted-foreground">{hint}</span>
@@ -362,7 +364,7 @@ export function CheckoutSettings({
           for what to set.
         </Alert>
       )}
-      <div className="grid gap-2">
+      <div data-find="store.shippingZones" className="grid gap-2">
         <span className="grid gap-0.5">
           <span className="font-[550] text-foreground">Shipping</span>
           <span className="text-muted-foreground">
@@ -410,6 +412,7 @@ export function CheckoutSettings({
         )}
       </div>
       <Toggle
+        find="store.taxMode"
         label="Work out tax with Stripe Tax"
         hint={
           draft.taxMode === "stripe"
@@ -426,6 +429,7 @@ export function CheckoutSettings({
         }
       />
       <Toggle
+        find="store.promotionCodes"
         label="Discount codes"
         hint={
           <>
@@ -443,6 +447,7 @@ export function CheckoutSettings({
         }
       />
       <Toggle
+        find="store.collectPhone"
         label="Ask for a phone number"
         hint="For couriers that text before they deliver."
         checked={draft.collectPhone}
@@ -453,6 +458,7 @@ export function CheckoutSettings({
       />
       {/* Only matters while payments are off; once they're on, it waits. */}
       <Toggle
+        find="store.checkoutPreview"
         label="Show a checkout preview while payments are off"
         hint={
           connected

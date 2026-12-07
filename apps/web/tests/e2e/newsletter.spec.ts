@@ -655,6 +655,32 @@ test("an admin sees why sending is blocked, and a save sends the copy it was mad
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+test("⌘K on a word in a post's body links it; elsewhere it opens the admin's search", async ({
+  page,
+}, testInfo) => {
+  await admin(page);
+  await page.goto(`/admin/newsletter/${adminPost.id}`);
+  const search = page.getByRole("dialog", { name: "Search" });
+  await page.getByText("thirty days").dblclick();
+  await page.keyboard.press("ControlOrMeta+k");
+  const link = page.getByTestId("rich-text-link-input");
+  await expect(link).toBeFocused();
+  await expect(search).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeHidden();
+
+  // Out of the text the same keys open the bar (a phone, with no keyboard
+  // to speak of, has the header's button).
+  await page.getByRole("textbox", { name: "Subject" }).click();
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+  else await page.keyboard.press("ControlOrMeta+k");
+  await expect(search).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(link).toHaveCount(0);
+});
+
 test("Sending shows account mail's domain beside the newsletter's", async ({
   page,
 }) => {

@@ -1143,6 +1143,7 @@ function Settings() {
   return (
     <section
       aria-label="Analytics settings"
+      data-find="mcpAnalytics"
       className="grid gap-4 border-border border-t p-5"
     >
       <h2 className="font-[550] text-foreground">Settings</h2>

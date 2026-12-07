@@ -440,6 +440,7 @@ default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `sta
 | `?tab=groups` | every group with its terms, members and join link, and the new-group form |
 | `?tab=groups&group=<id>` | one group: settings (caps included), make default, archive or restore, members, rate and cap history |
 | `?tab=affiliates&group=<id>`, `?tab=applications&group=<id>` | the list narrowed to one group |
+| `?tab=affiliates&q=<words>` | the list narrowed to affiliates whose name, email or code has the words (its search box, and ⌘K's **See all**) |
 | `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, caps (room left this month and on each referred customer, and their capped commissions with the reason), flags, short links, coupon codes, tags |
 | `?tab=invites` | the invite form and every invite with its state, link and withdraw button |
 | `?tab=commissions` | every commission in a table: totals per status (click one to filter), search, affiliate, group, campaign and earned-date filters, sortable columns, pages, CSV export, picking rows, a menu per row |

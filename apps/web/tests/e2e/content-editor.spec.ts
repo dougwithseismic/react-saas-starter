@@ -262,6 +262,77 @@ test("a content editor's Admin is Pages and Media, and says what the role allows
   ).toBeVisible();
 });
 
+test("a content editor's search bar finds Pages, Media and their pages, nothing else", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page);
+  await stubPage(page, starterPageContent("About us"));
+  const asked: string[] = [];
+  // The server finds a content editor pages only (apps/server's tests).
+  await page.route("**/api/admin/search?*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    asked.push(q);
+    return route.fulfill({
+      json: {
+        q,
+        groups: q.includes("about")
+          ? [
+              {
+                kind: "pages",
+                hits: [
+                  {
+                    id: "page_about",
+                    kind: "pages",
+                    title: "About us",
+                    detail: "Draft · /about",
+                    href: "/admin/pages/page_about/edit",
+                  },
+                ],
+                more: false,
+                seeAll: `/admin/pages?q=${q}`,
+              },
+            ]
+          : [],
+      },
+    });
+  });
+  await page.goto("/admin/pages");
+  await expect(page.locator('[data-page-row="about"]')).toBeVisible();
+
+  const phone = testInfo.project.name === "mobile";
+  if (phone)
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+  else await page.keyboard.press("ControlOrMeta+K");
+  const bar = page.getByRole("dialog", { name: "Search" });
+  await expect(bar).toBeVisible();
+  const box = bar.getByRole("combobox");
+  await expect(box).toHaveAttribute("placeholder", "Search pages…");
+
+  // Empty, it offers their two screens and none of an admin's.
+  const goTo = bar.getByRole("group", { name: "Go to" });
+  await expect(goTo.getByRole("option")).toHaveCount(2);
+  await expect(goTo.getByRole("option")).toContainText(["Pages", "Media"]);
+
+  // An admin's screen isn't found, nor is making a page.
+  await box.fill("users");
+  await expect(bar.getByRole("option", { name: /^Users/ })).toHaveCount(0);
+  await box.fill("new page");
+  await expect(bar.getByRole("option", { name: "New page" })).toHaveCount(0);
+
+  // A page is found by name, and opens in the editor.
+  await box.fill("about");
+  const found = bar
+    .getByRole("group", { name: "Pages", exact: true })
+    .getByRole("option");
+  await expect(found).toContainText("About us");
+  await found.click();
+  await expect(page).toHaveURL(/\/admin\/pages\/page_about\/edit$/);
+  await expect(
+    page.locator(".page-editor-frame [data-block]").first(),
+  ).toBeVisible();
+  expect(asked).toContain("about");
+});
+
 test("in the editor a content editor changes the words, and the layout stays put", async ({
   page,
 }) => {
