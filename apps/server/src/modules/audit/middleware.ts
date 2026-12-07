@@ -1,4 +1,8 @@
-import type { AuditAction, AuditTargetType } from "@repo/contracts";
+import {
+  type AuditAction,
+  type AuditTargetType,
+  isContentEditor,
+} from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -95,7 +99,10 @@ export function auditChanges(auth: Auth, audit: Audit) {
       };
     } else if (
       matched &&
-      (session.user.role === "admin" || matched.rule.everyone)
+      (session.user.role === "admin" ||
+        // A content editor's page saves and publishes (PRD 83, part B).
+        isContentEditor(session.user.role) ||
+        matched.rule.everyone)
     ) {
       plan = {
         action: matched.rule.action,
@@ -169,8 +176,17 @@ export function auditChanges(auth: Auth, audit: Audit) {
     let details: Record<string, unknown> = plan.rule?.routeDetails
       ? {}
       : summarizeBody(body);
-    if (plan.action === "user.role_changed")
+    if (plan.action === "user.role_changed") {
       details = { from: before?.state.role ?? null, to: pick(body, "role") };
+      // A content editor's publish switch (PRD 83, part B), when it was sent.
+      const canPublish = (body as { canPublish?: unknown } | null)?.canPublish;
+      if (typeof canPublish === "boolean")
+        details = {
+          ...details,
+          canPublishFrom: before?.state.canPublish ?? null,
+          canPublishTo: canPublish,
+        };
+    }
     // Better Auth takes one role or several.
     else if (plan.action === "organization.member_role_changed") {
       const role = (body as { role?: unknown } | null)?.role;

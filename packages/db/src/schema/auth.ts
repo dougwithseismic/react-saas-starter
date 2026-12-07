@@ -26,10 +26,13 @@ export const user = pgTable(
     email: text("email").notNull().unique(),
     emailVerified: boolean("email_verified").default(false).notNull(),
     image: text("image"),
-    // App-wide role ("user", "viewer" or "admin"), owned by Better Auth's admin
-    // plugin. Never taken from a request; grant it in the database or at
-    // Admin → Users.
+    // App-wide role ("user", "viewer", "content-editor" or "admin"), owned by
+    // Better Auth's admin plugin. Never taken from a request; grant it in the
+    // database or at Admin → Users.
     role: text("role").default("user").notNull(),
+    // Whether a content editor may publish the pages they change (PRD 83,
+    // part B). Set at Admin → Users; read with the session.
+    canPublish: boolean("can_publish").default(false).notNull(),
     // Better Auth's admin plugin: a banned user can't sign in until the ban
     // expires (null means never) or an admin lifts it.
     banned: boolean("banned").default(false).notNull(),

@@ -5,6 +5,8 @@ import {
   asksForEmail,
   backendPath,
   communitySettingsSchema,
+  contentEditorCode,
+  contentEditorSaveIssue,
   defaultCommunitySettings,
   defaultSiteLanguages,
   everyoneViewer,
@@ -165,6 +167,38 @@ const folderPasswordsTtl = 10_000;
  * The password a page asks for: its own, else the deepest folder's over it
  * (PRD 80, part H), else none.
  */
+/**
+ * Refuses a content editor's save (PRD 83, part B) unless it changes only
+ * words and pictures in the draft it replaces: the row is locked, so the
+ * draft read here is the one the save overwrites.
+ */
+async function refuseBeyondContent(
+  tx: Transaction,
+  id: string,
+  input: Omit<PageUpdate, "baseUpdatedAt">,
+) {
+  const [current] = await tx
+    .select({
+      title: schema.pages.title,
+      slug: schema.pages.slug,
+      description: schema.pages.description,
+      content: schema.pages.content,
+      headCode: schema.pages.headCode,
+      shareImage: schema.pages.shareImage,
+      noindex: schema.pages.noindex,
+      inSiteSearch: schema.pages.inSiteSearch,
+    })
+    .from(schema.pages)
+    .where(eq(schema.pages.id, id));
+  if (!current) return;
+  const issue = contentEditorSaveIssue(current, input);
+  if (issue)
+    throw new HTTPException(403, {
+      message: issue.message,
+      cause: { code: contentEditorCode },
+    });
+}
+
 /** The earliest of some instants (ISO), or null when there are none. */
 function earliest(instants: readonly (string | null | undefined)[]) {
   let first: string | null = null;
@@ -1071,9 +1105,15 @@ export function createPages(
       { baseUpdatedAt, ...input }: PageUpdate,
       {
         byPerson = false,
+        contentOnly = false,
         inside,
       }: {
         byPerson?: boolean;
+        /**
+         * A content editor's save (PRD 83, part B): refused unless it
+         * changes only words and pictures in the draft it replaces.
+         */
+        contentOnly?: boolean;
         inside?: {
           first?: (
             tx: Transaction,
@@ -1104,6 +1144,7 @@ export function createPages(
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          if (contentOnly) await refuseBeyondContent(tx, id, input);
           // An instance of a deleted component (an old version restored,
           // an editor open from before the delete) is saved as plain
           // layers, never put back (PRD 78).

@@ -69,6 +69,8 @@ export * from "./community-room.js";
 export * from "./compare.js";
 export * from "./components.js";
 export * from "./consent.js";
+export * from "./content-editor.js";
+export * from "./content-fields.generated.js";
 export * from "./countdown.js";
 export * from "./countries.js";
 export * from "./course-import.js";

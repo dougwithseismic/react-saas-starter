@@ -1,9 +1,12 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type AccessViewer,
+  contentEditorCode,
+  contentEditorPublishMessage,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
+  isContentEditor,
   type LinkTerm,
   type MediaManifest,
   type PageAlternate,
@@ -791,8 +794,13 @@ export function pageRoutes(
               actor(c),
               c.req.valid("param").pageId,
               c.req.valid("json"),
-              // A person's edit: "Drafted by an agent" no longer applies.
-              { byPerson: true },
+              {
+                // A person's edit: "Drafted by an agent" no longer applies.
+                byPerson: true,
+                // A content editor changes words and pictures only (PRD 83,
+                // part B), checked against the draft it replaces.
+                contentOnly: isContentEditor(c.get("session").user.role),
+              },
             ),
             200,
           ),
@@ -831,6 +839,23 @@ export function pageRoutes(
           const body = c.req.valid("json");
           const wanted = body?.forms ?? [];
           const parts = body?.components ?? [];
+          // A content editor publishes only when an admin let them, and
+          // only the page: its forms and components are an admin's to
+          // publish (PRD 83, part B).
+          const { user } = c.get("session");
+          if (isContentEditor(user.role)) {
+            if (!user.canPublish)
+              throw new HTTPException(403, {
+                message: contentEditorPublishMessage,
+                cause: { code: contentEditorCode },
+              });
+            if (wanted.length || parts.length)
+              throw new HTTPException(403, {
+                message:
+                  "Ask an admin to publish this page's forms and components with it",
+                cause: { code: contentEditorCode },
+              });
+          }
           const published: { id: string; name: string }[] = [];
           const shared: { id: string; name: string }[] = [];
           const page = await pages.publish(actor(c), pageId, {

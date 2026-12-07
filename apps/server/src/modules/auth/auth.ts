@@ -222,6 +222,15 @@ export function createAuth(
           required: false,
           input: true,
         },
+        // Whether a content editor may publish (PRD 83, part B). Only an
+        // admin sets it, at Admin → Users; it rides on the session so the
+        // publish route reads it without another query.
+        canPublish: {
+          type: "boolean",
+          required: false,
+          defaultValue: false,
+          input: false,
+        },
       },
       changeEmail: { enabled: true },
       deleteUser: {

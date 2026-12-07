@@ -110,6 +110,9 @@ for (const field of [
   "tokenId",
   "passkeyId",
   "linkId",
+  // A content editor's publish switch, before and after (PRD 83, part B).
+  "canPublishFrom",
+  "canPublishTo",
 ])
   fields.add(field);
 numbers.add("banExpiresIn");

@@ -3,14 +3,29 @@ import { planIdSchema } from "./billing.js";
 import { isSampleData } from "./sample-data.js";
 
 // "viewer" sees everything an admin sees and changes nothing: a shared demo
-// account, or someone who only needs the reports.
-export const userRoles = ["user", "viewer", "admin"] as const;
+// account, or someone who only needs the reports. "content-editor" changes
+// the words and pictures on the site's pages and nothing else (PRD 83, part
+// B): see content-editor.ts.
+export const userRoles = ["user", "viewer", "content-editor", "admin"] as const;
 export const userRoleSchema = z.enum(userRoles);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
-/** Admins and viewers open the admin panel. */
+/**
+ * Admins and viewers open the whole admin panel. A content editor opens
+ * only its pages and media (`entersAdmin`), so this stays false for one.
+ */
 export function opensAdmin(role: string | null | undefined): boolean {
   return role === "admin" || role === "viewer";
+}
+
+/** The content-editor role: words and pictures on pages, nothing else. */
+export function isContentEditor(role: string | null | undefined): boolean {
+  return role === "content-editor";
+}
+
+/** Who gets into the admin panel at all, a content editor's part of it included. */
+export function entersAdmin(role: string | null | undefined): boolean {
+  return opensAdmin(role) || isContentEditor(role);
 }
 
 /** Viewers can't change anything, their own account included. */
@@ -143,6 +158,9 @@ export const adminUserSchema = z.object({
   email: z.string(),
   emailVerified: z.boolean(),
   role: userRoleSchema,
+  // Whether a content editor may publish what they change (PRD 83, part B).
+  // Only meaningful for that role; off until an admin turns it on.
+  canPublish: z.boolean().default(false),
   banned: z.boolean(),
   organisations: z.number().int(),
   createdAt: z.string(),
@@ -187,7 +205,11 @@ export const adminUserDetailSchema = adminUserSchema.extend({
 });
 export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 
-export const adminRoleInputSchema = z.object({ role: userRoleSchema });
+// `canPublish` left out keeps what the user had.
+export const adminRoleInputSchema = z.object({
+  role: userRoleSchema,
+  canPublish: z.boolean().optional(),
+});
 
 export const adminOrganisationSchema = z.object({
   id: z.string(),

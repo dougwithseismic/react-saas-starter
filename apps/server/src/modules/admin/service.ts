@@ -5,6 +5,7 @@ import {
   type AdminUser,
   agentProposalLimits,
   entitledStatuses,
+  isContentEditor,
   type PlanId,
   type UserRole,
   userRoleSchema,
@@ -121,6 +122,7 @@ export function createAdmin(db: Database) {
       email: privacy.email(row.email, row.id),
       emailVerified: row.emailVerified,
       role: userRoleSchema.catch("user").parse(row.role),
+      canPublish: row.canPublish,
       banned: row.banned,
       banReason: row.banned ? privacy.text(row.banReason, row.id) : null,
       banExpires: row.banned ? iso(row.banExpires) : null,
@@ -229,6 +231,7 @@ export function createAdmin(db: Database) {
             email: user.email,
             emailVerified: user.emailVerified,
             role: user.role,
+            canPublish: user.canPublish,
             banned: user.banned,
             createdAt: user.createdAt,
             organisations,
@@ -259,15 +262,26 @@ export function createAdmin(db: Database) {
     user: userDetail,
 
     // Admins change other people's roles. Changing your own would let the
-    // last admin lock everyone out, so it is refused.
-    async setRole(actorId: string, id: string, role: UserRole) {
+    // last admin lock everyone out, so it is refused. `canPublish` is a
+    // content editor's (PRD 83, part B): left out it stays as it was, and
+    // any other role turns it off, so it starts off again next time.
+    async setRole(
+      actorId: string,
+      id: string,
+      role: UserRole,
+      canPublish?: boolean,
+    ) {
       if (actorId === id)
         throw new HTTPException(409, {
           message: "Ask another admin to change your role",
         });
+      const publish = isContentEditor(role) ? canPublish : false;
       const [row] = await db
         .update(user)
-        .set({ role })
+        .set({
+          role,
+          ...(publish === undefined ? {} : { canPublish: publish }),
+        })
         .where(eq(user.id, id))
         .returning({ id: user.id });
       if (!row)

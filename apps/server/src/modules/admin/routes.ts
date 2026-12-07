@@ -115,7 +115,8 @@ export function adminRoutes(auth: Auth, admin: Admin) {
         },
         responses: {
           200: {
-            description: "The user with their new role",
+            description:
+              "The user with their new role, and a content editor's publish switch",
             content: json(adminUserDetailSchema),
           },
           400: errorResponse("Not a role"),
@@ -124,15 +125,18 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
+      async (c) => {
+        const { role, canPublish } = c.req.valid("json");
+        return c.json(
           await admin.setRole(
             c.get("session").user.id,
             c.req.valid("param").userId,
-            c.req.valid("json").role,
+            role,
+            canPublish,
           ),
           200,
-        ),
+        );
+      },
     )
     .openapi(
       createRoute({
