@@ -82,9 +82,14 @@ export const isPaidEpisode = (value: unknown): boolean =>
   value !== null &&
   (value as { paid?: unknown }).paid === true;
 
-/** An episode's length as a person reads it: "45 min", "1 h 5 min". */
+/**
+ * An episode's length as a person reads it: "45 min", "1 h 5 min". Under a
+ * minute it's in seconds ("4 sec"), so a short clip doesn't read "1 min".
+ */
 export function episodeLength(seconds: number) {
-  const minutes = Math.max(1, Math.round(seconds / 60));
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${Math.max(1, whole)} sec`;
+  const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;

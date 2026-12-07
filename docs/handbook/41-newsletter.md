@@ -477,7 +477,8 @@ reader who hears it, `audio: { src, mime }`. A paid episode the reader doesn't p
 Overcast or Pocket Casts, Follow links once the show's Apple and Spotify pages are saved, and,
 when paid episodes are published, the signed-in reader's private feed (made when they ask,
 `POST /api/newsletter/podcast/feed`) or a link to sign in. The archive's card says
-"Episode, 45 min" instead of the reading time, and the email has a Listen button to the post's
+"Episode, 45 min" instead of the reading time (`episodeLength` in `packages/contracts/src/podcast.ts`:
+seconds under a minute, "4 sec", then the nearest minute, then hours and minutes), and the email has a Listen button to the post's
 page, since email can't play audio.
 
 **Audio is never at /media.** `media.open` refuses kind `audio`, so a file's address can't
