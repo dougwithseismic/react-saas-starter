@@ -1,5 +1,5 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
-import { siteTemplate, templateContent } from "@repo/contracts";
+import { codeRepo, siteTemplate, templateContent } from "@repo/contracts";
 
 // The comparison, alternatives and case study pages of the site template,
 // served from a stubbed API with the template's header and footer.
@@ -51,11 +51,11 @@ test("a comparison shows every row and narrows to where the two differ", async (
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: /The starter vs building it yourself/,
+      name: /Operator Stack vs Building it yourself/,
     }),
   ).toBeVisible();
   const table = page.getByRole("table", {
-    name: "The starter compared with Building it yourself",
+    name: "Operator Stack compared with Building it yourself",
   });
   const rows = table.getByRole("row");
   await expect(rows).toHaveCount(12); // the header and 11 rows
@@ -68,7 +68,7 @@ test("a comparison shows every row and narrows to where the two differ", async (
   ).toHaveCount(0);
   await expect(
     page.getByText(
-      "The starter is ahead on 8, Building it yourself on 2. The other one is the same on both.",
+      "Operator Stack is ahead on 8, Building it yourself on 2. The other one is the same on both.",
     ),
   ).toBeVisible();
   await page.getByRole("button", { name: "All 11" }).click();
@@ -85,7 +85,8 @@ test("the alternatives page ranks the options and marks ours", async ({
 }) => {
   const errors = await site(page);
   await page.goto("/alternatives");
-  const options = page.locator("ol > li");
+  // The options, not the breadcrumb over the title (PRD 133).
+  const options = page.locator("ol.mk-plans > li");
   await expect(options).toHaveCount(5);
   await expect(options.first()).toContainText("That's us");
   await expect(options.first()).toContainText("Selling a product soon");
@@ -103,7 +104,7 @@ test("a case study shows its figures, chapters and quote", async ({ page }) => {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "How this site runs on the starter it sells",
+      name: "How this site runs on Operator Stack",
     }),
   ).toBeVisible();
   for (const chapter of ["The problem", "What we did", "The result"])
@@ -126,8 +127,16 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   const errors = await site(page);
   await page.goto("/compare/starter-vs-kajabi");
   await expect(
-    page.getByRole("heading", { level: 1, name: "The starter vs Kajabi" }),
+    page.getByRole("heading", { level: 1, name: "Operator Stack vs Kajabi" }),
   ).toBeVisible();
+  // On its photograph, the code first and the demo second (PRD 133).
+  const hero = page.locator(".vs-fold");
+  await expect(
+    hero.getByRole("link", { name: "Get the code" }),
+  ).toHaveAttribute("href", codeRepo);
+  await expect(
+    hero.getByRole("link", { name: "Open the demo" }),
+  ).toHaveAttribute("href", "/sign-in?demo=1");
   // Own or rent: the grid, a row per topic.
   await expect(
     page.getByRole("heading", {
@@ -137,7 +146,7 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   await expect(page.locator(".vs-own-row")).toHaveCount(5);
   // Row by row, with the rows Kajabi wins.
   await expect(
-    page.getByRole("table", { name: "The starter compared with Kajabi" }),
+    page.getByRole("table", { name: "Operator Stack compared with Kajabi" }),
   ).toBeAttached();
 
   // The cost chart: the slider moves a bar and the sentence.
@@ -212,7 +221,10 @@ test("the hub lists every comparison and leads to each one", async ({
   const errors = await site(page);
   await page.goto("/compare");
   await expect(
-    page.getByRole("heading", { level: 1, name: "The starter vs Renting it" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Operator Stack vs Renting it",
+    }),
   ).toBeVisible();
   await expect(
     page.getByText(
@@ -235,7 +247,7 @@ test("the hub lists every comparison and leads to each one", async ({
   await main.locator('a[href="/compare/starter-vs-kajabi"]').first().click();
   await expect(page).toHaveURL(/\/compare\/starter-vs-kajabi$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "The starter vs Kajabi" }),
+    page.getByRole("heading", { level: 1, name: "Operator Stack vs Kajabi" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

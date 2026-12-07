@@ -2,6 +2,19 @@
 
 ## 2026-12-07
 
+### The comparisons and the changelog in the Operator Stack look, and the changelog in pages on a phone (PRD 133) · Improved
+- **Compare** and every comparison open on a photograph, with the two names in white and the
+  figures in cards beside them, then **Get the code** and **Open the demo**. They end on the
+  same photograph and buttons as the feature pages.
+- The comparisons call the product Operator Stack, and the cost chart shows it as free: its bar
+  is the $20 a month of hosting on Railway and Stripe's fees in your own account, as before.
+- **Alternatives**, the comparison with building it yourself and the **Changelog** take the
+  same look. The case study of this site calls the product by its name too.
+- On a phone the changelog comes ten entries at a time, with **Newer** and **Older** under them,
+  instead of one very long page. A link to a day opens the page that day is on. Computers still
+  list everything.
+- Try it: open **Compare**, then **Operator Stack vs Kajabi**, and the **Changelog** on a phone.
+
 ### The features page, every feature's page and the demos in the Operator Stack look (PRD 133) · Improved
 - **Features** opens on a full-width photograph, then takes each group of features in turn: its
   own photograph, a list to jump to any feature in it, and each feature's clip, points, page and

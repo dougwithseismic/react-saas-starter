@@ -107,7 +107,7 @@ export const allFeatureSections = () =>
 const photo = (name: string) => ({ src: `/site/home/${name}.webp`, alt: "" });
 
 /** One of the home hero's canyons, with its smaller copy for phones. */
-const canyon = (n: number) => ({
+export const canyon = (n: number) => ({
   image: photo(`hero-canyon-${n}`),
   small: `/site/home/hero-canyon-${n}-1200.webp`,
 });

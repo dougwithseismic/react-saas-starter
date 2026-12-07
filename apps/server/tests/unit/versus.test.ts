@@ -5,6 +5,7 @@ import {
   type Competitor,
   type CostPlatform,
   checkCompetitors,
+  codeRepo,
   competitorIssues,
   competitors,
   costRows,
@@ -218,9 +219,22 @@ test("a competitor's page is built from its entry, in the page's order", () => {
       "AgentSession",
       "ProcessSteps",
       "FaqList",
-      "LetsTalk",
+      "PhotoBand",
     ],
   );
+  // The Operator Stack look (PRD 133): a photograph behind the names, the
+  // code first and the demo second, and the product by its name.
+  const hero = page.sections[0]?.props as {
+    us: string;
+    image?: { src?: string };
+    primary: { href: string };
+    secondary: { href: string };
+  };
+  assert.equal(hero.us, "Operator Stack");
+  assert.match(hero.image?.src ?? "", /hero-canyon-\d\.webp$/);
+  assert.equal(hero.primary.href, codeRepo);
+  assert.equal(hero.secondary.href, "/sign-in?demo=1");
+  assert.ok(!/\bthe starter\b/i.test(JSON.stringify(page)));
   assert.equal(
     blocks.filter((block) => block === "FeatureClip").length,
     kajabi.clips.length,

@@ -545,6 +545,113 @@
     color: var(--off-white);
   }
 
+  /* ------------------------------------------ Hero on a photograph */
+
+  /* The Operator Stack look (PRD 133, part B): the inner pages' shorter fold
+     (stack.css, catalogue.css), the two names in white at the bottom left,
+     and the figures as dark glass cards at the bottom right. */
+
+  /* Two classes: the hero's inner (stack.css) is a column of one. */
+  .os-hero-inner.vs-fold-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+    align-content: end;
+    align-items: end;
+    gap: 48px;
+  }
+
+  .vs-fold-copy {
+    width: min(760px, 100%);
+  }
+
+  .vs-fold-kicker {
+    color: #fff;
+  }
+
+  .os-hero-copy h1.vs-fold-names {
+    width: 100%;
+    text-wrap: balance;
+  }
+
+  .vs-fold-vs {
+    color: var(--os-accent);
+  }
+
+  /* The one-line answer: the line under the names, a step larger. */
+  .vs-fold-answer {
+    width: min(640px, 100%);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 28px;
+  }
+
+  .vs-fold-stats {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .vs-fold-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 20px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    background: rgba(11, 18, 38, 0.62);
+    backdrop-filter: blur(12px);
+    color: #fff;
+  }
+
+  .vs-fold-stat dt {
+    font-family: var(--os-display);
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .vs-fold-stat dd {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* Under the words once the screen is narrower than the film card's room. */
+  @container page (max-width: 1120px) {
+    .os-hero-inner.vs-fold-inner {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .vs-fold-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container page (max-width: 700px) {
+    .vs-fold-answer {
+      font-size: 18px;
+      line-height: 24px;
+    }
+
+    .vs-fold-stats {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vs-fold-stat {
+      display: grid;
+      grid-template-columns: minmax(0, 104px) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 12px;
+      padding: 12px 16px;
+    }
+
+    .vs-fold-stat dt {
+      font-size: 22px;
+      line-height: 26px;
+    }
+  }
+
   /* ------------------------------------------------------------- Tiers */
 
   @container page (max-width: 991.98px) {

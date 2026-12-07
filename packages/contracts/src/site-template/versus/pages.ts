@@ -15,9 +15,8 @@ import {
   ownTopicLabels,
 } from "../../versus.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
-import { featureClip } from "../features.js";
-import { homeProps } from "../home.js";
-import { sitemap, versusPath } from "../sitemap.js";
+import { canyon, closingBand, featureClip } from "../features.js";
+import { codeRepo, sitemap, versusPath } from "../sitemap.js";
 import { competitors } from "./competitors.js";
 import {
   type Competitor,
@@ -26,9 +25,25 @@ import {
   type Source,
 } from "./types.js";
 
-const us = "The starter";
+const us = "Operator Stack";
 
-/** What the starter's side of the ownership grid says, unless an entry says otherwise. */
+/**
+ * Every comparison opens on a photograph (PRD 133, part B), one canyon per
+ * group, and its two buttons: the code, free on GitHub, then the demo
+ * (docs/DECISIONS.md, 2026-12-07).
+ */
+const groupCanyon: Record<CompetitorGroup, number> = {
+  creators: 4,
+  sites: 1,
+  commerce: 3,
+  builders: 2,
+};
+export const versusButtons = {
+  primary: { label: "Get the code", href: codeRepo },
+  secondary: { label: "Open the demo", href: sitemap.demo },
+};
+
+/** What Operator Stack's side of the ownership grid says, unless an entry says otherwise. */
 export const ownedHere: Record<OwnTopic, string> = {
   code: "Every line, in your own Git repository. Change any of it, with Claude Code or by hand.",
   members:
@@ -38,7 +53,7 @@ export const ownedHere: Record<OwnTopic, string> = {
   domain:
     "Your domain, with email sent from it through your own provider, so the reputation is yours.",
   roadmap:
-    "Yours. Build what you need with an agent, and take new features from the starter when you want them.",
+    "Yours. Build what you need with an agent, and take new features from Operator Stack when you want them.",
   design:
     "Every block, colour and font, restyled in the editor or in the code.",
   leaving:
@@ -46,18 +61,18 @@ export const ownedHere: Record<OwnTopic, string> = {
 };
 
 /**
- * Our bar in the cost charts: hosting, and Stripe's fees in your own
- * account. $20 is Railway Pro's minimum, which covers a typical always-on
- * app with Postgres (about $18.75 of usage; docs/market/sites-commerce.md,
- * "Railway").
+ * Our bar in the cost charts. Operator Stack is free (PRD 133), so the bar
+ * is hosting and Stripe's fees in your own account. $20 is Railway Pro's
+ * minimum, which covers a typical always-on app with Postgres (about $18.75
+ * of usage; docs/market/sites-commerce.md, "Railway").
  */
 export const ourCost: CostPlatform = {
   name: us,
-  plan: "Your own Stripe, hosted on Railway",
+  plan: "Free, hosted on Railway",
   monthly: 20,
   percent: 3.6,
   perOrder: 0.3,
-  note: "Railway Pro's $20 minimum, which covers a typical app with Postgres, plus Stripe's 2.9% + 30¢ a card and 0.7% for Stripe Billing on subscriptions, in your own account. Email is the only thing left out.",
+  note: "The code is free. The $20 is Railway Pro's minimum, which covers a typical app with Postgres, plus Stripe's 2.9% + 30¢ a card and 0.7% for Stripe Billing on subscriptions, in your own account. Email is the only thing left out.",
   us: true,
 };
 
@@ -88,7 +103,7 @@ const ourSources: Source[] = [
 const revenue = { min: 1000, max: 50000, step: 1000, default: 10000 };
 const averageOrder = 10;
 const footnote =
-  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. Our bar includes $20 a month of hosting on Railway and leaves out only email, which you pay your provider for directly.";
+  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. Operator Stack is free, so our bar is $20 a month of hosting on Railway and Stripe's fees, and leaves out only email, which you pay your provider for directly.";
 
 /** The connect line for this site's agent tools: the public ones need no token. */
 export const agentCommand =
@@ -130,7 +145,7 @@ const groupInfo: Record<
   builders: {
     kicker: "Builders",
     title: "Building it yourself, and the other ways to launch.",
-    text: "For people who'd write the code anyway: what the starter saves you, and what it doesn't.",
+    text: "For people who'd write the code anyway: what Operator Stack saves you, and what it doesn't.",
   },
 };
 
@@ -255,13 +270,13 @@ function costCurve(
 }
 
 /**
- * Every page's answer on updates: a copy is the owner's, and they take the
- * starter's new features when they want them (docs/public/04).
+ * Every page's answer on updates: a copy is the owner's, and they take
+ * Operator Stack's new features when they want them (docs/public/04).
  */
 const updatesFaq = {
   question: "Do I get updates?",
   answer:
-    "Yes, when you want them. Your copy has no tie to the starter, so nothing changes it behind your back. When the starter ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.",
+    "Yes, when you want them. Your copy has no tie to Operator Stack, so nothing changes it behind your back. When Operator Stack ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.",
   link: {
     label: "How to take new features",
     href: `${sitemap.docs}/take-new-features`,
@@ -308,8 +323,8 @@ export function versusPage(entry: Competitor): TemplatePage {
           title: entry.hero.title,
           text: entry.hero.text,
           stats: entry.hero.stats,
-          primary: { label: "Get started", href: sitemap.getStarted },
-          secondary: { label: "Try the demo", href: sitemap.demo },
+          ...versusButtons,
+          ...canyon(groupCanyon[entry.group]),
         },
       },
       {
@@ -334,13 +349,13 @@ export function versusPage(entry: Competitor): TemplatePage {
         block: "Comparison",
         props: {
           kicker: "Row by row",
-          title: `The starter and ${name}, row by row.`,
+          title: `Operator Stack and ${name}, row by row.`,
           text: `${name} wins ${wins} of these rows, and we've said so. The rest is where owning it pays.`,
           us,
           them: name,
           rows: entry.rows,
           picks: [
-            { title: "Choose the starter if…", text: entry.picks.us },
+            { title: "Choose Operator Stack if…", text: entry.picks.us },
             { title: `Choose ${name} if…`, text: entry.picks.them },
           ],
         },
@@ -364,7 +379,7 @@ export function versusPage(entry: Competitor): TemplatePage {
         block: "ProcessSteps",
         props: {
           title: `Moving over\nfrom ${name}`,
-          text: `How a ${name} business moves onto the starter, at your own pace.`,
+          text: `How a ${name} business moves onto Operator Stack, at your own pace.`,
           stepLabel: "Step",
           steps: entry.switching,
         },
@@ -389,7 +404,7 @@ export function versusPage(entry: Competitor): TemplatePage {
           ],
         },
       },
-      { block: "LetsTalk", props: homeProps("LetsTalk") },
+      closingBand(),
     ],
   };
 }
@@ -407,7 +422,7 @@ const builderCards: HubCard[] = [
   {
     label: "Builders",
     icon: "code",
-    title: "The starter vs building it yourself",
+    title: "Operator Stack vs building it yourself",
     text: "What you get on day one, and what you'd build yourself, row by row.",
     link: { label: "Compare", href: sitemap.compare.diy },
   },
@@ -444,9 +459,9 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
   );
   return {
     slug: sitemap.compare.hub.slice(1),
-    title: "Compare the starter",
+    title: "Compare Operator Stack",
     description:
-      "The starter against the platforms you'd otherwise rent, from Kajabi to building it yourself: what each costs, who it suits and where it wins.",
+      "Operator Stack against the platforms you'd otherwise rent, from Kajabi to building it yourself: what each costs, who it suits and where it wins.",
     nav: "transparent",
     sections: [
       {
@@ -457,11 +472,12 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
           them: "Renting it",
           title:
             "Everything you'd stitch together from Framer, Substack, Kajabi and Skool.",
-          text: "One codebase you own, with the site, courses, newsletter, community and store in it. Each comparison says where the other platform wins, too.",
+          text: "One free codebase you own, with the site, courses, newsletter, community and store in it. Each comparison says where the other platform wins, too.",
           stats: [
             {
               value: "$0",
-              label: "a month in platform fees, and no cut of your sales",
+              label:
+                "for the code, with no platform fee and no cut of your sales",
             },
             {
               value: "100%",
@@ -472,8 +488,8 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
               label: "for the site, courses, newsletter, community and store",
             },
           ],
-          primary: { label: "Get started", href: sitemap.getStarted },
-          secondary: { label: "Try the demo", href: sitemap.demo },
+          ...versusButtons,
+          ...canyon(groupCanyon.creators),
         },
       },
       ...competitorGroups.flatMap((group): BlockSpec[] => {
@@ -489,7 +505,7 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
         ];
       }),
       ...(cost ? [cost] : []),
-      { block: "LetsTalk", props: homeProps("LetsTalk") },
+      closingBand(),
     ],
   };
 }

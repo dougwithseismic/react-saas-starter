@@ -7,6 +7,7 @@
  */
 import {
   agentCommand,
+  codeRepo,
   competitors,
   siteTemplate,
   templateContent,
@@ -56,15 +57,21 @@ describe("comparison pages on the server", () => {
     const result = await page("compare/starter-vs-kajabi");
     expect(result.status).toBe(200);
     const { html } = result;
-    // The face-off and the ownership grid.
-    expect(html).toContain("vs-faceoff");
+    // The face-off on its photograph (PRD 133), the code first, and the
+    // ownership grid.
+    expect(html).toContain("vs-fold-names");
+    expect(html).toContain("/site/home/hero-canyon-4.webp");
+    expect(html).toContain(`href="${codeRepo}"`);
+    expect(html).toContain('href="/sign-in?demo=1"');
+    expect(html).not.toContain("The starter");
     expect(html).toContain("vs-own-rows");
     // The bars at the default $10,000, cheapest (ours) first.
     expect(html).toContain(
       "What each costs a month at $10,000 a month in sales",
     );
     const bars = html.slice(html.indexOf("vs-cost-bars"));
-    expect(bars.indexOf("The starter")).toBeLessThan(bars.indexOf("Kajabi"));
+    expect(bars.indexOf("Operator Stack")).toBeLessThan(bars.indexOf("Kajabi"));
+    expect(bars).toContain("Free, hosted on Railway");
     expect(html).toContain(
       "At $10,000 a month in sales, you&#x27;d pay $1,476 a year less here than on Kajabi.",
     );

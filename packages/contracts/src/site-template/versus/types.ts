@@ -1,5 +1,5 @@
 /*
- * A platform the starter is compared with (PRD 115). One entry makes its
+ * A platform Operator Stack is compared with (PRD 115). One entry makes its
  * page at /compare/starter-vs-<key>, its card on /compare, its link in the
  * footer and, with `cost`, its bars in the cost charts. Every claim about the
  * platform comes from docs/MARKET.md or the ledgers in docs/market/, with its
@@ -76,15 +76,15 @@ export type Competitor = {
     stats: { value: string; label: string }[];
   };
   /**
-   * What you rent on their platform, per topic. `us` replaces what the
-   * starter's side says by default (ownedHere in pages.ts).
+   * What you rent on their platform, per topic. `us` replaces what
+   * Operator Stack's side says by default (ownedHere in pages.ts).
    */
   rent: { topic: OwnTopic; them: string; us?: string }[];
   /** Feature keys from the catalogue whose clips answer this platform. */
   clips: string[];
   /** The matrix. The platform must win at least three rows. */
   rows: CompetitorRow[];
-  /** "Choose the starter if…" and "Choose <name> if…". */
+  /** "Choose Operator Stack if…" and "Choose <name> if…". */
   picks: { us: string; them: string };
   /**
    * Its published fees, for the cost chart: a bar per plan worth showing

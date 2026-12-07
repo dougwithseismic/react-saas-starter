@@ -1,4 +1,4 @@
-// The starter versus Ghost (PRD 115). Ghost's facts are from
+// Operator Stack versus Ghost (PRD 115). Ghost's facts are from
 // docs/market/creators-ai.md (researched 2026-12-03); each one's source is
 // below. Claims it marks unconfirmed, like a community beyond comments, stay
 // off the page.
@@ -12,12 +12,13 @@ export const ghost: Competitor = {
   group: "creators",
   icon: "pen",
   what: "An open-source newsletter and membership platform, on Ghost(Pro) or your own server.",
-  title: "The starter vs Ghost",
+  title: "Operator Stack vs Ghost",
   description:
-    "Ghost or the starter for a paid newsletter: both open source, both 0%. Where Ghost is ahead, what else the starter runs, what each costs, and how to move over.",
+    "Ghost or Operator Stack for a paid newsletter: both open source, both 0%. Where Ghost is ahead, what else Operator Stack runs, what each costs, and how to move over.",
   hero: {
-    title: "Ghost runs your newsletter. The starter runs the whole business.",
-    text: "Both are open source, take 0% and use your own Stripe. Ghost(Pro) hosts and sends for you. The starter also runs courses, a store and a community, in one codebase you extend with Claude Code.",
+    title:
+      "Ghost runs your newsletter. Operator Stack runs the whole business.",
+    text: "Both are open source, take 0% and use your own Stripe. Ghost(Pro) hosts and sends for you. Operator Stack also runs courses, a store and a community, in one codebase you extend with Claude Code.",
     stats: [
       {
         value: "1 codebase",
@@ -211,7 +212,7 @@ export const ghost: Competitor = {
     {
       question: "Ghost is open source too. Why switch?",
       answer:
-        "Stay on Ghost if the newsletter is the business. Switch when you want courses, one-off products, a store or a community in the same place: Ghost says courses and one-off sales aren't natively supported and points to Gumroad or Shopify. The starter does those in one codebase.",
+        "Stay on Ghost if the newsletter is the business. Switch when you want courses, one-off products, a store or a community in the same place: Ghost says courses and one-off sales aren't natively supported and points to Gumroad or Shopify. Operator Stack does those in one codebase.",
     },
     {
       question: "Do my paid members keep their subscriptions?",

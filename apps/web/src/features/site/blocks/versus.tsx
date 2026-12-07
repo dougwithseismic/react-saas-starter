@@ -10,10 +10,16 @@
 import { isOwnTopic, type OwnTopic, ownTopicLabels } from "@repo/contracts";
 import { Check, Copy } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { ELink, EText, Reveal, useEditing } from "../kit/editable";
+import {
+  ELink,
+  EText,
+  type ImageValue,
+  Reveal,
+  useEditing,
+} from "../kit/editable";
 import { FeatureIconView } from "../kit/glyph";
 import { prefersReducedMotion, useStill } from "../kit/motion";
-import { defineBlock, Kicker } from "../kit/ui";
+import { Block, defineBlock, Kicker } from "../kit/ui";
 import { Section } from "./pages/shared";
 import { MarketingHead } from "./solutions";
 import "./marketing.css";
@@ -32,10 +38,95 @@ export type VersusHeroProps = {
   stats?: { value?: string; label?: string }[];
   primary?: Link;
   secondary?: Link;
+  /**
+   * A photograph behind it: the Operator Stack look (PRD 133, part B), the
+   * names in white at the bottom left, the figures on the right.
+   */
+  image?: ImageValue;
+  /** The photograph's smaller copy, for narrow screens. */
+  small?: string;
 };
 
-function VersusHeroView({ stats = [] }: VersusHeroProps) {
+/**
+ * The hero on a photograph, as the Operator Stack pages open (PhotoHero's
+ * inner-page fold): the label and the two names over the answer, the
+ * buttons, and up to three figures as cards beside them.
+ */
+function VersusPhotoHero({
+  stats = [],
+  image,
+  small,
+}: Pick<VersusHeroProps, "stats" | "image" | "small">) {
   const editing = useEditing();
+  // A photograph swapped in the Style panel has no smaller copy of its own.
+  const smaller =
+    small && image?.src && small.startsWith(image.src.replace(/\.\w+$/, ""))
+      ? small
+      : undefined;
+  return (
+    <Block className="os os-fold os-fold--page vs-fold">
+      <div className="os-hero">
+        <div className="os-hero-bg" aria-hidden="true">
+          <div className="os-hero-slide is-active">
+            <img
+              src={image?.src}
+              srcSet={
+                smaller ? `${smaller} 1200w, ${image?.src} 2400w` : undefined
+              }
+              sizes={smaller ? "100vw" : undefined}
+              alt=""
+              width={2400}
+              height={1350}
+              loading="eager"
+              fetchPriority="high"
+            />
+          </div>
+        </div>
+        <div className="os-hero-shade" aria-hidden="true" />
+        <div className="os-shell os-hero-inner vs-fold-inner">
+          <header className="os-hero-copy vs-fold-copy">
+            <EText path="kicker" as="p" className="os-eyebrow vs-fold-kicker" />
+            {/* "Operator Stack vs Kajabi" is the page's h1. */}
+            <h1 className="vs-fold-names">
+              <EText path="us" placeholder="Us" />{" "}
+              <span className="vs-fold-vs">vs</span>{" "}
+              <EText path="them" placeholder="Them" />
+            </h1>
+            <EText
+              path="title"
+              as="p"
+              multiline
+              className="os-hero-desc vs-fold-answer"
+            />
+            <EText path="text" as="p" multiline className="os-hero-desc" />
+            <div className="os-hero-foot">
+              <div className="os-buttons">
+                <ELink path="primary" variant="accent" />
+                <ELink path="secondary" variant="outline-light" />
+              </div>
+            </div>
+          </header>
+          {(stats.length > 0 || editing) && (
+            <dl className="vs-fold-stats">
+              {stats.slice(0, 3).map((_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: stats have no ids
+                <div key={i} className="vs-fold-stat">
+                  <EText path={`stats.${i}.value`} as="dt" />
+                  <EText path={`stats.${i}.label`} as="dd" multiline />
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </div>
+    </Block>
+  );
+}
+
+function VersusHeroView({ stats = [], image, small }: VersusHeroProps) {
+  const editing = useEditing();
+  if (image?.src)
+    return <VersusPhotoHero stats={stats} image={image} small={small} />;
   return (
     <Section className="pages-hero vs-hero">
       <div className="site-wrap">
@@ -140,6 +231,9 @@ export const VersusHero = defineBlock(VersusHeroView, {
     },
     { type: "link", key: "primary", label: "Main button" },
     { type: "link", key: "secondary", label: "Second button" },
+    // The Operator Stack look (PRD 133): with a photograph it opens like
+    // the other selling pages, the names in white over it.
+    { type: "image", key: "image", label: "Photograph" },
   ],
 });
 

@@ -1,4 +1,4 @@
-// The starter versus Substack (PRD 115). Substack's facts are from
+// Operator Stack versus Substack (PRD 115). Substack's facts are from
 // docs/MARKET.md ("Creator platforms", researched 2026-12-01) and
 // docs/market/creators-ai.md (checked again 2026-12-03); each one's source is
 // below.
@@ -13,11 +13,12 @@ export const substack: Competitor = {
   group: "creators",
   icon: "newsletter",
   what: "Free and paid newsletters on Substack's network, for 10% of paid subscriptions.",
-  title: "The starter vs Substack",
+  title: "Operator Stack vs Substack",
   description:
-    "Substack or the starter for a paid newsletter: the 10% as you grow, who owns the sending reputation, what Substack does better, and how to move over.",
+    "Substack or Operator Stack for a paid newsletter: the 10% as you grow, who owns the sending reputation, what Substack does better, and how to move over.",
   hero: {
-    title: "Substack finds you readers. The starter keeps every reader yours.",
+    title:
+      "Substack finds you readers. Operator Stack keeps every reader yours.",
     text: "Both publish free and paid posts by email. Substack takes 10% of paid subscriptions and sends from substack.com. Here the list, the Stripe account and the sending domain are yours, with no cut.",
     stats: [
       {
@@ -55,7 +56,7 @@ export const substack: Competitor = {
     {
       topic: "roadmap",
       them: "Substack's. In July 2026 it added AI detection that readers can run on posts, notes and comments.",
-      us: "Yours. Change sending, paywalls or the archive with your agent, and take new features from the starter when you want them.",
+      us: "Yours. Change sending, paywalls or the archive with your agent, and take new features from Operator Stack when you want them.",
     },
     {
       topic: "leaving",

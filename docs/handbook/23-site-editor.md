@@ -2351,7 +2351,14 @@ and parses it (`parseChangelog` in `packages/contracts/src/changelog.ts`: `## YY
 try it, and `(PRD nn)` dropped from titles) and serves it at `GET /api/changelog`, public and
 cached for five minutes. It reads the file once, or on every request in development. The server
 image copies `CHANGELOG.md` next to `docs/handbook`. The `ChangelogFeed` block renders the days;
-its entries aren't editable, only the labels around them. Links to `/changelog` in the site
+its entries aren't editable, only the labels around them. On a phone (the page under 768px) the
+feed comes ten entries at a time (PRD 133, part B; the whole list was about 225,000px tall), by
+day, with **Newer** and **Older** links and "2 / 29" under it (`newer` and `older` set their
+words). The page is in the address (`/changelog?page=2#releases`); without one, a day's address
+(`/changelog#2026-11-27`, where What's new links) opens the page that day starts on and scrolls
+to it. Wider screens list every entry, and every entry is in the HTML at any width, for search
+engines and link previews. The page opens with the inner pages' Photo hero and ends with the
+photo band that ends the feature pages. Links to `/changelog` in the site
 header, and "What's new" in the app sidebar, show a "New" marker while the latest day is under
 30 days old and newer than the `changelogSeen` date `useUiStore` keeps in this browser. Opening
 the page sets it (`features/changelog/queries.ts`).
