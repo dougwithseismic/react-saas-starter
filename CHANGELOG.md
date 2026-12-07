@@ -15,8 +15,14 @@
 - On a phone the thread takes the whole screen, with a button back to the chat.
 - Links to a chat message, from the bell, emails or search, open its thread beside the chat
   too. Someone signed out comes back to the same thread after signing in.
-- The thread has the chat's own actions: reactions, edit, delete and report, and for moderators
-  approve, hide, restore and mute.
+- The thread has the chat's own actions: reactions, edit, delete, report and earlier versions,
+  and for moderators approve, hide, restore and mute.
+- Edit your message or reply right in the thread, in a box like the chat's: Enter saves and
+  Escape leaves it as it was.
+- Moderators pin or close a message from its thread. A closed thread says "Replies are closed."
+  where the box was.
+- Replies that came in while you weren't looking say **New**, and the thread counts as read
+  once you've seen them.
 - Try it: open a chat space in your community and choose **Reply in thread** on any message.
 
 ### The community on a phone, the live room, join questions and members-only pages · Fixed
