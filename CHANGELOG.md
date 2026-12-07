@@ -9,10 +9,12 @@
   starts a new line, and **Mention** brings someone in. Replies from others arrive as they're
   written.
 - Escape, the **×** button or your browser's Back closes it, and you're back on the message.
-  The thread has its own address, so you can share it or reload it.
+  Escape leaves it open while you're halfway through a reply. The thread has its own address,
+  so you can share it or reload it.
+- What you've typed in a thread stays there if you close it and come back, or turn your phone.
 - On a phone the thread takes the whole screen, with a button back to the chat.
 - Links to a chat message, from the bell, emails or search, open its thread beside the chat
-  too.
+  too. Someone signed out comes back to the same thread after signing in.
 - The thread has the chat's own actions: reactions, edit, delete and report, and for moderators
   approve, hide, restore and mute.
 - Try it: open a chat space in your community and choose **Reply in thread** on any message.

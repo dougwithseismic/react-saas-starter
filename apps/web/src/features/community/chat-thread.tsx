@@ -25,11 +25,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, Pin, X } from "lucide-react";
 import {
-  createContext,
-  type MouseEvent,
   type ReactNode,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -49,7 +46,13 @@ import {
   Reactions,
   When,
 } from "./body";
-import { ChatComposer, ChatSpace, useLiveChat, useSoon } from "./chat";
+import {
+  ChatComposer,
+  type ChatDraft,
+  ChatSpace,
+  useLiveChat,
+  useSoon,
+} from "./chat";
 import { EditComposer } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
@@ -65,41 +68,15 @@ import {
   Removed,
   useModerate,
 } from "./thread";
+import {
+  ChatThreadContext,
+  openThreadOf,
+  threadHref,
+  threadPanelId,
+  threadParam,
+} from "./thread-link";
 
 /* The address ---------------------------------------------------------------- */
-
-/** The search parameter that holds the open thread. */
-export const threadParam = "thread";
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** The message whose thread an address's search opens, or null. */
-export function openThreadOf(search: string): string | null {
-  const value = new URLSearchParams(search)
-    .get(threadParam)
-    ?.trim()
-    .toLowerCase();
-  return value && uuidPattern.test(value) ? value : null;
-}
-
-/**
- * The address with the thread of message `id` open, or none for null. The
- * search's other parameters stay; the hash (a reply to scroll to) only when
- * it's given.
- */
-export function threadHref(
-  pathname: string,
-  search: string,
-  id: string | null,
-  hash = "",
-): string {
-  const params = new URLSearchParams(search);
-  if (id) params.set(threadParam, id);
-  else params.delete(threadParam);
-  const query = params.toString();
-  const anchor = hash.replace(/^#/, "");
-  return `${pathname}${query ? `?${query}` : ""}${anchor ? `#${anchor}` : ""}`;
-}
 
 /** A history entry: its place in the tab's history and its address. */
 export type ThreadEntry = { index: number; href: string };
@@ -129,47 +106,6 @@ export function closesBack(from: ThreadEntry | null, now: ThreadEntry) {
 
 /* Opening and closing -------------------------------------------------------- */
 
-type ChatThreadState = {
-  /** The message whose thread is open. */
-  open: string | null;
-  base: string;
-  space: string;
-  openThread: (id: string) => void;
-};
-const ChatThreadContext = createContext<ChatThreadState | null>(null);
-
-/**
- * A link to a chat message's thread: in the chat, it opens the thread
- * beside it (a click with a modifier still opens a tab); elsewhere it's the
- * message's own address.
- */
-export function useThreadLink(base: string, space: string, id: string) {
-  const state = useContext(ChatThreadContext);
-  if (!state || state.space !== space)
-    return {
-      href: communityHref.post(base, space, id),
-      onClick: undefined,
-      open: false,
-    };
-  return {
-    href: threadHref(communityHref.space(base, space), "", id),
-    onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      event.preventDefault();
-      state.openThread(id);
-    },
-    open: state.open === id,
-  };
-}
-
 /** The link in the chat that opens message `id`'s thread. */
 function threadLinkOf(id: string) {
   for (const element of document.querySelectorAll<HTMLElement>(
@@ -198,8 +134,14 @@ export function ChatWithThread({
   const phone = useMediaQuery(phoneQuery);
   // The chat's entry a thread was opened from, to close it by stepping back.
   const from = useRef<ThreadEntry | null>(null);
-  // A close on its way, so a second (Escape and the dialog's cancel) waits.
+  // A close on its way, so a second (Escape and the dialog's cancel) waits,
+  // and a thread opened meanwhile opens once it has landed: the address
+  // only changes when the step back does.
   const closing = useRef(false);
+  const queued = useRef<string | null>(null);
+  // What's typed in each thread's box, kept while it's closed or redrawn
+  // (a phone turned, a window narrowed).
+  const drafts = useRef(new Map<string, ChatDraft>()).current;
   const entry = useCallback(
     (): ThreadEntry => ({
       index: router.history.location.state.__TSR_index,
@@ -221,6 +163,10 @@ export function ChatWithThread({
   );
   const openThread = useCallback(
     (id: string) => {
+      if (closing.current) {
+        queued.current = id;
+        return;
+      }
       const now = openThreadOf(router.history.location.search);
       if (now === id) {
         document.getElementById(`thread-heading-${id}`)?.focus();
@@ -239,14 +185,18 @@ export function ChatWithThread({
     else go(null, true);
   }, [router, entry, go]);
 
-  // Closed (the button, Escape or Back): back to the message's link.
+  // Closed (the button, Escape or Back): back to the message's link, or on
+  // to the thread opened while it closed.
   const shown = useRef(open);
   useEffect(() => {
     const was = shown.current;
     shown.current = open;
     closing.current = false;
-    if (was && !open) threadLinkOf(was)?.focus();
-  }, [open]);
+    const next = queued.current;
+    queued.current = null;
+    if (next && !open) openThread(next);
+    else if (was && !open) threadLinkOf(was)?.focus();
+  }, [open, openThread]);
 
   const state = useMemo(
     () => ({ open, base, space: space.slug, openThread }),
@@ -260,6 +210,7 @@ export function ChatWithThread({
       base={base}
       overview={overview}
       phone={phone}
+      drafts={drafts}
       onClose={close}
     />
   );
@@ -389,6 +340,7 @@ function ThreadPanel({
   base,
   overview,
   phone,
+  drafts,
   onClose,
 }: {
   postId: string;
@@ -396,6 +348,7 @@ function ThreadPanel({
   base: string;
   overview: CommunityOverview;
   phone: boolean;
+  drafts: Map<string, ChatDraft>;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -430,19 +383,36 @@ function ThreadPanel({
     document.getElementById(headingId)?.focus({ preventScroll: true });
   }, [headingId]);
 
-  // Escape closes it from inside, or from nowhere in particular.
+  // Escape closes it from inside, or from nowhere in particular, unless a
+  // popover, a confirm or a draft there has it. What's there is read as the
+  // key goes down, before a popover or a confirm closes itself; either way
+  // the key is spent here, so on a phone the dialog's own close (its
+  // `cancel`) doesn't close the thread around a draft.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+    let taken: boolean | null = null;
+    const onDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
       const target = event.target instanceof Element ? event.target : null;
       const inside = !!target && !!root.current?.contains(target);
-      if (!inside && target !== document.body) return;
-      if (escapeIsTaken(target, root.current)) return;
-      event.preventDefault();
-      onClose();
+      taken =
+        inside || target === document.body
+          ? escapeIsTaken(target, root.current)
+          : null;
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || taken === null) return;
+      const wasTaken = taken;
+      taken = null;
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (!wasTaken) onClose();
+    };
+    document.addEventListener("keydown", onDown, true);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
 
   // A message from another space, by a made-up address: its own page.
@@ -513,26 +483,32 @@ function ThreadPanel({
     </button>
   );
 
+  // A refetch (every few seconds, and on each live change) that fails on
+  // the way keeps the thread and what's typed in its box; one that says the
+  // message is gone or out of reach doesn't.
+  const { error } = thread;
+  const gone =
+    error instanceof ApiError && (error.status === 404 || error.status === 403);
   let content: ReactNode;
-  if (thread.isPending || elsewhere)
+  if ((!data && !error) || elsewhere)
     content = (
       <div className="cm-tp-body" aria-busy="true">
         <div className="cm-skeleton cm-tp-skeleton" />
         <span className="cm-sr">Loading the thread</span>
       </div>
     );
-  else if (thread.isError)
+  else if (!data || gone)
     content = (
       <div className="cm-tp-body">
         <p className="cm-tp-gone" role="alert">
-          {thread.error instanceof ApiError && thread.error.status === 404
+          {error instanceof ApiError && error.status === 404
             ? "This message isn't here. It may have been removed."
-            : problemOf(thread.error)}
+            : problemOf(error)}
         </p>
       </div>
     );
   else {
-    const { post, replies, names } = thread.data;
+    const { post, replies, names } = data;
     content = (
       <>
         <div
@@ -580,11 +556,14 @@ function ThreadPanel({
         </div>
         <div className="cm-tp-foot">
           {writable && post.can.reply ? (
-            <ChatComposer space={space} thread={post.id} onSent={toNewest} />
+            <ChatComposer
+              space={space}
+              thread={post.id}
+              drafts={drafts}
+              onSent={toNewest}
+            />
           ) : (
-            thread.data.replyNote && (
-              <p className="cm-note">{thread.data.replyNote}</p>
-            )
+            data.replyNote && <p className="cm-note">{data.replyNote}</p>
           )}
         </div>
       </>
@@ -594,6 +573,7 @@ function ThreadPanel({
   return (
     <section
       ref={root}
+      id={threadPanelId}
       className="cm-tp"
       aria-labelledby={headingId}
       data-phone={phone || undefined}

@@ -29,7 +29,6 @@ import {
   Reactions,
   When,
 } from "./body";
-import { useLiveChat } from "./chat";
 import { EditComposer, ReplyComposer } from "./composer";
 import { PostFlags } from "./feed";
 import { ApprovalButtons, MuteButton, ReportButton } from "./moderation";
@@ -477,19 +476,6 @@ export function Thread({
     // An author's own delete: the post is gone for them.
     if (action === "delete" && !thread.data?.post.can.moderate)
       go(communityHref.space(base, thread.data?.post.space.slug ?? space));
-  });
-
-  // A chat message's thread (PRD 118, part B) is live too.
-  const inSpace = thread.data?.post.space.id;
-  const chatId =
-    inSpace &&
-    overview.spaces.find((each) => each.id === inSpace)?.type === "chat"
-      ? inSpace
-      : null;
-  const threadKey = threadOptions(postId).queryKey;
-  useLiveChat(chatId, (threadId) => {
-    if (!threadId || threadId === postId)
-      void client.invalidateQueries({ queryKey: threadKey });
   });
 
   // Opening the thread marks it read, once.

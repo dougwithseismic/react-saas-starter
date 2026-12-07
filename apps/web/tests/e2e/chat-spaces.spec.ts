@@ -200,8 +200,9 @@ class FakeChat {
         description: "Talk, live.",
         type: "chat",
         groupId: null,
-        open: true,
-        lock: null,
+        // Members only, as the server says to someone signed out.
+        open: !!who,
+        lock: who ? null : "Sign in to read this space.",
         canPost: !!who,
         postNote: null,
         moderator: this.moderator(),
@@ -799,6 +800,62 @@ test("a chat thread opens beside the chat, takes a reply, and closes with Escape
   await expect(page).toHaveURL(threadAddress(question.id));
   await expect(repliesIn(thread)).toContainText("Trying it now");
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("Escape in the thread's mention picker or in a draft leaves the thread open", async ({
+  page,
+}) => {
+  const fake = await chatSpace(page);
+  const question = fake.say(bo, "Anyone tried the new editor?");
+  fake.reply(cy, question, "Yes, it's quick");
+  await page.goto(threadAddress(question.id));
+  const thread = threadPanel(page);
+  await expect(repliesIn(thread)).toContainText("Yes, it's quick");
+  const box = thread.getByRole("textbox", { name: "Reply" });
+  await box.fill("Half a thought");
+
+  // The picker takes Escape for itself.
+  await thread.getByRole("button", { name: "Mention" }).click();
+  const picker = thread.getByRole("dialog", { name: "Mention someone" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  // So does a draft. On a phone the thread is a modal dialog, whose own
+  // Escape would close it later: give that the time to happen.
+  await box.press("Escape");
+  await page.waitForTimeout(300);
+  await expect(thread).toBeVisible();
+  await expect(box).toHaveValue("Half a thought");
+  await expect(page).toHaveURL(threadAddress(question.id));
+
+  // With the box empty, Escape closes it.
+  await box.fill("");
+  await box.press("Escape");
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(communityHref.space(base, lounge.slug));
+});
+
+test("someone signed out who follows a link to a chat message signs in back to its thread", async ({
+  page,
+}) => {
+  const fake = await chatSpace(page);
+  const question = fake.say(bo, "Anyone tried the new editor?");
+  const reply = fake.reply(cy, question, "Yes, it's quick");
+  fake.who = null;
+  // As the bell's email links to a reply.
+  await page.goto(
+    `${communityHref.post(base, lounge.slug, question.id)}#reply-${reply.id}`,
+  );
+  const back = `${threadAddress(question.id)}#reply-${reply.id}`;
+  await expect(page).toHaveURL(back);
+  const gate = page.getByRole("main");
+  await expect(gate.getByText("Sign in to read this space.")).toBeVisible();
+  await expect(
+    gate.getByRole("link", { name: "Sign in", exact: true }),
+  ).toHaveAttribute("href", `/sign-in?redirect=${encodeURIComponent(back)}`);
+  await expect(
+    gate.getByRole("link", { name: "Create an account" }),
+  ).toHaveAttribute("href", `/sign-up?redirect=${encodeURIComponent(back)}`);
 });
 
 test("a new member's first message waits for a moderator, slow mode holds the next, and a moderator pins and hides", async ({

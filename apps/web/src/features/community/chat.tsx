@@ -45,7 +45,6 @@ import {
   Reactions,
   When,
 } from "./body";
-import { useThreadLink } from "./chat-thread";
 import { EditComposer, MentionButton, SlowModeNote } from "./composer";
 import { ApprovalButtons } from "./moderation";
 import {
@@ -65,6 +64,7 @@ import {
   Removed,
   useModerate,
 } from "./thread";
+import { useThreadLink } from "./thread-link";
 
 /** Messages from one person this close together share one heading. */
 const groupGapMs = 5 * 60_000;
@@ -362,24 +362,40 @@ function ChatMessage({
   );
 }
 
+/** What's typed in a box, and who it mentions. */
+export type ChatDraft = {
+  text: string;
+  picked: { id: string; name: string }[];
+};
+
 /**
  * The chat's box: a message to the space, or with `thread`, a reply in that
- * message's thread (the thread beside the chat).
+ * message's thread (the thread beside the chat). With `drafts`, what's typed
+ * is kept there under the thread, for when the box is drawn again.
  */
 export function ChatComposer({
   space,
   thread,
+  drafts,
   onSent,
 }: {
   space: SpaceCard;
   thread?: string;
+  drafts?: Map<string, ChatDraft>;
   onSent: () => void;
 }) {
   const id = useId();
   const client = useQueryClient();
   const box = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const kept = drafts?.get(thread ?? space.id);
+  const [text, setText] = useState(kept?.text ?? "");
+  const [picked, setPicked] = useState(kept?.picked ?? []);
+  useEffect(() => {
+    const key = thread ?? space.id;
+    if (!drafts) return;
+    if (text) drafts.set(key, { text, picked });
+    else drafts.delete(key);
+  }, [drafts, thread, space.id, text, picked]);
   const [held, setHeld] = useState(false);
   // The text as typed when it was sent, before mentions were written in.
   const sent = useRef("");

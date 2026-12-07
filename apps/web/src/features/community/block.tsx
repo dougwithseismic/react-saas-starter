@@ -437,6 +437,14 @@ function SpaceView({
 }) {
   const space = overview.spaces.find((each) => each.slug === slug);
   const writable = overview.signedIn && !overview.readOnly;
+  // Signing in comes back to the same place: a chat's open thread is in the
+  // search, and a reply in it in the hash.
+  const here = useRouterState({
+    select: (s) => {
+      const hash = s.location.hash.replace(/^#/, "");
+      return `${s.location.searchStr}${hash ? `#${hash}` : ""}`;
+    },
+  });
   if (!space)
     return (
       <div className="cm-empty">
@@ -472,7 +480,7 @@ function SpaceView({
           </div>
         ) : (
           <SignInCard
-            path={communityHref.space(base, space.slug)}
+            path={`${communityHref.space(base, space.slug)}${here}`}
             text={space.lock ?? "Sign in to read this space."}
           />
         )

@@ -394,7 +394,10 @@ export function Reactions({
   );
 }
 
-/** A button that asks once more before it does something hard to undo. */
+/**
+ * A button that asks once more before it does something hard to undo.
+ * Escape or **Keep it** puts the button back, with the focus on it.
+ */
 export function ConfirmButton({
   label,
   question,
@@ -407,9 +410,21 @@ export function ConfirmButton({
   disabled?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (asking || !refocus.current) return;
+    refocus.current = false;
+    button.current?.focus();
+  }, [asking]);
+  const keep = () => {
+    refocus.current = true;
+    setAsking(false);
+  };
   if (!asking)
     return (
       <button
+        ref={button}
         type="button"
         className="cm-action"
         disabled={disabled}
@@ -419,7 +434,16 @@ export function ConfirmButton({
       </button>
     );
   return (
-    <fieldset className="cm-confirm" aria-label={question}>
+    <fieldset
+      className="cm-confirm"
+      aria-label={question}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        // Escape is the confirm's, not a panel's or a dialog's around it.
+        event.preventDefault();
+        keep();
+      }}
+    >
       <span>{question}</span>
       <button
         type="button"
@@ -433,11 +457,7 @@ export function ConfirmButton({
       >
         {label}
       </button>
-      <button
-        type="button"
-        className="cm-action"
-        onClick={() => setAsking(false)}
-      >
+      <button type="button" className="cm-action" onClick={keep}>
         Keep it
       </button>
     </fieldset>

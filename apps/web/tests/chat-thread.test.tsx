@@ -28,9 +28,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChatWithThread,
   closesBack,
+} from "../src/features/community/chat-thread";
+import {
   openThreadOf,
   threadHref,
-} from "../src/features/community/chat-thread";
+  threadPanelId,
+} from "../src/features/community/thread-link";
 import { useRealtime } from "../src/lib/realtime";
 
 // A chat message's thread beside the chat (chat-thread.tsx): the address
@@ -102,6 +105,8 @@ type Reply = { id: string; authorId: "u_ana" | "u_bo"; body: string };
 /** What the stubbed API keeps: the webhook message's replies, and what was sent. */
 let replies: Reply[];
 let sent: { path: string; method: string; body: unknown }[];
+/** When set, the thread's reads fail with it. */
+let failing: { status: number; message: string } | null;
 
 const message = (
   messageId: string,
@@ -231,6 +236,8 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
       replies.push(reply);
       return json({ id: reply.id, postId: one[1], held: false });
     }
+    if (failing)
+      return json({ error: { message: failing.message } }, failing.status);
     const found = thread(one[1]);
     return found
       ? json(found)
@@ -264,7 +271,16 @@ class FakeSource {
 }
 
 let phone = false;
+const mediaChanges = new Set<() => void>();
+/** The window crosses the phone's breakpoint. */
+const turn = (toPhone: boolean) =>
+  act(() => {
+    phone = toPhone;
+    for (const change of mediaChanges) change();
+  });
 beforeEach(() => {
+  failing = null;
+  mediaChanges.clear();
   replies = [
     {
       id: id.first,
@@ -281,8 +297,10 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: phone,
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_: string, change: () => void) =>
+      mediaChanges.add(change),
+    removeEventListener: (_: string, change: () => void) =>
+      mediaChanges.delete(change),
   }));
   vi.stubGlobal("scrollTo", () => {});
 });
@@ -308,6 +326,9 @@ function Page() {
   );
 }
 
+/** The query cache of the page last drawn. */
+let queries: QueryClient;
+
 async function draw(start: string) {
   const root = createRootRoute({ component: Outlet });
   const page = createRoute({
@@ -320,8 +341,10 @@ async function draw(start: string) {
     history: createMemoryHistory({ initialEntries: [start] }),
   });
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    // The thread's own query retries a server error: at once, here.
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
+  queries = client;
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -335,6 +358,16 @@ const panel = () => screen.findByRole("region", { name: "Thread" });
 const threadLink = () => screen.findByRole("link", { name: /^2 replies/ });
 const openIn = (router: Awaited<ReturnType<typeof draw>>) =>
   openThreadOf(router.state.location.searchStr);
+/** The chat's channel says the webhook message's thread changed. */
+const threadChanged = () =>
+  act(() =>
+    FakeSource.made.at(-1)?.emit("chat.changed", {
+      topic: `space:${lounge.id}`,
+      data: { spaceId: lounge.id, threadId: id.webhook },
+    }),
+  );
+const replyBox = (region: HTMLElement) =>
+  within(region).getByRole("textbox", { name: "Reply" });
 
 describe("the open thread's address", () => {
   it("reads the thread from the search, only a message id", () => {
@@ -508,5 +541,118 @@ describe("a chat thread beside the chat", () => {
       within(region).getByRole("button", { name: "Back to Lounge" }),
     );
     await waitFor(() => expect(openIn(router)).toBeNull());
+  });
+
+  it("keeps the thread and the draft when a refetch fails on the way, but not when the message is gone", async () => {
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    await within(region).findByText("That was it, thanks!");
+    fireEvent.change(replyBox(region), {
+      target: { value: "Half a thought" },
+    });
+    const state = () =>
+      queries.getQueryState(["community", "thread", id.webhook]);
+
+    // The network drops as a live change refetches it.
+    failing = { status: 503, message: "The server is restarting" };
+    const before = state()?.errorUpdateCount ?? 0;
+    threadChanged();
+    await waitFor(() =>
+      expect(state()?.errorUpdateCount ?? 0).toBeGreaterThan(before),
+    );
+    expect(state()?.status).toBe("error");
+    expect(within(region).getByText("That was it, thanks!")).toBeVisible();
+    expect(replyBox(region)).toHaveValue("Half a thought");
+    expect(within(region).queryByRole("alert")).toBeNull();
+
+    // Deleted meanwhile: that, it says.
+    failing = { status: 404, message: "This post isn't here" };
+    threadChanged();
+    expect(
+      await within(region).findByText(/This message isn't here/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps what's typed in its box across the phone's width, and when it's closed and opened again", async () => {
+    const router = await draw("/community/lounge");
+    fireEvent.click(await threadLink());
+    await within(await panel()).findByText("That was it, thanks!");
+    fireEvent.change(replyBox(await panel()), {
+      target: { value: "Half a thought" },
+    });
+
+    // Turned to a phone: the same thread, over the chat.
+    turn(true);
+    let region = await panel();
+    expect(
+      within(region).getByRole("button", { name: "Back to Lounge" }),
+    ).toBeInTheDocument();
+    expect(replyBox(region)).toHaveValue("Half a thought");
+    turn(false);
+    region = await panel();
+    expect(
+      within(region).getByRole("button", { name: "Close the thread" }),
+    ).toBeInTheDocument();
+    expect(replyBox(region)).toHaveValue("Half a thought");
+
+    fireEvent.click(
+      within(region).getByRole("button", { name: "Close the thread" }),
+    );
+    await waitFor(() => expect(openIn(router)).toBeNull());
+    fireEvent.click(await threadLink());
+    expect(replyBox(await panel())).toHaveValue("Half a thought");
+  });
+
+  it("says on each thread link whether its thread is the one open", async () => {
+    await draw("/community/lounge");
+    const link = await threadLink();
+    expect(link).toHaveAttribute("aria-expanded", "false");
+    expect(link).not.toHaveAttribute("aria-controls");
+    fireEvent.click(link);
+    const region = await panel();
+    expect(region).toHaveAttribute("id", threadPanelId);
+    await waitFor(() => expect(link).toHaveAttribute("aria-expanded", "true"));
+    expect(link).toHaveAttribute("aria-controls", threadPanelId);
+    expect(
+      screen.getByRole("link", { name: "Reply in thread" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("takes a confirm back with Escape, and leaves the thread open", async () => {
+    await draw(`/community/lounge?thread=${id.webhook}`);
+    const region = await panel();
+    const mine = (
+      await within(region).findByText("Use the signing secret the CLI prints.")
+    ).closest("article");
+    if (!mine) throw new Error("No reply");
+    fireEvent.click(within(mine).getByRole("button", { name: "Delete" }));
+    const asking = within(region).getByRole("group", {
+      name: "Delete this reply?",
+    });
+    fireEvent.keyDown(within(asking).getByRole("button", { name: "Keep it" }), {
+      key: "Escape",
+    });
+    await waitFor(() =>
+      expect(
+        within(mine).getByRole("button", { name: "Delete" }),
+      ).toHaveFocus(),
+    );
+    expect(within(region).queryByRole("group")).toBeNull();
+    expect(screen.getByRole("region", { name: "Thread" })).toBeInTheDocument();
+  });
+
+  it("opens another thread straight after Escape closes one", async () => {
+    const router = await draw("/community/lounge");
+    fireEvent.click(await threadLink());
+    const region = await panel();
+    await within(region).findByText("That was it, thanks!");
+    fireEvent.keyDown(replyBox(region), { key: "Escape" });
+    fireEvent.click(screen.getByRole("link", { name: "Reply in thread" }));
+    await waitFor(() => expect(openIn(router)).toBe(id.hello));
+    // Back on the chat's entry first, then one entry for the new thread.
+    expect(router.history.location.state.__TSR_index).toBe(1);
+    expect(
+      await within(await panel()).findByText("No replies yet"),
+    ).toBeVisible();
   });
 });
