@@ -2,6 +2,20 @@
 
 ## 2026-12-07
 
+### Members start a private message by typing a name · Improved
+- **New message** in a member's community inbox finds people as they type a name (two letters
+  or more) and opens a conversation with the one they pick. Before, the only way in was
+  **Message** on a member's card, so a new community where nobody had a profile yet had none.
+- It only offers people who've made a profile or posted in the community, so someone who has
+  only looked around can't be found by name. Of those, it leaves out anyone who hides their
+  profile, is banned, is still waiting on your join questions or doesn't take messages from
+  the member, and anyone they've blocked. It searches names only, never email addresses.
+- A member who can't send messages (muted, or taking messages from nobody) is told why instead
+  of shown names.
+- An empty inbox now says how to start a conversation, and an empty member directory links
+  straight to **New message**.
+- Try it: open **Messages** in the community, choose **New message** and type part of a
+  member's name.
 ### Reviews from real buyers, students and members (PRD 129) · New
 - Only someone who **bought the product**, **finished the course** or has been **a member of
   your community for 30 days** can review it, once. Each review shows why it's verified:

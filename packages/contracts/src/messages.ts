@@ -29,6 +29,13 @@ export const directMessageLimits = {
   perPersonPerHour: 100,
   /** Conversations one person may start in a day. */
   startsPerDay: 50,
+  /** Letters of a name the new-message picker needs before it searches. */
+  searchMin: 2,
+  searchMax: 60,
+  /** People the picker offers at once. */
+  searchResults: 8,
+  /** Picker searches one person may make in a minute. */
+  searchesPerMinute: 60,
 };
 
 /** Who may message a member: anyone in the community, only people they've messaged, or nobody. */
@@ -106,6 +113,26 @@ export const directStartInputSchema = z.strictObject({
   userId: z.string().min(1).max(100),
 });
 export const directStartSchema = z.object({ id: z.string() });
+
+/** The new-message picker's search: part of a name. */
+export const directRecipientsQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(directMessageLimits.searchMin)
+    .max(directMessageLimits.searchMax),
+});
+/**
+ * Members the viewer may message now whose name matches: their name and
+ * photo as the directory shows them, never an email. Empty with
+ * `cannotSend` when the viewer can't write to anyone (the demo, muted
+ * everywhere, taking messages from nobody).
+ */
+export const directRecipientsSchema = z.object({
+  people: z.array(directPersonSchema),
+  cannotSend: z.string().nullable(),
+});
+export type DirectRecipients = z.infer<typeof directRecipientsSchema>;
 
 export const directSendInputSchema = z.strictObject({
   body: z

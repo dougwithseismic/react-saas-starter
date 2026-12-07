@@ -1,7 +1,8 @@
 /*
  * Direct messages' remote data (PRD 118, part A): the inbox, a conversation
- * (the latest page, then older ones on request), who can message the
- * member and whom they blocked, and the moderators' reported messages.
+ * (the latest page, then older ones on request), the new-message picker's
+ * search, who can message the member and whom they blocked, and the
+ * moderators' reported messages.
  * Live updates arrive over the real-time channel (live.tsx keeps these
  * caches current).
  */
@@ -11,8 +12,10 @@ import {
   type DirectReportInput,
   directConversationSchema,
   directInboxSchema,
+  directMessageLimits,
   directMessageReportItemSchema,
   directMessageSchema,
+  directRecipientsSchema,
   directReportSchema,
   directSettingsSchema,
   directStartSchema,
@@ -65,6 +68,24 @@ export const conversationOptions = (id: string) =>
     getNextPageParam: (last) =>
       last.more ? (last.messages[0]?.id ?? undefined) : undefined,
     retry: retryServerErrors,
+  });
+
+/**
+ * The new-message picker's search: members whose name matches and whom the
+ * member may message now. Nothing is asked for under `searchMin` letters.
+ */
+export const recipientsOptions = (q: string) =>
+  queryOptions({
+    queryKey: [...messagesKey, "people", q],
+    queryFn: ({ signal }) =>
+      api(
+        `${base}/people${queryString({ q })}`,
+        directRecipientsSchema,
+        signal,
+      ),
+    enabled: q.length >= directMessageLimits.searchMin,
+    staleTime: 30_000,
+    retry: false,
   });
 
 export const messageSettingsOptions = queryOptions({
