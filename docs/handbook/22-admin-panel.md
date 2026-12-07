@@ -33,6 +33,9 @@ place an admin can:
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
 - see gift memberships sold, redeemed, waiting and refunded (Admin → Gifts, PRD 121);
+- read every verified review, by thing and state, hide one with a reason or show it again, and
+  set when buyers and members are asked (Admin → Reviews, PRD 129; see
+  [Verified reviews](reviews));
 - create, edit, publish and delete site pages, and translate them into the site's other
   languages (Admin → Site settings → Languages, then a page's Languages section in Admin → Pages;
   see [Site editor and pages](site-editor));
@@ -199,6 +202,7 @@ its siblings too. What a viewer sees:
 | Store orders and Meta events (`store/privacy.ts`, `feeds/routes.ts`) | the buyer to initials, email masked, phone, address, note and tracking hidden, attribution address and browser dropped, emails in errors masked |
 | Course students (`courses/service.ts`) | names to initials, emails masked |
 | Course imports (`courses/imports.ts`) | the dry run is refused, and `studentLabel` masks its addresses regardless; reports show a student by their line |
+| Verified reviews (`reviews/privacy.ts`, PRD 129) | reviewers to initials on pages and in Admin → Reviews, emails masked, and a hidden or no-longer-verified review's words and the moderator's reason hidden; search matches sample rows only |
 | Comments on lessons and posts (`comments/privacy.ts`, PRD 101 part B) | members to initials without photos or profile links, what they wrote hidden, emails masked in Admin → Comments; the demo's own people and sample comments read whole |
 | Community (`community/privacy.ts`) | members to initials and without avatars, what they wrote hidden with its picture and link preview; the template's posts read in full, but a real reply on one doesn't. Search matches a reply by its own id and author |
 | Page comments (`pages/comment-routes.ts`) and notes on components (`annotations/routes.ts`, PRD 111) | authors, mentions and resolvers to initials without their avatars, what they wrote hidden (`commentShown`); a note's pin, status and task read whole, except the agent's note on the task, which can quote it: hidden. The design inbox says where, never who, and a viewer is never mentioned, so it isn't masked. A pin's element and state read whole everywhere (the notes, the inbox, the audit log), so the server takes only names the app writes there: an element named in sentence case as `nameOf` names one ("Button", "Menu item") or after its component, a state as a workshop's code names one (`hover`, `readOnly`), neither with an "@" or more than four digits |
@@ -608,7 +612,7 @@ Drizzle renders unqualified columns in single-table selects.
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
-Overlays, Media, Forms, Experiments), SEO (Answers, Glossary), Growth (Analytics, Audience,
+Overlays, Media, Forms, Store, Courses, Community, Comments, Reviews, Experiments, Design), SEO (Answers, Glossary), Growth (Analytics, Audience,
 Affiliates), Customers (Users, Organisations, Subscriptions, Gifts) and Settings (Site settings, Emails, Integrations, Developers, Alerts,
 Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a

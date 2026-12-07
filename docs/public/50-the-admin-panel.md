@@ -30,6 +30,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Audience | Subscribers, enquiries and downloads |
 | Paywalls | What's locked and its lead-ins, the free reads a month and this month's use, and what paywalls earned in the last 30 days; see [Members-only content](/docs/members-only-content) |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
+| Reviews | Every verified review of a product, a course or the community, by thing and state; hide one with a reason or show it again, and set when people are asked; see [Verified reviews](/docs/verified-reviews) |
 | Users | Search users, see their organisations, sessions and profile, change roles, impersonate, ban, end sessions, change or reset a profile |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |

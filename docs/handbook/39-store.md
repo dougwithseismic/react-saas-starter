@@ -67,6 +67,8 @@ Visitors get:
 - `/shop` with every product, and `/shop/<slug>` for every active category, with the
   category's trail, title, description, the categories beside it, filters (option values,
   price, in stock) and a sort kept in the address, and Load more;
+- a product's verified reviews under its details, with `aggregateRating` in its structured data
+  once it has one ([Verified reviews](reviews)); a course's product shows its course's;
 - each of these pages server-rendered, with Product and BreadcrumbList structured data,
   listed in the sitemap and llms files and found by site search;
 - while checkout or its preview is on, Add to cart and Buy now under the quantity. Add to cart

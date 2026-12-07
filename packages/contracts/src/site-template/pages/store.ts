@@ -23,6 +23,20 @@ export const productPage: TemplatePage = {
         sticky: true,
       },
     },
+    // The product's verified reviews (PRD 129): nothing shows until a
+    // buyer has written one.
+    {
+      block: "Reviews",
+      name: "Reviews",
+      props: {
+        of: "current",
+        heading: "Reviews",
+        limit: 6,
+        layout: "list",
+        showSummary: true,
+        allowWriting: true,
+      },
+    },
     {
       block: "ProductGrid",
       name: "More from the category",

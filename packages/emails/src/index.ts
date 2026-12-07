@@ -40,6 +40,7 @@ import PaywallLink, {
 import ResetPassword, {
   subject as resetPassword,
 } from "./templates/reset-password.js";
+import Review, { subject as review } from "./templates/review.js";
 import ToolResult, { subject as toolResult } from "./templates/tool-result.js";
 import VerifyEmail, {
   subject as verifyEmail,
@@ -70,6 +71,7 @@ export const templates: Record<EmailKind, Template> = {
   order: { component: Order, subject: order },
   course: { component: Course, subject: course },
   gift: { component: Gift, subject: gift },
+  review: { component: Review, subject: review },
 };
 
 /** An admin's edit of a kind (PRD 116, part B), sent in place of its template. */

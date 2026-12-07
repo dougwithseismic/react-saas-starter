@@ -24,6 +24,12 @@ export type TransactionalEmail = EmailData & {
   kind: EmailKind;
   /** Who it goes to. */
   email: string;
+  /**
+   * Where a mail client's own unsubscribe button posts (RFC 8058): sent as
+   * List-Unsubscribe, with List-Unsubscribe-Post. Without it, the header
+   * holds `unsubscribeUrl`.
+   */
+  oneClickUrl?: string;
 };
 
 export type EmailEnv = ProviderEnv &
@@ -134,7 +140,7 @@ export function createEmailSender(
   const brand = { name: env.APP_NAME, origin: env.APP_ORIGIN };
   return async (message: TransactionalEmail, options: SendOptions = {}) => {
     if (!transport || !env.EMAIL_FROM) throw notConfigured();
-    const { kind, email, ...data } = message;
+    const { kind, email, oneClickUrl, ...data } = message;
     const saved = options.edit === undefined;
     const edit = saved ? await templateEdit(kind) : options.edit;
     let rendered: Awaited<ReturnType<typeof renderEmail>>;
@@ -161,9 +167,14 @@ export function createEmailSender(
             to: email,
             ...(message.replyTo ? { replyTo: message.replyTo } : {}),
             ...rendered,
-            headers: message.unsubscribeUrl
-              ? { "List-Unsubscribe": `<${message.unsubscribeUrl}>` }
-              : {},
+            headers: oneClickUrl
+              ? {
+                  "List-Unsubscribe": `<${oneClickUrl}>`,
+                  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+                }
+              : message.unsubscribeUrl
+                ? { "List-Unsubscribe": `<${message.unsubscribeUrl}>` }
+                : {},
             stream: "account",
           },
         ],

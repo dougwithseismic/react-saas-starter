@@ -31,6 +31,7 @@ import {
   unlockLevelSchema,
 } from "./paywalls.js";
 import { playerTime } from "./podcast.js";
+import { pageReviewsSchema, reviewStructuredData } from "./reviews.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
 
 export const courseLimits = {
@@ -750,6 +751,9 @@ export const siteCourseSchema = z.object({
   // In one of the site's other languages (part C2): the player's and
   // course pages' fixed words in it, where the site has them.
   words: z.record(z.string(), z.string()).optional(),
+  // On a course's page (PRD 129): its rating and newest reviews, counting
+  // only verified reviews that aren't hidden. Left out with none.
+  reviews: pageReviewsSchema.optional(),
 });
 export type SiteCourse = z.infer<typeof siteCourseSchema>;
 
@@ -1021,6 +1025,8 @@ export function courseStructuredData(input: {
   origin: string;
   siteName: string;
   course: PublicCourse;
+  /** Its verified reviews (PRD 129): no rating is written with none. */
+  reviews?: z.infer<typeof pageReviewsSchema>;
 }): Record<string, unknown> {
   const { origin, siteName, course } = input;
   const url = absoluteUrl(origin, coursePath(course.slug));
@@ -1074,7 +1080,7 @@ export function courseStructuredData(input: {
       : {}),
   };
   if (course.outcomes.length) data.teaches = course.outcomes;
-  return data;
+  return { ...data, ...reviewStructuredData(input.reviews) };
 }
 
 /** A course page's head: its title, description and share image. */
@@ -1113,7 +1119,7 @@ export function courseSiteStructuredData(input: {
   const course = site.course;
   if (site.kind !== "course" || !course) return [breadcrumbs(origin, trail)];
   return [
-    courseStructuredData({ origin, siteName, course }),
+    courseStructuredData({ origin, siteName, course, reviews: site.reviews }),
     breadcrumbs(origin, [
       ...trail,
       { name: course.title, path: coursePath(course.slug) },

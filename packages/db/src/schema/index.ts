@@ -34,6 +34,7 @@ export * from "./paywalls.js";
 export * from "./podcasts.js";
 export * from "./polls.js";
 export * from "./review-boards.js";
+export * from "./reviews.js";
 export * from "./site-status.js";
 export * from "./sso.js";
 export * from "./status.js";

@@ -3,6 +3,7 @@
  * by the names pages store (siteBlockNames in packages/contracts).
  */
 import type { UserComponent } from "@craftjs/core";
+import { MembersReviews } from "../reviews/members";
 import {
   MembersContinue,
   MembersCourses,
@@ -27,6 +28,8 @@ export const membersBlockNames = [
   "MembersOffers",
   "MembersProfile",
   "MemberProfile",
+  // Verified reviews (PRD 129): what they're asked for and what they wrote.
+  "MembersReviews",
 ] as const;
 
 export const membersBlocks: Record<
@@ -43,4 +46,5 @@ export const membersBlocks: Record<
   MembersOffers: MembersOffers as UserComponent<never>,
   MembersProfile: MembersProfile as UserComponent<never>,
   MemberProfile: MemberProfile as UserComponent<never>,
+  MembersReviews: MembersReviews as UserComponent<never>,
 };

@@ -66,7 +66,7 @@ Nobody imported hears from you unless you tick **Invite them by email**. Each th
 ## What learners see
 
 - `/courses` lists every published course.
-- `/courses/<course>` is the course page: the offer, what learners come away with, the full syllabus with lengths and free previews, what's included, the teacher, the FAQ and a closing offer. Its button follows the visitor: **Start the course**, or **Continue** with the lesson and the minute in the video where they stopped.
+- `/courses/<course>` is the course page: the offer, what learners come away with, the full syllabus with lengths and free previews, what's included, the teacher, reviews from students who finished it (see [Verified reviews](/docs/verified-reviews)), the FAQ and a closing offer. Its button follows the visitor: **Start the course**, or **Continue** with the lesson and the minute in the video where they stopped.
 - `/courses/<course>/<lesson>` opens the lesson in the player. A lesson they can't open shows the course's offer in its place, with the syllabus beside it.
 
 On a computer, the syllabus sits beside the lesson with a tick for each lesson done, and the frame has previous, next and **Mark complete**. The ← and → keys move between lessons, M marks one complete and S opens the syllabus. On a phone, a bar at the bottom holds previous, **Mark complete** or next, and the syllabus. It hides as they scroll down and comes back as they scroll up.

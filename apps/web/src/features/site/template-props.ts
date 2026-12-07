@@ -12,6 +12,7 @@ import {
   homeProps,
   latestChangeDefaults,
   planQuizDefaults,
+  reviewsBlockDefaults,
   type SiteBlockName,
   siteTemplate,
   socialProofDefaults,
@@ -87,6 +88,9 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
   if (name === "SocialProof") return structuredClone(socialProofDefaults);
   if (name === "LatestChange") return structuredClone(latestChangeDefaults);
   if (name === "PlanQuiz") return structuredClone(planQuizDefaults);
+  // Inserted on any page, Reviews shows that page's own product or course
+  // (PRD 129), whatever the template's copies name.
+  if (name === "Reviews") return structuredClone(reviewsBlockDefaults);
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);
     if (!spec) continue;

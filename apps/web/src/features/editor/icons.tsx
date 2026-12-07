@@ -33,6 +33,7 @@ import {
   Square,
   SquarePlay,
   SquareStack,
+  Star,
   TicketPercent,
   Timer,
   Truck,
@@ -71,6 +72,9 @@ export const blockIcons: Record<string, LucideIcon> = {
   SocialProof: Users,
   LatestChange: Megaphone,
   PlanQuiz: ListChecks,
+  // Verified reviews (PRD 129).
+  Reviews: Star,
+  MembersReviews: Star,
   FreeDelivery: Truck,
   DiscountCode: TicketPercent,
   Item: Square,

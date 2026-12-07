@@ -96,6 +96,7 @@ export function pageRoutes(
     siteGate,
     store,
     course,
+    reviews,
     newsletter,
     members,
     profile,
@@ -158,6 +159,15 @@ export function pageRoutes(
       language?: string | null;
       alternates?: PageAlternate[];
     } | null>;
+    // Verified reviews (PRD 129): a product's or a course's page as
+    // answered, with its rating and newest reviews added when a Reviews
+    // block on it shows them; null when nothing is added. `personal`: the
+    // reviewers' names were masked for this viewer (a read-only account),
+    // so the answer is theirs alone.
+    reviews?: (
+      page: SitePage,
+      c: Context<AppEnv>,
+    ) => Promise<{ page: SitePage; personal: boolean } | null>;
     // The newsletter's archive or a post's address (PRD 100): its system
     // page and what it shows, with the post's paywall break sealed for
     // this visitor. Null for any other address. Under one of the site's
@@ -362,7 +372,7 @@ export function pageRoutes(
             }),
             site.publicSite(),
           ]);
-          const page = home
+          const composed = home
             ? { ...shown, path: home.path }
             : shop
               ? { ...shown, store: shop.store, path: shop.path }
@@ -411,6 +421,10 @@ export function pageRoutes(
                           path: member.path,
                         }
                       : shown;
+          // A product's or a course's rating (PRD 129), when a block shows it.
+          const rated =
+            reviews && (shop || learn) ? await reviews(composed, c) : null;
+          const page = rated?.page ?? composed;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links the terms translated into its language
@@ -428,10 +442,14 @@ export function pageRoutes(
             (!!page.meter ||
               reader?.(c) === true ||
               (await requestSession(c, auth)) !== null);
-          if (page.paywalled) c.header("Vary", "Cookie", { append: true });
+          // Reviewers' names differ by viewer (a read-only account reads
+          // initials), so a rated page varies by cookie too, and a masked
+          // answer is kept by no one.
+          if (page.paywalled || rated)
+            c.header("Vary", "Cookie", { append: true });
           c.header(
             "Cache-Control",
-            gated || personal
+            gated || personal || rated?.personal
               ? "private, no-store"
               : page.paywalled
                 ? "public, max-age=0, must-revalidate"

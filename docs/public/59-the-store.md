@@ -67,6 +67,8 @@ In **Admin → Store → Discounts**, choose **New code** for a percentage or an
 
 A product's page has a gallery that works from the keyboard and by swipe, with full-screen zoom. It shows the price of the combination picked, with its "was" price, the options, a quantity and the description. You design the product page and the category page once in the editor, and every product and category uses them.
 
+Once a buyer has reviewed a product, its page shows the rating and reviews under the details, each marked **Bought this**; see [Verified reviews](/docs/verified-reviews).
+
 Product and category pages are rendered on your server, so search engines read them in full. They're listed in your sitemap and `llms.txt` files and found by site search. Draft and archived products have no public page.
 
 ## Bundles

@@ -512,6 +512,9 @@ export const auditActions = {
   "comment.member_muted": "Muted someone from commenting",
   "comment.member_unmuted": "Unmuted someone from commenting",
   "comment.settings_updated": "Changed the comment settings",
+  "review.hidden": "Hid a review",
+  "review.unhidden": "Showed a hidden review again",
+  "review.settings_updated": "Changed the review settings",
   // Markers on a video's timeline (PRD 132).
   "video.marker_added": "Added a marker to a video",
   "video.marker_updated": "Changed a video's marker",
@@ -618,6 +621,8 @@ export const auditTargetTypes = [
   "profile_field",
   // A marker on a video's timeline (PRD 132).
   "video_marker",
+  // A verified review (PRD 129).
+  "review",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

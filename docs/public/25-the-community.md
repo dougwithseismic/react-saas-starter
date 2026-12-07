@@ -27,6 +27,8 @@ Members open `/community` (you can change the address in **Admin → Site settin
 
 A thread shows new replies while it's open, and the feed says when there's new activity. Nobody signed out reads anything: the community asks them to sign in or make an account.
 
+Under the home feed, members who have been in the community long enough can review it, and their reviews show there marked with how long they've been a member; see [Verified reviews](/docs/verified-reviews).
+
 ## Change the address
 
 The community is at `/community` until you change it in **Admin → Site settings → Community**. The link at the top of **Admin → Community** goes there too.

@@ -279,6 +279,9 @@ import {
 } from "../modules/personalisation/service.js";
 import { createRealtime, type Realtime } from "../modules/realtime/hub.js";
 import { realtimeRoutes } from "../modules/realtime/routes.js";
+import { reviewedPages, reviewsRoutes } from "../modules/reviews/routes.js";
+import { createReviews } from "../modules/reviews/service.js";
+import { communityStanding } from "../modules/reviews/standing.js";
 import { pathsOf, type SeoSource } from "../modules/seo/files.js";
 import { redirectRoutes } from "../modules/seo/redirect-routes.js";
 import {
@@ -869,6 +872,12 @@ export function apiRoutes(
     secret: env.BETTER_AUTH_SECRET,
     communityPath: () => community.settings().then((saved) => saved.path),
   });
+  // Verified reviews (PRD 129): who may review is read from the store, the
+  // courses and the community each time.
+  const reviews = createReviews(db, {
+    community: communityStanding(db, community),
+    communityPath: () => community.settings().then((saved) => saved.path),
+  });
   // Term of the day and the embed card (PRD 96, part B) read the site's
   // name, time zone and language.
   const glossaryEmbedSite = async () => {
@@ -1062,6 +1071,10 @@ export function apiRoutes(
           translations: courseTranslations,
           languages: () => siteSettings.current(),
         }),
+        // A product's and a course's page with a Reviews block carry their
+        // verified reviews (PRD 129), for the rating in their structured
+        // data.
+        reviews: reviewedPages(reviews, auth),
         newsletter: translatedNewsletterPages(
           newsletterPages(newsletter.posts, auth, (c, access) =>
             paywalls.lockCheck(c, access),
@@ -1231,6 +1244,7 @@ export function apiRoutes(
     )
     .route("/api", pageCommentRoutes(auth, comments, presence))
     .route("/api", commentsRoutes(auth, memberComments))
+    .route("/api", reviewsRoutes(auth, reviews, env.BETTER_AUTH_SECRET))
     .route(
       "/api",
       previewRoutes(auth, previewLinks, {

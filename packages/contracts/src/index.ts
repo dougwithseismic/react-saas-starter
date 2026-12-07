@@ -142,6 +142,7 @@ export * from "./polls.js";
 export * from "./realtime.js";
 export * from "./redirects.js";
 export * from "./revenue.js";
+export * from "./reviews.js";
 export * from "./sample-data.js";
 export * from "./section-tests.js";
 export * from "./segments.js";

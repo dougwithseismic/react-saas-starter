@@ -141,6 +141,8 @@ test("members' home is a system page in the template, with no address of its own
       "MembersDownloads",
       "MembersMembership",
       "MembersOrders",
+      // What they're asked to review and what they wrote (PRD 129).
+      "MembersReviews",
       "MembersEmail",
       "MembersProfile",
     ],
