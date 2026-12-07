@@ -533,7 +533,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - [ ] PRD 135 — Course revenue you can trust: the course funnel matches lessons by id (renamed slugs, `/<lang>/` paths), leaves out admins' test checkouts, and shows refunds and renewals beside the lesson where students drop off, with a Revenue CSV (PRD 99 B2, PRD 127 open item). M.
 - [ ] PRD 136 — `pnpm starter:take <PRD>`: list what's new upstream by PRD and bring one feature across (commits in order, migrations renumbered through `db:generate`, then `pnpm verify`), tested on a fixture repo. M.
 - [ ] PRD 137 — Save a module or a whole course for offline on a phone (after 128; PRD 102 D saves one lesson). M–L.
-- [ ] PRD 138 — An affiliate commission cap, per referral or per month, set in the program's settings and applied by billing's invoice listeners. S–M.
+- [~] (building since 2026-12-07, builder agent, branch `autopilot/138-commission-cap`, ports 4384/4385, dbs `starter_ac_*`, migration 0144) PRD 138 — An affiliate commission cap, per referral or per month, set in the program's settings and applied by billing's invoice listeners. S–M.
 - [ ] Follow-ups (after 83 B and the chat thread): PRD 77 (check a colour's uses before removing it, a version check on styles, draft styles in preview links); PRD 102 (stored point totals, agent tools for levels); PRD 100 (the referral code through paywall and tool sign-ups, pruning `newsletter_visits`).
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock):
