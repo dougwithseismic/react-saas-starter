@@ -20,6 +20,7 @@
  * a picture's address is one of the media library's.
  */
 
+import type { Nodes, Root } from "mdast";
 import type { AppBlockField } from "./app-block-define.js";
 import { appBlockName } from "./app-block-define.js";
 import { appBlockFields, appBlockOf } from "./app-blocks.js";
@@ -27,6 +28,8 @@ import {
   siteBlockContent,
   siteBlockPictures,
 } from "./content-fields.generated.js";
+import { inlineMarkdownTree } from "./inline-markdown.js";
+import { markdownTree } from "./markdown.js";
 import { libraryPictureId } from "./media.js";
 import { sameTree } from "./tree-diff.js";
 
@@ -182,6 +185,12 @@ export function picturePathsOf(
 
 const appTextKinds = new Set(["text", "multiline", "markdown", "image"]);
 
+/**
+ * A block from code's content paths (or, with `kinds`, its pictures'): its
+ * words and images, in its lists' items too. A text prop named like an
+ * address, an id or a setting (`videoUrl`, `slug`, `formId`, as
+ * `notWords` and `addressName` say) isn't words, whatever its field.
+ */
 function appBlockPaths(
   fields: AppBlockField[],
   base: string,
@@ -191,10 +200,18 @@ function appBlockPaths(
     const at = joined(base, field.key);
     if (field.kind === "list")
       return appBlockPaths(field.fields, `${at}.*`, kinds);
-    return kinds.has(field.kind) ? [at] : [];
+    if (!kinds.has(field.kind)) return [];
+    // `base` is never empty here, so a prop called `source` stays words.
+    if (field.kind !== "image" && !isWordsKey(base, field.key, field.key))
+      return [];
+    return [at];
   });
 }
 const appPictureKinds = new Set(["image"]);
+
+/** A block from code's content paths, from its fields (`appBlockFields`). */
+export const appBlockContentPaths = (fields: AppBlockField[]) =>
+  appBlockPaths(fields, "props");
 
 type NodeLike = {
   type: { resolvedName: string };
@@ -214,7 +231,7 @@ export function contentPaths(node: Pick<NodeLike, "type" | "props">) {
   const name = node.type.resolvedName;
   if (name === appBlockName) {
     const block = appBlockOf(node.props.block);
-    return block ? appBlockPaths(appBlockFields(block), "props") : [];
+    return block ? appBlockContentPaths(appBlockFields(block)) : [];
   }
   return primitiveContent[name] ?? siteBlockContent[name] ?? [];
 }
@@ -232,11 +249,11 @@ export function picturePaths(node: Pick<NodeLike, "type" | "props">) {
 }
 
 /*
- * Where links in words go: a Markdown link's or picture's target, a
- * reference's, an autolink's, a bare web address or email address, and an
- * HTML or directive attribute's (href, src and the like). Read loosely, so
- * anything that might become a link counts; the same reading on both sides
- * of a change is what matters.
+ * Where links in words go, read loosely: a Markdown link's or picture's
+ * target, a reference's, an autolink's, a bare web address or email address,
+ * and an HTML or directive attribute's (href, src and the like). This is
+ * for what no parser below makes a link: a directive's or HTML's address,
+ * or one typed into plain words.
  */
 const targetPatterns = [
   /\]\(\s*<([^>\n]*)>/g,
@@ -257,12 +274,47 @@ export function possibleLinkTargets(text: string): Set<string> {
   return targets;
 }
 
-/** Whether the words after a change link nowhere the words before didn't. */
+/** Where a parsed text's links, pictures and reference definitions go. */
+function parsedLinkTargets(tree: Root): Set<string> {
+  const targets = new Set<string>();
+  const visit = (node: Nodes) => {
+    if (
+      node.type === "link" ||
+      node.type === "image" ||
+      node.type === "definition"
+    )
+      targets.add(node.url);
+    for (const child of (node as { children?: Nodes[] }).children ?? [])
+      visit(child);
+  };
+  visit(tree);
+  return targets;
+}
+
+/*
+ * The ways words are read for their links. Two are the site's own parsers:
+ * a Markdown field's, with GFM (`markdownTree`: an address after any
+ * character or in `www.` form, a reference defined anywhere, on the next
+ * line or in a quote, entities decoded), and formatted text's
+ * (`inlineMarkdownTree`). The third is the loose reading above. Every text
+ * is read all three ways, whatever its field, so none is missed.
+ */
+const linkReadings: readonly ((text: string) => Set<string>)[] = [
+  (text) => parsedLinkTargets(markdownTree(text)),
+  (text) => parsedLinkTargets(inlineMarkdownTree(text)),
+  possibleLinkTargets,
+];
+
+/**
+ * Whether the words after a change link nowhere the words before didn't:
+ * in each reading, every address after is one there was before.
+ */
 export function keepsLinkTargets(before: string, after: string) {
-  const was = possibleLinkTargets(before);
-  for (const target of possibleLinkTargets(after))
-    if (!was.has(target)) return false;
-  return true;
+  return linkReadings.every((read) => {
+    const was = read(before);
+    for (const target of read(after)) if (!was.has(target)) return false;
+    return true;
+  });
 }
 
 type Path = (string | number)[];

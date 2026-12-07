@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   formatBytes,
+  isContentEditor,
   mediaAssetSchema,
   mediaBinEmptyBatch,
   mediaBinEmptyResultSchema,
@@ -80,6 +81,13 @@ export function isUpload(method: string, path: string) {
     (method === "PUT" && /^\/api\/admin\/media\/[^/]+\/file$/.test(path))
   );
 }
+/**
+ * Whether the caller sees only the public library outside the bin: a
+ * content editor (PRD 83, part B) chooses pictures for pages from it, and
+ * gets no members' private photos, no signed links to them, and no bin.
+ */
+const publicOnly = (c: Context<AppEnv>) =>
+  isContentEditor(c.get("session")?.user.role);
 const missing = (message = "File not found") =>
   new HTTPException(404, { message, cause: { code: "NOT_FOUND" } });
 const tooLarge = (message: string) =>
@@ -261,7 +269,10 @@ export function mediaRoutes(auth: Auth, media: Media) {
       }),
       async (c) =>
         c.json(
-          await media.list(c.req.valid("query"), { privacy: privacyOf(c) }),
+          await media.list(c.req.valid("query"), {
+            privacy: privacyOf(c),
+            publicOnly: publicOnly(c),
+          }),
           200,
         ),
     )
@@ -314,7 +325,12 @@ export function mediaRoutes(auth: Auth, media: Media) {
         },
       }),
       async (c) =>
-        c.json(await media.manifestOf(c.req.valid("query").ids), 200),
+        c.json(
+          await media.manifestOf(c.req.valid("query").ids, {
+            publicOnly: publicOnly(c),
+          }),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -339,6 +355,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
         c.json(
           await media.selection(c.req.valid("query"), {
             privacy: privacyOf(c),
+            publicOnly: publicOnly(c),
           }),
           200,
         ),
@@ -586,7 +603,12 @@ export function mediaRoutes(auth: Auth, media: Media) {
         },
       }),
       async (c) =>
-        c.json(await media.get(c.req.valid("param").id, privacyOf(c)), 200),
+        c.json(
+          await media.get(c.req.valid("param").id, privacyOf(c), {
+            publicOnly: publicOnly(c),
+          }),
+          200,
+        ),
     )
     .openapi(
       createRoute({

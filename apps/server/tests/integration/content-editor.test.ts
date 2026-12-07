@@ -94,23 +94,33 @@ async function harness() {
     else if (message) assert.match(error.message, message);
     return error.message as string;
   }
-  /** A file in the media library, and its address as the picker sets it. */
+  /**
+   * A file in the media library (an image unless it's a PDF), and its
+   * address as the picker sets it.
+   */
   async function libraryFile(
-    options: { binned?: boolean; private?: boolean } = {},
+    options: {
+      binned?: boolean;
+      private?: boolean;
+      pdf?: boolean;
+      folder?: string;
+    } = {},
   ) {
     const id = crypto.randomUUID().replaceAll("-", "");
+    const file = options.pdf ? "original.pdf" : "original.webp";
     await db.insert(schema.mediaAssets).values({
       id,
-      kind: "image",
-      filename: `${id}.png`,
-      mime: "image/webp",
+      kind: options.pdf ? "document" : "image",
+      filename: `${id}.${options.pdf ? "pdf" : "png"}`,
+      mime: options.pdf ? "application/pdf" : "image/webp",
       bytes: 100,
       revision: "1",
+      ...(options.folder ? { folder: options.folder } : {}),
       ...(options.private ? { visibility: "private" } : {}),
       ...(options.binned ? { deletedAt: new Date() } : {}),
     });
     mediaIds.push(id);
-    return `/media/${id}/original.webp`;
+    return `/media/${id}/${file}`;
   }
 
   const admin = await signup("admin", "admin");
@@ -536,13 +546,28 @@ test("a content editor's words keep their links, their pictures come from the li
   } = await harness();
   try {
     const { id, path, draft, save } = await page("Guide");
-    // The admin writes formatted words with a link, and adds a gated
-    // download, whose file is named by its slug.
+    // The admin writes formatted words with a link, an article with one,
+    // and adds a gated download, whose file is named by its slug.
     await ok(
       await save((content) => {
         const intro = content.intro as Layer;
         intro.props.text = "Read [the guide](/guide) first.";
         intro.props.format = "markdown";
+        (content.hero as Layer).nodes.push("article");
+        content.article = {
+          type: { resolvedName: "Article" },
+          isCanvas: false,
+          props: {
+            title: "The guide",
+            markdown: "Read [the guide](https://good.test) first.",
+          },
+          displayName: "Article",
+          custom: {},
+          hidden: false,
+          nodes: [],
+          linkedNodes: {},
+          parent: "hero",
+        } as unknown as Layer;
         (content.hero as Layer).nodes.push("gate");
         content.gate = {
           type: { resolvedName: "GatedDownload" },
@@ -581,6 +606,28 @@ test("a content editor's words keep their links, their pictures come from the li
           (content.intro as Layer).props.text = text;
         }),
         "Content editors can change words and pictures only, so you can't change where a link goes (Text).",
+      );
+    // An article's Markdown is read as the site renders it (GFM): an
+    // address after a digit, a www. one, and a reference defined on the
+    // next line or in a quote are new links, and so is a tracking picture.
+    await ok(
+      await save((content) => {
+        (content.article as Layer).props.markdown =
+          "Read [our guide](https://good.test) first.";
+      }),
+    );
+    for (const markdown of [
+      "Read [our guide](https://good.test) first. 1https://evil.test",
+      "Read [our guide](https://good.test) first. _www.evil.test_",
+      "Read [our guide][1] first.\n\n[1]:\n//evil.test/x",
+      "Read [our guide][1] first.\n\n> [1]: //evil.test/x",
+      "Read [our guide](https://good.test) first. ![x][1]\n\n[1]:\n//tracker.test/p.gif",
+    ])
+      await refused(
+        await save((content) => {
+          (content.article as Layer).props.markdown = markdown;
+        }),
+        "Content editors can change words and pictures only, so you can't change where a link goes (Article).",
       );
     // Whether the words are formatted stays as stored.
     for (const format of [undefined, "plain"])
@@ -641,6 +688,7 @@ test("a content editor's words keep their links, their pictures come from the li
     // everyone, as an unsafe link.)
     const binned = await libraryFile({ binned: true });
     const hidden = await libraryFile({ private: true });
+    const pdf = await libraryFile({ pdf: true });
     for (const src of [
       "https://evil.test/one.png",
       `https://evil.test${picture}`,
@@ -648,6 +696,8 @@ test("a content editor's words keep their links, their pictures come from the li
       `/media/${"0".repeat(32)}/original.webp`,
       binned,
       hidden,
+      // A public file, but not a picture.
+      pdf,
     ])
       await refused(
         await save((content) => {
@@ -673,6 +723,62 @@ test("a content editor's words keep their links, their pictures come from the li
         (content.picture as Layer).props.alt = "The guide";
       }),
     );
+
+    /* What the library shows them -------------------------------------------- */
+
+    // The public files outside the bin, which a picture may be: not a
+    // member's private profile photo (or a signed link to it), and not the
+    // bin. An admin sees them all.
+    const face = await libraryFile({ private: true, folder: "Profiles" });
+    const idOf = (src: string) => src.split("/")[2] ?? "";
+    const [publicId, binnedId, hiddenId, faceId] = [
+      picture,
+      binned,
+      hidden,
+      face,
+    ].map(idOf) as [string, string, string, string];
+    for (const [who, cookie] of [
+      ["editor", editor.cookie],
+      ["admin", admin.cookie],
+    ] as const) {
+      const all = who === "admin";
+      const listed = async (query: string, id: string) =>
+        (
+          (await ok(await call("GET", `/api/admin/media?${query}`, cookie)))
+            .assets as { id: string }[]
+        ).some((asset) => asset.id === id);
+      assert.equal(await listed(`q=${publicId}`, publicId), true, who);
+      assert.equal(await listed(`folder=Profiles&q=${faceId}`, faceId), all);
+      assert.equal(await listed(`q=${hiddenId}`, hiddenId), all, who);
+      assert.equal(await listed(`binned=true&q=${binnedId}`, binnedId), all);
+      const selected = async (query: string, id: string) =>
+        (
+          (await ok(await call("GET", `/api/admin/media/ids?${query}`, cookie)))
+            .files as { id: string }[]
+        ).some((file) => file.id === id);
+      assert.equal(await selected(`q=${publicId}`, publicId), true, who);
+      assert.equal(await selected(`q=${faceId}`, faceId), all, who);
+      assert.equal(await selected(`binned=true&q=${binnedId}`, binnedId), all);
+      assert.equal(
+        (await call("GET", `/api/admin/media/${publicId}`, cookie)).status,
+        200,
+      );
+      for (const id of [faceId, hiddenId, binnedId])
+        assert.equal(
+          (await call("GET", `/api/admin/media/${id}`, cookie)).status,
+          all ? 200 : 404,
+          `${who} ${id}`,
+        );
+      const manifest = await ok(
+        await call(
+          "GET",
+          `/api/admin/media/manifest?ids=${publicId},${binnedId}`,
+          cookie,
+        ),
+      );
+      assert.ok(manifest[publicId], who);
+      assert.equal(Boolean(manifest[binnedId]), all, who);
+    }
 
     /* A draft that moved underneath ------------------------------------------ */
 

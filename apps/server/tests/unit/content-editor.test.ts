@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  appBlockContentPaths,
   applyContentChanges,
   type ContentTree,
   contentChanges,
@@ -9,6 +10,8 @@ import {
   contentEditorSaveIssue,
   contentPaths,
   contentPathsOf,
+  defineAppBlock,
+  describeAppBlocks,
   entersAdmin,
   isContentEditor,
   isContentPath,
@@ -23,6 +26,7 @@ import {
   userRoles,
 } from "@repo/contracts";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { AppEnv } from "../../src/lib/context.js";
 import type { Logger } from "../../src/lib/logger.js";
 import { requireAdmin } from "../../src/middleware/admin.js";
@@ -310,6 +314,42 @@ test("links in the words: their words change, where they go doesn't", () => {
   assert.equal(keepsLinkTargets("[a](/x)", "[a](/x) [b](/x)"), true);
 });
 
+test("a Markdown field's links are read as the site reads them", () => {
+  const before = "Read [the guide](https://good.test) first.";
+  const tree = (markdown: string): ContentTree => ({
+    ROOT: node("Page", null, {}, ["article"]),
+    article: node("Article", "ROOT", { title: "The guide", markdown }),
+  });
+  const write = (markdown: string) =>
+    contentChanges(tree(before), tree(markdown));
+  // The words around a link change, and so may how it's written.
+  assert.equal(write("Read [our guide](https://good.test) first.").issue, null);
+  assert.equal(
+    write("Read [the guide][1] first.\n\n[1]: https://good.test").issue,
+    null,
+  );
+  // GFM makes each of these a new link or picture, where no pattern of
+  // ours would: an address after a digit or an underscore, a www. one, one
+  // whose host is after a quote, and a reference defined on the next line,
+  // with an entity, in a quote or under an escaped label.
+  for (const markdown of [
+    `${before} 1https://evil.test`,
+    `${before} _https://evil.test_`,
+    `${before} _www.evil.test_`,
+    `${before} https://good.test'@evil.test`,
+    "Read [the guide][1] first.\n\n[1]:\n//evil.test/x",
+    "Read [the guide][1] first.\n\n[1]:\nhttps&#58;//evil.test/x",
+    "Read [the guide][1] first.\n\n> [1]: //evil.test/x",
+    "Read [a\\]] first.\n\n[a\\]]: //evil.test/x",
+    `${before} ![x][1]\n\n[1]:\n//tracker.test/p.gif`,
+  ]) {
+    assert.equal(keepsLinkTargets(before, markdown), false, markdown);
+    const found = write(markdown);
+    assert.equal(found.issue?.kind, "links", markdown);
+    assert.deepEqual(found.changes, [], markdown);
+  }
+});
+
 test("adding, removing, swapping or moving a layer is refused", () => {
   const added = edit((tree) => {
     tree.extra = node("Text", "hero", { text: "New" });
@@ -535,6 +575,41 @@ test("a block from code: its text props change, its choices don't", () => {
   const block = tree();
   props(block, "quote").block = "app_other";
   assert.equal(contentChanges(tree(), block).issue?.kind, "settings");
+});
+
+test("a block from code: a text prop named like an address or an id isn't words", () => {
+  const [card] = describeAppBlocks([
+    defineAppBlock({
+      name: "app_video_card",
+      title: "Video card",
+      description: "A video with words beside it.",
+      props: z.object({
+        title: z.string(),
+        notes: z.string().meta({ field: "markdown" }),
+        videoUrl: z.string(),
+        slug: z.string(),
+        formId: z.string().meta({ field: "multiline" }),
+        poster: z.string().default("").meta({ field: "image" }),
+        steps: z
+          .array(z.object({ label: z.string(), pdfDownload: z.string() }))
+          .default([]),
+      }),
+      example: {
+        title: "Watch",
+        notes: "",
+        videoUrl: "https://video.test/1",
+        slug: "watch",
+        formId: "form_1",
+      },
+    }),
+  ]).values();
+  assert.ok(card);
+  assert.deepEqual(appBlockContentPaths(card.fields), [
+    "props.title",
+    "props.notes",
+    "props.poster",
+    "props.steps.*.label",
+  ]);
 });
 
 test("nothing changed is no issue, and no changes", () => {

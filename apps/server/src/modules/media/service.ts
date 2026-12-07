@@ -145,6 +145,11 @@ type Row = typeof mediaAssets.$inferSelect;
 // every other caller leaves it out and gets the library.
 type WithoutBin<T> = Omit<T, "binned"> & { binned?: boolean };
 type MediaFilters = WithoutBin<z.output<typeof mediaSelectionQuerySchema>>;
+/**
+ * Whose view of the library: people masked for a read-only account, and
+ * with `publicOnly` (a content editor's) the public files outside the bin.
+ */
+export type MediaScope = { privacy?: Privacy; publicOnly?: boolean };
 // How many files one usage search names (see usages): its pattern lists them.
 const usageBatch = 100;
 
@@ -1683,13 +1688,21 @@ export function createMedia(db: Database, options: MediaOptions) {
   /** Sizes, alt text and placeholder for public assets, by id. */
   // A video's entry carries its player; its poster gets an entry of its own,
   // so the page shows it with srcset like any image (PRD 89).
-  async function manifestOf(ids: string[]): Promise<MediaManifest> {
+  // With `publicOnly` (a content editor's), not the bin's files either.
+  async function manifestOf(
+    ids: string[],
+    { publicOnly = false }: Pick<MediaScope, "publicOnly"> = {},
+  ): Promise<MediaManifest> {
     if (!ids.length) return {};
     const rows = await db
       .select()
       .from(mediaAssets)
       .where(
-        and(inArray(mediaAssets.id, ids), eq(mediaAssets.visibility, "public")),
+        and(
+          inArray(mediaAssets.id, ids),
+          eq(mediaAssets.visibility, "public"),
+          publicOnly ? isNull(mediaAssets.deletedAt) : undefined,
+        ),
       );
     const companions = await companionsOf(rows, { publicOnly: true });
     const manifest: MediaManifest = {};
@@ -1785,9 +1798,21 @@ export function createMedia(db: Database, options: MediaOptions) {
   ) as SQL;
   const inLibrary = isNull(mediaAssets.deletedAt);
   const inBin = isNotNull(mediaAssets.deletedAt);
+  /**
+   * What a content editor (PRD 83, part B) sees of the library: the public
+   * files outside the bin, the ones a page's pictures may be. Not members'
+   * private profile photos, which open through signed links, nor the bin.
+   */
+  const publicLibrary = and(
+    eq(mediaAssets.visibility, "public"),
+    inLibrary,
+  ) as SQL;
   /** The rows a list's filters show, before the Used filter (see list). */
-  function matching(query: MediaFilters, privacy: Privacy) {
-    const shown = siteMedia(privacy);
+  function matching(query: MediaFilters, privacy: Privacy, publicOnly = false) {
+    const shown = and(
+      siteMedia(privacy),
+      publicOnly ? publicLibrary : undefined,
+    );
     const filters: SQL[] = shown ? [shown] : [];
     if (query.q) {
       const like = `%${escapeLike(query.q)}%`;
@@ -2573,9 +2598,9 @@ export function createMedia(db: Database, options: MediaOptions) {
   return {
     async list(
       query: WithoutBin<z.output<typeof mediaListQuerySchema>>,
-      { privacy = fullView }: { privacy?: Privacy } = {},
+      { privacy = fullView, publicOnly = false }: MediaScope = {},
     ): Promise<MediaList> {
-      const { shown, where } = matching(query, privacy);
+      const { shown, where } = matching(query, privacy, publicOnly);
       const at = (query.page - 1) * query.pageSize;
       // One reading of what's used serves the filter and this page's marks.
       // The Used filter picks this page's files by id: where a file is used
@@ -2689,9 +2714,9 @@ export function createMedia(db: Database, options: MediaOptions) {
      */
     async selection(
       query: MediaFilters,
-      { privacy = fullView }: { privacy?: Privacy } = {},
+      { privacy = fullView, publicOnly = false }: MediaScope = {},
     ): Promise<MediaSelection> {
-      const { where } = matching(query, privacy);
+      const { where } = matching(query, privacy, publicOnly);
       const [all, known] = await Promise.all([
         idsOf(where),
         knownUses({ strict: Boolean(query.used) }),
@@ -2707,9 +2732,15 @@ export function createMedia(db: Database, options: MediaOptions) {
       };
     },
 
-    async get(id: string, privacy: Privacy = fullView) {
+    async get(
+      id: string,
+      privacy: Privacy = fullView,
+      { publicOnly = false }: Pick<MediaScope, "publicOnly"> = {},
+    ) {
       const row = await find(id);
       if (!row) throw notFound();
+      if (publicOnly && (row.visibility !== "public" || row.deletedAt))
+        throw notFound();
       const shown = siteMedia(privacy);
       if (shown) {
         const [site] = await db

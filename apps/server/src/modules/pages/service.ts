@@ -172,7 +172,8 @@ const contentEditorRefusal = (message: string) =>
 
 /**
  * Refuses a content editor's pictures (PRD 83, part B) unless each is a
- * public file in the media library, not in its bin.
+ * public image in the media library, not in its bin: not a PDF or a video
+ * where a picture goes.
  */
 async function refuseOutsidePictures(tx: Transaction, ids: string[]) {
   if (!ids.length) return;
@@ -184,6 +185,7 @@ async function refuseOutsidePictures(tx: Transaction, ids: string[]) {
         inArray(schema.mediaAssets.id, ids),
         isNull(schema.mediaAssets.deletedAt),
         eq(schema.mediaAssets.visibility, "public"),
+        eq(schema.mediaAssets.kind, "image"),
       ),
     );
   if (found.length < ids.length)
