@@ -1,0 +1,318 @@
+import {
+  type Page as BrowserPage,
+  expect,
+  type Locator,
+  test,
+} from "@playwright/test";
+import { type PageContent, starterPageContent } from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// A content editor (PRD 83, part B) in Admin and the page editor, against a
+// stubbed API: they see Pages and Media, change the words and pictures on a
+// page, and nothing about its layout, styles or code. The server refusing
+// everything else is proven in apps/server (content-editor tests).
+const now = "2026-12-07T10:00:00.000Z";
+
+const runtimeErrors = new WeakMap<BrowserPage, string[]>();
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+
+async function signedIn(page: BrowserPage, canPublish = false) {
+  // Anything not answered below is missing, rather than reaching a real API
+  // that doesn't know this session.
+  await page.route("**/api/**", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "NOT_FOUND", message: "Not stubbed" } },
+    }),
+  );
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Rosa",
+          email: "editor@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "content-editor",
+          canPublish,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+}
+
+/** The pages list and one page, with every save kept. */
+async function stubPage(page: BrowserPage, content: PageContent) {
+  let draft = {
+    id: "page_about",
+    slug: "about",
+    title: "About us",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null as string | null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content,
+  };
+  await page.route("**/api/admin/pages", (route) => {
+    const { description: _d, content: _c, ...summary } = draft;
+    return route.fulfill({ json: { pages: [summary] } });
+  });
+  const saves: { content?: PageContent }[] = [];
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON();
+      saves.push(body);
+      draft = { ...draft, ...body };
+    }
+    return route.fulfill({ json: draft });
+  });
+  return { id: draft.id, saves, latest: () => draft.content };
+}
+
+/** The page editor, its canvas drawn and its editors loaded. */
+async function openEditor(page: BrowserPage, id: string) {
+  await page.goto(`/admin/pages/${id}/edit`);
+  const frame = page.locator(".page-editor-frame");
+  await expect(frame.locator("[data-block]").first()).toBeVisible();
+  // The canvas's editors load in the background as the editor opens; a
+  // double-click before they arrive edits as plain text.
+  await page.waitForLoadState("networkidle");
+  if (test.info().project.name === "mobile")
+    await page.getByRole("button", { name: "Phone width" }).click();
+  return frame;
+}
+
+/** The middle of `word` in `target`, for a real double-click on it. */
+async function wordAt(target: Locator, word: string) {
+  const point = await target.evaluate((element, text) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(text) ?? -1;
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + text.length);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    }
+    return null;
+  }, word);
+  if (!point) throw new Error(`No "${word}" to double-click`);
+  return point;
+}
+
+/** Content without one node's text, to compare everything else. */
+function without(content: PageContent, id: string) {
+  const copy = structuredClone(content) as Record<
+    string,
+    { props: Record<string, unknown> }
+  >;
+  delete copy[id]?.props.text;
+  return copy;
+}
+
+test("a content editor's Admin is Pages and Media, and says what the role allows", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await stubPage(page, starterPageContent("About us"));
+  await page.route(
+    (url) => url.pathname === "/api/admin/media",
+    (route) =>
+      route.fulfill({
+        json: {
+          assets: [],
+          storage: { ready: true, kind: "disk", problem: null },
+          total: 0,
+          page: 1,
+          pageSize: 60,
+          folders: [],
+          counts: {
+            all: 0,
+            image: 0,
+            video: 0,
+            document: 0,
+            captions: 0,
+            font: 0,
+            audio: 0,
+            other: 0,
+            missingAlt: 0,
+            binned: 0,
+          },
+          limits: {
+            image: 20 * 1024 * 1024,
+            video: 100 * 1024 * 1024,
+            document: 25 * 1024 * 1024,
+          },
+        },
+      }),
+  );
+
+  // Admin opens on Pages, saying who they are and what they can do.
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/pages$/);
+  await expect(page.getByText("Content editor", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "You're a content editor" }),
+  ).toHaveText(
+    "You're a content editor: change the words and pictures on pages. Your changes save as drafts for an admin to publish.",
+  );
+
+  // Pages lists the page to open, without making or arranging pages.
+  const row = page.locator('[data-page-row="about"]');
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: "New page" })).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: "Select About us" }),
+  ).toHaveCount(0);
+
+  // The section menu holds their two sections and nothing else.
+  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: /^Pages/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Media/ })).toBeVisible();
+  for (const other of ["Overview", "Users", "Settings", "Design", "Store"])
+    await expect(
+      menu.getByRole("menuitem", { name: new RegExp(`^${other}`) }),
+    ).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: /^Media/ }).click();
+  await expect(page).toHaveURL(/\/admin\/media/);
+  // Media takes uploads, and leaves binning and bulk changes to an admin.
+  await expect(page.getByText("No files yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Bin/ })).toHaveCount(0);
+
+  // A section outside the role says so, with the way back.
+  await page.goto("/admin/users");
+  await expect(
+    page.getByRole("heading", { name: "Not part of your role" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Go to Pages" }).click();
+  await expect(row).toBeVisible();
+
+  // A page's row opens the editor.
+  await row.click();
+  await expect(page).toHaveURL(/\/admin\/pages\/page_about\/edit$/);
+  await expect(
+    page.locator(".page-editor-frame [data-block]").first(),
+  ).toBeVisible();
+});
+
+test("in the editor a content editor changes the words, and the layout stays put", async ({
+  page,
+}) => {
+  await signedIn(page);
+  const original = starterPageContent("About us");
+  const { id, saves, latest } = await stubPage(page, original);
+  const frame = await openEditor(page, id);
+
+  // What the role allows, said under the top bar; no Publish without the
+  // owner's switch.
+  await expect(
+    page.getByRole("status").filter({ hasText: "You're a content editor" }),
+  ).toContainText("Your changes save as a draft for an admin to publish.");
+  await expect(page.getByText("Saved as a draft")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+
+  // Writing on the canvas changes that text and nothing else.
+  const intro = frame.locator("p", { hasText: "Say who this page is for" });
+  await intro.click();
+  const word = await wordAt(intro, "Say");
+  await page.mouse.dblclick(word.x, word.y);
+  const editor = frame.locator("[data-inline-editor]");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("We count what matters.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(frame.locator("[data-inline-editor]")).toHaveCount(0);
+  await expect
+    .poll(() => latest().intro?.props.text)
+    .toBe("We count what matters.");
+  expect(without(latest(), "intro")).toEqual(without(original, "intro"));
+
+  // Delete and duplicate do nothing to the selected layer.
+  const heading = frame.locator("h1", { hasText: "About us" });
+  await heading.click();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+D");
+  await expect(frame.locator("h1")).toHaveCount(1);
+  const sent = saves.length;
+  await page.waitForTimeout(1500);
+  expect(saves.length).toBe(sent);
+  expect(Object.keys(latest()).sort()).toEqual(Object.keys(original).sort());
+});
+
+test("the editor's panels give a content editor words and pictures, without Insert, Styles or layer moves", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The panels show on wide screens; a phone writes on the canvas",
+  );
+  await signedIn(page, true);
+  const original = starterPageContent("About us");
+  const { id, latest } = await stubPage(page, original);
+  const frame = await openEditor(page, id);
+
+  // Pages and Layers only: nothing to insert, and no styles.
+  const panels = page.getByRole("complementary", { name: "Pages and layers" });
+  await expect(panels.getByRole("tab", { name: "Layers" })).toBeVisible();
+  await expect(panels.getByRole("tab", { name: "Insert" })).toHaveCount(0);
+  await expect(panels.getByRole("tab", { name: "Styles" })).toHaveCount(0);
+  // With the owner's switch on, Publish is theirs; History and Compare
+  // stay an admin's.
+  await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+  await expect(page.getByText("Saved as a draft")).toHaveCount(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: "You're a content editor" }),
+  ).toContainText("You can publish.");
+
+  // The Content panel asks for a selection, then shows its words.
+  const content = page.getByRole("complementary", { name: "Content" });
+  await expect(content).toContainText("Select some text or a picture");
+  await frame.locator("h1", { hasText: "About us" }).click();
+  const text = content.getByLabel("Text", { exact: true });
+  await text.fill("About the team");
+  await text.blur();
+  await expect(frame.locator("h1")).toHaveText("About the team");
+  await expect.poll(() => latest().heading?.props.text).toBe("About the team");
+  expect(without(latest(), "heading")).toEqual(without(original, "heading"));
+  // No layout, size or style fields for it.
+  for (const label of ["Gap", "Width", "Padding", "Font"])
+    await expect(content.getByLabel(label, { exact: true })).toHaveCount(0);
+
+  // A section has no words of its own.
+  await panels.getByRole("tab", { name: "Layers" }).click();
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Section/ }).click();
+  await expect(content).toContainText(
+    "This layer has no words or pictures of its own",
+  );
+
+  // Layers selects; it doesn't drag.
+  await expect(
+    layers.locator('[draggable="true"]'),
+    "no layer can be dragged",
+  ).toHaveCount(0);
+});
