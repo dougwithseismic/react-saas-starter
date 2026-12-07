@@ -68,6 +68,11 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   → Newsletter, or say so and the template's issue gets added anyway.
 - **The Fit for Business bundle (PRD 93, part D)**: publish the draft bundle in Admin → Store so
   the store's bundle shows on the site.
+
+## Launch bar
+
+The starter is the product: a buyer clones it and has a sellable SaaS.
+
 - [x] Sign-up, sign-in, email verification, password reset, organisations and invitations
 - [x] Plans, checkout, customer portal and subscription state from Stripe's webhook (PRD 18)
 - [x] Affiliate program with commissions from paid invoices (PRD 19)
