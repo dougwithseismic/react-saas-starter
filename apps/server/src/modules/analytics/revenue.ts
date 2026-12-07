@@ -36,6 +36,7 @@ import {
   orderSplit,
   otherPlan,
   type SubscriptionFacts,
+  unpricedIn,
   type Worth,
 } from "./mrr.js";
 
@@ -79,6 +80,8 @@ async function histories(db: Database) {
         trialEnd: schema.subscriptions.trialEnd,
         endedAt: schema.subscriptions.endedAt,
         stripeEventAt: schema.subscriptions.stripeEventAt,
+        paymentFailedAt: schema.subscriptions.paymentFailedAt,
+        currentPeriodEnd: schema.subscriptions.currentPeriodEnd,
         canceledAt: schema.subscriptions.canceledAt,
         cancellationReason: schema.subscriptions.cancellationReason,
         cancellationFeedback: schema.subscriptions.cancellationFeedback,
@@ -110,6 +113,12 @@ async function histories(db: Database) {
             currency: change.previousCurrency,
           }
         : null,
+      before: {
+        endedAt: change.previousEndedAt,
+        eventAt: change.previousEventAt,
+        paymentFailedAt: change.previousPaymentFailedAt,
+        periodEnd: change.previousPeriodEnd,
+      },
       worth: {
         status: change.status,
         plan: change.plan,
@@ -133,6 +142,8 @@ async function histories(db: Database) {
       trialEnd: row.trialEnd,
       endedAt: row.endedAt,
       stripeEventAt: row.stripeEventAt,
+      paymentFailedAt: row.paymentFailedAt,
+      currentPeriodEnd: row.currentPeriodEnd,
       worth: {
         status: row.status,
         plan: row.plan,
@@ -326,16 +337,29 @@ async function currenciesOf(db: Database) {
 }
 
 /**
- * The movements as the view lists them, each with its customer's workspace
- * for an admin. A read-only account (the shared demo login) gets no
- * customer's name or id at all, not even initials: only the demo seed's
- * own rows show. A workspace deleted since has no name for anyone, and a
- * caller that doesn't say how it sees people (`null`) gets none.
+ * The movements a caller may be listed, one by one. An admin: all of them.
+ * A read-only account (the shared demo login) gets totals and charts only:
+ * a day, a plan and an amount name a customer well enough on a site with a
+ * handful of them, so it's listed the demo seed's own organisations and no
+ * other. A caller that doesn't say how it sees people is listed none.
+ */
+export function listedMovements(
+  movements: Movement[],
+  privacy: Privacy | null,
+): Movement[] {
+  if (!privacy) return [];
+  return privacy.masks
+    ? movements.filter((movement) => privacy.shows(movement.organizationId))
+    : movements;
+}
+
+/**
+ * Movements as the view lists them, each with its customer's workspace. A
+ * workspace deleted since has no name to give.
  */
 export function listChanges(
   movements: Movement[],
   names: ReadonlyMap<string, string>,
-  privacy: Privacy | null,
 ): RevenueChange[] {
   return movements.map((movement) => {
     const name = names.get(movement.organizationId);
@@ -346,9 +370,7 @@ export function listChanges(
       mrr: movement.mrr,
       plan: movement.plan,
       organization:
-        name !== undefined && privacy?.shows(movement.organizationId)
-          ? { id: movement.organizationId, name }
-          : null,
+        name === undefined ? null : { id: movement.organizationId, name },
     };
   });
 }
@@ -363,8 +385,8 @@ export type RevenueInput = {
   /** Whether Stripe's keys are set. */
   billing?: boolean;
   /**
-   * How the caller sees people: a read-only account gets no customer, and
-   * nor does a caller that leaves this out.
+   * How the caller sees people: a read-only account is listed no customer's
+   * movements, and nor is a caller that leaves this out.
    */
   privacy?: Privacy | null;
 };
@@ -397,27 +419,37 @@ export async function revenueReport(
     points: history.points.filter((point) => point.at <= now),
   }));
   const last = (history: History) => history.points.at(-1)?.worth ?? null;
-  const live = (currency: string, plan: string | null) =>
-    all.flatMap((history) => {
-      const worth = last(history);
-      return worth &&
-        upper(worth.currency) === currency &&
-        (!plan || (worth.plan ?? otherPlan) === plan)
-        ? [{ history, worth }]
-        : [];
-    });
   const site = upper(settings[0]?.currency ?? planCurrency);
   const known = [...new Set(currencies)].sort();
   const mrrNow = (currency: string) =>
-    live(currency, null).reduce((sum, each) => sum + mrrOf(each.worth), 0);
-  const currency =
-    known.find((each) => each === upper(wanted)) ??
+    all.reduce((sum, history) => {
+      const worth = last(history);
+      return worth && upper(worth.currency) === currency
+        ? sum + mrrOf(worth)
+        : sum;
+    }, 0);
+  // The currency shown when none is asked for: the one with the most MRR
+  // now, or else the store's.
+  const usual =
     [...known]
       .sort((a, b) => mrrNow(b) - mrrNow(a))
       .find((each) => mrrNow(each) > 0) ??
     known.find((each) => each === site) ??
     known[0] ??
     site;
+  const currency = known.find((each) => each === upper(wanted)) ?? usual;
+  // A subscription from before prices were kept has no currency on record
+  // either (they came together): it's the usual currency's, so it's
+  // counted somewhere rather than nowhere.
+  const currencyOf = (value: string | null) => upper(value) || usual;
+  const inScope = (worth: Worth, plan: string | null) =>
+    currencyOf(worth.currency) === currency &&
+    (!plan || (worth.plan ?? otherPlan) === plan);
+  const live = (plan: string | null) =>
+    all.flatMap((history) => {
+      const worth = last(history);
+      return worth && inScope(worth, plan) ? [{ history, worth }] : [];
+    });
 
   const planIds = [
     ...new Set(
@@ -446,7 +478,7 @@ export async function revenueReport(
     if (row) row[each.source] += each.amount;
   }
 
-  const current = live(currency, plan);
+  const current = live(plan);
   const paying = current.filter((each) => mrrOf(each.worth) > 0);
   const worthIf = (worth: Worth) => mrrOf({ ...worth, status: "active" });
   const trials = current.filter((each) => each.worth.status === "trialing");
@@ -455,11 +487,33 @@ export async function revenueReport(
   const whole = series.at(-2);
   // The MRR the last whole month started with.
   const startMrr = whole ? whole.mrr - whole.net : 0;
+  // Subscriptions that counted with no price on record counted as nothing:
+  // the ones that still do, and when the last of the others stopped.
+  let unpricedNow = 0;
+  let incompleteBefore: Date | null = null;
+  for (const history of all) {
+    const { open, until } = unpricedIn(history.points, (worth) =>
+      inScope(worth, plan),
+    );
+    if (open) unpricedNow += 1;
+    if (until && (!incompleteBefore || until > incompleteBefore))
+      incompleteBefore = until;
+  }
+  // The last whole month's opening MRR is short when a subscription with no
+  // price was paying as it opened: one still unpriced, or one that stopped
+  // after that.
+  const churnIncomplete = whole
+    ? unpricedNow > 0 ||
+      (incompleteBefore !== null &&
+        incompleteBefore > new Date(`${whole.month}-01T00:00:00Z`))
+    : false;
 
   const inWindow = movements.filter(
     (movement) => movement.day >= `${months[0]}-01`,
   );
-  const latest = inWindow.slice(-revenueChangeLimit).reverse();
+  const latest = listedMovements(inWindow, privacy)
+    .slice(-revenueChangeLimit)
+    .reverse();
   const named = latest.length
     ? await db
         .select({ id: schema.organization.id, name: schema.organization.name })
@@ -476,7 +530,7 @@ export async function revenueReport(
   for (const row of ledger.subscriptions) {
     if (!row.canceledAt || row.canceledAt < since || row.canceledAt > now)
       continue;
-    if (upper(row.currency) !== currency) continue;
+    if (currencyOf(row.currency) !== currency) continue;
     if (plan && (row.plan ?? otherPlan) !== plan) continue;
     const reason = cancellationReasonOf(
       row.cancellationFeedback,
@@ -512,6 +566,7 @@ export async function revenueReport(
       history.points.some((point) => mrrOf(point.worth) > 0),
     ),
     recordedSince: ledger.recordedSince?.toISOString() ?? null,
+    incompleteBefore: incompleteBefore?.toISOString() ?? null,
     now: {
       mrr: end?.mrr ?? 0,
       arr: (end?.mrr ?? 0) * 12,
@@ -528,7 +583,7 @@ export async function revenueReport(
       unpriced: current.filter(
         (each) =>
           ["active", "past_due", "trialing"].includes(each.worth.status) &&
-          !each.worth.amount,
+          each.worth.amount === null,
       ).length,
     },
     churn: whole
@@ -536,7 +591,9 @@ export async function revenueReport(
           month: whole.month,
           churned: whole.churn,
           startMrr,
-          rate: startMrr > 0 ? whole.churn / startMrr : null,
+          incomplete: churnIncomplete,
+          rate:
+            startMrr > 0 && !churnIncomplete ? whole.churn / startMrr : null,
         }
       : null,
     series: series.map((row, index) => ({
@@ -552,9 +609,8 @@ export async function revenueReport(
       .map((each) => ({
         plan: each.id,
         name: planName(each.id),
-        subscriptions: live(currency, each.id).filter(
-          (one) => mrrOf(one.worth) > 0,
-        ).length,
+        subscriptions: live(each.id).filter((one) => mrrOf(one.worth) > 0)
+          .length,
         mrr: each.series.at(-1)?.mrr ?? 0,
         ...kinds(
           each.movements.filter(
@@ -572,6 +628,6 @@ export async function revenueReport(
         .map(([reason, count]) => ({ reason, count }))
         .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
     },
-    changes: listChanges(latest, names, privacy),
+    changes: listChanges(latest, names),
   };
 }

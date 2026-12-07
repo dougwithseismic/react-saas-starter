@@ -187,10 +187,7 @@ export const revenueChangeSchema = z.object({
   mrr: amount,
   /** The plan it was on: the one joined, or the one left. */
   plan: z.string().nullable(),
-  /**
-   * The customer's workspace. Null for a read-only account (unless it's
-   * the demo's own sample data) and for a workspace deleted since.
-   */
+  /** The customer's workspace. Null for a workspace deleted since. */
   organization: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type RevenueChange = z.infer<typeof revenueChangeSchema>;
@@ -214,6 +211,12 @@ export const revenueReportSchema = z.object({
    * back to its start. Null while none is recorded.
    */
   recordedSince: z.string().nullable(),
+  /**
+   * When the last subscription that counted with no price on record
+   * stopped counting: months before it leave such subscriptions out, as
+   * nothing says what they paid. Null when there's none.
+   */
+  incompleteBefore: z.string().nullable(),
   now: z.object({
     mrr: amount,
     arr: amount,
@@ -232,6 +235,12 @@ export const revenueReportSchema = z.object({
       month: z.string(),
       churned: amount,
       startMrr: amount,
+      /**
+       * A subscription with no price on record was paying as the month
+       * began, so its opening MRR is short and there's no honest rate.
+       */
+      incomplete: z.boolean(),
+      /** Null when the month began with nothing, or `incomplete`. */
       rate: z.number().nullable(),
     })
     .nullable(),
@@ -256,7 +265,10 @@ export const revenueReportSchema = z.object({
       }),
     ),
   }),
-  /** The latest movements in the window, newest first. */
+  /**
+   * The latest movements in the window, newest first. A read-only account
+   * is listed only the demo seed's own organisations'.
+   */
   changes: z.array(revenueChangeSchema),
 });
 export type RevenueReport = z.infer<typeof revenueReportSchema>;

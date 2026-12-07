@@ -154,6 +154,7 @@ function report(
     billing: true,
     everPaid: true,
     recordedSince: "2026-12-06T10:00:00.000Z",
+    incompleteBefore: null,
     now: {
       mrr: (team ? 4800 : 6100) * scale,
       arr: (team ? 4800 : 6100) * 12 * scale,
@@ -167,6 +168,7 @@ function report(
       month: names[last - 1] ?? "",
       churned: 300,
       startMrr: 3000,
+      incomplete: false,
       rate: 0.1,
     },
     series,
@@ -253,6 +255,7 @@ const empty = (billing: boolean): RevenueReport => ({
   billing,
   everPaid: false,
   recordedSince: null,
+  incompleteBefore: null,
   now: {
     mrr: 0,
     arr: 0,
@@ -266,6 +269,7 @@ const empty = (billing: boolean): RevenueReport => ({
     month: monthsBack(12)[10] ?? "",
     churned: 0,
     startMrr: 0,
+    incomplete: false,
     rate: null,
   },
   series: monthsBack(12).map((month, index) => ({
@@ -499,30 +503,118 @@ test("with no paid subscriptions the Revenue view says so, and says when billing
   ).toHaveCount(0);
 });
 
-test("the demo login sees totals and charts, and no customer's name", async ({
+test("the demo login sees totals and charts, and no customer's changes", async ({
   page,
 }) => {
   await signedIn(page, "viewer");
+  let sample = false;
   await page.route("**/api/admin/analytics/revenue?*", (route) => {
     const whole = report(12);
-    // As the server answers a read-only account: no customer at all.
+    // As the server answers a read-only account: no customer's movement is
+    // listed, only the demo seed's own.
     return route.fulfill({
       json: {
         ...whole,
-        changes: whole.changes.map((change) => ({
-          ...change,
-          organization: null,
-        })),
+        changes: sample
+          ? [
+              {
+                day: whole.changes[0]?.day ?? "",
+                kind: "new",
+                amount: 900,
+                mrr: 900,
+                plan: "pro",
+                organization: { id: "sample_org", name: "Sample Studio" },
+              },
+            ]
+          : [],
       } satisfies RevenueReport,
     });
   });
   await page.goto("/admin/analytics?view=revenue");
+  // Totals, the chart and the tables by month and plan are all there.
   await expect(page.getByText("£61.00", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /MRR as each month ended, last 12 months/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "By plan" }).getByText("£48.00"),
+  ).toBeVisible();
   const changes = page.getByRole("region", { name: "Latest changes" });
-  await expect(changes.getByText("Hidden in the demo")).toHaveCount(3);
-  await expect(changes.getByRole("row").nth(1)).toContainText("−£15.50");
+  await expect(
+    changes.getByText(/Each customer's changes are hidden in the demo/),
+  ).toBeVisible();
+  await expect(changes.getByRole("row")).toHaveCount(2);
   await expect(page.getByText("Merlin Ltd")).toHaveCount(0);
+  await expect(page.getByText("Heron Works")).toHaveCount(0);
   await expect(page.getByText("A deleted workspace")).toHaveCount(0);
+  await expect(changes.getByText("−£15.50")).toHaveCount(0);
+
+  // The demo seed's own organisation is listed.
+  sample = true;
+  await page.reload();
+  await expect(changes.getByText("Sample Studio")).toBeVisible();
+  await expect(changes.getByRole("row").nth(1)).toContainText("+£9.00");
+  await expect(changes.getByRole("row")).toHaveCount(2);
+});
+
+test("subscribers from before prices were kept are warned about, not called none", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  // Two hundred active subscriptions and no event from Stripe since prices
+  // were kept; some ended before any price was recorded.
+  await page.route("**/api/admin/analytics/revenue?*", (route) =>
+    route.fulfill({
+      json: {
+        ...empty(true),
+        now: {
+          ...empty(true).now,
+          trials: { count: 0, mrr: 0 },
+          unpriced: 200,
+        },
+        incompleteBefore: "2026-11-28T09:00:00.000Z",
+        churn: {
+          month: monthsBack(12)[10] ?? "",
+          churned: 0,
+          startMrr: 0,
+          incomplete: true,
+          rate: null,
+        },
+        cancellations: {
+          total: 3,
+          reasons: [{ reason: "unused", count: 3 }],
+        },
+      } satisfies RevenueReport,
+    }),
+  );
+  await page.goto("/admin/analytics?view=revenue");
+  const warning = page.getByRole("status").filter({
+    hasText: "Some subscriptions have no price on record",
+  });
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText("200 live subscriptions haven't had");
+  await expect(warning).toContainText(
+    "the months before it are then counted at that price too",
+  );
+  await expect(page.getByText("No paid subscriptions yet")).toHaveCount(0);
+  // No churn rate from a month whose opening MRR is known to be short.
+  await expect(
+    page.getByText(
+      "Not known: a subscription paying that month has no price on record",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Months before 28 Nov 2026 leave out subscriptions that ended before then with no price on record.",
+      { exact: false },
+    ),
+  ).toBeVisible();
+  // Their cancellations count.
+  await expect(
+    page
+      .getByRole("region", { name: "Why subscribers cancelled" })
+      .getByText("Don't use it enough"),
+  ).toBeVisible();
 });
 
 test("a Revenue view that can't load says so and tries again", async ({

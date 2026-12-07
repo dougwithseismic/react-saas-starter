@@ -156,9 +156,11 @@ function Headline({ data }: { data: RevenueReport }) {
         label={churn ? `Churned in ${monthName(churn.month, false)}` : "Churn"}
         value={churn && churn.rate !== null ? percent(churn.rate) : "—"}
         hint={
-          churn && churn.rate !== null
-            ? `${formatPrice(churn.churned, currency)} of the ${formatPrice(churn.startMrr, currency)} the month began with`
-            : "Of the MRR the last whole month began with"
+          churn?.incomplete
+            ? "Not known: a subscription paying that month has no price on record"
+            : churn && churn.rate !== null
+              ? `${formatPrice(churn.churned, currency)} of the ${formatPrice(churn.startMrr, currency)} the month began with`
+              : "Of the MRR the last whole month began with"
         }
       />
     </div>
@@ -469,8 +471,9 @@ function Changes({ data, demo }: { data: RevenueReport; demo: boolean }) {
       <TableBody>
         {data.changes.length === 0 && (
           <EmptyRow columns={6}>
-            No subscription started, changed or ended in these {data.months}{" "}
-            months.
+            {demo
+              ? "Each customer's changes are hidden in the demo: the totals and charts above count them."
+              : `No subscription started, changed or ended in these ${data.months} months.`}
           </EmptyRow>
         )}
         {data.changes.map((row, index) => (
@@ -487,7 +490,7 @@ function Changes({ data, demo }: { data: RevenueReport; demo: boolean }) {
                 <span className="text-foreground">{row.organization.name}</span>
               ) : (
                 <span className="text-(--fr-text-muted)">
-                  {demo ? "Hidden in the demo" : "A deleted workspace"}
+                  A deleted workspace
                 </span>
               )}
             </TableCell>
@@ -608,10 +611,13 @@ export function RevenueView({
             what's missing.{" "}
             {data.everPaid
               ? "What was sold before still counts below."
-              : "MRR starts counting with the first paid subscription."}
+              : data.now.unpriced === 0 &&
+                "MRR starts counting with the first paid subscription."}
           </Alert>
         ) : (
-          !data.everPaid && (
+          !data.everPaid &&
+          // Subscribers nothing has priced yet aren't "none".
+          data.now.unpriced === 0 && (
             <Alert tone="info" title="No paid subscriptions yet">
               MRR starts counting when a subscription's first payment is due. A
               free trial counts nothing until then.
@@ -629,7 +635,10 @@ export function RevenueView({
             {data.now.unpriced === 1 ? "hasn't" : "haven't"} had an event from
             Stripe since prices started being kept, so{" "}
             {data.now.unpriced === 1 ? "it counts" : "they count"} as nothing
-            until the next renewal or change.
+            until {data.now.unpriced === 1 ? "its" : "their"} next renewal or
+            change. That event says what{" "}
+            {data.now.unpriced === 1 ? "it pays" : "they pay"}, and the months
+            before it are then counted at that price too.
           </Alert>
         )}
         <Filters data={data} onPlan={onPlan} onCurrency={onCurrency} />
@@ -645,6 +654,8 @@ export function RevenueView({
           {data.recordedSince
             ? `Plan, seat and price changes are on record from ${longDay(data.recordedSince)}: before then a subscription counts at the price it had that day.`
             : "No plan, seat or price change is on record yet: each subscription counts at the price it has now, back to its start."}{" "}
+          {data.incompleteBefore &&
+            `Months before ${longDay(data.incompleteBefore)} leave out subscriptions that ended before then with no price on record. `}
           Amounts in {data.currency} only: currencies are never converted.
         </p>
       </div>

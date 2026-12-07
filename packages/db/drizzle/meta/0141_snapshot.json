@@ -1,5 +1,5 @@
 {
-  "id": "7dcbcf1f-826b-4738-9815-416322af3d56",
+  "id": "73fab57b-a972-4419-a62d-9c9de8501c41",
   "prevId": "f08b1aad-e86d-43d5-90b3-682eaf3073e5",
   "version": "7",
   "dialect": "postgresql",
@@ -8479,6 +8479,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "previous_ended_at": {
+          "name": "previous_ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_event_at": {
+          "name": "previous_event_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_payment_failed_at": {
+          "name": "previous_payment_failed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_period_end": {
+          "name": "previous_period_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -8530,17 +8554,17 @@
         }
       },
       "indexes": {
-        "subscription_changes_subscription_idx": {
-          "name": "subscription_changes_subscription_idx",
+        "subscription_changes_at_idx": {
+          "name": "subscription_changes_at_idx",
           "columns": [
             {
-              "expression": "subscription_id",
+              "expression": "at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "at",
+              "expression": "recorded_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

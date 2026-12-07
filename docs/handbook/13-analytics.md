@@ -412,7 +412,7 @@ with no database in it.
   price, interval or quantity, with what it was before and after. Billing's webhook writes it in
   the transaction that writes `subscriptions` (`recordChange` in `billing/webhook.ts`, migration
   `0141_revenue-analytics`). It has no foreign keys, so a deleted organisation's history still
-  counts.
+  counts. The report reads all of it oldest first, by its one index, on `(at, recorded_at)`.
 - `paid_invoices` (billing's invoice listener, in automations), `store_orders`,
   `store_order_items`, `store_order_instalments`, `store_payment_refunds`, `gifts`,
   `first_touches` and `newsletter_visits`, for what else was paid.
@@ -441,25 +441,48 @@ with no database in it.
   customer who changes plan churns from the one and is new to the other. A price that isn't in
   the plan config is counted under `other` ("Other prices").
 - **Currencies** are never converted or added together. The report is in one: the one asked
-  for, else the one with the most MRR now, else the store's. `currencies` lists them all.
+  for, else the usual one (the one with the most MRR now, else the store's). `currencies` lists
+  them all. A subscription with no currency on record (migration 0136 added the price's amount
+  and currency together, so an older row has neither) is the usual currency's: it's counted in
+  that report's `now.unpriced` and cancellations, never dropped.
 - **Churn** on the tile is the last whole month's churned MRR over the MRR that month began
-  with (null when it began with none).
+  with. The rate is null when the month began with none, and when `churn.incomplete`: a
+  subscription with no price on record was paying as it began, so the opening MRR is short and
+  the tile shows a dash and says why.
+- **ARR** is the rounded MRR times twelve, not each yearly price added up, so a £190 yearly
+  plan reads as £189.96 of ARR (£15.83 × 12).
 
 **History that can't be rebuilt.** `subscriptions` holds only a subscription's latest state, so
 plan, seat and price changes from before `subscription_changes` existed aren't on record.
 `historyOf` draws what it can and says so on the page (`recordedSince`, the first change's
 time):
 
-- A subscription with recorded changes is exactly those changes. If it was heard of before
-  the record began (its first change has a "before"), it counts at that before state back to
-  its row's `created_at`, after its trial.
-- A subscription with no recorded change is drawn from its row: at the price it has now, from
-  `created_at` (from `trial_end` when it had a trial), until `ended_at` when it's canceled, or
-  until its last event when it's unpaid or paused. One with no `price_amount` (no event since
-  PRD 125's columns) counts as nothing and is counted in `now.unpriced`, which the page warns
-  about.
-- A workspace deleted before any change to its subscription was recorded takes that history
-  with it, as the row goes with the organisation.
+- **No recorded change.** The subscription is drawn from its row (`drawn`): at the price it has
+  now, from `created_at` (from `trial_end` when it had a trial). A canceled one paid until
+  `ended_at`. An unpaid one stopped at the earliest of `payment_failed_at`, `current_period_end`
+  and its last event (any later event moves `stripe_event_at` on, so that alone is only the
+  latest it can have been). A paused one is a trial that ended with no card: it never counted.
+- **Recorded changes** are the history from the first of them on. The past before a first
+  change that has a "before" is drawn the same way, from the row as that event found it: each
+  change keeps the overwritten row's `ended_at`, `stripe_event_at`, `payment_failed_at` and
+  `current_period_end` beside its status and price. So a first change never rewrites the months
+  before it: a subscription paying from January that went unpaid in November and pays again in
+  December still churns in November, and December is a reactivation.
+- **No price before.** When that "before" has no price and the event kept the plan (a renewal,
+  a seat change, a cancellation), the event's own price is used for the earlier stretch
+  (`withPrice`), so an older subscriber is new in the month they started, not on their first
+  renewal. A change of plan says nothing of the old plan's price: that stretch stays unpriced.
+- **A row that disagrees with its last change** (the webhook logs and carries on when it can't
+  keep a change) has the row's state last, from its `stripe_event_at`: a lost cancellation still
+  ends the MRR.
+- **Unpriced** stretches (counting status, no `price_amount`) count as nothing, and are known
+  (`unpricedIn`). `now.unpriced` is the live ones, which the page warns about in place of "No
+  paid subscriptions yet". `incompleteBefore` is when the last one that's over ended: the page
+  says months before it leave such subscriptions out. A subscription that ended before prices
+  were kept never gets another event, so its months stay short for good.
+- **A deleted workspace.** Its subscription rows go with the organisation. One with no
+  recorded change vanishes from past months. One with changes keeps them, but loses the row's
+  `trial_end`, so a trial before its first change is drawn as paid.
 
 **Paid, less refunds** (`paid` in `analytics/revenue.ts`), by the UTC month of payment, tax
 included:
@@ -485,12 +508,14 @@ included:
 `payment_disputed`), or "No reason given" (`cancellationReasonOf`). The typed comment isn't
 stored.
 
-**The demo login.** The latest movements carry `{ id, name }` of the organisation for an admin.
-For a read-only account `listChanges` sends `organization: null` (no id, no initials) unless
-the row is the demo seed's own; nothing else in the answer names anyone. `revenueReport` names
-organisations only when it's handed the caller's `privacy` (the route passes `privacyOf(c)`):
-left out, every organisation is null. The `revenue_report`
-agent tool ([Agent tools](agent-tools)) reads the same report with every organisation nulled.
+**The demo login** gets totals and charts only. The latest movements carry `{ id, name }` of
+the organisation for an admin. A read-only account isn't listed a real customer's movement at
+all, named or not: a day, a plan and an amount point at a customer on a site with a handful of
+them. `listedMovements` leaves it the demo seed's own organisations (`sample_` ids) and nothing
+else, before the list is cut to the latest 20. `revenueReport` lists movements only when it's
+handed the caller's `privacy` (the route passes `privacyOf(c)`): left out, the list is empty.
+The `revenue_report` agent tool ([Agent tools](agent-tools)) passes the caller's too, and nulls
+every organisation it's left with.
 - **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
   (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the
   server's renderer does (`composePage` and `stylesFor`) from the built `apps/web/dist/index.html`
@@ -590,8 +615,11 @@ guard checks it.
 - Metrics are computed on the server; the browser only lays them out.
 - Revenue only reads. Subscription state and `subscription_changes` are written by billing's
   webhook alone; never write either from the Revenue view or a tool.
-- Revenue's answer names no customer to a read-only account: keep organisations to
-  `listChanges`, and put no email or buyer's name in the report.
+- A read-only account gets Revenue's totals and charts, and no customer's own rows: keep
+  anything per customer behind `listedMovements`, and put no email or buyer's name in the
+  report.
+- Recording a change must never alter what the months before it read. Draw the past before a
+  first change from what that change kept of the old row, as `historyOf` does.
 - Never add amounts in different currencies, and never convert them for MRR.
 - Nothing about MCP calls leaves the server without `POSTHOG_PROJECT_KEY` and the Agents →
   Analytics switch, and never with an email as the distinct id.
@@ -634,16 +662,20 @@ pnpm --filter @repo/web exec playwright test tests/e2e/revenue-report.spec.ts
   agent tool, and a page view through `/api/events`. `tests/e2e/ad-returns.spec.ts` drives the
   Ads view.
 - `revenue.test.ts` (unit) covers a price's worth a month (yearly a twelfth, seats, odd
-  periods), which statuses count, a subscription's history from its row and its changes, the
-  five movements, upgrade, downgrade, cancel and return in one month, same-day netting, month
+  periods), which statuses count, a subscription's history from its row and its changes (an
+  older subscriber's first renewal pricing its past, a first change after an unpaid or
+  cancelled spell leaving closed months alone, a row that disagrees with its last change, where
+  an unpaid one stopped, what's known to be unpriced), the five movements, upgrade, downgrade, cancel and return in one month, same-day netting, month
   boundaries in UTC, one plan alone, an order's split with refunds, a payment less what came
   back, cancellation reasons and what the demo login is shown. The integration test, on a
   database of its own, sends Stripe's signed fixtures through the webhook (a subscription
   started, switched to yearly, cancelled with a reason; seats on one from before the record),
   checks the rows the webhook kept, then the report month by month and plan by plan, takings
-  less refunds for invoices, orders, a payment plan and gifts, the newsletter's share, the
-  route's 401 and 403, a viewer's answer with no customer in it, the agent tool, and billing
-  switched off. `tests/e2e/revenue-report.spec.ts` drives the view: loaded, by keyboard, on a
+  less refunds for invoices, orders, a payment plan and gifts, the newsletter's share,
+  subscriptions with no price or currency on record (warned about, their cancellations counted,
+  then priced back to their start by a renewal), a change the webhook couldn't keep, the
+  route's 401 and 403, a viewer listed only the demo seed's movements, the agent tool for an
+  admin and for a viewer, and billing switched off. `tests/e2e/revenue-report.spec.ts` drives the view: loaded, by keyboard, on a
   phone, empty, as the demo login and failing.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.

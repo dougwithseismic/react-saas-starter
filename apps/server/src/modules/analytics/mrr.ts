@@ -36,10 +36,19 @@ export type SubscriptionFacts = {
   endedAt: Date | null;
   /** When Stripe last said anything of it. */
   stripeEventAt: Date;
+  /** Set by a failed payment, cleared by a paid one. */
+  paymentFailedAt: Date | null;
+  currentPeriodEnd: Date | null;
   worth: Worth;
 };
 
-/** One recorded change: the worth before (null on the first heard) and after. */
+/**
+ * One recorded change: the worth before (null on the first heard) and
+ * after, and what the row said before the event overwrote it: when it
+ * ended, when Stripe had last spoken of it, its failed payment and its
+ * period's end (each null when the row had none, or on a change recorded
+ * without them).
+ */
 export type ChangeFacts = {
   subscriptionId: string;
   organizationId: string;
@@ -47,6 +56,12 @@ export type ChangeFacts = {
   /** When the subscription was first seen here. */
   startedAt: Date;
   previous: Worth | null;
+  before?: {
+    endedAt: Date | null;
+    eventAt: Date | null;
+    paymentFailedAt: Date | null;
+    periodEnd: Date | null;
+  };
   worth: Worth;
 };
 
@@ -96,12 +111,28 @@ function stretch(
     : [{ at: start, worth: trial }];
 }
 
+/** What a row says of a subscription, enough to draw its past from. */
+type Drawable = Pick<
+  SubscriptionFacts,
+  | "createdAt"
+  | "trialEnd"
+  | "endedAt"
+  | "stripeEventAt"
+  | "paymentFailedAt"
+  | "currentPeriodEnd"
+  | "worth"
+>;
+
 /**
- * A subscription no change was ever recorded for, drawn from its row: it
- * counts at the price it has now from the day it was first seen (after its
- * trial), until it ended or stopped counting.
+ * A subscription's past drawn from its row alone, where no change was
+ * recorded: it counts at the row's price from the day it was first seen
+ * (after its trial), until it ended or stopped counting. A paused one is
+ * a trial that ended with no card: it never paid. An unpaid one stopped at
+ * its failed payment, or its period's end, or Stripe's last word, whichever
+ * came first: any later event moves that last word on, so it's only the
+ * latest it can have been.
  */
-function drawn(subscription: SubscriptionFacts): Point[] {
+function drawn(subscription: Drawable): Point[] {
   const {
     worth,
     createdAt: start,
@@ -113,6 +144,7 @@ function drawn(subscription: SubscriptionFacts): Point[] {
     case "incomplete":
     case "incomplete_expired":
     case "trialing":
+    case "paused":
       return [{ at: start, worth }];
     case "active":
     case "past_due": {
@@ -127,9 +159,14 @@ function drawn(subscription: SubscriptionFacts): Point[] {
         : [{ at: start, worth }];
     }
     default: {
-      // Canceled, unpaid or paused: paying until it ended, or until the
-      // last event, which is what made it so.
-      const end = subscription.endedAt ?? last;
+      // Canceled (or a status not known here): paying until it ended, or
+      // until the last event, which is what made it so.
+      const end =
+        worth.status === "unpaid"
+          ? [subscription.paymentFailedAt, subscription.currentPeriodEnd]
+              .filter((at): at is Date => at !== null)
+              .reduce(earlier, last)
+          : (subscription.endedAt ?? last);
       if (end <= start) return [{ at: start, worth }];
       return [
         ...stretch(start, { ...worth, status: "active" }, trialEnd, end),
@@ -139,10 +176,48 @@ function drawn(subscription: SubscriptionFacts): Point[] {
   }
 }
 
+const worthKeys = [
+  "status",
+  "plan",
+  "amount",
+  "interval",
+  "intervalCount",
+  "quantity",
+  "currency",
+] as const satisfies ReadonlyArray<keyof Worth>;
+const sameWorth = (a: Worth, b: Worth) =>
+  worthKeys.every((key) => a[key] === b[key]);
+
+/**
+ * The worth before the first recorded change, with a price when it had
+ * none on record and the change kept the plan: the event's own price, as a
+ * renewal is the first to say what an older subscription pays. A change of
+ * plan says nothing of the old plan's price, so that stays unknown.
+ */
+function withPrice(previous: Worth, after: Worth): Worth {
+  if (previous.amount !== null || previous.plan !== after.plan) return previous;
+  return {
+    ...previous,
+    amount: after.amount,
+    interval: after.interval,
+    intervalCount: after.intervalCount,
+    quantity: previous.quantity ?? after.quantity,
+    currency: after.currency,
+  };
+}
+
 /**
  * A subscription's history: its recorded changes, and before the first of
  * them (or with none) what its row says. `changes` are one subscription's,
  * oldest first. A subscription whose organisation was deleted has no row.
+ *
+ * A subscription heard of before changes were kept has its earlier past
+ * drawn the way a row with no change is, from the row as the first change
+ * found it: paying from its start, and stopped where that row says it
+ * stopped. So recording a first change never rewrites the months before
+ * it. A row that says something else than its last recorded change (a
+ * change the webhook couldn't keep) has the row's worth last, from
+ * Stripe's last word.
  */
 export function historyOf(
   subscription: SubscriptionFacts | null,
@@ -150,21 +225,61 @@ export function historyOf(
 ): Point[] {
   const first = changes[0];
   if (!first) return subscription ? drawn(subscription) : [];
-  const recorded = changes.map((change) => ({
+  const points = changes.map((change) => ({
     at: change.at,
     worth: change.worth,
   }));
-  // Heard of before changes were kept: at the worth it had then, since it
-  // was first seen.
-  if (!first.previous) return recorded;
   const start = subscription?.createdAt ?? first.startedAt;
-  if (start >= first.at) return recorded;
-  return [
-    ...(countsAsMrr(first.previous.status)
-      ? stretch(start, first.previous, subscription?.trialEnd ?? null, first.at)
-      : [{ at: start, worth: first.previous }]),
-    ...recorded,
-  ];
+  if (first.previous && start < first.at)
+    points.unshift(
+      ...drawn({
+        createdAt: start,
+        trialEnd: subscription?.trialEnd ?? null,
+        endedAt: first.before?.endedAt ?? null,
+        stripeEventAt: first.before?.eventAt
+          ? earlier(first.before.eventAt, first.at)
+          : first.at,
+        paymentFailedAt: first.before?.paymentFailedAt ?? null,
+        currentPeriodEnd: first.before?.periodEnd ?? null,
+        worth: withPrice(first.previous, first.worth),
+      }).filter((point) => point.at < first.at),
+    );
+  const last = points.at(-1);
+  if (subscription && last && !sameWorth(subscription.worth, last.worth))
+    points.push({
+      at:
+        subscription.stripeEventAt > last.at
+          ? subscription.stripeEventAt
+          : last.at,
+      worth: subscription.worth,
+    });
+  return points;
+}
+
+/**
+ * Where a history counted towards MRR with no price on record, so counted
+ * as nothing: whether it still does (`open`), and when the last such
+ * stretch that's over ended (`until`). Months before then leave it out.
+ * `inScope` narrows it to the stretches a report is about.
+ */
+export function unpricedIn(
+  points: Point[],
+  inScope: (worth: Worth) => boolean = () => true,
+) {
+  let open = false;
+  let until: Date | null = null;
+  points.forEach((point, index) => {
+    if (
+      !countsAsMrr(point.worth.status) ||
+      point.worth.amount !== null ||
+      !inScope(point.worth)
+    )
+      return;
+    const next = points[index + 1];
+    if (!next) open = true;
+    else if (!until || next.at > until) until = next.at;
+  });
+  return { open, until: until as Date | null };
 }
 
 export type Movement = {

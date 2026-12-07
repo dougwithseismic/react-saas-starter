@@ -87,7 +87,8 @@ export const subscriptions = pgTable(
 // changed any of them. Only the webhook writes it, in the transaction that
 // writes `subscriptions`, once per event. The before state is null on the
 // first event this site hears of a subscription. No foreign keys, so a
-// deleted organisation's history still counts.
+// deleted organisation's history still counts. The reader takes them all,
+// oldest first, so that's what the index is on.
 export const subscriptionChanges = pgTable(
   "subscription_changes",
   {
@@ -106,6 +107,13 @@ export const subscriptionChanges = pgTable(
     previousIntervalCount: integer("previous_interval_count"),
     previousQuantity: integer("previous_quantity"),
     previousCurrency: text("previous_currency"),
+    // The overwritten row's own dates, so a subscription older than this
+    // record keeps the past its row told: when it ended, when Stripe had
+    // last spoken of it, its failed payment and its period's end.
+    previousEndedAt: at("previous_ended_at"),
+    previousEventAt: at("previous_event_at"),
+    previousPaymentFailedAt: at("previous_payment_failed_at"),
+    previousPeriodEnd: at("previous_period_end"),
     status: text("status").notNull(),
     plan: text("plan"),
     // The plan price's unit amount in minor units, how often it bills and
@@ -118,9 +126,7 @@ export const subscriptionChanges = pgTable(
     // Orders two events Stripe made in the same second.
     recordedAt: at("recorded_at").default(sql`clock_timestamp()`).notNull(),
   },
-  (t) => [
-    index("subscription_changes_subscription_idx").on(t.subscriptionId, t.at),
-  ],
+  (t) => [index("subscription_changes_at_idx").on(t.at, t.recordedAt)],
 );
 
 // The yearly price offered to a monthly subscription before one of its

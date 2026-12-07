@@ -18,9 +18,13 @@ import {
   netOf,
   orderSplit,
   type SubscriptionFacts,
+  unpricedIn,
   type Worth,
 } from "../../src/modules/analytics/mrr.js";
-import { listChanges } from "../../src/modules/analytics/revenue.js";
+import {
+  listChanges,
+  listedMovements,
+} from "../../src/modules/analytics/revenue.js";
 
 /*
  * Analytics → Revenue's maths (PRD 127): what a price is worth a month, a
@@ -126,6 +130,8 @@ const row = (
   trialEnd: null,
   endedAt: null,
   stripeEventAt: at("2026-11-10T09:00:00Z"),
+  paymentFailedAt: null,
+  currentPeriodEnd: null,
   ...extra,
 });
 const points = (list: ReturnType<typeof historyOf>) =>
@@ -554,7 +560,347 @@ test("a cancellation's reason is the subscriber's own, or else Stripe's", () => 
   assert.equal(cancellationReasonOf("moved_to_mars", null), "none");
 });
 
-test("the demo login is shown movements without any customer's name", () => {
+/** A subscription from before prices were kept: nothing says what it pays. */
+const unknown = (extra: Partial<Worth> = {}) =>
+  worth(null, {
+    interval: null,
+    intervalCount: null,
+    currency: null,
+    ...extra,
+  });
+
+test("an older subscription's first renewal prices its past, and doesn't make it new", () => {
+  // Paying since August with no price on record; the December renewal is
+  // the first event to say what it pays.
+  const renewed = historyOf(
+    row({
+      worth: worth(15000, { interval: "year" }),
+      stripeEventAt: at("2026-12-01T09:00:00Z"),
+    }),
+    [
+      change(
+        "2026-12-01T09:00:00Z",
+        unknown(),
+        worth(15000, { interval: "year" }),
+      ),
+    ],
+  );
+  assert.deepEqual(points(renewed), [
+    "2026-08-10 active 15000",
+    "2026-12-01 active 15000",
+  ]);
+  // New in August, when it started, and nothing moves in December.
+  assert.deepEqual(
+    kinds(
+      movementsOf(
+        [{ organizationId: "org_1", subscriptionId: "sub_1", points: renewed }],
+        {
+          currency: "GBP",
+        },
+      ),
+    ),
+    ["2026-08-10 new 1250 → 1250"],
+  );
+  // Its seats before are the ones the row had.
+  assert.deepEqual(
+    historyOf(row({ worth: worth(800, { plan: "team", quantity: 5 }) }), [
+      change(
+        "2026-11-10T09:00:00Z",
+        unknown({ plan: "team", quantity: 3 }),
+        worth(800, { plan: "team", quantity: 5 }),
+      ),
+    ]).map((point) => mrrOf(point.worth)),
+    [2400, 4000],
+  );
+  // Cancelled as its first event: it paid that price until then.
+  const cancelled = historyOf(
+    row({ worth: worth(1500, { status: "canceled" }) }),
+    [
+      change(
+        "2026-11-10T09:00:00Z",
+        unknown(),
+        worth(1500, { status: "canceled" }),
+      ),
+    ],
+  );
+  assert.deepEqual(points(cancelled), [
+    "2026-08-10 active 1500",
+    "2026-11-10 canceled 1500",
+  ]);
+  // A change of plan says nothing of what the old plan cost: that stretch
+  // stays unpriced, and is known to be.
+  const moved = historyOf(row({ worth: worth(8000, { plan: "team" }) }), [
+    change("2026-11-10T09:00:00Z", unknown(), worth(8000, { plan: "team" })),
+  ]);
+  assert.deepEqual(points(moved), [
+    "2026-08-10 active null",
+    "2026-11-10 active 8000",
+  ]);
+  assert.deepEqual(unpricedIn(moved), {
+    open: false,
+    until: at("2026-11-10T09:00:00Z"),
+  });
+  assert.deepEqual(unpricedIn(renewed), { open: false, until: null });
+});
+
+test("subscriptions with no price on record are known: the live ones, and when the others stopped", () => {
+  // Still paying, and nothing has said what.
+  assert.deepEqual(unpricedIn(historyOf(row({ worth: unknown() }), [])), {
+    open: true,
+    until: null,
+  });
+  // Ended in October with no price: months before then leave it out.
+  assert.deepEqual(
+    unpricedIn(
+      historyOf(
+        row({
+          worth: unknown({ status: "canceled" }),
+          endedAt: at("2026-10-10T09:00:00Z"),
+        }),
+        [],
+      ),
+    ),
+    { open: false, until: at("2026-10-10T09:00:00Z") },
+  );
+  // A trial, a paused one and a priced one aren't missing anything.
+  for (const status of ["trialing", "paused", "incomplete"])
+    assert.deepEqual(
+      unpricedIn(historyOf(row({ worth: unknown({ status }) }), [])),
+      { open: false, until: null },
+      status,
+    );
+  assert.deepEqual(unpricedIn(historyOf(row({ worth: worth(1500) }), [])), {
+    open: false,
+    until: null,
+  });
+  // A price of nothing is a price.
+  assert.deepEqual(unpricedIn(historyOf(row({ worth: worth(0) }), [])), {
+    open: false,
+    until: null,
+  });
+  // Only the stretches a report is about.
+  assert.deepEqual(
+    unpricedIn(
+      historyOf(row({ worth: unknown() }), []),
+      (each) => each.plan === "team",
+    ),
+    { open: false, until: null },
+  );
+});
+
+test("a first recorded change never rewrites the months before it", () => {
+  // Paying £15 since January, unpaid since a failed payment on 5 November.
+  const january = at("2026-01-10T09:00:00Z");
+  const unpaid = worth(1500, { status: "unpaid" });
+  const inNovember = row({
+    createdAt: january,
+    worth: unpaid,
+    paymentFailedAt: at("2026-11-05T09:00:00Z"),
+    currentPeriodEnd: at("2026-12-10T09:00:00Z"),
+    stripeEventAt: at("2026-11-26T09:00:00Z"),
+  });
+  const closed = historyOf(inNovember, []);
+  assert.deepEqual(points(closed), [
+    "2026-01-10 active 1500",
+    "2026-11-05 unpaid 1500",
+  ]);
+  // It pays again on 3 December: the first change ever kept for it, which
+  // remembers what the row said before.
+  const paid = historyOf(
+    row({
+      createdAt: january,
+      worth: worth(1500),
+      stripeEventAt: at("2026-12-03T09:00:00Z"),
+      currentPeriodEnd: at("2027-01-03T09:00:00Z"),
+    }),
+    [
+      {
+        ...change("2026-12-03T09:00:00Z", unpaid, worth(1500)),
+        startedAt: january,
+        before: {
+          endedAt: null,
+          eventAt: at("2026-11-26T09:00:00Z"),
+          paymentFailedAt: at("2026-11-05T09:00:00Z"),
+          periodEnd: at("2026-12-10T09:00:00Z"),
+        },
+      },
+    ],
+  );
+  // The closed months read as they did, and December is a reactivation.
+  assert.deepEqual(points(paid), [...points(closed), "2026-12-03 active 1500"]);
+  assert.deepEqual(
+    kinds(
+      movementsOf(
+        [{ organizationId: "org_1", subscriptionId: "sub_1", points: paid }],
+        {
+          currency: "GBP",
+        },
+      ),
+    ),
+    [
+      "2026-01-10 new 1500 → 1500",
+      "2026-11-05 churn 1500 → 0",
+      "2026-12-03 reactivation 1500 → 1500",
+    ],
+  );
+  // The same with no price before: December's event prices the past too.
+  const legacy = historyOf(row({ createdAt: january, worth: worth(1500) }), [
+    {
+      ...change(
+        "2026-12-03T09:00:00Z",
+        unknown({ status: "unpaid" }),
+        worth(1500),
+      ),
+      startedAt: january,
+      before: {
+        endedAt: null,
+        eventAt: at("2026-11-26T09:00:00Z"),
+        paymentFailedAt: at("2026-11-05T09:00:00Z"),
+        periodEnd: null,
+      },
+    },
+  ]);
+  assert.deepEqual(points(legacy), points(paid));
+  // One that had been cancelled: paying until the day its row said it ended.
+  const back = historyOf(row({ createdAt: january, worth: worth(1500) }), [
+    {
+      ...change(
+        "2026-12-03T09:00:00Z",
+        worth(1500, { status: "canceled" }),
+        worth(1500),
+      ),
+      startedAt: january,
+      before: {
+        endedAt: at("2026-09-20T09:00:00Z"),
+        eventAt: at("2026-09-20T09:00:00Z"),
+        paymentFailedAt: null,
+        periodEnd: null,
+      },
+    },
+  ]);
+  assert.deepEqual(points(back), [
+    "2026-01-10 active 1500",
+    "2026-09-20 canceled 1500",
+    "2026-12-03 active 1500",
+  ]);
+  // A paused one never paid, whenever its first change comes.
+  assert.deepEqual(
+    points(
+      historyOf(row({ createdAt: january, worth: worth(1500) }), [
+        {
+          ...change(
+            "2026-12-03T09:00:00Z",
+            worth(1500, { status: "paused" }),
+            worth(1500),
+          ),
+          startedAt: january,
+        },
+      ]),
+    ),
+    ["2026-01-10 paused 1500", "2026-12-03 active 1500"],
+  );
+});
+
+test("a row that disagrees with its last recorded change has the last word", () => {
+  // The change for its cancellation couldn't be kept: the row says
+  // canceled, the record still says active.
+  const lost = historyOf(
+    row({
+      worth: worth(1500, { status: "canceled" }),
+      endedAt: at("2026-11-20T09:00:00Z"),
+      stripeEventAt: at("2026-11-20T09:00:00Z"),
+    }),
+    [change("2026-09-01T10:00:00Z", null, worth(1500))],
+  );
+  assert.deepEqual(points(lost), [
+    "2026-09-01 active 1500",
+    "2026-11-20 canceled 1500",
+  ]);
+  assert.deepEqual(
+    kinds(
+      movementsOf(
+        [{ organizationId: "org_1", subscriptionId: "sub_1", points: lost }],
+        {
+          currency: "GBP",
+        },
+      ),
+    ),
+    ["2026-09-01 new 1500 → 1500", "2026-11-20 churn 1500 → 0"],
+  );
+  // A lost upgrade counts from Stripe's last word.
+  assert.deepEqual(
+    points(
+      historyOf(
+        row({
+          worth: worth(8000, { plan: "team" }),
+          stripeEventAt: at("2026-11-12T09:00:00Z"),
+        }),
+        [change("2026-09-01T10:00:00Z", null, worth(1500))],
+      ),
+    ),
+    ["2026-09-01 active 1500", "2026-11-12 active 8000"],
+  );
+  // A row that agrees adds nothing.
+  assert.deepEqual(
+    points(
+      historyOf(row({ worth: worth(1500) }), [
+        change("2026-09-01T10:00:00Z", null, worth(1500)),
+      ]),
+    ),
+    ["2026-09-01 active 1500"],
+  );
+});
+
+test("an unpaid subscription stopped at the earliest sign of it; a paused one never paid", () => {
+  const unpaid = worth(1500, { status: "unpaid" });
+  // Any later event moves Stripe's last word on, so it's only the latest
+  // the stop can have been.
+  assert.deepEqual(
+    points(
+      historyOf(
+        row({
+          worth: unpaid,
+          paymentFailedAt: at("2026-10-05T09:00:00Z"),
+          currentPeriodEnd: at("2026-10-10T09:00:00Z"),
+          stripeEventAt: at("2026-12-01T09:00:00Z"),
+        }),
+        [],
+      ),
+    ),
+    ["2026-08-10 active 1500", "2026-10-05 unpaid 1500"],
+  );
+  // A paid invoice since cleared the failure: the period's end, then.
+  assert.deepEqual(
+    points(
+      historyOf(
+        row({
+          worth: unpaid,
+          currentPeriodEnd: at("2026-10-10T09:00:00Z"),
+          stripeEventAt: at("2026-12-01T09:00:00Z"),
+        }),
+        [],
+      ),
+    ),
+    ["2026-08-10 active 1500", "2026-10-10 unpaid 1500"],
+  );
+  // A period that ends after Stripe's last word doesn't put the stop later.
+  assert.deepEqual(
+    points(
+      historyOf(
+        row({ worth: unpaid, currentPeriodEnd: at("2026-12-10T09:00:00Z") }),
+        [],
+      ),
+    ),
+    ["2026-08-10 active 1500", "2026-11-10 unpaid 1500"],
+  );
+  // Paused is a trial that ended with no card: it never counted.
+  assert.deepEqual(
+    points(historyOf(row({ worth: worth(1500, { status: "paused" }) }), [])),
+    ["2026-08-10 paused 1500"],
+  );
+});
+
+test("the demo login is listed only the demo seed's movements", () => {
   const movements = movementsOf(
     [
       history("org_real", "sub_1", [["2026-10-01T08:00:00Z", worth(1500)]]),
@@ -567,40 +913,32 @@ test("the demo login is shown movements without any customer's name", () => {
     ["org_real", "Jane Doe's workspace"],
     ["sample_org", "Sample Studio"],
   ]);
+  // An admin is listed them all, each with its workspace.
   const admin = listChanges(
-    movements,
+    listedMovements(movements, privacyFor({ id: "user_admin", role: "admin" })),
     names,
-    privacyFor({ id: "user_admin", role: "admin" }),
   );
   assert.deepEqual(
     admin.map((row) => row.organization),
     [
       { id: "org_real", name: "Jane Doe's workspace" },
       { id: "sample_org", name: "Sample Studio" },
-      // Deleted since: no name for anyone.
+      // Deleted since: no name to give.
       null,
     ],
   );
+  // A read-only account gets totals and charts: a real customer's movement
+  // isn't listed at all, named or not, as its day, plan and amount would
+  // point at them. The demo seed's own is.
   const viewer = listChanges(
-    movements,
+    listedMovements(movements, privacyFor({ id: "user_demo", role: "viewer" })),
     names,
-    privacyFor({ id: "user_demo", role: "viewer" }),
   );
-  // The amounts and days stay; a real customer's workspace is gone whole
-  // (no id, no initials), and only the demo seed's own row is named.
-  assert.deepEqual(viewer, [
-    { ...admin[0], organization: null },
-    admin[1],
-    admin[2],
-  ]);
-  // A caller that doesn't say how it sees people gets no customer at all.
-  assert.ok(
-    listChanges(movements, names, null).every(
-      (row) => row.organization === null,
-    ),
-  );
+  assert.deepEqual(viewer, [admin[1]]);
+  // A caller that doesn't say how it sees people is listed none.
+  assert.deepEqual(listedMovements(movements, null), []);
   const text = JSON.stringify(viewer);
   assert.equal(text.includes("Jane"), false);
   assert.equal(text.includes("org_real"), false);
-  assert.equal(text.includes("J. D."), false);
+  assert.equal(text.includes("2026-10-01"), false);
 });

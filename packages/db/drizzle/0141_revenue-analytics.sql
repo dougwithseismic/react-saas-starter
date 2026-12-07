@@ -11,6 +11,10 @@ CREATE TABLE "subscription_changes" (
 	"previous_interval_count" integer,
 	"previous_quantity" integer,
 	"previous_currency" text,
+	"previous_ended_at" timestamp with time zone,
+	"previous_event_at" timestamp with time zone,
+	"previous_payment_failed_at" timestamp with time zone,
+	"previous_period_end" timestamp with time zone,
 	"status" text NOT NULL,
 	"plan" text,
 	"amount" integer,
@@ -22,4 +26,4 @@ CREATE TABLE "subscription_changes" (
 );
 --> statement-breakpoint
 ALTER TABLE "subscriptions" ADD COLUMN "cancellation_feedback" text;--> statement-breakpoint
-CREATE INDEX "subscription_changes_subscription_idx" ON "subscription_changes" USING btree ("subscription_id","at");
+CREATE INDEX "subscription_changes_at_idx" ON "subscription_changes" USING btree ("at","recorded_at");

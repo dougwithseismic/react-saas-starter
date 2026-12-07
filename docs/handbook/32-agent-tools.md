@@ -295,7 +295,8 @@ reactivated, expansion, contraction and churned movements, MRR by plan, plan inv
 course and gift takings less refunds with the newsletter's share, cancellation reasons and the
 last whole month's churn. Its description states the definitions (a yearly price a twelfth a
 month, active and past_due only, before discounts and tax). The latest movements come with
-every organisation nulled: no customer is named. See [Analytics](analytics).
+every organisation nulled: no customer is named. A viewer's call lists only the demo seed's
+movements, as the page does. See [Analytics](analytics).
 
 The store tools (PRD 93, parts C and D1, `modules/agent-tools/store-tools.ts`) call the store and its
 orders, as Admin → Store does. `list_products` (the admin list's `q`, `status` and `page`) and

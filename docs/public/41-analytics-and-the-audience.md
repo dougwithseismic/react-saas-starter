@@ -84,9 +84,16 @@ What counts, and what doesn't:
 
 **Why subscribers cancelled** counts the reasons people pick when they cancel in Stripe's Customer Portal, such as "It's too expensive". To ask for a reason, turn on the cancellation reason in your Stripe portal settings. What a subscriber types in the comment box isn't stored.
 
-**Latest changes** lists the most recent movements with the workspace behind each one. The read-only demo login sees the same totals and charts, without any customer's name.
+**Latest changes** lists the most recent movements with the workspace behind each one. The read-only demo login sees the same totals and charts, and no customer's changes at all: a day, a plan and an amount can point at a customer even without a name.
 
 > Upgrades, downgrades and seat changes are recorded from the day this view shipped. Before that day, each subscription counts at the price it had then, all the way back to its start, so earlier plan changes don't show as expansion or contraction.
+
+If you had subscribers before your site kept each subscription's price, the page tells you what it can't yet count:
+
+- A subscription with no price on record counts as nothing until its next renewal or change. That event says what it pays, and the months before it are then counted at that price too, back to the month it started. Until then a warning says how many there are.
+- A subscription that ended before any price was recorded can't be counted. The page names the date: months before it leave those subscriptions out.
+- While either affects the last whole month, **Churned** shows a dash rather than a rate worked out from too small a start.
+- **ARR** is the rounded MRR times twelve, so a £190 yearly plan shows as £189.96.
 
 Agents read the same numbers with the `revenue_report` tool, which names no customer.
 

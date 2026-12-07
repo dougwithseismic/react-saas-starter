@@ -357,11 +357,15 @@ and send exactly the events above.
 event is about to overwrite (locked, `for update`), upserts, and when the status, plan, price
 amount, interval, interval count, quantity or currency differ (or there was no row), `recordChange`
 inserts one `subscription_changes` row: the event id (its key, so a row per event at most), the
-subscription, the organisation, the event's time, when the subscription was first seen, and
-the seven fields before (null for the first event heard) and after. An event the stale-event
+subscription, the organisation, the event's time, when the subscription was first seen, the
+seven fields before (null for the first event heard) and after, and four dates off the
+overwritten row (`previous_ended_at`, `previous_event_at`, `previous_payment_failed_at`,
+`previous_period_end`), which say when a subscription older than the record stopped paying. An event the stale-event
 guard drops records nothing. The insert runs in a savepoint and never throws: if it fails, a
 warning is logged and the subscription is still written. The table has no foreign keys, so the history outlives a deleted
-organisation. `cancellation_feedback` on `subscriptions` is `cancellation_details.feedback`,
+organisation, and one index, on `(at, recorded_at)`, the order its reader takes it in. Because
+the insert can fail without failing the event, the reader trusts the `subscriptions` row over
+the last change when they differ. `cancellation_feedback` on `subscriptions` is `cancellation_details.feedback`,
 the reason picked in the Customer Portal's cancel form (too_expensive, unused and the rest);
 the typed comment isn't stored. Only [Analytics](analytics) → Revenue reads either.
 

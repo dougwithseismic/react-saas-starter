@@ -549,8 +549,9 @@ const worthFields = [
 ] as const satisfies ReadonlyArray<keyof Worth>;
 
 // Keeps the change an event made to a subscription's status, plan, price or
-// quantity, with what it was before, so MRR's history survives the row
-// being overwritten. One row per event (the event id is its key), written
+// quantity, with what it was before (and the overwritten row's own dates,
+// which say when an older subscription stopped), so MRR's history survives
+// the row being overwritten. One row per event (the event id is its key), written
 // with the subscription in the webhook's transaction. In a savepoint that
 // never throws, like the invoice listeners: a report's history must not
 // fail the event that gives a customer their plan.
@@ -579,6 +580,10 @@ async function recordChange(
           previousIntervalCount: before?.priceIntervalCount ?? null,
           previousQuantity: before?.quantity ?? null,
           previousCurrency: before?.priceCurrency ?? null,
+          previousEndedAt: before?.endedAt ?? null,
+          previousEventAt: before?.stripeEventAt ?? null,
+          previousPaymentFailedAt: before?.paymentFailedAt ?? null,
+          previousPeriodEnd: before?.currentPeriodEnd ?? null,
           status: after.status,
           plan: after.plan,
           amount: after.priceAmount,

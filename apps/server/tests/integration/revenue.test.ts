@@ -276,6 +276,12 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
     const heronChanges = await changesOf(`sub_${heronKey}`);
     assert.equal(heronChanges.length, 1);
     assert.equal(heronChanges[0]?.previousQuantity, 3);
+    // And what the row it overwrote said of when: Stripe's last word.
+    assert.equal(
+      heronChanges[0]?.previousEventAt?.toISOString(),
+      "2026-09-10T09:00:00.000Z",
+    );
+    assert.equal(heronChanges[0]?.previousEndedAt, null);
     assert.equal(heronChanges[0]?.quantity, 2);
     assert.equal(
       heronChanges[0]?.startedAt.toISOString(),
@@ -535,8 +541,10 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
       month: "2026-11",
       churned: 0,
       startMrr: 3000,
+      incomplete: false,
       rate: 0,
     });
+    assert.equal(report.incompleteBefore, null);
     assert.deepEqual(report.plans, [
       {
         plan: "team",
@@ -636,9 +644,8 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
     // One plan alone, and a plan nobody has reads as every plan.
     const pro = await revenueReport(db, { months: 6, now, plan: "pro" });
     assert.equal(pro.plan, "pro");
-    // A caller that doesn't say how it sees people is told no customer.
-    assert.ok(pro.changes.length > 0);
-    assert.ok(pro.changes.every((row) => row.organization === null));
+    // A caller that doesn't say how it sees people is listed no movement.
+    assert.deepEqual(pro.changes, []);
     assert.equal(pro.now.mrr, 0);
     assert.equal(pro.series.at(-2)?.mrr, 1583);
     assert.equal(pro.series.at(-2)?.new, 1900);
@@ -665,6 +672,129 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
     assert.equal(early.now.mrr, 0);
     assert.equal(early.everPaid, false);
     assert.deepEqual(early.changes, []);
+
+    // Subscriptions from before prices were kept: every price column null,
+    // the currency with them. One still paying since June, one cancelled
+    // in November with a reason.
+    const legacy = await organisation("Legacy Ltd");
+    const legacyKey = `legacy${suffix}`;
+    await db.insert(schema.subscriptions).values([
+      {
+        id: `sub_${legacyKey}`,
+        organizationId: legacy,
+        stripeCustomerId: `cus_${legacyKey}`,
+        stripePriceId: "price_pro_test",
+        plan: "pro",
+        status: "active",
+        quantity: 1,
+        stripeEventAt: new Date("2026-06-01T09:00:00Z"),
+        createdAt: new Date("2026-06-01T09:00:00Z"),
+      },
+      {
+        id: `sub_gone_${suffix}`,
+        organizationId: legacy,
+        stripeCustomerId: `cus_${legacyKey}`,
+        stripePriceId: "price_pro_test",
+        plan: "pro",
+        status: "canceled",
+        quantity: 1,
+        canceledAt: new Date("2026-11-28T09:00:00Z"),
+        endedAt: new Date("2026-11-28T09:00:00Z"),
+        cancellationReason: "cancellation_requested",
+        cancellationFeedback: "unused",
+        stripeEventAt: new Date("2026-11-28T09:00:00Z"),
+        createdAt: new Date("2026-02-01T09:00:00Z"),
+      },
+    ]);
+    const unpriced = await revenueReport(db, { months: 6, now });
+    // They're the usual currency's (dollars), and counted, not lost: the
+    // live one is warned about, and the cancelled one's reason counts.
+    assert.equal(unpriced.currency, "USD");
+    assert.equal(unpriced.now.unpriced, 1);
+    assert.equal(unpriced.now.mrr, 2000);
+    assert.deepEqual(unpriced.cancellations, {
+      total: 2,
+      reasons: [
+        { reason: "too_expensive", count: 1 },
+        { reason: "unused", count: 1 },
+      ],
+    });
+    // Months before the cancelled one stopped leave it out, and say so;
+    // November opened without both, so there's no honest churn rate.
+    assert.equal(unpriced.incompleteBefore, "2026-11-28T09:00:00.000Z");
+    assert.deepEqual(unpriced.churn, {
+      month: "2026-11",
+      churned: 0,
+      startMrr: 3000,
+      incomplete: true,
+      rate: null,
+    });
+    // One plan's view counts its own; another currency's doesn't.
+    assert.equal(
+      (await revenueReport(db, { months: 6, now, plan: "team" })).now.unpriced,
+      0,
+    );
+    const elsewhere = await revenueReport(db, {
+      months: 6,
+      now,
+      currency: "GBP",
+    });
+    assert.equal(elsewhere.now.unpriced, 0);
+    assert.equal(elsewhere.cancellations.total, 0);
+    assert.equal(elsewhere.incompleteBefore, null);
+    // Its renewal on 11 December is the first event to say what the live
+    // one pays ($19 a month): the webhook keeps it with no price before.
+    await deliver("customer.subscription.created", legacyKey, legacy, {
+      shift: 40 * 86_400,
+      change(event) {
+        event.id = `evt_renewal_${legacyKey}`;
+      },
+    });
+    const [renewal] = await changesOf(`sub_${legacyKey}`);
+    assert.equal(renewal?.at.toISOString(), "2026-12-11T08:00:01.000Z");
+    assert.deepEqual(
+      [renewal?.previousStatus, renewal?.previousAmount, renewal?.amount],
+      ["active", null, 1900],
+    );
+    // It isn't new in December: it counts $19 from June, in every month.
+    const renewed = await revenueReport(db, { months: 6, now });
+    assert.equal(renewed.now.unpriced, 0);
+    assert.deepEqual(
+      renewed.series.map((row) => row.mrr),
+      report.series.map((row) => row.mrr + 1900),
+    );
+    assert.deepEqual(
+      renewed.series.map((row) => row.new),
+      report.series.map((row) => row.new),
+    );
+    assert.equal(renewed.now.mrr, 3900);
+    // The cancelled one never gets another event: its months stay short.
+    assert.equal(renewed.incompleteBefore, "2026-11-28T09:00:00.000Z");
+    assert.equal(renewed.churn?.rate, null);
+
+    // A change the webhook couldn't keep: the row says Heron's subscription
+    // ended on 18 December, the record still says two seats. The row has
+    // the last word, so its MRR doesn't count for good.
+    await db
+      .update(schema.subscriptions)
+      .set({
+        status: "canceled",
+        endedAt: new Date("2026-12-18T09:00:00Z"),
+        stripeEventAt: new Date("2026-12-18T09:00:00Z"),
+      })
+      .where(eq(schema.subscriptions.id, `sub_${heronKey}`));
+    const lost = await revenueReport(db, { months: 6, now });
+    assert.equal(lost.now.mrr, 1900);
+    assert.equal(lost.series.at(-1)?.churn, 1583 + 2000);
+    await db
+      .update(schema.subscriptions)
+      .set({
+        status: "active",
+        endedAt: null,
+        stripeEventAt: new Date(heronChanges[0]?.at ?? 0),
+      })
+      .where(eq(schema.subscriptions.id, `sub_${heronKey}`));
+    assert.equal((await revenueReport(db, { months: 6, now })).now.mrr, 3900);
 
     // The newsletter's own report now counts invoices less refunds too:
     // Merlin's $19 with $4 back.
@@ -693,6 +823,28 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
       },
     });
 
+    // And one of the demo seed's own organisations, a day ago.
+    const sample = `sample_revenue_${suffix}`;
+    await db.insert(schema.organization).values({
+      id: sample,
+      name: "Sample Studio",
+      slug: `sample-studio-${suffix}`,
+    });
+    await db.insert(schema.subscriptions).values({
+      id: `sub_sample_${suffix}`,
+      organizationId: sample,
+      stripeCustomerId: `cus_sample_${suffix}`,
+      plan: "pro",
+      status: "active",
+      quantity: 1,
+      priceInterval: "month",
+      priceIntervalCount: 1,
+      priceAmount: 900,
+      priceCurrency: "eur",
+      stripeEventAt: new Date(Date.now() - 86_400_000),
+      createdAt: new Date(Date.now() - 86_400_000),
+    });
+
     // The route: admins and viewers only.
     const boss = await account("Revenue Admin");
     const viewer = await account("Revenue Viewer");
@@ -716,23 +868,40 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
     assert.equal(body.billing, true);
     assert.equal(body.currency, "EUR");
     assert.deepEqual(body.currencies, ["EUR", "GBP", "USD"]);
-    assert.equal(body.now.mrr, 1900);
-    assert.equal(body.now.arr, 22800);
-    // An admin sees whose it was.
+    assert.equal(body.now.mrr, 2800);
+    assert.equal(body.now.arr, 33600);
+    // An admin is listed each movement, and whose it was.
     assert.deepEqual(
       body.changes.map((row) => [row.kind, row.amount, row.organization]),
-      [["new", 1900, { id: zephyr, name: "Zephyr Holdings" }]],
+      [
+        ["new", 900, { id: sample, name: "Sample Studio" }],
+        ["new", 1900, { id: zephyr, name: "Zephyr Holdings" }],
+      ],
     );
-    // The read-only demo login sees the same totals, and no customer.
+    // The read-only demo login sees the same totals and charts. A real
+    // customer's movement isn't listed for it at all (its day, plan and
+    // amount would point at them); the demo seed's own is.
     const demo = await call(`${url}?currency=EUR`, viewer.cookie);
     assert.equal(demo.status, 200);
     const demoText = await demo.text();
     const masked = revenueReportSchema.parse(JSON.parse(demoText));
     assert.deepEqual(masked.now, body.now);
     assert.deepEqual(masked.series, body.series);
+    assert.deepEqual(masked.plans, body.plans);
     assert.deepEqual(
       masked.changes.map((row) => [row.kind, row.amount, row.organization]),
-      [["new", 1900, null]],
+      [["new", 900, { id: sample, name: "Sample Studio" }]],
+    );
+    // In dollars every customer is real: nothing is listed.
+    const dollars = revenueReportSchema.parse(
+      await (await call(`${url}?currency=USD`, viewer.cookie)).json(),
+    );
+    assert.deepEqual(dollars.changes, []);
+    assert.ok(dollars.series.some((row) => row.mrr > 0));
+    assert.ok(
+      revenueReportSchema.parse(
+        await (await call(`${url}?currency=USD`, boss.cookie)).json(),
+      ).changes.length > 0,
     );
     for (const text of [
       demoText,
@@ -783,12 +952,27 @@ test("Analytics → Revenue counts MRR, its movements, other takings less refund
       ),
     );
     assert.equal(read.months, 12);
-    assert.equal(read.now.mrr, 1900);
+    assert.equal(read.now.mrr, 2800);
     assert.deepEqual(
-      read.changes.map((row) => [row.kind, row.organization]),
-      [["new", null]],
+      read.changes.map((row) => [row.kind, row.amount, row.organization]),
+      [
+        ["new", 900, null],
+        ["new", 1900, null],
+      ],
     );
     assert.equal(JSON.stringify(read).includes("Zephyr"), false);
+    // Called by the read-only demo login, it lists the demo seed's alone.
+    const demoRead = revenueReportSchema.parse(
+      await tool.handler(tool.input.parse({ currency: "EUR" }), {
+        session: { user: { id: viewer.id, role: "viewer" } },
+        headers: new Headers(),
+      } as never),
+    );
+    assert.equal(demoRead.now.mrr, 2800);
+    assert.deepEqual(
+      demoRead.changes.map((row) => [row.kind, row.amount, row.organization]),
+      [["new", 900, null]],
+    );
     assert.deepEqual(tool.input.parse({}), { months: 12 });
     assert.throws(() => tool.input.parse({ months: 7 }));
     assert.throws(() => tool.input.parse({ months: 6, customer: "x" }));

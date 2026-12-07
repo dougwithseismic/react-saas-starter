@@ -14,7 +14,9 @@
 - Upgrades, downgrades and seat changes are recorded from the day you update. Earlier months
   count each subscription at the price it had that day, and the page says so.
 - Revenue per newsletter post now takes refunds off plan invoices too.
-- The demo login sees the totals and charts, with no customer's name. Agents read the same
+- Subscribers from before prices were kept are counted from their next renewal, back to the
+  month they started; until then the page says how many it can't count yet.
+- The demo login sees the totals and charts, and no customer's changes. Agents read the same
   numbers with the `revenue_report` tool.
 - Try it: Admin → Analytics → Revenue.
 
