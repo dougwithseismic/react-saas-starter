@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "deae7fe8fc",
-    "date": "2026-12-07T05:10:54.000Z"
+    "commit": "c9af740e61",
+    "date": "2026-12-07T10:22:09.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -36,9 +36,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/12-email.md": {
-      "hash": "23274382f96a51d1780cc4575306b9d1868ef0fe",
-      "date": "2026-12-05T01:10:51.000Z",
-      "commit": "5992cc58b4"
+      "hash": "73a238282d1382458c2c967ab2a4956649d63350",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -66,14 +66,14 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "b659308ecb9c1b89ae6dacabb0cfd2fc7a0f08f1",
-      "date": "2026-12-06T16:30:49.000Z",
-      "commit": "1d8efb3279"
+      "hash": "87175aa09e7871745442dccfe9b675f5bb650231",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "ed70ed1ac270cabd4188c8e00f01c3ee9f4907dc",
-      "date": "2026-12-06T20:03:33.000Z",
-      "commit": "785b282986"
+      "hash": "28ea20f0803dc16751d2a2263df15e6d11f17c54",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
@@ -176,9 +176,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "6034358c661890185a63c886cb81d96f3be80818",
-      "date": "2026-12-05T01:10:51.000Z",
-      "commit": "5992cc58b4"
+      "hash": "98efcebce3081f154dd1054a9e0604e3f211cdff",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -187,8 +187,8 @@
     },
     "docs/public/52-automations.md": {
       "hash": "fd72292af676b423932378f8be9c5ec85535a290",
-      "date": "2026-12-07T09:46:13.106Z",
-      "commit": null
+      "date": "2026-12-07T10:22:09.000Z",
+      "commit": "c9af740e61"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "986967edbda083d9c764146f9289ac3039194e88",
-      "date": "2026-12-07T04:23:48.000Z",
-      "commit": "f53dd22489"
+      "hash": "8af0fc15894671ce42ff0d76f8f8d4e771bb6b54",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -236,9 +236,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/62-members-home.md": {
-      "hash": "e03d4c74e0d28ce3c762c97119e5af4cbc83cd53",
-      "date": "2026-12-05T14:31:32.000Z",
-      "commit": "826cd144bf"
+      "hash": "5586ab65859d1f5f3c0633ea08a01902ecf7a72d",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null
     },
     "docs/public/63-events.md": {
       "hash": "a43a1b4ef6823a8316167c57a896a3fa91451b06",
@@ -269,14 +269,68 @@
       "hash": "92e1e40a04519321c56446550eff8a5db36ffbbb",
       "date": "2026-12-06T18:25:18.000Z",
       "commit": "79f17bee42"
+    },
+    "docs/public/69-verified-reviews.md": {
+      "hash": "d0467d1b485117c477bcb36a537c14013eeb034a",
+      "date": "2026-12-07T10:23:03.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/52-automations.md",
-      "date": "2026-12-07T09:46:13.106Z",
+      "file": "docs/public/69-verified-reviews.md",
+      "date": "2026-12-07T10:23:03.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Reviews: fixes from the PR review",
+      "added": true
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/62-members-home.md",
+      "date": "2026-12-07T10:23:00.000Z",
+      "commit": null,
+      "line": "Verified reviews from buyers, students and members",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-07T10:22:09.000Z",
+      "commit": "c9af740e61",
+      "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
       "added": false
     },
     {
@@ -2525,19 +2579,25 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
-        "commit": "e20a72d192",
-        "date": "2026-12-06T14:59:51.000Z",
-        "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["apps/web/src/features/auth/layout.tsx"],
+        "commit": "c9af740e61",
+        "date": "2026-12-07T10:22:09.000Z",
+        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
+        "files": [
+          "apps/web/src/features/auth/brand.tsx",
+          "apps/web/src/features/auth/forms.tsx",
+          "apps/web/src/features/auth/hooks.ts",
+          "apps/web/src/features/auth/intent.ts",
+          "apps/web/src/features/auth/layout.tsx",
+          "apps/web/src/features/auth/queries.ts",
+          "packages/contracts/src/auth.ts"
+        ],
         "more": 0
-      }
-    ],
-    "docs/public/12-email.md": [
+      },
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
-        "files": ["packages/emails/src/template.ts"],
+        "files": ["apps/web/src/features/auth/layout.tsx"],
         "more": 0
       }
     ],
@@ -2551,6 +2611,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "c9af740e61",
+        "date": "2026-12-07T10:22:09.000Z",
+        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
+        "files": ["apps/server/src/modules/seo/renderer.ts"],
+        "more": 0
+      },
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
@@ -2581,6 +2648,15 @@
         "more": 0
       }
     ],
+    "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "c9af740e61",
+        "date": "2026-12-07T10:22:09.000Z",
+        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
+        "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/54-the-glossary.md": [
       {
         "commit": "e20a72d192",
@@ -2590,6 +2666,15 @@
           "apps/web/src/features/glossary/glossary.css",
           "apps/web/src/features/glossary/links.css"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "c9af740e61",
+        "date": "2026-12-07T10:22:09.000Z",
+        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
+        "files": ["packages/contracts/src/podcast.ts"],
         "more": 0
       }
     ]
