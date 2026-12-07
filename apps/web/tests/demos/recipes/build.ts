@@ -768,7 +768,7 @@ export const buildRecipes: Recipe[] = [
       await d.click(french.getByRole("button", { name: "Translate" }));
       const title = page.getByRole("heading", {
         level: 1,
-        name: "Plans that grow with you",
+        name: "Free. The code is on GitHub",
       });
       await d.waitFor(title);
       d.caption("Translate the page's words in place, then publish.");

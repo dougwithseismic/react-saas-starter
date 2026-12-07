@@ -10,6 +10,9 @@
   is the $20 a month of hosting on Railway and Stripe's fees in your own account, as before.
 - **Alternatives**, the comparison with building it yourself and the **Changelog** take the
   same look. The case study of this site calls the product by its name too.
+- **Pricing** opens on "Free. The code is on GitHub", with **Get the code** and **Open the
+  demo**. Its Free, Pro and Team plans are the demo's samples of what your own product can
+  charge through Stripe, and they work as before.
 - Contact, the blog, the guides, use cases, integrations, the answers, the glossary and the
   "Ready to build your product" band at the end of many pages now say Operator Stack instead of
   "the starter". **Partners** says it's the affiliate programme your own product gets, running

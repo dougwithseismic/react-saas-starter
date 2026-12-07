@@ -212,7 +212,10 @@ test("a page published at /signup before it was reserved keeps answering there",
   );
   await page.goto("/signup");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Plans that grow with you" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Free. The code is on GitHub",
+    }),
   ).toBeVisible();
   await expect(page).toHaveURL("/signup");
   // /login holds no page, so it still moves on.

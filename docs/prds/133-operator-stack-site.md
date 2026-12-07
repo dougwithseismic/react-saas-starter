@@ -178,6 +178,10 @@ rest (guides, blog, integrations, use cases, answers, glossary) need a copy pass
   polls, the case study, the answers library and the glossary say Operator Stack. Answers and
   glossary entries are installed once and never overwritten, so an installed site keeps their
   old words until a content fix brings the unedited ones across.
+- **Pricing** (`pages/pricing.ts`), on the launch small ones (#282): the Page hero says "Free.
+  The code is on GitHub" with Get the code then Open the demo, and calls the plans the demo's
+  samples; the plan cards and #282's yearly prices and checkout are unchanged.
+  Pricing's empty band and a price on a phone's first screen are not done.
 
 ## Implementation Notes (Content Fixes)
 
@@ -205,4 +209,5 @@ rest (guides, blog, integrations, use cases, answers, glossary) need a copy pass
 ## Status
 
 - Parts A and B: built on `autopilot/133-site-port` (PR #280), on the launch small ones (#282),
-  with the content fixes; pricing's free plan, sign-in and sign-up (part C) not started.
+  with the content fixes and pricing's hero; pricing's empty band and phone fold, and sign-in
+  and sign-up (part C), not started.
