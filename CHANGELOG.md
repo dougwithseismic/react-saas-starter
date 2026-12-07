@@ -70,6 +70,24 @@
   are expected, what works with no third-party keys, and storage for uploads on Railway.
 - Try it: on the pricing page, choose **Yearly**, then **Start free trial** on Pro, and sign up.
 
+### Find anything in the admin with ⌘K (PRD 139) · New
+- Press **⌘K** (Ctrl+K on Windows) anywhere in the admin, or **Search** in its header, and type
+  what you're after: a screen, a tab, a setting, or a page, product, course, post, person,
+  affiliate, order, form or experiment.
+- Settings are found by the words people use, not only their names: "gdpr" finds the cookie
+  banner, "smtp" the newsletter's email provider, "favicon" the site's icons, "tax" the
+  store's tax settings. A slip still finds it: "cokie" and "redirct" work.
+- Choosing a setting opens its page, scrolls to it, puts the cursor in it and makes it glow for
+  a moment. The address says where you landed, so Back and a shared link work.
+- People, orders and the rest come from the server, five of each kind with **See all in …**
+  for the rest, and only what your account may see: the read-only demo finds its sample
+  people, never real ones.
+- **New page**, **New product**, **New post**, **New experiment** and **Invite someone** start
+  from the bar, for accounts that can make changes.
+- An empty box lists the last eight places you opened. **⌘Enter** opens a result in a new tab.
+- On a phone the bar fills the screen, with **Cancel** at the top.
+- Try it: open the admin, press ⌘K and type "cookie".
+
 ### Chat threads open beside the chat · Improved
 - **Reply in thread** on a chat message, or its reply count, opens the thread in a panel beside
   the chat, where it was a separate post page. The chat stays where you were.

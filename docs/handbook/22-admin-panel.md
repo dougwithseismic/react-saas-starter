@@ -10,6 +10,8 @@ order: 22
 The admin panel at `/admin` is where the people running the business look after it. From one
 place an admin can:
 
+- find any screen, tab, setting, record or action with ⌘K or the header's **Search**, landing
+  on the setting itself (the command bar, PRD 139, below);
 - see counts across the product (users, organisations, paying subscriptions, affiliates, pages,
   experiments);
 - see what's set up and what's left (Admin → Setup, below);
@@ -933,6 +935,68 @@ page.
 (`/admin/experiments/$experimentId/variants/$variantId/edit`) sit outside the shell, each
 wrapped in `AdminGate`.
 
+**The command bar (PRD 139).** One `CommandMenu` (`features/shell/command-menu.tsx`, cmdk
+through `@repo/ui`'s `CommandDialog`) is mounted in both the app shell and `AdminShell`.
+⌘K / Ctrl+K opens it, and so does the admin header's **Search** button (just the magnifier on a
+phone). Its window listener runs in the capture phase and decides a moment later, so a view
+with its own ⌘K (a design canvas's find, an editor's link) takes the keys when it calls
+`preventDefault()`. The page editor and the variant editor sit outside both shells and keep
+their own palette. On a phone the bar fills the screen, with **Cancel** at the top.
+
+- **Places**, searched in the browser: `features/admin-search/registry.ts` lists every admin
+  screen without a parameter (`screens`, by address), the tabs and views kept in an address
+  (`tabs`), every setting with the key its field carries (`settings`), each email
+  (`emails`, from `emailKindLabels`) and the actions (`actions`), each with a label, its trail
+  ("Site settings › Cookie banner") and the words people use. `places.ts` turns them into rows
+  and loads with the bar for anyone who opens the admin, as its own chunk. `adminIndex(role)`
+  keeps the rows whose sidebar section the role opens (`sectionsFor`: every section for an
+  admin or a viewer, none for anyone else) and drops actions for a read-only account. The app's
+  own places (Dashboard, Account, Security, the organisation switcher, themes, Sign out, Invite
+  someone) are ranked with them.
+- **Matching** (`fuzzy.ts`): every word typed must match a word of the row's label, its other
+  words or its trail, whole, at its start, inside it (three letters or more), or with slips (one
+  for four to seven letters, two from eight; a swapped pair is one). The label counts most,
+  then the other words, then the trail, and a label that is or starts with what was typed comes
+  first, so "cookie" puts Cookie banner first. Ties keep the registry's order. While typing,
+  the group with the best match leads: Go to (screens, tabs, settings, ten), Actions (five),
+  Switch organisation (five), then the records.
+- **Landing on a setting.** A setting's address is its page with `?find=<key>` (and its tab,
+  as `search`). `useLandOnSetting()` (`land.ts`), mounted in `AdminShell`, reads `find` whenever
+  the page or the key changes, waits up to 5 s for the element with `data-find="<key>"`, and
+  after 1.2 s settles for the nearest key it falls under (`consent.text` on `consent`). It
+  scrolls it to the middle (no smooth scroll with reduced motion), focuses its checked radio,
+  then its first input, switch or select, then its first button, and sets `data-found` for 2 s,
+  which glows (`[data-found]` in `app/styles.css`). Choosing the place already open lands again
+  (`landAgain`). A `new.*` key presses that button instead (New page, New product, New post) and
+  takes `find` out of the address with a replace, so a reload doesn't press it again. The bar
+  stops its dialog from handing focus back when it closes after a pick, so the field keeps it.
+- **Records** come from `GET /api/admin/search?q=` (`apps/server/src/modules/admin-search`,
+  DTOs in `packages/contracts/src/admin-search.ts`), behind `requireAdmin`, so admins and
+  viewers only. `q` is 2 to 100 characters after trimming. Each kind is asked at once
+  (`Promise.allSettled`); one that fails is logged and left out, and only kinds with a match
+  come back, in `adminSearchKinds` order, each with up to five hits, `more`, and `seeAll` (its
+  list, filtered by `q` where the list takes one). People (`admin.users`), products
+  (`store.listProducts`), orders (`orders.list`, `sampleOnly` for a viewer, `orderRowShown`) and
+  community posts (`community.search` in the request's scope, through `communityView`) use their
+  module's own query and its privacy; pages, newsletter posts, courses, forms, experiments and
+  affiliates are a light `ILIKE` on title, name, slug, code or email, as their lists' own
+  queries are heavy or write (the affiliates list approves what's due). Pages leave out
+  overlays and put the closest title first. A viewer's search on people, affiliates and orders
+  matches the sample rows only (`privacy.limitsSearch`, `sampleRow`) and their names and emails
+  come back masked. `%` and `_` match themselves. It adds no migration: like the lists, it's
+  `ILIKE` without a trigram index, which a much larger site would want.
+- **In the browser** (`records.tsx`, its own chunk, loaded when someone who opens the admin
+  first types): asked 150 ms after typing pauses, with the query's `signal`, so the next key
+  cancels a question on its way; the earlier answer stays while the next loads. Each hit links
+  to its own admin page; **See all in …** shows when there are more than five.
+- **Recent places** (`recent.ts`): the last eight picked, newest first, kept in this browser
+  with Zustand (`admin-search-recent`) for the account that picked them (another sign-in starts
+  afresh), shown first while the box is empty. People, affiliates, orders and community posts
+  are never kept. A place is shown as the registry names it now, and left out once the role
+  can't open it.
+- **Keys**: ↑ ↓ move, Enter opens, ⌘Enter or Ctrl+Enter (and ⌘-click) opens in a new tab,
+  Escape closes.
+
 ## Where it lives
 
 - `apps/server/src/middleware/admin.ts`: `requireAdmin`, the one role check.
@@ -971,6 +1035,12 @@ wrapped in `AdminGate`.
 - `apps/web/src/app/router.tsx`: `adminRoute` and its children, lazy imports, `validateSearch`.
 - `apps/web/src/features/admin/nav.ts`: `adminGroups`, `adminFoot`, `adminSections`, `currentSection`, `siteSettingsPages`.
 - `apps/web/src/features/admin/shell.tsx`: `AdminShell` (sidebar, mode menu), `AdminGate`, `AdminRefusal`.
+- The command bar (PRD 139): `apps/web/src/features/shell/command-menu.tsx` (the bar),
+  `apps/web/src/features/admin-search/` (`registry.ts` what's findable, `places.ts` rows and
+  roles, `fuzzy.ts` matching, `land.ts` landing on a setting, `recent.ts` recent places,
+  `records.tsx` the records), `apps/server/src/modules/admin-search/` (`service.ts`,
+  `routes.ts`) and `packages/contracts/src/admin-search.ts`; `find` on `Field` and
+  `SettingsCard` in `packages/ui`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
@@ -1019,6 +1089,32 @@ wrapped in `AdminGate`.
 9. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
    and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`. Admins in
    integration tests need `passkey_verified_at` set on their session before they write.
+10. Make it findable with ⌘K (below): `apps/web/tests/admin-search.test.tsx` fails until it is.
+
+### Make a screen or setting findable with ⌘K
+
+1. A screen: add its address to `screens` in `apps/web/src/features/admin-search/registry.ts`
+   with its label and the words people would type for it (old names, other products' names,
+   what it's for). A tab or view kept in the address goes in `tabs`. An address with a
+   parameter goes in `recordRoutes` with where it's reached from; if people look for its
+   records by name, add a kind to the records search (step 4).
+2. A setting: give its field a key, `<Field find="store.taxMode">`, `<SettingsCard find="…">`, or
+   `data-find="…"` on any element, and add it to `settings` with the same `key`, its `page` (and
+   `search` for its tab), a `trail` from the page down (the card it's in) and its words. Name
+   keys `<area>.<field>`: a key that isn't on the page lands on the one it falls under.
+3. A new settings schema in `packages/contracts` (`<name>SettingsSchema`): add its key to
+   `settingsHomes` with the setting keys that edit it, or `elsewhere` saying where it's set.
+4. A new kind of record: add it to `adminSearchKinds` and `adminSearchKindInfo` in
+   `packages/contracts/src/admin-search.ts`, a source in `createAdminSearch`
+   (`modules/admin-search/service.ts`) that uses the module's own query and privacy where it has
+   one (a viewer finds sample people only), an icon in `kindIcons` (`records.tsx`), and a case in
+   `apps/server/tests/integration/admin-search.test.ts`. A kind that names people goes in
+   `adminSearchPeopleKinds`.
+5. An action: add it to `actions` with an address that does it, either its own screen
+   (`/admin/forms/new`) or the page with `?find=new.<thing>` on its button. Never a delete.
+6. Run `pnpm --filter @repo/web exec vitest run tests/admin-search.test.tsx`: it names any admin
+   route, settings schema or `find` key without an entry, and any registered key no field
+   carries.
 
 ### Give a field the formatted text editor
 
@@ -1098,6 +1194,9 @@ wrapped in `AdminGate`.
   has no feature imports; screens pass the media library and link search in.
 - Navigable state (search, page, selection, tabs) goes in the URL through `validateSearch`.
   Remote data goes through TanStack Query. Zustand holds UI preferences only.
+- The command bar never deletes anything: its actions start something, and a read-only account
+  doesn't see them. Its records come only from `GET /api/admin/search`, which asks each module
+  with that module's own access rules; recent places never keep a record that names someone.
 
 ## Check it
 
@@ -1168,6 +1267,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   `apps/server/tests/unit/markdown.test.ts` (`sameMarkdown`, `dialectIssue` and the link rules)
   and `tests/e2e/rich-text.spec.ts` (shortcuts, slash menu, link box, images, pasting, Markdown
   mode, the limit, no change on open, the phone toolbar, and no editor chunk on public pages).
+- The command bar: `apps/web/tests/admin-search.test.tsx` (every admin route, settings schema
+  and `find` key has an entry and the reverse, the synonyms and slips find the right rows,
+  "cookie" puts the cookie banner first, roles, recent places, and landing: scroll, focus, glow,
+  waiting, the nearest key, the chosen radio and pressing New page);
+  `apps/server/tests/integration/admin-search.test.ts` (401, 403 for a member, 400 for one
+  letter, each kind, five and `more`, overlays left out, `%` and `_`, and the viewer's limits:
+  sample people, orders and community posts only, no affiliates, nothing of a real person in
+  the answer); `apps/web/tests/e2e/admin-search.spec.ts` ("cookie" lands on the banner,
+  glowing and focused, then shows under Recent; an email finds the person, asked once typing
+  pauses; the phone layout at 390 with no sideways scroll).
 - `WEB_PORT=<port>` runs the e2e suite against a dev server on another port.
 - By hand: sign in as an admin, open `/admin`, search users, select one and check the URL holds
   `selected=<id>`. Change their role: the passkey prompt appears, and after it the change shows
