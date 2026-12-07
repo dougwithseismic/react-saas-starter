@@ -21,6 +21,7 @@ import {
   picturePaths,
   picturePathsOf,
   possibleLinkTargets,
+  shownWords,
   siteBlockContent,
   siteBlockPictures,
   userRoles,
@@ -347,6 +348,50 @@ test("a Markdown field's links are read as the site reads them", () => {
     const found = write(markdown);
     assert.equal(found.issue?.kind, "links", markdown);
     assert.deepEqual(found.changes, [], markdown);
+  }
+});
+
+test("words are read as the site shows them: plan tokens filled in, an Article trimmed", () => {
+  // Free has no yearly price, so this token fills in empty.
+  const empty = "{plan.free.yearly}";
+  assert.equal(shownWords(empty), "");
+  const text = "Read [the guide](/guide) first.";
+  const article = "Read [the guide](https://good.test) first.";
+  const tree = (words: string, markdown: string): ContentTree => ({
+    ROOT: node("Page", null, {}, ["text", "article"]),
+    text: node("Text", "ROOT", { text: words, format: "markdown" }),
+    article: node("Article", "ROOT", { title: "The guide", markdown }),
+  });
+  const write = (words: string, markdown: string) =>
+    contentChanges(tree(text, article), tree(words, markdown));
+  // Rewording around a link, a plan token that fills in, spaces either end.
+  for (const [words, markdown] of [
+    ["Read [our guide](/guide) first.", `Read [our guide](https://good.test).`],
+    [`${text} From {plan.team.price}.`, `${article} From {plan.team.price}.`],
+    [`  ${text}  `, `    ${article}\n\n`],
+  ] as const) {
+    const found = write(words, markdown);
+    assert.equal(found.issue, null, `${words} | ${markdown}`);
+    assert.equal(found.changes.length, 2);
+  }
+  // A token that fills in empty joins pieces into a link, and the trim
+  // makes an indented line (code as stored) a reference definition.
+  const refused: [string, string][] = [
+    [`${text} [Offer]${empty}(https:${empty}//evil.test/x)`, article],
+    [text, `${article} [deal]${empty}(//evil.test/deal)`],
+    [text, `${article} https:${empty}//evil.test/auto`],
+    [text, `${article} www${empty}.evil.test`],
+    [text, `${article} ![x]${empty}(https:${empty}//evil.test/p.gif)`],
+    [text, `${empty}[a]: //tracker.test/p.gif\n\n${article} ![a]`],
+    [text, `    [a]: //tracker.test/p.gif\n\n${article} ![a]`],
+    [text, `    [a]: https&#58;//evil.test/p.gif\n\n${article} ![a]`],
+  ];
+  for (const [words, markdown] of refused) {
+    const [was, now] = words === text ? [article, markdown] : [text, words];
+    assert.equal(keepsLinkTargets(was, now), false, now);
+    const found = write(words, markdown);
+    assert.equal(found.issue?.kind, "links", now);
+    assert.deepEqual(found.changes, [], now);
   }
 });
 

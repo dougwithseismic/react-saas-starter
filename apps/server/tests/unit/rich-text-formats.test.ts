@@ -165,6 +165,26 @@ test("one check finds an unsafe link in any block of a tree, for every write", (
     unsafeContentLink({ a: { props: { markdown: "[x](/a)" } } }),
     null,
   );
+  // Read as the site shows it too: a plan token that fills in empty
+  // ("{plan.free.yearly}") and the Article's trim don't hide an address.
+  const empty = "{plan.free.yearly}";
+  for (const markdown of [
+    `[x]${empty}(javascript:alert(1))`,
+    `    [x]: javascript:alert(1)\n\n![x]`,
+  ])
+    assert.match(
+      unsafeContentLink({ a: { props: { markdown } } }) ?? "",
+      /javascript:/,
+      markdown,
+    );
+  assert.match(
+    unsafeContentLink({
+      a: {
+        props: { text: `[x]${empty}(javascript:alert(1))`, format: "markdown" },
+      },
+    }) ?? "",
+    /javascript:/,
+  );
   // A short field whose format alone changes is checked as it'll read.
   assert.match(unsafeShortText(unsafe, "markdown") ?? "", /javascript:/);
   assert.equal(unsafeShortText(unsafe, undefined), null);

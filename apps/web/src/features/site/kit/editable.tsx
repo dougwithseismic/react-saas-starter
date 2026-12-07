@@ -22,6 +22,7 @@ import {
   type SiteCourse,
   type SiteNewsletter,
   type SiteStore,
+  shownWords,
 } from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -299,7 +300,8 @@ export function EText({
   const [value, setValue] = useBlockProp<string>(path);
   const [format] = useBlockProp<string>("format");
   const raw = bound ?? (typeof value === "string" ? value : "");
-  const text = resolvePlanTokens(raw);
+  // As the link checks read it (shownWords): plan tokens filled in.
+  const text = shownWords(raw);
   const markdown =
     formattable && bound === undefined && isMarkdownFormat(format);
   const { id, selected, actions, words } = useNode((node) => ({

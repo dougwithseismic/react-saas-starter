@@ -616,12 +616,31 @@ test("a content editor's words keep their links, their pictures come from the li
           "Read [our guide](https://good.test) first.";
       }),
     );
+    // And as it shows, plan tokens filled in and trimmed: a token that
+    // fills in empty joins a link, an indent trimmed away makes a
+    // definition. A token that fills in with words is still words.
+    const empty = "{plan.free.yearly}";
+    await ok(
+      await save((content) => {
+        (content.article as Layer).props.markdown =
+          "Read [our guide](https://good.test) first, from {plan.team.price}.";
+      }),
+    );
+    await refused(
+      await save((content) => {
+        (content.intro as Layer).props.text =
+          `Read [our guide](/guide) first. [Offer]${empty}(https:${empty}//evil.test/x)`;
+      }),
+      "Content editors can change words and pictures only, so you can't change where a link goes (Text).",
+    );
     for (const markdown of [
       "Read [our guide](https://good.test) first. 1https://evil.test",
       "Read [our guide](https://good.test) first. _www.evil.test_",
       "Read [our guide][1] first.\n\n[1]:\n//evil.test/x",
       "Read [our guide][1] first.\n\n> [1]: //evil.test/x",
       "Read [our guide](https://good.test) first. ![x][1]\n\n[1]:\n//tracker.test/p.gif",
+      `Read [our guide](https://good.test) first. ![x]${empty}(https:${empty}//evil.test/p.gif)`,
+      "    [a]: //tracker.test/p.gif\n\nRead [our guide](https://good.test) first. ![a]",
     ])
       await refused(
         await save((content) => {

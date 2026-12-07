@@ -31,6 +31,7 @@ import {
 import { inlineMarkdownTree } from "./inline-markdown.js";
 import { markdownTree } from "./markdown.js";
 import { libraryPictureId } from "./media.js";
+import { shownWords } from "./plan-facts.js";
 import { sameTree } from "./tree-diff.js";
 
 /** Said for a page or a part of Admin a content editor can't open. */
@@ -305,16 +306,37 @@ const linkReadings: readonly ((text: string) => Set<string>)[] = [
   possibleLinkTargets,
 ];
 
+/*
+ * The words as stored and as the site shows them (`shownWords`): plan
+ * tokens filled in, and trimmed as an Article's Markdown is. A token that
+ * fills in empty ("{plan.free.yearly}") can join two harmless pieces into
+ * a link, and the trim can turn an indented line (code) into a reference
+ * definition, so each form is read too, whatever the field.
+ */
+const shownForms: readonly ((text: string) => string)[] = [
+  (text) => text,
+  (text) => shownWords(text),
+  (text) => shownWords(text, { markdown: true }),
+];
+
 /**
  * Whether the words after a change link nowhere the words before didn't:
- * in each reading, every address after is one there was before.
+ * in each form and each reading, every address after is one there was
+ * before.
  */
 export function keepsLinkTargets(before: string, after: string) {
-  return linkReadings.every((read) => {
-    const was = read(before);
-    for (const target of read(after)) if (!was.has(target)) return false;
-    return true;
-  });
+  const forms = new Map<string, [string, string]>();
+  for (const shown of shownForms) {
+    const pair: [string, string] = [shown(before), shown(after)];
+    forms.set(pair.join("\u0000"), pair);
+  }
+  return [...forms.values()].every(([was, now]) =>
+    linkReadings.every((read) => {
+      const targets = read(was);
+      for (const target of read(now)) if (!targets.has(target)) return false;
+      return true;
+    }),
+  );
 }
 
 type Path = (string | number)[];

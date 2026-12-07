@@ -15,11 +15,7 @@
  * one undo step on the page. Escape, Done or choosing another layer closes it.
  */
 import { useNode } from "@craftjs/core";
-import {
-  answerOutline,
-  readingMinutes,
-  resolvePlanTokens,
-} from "@repo/contracts";
+import { answerOutline, readingMinutes, shownWords } from "@repo/contracts";
 import {
   type MouseEvent,
   useDeferredValue,
@@ -91,8 +87,9 @@ function ArticleView({
   // it a section at a time (LiveMarkdown), in a render typing can interrupt.
   const live = useDeferredValue(markdown);
   const source = editing ? live : markdown;
-  // Plan tokens ("{plan.team.price}") read from billing.ts, as in all site text.
-  const body = useMemo(() => resolvePlanTokens(source.trim()), [source]);
+  // Plan tokens ("{plan.team.price}") read from billing.ts, as in all site
+  // text; the link checks read the same (shownWords).
+  const body = useMemo(() => shownWords(source, { markdown: true }), [source]);
   const outline = useMemo(
     () => (contents ? answerOutline(body) : []),
     [contents, body],
