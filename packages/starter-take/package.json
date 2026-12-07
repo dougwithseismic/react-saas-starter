@@ -1,0 +1,14 @@
+{
+  "name": "@repo/starter-take",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "typescript": "^7.0.2"
+  }
+}
