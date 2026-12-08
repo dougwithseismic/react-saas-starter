@@ -131,6 +131,8 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   open, and everyone can see it,' but that's okay because it's a demo"). Real people are unlikely
   to sign up and buy there, so new features don't add masking for the read-only demo beyond what
   exists. The demo still never writes.
+- No hosted multi-tenant cloud version (user, 2026-12-08: "nah lets skip it"). The product stays
+  one business per deployment; don't plan a cloud wave unless the user brings it back.
 - One email sender (user, 2026-12-03, "we shouldn't be forcing people to use multiple email
   senders… if resend is the way and we use React Email, then I would drop Loops completely"): the
   research (#193) found Loops' API can't send campaigns, so every email goes through Resend,

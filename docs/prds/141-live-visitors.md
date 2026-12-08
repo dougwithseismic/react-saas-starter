@@ -53,4 +53,11 @@ team's presence for the widget.
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+Part A shipped 2026-12-08 in 38b41812 (PR #290, merged together with #291), no migration.
+
+- Admin → Live (Growth): everyone with a page open in the last 5 minutes, refreshed every 10 seconds, with the count, the device split, a 30-minute chart and the top pages, sources and countries. Tabs whose visitor hasn't answered the cookie banner send an anonymous `POST /api/presence`: counted per tab, never listed, nothing stored.
+- Right now on Admin → Overview: on the site now, sign-ups, orders and takings today with sparklines and a change against yesterday by the same time, plus the event on now and an open /status incident.
+- `GET /api/admin/live` in `modules/analytics`, admins only (checked on the server by `role`), masked in the read-only demo.
+- Production, 2026-12-08: in the demo Live showed 0 visitors and "+ 1 page open, no cookie answer yet" (the checking tab); the signed-out API answers 401.
+- The batch gate's full e2e first failed 47 tests, nearly all on the phone project, while the machine's load average was 65 to 88; all 46 locations passed on a re-run at normal load.
+- Open: presence lives in per-process memory (a second API replica needs a shared store); an unlisted tab back after 5 quiet minutes starts a new stay; the open-chats tile waits for part B.

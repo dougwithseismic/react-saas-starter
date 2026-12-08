@@ -42,4 +42,12 @@ settings card, the handbook's agent-tools page and the changelog. After PRD 140 
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+Shipped 2026-12-08 in 38b41812 (PR #291, merged together with #290), migration 0146_support-agent (`support_agent_settings`, `support_drafts`, `support_conversations.handed_over_at`, `support_messages.agent_name`).
+
+- Seven support tools on the agent-tools registry: list, read, search help, draft a reply, send a reply, resolve, and draft an answer from a conversation. The server calls no model.
+- Admin → Support → Settings → Agent: Off, Approval or On, the name customers see, the prompt to paste and Connect Claude Code. Support's own mode decides; the four writers are on in the registry so Admin → Agents doesn't queue them a second time.
+- Approval keeps the reply as a draft above the composer with Send, Edit and Discard. A teammate's reply, an assignment, a handover or switching to Off drops it, checked under the conversation's row lock.
+- Talk to a person, typed or pressed, moves the conversation to Open and unassigned; the agent's writers answer CONFLICT from then on.
+- Make it an answer (resolved conversations) drafts an answer with names, emails and phone numbers removed; nothing is published.
+- Production, 2026-12-08: the Agent card renders in the read-only demo (so 0146's table answers); `/api/admin/support/agent` answers 401 signed out; a visitor's `POST /api/support/person` with no conversation returns their empty chat.
+- Open: `search_help` overlaps 140 B's help suggestions.
