@@ -1,0 +1,136 @@
+# PRD 140: Support chat on the site and in the app, answered from Admin → Support
+
+## Goal
+
+The user, 2026-12-08: "What if there was a chat, like a support chat, and a support section? That
+could be on the homepage, and it could also be on the dashboard of the SaaS thing. In admin, we're
+going to have support, or maybe an overall dash where we have all of the chats, who's currently on
+the site, and just all of this stuff." Then: "You can start it with autopilot, please, and
+remember, you can use multiple sub-agents to get the work done faster."
+
+Every buyer of the starter has to talk to their customers. Today they bolt on Intercom or Crisp:
+a second bill per seat (and per AI answer), a script on every page, and the conversations in
+someone else's database, cut off from the plan, orders and courses that explain who is asking.
+Operator Stack already has a real-time channel from our own server, DMs with an inbox, unread
+counts, push and batched email, presence in the live room, first-party analytics and agent tools.
+This PRD turns that plumbing into support: a chat bubble on the site and in the app, and an inbox
+in the admin where the whole team answers, with the customer's account beside the conversation.
+
+## Locked decisions
+
+- **Its own module, not a DM or a chat space.** `apps/server/src/modules/support`, its schema in
+  `packages/db/src/schema/support.ts`, its DTOs in `packages/contracts/src/support.ts`. Support
+  conversations are read by the whole team, assigned and resolved; members' DMs stay private
+  (PRD 118: admins never read members' messages). It reuses the real-time hub, the message
+  composer and list patterns, the email sender, the bell and push, never their tables.
+- **Who answers.** People with `role = admin`. Content editors (PRD 83 B) don't see Support. The
+  read-only demo sees the inbox with each customer masked (name, email, account) and message text
+  replaced with "Hidden in the demo", like DMs; it can't reply, note, assign or resolve.
+- **Who asks.** Anyone on a public site page, signed in or not, and anyone signed in to the app.
+  - A signed-in person's conversations belong to their account.
+  - An anonymous visitor gets a random visitor token in an httpOnly, SameSite=Lax cookie
+    `support_vid` (a hash is stored, never the token), set only when they send their first
+    message: it's the service they asked for, so it isn't gated by the cookie banner, and the
+    cookie banner's page lists it as necessary.
+  - When a visitor with a conversation signs in or signs up in the same browser, their
+    conversations move to the account on the next support request, and the cookie is cleared.
+  - Never by email alone: typing an email in the widget doesn't attach the conversation to an
+    account with that email.
+- **Conversations.** Status `open` (waiting on the team), `waiting` (waiting on the customer) or
+  `resolved`. A customer's message reopens a resolved conversation. An assignee (an admin, or
+  nobody), the page it started on, the surface (`site` or `app`), the last message's time, and
+  read markers for the customer and the team. One open conversation per visitor or account at a
+  time in the widget (a new message goes into it); the inbox can hold many per customer.
+- **Messages.** Kinds `customer`, `team`, `note` (internal, never shown or sent to the customer)
+  and `event` (assigned, resolved, reopened; shown small in both views where public). Plain text
+  up to 4,000 characters, links made clickable on display, no HTML. A team message shows the
+  admin's first name and avatar to the customer.
+- **Real time.** The team gets new conversations and messages over the existing stream
+  (`GET /api/realtime`) on an admin-only topic. The customer gets their conversation live:
+  signed-in people over the same stream on their conversation's topic; anonymous visitors over a
+  visitor stream authorised by `support_vid` for their own conversations only. Every live event
+  is also safe to refetch (handle twice), and the widget falls back to polling every 15 seconds
+  if the stream can't open.
+- **Email when they've left.** The widget asks an anonymous visitor, after their first message,
+  "Where can we reply if you leave?" (optional). When a team message isn't read within 5 minutes,
+  the customer gets one email with the reply and a link back; more replies in the next 30 minutes
+  go in the same email's follow-up, not a new one each time. A signed-in person's link opens the
+  app's Support page; a visitor's link carries a single-use token, valid 14 days, that restores
+  the visitor cookie in that browser. Reply-by-email (an inbound address) is not in this PRD.
+- **Abuse.** Per IP: at most 5 new conversations an hour; per visitor or account: 20 messages a
+  minute. A honeypot field on the first message. Admins can **Block** a visitor or account from
+  support: their sends are accepted and dropped, and they aren't told. Messages are kept until
+  deleted with the account (PRD 134's export and account deletion include them in PRD 143).
+- **The bubble never fights the page.** One launcher, bottom-right, on public site pages and in
+  the app shell. It sits above the cookie card while that's open, never over the phone tab bar,
+  and it hides while a slide-in or popup overlay is open (the site's one interruption a visit
+  stays one). It doesn't show in the page editor, the admin, previews or the read-only demo's
+  editor frames. Keyboard: it's a button with a name, the panel traps focus and Escape closes it.
+- **On by default, off in one click.** Admin → Support → Settings: **Chat on the site** and
+  **Chat in the app**, both on for a new site. The settings that shape it (greeting, office
+  hours, which pages, suggestions) are part B.
+
+## Acceptance criteria
+
+Part A (the inbox and a working bubble, end to end):
+
+- WHEN an anonymous visitor opens the bubble on a public page and sends a message THEN the system
+  SHALL create a conversation with status `open`, set `support_vid`, show the message in the
+  panel and show the conversation at the top of Admin → Support → Open within 2 seconds, without
+  a reload.
+- WHEN an admin replies THEN the visitor's open panel SHALL show the reply live, and the launcher
+  SHALL show an unread dot if the panel is closed.
+- WHEN the visitor reloads or opens another page THEN the panel SHALL show the same conversation.
+- WHEN an admin adds a note THEN the customer SHALL never receive it in the panel, the API or an
+  email.
+- WHEN a signed-in person opens the bubble in the app THEN the conversation SHALL be tied to
+  their account and the inbox SHALL show their name, email, workspace, plan and, where they
+  exist, their orders, courses and community profile beside the conversation.
+- WHEN a visitor with a conversation signs in THEN that conversation SHALL appear under their
+  account in the inbox and in the panel, and no other visitor's conversations SHALL move.
+- WHEN an admin resolves a conversation THEN it SHALL leave Open, and a later customer message
+  SHALL reopen it.
+- WHEN a team reply is unread for 5 minutes and the customer left an email THEN the system SHALL
+  send one email with the reply and a link that reopens the conversation in that browser.
+- WHEN a content editor or a signed-out caller calls an admin support route THEN the server SHALL
+  answer 403 or 401; WHEN a visitor asks for a conversation that isn't theirs THEN it SHALL
+  answer 404.
+- WHEN the read-only demo opens Admin → Support THEN it SHALL see conversations with customers
+  masked and message text hidden, and every write SHALL answer 403.
+- WHEN an IP starts a sixth conversation in an hour THEN the server SHALL answer 429.
+- WHEN **Chat on the site** is off THEN no public page SHALL load the widget's code.
+
+Part B (settings and the support section): see Tasks.
+
+## Tasks
+
+Part A, in order (the contract first, then three chunks in parallel):
+
+1. **Contract** (lead): the schema and migration (`support_visitors`, `support_conversations`,
+   `support_messages`, `support_blocks`, `support_email_links`), `packages/contracts/src/support.ts`
+   (DTOs, limits, statuses, real-time event names), the route map below, the settings keys.
+2. **Server** (lead): `modules/support` with the visitor routes
+   (`GET /api/support/me`, `POST /api/support/messages`, `POST /api/support/read`,
+   `POST /api/support/email`, `GET /api/support/stream`, `GET /api/support/link/:token`) and the
+   admin routes (`GET /api/admin/support/conversations?status&assignee&q`,
+   `GET /api/admin/support/conversations/:id`, `POST …/:id/messages` (reply or note),
+   `PATCH …/:id` (status, assignee), `POST …/:id/read`, `POST /api/admin/support/blocks`,
+   `GET|PUT /api/admin/support/settings`), the claim on sign-in, the unread-reply email job,
+   rate limits, the demo masks, audit entries, integration tests.
+3. **Admin inbox** (builder): Admin → Support in the sidebar with an open count; the list (Open,
+   Waiting, Resolved, All; Mine, Unassigned; search), the conversation with reply and note
+   composers, assign, resolve and reopen, Block, and the customer panel; live through the stream.
+4. **Widget** (builder): the launcher and panel for public site pages and the app shell, the
+   email ask, unread dot, live updates with the polling fallback, placement rules above,
+   lazy-loaded so pages pay nothing until it's opened (only the launcher button renders first).
+
+Part B (after A): Admin → Support → Settings (greeting, office hours and "usually replies in",
+which pages show the bubble, team faces), offline mode outside office hours, help suggestions
+from /docs and /answers as the visitor types, the app's **Support** page (your conversations,
+search the help, start a new one), push and a sound for signed-in customers, a sample
+conversation through the site patch labelled as a sample, `/features/support` with its clip,
+the handbook page and the changelog.
+
+## Implementation Notes
+
+(Filled in after shipping.)

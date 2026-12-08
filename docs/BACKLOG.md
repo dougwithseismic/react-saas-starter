@@ -542,6 +542,32 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Launch small**: the pricing card's interval, checkout intent, the getting-started guide and setup scripts; the pricing page's look waits for 133 B.
 - Then 134 (admin data export), 135 and 138 (course analytics, affiliates), 136 (`scripts/` only), 137 (the service worker and the player).
 
+### Wave: talk to your customers (planned 2026-12-08, the user's brief: "What if there was a chat, like a support chat, and a support section? That could be on the homepage, and it could also be on the dashboard of the SaaS thing. In admin, we're going to have support, or maybe an overall dash where we have all of the chats, who's currently on the site, and just all of this stuff." Then: "You can start it with autopilot, please, and remember, you can use multiple sub-agents to get the work done faster.")
+
+A built-in support chat in place of Intercom or Crisp, on the plumbing the community already has
+(the real-time channel, DMs' composer and email, push, first-party analytics, agent tools), in
+its own module: support is read by the whole team, DMs stay private. Market notes in
+`docs/MARKET.md` (Support chat).
+
+- [~] (building since 2026-12-08, lead; migration 0145_support, ports 4340/4341, gate db `starter_gate_140`) PRD 140 part A — Support chat: a bubble on the site and in the app, Admin → Support's inbox with notes, assignment, resolve and the customer's account beside it, live both ways, an email when a reply goes unread. L.
+- [ ] PRD 140 part B — Support settings (greeting, office hours, pages), offline mode, help suggestions from /docs and /answers, the app's Support page, push for customers, a sample conversation, `/features/support` and its clip (after 140 A). M.
+- [~] (building since 2026-12-08, side session "Live"; ports 8610/8611, gate db prefix `_l6`, no migration expected) PRD 141 part A — Who's on the site now (Admin → Live) and a Right now strip on Admin → Overview, from first-party analytics under the same consent. M.
+- [ ] PRD 141 part B — Say hi from Live into a visitor's bubble, open chats in the Right now strip, the team's presence in the widget (after 140 A). S–M.
+- [ ] PRD 142 — Your agent answers support: agent tools with Off/Approval/On, drafts above the composer, handover to a person, and Make it an answer (after 140 A). M.
+- [ ] PRD 143 — Run support well: saved replies, assignment, ratings, reports, snooze, export, import and transcripts (after 140 B). M.
+
+Lanes (migrations and template points numbered at merge; e2e under the shared lock
+`~/.cache/starter-e2e.lock`):
+- **Support** (lead, with builders for the inbox and the widget inside the round): 140 A → 140 B
+  → 143. Owns `modules/support`, `packages/contracts/src/support.ts`,
+  `packages/db/src/schema/support.ts`, `apps/web/src/features/support*`.
+- **Live** (side session): 141 A now (the analytics module, the analytics client's beat,
+  Admin → Overview), then 141 B once 140 A is merged.
+- **Agents** (side session after 140 A merges): 142. Owns `agent-tools/support-tools.ts` and the
+  draft strip.
+- Shared files: the admin sidebar (`features/admin/nav.ts`), the router's generated tree, the
+  contracts index, the changelog and the handbook index (add-only, a rebase resolves them).
+
 ## UX
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:
