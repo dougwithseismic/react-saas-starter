@@ -15,13 +15,8 @@ import { Avatar, Badge, cn } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
-import {
-  customerKind,
-  customerName,
-  percent,
-  shortTime,
-  surfaceLabels,
-} from "./format";
+import { shortTime } from "../../support/format";
+import { customerKind, customerName, percent, surfaceLabels } from "./format";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

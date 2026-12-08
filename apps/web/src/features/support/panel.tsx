@@ -12,7 +12,7 @@
  * the team has written something unread.
  */
 import {
-  isSafeUrl,
+  linkParts,
   type SupportMe,
   type SupportMessage,
   type SupportSurface,
@@ -20,13 +20,13 @@ import {
   supportContactInputSchema,
   supportLimits,
 } from "@repo/contracts";
+import { initials } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, LoaderCircle, X } from "lucide-react";
 import {
   type FormEvent,
   Fragment,
   type KeyboardEvent,
-  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -41,6 +41,7 @@ import { useMediaQuery } from "../../lib/media-query";
 import { sessionOptions } from "../auth/queries";
 import { wrapTab } from "../site/kit/focus";
 import { useScrollLock } from "../site/scroll-lock";
+import { clock, dayLabel } from "./format";
 import {
   readSupport,
   saveSupportContact,
@@ -57,53 +58,34 @@ const groupGapMs = 5 * 60_000;
 
 /* Words and times ------------------------------------------------------ */
 
-const webAddress = /https?:\/\/[^\s<>"]+/g;
-const trailing = /[.,!?;:'")\]]+$/;
-
 /** A message's text with its web addresses as links; never HTML. */
-export function Linked({ text }: { text: string }) {
-  const parts: ReactNode[] = [];
-  let at = 0;
-  for (const found of text.matchAll(webAddress)) {
-    const start = found.index ?? 0;
-    const href = found[0].replace(trailing, "");
-    if (start > at) parts.push(text.slice(at, start));
-    parts.push(
-      href && isSafeUrl(href) ? (
-        <a key={start} href={href} target="_blank" rel="noopener noreferrer">
-          {href}
-        </a>
-      ) : (
-        href
-      ),
-    );
-    at = start + href.length;
-  }
-  if (at < text.length) parts.push(text.slice(at));
-  return <>{parts}</>;
+function Linked({ text }: { text: string }) {
+  return (
+    <>
+      {linkParts(text).map((part, index) =>
+        part.kind === "link" ? (
+          <a
+            // Parts never reorder.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            key={index}
+            href={part.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {part.text}
+          </a>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts never reorder
+          <Fragment key={index}>{part.text}</Fragment>
+        ),
+      )}
+    </>
+  );
 }
 
 const dayOf = (iso: string) => new Date(iso).toDateString();
-function dayLabel(iso: string, now: number) {
-  const day = new Date(iso);
-  const today = new Date(now);
-  if (day.toDateString() === today.toDateString()) return "Today";
-  const yesterday = new Date(now - 86_400_000);
-  if (day.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return day.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: day.getFullYear() === today.getFullYear() ? undefined : "numeric",
-  });
-}
-function timeLabel(iso: string, now: number) {
-  if (now - Date.parse(iso) < 60_000) return "Just now";
-  return new Date(iso).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+const timeLabel = (iso: string, now: number) =>
+  now - Date.parse(iso) < 60_000 ? "Just now" : clock(iso);
 
 /** The time, kept current while the panel is open ("Just now" moves on). */
 function useNow(on: boolean) {
@@ -136,7 +118,7 @@ type Item =
  * of each other. Notes never reach the customer; any that did would be
  * left out here too.
  */
-export function arrange(messages: SupportMessage[], now: number): Item[] {
+function arrange(messages: SupportMessage[], now: number): Item[] {
   const items: Item[] = [];
   let day = dayOf(new Date(now).toISOString());
   let group: Group | null = null;
@@ -178,17 +160,6 @@ export function arrange(messages: SupportMessage[], now: number): Item[] {
     }
   }
   return items;
-}
-
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "?"
-  );
 }
 
 function Face({

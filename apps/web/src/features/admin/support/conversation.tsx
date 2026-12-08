@@ -106,21 +106,19 @@ export default function SupportConversationPane() {
         <span className="sr-only">Opening the conversation</span>
       </div>
     );
-  if (query.isError)
+  if (query.isError) {
+    const gone = query.error instanceof ApiError && query.error.status === 404;
     return (
       <Problem
         text={
-          query.error instanceof ApiError && query.error.status === 404
+          gone
             ? "This conversation isn't here. It may have gone with the customer's account."
             : problemOf(query.error)
         }
-        retry={
-          query.error instanceof ApiError && query.error.status === 404
-            ? undefined
-            : () => void query.refetch()
-        }
+        retry={gone ? undefined : () => void query.refetch()}
       />
     );
+  }
   // A conversation of its own starts at its newest message.
   return <Loaded key={conversationId} data={query.data} />;
 }

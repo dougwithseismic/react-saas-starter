@@ -6,11 +6,15 @@
  * lines. "Seen" sits under the team's last message once the customer has
  * read it. Text is plain; links are made clickable, nothing else is read.
  */
-import { type SupportMessage, supportHiddenText } from "@repo/contracts";
+import {
+  linkParts,
+  type SupportMessage,
+  supportHiddenText,
+} from "@repo/contracts";
 import { Avatar, cn } from "@repo/ui";
 import { Lock } from "lucide-react";
 import { Fragment } from "react";
-import { clock, dayLabel, fullTime, linkParts, sameDay } from "./format";
+import { clock, dayLabel, fullTime, sameDay } from "../../support/format";
 
 /** Messages this close together from the same person share one byline. */
 const groupMs = 5 * 60_000;
@@ -31,13 +35,13 @@ function continues(message: SupportMessage, next: SupportMessage | undefined) {
   );
 }
 
-export function MessageText({ body }: { body: string }) {
+function MessageText({ body }: { body: string }) {
   if (body === supportHiddenText)
     return <span className="italic opacity-70">{body}</span>;
   return (
     <>
       {linkParts(body).map((part, index) =>
-        part.href ? (
+        part.kind === "link" ? (
           <a
             // Parts never reorder.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
@@ -58,7 +62,7 @@ export function MessageText({ body }: { body: string }) {
   );
 }
 
-export function MessageItem({
+function MessageItem({
   message,
   customer,
   byline = true,

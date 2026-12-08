@@ -29,8 +29,9 @@ import { Inbox, MessagesSquare, Settings } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 import { QueryError } from "../../../components/query-state";
 import { sessionOptions } from "../../auth/queries";
+import { shortTime } from "../../support/format";
 import { ListSearch } from "../list";
-import { customerName, previewText, shortTime, surfaceLabels } from "./format";
+import { customerName, previewText, surfaceLabels } from "./format";
 import { useSupportLive } from "./live";
 import { type InboxFilters, inboxOptions } from "./queries";
 import type { AdminSupportSearch } from "./search";
@@ -64,9 +65,6 @@ export function useMe() {
   const session = useQuery(sessionOptions);
   return session.data?.user.id ?? null;
 }
-
-/** Below this the screen is one view at a time (a phone). */
-export const stacked = "@max-[699px]/support";
 
 export default function AdminSupportPage() {
   const search = useSearch({ from: "/admin/support" });

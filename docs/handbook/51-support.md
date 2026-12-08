@@ -94,8 +94,10 @@ carrying the conversation's id only. Each listener reads again what it may see:
 - A note, an assignment or a read mark goes only to `staff:support`. A blocked contact's
   message goes only to their own topic.
 
-Without a stream (it can't open, or the tab is in the background), the bubble asks again every
-15 seconds (`supportLimits.pollMs`).
+Without a stream (it can't open), the bubble asks again every 15 seconds
+(`supportLimits.pollMs`) while the tab is in view, once there's a conversation. The bubble's
+switches are read for every public page, so the server keeps them for 10 seconds and drops
+them when an admin saves.
 
 ## Testing
 

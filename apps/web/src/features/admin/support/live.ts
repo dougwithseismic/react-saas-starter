@@ -14,7 +14,7 @@ import {
 } from "../../../lib/realtime";
 import { refreshSupport } from "./queries";
 
-export const supportTopic = realtimeTopic.staff("support");
+const supportTopic = realtimeTopic.staff("support");
 
 export function useSupportLive(openId: string | undefined) {
   const client = useQueryClient();

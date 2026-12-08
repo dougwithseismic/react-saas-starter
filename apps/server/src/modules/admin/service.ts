@@ -30,6 +30,7 @@ import { HTTPException } from "hono/http-exception";
 import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import { heldNow, reportedNow } from "../comments/service.js";
 import { overlayPages } from "../overlays/site.js";
+import { supportOpenCount } from "../support/service.js";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 const day = 86_400_000;
@@ -195,13 +196,7 @@ export function createAdmin(db: Database) {
         countOf(schema.comments, or(heldNow, reportedNow)),
         // Support conversations waiting on the team (PRD 140), blocked
         // contacts' left out as the inbox leaves them.
-        countOf(
-          schema.supportConversations,
-          and(
-            eq(schema.supportConversations.status, "open"),
-            sql`not exists (select 1 from ${schema.supportContacts} where ${schema.supportContacts.id} = ${schema.supportConversations.contactId} and ${schema.supportContacts.blockedAt} is not null)`,
-          ),
-        ),
+        supportOpenCount(db),
         // Overlays (PRD 79, part C) have their own list.
         countOf(pages, not(overlayPages)),
         countOf(pages, and(isNotNull(pages.published), not(overlayPages))),

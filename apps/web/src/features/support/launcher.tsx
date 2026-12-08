@@ -107,16 +107,17 @@ export default function Launcher({
     if (threadId && message.data.conversationId === threadId) refresh();
   });
   // Polling while the stream can't carry it: refused, unreachable, or
-  // not opened yet.
+  // not opened yet. Nothing comes before there's a conversation: the
+  // team can't start one, and sending answers with the new state.
   useEffect(() => {
-    if (!enabled || !(open || topic)) return;
+    if (!enabled || !topic) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (topic && carried.current && realtimeLive()) return;
       refresh();
     }, supportLimits.pollMs);
     return () => window.clearInterval(timer);
-  }, [enabled, open, topic, refresh]);
+  }, [enabled, topic, refresh]);
 
   // A new reply is said aloud, wherever focus is.
   const [news, setNews] = useState("");
@@ -141,9 +142,7 @@ export default function Launcher({
   // The panel stays once opened: what was scrolled to and typed is kept,
   // and it closes with its own animation.
   const [mounted, setMounted] = useState(open);
-  useEffect(() => {
-    if (open) setMounted(true);
-  }, [open]);
+  if (open && !mounted) setMounted(true);
   // Just closed with focus inside it (or lost to the page): back to the
   // button. Never on arriving, when focus is on the page by rights.
   const wasOpen = useRef(open);

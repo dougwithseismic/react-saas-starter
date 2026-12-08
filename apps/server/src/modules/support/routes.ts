@@ -140,11 +140,23 @@ export function supportRoutes(
   }
   const ipOf = (c: Context<AppEnv>) =>
     c.req.header(CLIENT_IP_HEADER) ?? "unknown";
+  /** Whose budget a customer's request spends. */
+  const keyOf = (c: Context<AppEnv>, who: SupportWho) =>
+    who.userId ?? who.visitorId ?? ipOf(c);
   const adminOf = (c: Context<AppEnv>) => {
     const session = c.get("session");
     if (!session) throw new HTTPException(401, { message: "Sign in" });
     return session.user.id;
   };
+
+  const blockAs =
+    (on: boolean) =>
+    async (
+      c: Context<AppEnv, string, { out: { param: { contactId: string } } }>,
+    ) => {
+      await support.block(c.req.valid("param").contactId, adminOf(c), on);
+      return c.body(null, 204);
+    };
 
   return (
     app
@@ -194,7 +206,7 @@ export function supportRoutes(
           const who = await whoOf(c, auth, cookies);
           // A bot filled the field nobody sees: it looks sent.
           if (input.website) return c.json(await support.me(who), 200);
-          spend(c, "send", who.userId ?? who.visitorId ?? ipOf(c));
+          spend(c, "send", keyOf(c, who));
           const { me, contactId } = await support.send(who, input, () =>
             spend(c, "start", ipOf(c)),
           );
@@ -213,7 +225,7 @@ export function supportRoutes(
         }),
         async (c) => {
           const who = await whoOf(c, auth, cookies);
-          spend(c, "change", who.userId ?? who.visitorId ?? ipOf(c));
+          spend(c, "change", keyOf(c, who));
           await support.read(who);
           return c.body(null, 204);
         },
@@ -238,7 +250,7 @@ export function supportRoutes(
         }),
         async (c) => {
           const who = await whoOf(c, auth, cookies);
-          spend(c, "change", who.userId ?? who.visitorId ?? ipOf(c));
+          spend(c, "change", keyOf(c, who));
           return c.json(
             await support.setContact(who, c.req.valid("json")),
             200,
@@ -394,8 +406,8 @@ export function supportRoutes(
         }),
         async (c) => {
           // A viewer's look leaves no mark.
-          if (privacyOf(c).masks) return c.body(null, 204);
-          await support.teamRead(c.req.valid("param").conversationId);
+          if (!privacyOf(c).masks)
+            await support.teamRead(c.req.valid("param").conversationId);
           return c.body(null, 204);
         },
       )
@@ -414,10 +426,7 @@ export function supportRoutes(
             404: errorResponse("No such contact"),
           },
         }),
-        async (c) => {
-          await support.block(c.req.valid("param").contactId, adminOf(c), true);
-          return c.body(null, 204);
-        },
+        blockAs(true),
       )
       .openapi(
         createRoute({
@@ -431,14 +440,7 @@ export function supportRoutes(
             404: errorResponse("No such contact"),
           },
         }),
-        async (c) => {
-          await support.block(
-            c.req.valid("param").contactId,
-            adminOf(c),
-            false,
-          );
-          return c.body(null, 204);
-        },
+        blockAs(false),
       )
       .openapi(
         createRoute({
