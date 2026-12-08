@@ -2,6 +2,15 @@
 
 ## 2026-12-08
 
+### Customers can keep several support chats, with one open at a time (PRD 140) · Improved
+- Once a chat is resolved, the bubble keeps it on screen with its whole history, and offers
+  **Start a new chat**.
+- **Your chats**, at the top of the bubble, lists every chat someone has had with you, the open
+  one first, to read again.
+- Only one chat is open at a time, so nothing gets lost between two threads: a new one starts
+  once the open one is resolved.
+- Try it: open the bubble after you've resolved a chat in **Admin → Support**.
+
 ### Support chat takes pictures and PDFs, and tells customers when you reply (PRD 140) · Improved
 - Send images and PDFs both ways, up to 10 MB each: with the paperclip, or paste a screenshot.
   Files stay private to the conversation, and a note's files stay with your team. A blocked

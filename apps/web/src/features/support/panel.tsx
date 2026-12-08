@@ -23,6 +23,7 @@ import {
   type SupportMe,
   type SupportSurface,
   type SupportTeammate,
+  type SupportThread,
   supportContactInputSchema,
   supportDefaultGreeting,
   supportLimits,
@@ -31,8 +32,8 @@ import {
   supportReplyTimeLabels,
 } from "@repo/contracts";
 import { initials } from "@repo/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, LoaderCircle, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, ChevronLeft, History, LoaderCircle, X } from "lucide-react";
 import {
   type FormEvent,
   Fragment,
@@ -56,7 +57,12 @@ import {
   saveSupportContact,
   sendSupportMessage,
   sendSupportTyping,
+  supportConversationKey,
+  supportConversationOptions,
+  useAfterSend,
+  useOneOpenRefusal,
 } from "./chat-queries";
+import { ChatList } from "./chats";
 import { attachmentsOf, usePendingFiles } from "./files";
 import { clock } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
@@ -81,6 +87,12 @@ import { type Typing, typingText, useTeamTyping } from "./typing";
 import "./panel.css";
 
 const phoneQuery = "(max-width: 479px)";
+
+/**
+ * What the panel shows (PRD 140 C): their chat, a new one once that's
+ * resolved, the list of theirs, or an older one to read.
+ */
+type View = "chat" | "new" | "chats" | { past: string; subject: string };
 const noFaces: readonly SupportTeammate[] = [];
 const focusable =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]';
@@ -177,7 +189,35 @@ export default function Panel({
 
   const signedIn = !!userId || !!me?.contact?.signedIn;
   const widget = me?.widget ?? null;
-  const thread = me?.thread ?? null;
+  const [view, setView] = useState<View>("chat");
+  const stick = useRef(true);
+  const go = (next: View) => {
+    stick.current = true;
+    setView(next);
+  };
+  // Closed, it opens on their chat again.
+  useEffect(() => {
+    if (!open) setView("chat");
+  }, [open]);
+  // Theirs that isn't resolved, else their latest: the server's pick.
+  const current = me?.thread ?? null;
+  const openNow = !!current && current.status !== "resolved";
+  const listing = view === "chats";
+  const past = typeof view === "object" ? view : null;
+  const pastQuery = useQuery({
+    ...supportConversationOptions(userId, past?.past ?? ""),
+    enabled: !!past,
+  });
+  const composing = view === "chat" || view === "new";
+  const thread: SupportThread | null =
+    view === "chat" ? current : past ? (pastQuery.data ?? null) : null;
+  // One of theirs that's open, though not the bubble's: written into by id.
+  const pastOpen = !!past && !!thread && thread.status !== "resolved";
+  // A chat of theirs opened meanwhile (the team reopened one): that's
+  // where they write, not a new one.
+  useEffect(() => {
+    if (view === "new" && openNow) setView("chat");
+  }, [view, openNow]);
   const messages = thread?.messages ?? [];
   const items = useMemo(() => arrange(messages, now), [messages, now]);
   // Up to three of the team's faces: the server sends none when the admin
@@ -200,7 +240,7 @@ export default function Panel({
     [typing?.name, messages, widget?.team],
   );
   // Help that may answer a first message, as it's typed.
-  const suggest = !!widget?.suggestions && !thread;
+  const suggest = !!widget?.suggestions && composing && !thread;
   const [words, setWords] = useState("");
   const links = useHelpSuggestions(words, suggest);
 
@@ -211,38 +251,79 @@ export default function Panel({
   useMarkRead(thread, {
     enabled: open,
     key: thread ? `${thread.id}:${lastTeam ?? thread.unread}` : null,
-    onRead: () =>
-      client.setQueryData<SupportMe>(supportMeKey(userId), (current) =>
-        current?.thread
-          ? { ...current, thread: { ...current.thread, unread: 0 } }
-          : current,
-      ),
+    onRead: (conversationId) => {
+      client.setQueryData<SupportMe>(supportMeKey(userId), (cached) =>
+        cached?.thread?.id === conversationId
+          ? { ...cached, thread: { ...cached.thread, unread: 0 } }
+          : cached,
+      );
+      client.setQueryData<SupportThread>(
+        supportConversationKey(userId, conversationId),
+        (cached) => (cached ? { ...cached, unread: 0 } : cached),
+      );
+    },
   });
   // A visitor is asked where to reply just after their first message, so
   // what comes later (the team's answer) arrives below it.
   const firstMine = messages.find((message) => message.kind === "customer")?.id;
-  const asking = me && !signedIn && firstMine ? me : null;
+  const asking = me && !signedIn && firstMine && !past ? me : null;
 
-  // Messages that arrive while it's up slide in; the ones it opened with
-  // don't.
-  const initial = useRef<Set<string> | null>(null);
-  if (!initial.current && me)
-    initial.current = new Set(messages.map((message) => message.id));
+  // Messages that arrive while it's up slide in; the ones a chat opened
+  // with don't. A chat that starts while it's up is new all through.
+  const initial = useRef(new Map<string, Set<string>>());
+  const shown = useRef<string | null>(null);
+  const shownKey = listing ? "chats" : (thread?.id ?? "");
+  if (me && !(past && !pastQuery.data)) {
+    if (!initial.current.has(shownKey))
+      initial.current.set(
+        shownKey,
+        new Set(
+          shown.current === "" ? [] : messages.map((message) => message.id),
+        ),
+      );
+    shown.current = shownKey;
+  }
+  const known = initial.current.get(shownKey);
 
-  // Kept at the newest message unless they've scrolled up to read.
+  // Kept at the newest message unless they've scrolled up to read; the
+  // list of chats starts at the top.
   const scroller = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const newest = messages.at(-1)?.id;
   const typingNow = !!typing;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message, the email ask, typing, help, or opening
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message, the email ask, typing, help, opening, or another view
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    if (open && stick.current) element.scrollTop = element.scrollHeight;
-  }, [newest, open, me?.contact?.email, typingNow, links.length]);
+    if (listing) element.scrollTop = 0;
+    else if (open && stick.current) element.scrollTop = element.scrollHeight;
+  }, [newest, open, me?.contact?.email, typingNow, links.length, listing]);
   useLayoutEffect(() => {
     if (open) stick.current = true;
   }, [open]);
+
+  // Another view takes the focus: the message box, the chat they came
+  // back from in the list, or the way back.
+  const backButton = useRef<HTMLButtonElement>(null);
+  const viewKey = typeof view === "object" ? view.past : view;
+  const lastView = useRef(viewKey);
+  useEffect(() => {
+    const from = lastView.current;
+    if (from === viewKey) return;
+    lastView.current = viewKey;
+    if (!open) return;
+    const row = listing
+      ? scroller.current?.querySelector<HTMLElement>(
+          `[data-chat="${CSS.escape(from)}"]`,
+        )
+      : null;
+    (composing
+      ? phone
+        ? box.current
+        : input.current
+      : (row ?? backButton.current)
+    )?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }, [viewKey, open, composing, listing, phone]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab" && box.current)
@@ -264,8 +345,19 @@ export default function Panel({
       onKeyDown={onKeyDown}
     >
       <header className="support-head">
+        {view !== "chat" && (
+          <button
+            ref={backButton}
+            type="button"
+            className="support-close support-back"
+            aria-label={past ? "Back to your chats" : "Back to the chat"}
+            onClick={() => go(past ? "chats" : "chat")}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </button>
+        )}
         <div className="support-head-text">
-          {faces.length > 0 && (
+          {composing && faces.length > 0 && (
             <div className="support-faces" aria-hidden="true">
               {faces.map((teammate) => (
                 <Face key={teammate.id} who={teammate} size={32} />
@@ -273,21 +365,43 @@ export default function Panel({
             </div>
           )}
           <h2 id={titleId} className="support-title">
-            Chat with us
+            {listing ? "Your chats" : past ? "Your chat" : "Chat with us"}
           </h2>
-          <p className="support-sub" data-away={away || undefined}>
-            {faces.length > 0 && (
-              <span className="support-names">
-                {namesText(faces.map((teammate) => teammate.name))}
-              </span>
-            )}
-            {away
-              ? awayText(back, now)
-              : widget
-                ? supportReplyTimeLabels[widget.replyTime]
-                : "Ask us anything. We reply right here."}
-          </p>
+          {listing ? (
+            <p className="support-sub">
+              One chat is open at a time. Start a new one once yours is
+              resolved.
+            </p>
+          ) : past ? (
+            <p className="support-sub" data-subject="">
+              {past.subject}
+            </p>
+          ) : (
+            <p className="support-sub" data-away={away || undefined}>
+              {faces.length > 0 && (
+                <span className="support-names">
+                  {namesText(faces.map((teammate) => teammate.name))}
+                </span>
+              )}
+              {away
+                ? awayText(back, now)
+                : widget
+                  ? supportReplyTimeLabels[widget.replyTime]
+                  : "Ask us anything. We reply right here."}
+            </p>
+          )}
         </div>
+        {composing && current && (
+          <button
+            type="button"
+            className="support-close"
+            aria-label="Your chats"
+            title="Your chats"
+            onClick={() => go("chats")}
+          >
+            <History aria-hidden="true" />
+          </button>
+        )}
         {signedIn && <ReplySoundToggle className="support-close" />}
         <button
           type="button"
@@ -308,72 +422,114 @@ export default function Panel({
             80;
         }}
       >
-        <ol className="support-list" aria-label="Conversation">
-          <li className="support-group" data-side="team">
-            <Face who={faces[0] ?? null} />
-            <div className="support-stack">
-              <span className="support-who">
-                {faces[0]?.name ?? "The team"}
-              </span>
-              <p className="support-bubble support-greeting">
-                {widget?.greeting || supportDefaultGreeting}
-              </p>
-            </div>
-          </li>
-          {items.map((item) =>
-            item.type === "day" ? (
-              <li key={`day-${item.key}`} className="support-day">
-                <span>{item.label}</span>
-              </li>
-            ) : item.type === "event" ? (
-              <li
-                key={item.message.id}
-                className="support-event"
-                data-new={
-                  initial.current?.has(item.message.id) ? undefined : ""
-                }
+        {listing ? (
+          <ChatList
+            userId={userId}
+            now={now}
+            onPick={(chat) => {
+              if (chat.id === current?.id) return go("chat");
+              // Open, though the bubble had another: theirs is asked again.
+              if (chat.status !== "resolved")
+                void client.invalidateQueries({
+                  queryKey: supportMeKey(userId),
+                });
+              go({ past: chat.id, subject: chat.subject });
+            }}
+          />
+        ) : past && !pastQuery.data ? (
+          pastQuery.isError ? (
+            <div className="support-note" role="alert">
+              We couldn't load this chat.{" "}
+              <button
+                type="button"
+                className="support-link"
+                onClick={() => void pastQuery.refetch()}
               >
-                {item.message.body}
-                <span className="support-sr">
-                  , {timeLabel(item.message.createdAt, now)}
+                Try again
+              </button>
+            </div>
+          ) : (
+            <p className="support-note" role="status">
+              <LoaderCircle className="support-spin" aria-hidden="true" />
+              Loading the chat…
+            </p>
+          )
+        ) : (
+          <ol className="support-list" aria-label="Conversation">
+            <li className="support-group" data-side="team">
+              <Face who={faces[0] ?? null} />
+              <div className="support-stack">
+                <span className="support-who">
+                  {faces[0]?.name ?? "The team"}
                 </span>
-              </li>
-            ) : (
-              <Fragment key={item.messages[0]?.id}>
-                <MessageGroup
-                  group={item}
-                  now={now}
-                  fresh={(messageId) => !initial.current?.has(messageId)}
-                  seen={!!seen && item.messages.at(-1)?.id === seen}
-                />
-                {asking &&
-                  item.messages.some((message) => message.id === firstMine) && (
-                    <li className="support-ask-item">
-                      <EmailAsk me={asking} userId={userId} />
-                    </li>
-                  )}
-              </Fragment>
-            ),
-          )}
-          {typing && <TypingItem typing={typing} who={typist} />}
-        </ol>
-        {links.length > 0 && <Suggestions links={links} />}
-        {thread?.status === "resolved" && (
-          <p className="support-note">
-            This conversation is resolved. Write again any time.
-          </p>
+                <p className="support-bubble support-greeting">
+                  {widget?.greeting || supportDefaultGreeting}
+                </p>
+              </div>
+            </li>
+            {items.map((item) =>
+              item.type === "day" ? (
+                <li key={`day-${item.key}`} className="support-day">
+                  <span>{item.label}</span>
+                </li>
+              ) : item.type === "event" ? (
+                <li
+                  key={item.message.id}
+                  className="support-event"
+                  data-new={known?.has(item.message.id) ? undefined : ""}
+                >
+                  {item.message.body}
+                  <span className="support-sr">
+                    , {timeLabel(item.message.createdAt, now)}
+                  </span>
+                </li>
+              ) : (
+                <Fragment key={item.messages[0]?.id}>
+                  <MessageGroup
+                    group={item}
+                    now={now}
+                    fresh={(messageId) => !known?.has(messageId)}
+                    seen={!!seen && item.messages.at(-1)?.id === seen}
+                  />
+                  {asking &&
+                    item.messages.some(
+                      (message) => message.id === firstMine,
+                    ) && (
+                      <li className="support-ask-item">
+                        <EmailAsk me={asking} userId={userId} />
+                      </li>
+                    )}
+                </Fragment>
+              ),
+            )}
+            {typing && <TypingItem typing={typing} who={typist} />}
+          </ol>
         )}
-        {thread?.agentAnswering && thread.status !== "resolved" && (
+        {composing && links.length > 0 && <Suggestions links={links} />}
+        {!past && thread?.status === "resolved" && (
+          <div className="support-note support-resolved">
+            <span>This chat is resolved. Write again any time.</span>
+            <button
+              type="button"
+              className="support-button"
+              data-quiet=""
+              onClick={() => go("new")}
+            >
+              Start a new chat
+            </button>
+          </div>
+        )}
+        {!past && thread?.agentAnswering && thread.status !== "resolved" && (
           <AskForPerson userId={userId} />
         )}
-        {signedIn && thread && <ReplyPushOffer />}
-        {loading && !me && (
+        {signedIn && composing && thread && <ReplyPushOffer />}
+        {composing && loading && !me && (
           <p className="support-note" role="status">
             <LoaderCircle className="support-spin" aria-hidden="true" />
             Loading your conversation…
           </p>
         )}
-        {failed && (
+        {composing && failed && (
           <div className="support-note" role="alert">
             We couldn't load your conversation.{" "}
             <button type="button" className="support-link" onClick={onRetry}>
@@ -382,17 +538,30 @@ export default function Panel({
           </div>
         )}
       </div>
-      <Composer
-        surface={surface}
-        userId={userId}
-        conversationId={thread?.id ?? null}
-        askEmail={away && !signedIn && !thread && !me?.contact?.email}
-        inputRef={input}
-        onWords={suggest ? setWords : undefined}
-        onSent={() => {
-          stick.current = true;
-        }}
-      />
+      {composing || pastOpen ? (
+        <Composer
+          surface={surface}
+          userId={userId}
+          conversationId={thread?.id ?? null}
+          into={pastOpen ? thread.id : null}
+          fresh={view === "new"}
+          onRefused={() => go("chat")}
+          askEmail={away && !signedIn && !thread && !me?.contact?.email}
+          inputRef={input}
+          onWords={suggest ? setWords : undefined}
+          onSent={() => go("chat")}
+        />
+      ) : (
+        <div className="support-compose support-chats-foot">
+          <button
+            type="button"
+            className="support-button"
+            onClick={() => go(openNow || !current ? "chat" : "new")}
+          >
+            {openNow ? "Back to your open chat" : "Start a new chat"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -648,6 +817,9 @@ function Composer({
   surface,
   userId,
   conversationId,
+  into,
+  fresh,
+  onRefused,
   askEmail,
   inputRef,
   onWords,
@@ -657,6 +829,12 @@ function Composer({
   userId: string | null;
   /** Their conversation, to say they're typing in it; null before one. */
   conversationId: string | null;
+  /** Written into this one of theirs, not the bubble's (an open one picked from the list). */
+  into: string | null;
+  /** A new chat, though their last one is still there to reopen. */
+  fresh: boolean;
+  /** The server said another chat is open: show that one. */
+  onRefused: () => void;
   /** The team is away and doesn't know where to reply: ask with it. */
   askEmail: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -664,7 +842,8 @@ function Composer({
   onWords?: (words: string) => void;
   onSent: () => void;
 }) {
-  const client = useQueryClient();
+  const afterSend = useAfterSend(userId);
+  const refused = useOneOpenRefusal(userId);
   const id = useId();
   const message = useMessageBox({
     draftKey: "bubble",
@@ -695,6 +874,7 @@ function Composer({
         surface,
         path: window.location.pathname.slice(0, 500),
         ...(website ? { website } : {}),
+        ...(into ? { conversationId: into } : fresh ? { fresh: true } : {}),
       });
       // Where to reply goes once the message has made them a contact. The
       // message is in either way; if this fails, the panel asks again.
@@ -705,9 +885,12 @@ function Composer({
       message.sent(body);
       files.sent(ids);
       setEmail("");
-      client.setQueryData(supportMeKey(userId), next);
+      afterSend(next, into ?? undefined);
       if (!userId) setThreadHint(true);
       onSent();
+    },
+    onError: (failure) => {
+      if (refused(failure)) onRefused();
     },
   });
   const submit = (event?: FormEvent) => {

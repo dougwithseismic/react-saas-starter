@@ -1,0 +1,120 @@
+/*
+ * Your chats, in the bubble's panel (PRD 140 C): a row per conversation,
+ * with its subject, latest line, time and how it stands. Colours come from
+ * the panel's own variables, so it follows the surface (panel.css).
+ */
+@layer components {
+  .support-chats {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .support-chat {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--support-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .support-chat:hover {
+    background: var(--support-field);
+  }
+  .support-chat:focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: -2px;
+  }
+  .support-chat-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .support-chat-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--support-mine);
+  }
+  .support-chat-subject,
+  .support-chat-preview {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .support-chat-subject {
+    color: var(--support-ink);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .support-chat[data-unread] .support-chat-subject {
+    font-weight: 650;
+  }
+  .support-chat-preview {
+    color: var(--support-muted);
+    font-size: 13px;
+  }
+  .support-chat[data-unread] .support-chat-preview {
+    color: var(--support-text);
+  }
+  .support-chat-time {
+    flex: none;
+    color: var(--support-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .support-chat-status {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--support-bubble);
+    color: var(--support-muted);
+    font-size: 11.5px;
+    font-weight: 550;
+  }
+  .support-chat-status[data-status="open"] {
+    background: var(--support-mine);
+    color: var(--support-mine-fg);
+  }
+  /* A chat's subject under "Your chat", cut at two lines. */
+  .support-sub[data-subject] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* A resolved chat: write again, or start a new one. */
+  .support-resolved {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .support-button[data-quiet] {
+    border: 1px solid var(--support-line);
+    background: var(--support-surface);
+    color: var(--support-ink);
+  }
+  .support-button[data-quiet]:hover {
+    background: var(--support-field);
+  }
+  .support-back {
+    margin-left: -8px;
+  }
+  /* Under the list or a past chat: back to the open one, or a new one. */
+  .support-chats-foot {
+    display: flex;
+    justify-content: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--support-line);
+  }
+}

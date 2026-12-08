@@ -32,6 +32,7 @@ import {
 import { useCallback } from "react";
 import { z } from "zod";
 import { api, post } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
 import { realtimeLive } from "../../lib/realtime";
 import { supportKey, supportMeKey } from "./queries";
 
@@ -52,7 +53,7 @@ export const saveSupportContact = (
 export const supportConversationsKey = (userId: string | null) =>
   [...supportKey, "conversations", userId ?? "visitor"] as const;
 
-/** Theirs, newest first. */
+/** Theirs, the open one first, then newest first. */
 export const supportConversationsOptions = (userId: string | null) =>
   queryOptions({
     queryKey: supportConversationsKey(userId),
@@ -106,6 +107,27 @@ export function useAfterSend(userId: string | null) {
           queryKey: supportConversationsKey(userId),
         });
       return thread;
+    },
+    [client, userId],
+  );
+}
+
+/**
+ * A send the server refused because another chat of theirs is open (409):
+ * their chats are asked again, so the open one shows. Says whether it was.
+ */
+export function useOneOpenRefusal(userId: string | null) {
+  const client = useQueryClient();
+  return useCallback(
+    (failure: unknown) => {
+      if (!(failure instanceof ApiError) || failure.status !== 409)
+        return false;
+      for (const queryKey of [
+        supportMeKey(userId),
+        supportConversationsKey(userId),
+      ])
+        void client.invalidateQueries({ queryKey });
+      return true;
     },
     [client, userId],
   );

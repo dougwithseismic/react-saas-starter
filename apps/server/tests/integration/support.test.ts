@@ -4,6 +4,7 @@ import {
   supportDefaultGreeting,
   supportHiddenText,
   supportLimits,
+  supportOneOpenMessage,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -828,6 +829,15 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     );
 
     // The team reading a new message is "Seen" on the customer's side.
+    // (Their newer one resolved first: one is open at a time, PRD 140 C.)
+    await ok(
+      await call(
+        "PATCH",
+        `/api/admin/support/conversations/${fresh.thread.id}`,
+        admin.cookie,
+        { status: "resolved" },
+      ),
+    );
     await ok(
       await call("POST", "/api/support/messages", vic.cookie, {
         body: "Are you there?",
@@ -880,19 +890,52 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     assert.ok(before.conversations.length >= 1);
     const older = before.conversations[0];
     assert.ok(older.preview);
-    await ok(
+    assert.notEqual(older.status, "resolved");
+    // Part C: one open at a time. A new one waits until it's resolved.
+    const waits = await call("POST", "/api/support/messages", ana.cookie, {
+      body: `A new question ${suffix}`,
+      surface: "app",
+      fresh: true,
+    });
+    assert.equal(waits.status, 409);
+    assert.equal((await waits.json()).error.message, supportOneOpenMessage);
+    const resolveFor = (id: string, status = "resolved") =>
+      call("PATCH", `/api/admin/support/conversations/${id}`, admin.cookie, {
+        status,
+      }).then((response) => ok(response));
+    await resolveFor(older.id);
+    // Resolved, the bubble still shows it, with its history.
+    const stillShown = await ok(
+      await call("GET", "/api/support/me", ana.cookie),
+    );
+    assert.equal(stillShown.thread.id, older.id);
+    assert.equal(stillShown.thread.status, "resolved");
+    const newer = await ok(
       await call("POST", "/api/support/messages", ana.cookie, {
         body: `A new question ${suffix}`,
         surface: "app",
         fresh: true,
       }),
     );
+    assert.notEqual(newer.thread.id, older.id);
     const after = await ok(
       await call("GET", "/api/support/conversations", ana.cookie),
     );
     assert.equal(after.conversations.length, before.conversations.length + 1);
     assert.equal(after.conversations[0].subject, `A new question ${suffix}`);
-    // Into the older one by name: it comes back to the top.
+    // Reopening the older one waits too, while the new one is open.
+    assert.equal(
+      (
+        await call("POST", "/api/support/messages", ana.cookie, {
+          body: "Back to this one",
+          surface: "app",
+          conversationId: older.id,
+        })
+      ).status,
+      409,
+    );
+    await resolveFor(newer.thread.id);
+    // Into the older one by name: it reopens and comes back to the top.
     await ok(
       await call("POST", "/api/support/messages", ana.cookie, {
         body: "Back to this one",
@@ -946,6 +989,34 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
         conversationId: older.id,
       }),
       204,
+    );
+    // The team can reopen any: the bubble shows the open one, even when a
+    // resolved one has newer messages.
+    await resolveFor(older.id);
+    await resolveFor(newer.thread.id, "open");
+    const reopenedByTeam = await ok(
+      await call("GET", "/api/support/me", ana.cookie),
+    );
+    assert.equal(reopenedByTeam.thread.id, newer.thread.id);
+    // Their list has the open one first too.
+    const listed = await ok(
+      await call("GET", "/api/support/conversations", ana.cookie),
+    );
+    assert.equal(listed.conversations[0].id, newer.thread.id);
+    // Two new ones sent at once: one starts, the other waits for it.
+    await resolveFor(newer.thread.id);
+    const atOnce = await Promise.all(
+      ["First", "Second"].map((which) =>
+        call("POST", "/api/support/messages", ana.cookie, {
+          body: `${which} at once ${suffix}`,
+          surface: "app",
+          fresh: true,
+        }),
+      ),
+    );
+    assert.deepEqual(
+      atOnce.map((response) => response.status).sort(),
+      [200, 409],
     );
     // Not theirs, or both at once.
     assert.equal(

@@ -6,6 +6,7 @@ import type {
   SupportSend,
   SupportThread,
 } from "@repo/contracts";
+import { supportOneOpenMessage } from "@repo/contracts";
 import { stubShell } from "./shell";
 
 // The app's Support page (PRD 140, part B1) at /account/support, against
@@ -14,7 +15,9 @@ import { stubShell } from "./shell";
 // how each stands, opens one (marking the team's reply read), sees "Seen"
 // and the team's next reply arrive live, replies (saying they're typing),
 // reopens a resolved one by writing to it, searches the help and starts a
-// new conversation. On a phone the list and a conversation are views one
+// new conversation. One is open at a time (part C): while it is, the page
+// points to it instead of starting another or reopening an older one. On a
+// phone the list and a conversation are views one
 // after another, and nothing is wider than the screen. Who may read which
 // conversation is tested against a database in apps/server.
 const ago = (minutes: number) =>
@@ -187,8 +190,16 @@ async function signIn(page: Page, { appChat = true } = {}) {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       const body = request.postDataJSON() as Record<string, string> | null;
+      // The open one, else the latest, as the server picks.
       if (path === "/api/support/me")
-        return route.fulfill({ json: meOf(newest()[0]?.thread ?? null) });
+        return route.fulfill({
+          json: meOf(
+            (
+              newest().find((each) => each.item.status !== "resolved") ??
+              newest()[0]
+            )?.thread ?? null,
+          ),
+        });
       if (path === "/api/support/conversations") {
         state.listed.push(Date.now());
         return route.fulfill({
@@ -221,6 +232,22 @@ async function signIn(page: Page, { appChat = true } = {}) {
       }
       if (path === "/api/support/messages") {
         const input = request.postDataJSON() as SupportSend;
+        // One open at a time: a new one, or reopening another, waits.
+        const target = input.conversationId
+          ? records.get(input.conversationId)
+          : undefined;
+        const openOne = newest().find(
+          (each) => each.item.status !== "resolved",
+        );
+        if (
+          openOne &&
+          openOne !== target &&
+          (input.fresh || target?.item.status === "resolved")
+        )
+          return route.fulfill({
+            status: 409,
+            json: { error: { message: supportOneOpenMessage } },
+          });
         state.sent.push(input);
         const id = input.conversationId ?? `c_new${state.sent.length}`;
         let record = records.get(id);
@@ -374,6 +401,18 @@ async function signIn(page: Page, { appChat = true } = {}) {
     },
   );
 
+  /** A teammate resolves it in the admin. */
+  const resolve = (id: string) => {
+    const record = records.get(id);
+    if (!record) throw new Error(`No conversation ${id}`);
+    write(
+      record,
+      message(`r${Date.now()}`, "event", "Ana Ruiz resolved this", 0),
+    );
+    record.item.status = "resolved";
+    record.thread.status = "resolved";
+    state.events.push({ id: state.events.length + 1, conversationId: id });
+  };
   /** A teammate answers in the admin. */
   const reply = (id: string, body: string) => {
     const record = records.get(id);
@@ -386,7 +425,7 @@ async function signIn(page: Page, { appChat = true } = {}) {
     state.events.push({ id: state.events.length + 1, conversationId: id });
   };
   // The same object the stubs read: a test sets `typing` on it.
-  return Object.assign(state, { reply });
+  return Object.assign(state, { reply, resolve });
 }
 
 const errorsOf = new WeakMap<Page, string[]>();
@@ -495,9 +534,18 @@ test("a customer reads a conversation, replies, and reopens a resolved one", asy
   await expect(rows(page).first()).toContainText("Open");
   await expect(thread).not.toContainText("Seen");
 
-  // A resolved one says so; writing to it reopens it.
+  // A resolved one reads while another is open, and points to that one.
   await rowOf(page, "invoice").click();
   await expect(page).toHaveURL(/\/account\/support\/c_invoice$/);
+  await expect(
+    page.getByText(
+      "This conversation is resolved, and you have another one open.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
+
+  // Once that one's resolved, writing to this one reopens it.
+  state.resolve("c_plan");
   await expect(page.getByRole("region", { name: "Messages" })).toContainText(
     "This conversation is resolved. Write again to reopen it.",
   );
@@ -524,6 +572,8 @@ test("a customer searches the help, then asks the team", async ({
   page,
 }, testInfo) => {
   const state = await signIn(page);
+  // Nothing open, so a new one can start.
+  state.resolve("c_plan");
   await page.goto("/account/support");
   const search = page.getByRole("searchbox", { name: "Search the help" });
   await search.fill("refund");
@@ -680,13 +730,50 @@ test("Support isn't in the app while Chat in the app is off", async ({
   await expect(rows(page)).toHaveCount(0);
 });
 
+test("one conversation is open at a time", async ({ page }) => {
+  const state = await signIn(page);
+  await page.goto("/account/support");
+  // The open one, not a new one.
+  await expect(
+    page.getByRole("link", { name: "New conversation" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Your open chat", exact: true }),
+  ).toHaveAttribute("href", "/account/support/c_plan");
+
+  // A bookmark to a new one says where to write instead.
+  await page.goto("/account/support/new");
+  await expect(page.getByText("You have a chat open")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Your message" })).toHaveCount(
+    0,
+  );
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Go to your open chat" })
+    .click();
+  await expect(page).toHaveURL(/\/account\/support\/c_plan$/);
+  await expect(page.getByRole("textbox", { name: "Reply" })).toBeVisible();
+  // The open one has no link to itself.
+  await expect(
+    page.getByRole("link", { name: "Your open chat", exact: true }),
+  ).toHaveCount(0);
+
+  // Resolved by the team, live: a new one can start.
+  state.resolve("c_plan");
+  await expect(
+    page.getByRole("link", { name: "New conversation" }),
+  ).toBeVisible();
+  expect(state.sent).toEqual([]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
   test("the list and a conversation are views one after another", async ({
     page,
   }) => {
-    await signIn(page);
+    const state = await signIn(page);
+    state.resolve("c_plan");
     await page.goto("/account/support");
     await expect(rows(page)).toHaveCount(2);
     await expect(

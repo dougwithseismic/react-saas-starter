@@ -48,6 +48,7 @@ import {
   Search,
 } from "lucide-react";
 import {
+  type ComponentProps,
   type FormEvent,
   Fragment,
   useCallback,
@@ -77,9 +78,10 @@ import {
   supportConversationsOptions,
   supportThreadsKey,
   useAfterSend,
+  useOneOpenRefusal,
 } from "./chat-queries";
 import { attachmentsOf, usePendingFiles } from "./files";
-import { clock, fullTime, shortTime } from "./format";
+import { clock, fullTime, shortTime, supportStatusWords } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { useReplyNews } from "./news";
 import { supportMeKey, supportMeOptions } from "./queries";
@@ -99,12 +101,6 @@ import {
 } from "./thread";
 import { typingText, useTeamTyping } from "./typing";
 
-/** How a conversation stands, as its customer reads it. */
-const statusWords: Record<SupportStatus, string> = {
-  open: "Open",
-  waiting: "Answered",
-  resolved: "Resolved",
-};
 const statusBadges = {
   open: "tint",
   waiting: "success",
@@ -188,6 +184,8 @@ export default function AppSupportPage() {
   const conversations = list.data?.conversations;
   useLive(userId, !off);
   const open = conversations?.find((each) => each.id === openId);
+  // One open at a time (PRD 140 C): while it is, it's where they write.
+  const openChat = conversations?.find((each) => each.status !== "resolved");
   const side = fresh || !!openId;
   if (off)
     return (
@@ -207,15 +205,26 @@ export default function AppSupportPage() {
       title="Support"
       description={`Your conversations with the team. ${replyNote(me.data?.widget)}`}
       actions={
-        <Button asChild>
-          <Link
-            to="/account/support/new"
-            search={(prev: AppSupportSearch) => prev}
-          >
-            <MessageSquarePlus />
-            New conversation
-          </Link>
-        </Button>
+        openChat ? (
+          openChat.id === openId ? undefined : (
+            <Button asChild>
+              <OpenChatLink id={openChat.id}>
+                <MessagesSquare />
+                Your open chat
+              </OpenChatLink>
+            </Button>
+          )
+        ) : (
+          <Button asChild>
+            <Link
+              to="/account/support/new"
+              search={(prev: AppSupportSearch) => prev}
+            >
+              <MessageSquarePlus />
+              New conversation
+            </Link>
+          </Button>
+        )
       }
     >
       <div className={cn(side && "max-lg:hidden")}>
@@ -253,7 +262,9 @@ export default function AppSupportPage() {
             !side && "max-lg:hidden",
           )}
         >
-          {fresh ? (
+          {fresh && openChat ? (
+            <OneOpen id={openChat.id} />
+          ) : fresh ? (
             <NewConversation userId={userId} />
           ) : openId ? (
             <Conversation
@@ -261,6 +272,7 @@ export default function AppSupportPage() {
               userId={userId}
               id={openId}
               listed={open}
+              openChatId={openChat?.id}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-6">
@@ -278,12 +290,18 @@ export default function AppSupportPage() {
                 }
                 action={
                   <Button variant="secondary" asChild>
-                    <Link
-                      to="/account/support/new"
-                      search={(prev: AppSupportSearch) => prev}
-                    >
-                      New conversation
-                    </Link>
+                    {openChat ? (
+                      <OpenChatLink id={openChat.id}>
+                        Go to your open chat
+                      </OpenChatLink>
+                    ) : (
+                      <Link
+                        to="/account/support/new"
+                        search={(prev: AppSupportSearch) => prev}
+                      >
+                        New conversation
+                      </Link>
+                    )}
                   </Button>
                 }
               />
@@ -292,6 +310,49 @@ export default function AppSupportPage() {
         </section>
       </div>
     </AppPage>
+  );
+}
+
+/** To the chat they have open. */
+function OpenChatLink({
+  id,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Link>, "to" | "params" | "search"> & {
+  id: string;
+}) {
+  return (
+    <Link
+      {...props}
+      to="/account/support/$conversationId"
+      params={{ conversationId: id }}
+      search={(prev: AppSupportSearch) => prev}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** A new conversation waits while one is open (PRD 140 C). */
+function OneOpen({ id }: { id: string }) {
+  return (
+    <>
+      <div className="flex h-12.75 shrink-0 items-center border-(--fr-card-border) border-b px-2">
+        <BackLink />
+      </div>
+      <div className="flex flex-1 items-center justify-center p-6">
+        <EmptyState
+          icon={<MessagesSquare />}
+          title="You have a chat open"
+          description="Write there. You can start a new one once it's resolved."
+          action={
+            <Button variant="secondary" asChild>
+              <OpenChatLink id={id}>Go to your open chat</OpenChatLink>
+            </Button>
+          }
+        />
+      </div>
+    </>
   );
 }
 
@@ -371,7 +432,7 @@ function ConversationRow({
           {item.preview}
         </span>
         <Badge variant={statusBadges[item.status]} className="text-[11px]">
-          {statusWords[item.status]}
+          {supportStatusWords[item.status]}
         </Badge>
       </span>
       {unread && (
@@ -513,11 +574,14 @@ function Conversation({
   userId,
   id,
   listed,
+  openChatId,
 }: {
   userId: string | null;
   id: string;
   /** Its row in the list, for the subject. */
   listed: SupportMyConversation | undefined;
+  /** The one they have open, if they do. */
+  openChatId: string | undefined;
 }) {
   const query = useQuery({
     ...supportConversationOptions(userId, id),
@@ -528,7 +592,12 @@ function Conversation({
   // A failed refetch in the background keeps what's shown.
   if (query.data)
     return (
-      <Thread userId={userId} thread={query.data} subject={listed?.subject} />
+      <Thread
+        userId={userId}
+        thread={query.data}
+        subject={listed?.subject}
+        openChatId={openChatId}
+      />
     );
   if (query.isError)
     return (
@@ -588,11 +657,18 @@ function Thread({
   userId,
   thread,
   subject,
+  openChatId,
 }: {
   userId: string | null;
   thread: SupportThread;
   subject: string | undefined;
+  openChatId: string | undefined;
 }) {
+  // Resolved, with another one open: it's read here, and written there.
+  const elsewhere =
+    thread.status === "resolved" && openChatId && openChatId !== thread.id
+      ? openChatId
+      : null;
   const client = useQueryClient();
   const now = useToday();
   const items = useMemo(
@@ -662,7 +738,7 @@ function Thread({
           {title}
         </h2>
         <Badge variant={statusBadges[thread.status]}>
-          {statusWords[thread.status]}
+          {supportStatusWords[thread.status]}
         </Badge>
         <ReplySoundToggle className="inline-grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:text-foreground [&_svg]:size-4" />
       </header>
@@ -713,7 +789,7 @@ function Thread({
             />
           )}
         </ol>
-        {thread.status === "resolved" && (
+        {thread.status === "resolved" && !elsewhere && (
           <p className="pt-3 text-center text-[12px] text-muted-foreground">
             This conversation is resolved. Write again to reopen it.
           </p>
@@ -725,24 +801,37 @@ function Thread({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {news}
       </p>
-      <PageComposer
-        key={thread.id}
-        draftKey={thread.id}
-        label="Reply"
-        placeholder="Write a reply…"
-        onTyping={() => sendSupportTyping(thread.id)}
-        onSend={async (body, attachments) => {
-          const me = await sendSupportMessage({
-            body,
-            ...attachmentsOf(attachments),
-            surface: "app",
-            path: window.location.pathname.slice(0, 500),
-            conversationId: thread.id,
-          });
-          stick.current = true;
-          saved(me, thread.id);
-        }}
-      />
+      {elsewhere ? (
+        <p className="shrink-0 border-(--fr-card-border) border-t p-4 text-center text-muted-foreground">
+          This conversation is resolved, and you have another one open.{" "}
+          <OpenChatLink
+            id={elsewhere}
+            className="font-[550] text-tint underline underline-offset-2"
+          >
+            Go to your open chat
+          </OpenChatLink>
+        </p>
+      ) : (
+        <PageComposer
+          key={thread.id}
+          userId={userId}
+          draftKey={thread.id}
+          label="Reply"
+          placeholder="Write a reply…"
+          onTyping={() => sendSupportTyping(thread.id)}
+          onSend={async (body, attachments) => {
+            const me = await sendSupportMessage({
+              body,
+              ...attachmentsOf(attachments),
+              surface: "app",
+              path: window.location.pathname.slice(0, 500),
+              conversationId: thread.id,
+            });
+            stick.current = true;
+            saved(me, thread.id);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -851,6 +940,7 @@ function NewConversation({ userId }: { userId: string | null }) {
         )}
       </div>
       <PageComposer
+        userId={userId}
         draftKey="new"
         label="Your message"
         placeholder="What can we help with?"
@@ -880,6 +970,7 @@ function NewConversation({ userId }: { userId: string | null }) {
 /* The composer ---------------------------------------------------------- */
 
 function PageComposer({
+  userId,
   draftKey,
   label,
   placeholder,
@@ -888,6 +979,7 @@ function PageComposer({
   onTyping,
   onWords,
 }: {
+  userId: string | null;
   /** The conversation's id, or "new". */
   draftKey: string;
   label: string;
@@ -911,6 +1003,8 @@ function PageComposer({
   const files = usePendingFiles(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  // Refused for another open chat: the list's asked again, which shows it.
+  const refused = useOneOpenRefusal(userId);
   const send = async () => {
     const body = text.trim();
     if (!files.sendable(body) || sending) return;
@@ -922,6 +1016,7 @@ function PageComposer({
       message.sent(body);
       files.sent(ids);
     } catch (failure) {
+      refused(failure);
       setProblem(problemOf(failure));
     } finally {
       setSending(false);

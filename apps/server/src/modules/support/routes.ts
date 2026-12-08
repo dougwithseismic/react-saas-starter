@@ -209,9 +209,12 @@ export function supportRoutes(
           responses: {
             200: {
               description:
-                "Sent: into their latest conversation, or a new one. A visitor's first message sets their cookie.",
+                "Sent: into their open conversation, their latest, or a new one. A visitor's first message sets their cookie.",
               content: json(supportMeSchema),
             },
+            409: errorResponse(
+              "They have a conversation open: a new one, or a reply into another, waits until it's resolved",
+            ),
             429: busy,
           },
         }),
@@ -270,7 +273,7 @@ export function supportRoutes(
           responses: {
             200: {
               description:
-                "Their conversations, newest first: the app's Support page.",
+                "Their conversations, the open one first, then newest first: the app's Support page.",
               content: json(supportMyConversationsSchema),
             },
           },

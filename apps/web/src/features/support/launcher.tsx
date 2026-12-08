@@ -113,20 +113,20 @@ export default function Launcher({
   });
   useRealtimeEvent("support.changed", (message) => {
     if (!listening) return;
-    if (!account) {
-      if (message.data.conversationId === threadId) refresh();
+    if (
+      account
+        ? message.topic !== listening
+        : message.data.conversationId !== threadId
+    )
       return;
-    }
-    if (message.topic !== listening) return;
-    // Any of their conversations may be the latest now. The Support page's
-    // copies aren't on screen while the bubble is: marked old, they're
-    // asked again when it opens.
+    // Any of their conversations may be the latest now. Their list and an
+    // older chat are asked again if the bubble shows them, else when shown.
     refresh();
     for (const queryKey of [
       supportConversationsKey(userId),
       supportThreadsKey(userId),
     ])
-      void client.invalidateQueries({ queryKey, refetchType: "none" });
+      void client.invalidateQueries({ queryKey });
   });
   // Polling while the stream can't carry it: refused, unreachable, or
   // not opened yet. Someone signed in is heard on any open stream (their
