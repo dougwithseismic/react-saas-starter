@@ -571,7 +571,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
   contracts index, the changelog and the handbook index (add-only, a rebase resolves them).
 
 Next wave, email (user ask 2026-12-08; after the support wave):
-- [ ] PRD 145 — On-brand email, templates, campaigns and onboarding: one email brand (logo,
+- [~] (part A building since 2026-12-08, side session "email-145a"; ports 8640/8641, gate db prefix _l10, migration numbered at merge) PRD 145 — On-brand email, templates, campaigns and onboarding: one email brand (logo,
   colours, type, footer) set in Admin → Emails → Design and drawn by every email, with the
   newsletter, automation and report emails moved onto React Email, and a list of every email with
   previews and test sends (part A); newsletter and campaign templates with email blocks (part B);
