@@ -511,6 +511,9 @@ test("a folder asks for a password, says which pages ask, and lets it go (PRD 80
     "/blog/launch won't ask for /blog/'s password. Anyone can see it after the move.",
   );
   await move.getByRole("button", { name: "Cancel" }).click();
+  // On a phone the details cover the list's right side, the folder's menu
+  // with it: close them, as someone would.
+  await page.getByRole("button", { name: "Close details" }).click();
 
   // Renaming says the password goes with it.
   await page.getByRole("button", { name: "/blog/ actions" }).click();
