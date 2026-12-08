@@ -177,7 +177,8 @@ only have one chat open at a time."): several chats, one open.
 
 - WHEN a customer or visitor has a conversation that isn't resolved THEN the bubble and the
   app's Support page SHALL show it as theirs, and the server SHALL refuse a new one (`fresh`)
-  or a reply into another, resolved one with 409, saying which chat is open.
+  or a reply into another, resolved one with 409; the bubble and the page then show the open
+  one, keeping what was written.
 - WHEN their latest chat is resolved THEN the bubble SHALL show its history with Start a new
   chat; writing below it reopens it within `reopenHours`, as before, and starts a new one after.
 - WHEN they open Your chats in the bubble THEN it SHALL list every chat of theirs (this
@@ -281,3 +282,27 @@ Still open:
 - Gate: web 1513, server 1551/1551, build, styles, coverage (screens 103/103); full e2e 1840 passed with 32 failures, all outside support, while the machine's load was about 100; all 30 locations passed on a re-run at normal load.
 - Production, 2026-12-08: `/api/support/me` returns the new widget fields (so 0147 ran); in the demo Settings shows every section and `/account/support` shows "No conversations yet" with New conversation.
 - Open: help suggestions and 142's `search_help` search the same docs and answers separately.
+
+### Part B2 — live 2026-12-08 (c0fd11ab4, #293, migration `0148`)
+
+- Files both ways: images (re-encoded to WebP without metadata, with a pixel limit) and PDFs (checked by their first bytes) up to 10 MB, claimed by a message inside the send's transaction; customers open only their own conversation's files, notes' files stay with the team. Push to a signed-in customer for a reply, a sound with its own toggle, the sample conversation (`installSupportSample`, labelled Sample data), and `/features/support` with its clip.
+- The review before merge found six things, all fixed before it shipped:
+  - Blocked contacts could still upload and claim files.
+  - New visitor cookies each got a fresh upload allowance. There's now a per-address limit and a daily byte cap (`supportFileLimits.fromAddress`).
+  - Slow uploads could hold the shared upload budget. Each customer now has two uploads at a time at most, and a stall or read timeout drops the rest.
+  - The sweep deleted rows before bytes. It now removes the bytes first.
+  - Images get the `default-src 'none'; sandbox` header.
+  - A visitor who signed in after attaching lost the file. Now they keep it.
+  - The admin composer dropped files picked while a reply was sending. It keeps them now.
+- PDFs don't get the sandbox header, because Chromium shows a sandboxed PDF as a blank page. They keep their exact type and `nosniff`.
+- The demo can open customers' files (user, 2026-12-08: the demo is open to everyone); the address limits stop it being a free file host.
+- Production, 2026-12-08: a visitor's 16 px PNG came back as a 66-byte WebP with `content-security-policy: default-src 'none'; sandbox` and `nosniff`, and showed under its message in Admin → Support. The site patch added `/features/support`, refreshed /, /features, /demos and /pricing, and added the sample conversation. A second dry run had nothing left to do.
+
+### Part C — live 2026-12-08 (0e2b9d546, #295, no migration)
+
+- One open chat per contact: `send()` takes `pg_advisory_xact_lock(140, hashtext(contact.id))` and checks inside its transaction, so two sends at once open one chat (the other gets 409, `supportOneOpenMessage`). `mine()` lists the open chat first, so the app's Support page always has it.
+- The bubble: Your chats, with each chat's history, and Start a new chat under a resolved one. An open chat that isn't the bubble's own is written into by its id. On a 409, `useOneOpenRefusal` refetches and shows the open chat, keeping what was typed. `support.changed` refreshes the list and the open thread.
+- The page: a resolved conversation with another one open says "Go to your open chat" instead of offering a box.
+- Gate: on top of B2, web unit 1524, server 1553/1553, build, styles and coverage. Full e2e: 1881 passed and 2 mobile tests outside support failed at a load of about 29; both passed on re-run. After B2's fixes, types, lint, the three support suites, 92 web support tests and 29 support e2e passed again.
+- Production, 2026-12-08: a visitor with an open chat sending `fresh` got 409 with the message, and `/support/conversations` listed the open one. In Chrome, Your chats listed a resolved chat with Start a new chat.
+- Open: the reply email's link opens the open or latest chat, not the one it's about (backlog follow-up). A check conversation, "Production check of attachments and one-open chats", is still open in the inbox: resolving needs the owner's passkey.
